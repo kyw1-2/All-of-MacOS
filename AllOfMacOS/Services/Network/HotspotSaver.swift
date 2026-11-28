@@ -1,0 +1,217 @@
+import AppKit
+import Network
+
+/// 7.25 (DeepSeek 2026-11-28 §5.5, TripMode) — monitor-only form.
+///
+/// TripMode blocks apps per connection with a NetworkExtension content
+/// filter. macOS loads such a system extension only from an app signed with
+/// an Apple Developer ID that carries the Network Extension entitlement; AOM
+/// is signed with its own certificate, so it can't filter traffic. What it
+/// can do: notice a costly connection (an iPhone hotspot or tethering —
+/// macOS marks the path "expensive"; Low Data Mode marks it "constrained"),
+/// quit the apps you list while you are on it and open them again after,
+/// and count what this Mac sends and receives there against a daily budget.
+enum HotspotSaverLogic {
+    enum Transition: Equatable { case none, joined, left }
+
+    /// Pure: a costly connection starting or ending.
+    static func transition(wasCostly: Bool, isCostly: Bool) -> Transition {
+        switch (wasCostly, isCostly) {
+        case (false, true): return .joined
+        case (true, false): return .left
+        default: return .none
+        }
+    }
+
+    /// Pure: bytes between two readings of a 32-bit interface counter.
+    static func delta(previous: UInt64, current: UInt64, width: UInt64 = 1 << 32) -> UInt64 {
+        current >= previous ? current - previous : (width - previous) + current
+    }
+
+    /// Pure: the budget levels (0.8, 1.0) crossed going from `before` to `after` bytes.
+    static func crossed(before: UInt64, after: UInt64, budget: UInt64) -> [Double] {
+        guard budget > 0 else { return [] }
+        return [0.8, 1.0].filter { level in
+            let mark = UInt64(Double(budget) * level)
+            return before < mark && after >= mark
+        }
+    }
+}
+
+@MainActor
+final class HotspotSaver: ObservableObject {
+    static let shared = HotspotSaver()
+
+    enum Key {
+        static let enabled = "AOMHotspotSaverEnabled"
+        static let apps = "AOMHotspotSaverApps"
+        static let reopen = "AOMHotspotSaverReopen"
+        static let budgetMB = "AOMHotspotSaverBudgetMB"
+        static let usage = "AOMHotspotSaverUsage"   // ["yyyy-MM-dd": bytes]
+    }
+
+    @Published var isPresented = false
+    @Published private(set) var isCostly = false
+    @Published private(set) var isConstrained = false
+    @Published private(set) var interfaceName: String?
+    /// Apps quit for the current costly connection, to open again after.
+    @Published private(set) var paused: [String] = []
+    @Published private(set) var todayBytes: UInt64 = 0
+
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Key.enabled) }
+    var apps: [String] {
+        get { UserDefaults.standard.stringArray(forKey: Key.apps) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: Key.apps); objectWillChange.send() }
+    }
+    var reopens: Bool { UserDefaults.standard.object(forKey: Key.reopen) as? Bool ?? true }
+    var budgetBytes: UInt64 { UInt64(max(0, UserDefaults.standard.double(forKey: Key.budgetMB)) * 1_000_000) }
+
+    private var monitor: NWPathMonitor?
+    private var counterTimer: Timer?
+    private var lastCounter: (received: UInt64, sent: UInt64)?
+
+    func present() { isPresented = true }
+
+    func refresh() {
+        guard isEnabled else {
+            monitor?.cancel(); monitor = nil
+            counterTimer?.invalidate(); counterTimer = nil
+            return
+        }
+        todayBytes = usage()[Self.dayKey()] ?? 0
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            let costly = path.status == .satisfied && path.isExpensive
+            let constrained = path.isConstrained
+            let name = path.availableInterfaces.first?.name
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { HotspotSaver.shared.pathChanged(costly: costly, constrained: constrained, interface: name) }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "com.kyw.allofmacos.hotspot-saver", qos: .utility))
+        self.monitor = monitor
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Key.enabled)
+        refresh()
+        objectWillChange.send()
+    }
+
+    private func pathChanged(costly: Bool, constrained: Bool, interface: String?) {
+        let transition = HotspotSaverLogic.transition(wasCostly: isCostly, isCostly: costly)
+        isCostly = costly
+        isConstrained = constrained
+        interfaceName = interface
+        switch transition {
+        case .joined:
+            pauseApps()
+            startCounting()
+        case .left:
+            stopCounting()
+            resumeApps()
+        case .none:
+            break
+        }
+    }
+
+    private func pauseApps() {
+        let running = NSWorkspace.shared.runningApplications
+        var quit: [String] = []
+        for bundleID in apps {
+            for app in running where app.bundleIdentifier == bundleID && !app.isTerminated {
+                if app.terminate() { quit.append(bundleID) }
+            }
+        }
+        paused = quit
+        let names = quit.compactMap(Self.name).joined(separator: ", ")
+        GestureHUD.shared.show(title: "On a hotspot", detail: quit.isEmpty ? "Counting data against your budget" : "Quit to save data: \(names)",
+                               icon: "personalhotspot")
+    }
+
+    private func resumeApps() {
+        defer { paused = [] }
+        guard reopens else { return }
+        for bundleID in paused {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { continue }
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            configuration.hides = true
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
+        }
+        if !paused.isEmpty {
+            GestureHUD.shared.show(title: "Off the hotspot", detail: "Opened again: \(paused.compactMap(Self.name).joined(separator: ", "))",
+                                   icon: "wifi")
+        }
+    }
+
+    // MARK: Data budget
+
+    private func startCounting() {
+        lastCounter = interfaceName.flatMap(Self.counter)
+        guard counterTimer == nil else { return }
+        let timer = Timer(timeInterval: 10, repeats: true) { _ in MainActor.assumeIsolated { HotspotSaver.shared.count() } }
+        timer.tolerance = 2
+        RunLoop.main.add(timer, forMode: .common)
+        counterTimer = timer
+    }
+
+    private func stopCounting() {
+        count()
+        counterTimer?.invalidate(); counterTimer = nil
+        lastCounter = nil
+    }
+
+    private func count() {
+        guard isCostly, let name = interfaceName, let current = Self.counter(name) else { return }
+        defer { lastCounter = current }
+        guard let previous = lastCounter else { return }
+        // Each 32-bit counter wraps on its own.
+        let added = HotspotSaverLogic.delta(previous: previous.received, current: current.received)
+            + HotspotSaverLogic.delta(previous: previous.sent, current: current.sent)
+        var usage = usage()
+        let day = Self.dayKey()
+        let before = usage[day] ?? 0
+        let after = before + added
+        usage = usage.filter { $0.key >= Self.dayKey(daysAgo: 30) }
+        usage[day] = after
+        UserDefaults.standard.set(usage.mapValues { NSNumber(value: $0) }, forKey: Key.usage)
+        todayBytes = after
+        for level in HotspotSaverLogic.crossed(before: before, after: after, budget: budgetBytes) {
+            let used = ByteCountFormatter.string(fromByteCount: Int64(after), countStyle: .file)
+            GestureHUD.shared.show(title: level >= 1 ? "Hotspot budget used up" : "80 % of the hotspot budget",
+                                   detail: "\(used) today on this connection", icon: "exclamationmark.triangle.fill")
+        }
+    }
+
+    func usage() -> [String: UInt64] {
+        (UserDefaults.standard.dictionary(forKey: Key.usage) ?? [:]).compactMapValues { ($0 as? NSNumber)?.uint64Value }
+    }
+
+    /// Bytes received and sent on an interface so far (32-bit counters, they wrap).
+    static func counter(_ name: String) -> (received: UInt64, sent: UInt64)? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        var pointer: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = pointer {
+            defer { pointer = entry.pointee.ifa_next }
+            guard String(cString: entry.pointee.ifa_name) == name, let address = entry.pointee.ifa_addr,
+                  address.pointee.sa_family == UInt8(AF_LINK), let data = entry.pointee.ifa_data else { continue }
+            let stats = data.assumingMemoryBound(to: if_data.self).pointee
+            return (UInt64(stats.ifi_ibytes), UInt64(stats.ifi_obytes))
+        }
+        return nil
+    }
+
+    static func dayKey(daysAgo: Int = 0) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date()
+        return TimeTracker.dayKey(date)
+    }
+
+    static func name(_ bundleID: String) -> String? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") }
+    }
+}

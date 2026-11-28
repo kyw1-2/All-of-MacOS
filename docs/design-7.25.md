@@ -1,0 +1,30 @@
+# AOM 7.25.0 — DeepSeek's five paid-app features, and the HUD frame
+
+Source: DeepSeek, `~/Downloads/AOM-7.24.1-기능전수조사-미보유유료기능5종-통합명세서-20261128.md` (v2, written against 7.24.1; full replies on Oracle `~/.dsh/channels/telegram/delivered/reply-tg344820045.json`). Every "0 hits" claim was re-checked in the code before building (`rsync`, `SFTP`/`WebDAV`, `MacroRecorder`, time tracking, `NEFilter`: all absent).
+
+## 1. HUD black frame (user report)
+
+Reproduced on macOS 27 with the HUD's own panel setup (a scratch app capturing the screen): in Dark Mode a borderless, transparent panel with `hasShadow = true` gets a 1 px dark outline from the window server around the card. With `hasShadow = false` it's gone. The gesture HUD also cut its blur with circular corners while its rim was a continuous curve, and in Light Mode `.hudWindow` turned light grey under white type.
+
+Fix (`AOMHUDWindow`): HUD panels have no window shadow; a soft shadow is drawn outside the card only, in a 32 pt transparent margin (a clipped blur would be a square edge again). One continuous-corner mask for blur, tint and rim. The gesture HUD is always dark. Applies to the gesture, Focus, microphone and Text Capture HUDs, the recording bar and the conflict palette.
+
+## 2. Applied
+
+| # | Spec | What shipped | Not done |
+|---|---|---|---|
+| 5.4 | Macro recording + conflict palette (Keyboard Maestro) | Automation editor › **Record Steps**: listen-only tap; clicks (with display, window-relative point, or a named AX control pressed by name), keys, typing (2-set Korean IME composed via `HangulLayoutConverter`), app switches, waits ≥ 1.5 s. ⌘Tab not recorded twice. Automations paused while recording. **Conflict palette**: a shortcut with ≥ 2 immediate automations asks (1–9, A, Esc; Settings › Automation turns it off). Runs only after the previous app is front again. | Recording drags/scrolls; other IMEs' composition |
+| 5.3 | Time tracking (Qbserve) | Statistics › **Time**: 5 s samples, idle/lock/excluded apps left out, productive/neutral/distracting per app, projects with hourly rate, CSV, 90 days on disk. Off by default. | Per-website time in browsers |
+| 5.1 | Backups (CCC) | System Tools › Storage › **Backups…**: incremental or mirror; SHA-256 verify of copied files + 10 % sample; SafetyNet 7 days; daily/weekly/on disk connect; safety checks; room check (1.2×). | Bootable clones (needs ASR) |
+| 5.2 | Remote + sync (ForkLift) | Files › Tools › **Remote & Sync…**: WebDAV, S3 (SigV4, S3-compatible), SFTP (system `sftp`, SSH keys); browse/upload/download/delete/new folder; sync preview (upload/download/two-way with baseline), conflict policy, 3 tries with backoff. | SFTP passwords; remote↔remote; remote pane inside the two-pane browser |
+| 5.5 | Per-app traffic blocking (TripMode) | **Not possible as specified**: a NetworkExtension filter needs an Apple Developer ID with the entitlement; AOM is self-signed (no Team ID). Shipped monitor-only **Hotspot Saver**: quits chosen apps on an expensive path (iPhone hotspot/tethering), reopens them after, daily budget with 80 %/100 % notices. | Blocking itself |
+
+## 3. Review of the first cut (user, mid-turn)
+
+- Palette ran picks right after `activate()` (async): now waits until the app is frontmost and no AOM window is key (≤ 1 s), else runs nothing and says so; a re-presented palette never records AOM as the previous app.
+- Recorded clicks replayed on the display under the pointer: now `mouseDisplayID` / `mouseRelativeToWindow` (executor honours both), or a named control.
+- ⌘Tab recorded twice: dropped (the Activate step stays).
+- Korean typed through the IME replayed as Latin keys: composed to Hangul.
+
+## 4. Not verified on the real Mac
+
+Recording in real apps, the palette with two real automations, sampling over a day, a backup to an external disk, a WebDAV/S3/SFTP server, a real hotspot.

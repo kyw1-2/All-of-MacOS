@@ -615,6 +615,25 @@ class KeyboardMonitor: ObservableObject {
                 for trigger in matches { handledByPressCount.insert(trigger.id) }
             }
         }
+        // 7.25: two or more automations on this press ask which one runs
+        // (Keyboard Maestro's conflict palette) instead of running them all.
+        let immediate = matches.filter { trigger in
+            guard !handledByPressCount.contains(trigger.id) else { return false }
+            if case .immediately = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
+                                                       longPressMs: longPressMs) { return true }
+            return false
+        }
+        if onFire == nil, ConflictPaletteSettings.shouldAsk(matchCount: immediate.count) {
+            for trigger in immediate { handledByPressCount.insert(trigger.id) }
+            let label = shortcut.displayString
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    ConflictPalette.shared.present(immediate, shortcut: label) { chosen in
+                        for trigger in chosen { self?.fire(trigger, keyCode: keyCode) }
+                    }
+                }
+            }
+        }
         for trigger in matches where !handledByPressCount.contains(trigger.id) {
             switch TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs, longPressMs: longPressMs) {
             case .immediately: fire(trigger, keyCode: keyCode)

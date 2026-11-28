@@ -432,6 +432,16 @@ class AppState: ObservableObject {
         updateTrigger(updated); selectedAction = action
     }
 
+    /// 7.25: a recording's steps, appended in order at the end.
+    func appendActions(_ actions: [TriggerAction], to trigger: Trigger) {
+        guard !actions.isEmpty else { return }
+        var updated = latest(trigger)
+        updated.actions.append(contentsOf: actions)
+        guard ActionTree.problem(updated.actions) == nil else { return }
+        updateTrigger(updated)
+        selectedAction = actions.last
+    }
+
     func removeAction(from trigger: Trigger, action: TriggerAction) {
         var updated = latest(trigger)
         _ = ActionTree.edit(&updated.actions, id: action.id) { list, i in list.remove(at: i) }

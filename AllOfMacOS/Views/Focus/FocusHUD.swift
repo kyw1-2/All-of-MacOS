@@ -56,9 +56,7 @@ final class FocusHUD {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 220, height: 140),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        AOMHUDWindow.configure(panel)   // drawn shadow, no Dark Mode outline (7.25)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
@@ -98,6 +96,7 @@ struct FocusHUDView: View {
         .padding(.vertical, AOMSpace.x4)
         .frame(minWidth: AOMSize.quickActionMin + AOMSpace.x8, maxWidth: 320)
         .aomFloatingSurface(.hud, radius: AOMRadius.hud)
+        .aomHUDShadow(radius: AOMRadius.hud)
         .accessibilityElement(children: .combine)
     }
 }

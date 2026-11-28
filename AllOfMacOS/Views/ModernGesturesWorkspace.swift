@@ -1149,6 +1149,7 @@ struct ModernGesturesWorkspace: View {
                     .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.card))
                     .accessibilityLabel("Add Action")
                 }
+                recordButton(for: id)
             } else if showsRecipe {
                 AOMAutomationRecipeCanvas(
                     triggerName: trigger.name.isEmpty ? trigger.input.displayName : trigger.name,
@@ -1158,6 +1159,7 @@ struct ModernGesturesWorkspace: View {
                     steps: Self.recipeSteps(trigger.actions, runState: runState),
                     onRun: { run(id) },
                     onAddStep: { addAction(for: id) },
+                    onRecord: { recordSteps(for: id) },
                     scrolls: false,
                     canRun: canRun && !trigger.actions.isEmpty)
             } else {
@@ -1180,11 +1182,14 @@ struct ModernGesturesWorkspace: View {
                         }
                     }
                 }
-                Button { addAction(for: id) } label: {
-                    Label("Add Action", systemImage: "plus")
+                HStack(spacing: AOMSpace.x2) {
+                    Button { addAction(for: id) } label: {
+                        Label("Add Action", systemImage: "plus")
+                    }
+                    .buttonStyle(AOMTintedButtonStyle())
+                    .help("Add a step at the end")
+                    recordButton(for: id)
                 }
-                .buttonStyle(AOMTintedButtonStyle())
-                .help("Add a step at the end")
             }
         }
     }
@@ -1393,6 +1398,29 @@ struct ModernGesturesWorkspace: View {
                     toast.show("“\(name)” didn't finish. A step failed or was stopped.", tone: .danger)
                 }
             }
+        }
+    }
+
+    /// 7.25: record clicks, keys, typing and app switches as steps.
+    private func recordButton(for id: AutomationEditorID) -> some View {
+        Button { recordSteps(for: id) } label: {
+            Label("Record Steps", systemImage: "record.circle")
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .help("Do it once and AOM writes the steps: clicks, keys, typing and app switches. Esc stops.")
+    }
+
+    private func recordSteps(for id: AutomationEditorID) {
+        guard let live = actionable(id) else { return }
+        do {
+            try MacroRecorder.shared.start { [appState] steps in
+                guard !steps.isEmpty else { return }
+                appState.appendActions(steps, to: live)
+            }
+        } catch {
+            GestureHUD.shared.show(title: "Can't record",
+                                   detail: "Recording needs Accessibility and Input Monitoring for All of MacOS (System Settings › Privacy & Security).",
+                                   icon: "exclamationmark.triangle.fill")
         }
     }
 

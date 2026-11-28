@@ -29,7 +29,8 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
 
     private func present(_ content: AOMHUDContent, seconds: TimeInterval) {
         guard NSApp != nil else { return }
-        let host = NSHostingView(rootView: content.aomFloatingSurface(.hud, radius: AOMRadius.hud).fixedSize())
+        let host = NSHostingView(rootView: content.aomFloatingSurface(.hud, radius: AOMRadius.hud).fixedSize()
+            .aomHUDShadow(radius: AOMRadius.hud))
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let panel = self.panel ?? Self.makePanel()
@@ -39,7 +40,7 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
         panel.contentView = host
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + frame.height * 0.14))
+            panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + frame.height * 0.14 - AOMHUDWindow.margin))
         }
         let token = UUID()
         generation = token
@@ -74,9 +75,7 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        AOMHUDWindow.configure(panel)   // drawn shadow, no Dark Mode outline (7.25)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true

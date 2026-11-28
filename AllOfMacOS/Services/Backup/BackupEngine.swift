@@ -1,0 +1,417 @@
+import AppKit
+import CryptoKit
+import Foundation
+
+/// 7.25 (DeepSeek 2026-11-28 §5.1, Carbon Copy Cloner): backup sets — a
+/// folder copied to another folder or disk, only what changed, checked
+/// afterwards, on a schedule.
+///
+/// - Incremental: new and changed files are copied; nothing at the
+///   destination is deleted.
+/// - Mirror: the destination is made to match the source; files that would
+///   be deleted are moved to `.aom-safetynet/<date>/` at the destination and
+///   kept for 7 days (CCC's SafetyNet) instead.
+/// - Verify: every copied file is read back and compared by SHA-256, and a
+///   10 % sample of the unchanged ones too.
+/// Bootable clones (CCC's third mode) need Apple's ASR with the system
+/// volume and are not offered.
+struct BackupSet: Codable, Identifiable, Equatable {
+    enum Mode: String, Codable, CaseIterable, Identifiable {
+        case incremental, mirror
+        var id: String { rawValue }
+        var title: String { self == .incremental ? "Add and update" : "Mirror (SafetyNet)" }
+    }
+    enum Schedule: String, Codable, CaseIterable, Identifiable {
+        case manual, daily, weekly, onConnect
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .manual: return "Manually"
+            case .daily: return "Every day"
+            case .weekly: return "Every week"
+            case .onConnect: return "When the disk connects"
+            }
+        }
+        /// How long after the last good run a scheduled set is due.
+        var interval: TimeInterval? {
+            switch self {
+            case .daily: return 86_400
+            case .weekly: return 7 * 86_400
+            case .manual, .onConnect: return nil
+            }
+        }
+    }
+
+    var id = UUID()
+    var name: String
+    var source: String
+    var destination: String
+    var mode: Mode = .incremental
+    var schedule: Schedule = .manual
+    var safetyNetDays = 7
+    var lastRun: Date?
+    var lastSummary: String?
+    var lastFailed = false
+
+    /// Pure: whether a scheduled set should run now.
+    func isDue(now: Date, destinationAvailable: Bool) -> Bool {
+        guard destinationAvailable else { return false }
+        switch schedule {
+        case .manual: return false
+        case .onConnect: return lastRun.map { now.timeIntervalSince($0) > 3600 } ?? true
+        case .daily, .weekly:
+            guard let interval = schedule.interval else { return false }
+            return lastRun.map { now.timeIntervalSince($0) >= interval } ?? true
+        }
+    }
+}
+
+/// One file in a scan, by path relative to the set's root.
+struct BackupEntry: Equatable {
+    var size: Int64
+    var modified: Date
+}
+
+struct BackupPlan: Equatable {
+    var copies: [String] = []
+    var deletions: [String] = []
+    var unchanged: [String] = []
+    var bytesToCopy: Int64 = 0
+}
+
+/// Pure planning and safety checks.
+enum BackupPlanner {
+    /// Modification times closer than this are the same (FAT and SMB keep 2 s).
+    static let timeTolerance: TimeInterval = 2
+
+    static func plan(source: [String: BackupEntry], destination: [String: BackupEntry], mode: BackupSet.Mode) -> BackupPlan {
+        var plan = BackupPlan()
+        for (path, entry) in source.sorted(by: { $0.key < $1.key }) {
+            if let existing = destination[path], existing.size == entry.size,
+               abs(existing.modified.timeIntervalSince(entry.modified)) <= timeTolerance {
+                plan.unchanged.append(path)
+            } else {
+                plan.copies.append(path)
+                plan.bytesToCopy += entry.size
+            }
+        }
+        if mode == .mirror {
+            plan.deletions = destination.keys.filter { source[$0] == nil && !$0.hasPrefix(BackupEngine.safetyNetFolder) }.sorted()
+        }
+        return plan
+    }
+
+    /// Why a set may not run, or nil. Paths are standardized first.
+    static func problem(source: String, destination: String) -> String? {
+        let src = URL(fileURLWithPath: source).standardizedFileURL.path
+        let dst = URL(fileURLWithPath: destination).standardizedFileURL.path
+        if src.isEmpty || dst.isEmpty { return "Choose a source and a destination." }
+        if dst == "/" { return "The destination can't be the startup disk itself." }
+        for system in ["/System", "/Library", "/usr", "/bin", "/sbin", "/Applications"]
+        where dst == system || dst.hasPrefix(system + "/") {
+            return "The destination can't be inside \(system)."
+        }
+        if src == dst { return "The source and the destination are the same folder." }
+        if dst.hasPrefix(src.hasSuffix("/") ? src : src + "/") { return "The destination is inside the source: each backup would copy itself." }
+        if src.hasPrefix(dst.hasSuffix("/") ? dst : dst + "/") { return "The source is inside the destination." }
+        return nil
+    }
+
+    /// Room for the copy with 20 % to spare.
+    static func hasRoom(needed: Int64, available: Int64) -> Bool {
+        Double(available) >= Double(needed) * 1.2
+    }
+
+    /// A deterministic 10 % sample (at least one, at most 200) of unchanged files.
+    static func verifySample(_ unchanged: [String]) -> [String] {
+        guard !unchanged.isEmpty else { return [] }
+        let count = min(200, max(1, unchanged.count / 10))
+        let step = max(1, unchanged.count / count)
+        return stride(from: 0, to: unchanged.count, by: step).prefix(count).map { unchanged[$0] }
+    }
+
+    /// SafetyNet folders older than `days`, by their `yyyy-MM-dd HHmm` names.
+    static func expiredSafetyNets(_ names: [String], now: Date, days: Int) -> [String] {
+        let formatter = BackupEngine.safetyNetFormatter
+        return names.filter { name in
+            guard let date = formatter.date(from: name) else { return false }
+            return now.timeIntervalSince(date) > Double(days) * 86_400
+        }
+    }
+}
+
+struct BackupResult: Equatable {
+    var copied = 0
+    var unchanged = 0
+    var movedToSafetyNet = 0
+    var verified = 0
+    var failures: [String] = []
+    var verifyFailures: [String] = []
+    var cancelled = false
+
+    var summary: String {
+        var parts = ["\(copied) copied", "\(unchanged) unchanged"]
+        if movedToSafetyNet > 0 { parts.append("\(movedToSafetyNet) to SafetyNet") }
+        parts.append("\(verified) verified")
+        if !verifyFailures.isEmpty { parts.append("\(verifyFailures.count) failed verification") }
+        if !failures.isEmpty { parts.append("\(failures.count) not copied") }
+        if cancelled { parts.append("stopped") }
+        return parts.joined(separator: " · ")
+    }
+    var failed: Bool { !failures.isEmpty || !verifyFailures.isEmpty }
+}
+
+/// The file work. Runs off the main thread.
+enum BackupEngine {
+    static let safetyNetFolder = ".aom-safetynet"
+    static let safetyNetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return formatter
+    }()
+
+    enum Failure: LocalizedError {
+        case unsafe(String), missing(String), noRoom(needed: Int64, available: Int64)
+        var errorDescription: String? {
+            switch self {
+            case .unsafe(let reason): return reason
+            case .missing(let path): return "\(path) isn't available."
+            case .noRoom(let needed, let available):
+                return "Not enough room: \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) to copy, \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)) free."
+            }
+        }
+    }
+
+    /// Every regular file and symlink under `root`, relative paths.
+    static func scan(_ root: URL, skipping skip: String? = nil) -> [String: BackupEntry] {
+        var entries: [String: BackupEntry] = [:]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [],
+                                                              errorHandler: { _, _ in true }) else { return [:] }
+        let base = root.standardizedFileURL.path
+        for case let url as URL in enumerator {
+            let path = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
+            if let skip, path == skip || path.hasPrefix(skip + "/") { enumerator.skipDescendants(); continue }
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true || values.isSymbolicLink == true else { continue }
+            entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+        }
+        return entries
+    }
+
+    static func run(_ set: BackupSet, now: Date = Date(), isCancelled: () -> Bool = { false },
+                    progress: (Int, Int) -> Void = { _, _ in }) throws -> BackupResult {
+        if let problem = BackupPlanner.problem(source: set.source, destination: set.destination) { throw Failure.unsafe(problem) }
+        let fm = FileManager.default
+        let source = URL(fileURLWithPath: set.source, isDirectory: true)
+        let destination = URL(fileURLWithPath: set.destination, isDirectory: true)
+        guard fm.fileExists(atPath: source.path) else { throw Failure.missing(set.source) }
+        // The destination's disk must be there; the folder itself may be new.
+        guard fm.fileExists(atPath: destination.deletingLastPathComponent().path) else { throw Failure.missing(set.destination) }
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        let plan = BackupPlanner.plan(source: scan(source), destination: scan(destination, skipping: safetyNetFolder), mode: set.mode)
+        let available = (try? destination.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? Int64.max
+        guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
+            throw Failure.noRoom(needed: plan.bytesToCopy, available: available)
+        }
+
+        var result = BackupResult(unchanged: plan.unchanged.count)
+        let total = plan.copies.count + plan.deletions.count
+        var done = 0
+        var copied: [String] = []
+        for path in plan.copies {
+            if isCancelled() { result.cancelled = true; break }
+            let from = source.appendingPathComponent(path), to = destination.appendingPathComponent(path)
+            do {
+                try copy(from, to: to)
+                copied.append(path)
+                result.copied += 1
+            } catch {
+                result.failures.append("\(path): \(error.localizedDescription)")
+            }
+            done += 1; progress(done, total)
+        }
+        if !result.cancelled, !plan.deletions.isEmpty {
+            let net = destination.appendingPathComponent(safetyNetFolder).appendingPathComponent(safetyNetFormatter.string(from: now))
+            for path in plan.deletions {
+                if isCancelled() { result.cancelled = true; break }
+                let item = destination.appendingPathComponent(path), kept = net.appendingPathComponent(path)
+                do {
+                    try fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fm.moveItem(at: item, to: kept)
+                    result.movedToSafetyNet += 1
+                } catch {
+                    result.failures.append("\(path): \(error.localizedDescription)")
+                }
+                done += 1; progress(done, total)
+            }
+        }
+        for path in copied + BackupPlanner.verifySample(plan.unchanged) {
+            if isCancelled() { result.cancelled = true; break }
+            if sameContents(source.appendingPathComponent(path), destination.appendingPathComponent(path)) {
+                result.verified += 1
+            } else {
+                result.verifyFailures.append(path)
+            }
+        }
+        pruneSafetyNet(destination, now: now, days: set.safetyNetDays)
+        return result
+    }
+
+    /// Copies one item (a file or a symlink), replacing what is there, with
+    /// its dates. Via a temporary name, so a cut-off copy never replaces a
+    /// good one.
+    static func copy(_ from: URL, to: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
+        try fm.copyItem(at: from, to: temporary)
+        if (try? to.checkResourceIsReachable()) == true || (try? fm.destinationOfSymbolicLink(atPath: to.path)) != nil {
+            try fm.removeItem(at: to)
+        }
+        try fm.moveItem(at: temporary, to: to)
+    }
+
+    static func sameContents(_ a: URL, _ b: URL) -> Bool {
+        if let linkA = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path) {
+            return (try? FileManager.default.destinationOfSymbolicLink(atPath: b.path)) == linkA
+        }
+        guard let hashA = sha256(a), let hashB = sha256(b) else { return false }
+        return hashA == hashB
+    }
+
+    static func sha256(_ url: URL) -> SHA256.Digest? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+        return hasher.finalize()
+    }
+
+    static func pruneSafetyNet(_ destination: URL, now: Date, days: Int) {
+        let net = destination.appendingPathComponent(safetyNetFolder)
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: net.path) else { return }
+        for name in BackupPlanner.expiredSafetyNets(names, now: now, days: days) {
+            try? FileManager.default.removeItem(at: net.appendingPathComponent(name))
+        }
+    }
+}
+
+/// The sets, their schedule and runs.
+@MainActor
+final class BackupModel: ObservableObject {
+    static let shared = BackupModel()
+    static let key = "AOMBackupSets"
+
+    @Published var isPresented = false
+    @Published var sets: [BackupSet] = [] { didSet { save() } }
+    @Published private(set) var running: UUID?
+    @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
+    private var timer: Timer?
+    private var mountObserver: NSObjectProtocol?
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key),
+           let saved = try? JSONDecoder().decode([BackupSet].self, from: data) { sets = saved }
+    }
+
+    func present() { isPresented = true }
+
+    /// Checks due sets every 15 minutes and when a disk connects. Only runs
+    /// when a set is scheduled.
+    func startScheduler() {
+        guard sets.contains(where: { $0.schedule != .manual }) else {
+            timer?.invalidate(); timer = nil
+            return
+        }
+        if timer == nil {
+            let timer = Timer(timeInterval: 900, repeats: true) { _ in MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+            timer.tolerance = 60
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+        if mountObserver == nil {
+            mountObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification,
+                                                                              object: nil, queue: .main) { _ in
+                // The volume needs a moment before its folders answer.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+            }
+        }
+        // After sleep or a restart: whatever fell due meanwhile.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+    }
+
+    func runDue(now: Date = Date()) {
+        guard running == nil else { return }
+        let parentExists = { (path: String) in
+            FileManager.default.fileExists(atPath: URL(fileURLWithPath: path).deletingLastPathComponent().path)
+        }
+        if let due = sets.first(where: { $0.isDue(now: now, destinationAvailable: parentExists($0.destination)) }) {
+            run(due.id)
+        }
+    }
+
+    func run(_ id: UUID) {
+        guard running == nil, let set = sets.first(where: { $0.id == id }) else { return }
+        running = id
+        Self.cancelFlag.value = false
+        progress = (0, 0)
+        DispatchQueue.global(qos: .utility).async {
+            let outcome: Result<BackupResult, Error> = Result {
+                try BackupEngine.run(set, isCancelled: { BackupModel.cancelFlag.value },
+                                     progress: { done, total in
+                                         DispatchQueue.main.async { MainActor.assumeIsolated { BackupModel.shared.progress = (done, total) } }
+                                     })
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { BackupModel.shared.finish(id, outcome) }
+            }
+        }
+    }
+
+    /// Read off the main thread by the copy loop.
+    nonisolated static let cancelFlag = BackupCancelFlag()
+
+    private func finish(_ id: UUID, _ outcome: Result<BackupResult, Error>) {
+        running = nil
+        Self.cancelFlag.value = false
+        guard let index = sets.firstIndex(where: { $0.id == id }) else { return }
+        switch outcome {
+        case .success(let result):
+            sets[index].lastRun = Date()
+            sets[index].lastSummary = result.summary
+            sets[index].lastFailed = result.failed
+            GestureHUD.shared.show(title: result.failed ? "Backup finished with problems" : "Backup finished",
+                                   detail: "\(sets[index].name): \(result.summary)",
+                                   icon: result.failed ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
+            if !result.verifyFailures.isEmpty {
+                GestureLog.shared.logFromAnyThread("Backup \(sets[index].name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
+            }
+        case .failure(let error):
+            sets[index].lastSummary = error.localizedDescription
+            sets[index].lastFailed = true
+            GestureHUD.shared.show(title: "Backup didn't run", detail: "\(sets[index].name): \(error.localizedDescription)",
+                                   icon: "exclamationmark.triangle.fill")
+        }
+    }
+
+    func requestCancel() { Self.cancelFlag.value = true }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(sets) { UserDefaults.standard.set(data, forKey: Self.key) }
+        startScheduler()
+    }
+}
+
+/// A flag the background copy reads.
+final class BackupCancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var value: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return flag }
+        set { lock.lock(); flag = newValue; lock.unlock() }
+    }
+}

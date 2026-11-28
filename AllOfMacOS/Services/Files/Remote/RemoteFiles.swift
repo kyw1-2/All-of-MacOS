@@ -1,0 +1,557 @@
+import CryptoKit
+import Foundation
+import Security
+
+/// 7.25 (DeepSeek 2026-11-28 §5.2, ForkLift/Transmit): remote folders —
+/// WebDAV, S3 and S3-compatible storage, SFTP — browsed, uploaded to,
+/// downloaded from and synced with a local folder.
+///
+/// WebDAV and S3 speak HTTPS through URLSession (S3 signed with AWS
+/// Signature V4). SFTP runs the system's `/usr/bin/sftp` in batch mode, so
+/// it uses your SSH keys, `~/.ssh/config` and ssh-agent; it can't type a
+/// password. Passwords and secret keys live in the Keychain.
+struct RemoteConnection: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case webdav, s3, sftp
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .webdav: return "WebDAV"
+            case .s3: return "S3"
+            case .sftp: return "SFTP"
+            }
+        }
+    }
+    var id = UUID()
+    var name: String
+    var kind: Kind
+    /// WebDAV: the base URL. S3: the endpoint (https://s3.<region>.amazonaws.com
+    /// or an S3-compatible one). SFTP: user@host or a ~/.ssh/config alias.
+    var address: String
+    /// WebDAV user name; S3 access key id. SFTP: unused.
+    var user: String = ""
+    /// S3 bucket.
+    var bucket: String = ""
+    /// S3 region (us-east-1 when empty).
+    var region: String = ""
+    /// SFTP port; 0 = 22.
+    var port: Int = 0
+    /// The folder a connection opens at.
+    var rootPath: String = "/"
+}
+
+struct RemoteItem: Equatable, Identifiable {
+    var path: String          // absolute on the server, "/" separated, no trailing slash for files
+    var name: String
+    var isFolder: Bool
+    var size: Int64
+    var modified: Date?
+    var id: String { path }
+}
+
+enum RemoteError: LocalizedError {
+    case badAddress, http(Int, String), sftp(String), notFound
+    var errorDescription: String? {
+        switch self {
+        case .badAddress: return "The address isn't a valid URL."
+        case .http(let code, let detail): return "The server answered \(code)\(detail.isEmpty ? "" : ": \(detail)")."
+        case .sftp(let detail): return detail.isEmpty ? "sftp failed." : detail
+        case .notFound: return "Not found on the server."
+        }
+    }
+}
+
+protocol RemoteClient {
+    func list(_ path: String) async throws -> [RemoteItem]
+    func download(_ path: String, to local: URL) async throws
+    func upload(_ local: URL, to path: String) async throws
+    func delete(_ path: String) async throws
+    func makeFolder(_ path: String) async throws
+}
+
+extension RemoteClient {
+    /// Every file under `path`, recursively, keyed by path relative to it.
+    func listRecursively(_ path: String, limit: Int = 20_000) async throws -> [String: RemoteItem] {
+        var result: [String: RemoteItem] = [:]
+        var folders = [path]
+        let base = RemotePath.folder(path)
+        while let folder = folders.popLast(), result.count < limit {
+            for item in try await list(folder) {
+                if item.isFolder { folders.append(item.path) } else {
+                    result[String(item.path.dropFirst(base.count))] = item
+                }
+            }
+        }
+        return result
+    }
+}
+
+enum RemotePath {
+    /// "/a/b" → "/a/b/" (a folder prefix), "/" stays "/".
+    static func folder(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
+    static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
+    static func parent(_ path: String) -> String {
+        let trimmed = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
+        guard let slash = trimmed.lastIndex(of: "/"), slash != trimmed.startIndex else { return "/" }
+        return String(trimmed[..<slash])
+    }
+}
+
+// MARK: - Keychain
+
+enum RemoteKeychain {
+    static let service = "com.kyw.allofmacos.remote"
+
+    static func secret(for id: UUID) -> String? {
+        guard !PresetManager.isRunningTests else { return nil }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: id.uuidString, kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    @discardableResult
+    static func setSecret(_ value: String?, for id: UUID, label: String) -> Bool {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                   kSecAttrAccount as String: id.uuidString]
+        SecItemDelete(base as CFDictionary)
+        guard let value, !value.isEmpty else { return true }
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrLabel as String] = "All of MacOS — \(label)"
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+}
+
+enum RemoteClients {
+    static func make(_ connection: RemoteConnection) throws -> RemoteClient {
+        let secret = RemoteKeychain.secret(for: connection.id) ?? ""
+        switch connection.kind {
+        case .webdav:
+            guard let url = URL(string: connection.address), url.scheme?.hasPrefix("http") == true else { throw RemoteError.badAddress }
+            return WebDAVClient(base: url, user: connection.user, password: secret)
+        case .s3:
+            let endpoint = connection.address.isEmpty ? "https://s3.\(connection.region.isEmpty ? "us-east-1" : connection.region).amazonaws.com" : connection.address
+            guard let url = URL(string: endpoint) else { throw RemoteError.badAddress }
+            return S3Client(endpoint: url, bucket: connection.bucket, region: connection.region.isEmpty ? "us-east-1" : connection.region,
+                            accessKey: connection.user, secretKey: secret)
+        case .sftp:
+            guard !connection.address.isEmpty else { throw RemoteError.badAddress }
+            return SFTPClient(destination: connection.address, port: connection.port)
+        }
+    }
+}
+
+// MARK: - WebDAV
+
+struct WebDAVClient: RemoteClient {
+    let base: URL
+    let user: String
+    let password: String
+    var session: URLSession = .shared
+
+    func url(_ path: String) -> URL {
+        let encoded = path.split(separator: "/", omittingEmptySubsequences: true)
+            .map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0) }
+            .joined(separator: "/")
+        var string = base.absoluteString
+        if string.hasSuffix("/") { string.removeLast() }
+        return URL(string: string + "/" + encoded + (path.hasSuffix("/") && !encoded.isEmpty ? "/" : "")) ?? base
+    }
+
+    private func request(_ method: String, _ path: String) -> URLRequest {
+        var request = URLRequest(url: url(path))
+        request.httpMethod = method
+        if !user.isEmpty {
+            request.setValue("Basic " + Data("\(user):\(password)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        }
+        request.timeoutInterval = 60
+        return request
+    }
+
+    private func check(_ response: URLResponse, _ data: Data = Data()) throws {
+        guard let http = response as? HTTPURLResponse else { return }
+        guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 404 { throw RemoteError.notFound }
+            throw RemoteError.http(http.statusCode, String(data: data.prefix(200), encoding: .utf8) ?? "")
+        }
+    }
+
+    func list(_ path: String) async throws -> [RemoteItem] {
+        var request = request("PROPFIND", RemotePath.folder(path))
+        request.setValue("1", forHTTPHeaderField: "Depth")
+        request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#.utf8)
+        let (data, response) = try await session.data(for: request)
+        try check(response, data)
+        let basePath = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
+        return WebDAVParser.items(data, basePath: basePath)
+            .filter { RemotePath.folder($0.path) != RemotePath.folder(path) }
+    }
+
+    func download(_ path: String, to local: URL) async throws {
+        let (temporary, response) = try await session.download(for: request("GET", path))
+        try check(response)
+        try? FileManager.default.removeItem(at: local)
+        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: temporary, to: local)
+    }
+
+    func upload(_ local: URL, to path: String) async throws {
+        let (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+        try check(response, data)
+    }
+
+    func delete(_ path: String) async throws {
+        let (data, response) = try await session.data(for: request("DELETE", path))
+        try check(response, data)
+    }
+
+    func makeFolder(_ path: String) async throws {
+        let (data, response) = try await session.data(for: request("MKCOL", RemotePath.folder(path)))
+        // 405: it exists already.
+        if (response as? HTTPURLResponse)?.statusCode == 405 { return }
+        try check(response, data)
+    }
+}
+
+/// Pure: a PROPFIND multistatus body → items.
+enum WebDAVParser {
+    static func items(_ data: Data, basePath: String) -> [RemoteItem] {
+        let delegate = Delegate()
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.delegate = delegate
+        parser.parse()
+        return delegate.responses.compactMap { response in
+            guard var href = response.href.removingPercentEncoding ?? Optional(response.href) else { return nil }
+            if let url = URL(string: response.href), url.scheme != nil { href = url.path.removingPercentEncoding ?? url.path }
+            if !basePath.isEmpty, href.hasPrefix(basePath) { href = String(href.dropFirst(basePath.count)) }
+            if !href.hasPrefix("/") { href = "/" + href }
+            let path = href.count > 1 && href.hasSuffix("/") ? String(href.dropLast()) : href
+            let name = path.split(separator: "/").last.map(String.init) ?? "/"
+            return RemoteItem(path: path, name: name, isFolder: response.isCollection, size: response.length,
+                              modified: response.modified.flatMap(httpDate))
+        }
+    }
+
+    static func httpDate(_ string: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: string)
+    }
+
+    private final class Delegate: NSObject, XMLParserDelegate {
+        struct Response { var href = ""; var isCollection = false; var length: Int64 = 0; var modified: String? }
+        var responses: [Response] = []
+        private var current: Response?
+        private var text = ""
+
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+                    attributes: [String: String] = [:]) {
+            text = ""
+            if name == "response" { current = Response() }
+            if name == "collection" { current?.isCollection = true }
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch name {
+            case "href": if current?.href.isEmpty == true { current?.href = value }
+            case "getcontentlength": current?.length = Int64(value) ?? 0
+            case "getlastmodified": current?.modified = value
+            case "response": if let current { responses.append(current) }; current = nil
+            default: break
+            }
+            text = ""
+        }
+    }
+}
+
+// MARK: - S3 (Signature V4)
+
+struct S3Client: RemoteClient {
+    let endpoint: URL
+    let bucket: String
+    let region: String
+    let accessKey: String
+    let secretKey: String
+    var session: URLSession = .shared
+    var now: () -> Date = Date.init
+
+    /// Path-style: endpoint/bucket/key — works with AWS and S3-compatible stores.
+    func url(key: String, query: [(String, String)] = []) -> URL {
+        var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) ?? URLComponents()
+        components.percentEncodedPath = "/" + S3Signer.encode(bucket) + (key.isEmpty ? "" : "/" + S3Signer.encodePath(key))
+        if !query.isEmpty {
+            components.percentEncodedQuery = query.sorted { $0.0 < $1.0 }
+                .map { S3Signer.encode($0.0) + "=" + S3Signer.encode($0.1) }.joined(separator: "&")
+        }
+        return components.url ?? endpoint
+    }
+
+    private func signed(_ method: String, key: String, query: [(String, String)] = []) -> URLRequest {
+        var request = URLRequest(url: url(key: key, query: query))
+        request.httpMethod = method
+        request.timeoutInterval = 120
+        S3Signer.sign(&request, accessKey: accessKey, secretKey: secretKey, region: region, date: now())
+        return request
+    }
+
+    private static func key(_ path: String) -> String { path.hasPrefix("/") ? String(path.dropFirst()) : path }
+
+    private func check(_ response: URLResponse, _ data: Data = Data()) throws {
+        guard let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) else { return }
+        if http.statusCode == 404 { throw RemoteError.notFound }
+        throw RemoteError.http(http.statusCode, S3ListParser.errorMessage(data) ?? "")
+    }
+
+    func list(_ path: String) async throws -> [RemoteItem] {
+        var prefix = Self.key(RemotePath.folder(path))
+        if prefix == "/" || prefix.isEmpty { prefix = "" }
+        var items: [RemoteItem] = []
+        var token: String?
+        repeat {
+            var query = [("list-type", "2"), ("delimiter", "/"), ("prefix", prefix)]
+            if let token { query.append(("continuation-token", token)) }
+            let (data, response) = try await session.data(for: signed("GET", key: "", query: query))
+            try check(response, data)
+            let page = S3ListParser.parse(data)
+            items += page.items.filter { $0.path != "/" + prefix }
+            token = page.next
+        } while token != nil
+        return items
+    }
+
+    func download(_ path: String, to local: URL) async throws {
+        let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)))
+        try check(response)
+        try? FileManager.default.removeItem(at: local)
+        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: temporary, to: local)
+    }
+
+    func upload(_ local: URL, to path: String) async throws {
+        let (data, response) = try await session.upload(for: signed("PUT", key: Self.key(path)), fromFile: local)
+        try check(response, data)
+    }
+
+    func delete(_ path: String) async throws {
+        let (data, response) = try await session.data(for: signed("DELETE", key: Self.key(path)))
+        try check(response, data)
+    }
+
+    /// S3 has no folders; an empty "name/" object stands for one.
+    func makeFolder(_ path: String) async throws {
+        var request = signed("PUT", key: Self.key(RemotePath.folder(path)))
+        request.httpBody = Data()
+        let (data, response) = try await session.data(for: request)
+        try check(response, data)
+    }
+}
+
+/// Pure: AWS Signature Version 4 for S3 (unsigned payload, over HTTPS).
+enum S3Signer {
+    static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    static func encode(_ string: String) -> String {
+        string.addingPercentEncoding(withAllowedCharacters: unreserved) ?? string
+    }
+
+    static func encodePath(_ key: String) -> String {
+        key.split(separator: "/", omittingEmptySubsequences: false).map { encode(String($0)) }.joined(separator: "/")
+    }
+
+    static func sign(_ request: inout URLRequest, accessKey: String, secretKey: String, region: String, date: Date) {
+        guard let url = request.url, let host = url.host else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        let amzDate = formatter.string(from: date)
+        let day = String(amzDate.prefix(8))
+        let hostHeader = url.port.map { "\(host):\($0)" } ?? host
+        let payload = "UNSIGNED-PAYLOAD"
+        request.setValue(amzDate, forHTTPHeaderField: "x-amz-date")
+        request.setValue(payload, forHTTPHeaderField: "x-amz-content-sha256")
+        let headers = [("host", hostHeader), ("x-amz-content-sha256", payload), ("x-amz-date", amzDate)]
+        let signedHeaders = headers.map(\.0).joined(separator: ";")
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let canonical = [request.httpMethod ?? "GET",
+                         components?.percentEncodedPath.isEmpty == false ? components!.percentEncodedPath : "/",
+                         components?.percentEncodedQuery ?? "",
+                         headers.map { "\($0.0):\($0.1)\n" }.joined(),
+                         signedHeaders,
+                         payload].joined(separator: "\n")
+        let scope = "\(day)/\(region)/s3/aws4_request"
+        let toSign = ["AWS4-HMAC-SHA256", amzDate, scope, hex(SHA256.hash(data: Data(canonical.utf8)))].joined(separator: "\n")
+        var key = SymmetricKey(data: Data("AWS4\(secretKey)".utf8))
+        for part in [day, region, "s3", "aws4_request"] {
+            key = SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data(part.utf8), using: key)))
+        }
+        let signature = hex(HMAC<SHA256>.authenticationCode(for: Data(toSign.utf8), using: key))
+        request.setValue("AWS4-HMAC-SHA256 Credential=\(accessKey)/\(scope), SignedHeaders=\(signedHeaders), Signature=\(signature)",
+                         forHTTPHeaderField: "Authorization")
+    }
+
+    static func hex<D: Sequence>(_ bytes: D) -> String where D.Element == UInt8 {
+        bytes.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Pure: ListObjectsV2 results.
+enum S3ListParser {
+    static func parse(_ data: Data) -> (items: [RemoteItem], next: String?) {
+        let delegate = Delegate()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.parse()
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var items = delegate.prefixes.map { prefix -> RemoteItem in
+            let path = "/" + (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
+            return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: true, size: 0, modified: nil)
+        }
+        items += delegate.objects.filter { !$0.key.hasSuffix("/") }.map { object in
+            let path = "/" + object.key
+            return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: false,
+                              size: object.size, modified: iso.date(from: object.modified) ?? ISO8601DateFormatter().date(from: object.modified))
+        }
+        return (items, delegate.truncated ? delegate.next : nil)
+    }
+
+    static func errorMessage(_ data: Data) -> String? {
+        guard let text = String(data: data, encoding: .utf8),
+              let start = text.range(of: "<Message>"), let end = text.range(of: "</Message>"), start.upperBound <= end.lowerBound else { return nil }
+        return String(text[start.upperBound..<end.lowerBound])
+    }
+
+    private final class Delegate: NSObject, XMLParserDelegate {
+        struct Object { var key = ""; var size: Int64 = 0; var modified = "" }
+        var objects: [Object] = []
+        var prefixes: [String] = []
+        var truncated = false
+        var next: String?
+        private var current: Object?
+        private var inPrefixes = false
+        private var text = ""
+
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+                    attributes: [String: String] = [:]) {
+            text = ""
+            if name == "Contents" { current = Object() }
+            if name == "CommonPrefixes" { inPrefixes = true }
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch name {
+            case "Key": current?.key = value
+            case "Size": current?.size = Int64(value) ?? 0
+            case "LastModified": current?.modified = value
+            case "Contents": if let current { objects.append(current) }; current = nil
+            case "Prefix": if inPrefixes { prefixes.append(value) }
+            case "CommonPrefixes": inPrefixes = false
+            case "IsTruncated": truncated = value == "true"
+            case "NextContinuationToken": next = value
+            default: break
+            }
+            text = ""
+        }
+    }
+}
+
+// MARK: - SFTP (system sftp, batch mode)
+
+struct SFTPClient: RemoteClient {
+    let destination: String
+    let port: Int
+
+    /// Runs one batch of sftp commands; key authentication only.
+    func run(_ commands: [String]) async throws -> String {
+        let destination = self.destination, port = self.port
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/sftp")
+                var arguments = ["-b", "-", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+                if port > 0 { arguments += ["-P", String(port)] }
+                process.arguments = arguments + [destination]
+                let input = Pipe(), output = Pipe(), errors = Pipe()
+                process.standardInput = input
+                process.standardOutput = output
+                process.standardError = errors
+                do { try process.run() } catch { continuation.resume(throwing: error); return }
+                input.fileHandleForWriting.write(Data((commands.joined(separator: "\n") + "\n").utf8))
+                try? input.fileHandleForWriting.close()
+                let out = output.fileHandleForReading.readDataToEndOfFile()
+                let err = errors.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 {
+                    continuation.resume(returning: String(decoding: out, as: UTF8.self))
+                } else {
+                    let message = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    continuation.resume(throwing: RemoteError.sftp(message.split(separator: "\n").last.map(String.init) ?? message))
+                }
+            }
+        }
+    }
+
+    static func quote(_ path: String) -> String { "\"" + path.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+
+    func list(_ path: String) async throws -> [RemoteItem] {
+        let output = try await run(["ls -la " + Self.quote(path)])
+        return SFTPListParser.items(output, in: path)
+    }
+
+    func download(_ path: String, to local: URL) async throws {
+        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await run(["get -p " + Self.quote(path) + " " + Self.quote(local.path)])
+    }
+
+    func upload(_ local: URL, to path: String) async throws {
+        _ = try await run(["-mkdir " + Self.quote(RemotePath.parent(path)), "put -p " + Self.quote(local.path) + " " + Self.quote(path)])
+    }
+
+    func delete(_ path: String) async throws { _ = try await run(["rm " + Self.quote(path)]) }
+    func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + Self.quote(path)]) }
+}
+
+/// Pure: `ls -la` output from sftp → items.
+enum SFTPListParser {
+    static func items(_ output: String, in folder: String, now: Date = Date()) -> [RemoteItem] {
+        output.split(separator: "\n").compactMap { raw -> RemoteItem? in
+            let line = String(raw)
+            guard let kind = line.first, "-dl".contains(kind) else { return nil }
+            let fields = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
+            guard fields.count == 9 else { return nil }
+            var name = String(fields[8])
+            if kind == "l", let arrow = name.range(of: " -> ") { name = String(name[..<arrow.lowerBound]) }
+            // sftp prints full paths when given a path; keep the last part.
+            if name.contains("/") { name = name.split(separator: "/").last.map(String.init) ?? name }
+            guard name != ".", name != ".." else { return nil }
+            return RemoteItem(path: RemotePath.join(folder, name), name: name, isFolder: kind == "d",
+                              size: Int64(fields[4]) ?? 0,
+                              modified: date(month: String(fields[5]), day: String(fields[6]), yearOrTime: String(fields[7]), now: now))
+        }
+    }
+
+    /// "Nov 28 12:00" (this year, or last year if that is in the future) or "Nov 28 2025".
+    static func date(month: String, day: String, yearOrTime: String, now: Date) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        if yearOrTime.contains(":") {
+            let year = Calendar.current.component(.year, from: now)
+            formatter.dateFormat = "MMM d yyyy HH:mm"
+            guard let date = formatter.date(from: "\(month) \(day) \(year) \(yearOrTime)") else { return nil }
+            return date > now.addingTimeInterval(86_400) ? Calendar.current.date(byAdding: .year, value: -1, to: date) : date
+        }
+        formatter.dateFormat = "MMM d yyyy"
+        return formatter.date(from: "\(month) \(day) \(yearOrTime)")
+    }
+}

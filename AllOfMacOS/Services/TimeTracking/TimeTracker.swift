@@ -1,0 +1,304 @@
+import AppKit
+import ApplicationServices
+
+/// 7.25 (DeepSeek 2026-11-28 §5.3, Qbserve): automatic time tracking — which
+/// app (and window) was in front, for how long, idle time left out, rated
+/// productive / neutral / distracting, grouped into billable projects.
+///
+/// Off until the user turns it on. Everything stays in
+/// ~/Library/Application Support/All of MacOS/TimeTracking (one JSON file a
+/// day, 90 days kept); window titles only when "Record window titles" is on.
+struct TimeSegment: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var start: Date
+    var end: Date
+    var bundleID: String
+    var app: String
+    var title: String?
+    var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+}
+
+enum TimeCategory: String, Codable, CaseIterable, Identifiable {
+    case productive, neutral, distracting
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
+/// A billable project: segments whose app or window title contains `match`.
+struct TimeProject: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var match: String
+    /// Per hour, in the user's currency; 0 = not billed.
+    var rate: Double = 0
+
+    func matches(_ segment: TimeSegment) -> Bool {
+        let needle = match.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return false }
+        return segment.bundleID.localizedCaseInsensitiveContains(needle) || segment.app.localizedCaseInsensitiveContains(needle)
+            || (segment.title?.localizedCaseInsensitiveContains(needle) ?? false)
+    }
+}
+
+/// Pure: samples → segments.
+struct TimeLedger: Equatable {
+    /// How often the tracker samples.
+    static let sampleInterval: TimeInterval = 5
+    /// Shorter segments are dropped when saved (a glance at another app).
+    static let minimumSegment: TimeInterval = 10
+
+    private(set) var segments: [TimeSegment] = []
+
+    init(segments: [TimeSegment] = []) { self.segments = segments }
+
+    /// One sample: the front app at `now`, or idle. A sample within two
+    /// intervals of the last one, same app and title, extends it; anything
+    /// else starts a new segment. Idle samples end the current segment.
+    mutating func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool) {
+        guard !idle, let bundleID else { open = false; return }
+        if open, var last = segments.last, last.bundleID == bundleID, last.title == title,
+           now.timeIntervalSince(last.end) <= Self.sampleInterval * 2 {
+            last.end = now
+            segments[segments.count - 1] = last
+        } else {
+            // A new segment starts one interval back: the app has been in
+            // front since about the previous sample.
+            let start = open ? (segments.last?.end ?? now) : now
+            segments.append(TimeSegment(start: start, end: now, bundleID: bundleID, app: app, title: title))
+        }
+        open = true
+    }
+
+    private var open = false
+
+    /// The segments worth keeping.
+    var kept: [TimeSegment] { segments.filter { $0.duration >= Self.minimumSegment } }
+}
+
+/// Pure: reports over segments.
+enum TimeReport {
+    struct Row: Identifiable, Equatable {
+        var id: String
+        var name: String
+        var seconds: TimeInterval
+    }
+
+    static func byApp(_ segments: [TimeSegment]) -> [Row] {
+        var rows: [String: Row] = [:]
+        for segment in segments {
+            rows[segment.bundleID, default: Row(id: segment.bundleID, name: segment.app, seconds: 0)].seconds += segment.duration
+        }
+        return rows.values.sorted { $0.seconds > $1.seconds }
+    }
+
+    static func byCategory(_ segments: [TimeSegment], categories: [String: TimeCategory]) -> [TimeCategory: TimeInterval] {
+        var totals: [TimeCategory: TimeInterval] = [:]
+        for segment in segments { totals[categories[segment.bundleID] ?? .neutral, default: 0] += segment.duration }
+        return totals
+    }
+
+    /// The first project that matches each segment.
+    static func project(for segment: TimeSegment, in projects: [TimeProject]) -> TimeProject? {
+        projects.first { $0.matches(segment) }
+    }
+
+    static func byProject(_ segments: [TimeSegment], projects: [TimeProject]) -> [(project: TimeProject, seconds: TimeInterval, amount: Double)] {
+        var seconds: [UUID: TimeInterval] = [:]
+        for segment in segments { if let project = project(for: segment, in: projects) { seconds[project.id, default: 0] += segment.duration } }
+        return projects.compactMap { project in
+            guard let total = seconds[project.id] else { return nil }
+            return (project, total, (total / 3600 * project.rate * 100).rounded() / 100)
+        }
+    }
+
+    static func total(_ segments: [TimeSegment]) -> TimeInterval { segments.reduce(0) { $0 + $1.duration } }
+
+    /// "3 h 12 min", "12 min", "40 s".
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes >= 60 { return "\(minutes / 60) h \(minutes % 60) min" }
+        if minutes > 0 { return "\(minutes) min" }
+        return "\(Int(seconds)) s"
+    }
+
+    /// CSV: start, end, app, title, project, minutes, amount.
+    static func csv(_ segments: [TimeSegment], projects: [TimeProject]) -> String {
+        let formatter = ISO8601DateFormatter()
+        func field(_ value: String) -> String {
+            value.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+        }
+        var lines = ["start,end,app,title,project,minutes,amount"]
+        for segment in segments.sorted(by: { $0.start < $1.start }) {
+            let project = project(for: segment, in: projects)
+            let amount = project.map { (segment.duration / 3600 * $0.rate * 100).rounded() / 100 } ?? 0
+            lines.append([formatter.string(from: segment.start), formatter.string(from: segment.end), field(segment.app),
+                          field(segment.title ?? ""), field(project?.name ?? ""),
+                          String(format: "%.1f", segment.duration / 60), String(format: "%.2f", amount)].joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+/// The live tracker.
+@MainActor
+final class TimeTracker: ObservableObject {
+    static let shared = TimeTracker()
+
+    enum Key {
+        static let enabled = "AOMTimeTrackingEnabled"
+        static let titles = "AOMTimeTrackingTitles"
+        static let idleMinutes = "AOMTimeTrackingIdleMinutes"
+        static let excluded = "AOMTimeTrackingExcluded"
+        static let categories = "AOMTimeTrackingCategories"
+        static let projects = "AOMTimeTrackingProjects"
+    }
+
+    @Published private(set) var today: [TimeSegment] = []
+    @Published var isPaused = false
+    @Published var projects: [TimeProject] = [] { didSet { saveProjects() } }
+    @Published var categories: [String: TimeCategory] = [:] { didSet { saveCategories() } }
+
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Key.enabled) }
+    var recordsTitles: Bool { UserDefaults.standard.object(forKey: Key.titles) as? Bool ?? true }
+    var idleThreshold: TimeInterval { max(1, UserDefaults.standard.object(forKey: Key.idleMinutes) as? Double ?? 5) * 60 }
+    var excluded: Set<String> { Set(UserDefaults.standard.stringArray(forKey: Key.excluded) ?? []) }
+
+    private var ledger = TimeLedger()
+    private var ledgerDay = ""
+    private var timer: Timer?
+    private var samplesSinceSave = 0
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Key.projects),
+           let saved = try? JSONDecoder().decode([TimeProject].self, from: data) { projects = saved }
+        if let raw = UserDefaults.standard.dictionary(forKey: Key.categories) as? [String: String] {
+            categories = raw.compactMapValues(TimeCategory.init(rawValue:))
+        }
+    }
+
+    /// Starts or stops sampling to match the setting.
+    func refresh() {
+        guard isEnabled else {
+            timer?.invalidate(); timer = nil
+            save()
+            return
+        }
+        loadDay(Self.dayKey(Date()))
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: TimeLedger.sampleInterval, repeats: true) { _ in
+            MainActor.assumeIsolated { TimeTracker.shared.sample() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Key.enabled)
+        refresh()
+        objectWillChange.send()
+    }
+
+    private func sample() {
+        let now = Date()
+        let day = Self.dayKey(now)
+        if day != ledgerDay { save(); loadDay(day) }
+        let front = NSWorkspace.shared.frontmostApplication
+        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let bundleID = front?.bundleIdentifier
+        let idle = isPaused || ScreenLock.isLocked || idleSeconds >= idleThreshold
+            || bundleID.map(excluded.contains) == true
+        let title = (!idle && recordsTitles) ? front.flatMap { Self.windowTitle(pid: $0.processIdentifier) } : nil
+        ledger.record(bundleID: bundleID, app: front?.localizedName ?? bundleID ?? "", title: title, at: now, idle: idle)
+        today = ledger.kept
+        samplesSinceSave += 1
+        if samplesSinceSave >= 12 { save() }
+    }
+
+    /// The front window's title, through Accessibility (no screen recording).
+    nonisolated static func windowTitle(pid: pid_t) -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success,
+              let text = title as? String, !text.isEmpty else { return nil }
+        return String(text.prefix(200))
+    }
+
+    // MARK: Storage
+
+    nonisolated static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("All of MacOS/TimeTracking", isDirectory: true)
+    }
+
+    nonisolated static func dayKey(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private func loadDay(_ day: String) {
+        guard day != ledgerDay else { return }
+        ledgerDay = day
+        ledger = TimeLedger(segments: Self.load(day: day))
+        today = ledger.kept
+    }
+
+    func save() {
+        guard !ledgerDay.isEmpty else { return }
+        samplesSinceSave = 0
+        let url = Self.directory.appendingPathComponent("\(ledgerDay).json")
+        do {
+            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(ledger.kept).write(to: url, options: .atomic)
+        } catch {
+            GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+        }
+        Self.prune(keepingDays: 90)
+    }
+
+    nonisolated static func load(day: String) -> [TimeSegment] {
+        let url = directory.appendingPathComponent("\(day).json")
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([TimeSegment].self, from: data)) ?? []
+    }
+
+    /// The last `days` days, today included (today from memory).
+    func segments(days: Int, now: Date = Date()) -> [TimeSegment] {
+        var all: [TimeSegment] = []
+        for offset in 0..<max(1, days) {
+            guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: now) else { continue }
+            let key = Self.dayKey(date)
+            all += key == ledgerDay ? ledger.kept : Self.load(day: key)
+        }
+        return all
+    }
+
+    /// Deletes everything recorded.
+    func eraseAll() {
+        try? FileManager.default.removeItem(at: Self.directory)
+        ledger = TimeLedger()
+        today = []
+    }
+
+    nonisolated private static func prune(keepingDays days: Int) {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
+              let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
+        let oldest = dayKey(cutoff)
+        for file in files where file.hasSuffix(".json") && String(file.dropLast(5)) < oldest {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
+        }
+    }
+
+    private func saveProjects() {
+        if let data = try? JSONEncoder().encode(projects) { UserDefaults.standard.set(data, forKey: Key.projects) }
+    }
+
+    private func saveCategories() {
+        UserDefaults.standard.set(categories.mapValues(\.rawValue), forKey: Key.categories)
+    }
+}

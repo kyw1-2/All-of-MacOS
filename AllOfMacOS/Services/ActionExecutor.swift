@@ -791,7 +791,11 @@ class ActionExecutor {
                   x.isFinite, y.isFinite, (0...1).contains(x), (0...1).contains(y) else {
                 completion(false); return
             }
-            let visible = pointerVisibleFrame(at: point)
+            // 7.25: a recorded click names its window or display; otherwise
+            // the display under the pointer.
+            let visible = (action.parameters.mouseRelativeToWindow == true ? MacroGeometry.frontWindowFrame() : nil)
+                ?? action.parameters.mouseDisplayID.flatMap { MacroGeometry.visibleFrame(display: $0) }
+                ?? pointerVisibleFrame(at: point)
             // y is measured from the top so it reads like the snap zones.
             let target = globalPoint(normalized: CGPoint(x: x, y: y), in: visible)
             let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,

@@ -646,6 +646,13 @@ struct QuickCommandPalette: View {
                 keywords: "quick entry capture note jot remind todo things 빠른 입력 메모 할 일") { QuickEntryController.shared.show() }
         command("files.dualpane", "Two-Pane Browser", "Two folders side by side; drag to copy, ⌘ to move · 두 창 파일", "rectangle.split.2x1",
                 keywords: "dual pane two pane commander transmit copy move files folders 파일 두 창 복사 이동") { AOMFileToolsLauncher.dualPane() }
+        // 7.25 (DeepSeek 2026-11-28): remote files, backups, time, hotspot.
+        command("files.remote", "Remote & Sync", "WebDAV, S3 and SFTP; preview and sync a folder · 원격 동기화", "externaldrive.connected.to.line.below",
+                keywords: "remote sftp s3 webdav sync forklift transmit cloud server upload download 원격 서버 동기화 업로드") { AOMFileToolsLauncher.remoteFiles() }
+        command("tools.backups", "Backups", "Copy a folder to a disk on a schedule, verified · 백업", "externaldrive.badge.timemachine",
+                keywords: "backup mirror safetynet carbon copy cloner ccc rsync 백업 미러") { AOMFileToolsLauncher.backups() }
+        command("tools.hotspot", "Hotspot Saver", "Quit data-hungry apps on a hotspot · 핫스팟", "personalhotspot",
+                keywords: "hotspot tethering data budget tripmode 핫스팟 테더링 데이터") { AOMFileToolsLauncher.hotspotSaver() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
                 keywords: "menu bar icons notch hidden status items ice bar bartender 메뉴바 노치 숨은 아이콘") { MenuBarStripController.shared.show() }
         command("audio.mark", "I Just Heard a Glitch", "Save what AOM saw 10 s before and after; playback isn't touched · 방금 잡음 들림", "waveform.badge.exclamationmark",

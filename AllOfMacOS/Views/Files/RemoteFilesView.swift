@@ -1,0 +1,389 @@
+import AppKit
+import SwiftUI
+
+/// 7.25: Files › Tools › Remote & Sync — saved connections, a browser for
+/// the remote side, uploads/downloads, and a previewed sync with a local
+/// folder (ForkLift). Failed transfers are tried 3 times (1 s, 2 s, 4 s).
+@MainActor
+final class RemoteFilesModel: ObservableObject {
+    static let shared = RemoteFilesModel()
+    static let connectionsKey = "AOMRemoteConnections"
+    static let baselineKey = "AOMRemoteSyncBaselines"
+
+    @Published var connections: [RemoteConnection] = [] { didSet { saveConnections() } }
+    @Published var selected: RemoteConnection.ID?
+    @Published var path = "/"
+    @Published private(set) var items: [RemoteItem] = []
+    @Published private(set) var busy: String?
+    @Published var error: String?
+    // Sync
+    @Published var localFolder: URL?
+    @Published var direction: FileSyncPlanner.Direction = .twoWay
+    @Published var policy: FileSyncPlanner.ConflictPolicy = .newer
+    @Published private(set) var plan: FileSyncPlanner.Plan?
+    @Published private(set) var failures: [String] = []
+    @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
+
+    private var localSnapshot: [String: FileSyncPlanner.Entry] = [:]
+    private var remoteSnapshot: [String: FileSyncPlanner.Entry] = [:]
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.connectionsKey),
+           let saved = try? JSONDecoder().decode([RemoteConnection].self, from: data) { connections = saved }
+    }
+
+    var connection: RemoteConnection? { connections.first { $0.id == selected } }
+
+    private func saveConnections() {
+        if let data = try? JSONEncoder().encode(connections) { UserDefaults.standard.set(data, forKey: Self.connectionsKey) }
+    }
+
+    func open(_ id: RemoteConnection.ID?) {
+        selected = id
+        plan = nil
+        path = connection?.rootPath.isEmpty == false ? connection!.rootPath : "/"
+        refresh()
+    }
+
+    private func client() throws -> RemoteClient {
+        guard let connection else { throw RemoteError.badAddress }
+        return try RemoteClients.make(connection)
+    }
+
+    private func work(_ label: String, _ body: @escaping () async throws -> Void) {
+        busy = label
+        error = nil
+        Task {
+            do { try await body() } catch { self.error = error.localizedDescription }
+            self.busy = nil
+        }
+    }
+
+    func refresh() {
+        guard connection != nil else { items = []; return }
+        let path = self.path
+        work("Listing…") {
+            let listed = try await self.client().list(path)
+            self.items = listed.sorted { ($0.isFolder ? 0 : 1, $0.name.lowercased()) < ($1.isFolder ? 0 : 1, $1.name.lowercased()) }
+        }
+    }
+
+    func enter(_ item: RemoteItem) {
+        guard item.isFolder else { return }
+        path = item.path
+        refresh()
+    }
+
+    func up() {
+        path = RemotePath.parent(path)
+        refresh()
+    }
+
+    func upload() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls.filter { !$0.hasDirectoryPath }, folder = path
+        work("Uploading \(urls.count)…") {
+            let client = try self.client()
+            for url in urls { try await Self.retrying { try await client.upload(url, to: RemotePath.join(folder, url.lastPathComponent)) } }
+            self.refresh()
+        }
+    }
+
+    func download(_ item: RemoteItem) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = item.name
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        work("Downloading…") {
+            let client = try self.client()
+            try await Self.retrying { try await client.download(item.path, to: url) }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    func delete(_ item: RemoteItem) {
+        work("Deleting…") {
+            try await self.client().delete(item.path)
+            self.refresh()
+        }
+    }
+
+    func newFolder(_ name: String) {
+        let target = RemotePath.join(path, name)
+        work("Creating…") {
+            try await self.client().makeFolder(target)
+            self.refresh()
+        }
+    }
+
+    // MARK: Sync
+
+    private var baselineKey: String { "\(selected?.uuidString ?? "")|\(localFolder?.path ?? "")|\(path)" }
+
+    private func baselines() -> [String: FileSyncPlanner.Baseline] {
+        guard let all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data],
+              let data = all[baselineKey] else { return [:] }
+        return (try? JSONDecoder().decode([String: FileSyncPlanner.Baseline].self, from: data)) ?? [:]
+    }
+
+    private func saveBaselines(_ baseline: [String: FileSyncPlanner.Baseline]) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data] ?? [:]
+        all[baselineKey] = try? JSONEncoder().encode(baseline)
+        UserDefaults.standard.set(all, forKey: Self.baselineKey)
+    }
+
+    func preview() {
+        guard let localFolder else { return }
+        let remoteFolder = path
+        work("Comparing…") {
+            let local = await Task.detached { Self.scanLocal(localFolder) }.value
+            let remote = try await self.client().listRecursively(remoteFolder)
+                .mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
+            self.localSnapshot = local
+            self.remoteSnapshot = remote
+            self.failures = []
+            self.plan = FileSyncPlanner.plan(local: local, remote: remote, baseline: self.baselines(),
+                                             direction: self.direction, policy: self.policy)
+        }
+    }
+
+    func runSync() {
+        guard let plan, let localFolder else { return }
+        let remoteFolder = path
+        progress = (0, plan.operations.count)
+        work("Syncing…") {
+            let client = try self.client()
+            var failures: [String] = []
+            for (index, operation) in plan.operations.enumerated() {
+                let local = localFolder.appendingPathComponent(operation.path)
+                let remote = RemotePath.join(remoteFolder, operation.path)
+                do {
+                    try await Self.retrying {
+                        switch operation {
+                        case .upload: try await client.upload(local, to: remote)
+                        case .download: try await client.download(remote, to: local)
+                        case .deleteRemote: try await client.delete(remote)
+                        case .deleteLocal: try FileManager.default.trashItem(at: local, resultingItemURL: nil)
+                        }
+                    }
+                } catch {
+                    failures.append("\(operation.path): \(error.localizedDescription)")
+                }
+                self.progress = (index + 1, plan.operations.count)
+            }
+            self.failures = failures
+            // The new baseline: what both sides hold now.
+            let local = await Task.detached { Self.scanLocal(localFolder) }.value
+            let remote = try await client.listRecursively(remoteFolder).mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
+            var baseline: [String: FileSyncPlanner.Baseline] = [:]
+            for (path, entry) in local { if let other = remote[path] { baseline[path] = .init(local: entry, remote: other) } }
+            self.saveBaselines(baseline)
+            self.plan = FileSyncPlanner.plan(local: local, remote: remote, baseline: baseline, direction: self.direction, policy: self.policy)
+            self.refresh()
+        }
+    }
+
+    nonisolated static func scanLocal(_ root: URL) -> [String: FileSyncPlanner.Entry] {
+        BackupEngine.scan(root).filter { !$0.key.hasPrefix(".") && !$0.key.contains("/.") && !$0.key.hasSuffix(".DS_Store") }
+            .mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
+    }
+
+    /// Three tries with 1 s and 2 s between them.
+    static func retrying(_ body: () async throws -> Void) async throws {
+        var attempt = 1
+        while true {
+            do { try await body(); return } catch {
+                guard attempt < FileSyncPlanner.attempts else { throw error }
+                try await Task.sleep(nanoseconds: UInt64(FileSyncPlanner.backoff(attempt: attempt) * 1_000_000_000))
+                attempt += 1
+            }
+        }
+    }
+}
+
+struct RemoteFilesView: View {
+    @ObservedObject var model: RemoteFilesModel
+    @State private var editing: RemoteConnection?
+    @State private var editingSecret = ""
+    @State private var newFolderName = ""
+    @State private var askingFolder = false
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading, spacing: 0) {
+                List(selection: Binding(get: { model.selected }, set: { model.open($0) })) {
+                    Section("Connections") {
+                        ForEach(model.connections) { connection in
+                            Label(connection.name, systemImage: connection.kind == .s3 ? "cloud" : "server.rack")
+                                .tag(connection.id)
+                                .contextMenu {
+                                    Button("Edit…") { editingSecret = ""; editing = connection }
+                                    Button("Remove", role: .destructive) {
+                                        RemoteKeychain.setSecret(nil, for: connection.id, label: connection.name)
+                                        model.connections.removeAll { $0.id == connection.id }
+                                    }
+                                }
+                        }
+                    }
+                }
+                Divider()
+                Button { editingSecret = ""; editing = RemoteConnection(name: "New Connection", kind: .webdav, address: "https://") } label: {
+                    Label("Add Connection", systemImage: "plus")
+                }
+                .buttonStyle(.borderless).padding(AOMSpace.x2)
+            }
+            .frame(minWidth: 180, idealWidth: 200, maxWidth: 260)
+
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                if model.connection == nil {
+                    AOMEmptyState("Choose a connection", systemImage: "externaldrive.connected.to.line.below",
+                                  message: "WebDAV, S3 (and S3-compatible storage) and SFTP. SFTP uses your SSH keys.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    browser
+                    Divider()
+                    syncPanel
+                }
+            }
+            .padding(AOMSpace.x3)
+            .frame(minWidth: 520)
+        }
+        .sheet(item: $editing) { connection in
+            RemoteConnectionEditor(connection: connection, secret: $editingSecret) { saved in
+                if let index = model.connections.firstIndex(where: { $0.id == saved.id }) { model.connections[index] = saved }
+                else { model.connections.append(saved) }
+                if !editingSecret.isEmpty { RemoteKeychain.setSecret(editingSecret, for: saved.id, label: "\(saved.name) (\(saved.kind.title))") }
+                editing = nil
+                model.open(saved.id)
+            } cancel: { editing = nil }
+        }
+        .alert("New Folder", isPresented: $askingFolder) {
+            TextField("Name", text: $newFolderName)
+            Button("Create") { model.newFolder(newFolderName); newFolderName = "" }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var browser: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack {
+                Button { model.up() } label: { Image(systemName: "chevron.up") }.disabled(model.path == "/")
+                    .accessibilityLabel("Enclosing folder")
+                Text(model.path).font(AOMFont.callout.monospaced()).lineLimit(1).truncationMode(.head)
+                Spacer()
+                if let busy = model.busy { ProgressView().controlSize(.small); Text(busy).font(AOMFont.caption) }
+                Button("Upload…") { model.upload() }
+                Button { askingFolder = true } label: { Image(systemName: "folder.badge.plus") }.accessibilityLabel("New folder")
+                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
+            }
+            if let error = model.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
+            }
+            List(model.items) { item in
+                HStack {
+                    Image(systemName: item.isFolder ? "folder.fill" : "doc").foregroundStyle(item.isFolder ? AOMColor.accent : AOMColor.textSecondary)
+                    Text(item.name).lineLimit(1)
+                    Spacer()
+                    if !item.isFolder {
+                        Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).font(AOMFont.caption).monospacedDigit()
+                    }
+                    if let modified = item.modified {
+                        Text(modified.formatted(date: .abbreviated, time: .shortened)).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { item.isFolder ? model.enter(item) : model.download(item) }
+                .contextMenu {
+                    if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
+                    Button("Delete", role: .destructive) { model.delete(item) }
+                }
+            }
+            .frame(minHeight: 200)
+        }
+    }
+
+    private var syncPanel: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack {
+                Text("Sync this folder with").font(AOMFont.headline)
+                Text(model.localFolder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "a local folder")
+                    .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                Button("Choose…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true; panel.canChooseFiles = false
+                    if panel.runModal() == .OK { model.localFolder = panel.url }
+                }
+            }
+            HStack {
+                Picker("Direction", selection: $model.direction) { ForEach(FileSyncPlanner.Direction.allCases) { Text($0.title).tag($0) } }
+                Picker("Conflicts", selection: $model.policy) { ForEach(FileSyncPlanner.ConflictPolicy.allCases) { Text($0.title).tag($0) } }
+                    .disabled(model.direction != .twoWay)
+            }
+            HStack {
+                Button("Preview") { model.preview() }.disabled(model.localFolder == nil || model.busy != nil)
+                if let plan = model.plan {
+                    Text(plan.summary).font(AOMFont.callout).monospacedDigit()
+                    Spacer()
+                    Button("Sync \(plan.operations.count)") { model.runSync() }
+                        .aomPrimaryButton().disabled(plan.operations.isEmpty || model.busy != nil)
+                }
+            }
+            if model.busy == "Syncing…" {
+                ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
+            }
+            if let plan = model.plan, !plan.conflicts.isEmpty {
+                Text("Conflicts left alone: " + plan.conflicts.prefix(5).joined(separator: ", ") + (plan.conflicts.count > 5 ? " …" : ""))
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+            }
+            if !model.failures.isEmpty {
+                Text("Failed after 3 tries: " + model.failures.prefix(4).joined(separator: "; "))
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText).lineLimit(4)
+            }
+            Text("Two-way remembers the last sync, so a file deleted on one side is deleted on the other; local deletions go to the Trash.")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+        }
+    }
+}
+
+private struct RemoteConnectionEditor: View {
+    @State var connection: RemoteConnection
+    @Binding var secret: String
+    let save: (RemoteConnection) -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            Text("Connection").font(AOMFont.headline)
+            Form {
+                TextField("Name", text: $connection.name)
+                Picker("Kind", selection: $connection.kind) { ForEach(RemoteConnection.Kind.allCases) { Text($0.title).tag($0) } }
+                switch connection.kind {
+                case .webdav:
+                    TextField("URL", text: $connection.address, prompt: Text("https://dav.example.com/remote.php/dav/files/me"))
+                    TextField("User", text: $connection.user)
+                    SecureField("Password (saved in the Keychain)", text: $secret)
+                case .s3:
+                    TextField("Endpoint", text: $connection.address, prompt: Text("empty = AWS, or https://… for S3-compatible"))
+                    TextField("Region", text: $connection.region, prompt: Text("us-east-1"))
+                    TextField("Bucket", text: $connection.bucket)
+                    TextField("Access key ID", text: $connection.user)
+                    SecureField("Secret access key (saved in the Keychain)", text: $secret)
+                case .sftp:
+                    TextField("Host", text: $connection.address, prompt: Text("user@host or a ~/.ssh/config name"))
+                    TextField("Port", value: $connection.port, format: .number, prompt: Text("22"))
+                    Text("SFTP signs in with your SSH keys or ssh-agent; it can't use a password.")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                }
+                TextField("Start in", text: $connection.rootPath)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Save") { save(connection) }.keyboardShortcut(.defaultAction).disabled(connection.name.isEmpty)
+            }
+        }
+        .padding(AOMSpace.x5)
+        .frame(width: 480)
+    }
+}

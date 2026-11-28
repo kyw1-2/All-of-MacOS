@@ -17,6 +17,13 @@ struct StatisticsView: View {
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
     @StateObject private var toast = AOMToastModel()
+    /// 7.25: gestures (the page until now) or where the time went.
+    @AppStorage("AOMInsightsMode") private var mode: Mode = .gestures
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case gestures = "Gestures", time = "Time"
+        var id: String { rawValue }
+    }
 
     /// The question each figure answers is scoped to one period.
     enum Period: String, CaseIterable, Identifiable {
@@ -89,6 +96,50 @@ struct StatisticsView: View {
     }
 
     var body: some View {
+        Group {
+            if mode == .time {
+                TimeReportView(period: period)
+            } else {
+                gesturesPage
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .aomPage("Insights")
+        .aomObserving(observation)
+        .onChange(of: period) { _, _ in selectedBucket = nil }
+        .aomPageToolbar {
+            ToolbarItemGroup(placement: .automatic) {
+                Picker("Show", selection: $mode) {
+                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .aomSegmented()
+                .help("Gesture statistics, or the time spent in each app")
+                Picker("Period", selection: $period) {
+                    ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .aomSegmented()
+                .help("The period every figure on this page covers")
+                if mode == .gestures {
+                    Button { confirmingReset = true } label: {
+                        Label("Reset Statistics", systemImage: "arrow.counterclockwise")
+                    }
+                    .disabled(stats.totalGestures == 0)
+                    .help("Start counting again from zero")
+                }
+            }
+        }
+        .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
+            Button("Reset Statistics", role: .destructive) {
+                stats.reset()
+                toast.show("Statistics reset; counting starts again now")
+            }
+        } message: {
+            Text("Counts start again from zero. Your gestures and actions are not changed.")
+        }
+        .aomToast(toast)
+    }
+
+    private var gesturesPage: some View {
         GeometryReader { geometry in
             let layout = Layout(width: geometry.size.width)
             let now = Date()
@@ -130,33 +181,6 @@ struct StatisticsView: View {
                 eventLogSection(series, now: now)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .aomPage("Insights")
-        .aomObserving(observation)
-        .onChange(of: period) { _, _ in selectedBucket = nil }
-        .aomPageToolbar {
-            ToolbarItemGroup(placement: .automatic) {
-                Picker("Period", selection: $period) {
-                    ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .aomSegmented()
-                .help("The period every figure on this page covers")
-                Button { confirmingReset = true } label: {
-                    Label("Reset Statistics", systemImage: "arrow.counterclockwise")
-                }
-                .disabled(stats.totalGestures == 0)
-                .help("Start counting again from zero")
-            }
-        }
-        .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
-            Button("Reset Statistics", role: .destructive) {
-                stats.reset()
-                toast.show("Statistics reset; counting starts again now")
-            }
-        } message: {
-            Text("Counts start again from zero. Your gestures and actions are not changed.")
-        }
-        .aomToast(toast)
     }
 
     // MARK: - Header (d.9)

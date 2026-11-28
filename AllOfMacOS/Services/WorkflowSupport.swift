@@ -350,18 +350,6 @@ final class GestureHUD {
         return panel
     }
 
-    private static func makeCornerMask(size: NSSize, radius: CGFloat) -> NSImage {
-        let image = NSImage(size: size)
-        image.lockFocus()
-        let path = NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: radius, yRadius: radius)
-        NSColor.black.setFill()
-        path.fill()
-        image.unlockFocus()
-        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        image.resizingMode = .stretch
-        return image
-    }
-
     func show(_ text: String) {
         let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         let title = lines.first.map(String.init) ?? text
@@ -391,22 +379,31 @@ final class GestureHUD {
         // an instruction) gets a wider card, several lines and more time;
         // until 3.3.1 about 25 characters of it were visible for 1.1 s.
         let notice = Self.isNotice(detail)
-        let size = notice ? NSSize(width: 320, height: 210) : NSSize(width: 200, height: 160)
+        let card = notice ? NSSize(width: 320, height: 210) : NSSize(width: 200, height: 160)
+        let size = AOMHUDWindow.windowSize(card: card)
         let panel = panel ?? makePanel(size: size, interactive: false)
+        AOMHUDWindow.configure(panel)
+        // White type on the dark HUD material in every appearance: in Light
+        // mode `.hudWindow` turned light grey under white text (7.25).
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.setContentSize(size)
         self.panel = panel
         let token = UUID()
         generation = token
 
-        // Genuine Apple-native HUD with behind-window frosted glass blur + corner mask to eliminate square artifacts
-        let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        // Behind-window blur cut to the card's continuous rounded rectangle,
+        // with the drawn shadow round it (no window shadow: its Dark Mode
+        // outline was the black frame round the HUD — see AOMHUDWindow).
+        let root = NSView(frame: NSRect(origin: .zero, size: size))
+        let ring = NSHostingView(rootView: AOMHUDShadowRing(radius: 20))
+        ring.frame = root.bounds
+        root.addSubview(ring)
+        let margin = AOMHUDWindow.margin
+        let effectView = NSVisualEffectView(frame: NSRect(x: margin, y: margin, width: card.width, height: card.height))
         effectView.material = .hudWindow
         effectView.blendingMode = .behindWindow
         effectView.state = .active
-        effectView.maskImage = Self.makeCornerMask(size: size, radius: 20)
-        effectView.wantsLayer = true
-        effectView.layer?.cornerRadius = 20
-        effectView.layer?.masksToBounds = true
+        effectView.maskImage = AOMHUDWindow.cardMask(size: card, radius: 20)
 
         let content = NSHostingView(
             rootView: BTTHUDView(
@@ -416,10 +413,11 @@ final class GestureHUD {
                 notice: notice
             )
         )
-        content.frame = NSRect(origin: .zero, size: size)
+        content.frame = effectView.bounds
         content.autoresizingMask = [.width, .height]
         effectView.addSubview(content)
-        panel.contentView = effectView
+        root.addSubview(effectView)
+        panel.contentView = root
 
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {

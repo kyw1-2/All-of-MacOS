@@ -28,6 +28,8 @@ struct AOMAutomationRecipeCanvas: View {
     let steps: [AOMRecipeStepViewModel]
     let onRun: () -> Void
     let onAddStep: () -> Void
+    /// 7.25: Record Steps next to Add Action; nil hides it (previews).
+    var onRecord: (() -> Void)? = nil
     /// False inside the Automation editor, which already scrolls.
     var scrolls = true
     var canRun = true
@@ -74,8 +76,15 @@ struct AOMAutomationRecipeCanvas: View {
                 AOMRecipeStepCard(step: step)
             }
             spineConnector
-            Button(action: onAddStep) { Label("Add Action", systemImage: "plus") }
-                .buttonStyle(AOMTintedButtonStyle())
+            HStack(spacing: AOMSpace.x2) {
+                Button(action: onAddStep) { Label("Add Action", systemImage: "plus") }
+                    .buttonStyle(AOMTintedButtonStyle())
+                if let onRecord {
+                    Button(action: onRecord) { Label("Record Steps", systemImage: "record.circle") }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .help("Do it once and AOM writes the steps. Esc stops.")
+                }
+            }
         }
         .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
     }

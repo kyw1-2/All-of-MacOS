@@ -70,9 +70,12 @@ final class TextCaptureHUDController {
             },
             onClose: { [weak self] in self?.dismiss() },
             onHover: { [weak self] inside in self?.setHovering(inside) })
-        let hosting = NSHostingView(rootView: view)
-        let size = hosting.fittingSize
-        let frame = NSRect(origin: .zero, size: NSSize(width: 380, height: max(96, size.height)))
+        // The card plus the transparent margin of its drawn shadow (7.25:
+        // no window shadow, whose Dark Mode outline framed the card).
+        let hosting = NSHostingView(rootView: view.aomHUDShadow(radius: AOMRadius.hud))
+        let margin = AOMHUDWindow.margin
+        let card = NSSize(width: 380, height: max(96, hosting.fittingSize.height - margin * 2))
+        let frame = NSRect(origin: .zero, size: AOMHUDWindow.windowSize(card: card))
         hosting.frame = frame
 
         // The view draws the shared floating material itself (glass on
@@ -80,7 +83,8 @@ final class TextCaptureHUDController {
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
         panel.setContentSize(frame.size)
-        panel.setFrameOrigin(Self.origin(for: frame.size, anchor: anchor))
+        let origin = Self.origin(for: card, anchor: anchor)
+        panel.setFrameOrigin(NSPoint(x: origin.x - margin, y: origin.y - margin))
 
         panel.alphaValue = 0
         panel.orderFrontRegardless()
@@ -139,9 +143,7 @@ final class TextCaptureHUDController {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 120),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        AOMHUDWindow.configure(panel)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]

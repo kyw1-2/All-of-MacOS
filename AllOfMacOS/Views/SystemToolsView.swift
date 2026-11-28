@@ -14,6 +14,8 @@ struct SystemToolsView: View {
     @ObservedObject private var appAwake = AppAwakeService.shared
     @ObservedObject private var homebrew = HomebrewModel.shared
     @ObservedObject private var vpn = VPNModel.shared
+    @ObservedObject private var backups = BackupModel.shared
+    @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
     /// Read in actions, not observed: a page change never re-renders this view.
@@ -119,6 +121,8 @@ struct SystemToolsView: View {
         .sheet(isPresented: $vpn.isPresented, onDismiss: { model.refreshStates() }) {
             VPNSheet(model: vpn)
         }
+        .sheet(isPresented: $backups.isPresented) { BackupSheet(model: backups) }
+        .sheet(isPresented: $hotspot.isPresented) { HotspotSaverSheet(model: hotspot) }
         .aomToast(model.toasts)
         // Keep Awake and the keyboard lock also change from menus and timers.
         // A hidden page catches up when it is selected (`model.appear()`).

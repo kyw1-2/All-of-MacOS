@@ -118,6 +118,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if appState == nil, let state = AppState.current { appState = state }
         // 7.24: Settings › Appearance styles every AOM window and panel.
         MainActor.assumeIsolated { AOMAppAppearance.start() }
+        // 7.25: opt-in time tracking (Statistics › Time).
+        MainActor.assumeIsolated { TimeTracker.shared.refresh() }
+        // 7.25: scheduled backup sets and Hotspot Saver (both idle unless set up).
+        MainActor.assumeIsolated { BackupModel.shared.startScheduler(); HotspotSaver.shared.refresh() }
         AOMScrollChromePolicy.shared.start()
         // 3.4.32 audit: an ordered-out SwiftUI scene keeps ticking; the
         // animation gate needs a real visibility signal from the window server.
@@ -497,6 +501,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// process. Without this, quitting while dimmed would leave the screen dark
     /// until the user changed the resolution or logged out.
     func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { TimeTracker.shared.save() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop() }
         HardwareCareModel.shared.stop()
         ActionExecutor.cancelAllSequences()

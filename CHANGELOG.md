@@ -1,3 +1,15 @@
+## [7.25.0] - 2026-11-28 — Recording, time, backups, remote folders, and a cleaner HUD
+
+From DeepSeek's spec of five paid-app features (against 7.24.1), each claim checked first. Ledger: `docs/design-7.25.md`.
+
+- **The HUD's black frame is gone** (your report): in Dark Mode macOS drew a thin dark outline round the HUD's window. HUDs now draw their own soft shadow instead. The gesture HUD stays dark with white type in Light Mode too, and its corners are one smooth curve. The Focus, microphone and Text Capture HUDs got the same fix.
+- **Record Steps** (Automation editor): do it once and AOM writes the steps — clicks, keys, typing (Korean too), app switches and pauses. A click on a named button is pressed by name. Otherwise it lands on the same spot in its window or on the same display. Esc stops.
+- **When one shortcut runs several automations**, a small palette asks which one (1–9, A for all, Esc). Settings › Automation turns it off.
+- **Statistics › Time**: which apps your time went to, idle time left out, rated productive or distracting, grouped into billable projects, exported as CSV. Off until you turn it on; it stays on this Mac.
+- **System Tools › Backups**: copy a folder to a disk or another folder, only what changed, checked afterwards. Mirror keeps deleted files in SafetyNet for 7 days. Runs daily, weekly or when the disk connects.
+- **Files › Remote & Sync**: WebDAV, S3 and SFTP (with your SSH keys). Browse, upload and download, or preview a sync with a local folder and run it.
+- **System Tools › Hotspot Saver**: on an iPhone hotspot, quit the apps you choose, open them again after, and get told at 80 % and 100 % of a daily data budget. Blocking apps' traffic, as TripMode does, needs an Apple-signed network filter AOM can't have.
+
 ## [7.24.1] - 2026-11-28 — The tile menus slide in again, and a cleanup
 
 From the Codex audit of orphaned and half-connected code and agy's review of 7.24 (Downloads, 2026-11-28), each claim checked first. Ledger: `docs/design-7.24.md` §5.

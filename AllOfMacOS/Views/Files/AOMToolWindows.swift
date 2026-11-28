@@ -141,6 +141,29 @@ enum AOMFileToolsLauncher {
         }
     }
 
+    /// 7.25: WebDAV / S3 / SFTP connections and a previewed sync.
+    static func remoteFiles() {
+        AOMToolWindows.shared.show("remote", title: "Remote & Sync", size: NSSize(width: 980, height: 680),
+                                   minSize: NSSize(width: 760, height: 520), autosave: "AOMRemoteFiles") {
+            RemoteFilesView(model: RemoteFilesModel.shared)
+        }
+    }
+
+    /// 7.25: the System Tools sheets in windows of their own, for the launcher.
+    static func backups() {
+        AOMToolWindows.shared.show("backups", title: "Backups", size: NSSize(width: 640, height: 460),
+                                   minSize: NSSize(width: 560, height: 360), autosave: "AOMBackupsWindow") {
+            BackupSheet(model: BackupModel.shared)
+        }
+    }
+
+    static func hotspotSaver() {
+        AOMToolWindows.shared.show("hotspot", title: "Hotspot Saver", size: NSSize(width: 540, height: 600),
+                                   minSize: NSSize(width: 480, height: 480), autosave: "AOMHotspotSaverWindow") {
+            HotspotSaverSheet(model: HotspotSaver.shared)
+        }
+    }
+
     static func compareFolders(_ urls: [URL] = []) {
         let model = FolderCompareModel()
         model.left = urls.first

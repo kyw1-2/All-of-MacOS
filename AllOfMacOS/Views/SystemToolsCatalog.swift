@@ -58,8 +58,12 @@ enum SystemToolID: String, CaseIterable, Identifiable {
     case killApps
     // Storage
     case freeUpSpace, eject, installDMG
+    // 7.25: backup sets (CCC) — a new id; the 7.2.2 Time Machine tiles stay removed
+    case backups
     // Network
     case networkInfo, speedTest, vpn, dns
+    // 7.25: TripMode's hotspot profile, monitor-only
+    case hotspotSaver
     // Homebrew
     case homebrew
     // Fix It
@@ -231,11 +235,13 @@ enum SystemToolCatalog {
         // Storage
         .init(id: .freeUpSpace, title: "Free Up Space…", symbol: "externaldrive.badge.minus", group: .storage, keywords: ["cleanup", "trash", "caches", "large files", "duplicates", "xcode", "folder sizes", "downloads", "space", "leftovers", "orphaned", "removed apps"], help: "Scans folder sizes, large files, old downloads, duplicates, data of removed apps, Xcode data, caches and Trash."),
         .init(id: .eject, title: "Eject…", symbol: "eject", group: .storage, keywords: ["usb", "drive", "disk image", "unmount", "external"], help: "Ejects a volume you pick, or every external disk.", kind: .sheet),
+        .init(id: .backups, title: "Backups…", symbol: "externaldrive.badge.timemachine", group: .storage, keywords: ["backup", "백업", "rsync", "mirror", "미러", "copy", "carbon copy cloner", "ccc", "safetynet", "verify"], help: "Copies a folder to another folder or disk on a schedule: only what changed, checked afterwards.", kind: .sheet),
         .init(id: .installDMG, title: "Install Disk Image…", symbol: "externaldrive.badge.plus", group: .storage, keywords: ["dmg", "install", "hdiutil", "disk image"], help: "Copies the app inside a disk image into Applications and ejects the image."),
         // Network
         .init(id: .networkInfo, title: "Network Info…", symbol: "network", group: .network, keywords: ["ip", "local", "public", "wifi", "dns", "rssi", "signal"], help: "Shows the local and public address, Wi-Fi details and DNS servers, each copyable.", kind: .sheet),
         .init(id: .speedTest, title: "Speed Test", symbol: "speedometer", group: .network, keywords: ["networkquality", "bandwidth", "internet"], help: "Measures download, upload and responsiveness with Apple's networkQuality."),
         .init(id: .vpn, title: "VPN…", symbol: "lock.shield", group: .network, keywords: ["vpn", "tailscale", "openvpn", "scutil", "tunnel", "exit node"], help: "Connects or disconnects the VPNs set up on this Mac and Tailscale.", kind: .sheet),
+        .init(id: .hotspotSaver, title: "Hotspot Saver…", symbol: "personalhotspot", group: .network, keywords: ["hotspot", "tethering", "data", "budget", "tripmode", "핫스팟", "테더링", "데이터"], help: "On an iPhone hotspot, quits the apps you choose and counts data against a daily budget.", kind: .sheet),
         .init(id: .dns, title: "Flush DNS", symbol: "arrow.triangle.2.circlepath", group: .network, keywords: ["cache", "mdnsresponder", "resolver"], help: "Clears the DNS cache."),
         // Homebrew
         .init(id: .homebrew, title: "Homebrew…", symbol: "mug", group: .homebrew, keywords: ["brew", "outdated", "upgrade", "installed", "services", "search", "doctor"], help: "Opens outdated, installed and service packages with their live log.", requirement: .homebrew),

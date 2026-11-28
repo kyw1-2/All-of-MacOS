@@ -788,6 +788,12 @@ struct ActionParameters: Codable, Hashable {
     /// Normalized to the pointer display's visible frame, y from the top.
     var mouseX: Double?
     var mouseY: Double?
+    /// 7.25 (recorded clicks): mouseX/Y are in this display's visible frame
+    /// (CGDirectDisplayID), not the one under the pointer when it replays.
+    var mouseDisplayID: UInt32?
+    /// 7.25 (recorded clicks): mouseX/Y are in the front window's frame, so
+    /// the click lands on the same spot wherever the window is now.
+    var mouseRelativeToWindow: Bool?
     var scrollAmount: Int?
     var audioOutputUID: String?
     var volumeStepPercent: Double?

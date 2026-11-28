@@ -446,12 +446,14 @@ final class SystemToolsModel: ObservableObject {
         case .freeUpSpace: cleanupScan = .folderSizes; showFreeUpSpace = true
         case .eject: ejectMenu()
         case .installDMG: FolderRulesModule.installDiskImage()
+        case .backups: BackupModel.shared.present()
         // Network
         case .networkInfo: showNetworkInfo = true
         case .speedTest:
             toast = "Testing the connection (about 20 s)…"
             runInBackground(id, { try NetworkTools.runSpeedTest() }) { self.succeed(id, $0.summary) }
         case .vpn: VPNModel.shared.present()
+        case .hotspotSaver: HotspotSaver.shared.present()
         case .dns: flushDNS()
         // Homebrew
         case .homebrew: HomebrewModel.shared.present(.outdated, refresh: true)

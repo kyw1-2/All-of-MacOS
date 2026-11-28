@@ -674,6 +674,8 @@ enum SettingsCatalog {
             item("shortcutRecorder", .shortcuts, "Capture shortcuts", "Record and change the keys for every capture tool", ["단축키", "키보드", "hotkey", "shortcut"], AnyView(HubActionRow(icon: "command", tint: .indigo, title: "Capture shortcuts", subtitle: "Record and change the keys for every capture tool") {
                 Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue) }
             })),
+            // 7.25: Keyboard Maestro's conflict palette.
+            item("conflictPalette", .automation, "Ask when a shortcut runs several automations", "Pick one with 1–9, or A for all; off runs them all", ["conflict", "충돌", "palette", "팔레트", "shortcut", "단축키", "duplicate", "중복", "keyboard maestro"], AnyView(HubToggleRow(icon: "list.number", tint: .orange, title: "Ask when a shortcut runs several automations", subtitle: "Pick one with 1–9, or A for all; off runs them all", key: ConflictPaletteSettings.key, fallback: true))),
             item("bttPreset", .automation, "Import BTT preset", "Import BetterTouchTool presets: .bttpreset files or copied JSON triggers", ["btt", "프리셋", "Import", "bttpreset", "bettertouchtool", "가져오기"], AnyView(HubActionRow(icon: "square.and.arrow.down", tint: .green, title: "Import BTT preset", subtitle: "Import BetterTouchTool .bttpreset files or copied JSON triggers") {
                 Button("Import…") { NotificationCenter.default.post(name: .aomImportBTTPreset, object: nil) }
             })),
