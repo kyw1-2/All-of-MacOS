@@ -39,7 +39,7 @@ enum FileSyncPlanner {
         var remote: Entry
     }
 
-    enum Operation: Equatable {
+    enum Operation: Hashable {
         case upload(String), download(String), deleteLocal(String), deleteRemote(String)
         var path: String {
             switch self {
