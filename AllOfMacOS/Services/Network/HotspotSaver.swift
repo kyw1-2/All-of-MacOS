@@ -23,9 +23,18 @@ enum HotspotSaverLogic {
         }
     }
 
-    /// Pure: bytes between two readings of a 32-bit interface counter.
+    /// The most a reading 10 s after the last can plausibly add (well over
+    /// any hotspot's speed).
+    static let maxStep: UInt64 = 512 * 1_000_000
+
+    /// Pure: bytes between two readings of a 32-bit interface counter. A
+    /// smaller reading is a wrap only when the last one was near the top;
+    /// otherwise the counter restarted (the hotspot reconnected) and only
+    /// the new count is added — not ~4 GB of phantom use.
     static func delta(previous: UInt64, current: UInt64, width: UInt64 = 1 << 32) -> UInt64 {
-        current >= previous ? current - previous : (width - previous) + current
+        if current >= previous { return min(current - previous, maxStep) }
+        let wrapped = (width - previous) + current
+        return wrapped <= maxStep ? wrapped : min(current, maxStep)
     }
 
     /// Pure: the budget levels (0.8, 1.0) crossed going from `before` to `after` bytes.

@@ -140,6 +140,9 @@ final class AOM725Tests: XCTestCase {
         XCTAssertNotNil(BackupPlanner.problem(source: "/Volumes/Disk/me", destination: "/Volumes/Disk"))
         XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me", destination: "/System/Volumes/x"))
         XCTAssertNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: "/Volumes/Backup/Documents"))
+        XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: NSHomeDirectory()))
+        XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: "/Volumes"))
+        XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: "/Users/other"))
         XCTAssertFalse(BackupPlanner.hasRoom(needed: 100, available: 110))
         XCTAssertTrue(BackupPlanner.hasRoom(needed: 100, available: 120))
         XCTAssertEqual(BackupPlanner.verifySample((0..<50).map(String.init)).count, 5)
@@ -204,6 +207,7 @@ final class AOM725Tests: XCTestCase {
         XCTAssertEqual(HotspotSaverLogic.transition(wasCostly: true, isCostly: true), .none)
         XCTAssertEqual(HotspotSaverLogic.delta(previous: 100, current: 250), 150)
         XCTAssertEqual(HotspotSaverLogic.delta(previous: (1 << 32) - 10, current: 5), 15, "a wrapped 32-bit counter")
+        XCTAssertEqual(HotspotSaverLogic.delta(previous: 1_000_000_000, current: 500), 500, "a counter reset is not 3 GB")
         XCTAssertEqual(HotspotSaverLogic.crossed(before: 700, after: 1_050, budget: 1_000), [0.8, 1.0])
         XCTAssertEqual(HotspotSaverLogic.crossed(before: 850, after: 900, budget: 1_000), [])
         XCTAssertEqual(HotspotSaverLogic.crossed(before: 0, after: 5_000, budget: 0), [])
@@ -296,5 +300,7 @@ final class AOM725Tests: XCTestCase {
         XCTAssertEqual(Calendar.current.component(.year, from: items[1].modified ?? now), 2025)
         XCTAssertEqual(RemotePath.parent("/a/b/c.txt"), "/a/b")
         XCTAssertEqual(RemotePath.parent("/a"), "/")
+        XCTAssertEqual(try SFTPClient.quote(#"a "b"\c"#), #""a \"b\"\\c""#)
+        XCTAssertThrowsError(try SFTPClient.quote("a\nrm -rf x"), "a line break would start a second batch command")
     }
 }

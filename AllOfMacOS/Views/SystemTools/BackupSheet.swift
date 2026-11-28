@@ -52,7 +52,7 @@ struct BackupSheet: View {
                             presenting: confirmingFirst) { set in
             Button("Back Up") { model.run(set.id) }
         } message: { set in
-            Text("Everything in \(set.source) is copied to \(set.destination). Later runs copy only what changed.")
+            Text("Everything in \(set.source) is copied to \(set.destination). Later runs copy only what changed." + (set.mode == .mirror ? " Files already in the destination that aren't in the source are moved to its SafetyNet folder." : ""))
         }
     }
 

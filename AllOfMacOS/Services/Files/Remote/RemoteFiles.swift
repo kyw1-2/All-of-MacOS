@@ -502,24 +502,33 @@ struct SFTPClient: RemoteClient {
         }
     }
 
-    static func quote(_ path: String) -> String { "\"" + path.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+    /// A path as one sftp batch argument. Backslash and quote are escaped;
+    /// a line break would end the command and start another one in the
+    /// batch, so a path with any control character is refused.
+    static func quote(_ path: String) throws -> String {
+        guard !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+            throw RemoteError.sftp("The path contains a line break or control character.")
+        }
+        return "\"" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
 
     func list(_ path: String) async throws -> [RemoteItem] {
-        let output = try await run(["ls -la " + Self.quote(path)])
+        let output = try await run(["ls -la " + (try Self.quote(path))])
         return SFTPListParser.items(output, in: path)
     }
 
     func download(_ path: String, to local: URL) async throws {
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try await run(["get -p " + Self.quote(path) + " " + Self.quote(local.path)])
+        _ = try await run(["get -p " + (try Self.quote(path)) + " " + (try Self.quote(local.path))])
     }
 
     func upload(_ local: URL, to path: String) async throws {
-        _ = try await run(["-mkdir " + Self.quote(RemotePath.parent(path)), "put -p " + Self.quote(local.path) + " " + Self.quote(path)])
+        _ = try await run(["-mkdir " + (try Self.quote(RemotePath.parent(path))),
+                           "put -p " + (try Self.quote(local.path)) + " " + (try Self.quote(path))])
     }
 
-    func delete(_ path: String) async throws { _ = try await run(["rm " + Self.quote(path)]) }
-    func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + Self.quote(path)]) }
+    func delete(_ path: String) async throws { _ = try await run(["rm " + (try Self.quote(path))]) }
+    func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + (try Self.quote(path))]) }
 }
 
 /// Pure: `ls -la` output from sftp → items.

@@ -28,3 +28,11 @@ Fix (`AOMHUDWindow`): HUD panels have no window shadow; a soft shadow is drawn o
 ## 4. Not verified on the real Mac
 
 Recording in real apps, the palette with two real automations, sampling over a day, a backup to an external disk, a WebDAV/S3/SFTP server, a real hotspot.
+
+## 5. Second review (user, mid-turn)
+
+- Compile: SwiftPM builds only on GitHub CI (house rule); SourceKit's "Cannot find ScreenLock/GestureLog" were single-file false positives (both are in the target). CI is the check.
+- `MacroGeometry.target` set a messaging timeout on the system-wide AX element, which changes every AX call in AOM: it now asks the app owning the topmost window at the point (found with CGWindowList) and sets the timeout on that app element.
+- `SFTPClient.quote` refuses control characters (a line break would start another batch command) and escapes backslashes.
+- `BackupEngine.copy` swaps with `replaceItemAt` (the old copy survives a failure); the home folder, `/Users`, any user's home and `/Volumes` are refused as destinations; mirror's first-run dialog says extra destination files go to SafetyNet.
+- Hotspot counter: a smaller reading is a wrap only near the top of the 32-bit range; otherwise a restart, adding only the new count (and at most 512 MB per 10 s).

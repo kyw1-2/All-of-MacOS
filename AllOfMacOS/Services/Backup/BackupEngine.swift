@@ -107,6 +107,13 @@ enum BackupPlanner {
         let dst = URL(fileURLWithPath: destination).standardizedFileURL.path
         if src.isEmpty || dst.isEmpty { return "Choose a source and a destination." }
         if dst == "/" { return "The destination can't be the startup disk itself." }
+        // Folders that hold everything else: a mirror there would move all
+        // of it into SafetyNet.
+        let home = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.path
+        if dst == home || dst == "/Users" || dst == "/Volumes" || RemotePath.parent(dst) == "/Users" {
+            return "Choose a folder for the backup, not \(dst == home || RemotePath.parent(dst) == "/Users" ? "a home folder" : dst) itself."
+        }
+        if src == "/" || src == "/Volumes" { return "Choose a folder to back up, not the whole disk." }
         for system in ["/System", "/Library", "/usr", "/bin", "/sbin", "/Applications"]
         where dst == system || dst.hasPrefix(system + "/") {
             return "The destination can't be inside \(system)."
@@ -269,10 +276,22 @@ enum BackupEngine {
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
         try fm.copyItem(at: from, to: temporary)
-        if (try? to.checkResourceIsReachable()) == true || (try? fm.destinationOfSymbolicLink(atPath: to.path)) != nil {
-            try fm.removeItem(at: to)
+        do {
+            if (try? fm.destinationOfSymbolicLink(atPath: to.path)) != nil {
+                // A link can't be replaced in place; the copy is complete
+                // before the old link goes.
+                try fm.removeItem(at: to)
+                try fm.moveItem(at: temporary, to: to)
+            } else if (try? to.checkResourceIsReachable()) == true {
+                // Atomic swap: if it fails, the old copy is still there.
+                _ = try fm.replaceItemAt(to, withItemAt: temporary)
+            } else {
+                try fm.moveItem(at: temporary, to: to)
+            }
+        } catch {
+            try? fm.removeItem(at: temporary)
+            throw error
         }
-        try fm.moveItem(at: temporary, to: to)
     }
 
     static func sameContents(_ a: URL, _ b: URL) -> Bool {

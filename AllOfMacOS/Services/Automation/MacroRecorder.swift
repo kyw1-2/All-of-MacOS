@@ -394,11 +394,14 @@ enum MacroGeometry {
         var display: CGDirectDisplayID = 0
         var count: UInt32 = 0
         if CGGetDisplaysWithPoint(point, 1, &display, &count) == .success, count > 0 { target.display = display }
-        guard AXIsProcessTrusted() else { return target }
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.1)
+        guard AXIsProcessTrusted(), let owner = windowOwner(at: point) else { return target }
+        // The timeout goes on the app's element: on the system-wide element
+        // it would change every Accessibility call in AOM (AXUIElement.h,
+        // see AXDeadline).
+        let app = AXUIElementCreateApplication(owner)
+        AXUIElementSetMessagingTimeout(app, 0.1)
         var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit else { return target }
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, let hit else { return target }
         if let window = element(hit, kAXWindowAttribute), let frame = frame(of: window), frame.width > 0, frame.height > 0,
            frame.contains(point) {
             target.windowPoint = CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
@@ -414,6 +417,20 @@ enum MacroGeometry {
             target.element = ClickTarget.Element(title: title, identifier: identifier, role: role, bundleID: bundleID)
         }
         return target
+    }
+
+    /// The process owning the topmost ordinary window at a point (window
+    /// bounds and owner need no screen-recording permission).
+    static func windowOwner(at point: CGPoint) -> pid_t? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        for info in list {
+            guard (info[kCGWindowLayer as String] as? Int) == 0,
+                  let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsInfo), bounds.contains(point),
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != getpid() else { continue }
+            return pid
+        }
+        return nil
     }
 
     /// The front app's focused window, for window-relative replays.
