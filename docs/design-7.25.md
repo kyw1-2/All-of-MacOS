@@ -36,3 +36,18 @@ Recording in real apps, the palette with two real automations, sampling over a d
 - `SFTPClient.quote` refuses control characters (a line break would start another batch command) and escapes backslashes.
 - `BackupEngine.copy` swaps with `replaceItemAt` (the old copy survives a failure); the home folder, `/Users`, any user's home and `/Volumes` are refused as destinations; mirror's first-run dialog says extra destination files go to SafetyNet.
 - Hotspot counter: a smaller reading is a wrap only near the top of the 32-bit range; otherwise a restart, adding only the new count (and at most 512 MB per 10 s).
+
+## 6. Third review (user, before release) — the 7.25.0 release run was cancelled to take these
+
+| Point | Checked | Change |
+|---|---|---|
+| Backup nesting / normalization | Nesting both ways and src == dst were already refused; paths were only standardized | Paths canonical (symlinks resolved on the deepest existing folder); test with a symlink to the source |
+| Backup swap on exFAT/SMB | Temp copy already in the destination's own folder | `replaceItemAt` falls back to move-aside → move-in → restore on failure |
+| SFTP option injection | Real: the destination was a bare argument | Refused if it starts with "-" or has spaces/control characters; `--` before it |
+| SFTP first connection | BatchMode fails on an unknown host key | Error explains: run `ssh host` once and check the fingerprint (no silent accept-new) |
+| Recorder blocking the tap | AX ran on main per click | Lookups on a serial queue (order kept for keys too); stop waits for them; 15 min limit |
+| Suppression leak | Pause is in memory only (never persisted), but `resume()` also cleared hand-set per-app pauses | Recording ends only its own indefinite pause (`endIndefinitePause`) |
+| Remote memory | Already streaming (`upload(fromFile:)`, `download`), backup hashes in 1 MB chunks | — (S3 single PUT is limited to 5 GB) |
+| Idle timers | Time tracker and hotspot counter only run when on / on a hotspot; backups only with a scheduled set | Mount observer also removed with no scheduled set; turning Hotspot Saver off on a hotspot reopens the apps |
+| `terminate()` vs force | Already `terminate()` (apps can ask to save) | — |
+| HUD margin clicks | Gesture, Focus, mic HUDs ignore the mouse | Interactive panels (Text Capture HUD, recording bar, conflict palette) have no drawn-shadow margin |

@@ -139,7 +139,7 @@ enum RemoteClients {
             return S3Client(endpoint: url, bucket: connection.bucket, region: connection.region.isEmpty ? "us-east-1" : connection.region,
                             accessKey: connection.user, secretKey: secret)
         case .sftp:
-            guard !connection.address.isEmpty else { throw RemoteError.badAddress }
+            guard SFTPClient.isSafeDestination(connection.address) else { throw RemoteError.badAddress }
             return SFTPClient(destination: connection.address, port: connection.port)
         }
     }
@@ -472,16 +472,38 @@ struct SFTPClient: RemoteClient {
     let destination: String
     let port: Int
 
+    /// user@host, host or a ~/.ssh/config name: no leading "-" (it would be
+    /// read as an option such as -oProxyCommand=…), no spaces or control
+    /// characters.
+    static func isSafeDestination(_ destination: String) -> Bool {
+        !destination.isEmpty && !destination.hasPrefix("-")
+            && !destination.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }
+    }
+
+    /// Pure: sftp's last error line in words a person can act on.
+    static func explain(_ message: String, destination: String) -> String {
+        if message.contains("Host key verification failed") || message.contains("No ED25519 host key is known")
+            || message.contains("No RSA host key is known") || message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+            return "This server's key isn't in ~/.ssh/known_hosts yet (or it changed). Run ssh \(destination) in Terminal once, check the fingerprint, then try again."
+        }
+        if message.contains("Permission denied") {
+            return "The server refused the sign-in. SFTP here uses your SSH keys or ssh-agent (no passwords)."
+        }
+        return message
+    }
+
     /// Runs one batch of sftp commands; key authentication only.
     func run(_ commands: [String]) async throws -> String {
         let destination = self.destination, port = self.port
+        guard Self.isSafeDestination(destination) else { throw RemoteError.badAddress }
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/sftp")
                 var arguments = ["-b", "-", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
                 if port > 0 { arguments += ["-P", String(port)] }
-                process.arguments = arguments + [destination]
+                // "--" ends the options: the destination is never one.
+                process.arguments = arguments + ["--", destination]
                 let input = Pipe(), output = Pipe(), errors = Pipe()
                 process.standardInput = input
                 process.standardOutput = output
@@ -496,7 +518,9 @@ struct SFTPClient: RemoteClient {
                     continuation.resume(returning: String(decoding: out, as: UTF8.self))
                 } else {
                     let message = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(throwing: RemoteError.sftp(message.split(separator: "\n").last.map(String.init) ?? message))
+                    let last = message.split(separator: "\n").last.map(String.init) ?? message
+                    continuation.resume(throwing: RemoteError.sftp(SFTPClient.explain(message.contains("Host key") ? message : last,
+                                                                                      destination: destination)))
                 }
             }
         }

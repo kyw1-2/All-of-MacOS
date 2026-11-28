@@ -70,12 +70,11 @@ final class TextCaptureHUDController {
             },
             onClose: { [weak self] in self?.dismiss() },
             onHover: { [weak self] inside in self?.setHovering(inside) })
-        // The card plus the transparent margin of its drawn shadow (7.25:
-        // no window shadow, whose Dark Mode outline framed the card).
-        let hosting = NSHostingView(rootView: view.aomHUDShadow(radius: AOMRadius.hud))
-        let margin = AOMHUDWindow.margin
-        let card = NSSize(width: 380, height: max(96, hosting.fittingSize.height - margin * 2))
-        let frame = NSRect(origin: .zero, size: AOMHUDWindow.windowSize(card: card))
+        // 7.25: no window shadow (its Dark Mode outline framed the card).
+        // This HUD takes clicks, so it gets no drawn-shadow margin either:
+        // shadow pixels would catch clicks meant for the app behind.
+        let hosting = NSHostingView(rootView: view)
+        let frame = NSRect(origin: .zero, size: NSSize(width: 380, height: max(96, hosting.fittingSize.height)))
         hosting.frame = frame
 
         // The view draws the shared floating material itself (glass on
@@ -83,8 +82,7 @@ final class TextCaptureHUDController {
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
         panel.setContentSize(frame.size)
-        let origin = Self.origin(for: card, anchor: anchor)
-        panel.setFrameOrigin(NSPoint(x: origin.x - margin, y: origin.y - margin))
+        panel.setFrameOrigin(Self.origin(for: frame.size, anchor: anchor))
 
         panel.alphaValue = 0
         panel.orderFrontRegardless()

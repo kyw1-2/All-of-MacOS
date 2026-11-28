@@ -143,6 +143,14 @@ final class AOM725Tests: XCTestCase {
         XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: NSHomeDirectory()))
         XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: "/Volumes"))
         XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Documents", destination: "/Users/other"))
+        XCTAssertNotNil(BackupPlanner.problem(source: "/Users/me/Docs/", destination: "/Users/me/Docs/../Docs/sub"), "normalized first")
+        // A symlink to the source is the source.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aom725-link-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = root.appendingPathComponent("real"), link = root.appendingPathComponent("link")
+        try? FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        XCTAssertNotNil(BackupPlanner.problem(source: real.path, destination: link.appendingPathComponent("backup").path))
         XCTAssertFalse(BackupPlanner.hasRoom(needed: 100, available: 110))
         XCTAssertTrue(BackupPlanner.hasRoom(needed: 100, available: 120))
         XCTAssertEqual(BackupPlanner.verifySample((0..<50).map(String.init)).count, 5)
@@ -302,5 +310,9 @@ final class AOM725Tests: XCTestCase {
         XCTAssertEqual(RemotePath.parent("/a"), "/")
         XCTAssertEqual(try SFTPClient.quote(#"a "b"\c"#), #""a \"b\"\\c""#)
         XCTAssertThrowsError(try SFTPClient.quote("a\nrm -rf x"), "a line break would start a second batch command")
+        XCTAssertTrue(SFTPClient.isSafeDestination("me@host.example"))
+        XCTAssertFalse(SFTPClient.isSafeDestination("-oProxyCommand=touch /tmp/x"))
+        XCTAssertFalse(SFTPClient.isSafeDestination("me@host extra"))
+        XCTAssertTrue(SFTPClient.explain("Host key verification failed.", destination: "me@h").contains("known_hosts"))
     }
 }

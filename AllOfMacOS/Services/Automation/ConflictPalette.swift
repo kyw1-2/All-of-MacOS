@@ -78,7 +78,7 @@ final class ConflictPalette {
                                            guard let self else { return }
                                            self.close(run: index.map { [self.triggers[$0]] } ?? self.triggers)
                                        })
-        let host = NSHostingView(rootView: view.aomHUDShadow(radius: AOMRadius.hud))
+        let host = NSHostingView(rootView: view)
         panel.contentView = host
         let size = host.fittingSize
         panel.setContentSize(size)

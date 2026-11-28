@@ -213,6 +213,12 @@ final class MacroRecorder: ObservableObject {
     private var activationObserver: NSObjectProtocol?
     private var finish: (([TriggerAction]) -> Void)?
     private var pausedAutomations = false
+    private var stopping = false
+    private var limitTimer: Timer?
+    /// A recording left running stops by itself after this long.
+    static let maxDuration: TimeInterval = 15 * 60
+    /// Serial: Accessibility lookups for clicks, off the main thread, in order.
+    nonisolated static let recordQueue = DispatchQueue(label: "com.kyw.allofmacos.macro-recorder", qos: .userInitiated)
     private var panel: NSPanel?
 
     enum StartError: Error { case alreadyRecording, noPermission }
@@ -228,8 +234,10 @@ final class MacroRecorder: ObservableObject {
                 DispatchQueue.main.async { MainActor.assumeIsolated { MacroRecorder.shared.reenableTap() } }
                 return Unmanaged.passUnretained(event)
             }
-            let copy = event.copy()
-            DispatchQueue.main.async { MainActor.assumeIsolated { if let copy { MacroRecorder.shared.handle(copy, type: type) } } }
+            // The tap's run-loop source is on the main run loop: read what
+            // must be read on main (characters, the input source) now and
+            // return; the slow part (Accessibility) runs on `recordQueue`.
+            if let copy = event.copy() { MainActor.assumeIsolated { MacroRecorder.shared.handle(copy, type: type) } }
             return Unmanaged.passUnretained(event)
         }
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
@@ -250,22 +258,38 @@ final class MacroRecorder: ObservableObject {
         isRecording = true
         pausedAutomations = !TriggerSuppression.shared.pause.isGloballyPaused
         if pausedAutomations { TriggerSuppression.shared.pauseUntilResumed() }
+        let limit = Timer(timeInterval: Self.maxDuration, repeats: false) { _ in MainActor.assumeIsolated { MacroRecorder.shared.stop() } }
+        RunLoop.main.add(limit, forMode: .common)
+        limitTimer = limit
         showPanel()
     }
 
-    /// Ends the recording and hands over the steps.
-    func stop() { end(keep: true) }
-    func cancel() { end(keep: false) }
+    /// Ends the recording and hands over the steps, once the clicks still
+    /// being looked up on `recordQueue` have landed.
+    func stop() { finish(keep: true) }
+    func cancel() { finish(keep: false) }
+
+    private func finish(keep: Bool) {
+        guard isRecording, !stopping else { return }
+        stopping = true
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        Self.recordQueue.async {
+            DispatchQueue.main.async { MainActor.assumeIsolated { MacroRecorder.shared.end(keep: keep) } }
+        }
+    }
 
     private func end(keep: Bool) {
         guard isRecording else { return }
+        stopping = false
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil; source = nil
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
-        if pausedAutomations { TriggerSuppression.shared.resume() }
+        // Undo only the pause this recording set; apps paused by hand stay.
+        if pausedAutomations { TriggerSuppression.shared.endIndefinitePause() }
         pausedAutomations = false
+        limitTimer?.invalidate(); limitTimer = nil
         isRecording = false
         panel?.orderOut(nil)
         let steps = MacroRecording.steps(events)
@@ -288,7 +312,7 @@ final class MacroRecorder: ObservableObject {
     }
 
     private func handle(_ event: CGEvent, type: CGEventType) {
-        guard isRecording else { return }
+        guard isRecording, !stopping else { return }
         // AOM's own synthetic events (a step it is running) are not the user's.
         guard event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return }
         let ownApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Bundle.main.bundleIdentifier
@@ -300,8 +324,11 @@ final class MacroRecorder: ObservableObject {
             if code == 53, flags.isDisjoint(with: [.command, .control, .option, .shift]) { stop(); return }
             guard !ownApp, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return }
             let characters = NSEvent(cgEvent: event)?.characters ?? ""
-            events.append(MacroRecordedEvent(time: time, kind: .key(code: code, characters: characters, modifiers: flags.rawValue,
-                                                                    korean: Self.typingKorean())))
+            let recorded = MacroRecordedEvent(time: time, kind: .key(code: code, characters: characters, modifiers: flags.rawValue,
+                                                                     korean: Self.typingKorean()))
+            // Through the queue too, so it stays in order after a click being looked up.
+            Self.recordQueue.async { Self.deliver(recorded) }
+            return
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             let point = event.location
             // Clicks on the recording HUD itself (Stop) are not steps.
@@ -312,11 +339,27 @@ final class MacroRecorder: ObservableObject {
             let normalized = CGPoint(x: (point.x - visible.minX) / visible.width, y: (point.y - visible.minY) / visible.height)
             let button = type == .leftMouseDown ? 0 : (type == .rightMouseDown ? 1 : Int(event.getIntegerValueField(.mouseEventButtonNumber)))
             let count = Int(event.getIntegerValueField(.mouseEventClickState))
-            events.append(MacroRecordedEvent(time: time, kind: .click(button: button, count: max(1, count), normalized: normalized,
-                                                                      modifiers: flags.rawValue, target: MacroGeometry.target(at: point))))
+            let modifiers = flags.rawValue
+            Self.recordQueue.async {
+                let target = MacroGeometry.target(at: point)
+                Self.deliver(MacroRecordedEvent(time: time, kind: .click(button: button, count: max(1, count), normalized: normalized,
+                                                                         modifiers: modifiers, target: target)))
+            }
+            return
         default: break
         }
         updatePanel()
+    }
+
+    nonisolated static func deliver(_ event: MacroRecordedEvent) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let recorder = MacroRecorder.shared
+                guard recorder.isRecording else { return }
+                recorder.events.append(event)
+                recorder.updatePanel()
+            }
+        }
     }
 
     /// The 2-set Korean input method is on (read on the main queue: TIS
@@ -345,13 +388,13 @@ final class MacroRecorder: ObservableObject {
             return panel
         }()
         self.panel = panel
-        let host = NSHostingView(rootView: MacroRecordingBar(recorder: self).aomHUDShadow(radius: AOMRadius.hud))
+        let host = NSHostingView(rootView: MacroRecordingBar(recorder: self))
         panel.contentView = host
         let size = host.fittingSize
         panel.setContentSize(size)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 8 + AOMHUDWindow.margin))
+            panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 8))
         }
         panel.orderFrontRegardless()
     }

@@ -76,7 +76,8 @@ struct AOMHUDShadowRing: View {
 
 extension View {
     /// A HUD card's drawn shadow plus the transparent margin it needs. Use
-    /// with a panel set up by `AOMHUDWindow.configure`.
+    /// with a panel set up by `AOMHUDWindow.configure` that ignores the
+    /// mouse: shadow pixels are not transparent to clicks.
     func aomHUDShadow(radius: CGFloat) -> some View {
         background(AOMHUDShadowRing(radius: radius).padding(-AOMHUDWindow.margin))
             .padding(AOMHUDWindow.margin)

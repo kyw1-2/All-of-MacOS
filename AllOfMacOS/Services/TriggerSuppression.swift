@@ -245,6 +245,12 @@ final class TriggerSuppression: ObservableObject {
         expiryTimer?.invalidate(); expiryTimer = nil
     }
 
+    /// 7.25: ends only an indefinite pause (the one a recording set), so the
+    /// apps paused by hand stay paused — `resume()` would clear them too.
+    func endIndefinitePause() {
+        pause.indefinite = false
+    }
+
     /// Clears global AND per-app pauses.
     func resume() {
         pause = PauseState()

@@ -85,6 +85,9 @@ final class HotspotSaver: ObservableObject {
         guard isEnabled else {
             monitor?.cancel(); monitor = nil
             counterTimer?.invalidate(); counterTimer = nil
+            lastCounter = nil
+            // Turned off on a hotspot: the apps it quit come back now.
+            if isCostly { isCostly = false; resumeApps() }
             return
         }
         todayBytes = usage()[Self.dayKey()] ?? 0

@@ -103,13 +103,14 @@ enum BackupPlanner {
 
     /// Why a set may not run, or nil. Paths are standardized first.
     static func problem(source: String, destination: String) -> String? {
-        let src = URL(fileURLWithPath: source).standardizedFileURL.path
-        let dst = URL(fileURLWithPath: destination).standardizedFileURL.path
-        if src.isEmpty || dst.isEmpty { return "Choose a source and a destination." }
+        if source.isEmpty || destination.isEmpty { return "Choose a source and a destination." }
+        // Symlinks resolved, "..", "." and trailing slashes gone, so a link or
+        // "/Users/me/" can't slip past the checks below.
+        let src = canonical(source), dst = canonical(destination)
         if dst == "/" { return "The destination can't be the startup disk itself." }
         // Folders that hold everything else: a mirror there would move all
         // of it into SafetyNet.
-        let home = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.path
+        let home = canonical(NSHomeDirectory())
         if dst == home || dst == "/Users" || dst == "/Volumes" || RemotePath.parent(dst) == "/Users" {
             return "Choose a folder for the backup, not \(dst == home || RemotePath.parent(dst) == "/Users" ? "a home folder" : dst) itself."
         }
@@ -122,6 +123,22 @@ enum BackupPlanner {
         if dst.hasPrefix(src.hasSuffix("/") ? src : src + "/") { return "The destination is inside the source: each backup would copy itself." }
         if src.hasPrefix(dst.hasSuffix("/") ? dst : dst + "/") { return "The source is inside the destination." }
         return nil
+    }
+
+    /// A path with symlinks resolved (for the part that exists) and
+    /// standardized.
+    static func canonical(_ path: String) -> String {
+        // Resolve the deepest folder that exists (a new destination folder
+        // doesn't yet), then put the rest back.
+        var url = URL(fileURLWithPath: path).standardizedFileURL
+        var tail: [String] = []
+        while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+            tail.insert(url.lastPathComponent, at: 0)
+            url.deleteLastPathComponent()
+        }
+        var resolved = url.resolvingSymlinksInPath()
+        for component in tail { resolved.appendPathComponent(component) }
+        return resolved.standardizedFileURL.path
     }
 
     /// Room for the copy with 20 % to spare.
@@ -283,8 +300,23 @@ enum BackupEngine {
                 try fm.removeItem(at: to)
                 try fm.moveItem(at: temporary, to: to)
             } else if (try? to.checkResourceIsReachable()) == true {
-                // Atomic swap: if it fails, the old copy is still there.
-                _ = try fm.replaceItemAt(to, withItemAt: temporary)
+                do {
+                    // Atomic swap: if it fails, the old copy is still there.
+                    _ = try fm.replaceItemAt(to, withItemAt: temporary)
+                } catch {
+                    // exFAT, FAT and some SMB shares refuse the swap: move
+                    // the old file aside (same folder), put the new one in,
+                    // and bring the old one back if that fails.
+                    let aside = to.deletingLastPathComponent().appendingPathComponent(".aom-old-\(UUID().uuidString)")
+                    try fm.moveItem(at: to, to: aside)
+                    do {
+                        try fm.moveItem(at: temporary, to: to)
+                    } catch {
+                        try? fm.moveItem(at: aside, to: to)
+                        throw error
+                    }
+                    try? fm.removeItem(at: aside)
+                }
             } else {
                 try fm.moveItem(at: temporary, to: to)
             }
@@ -343,7 +375,10 @@ final class BackupModel: ObservableObject {
     /// when a set is scheduled.
     func startScheduler() {
         guard sets.contains(where: { $0.schedule != .manual }) else {
+            // Nothing scheduled: no timer, no mount observer.
             timer?.invalidate(); timer = nil
+            if let mountObserver { NSWorkspace.shared.notificationCenter.removeObserver(mountObserver) }
+            mountObserver = nil
             return
         }
         if timer == nil {
