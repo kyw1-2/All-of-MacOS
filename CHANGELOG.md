@@ -1,3 +1,7 @@
+## [7.25.1] - 2026-11-28 — The menu bar panel grows instead of scrolling
+
+- **The menu bar panel grows down with its content** (your request): opening a tile's choices or more copies makes the panel taller, down to the bottom of the screen, instead of showing a scroll bar at 560 pt. It scrolls only when the whole screen height isn't enough.
+
 ## [7.25.0] - 2026-11-28 — Recording, time, backups, remote folders, and a cleaner HUD
 
 From DeepSeek's spec of five paid-app features (against 7.24.1), each claim checked first. Ledger: `docs/design-7.25.md`.

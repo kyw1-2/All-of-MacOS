@@ -41,10 +41,14 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// copy from the panel is pasted, even though the panel holds the keys.
     private(set) var destination: NSRunningApplication?
 
-    /// 7.24.1 (agy §6.1-1): the panel never covers more than this.
+    /// 7.25.1 (your request): the panel grows down as its content grows —
+    /// an open tile menu, more copies — and scrolls only past the bottom of
+    /// the screen (7.24.1 capped it at 560 pt and scrolled inside, which
+    /// felt cramped). The space below the menu bar less the gaps above and below.
+    static let screenGaps: CGFloat = 6 + 8
     static func maxHeight(visible: CGRect) -> CGFloat {
         guard visible.height > 0 else { return 560 }
-        return min(560, (visible.height * 0.72).rounded())
+        return (visible.height - screenGaps).rounded(.down)
     }
 
     func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
@@ -58,7 +62,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
         let visible = (button.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
-        // 7.24.1: the content scrolls inside (AOMMenuBarCraftPanel); the window never grows past the cap.
+        // The window grows to the content; only past the screen's bottom does the content scroll.
         size.height = min(size.height, Self.maxHeight(visible: visible))
         let panel = AOMStatusPanelWindow(contentRect: NSRect(origin: .zero, size: size),
                                          styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],

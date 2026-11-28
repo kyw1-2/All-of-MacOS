@@ -125,8 +125,8 @@ struct AOMMenuBarCraftPanel: View {
     /// The body's height laid out in full (a hidden copy, measured).
     @State private var naturalBodyHeight: CGFloat = 0
 
-    /// What the body may take of the 560 pt cap: the header, the search
-    /// field, the footer, the gaps and the padding take about 140 pt.
+    /// What the body may take of the screen's height: the header, the
+    /// search field, the footer, the gaps and the padding take about 140 pt.
     static var bodyLimit: CGFloat {
         AOMStatusPanelController.maxHeight(visible: NSScreen.main?.visibleFrame ?? .zero) - 140
     }
@@ -140,7 +140,11 @@ struct AOMMenuBarCraftPanel: View {
             .background(GeometryReader { geometry in
                 Color.clear
                     .onAppear { naturalBodyHeight = geometry.size.height }
-                    .onChange(of: geometry.size.height) { _, height in naturalBodyHeight = height }
+                    .onChange(of: geometry.size.height) { _, height in
+                        naturalBodyHeight = height
+                        // 7.25.1: the window follows the content down.
+                        DispatchQueue.main.async { onResize() }
+                    }
             })
             .frame(height: 0, alignment: .top)
             .clipped()
@@ -155,9 +159,9 @@ struct AOMMenuBarCraftPanel: View {
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 resultsList.frame(height: bodyHeight)
             } else if naturalBodyHeight > Self.bodyLimit {
-                // 7.24.1: past the 560 pt cap (an open tile menu, live
-                // sessions, three copies and the battery row at once) the
-                // body scrolls inside a fixed height; the window never grows.
+                // 7.25.1: only when even the whole screen height isn't
+                // enough (a small display with everything open) does the
+                // body scroll; otherwise the window grows to fit it.
                 ScrollView { mainBody }
                     .frame(height: Self.bodyLimit)
                     .background(bodyMeasure)
