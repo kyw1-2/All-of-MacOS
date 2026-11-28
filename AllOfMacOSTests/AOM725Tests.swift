@@ -308,6 +308,8 @@ final class AOM725Tests: XCTestCase {
         XCTAssertEqual(Calendar.current.component(.year, from: items[1].modified ?? now), 2025)
         XCTAssertEqual(RemotePath.parent("/a/b/c.txt"), "/a/b")
         XCTAssertEqual(RemotePath.parent("/a"), "/")
+        XCTAssertEqual(RemotePath.ancestors("/a/b/c.txt"), ["/a", "/a/b"])
+        XCTAssertEqual(RemotePath.ancestors("/c.txt"), [])
         XCTAssertEqual(try SFTPClient.quote(#"a "b"\c"#), #""a \"b\"\\c""#)
         XCTAssertThrowsError(try SFTPClient.quote("a\nrm -rf x"), "a line break would start a second batch command")
         XCTAssertTrue(SFTPClient.isSafeDestination("me@host.example"))

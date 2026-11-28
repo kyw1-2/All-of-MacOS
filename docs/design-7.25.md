@@ -51,3 +51,9 @@ Recording in real apps, the palette with two real automations, sampling over a d
 | Idle timers | Time tracker and hotspot counter only run when on / on a hotspot; backups only with a scheduled set | Mount observer also removed with no scheduled set; turning Hotspot Saver off on a hotspot reopens the apps |
 | `terminate()` vs force | Already `terminate()` (apps can ask to save) | — |
 | HUD margin clicks | Gesture, Focus, mic HUDs ignore the mouse | Interactive panels (Text Capture HUD, recording bar, conflict palette) have no drawn-shadow margin |
+
+## 7. Real runs before release (harness: the engine sources + stubs, run on this Mac)
+
+- Backups, mirror → second run → change + delete → tamper, on **APFS, exFAT and FAT32** disk images: all pass, no temp files left. Found and fixed: exFAT/FAT report 0 for `volumeAvailableCapacityForImportantUsage`, so every backup there failed "Not enough room" (now falls back to the plain figure, then statfs).
+- Remote two-way sync (3 files incl. 2.5 MB and two nested levels): upload → listing sizes → re-scan 0 diff → byte-identical download → delete, against **SFTP (Oracle, temp folder removed after)**, **WebDAV (rclone serve webdav)** and **S3 (rclone serve s3, SigV4)**: all pass. Found and fixed: WebDAV uploads into missing folders got 409 and SFTP made only one parent level (both now make every missing level); a remote folder that doesn't exist yet now lists as empty instead of failing. Wrong WebDAV password reports 401.
+- Not run: a real external USB disk (none attached), real AWS, recording/palette/time tracking/hotspot in the installed app.

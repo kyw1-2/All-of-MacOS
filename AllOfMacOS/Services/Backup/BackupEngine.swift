@@ -236,8 +236,7 @@ enum BackupEngine {
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
         let plan = BackupPlanner.plan(source: scan(source), destination: scan(destination, skipping: safetyNetFolder), mode: set.mode)
-        let available = (try? destination.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage ?? Int64.max
+        let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
             throw Failure.noRoom(needed: plan.bytesToCopy, available: available)
         }
@@ -283,6 +282,18 @@ enum BackupEngine {
         }
         pruneSafetyNet(destination, now: now, days: set.safetyNetDays)
         return result
+    }
+
+    /// Free bytes on the destination's volume. "Important usage" is APFS
+    /// only: exFAT and FAT report 0 there (found backing up to an exFAT
+    /// image), so the plain figure and statfs are asked next.
+    static func freeSpace(at url: URL) -> Int64 {
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 { return important }
+        if let plain = values?.volumeAvailableCapacity, plain > 0 { return Int64(plain) }
+        var stats = statfs()
+        if statfs(url.path, &stats) == 0 { return Int64(stats.f_bavail) * Int64(stats.f_bsize) }
+        return Int64.max
     }
 
     /// Copies one item (a file or a symlink), replacing what is there, with

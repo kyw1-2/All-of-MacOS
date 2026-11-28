@@ -76,7 +76,12 @@ extension RemoteClient {
         var folders = [path]
         let base = RemotePath.folder(path)
         while let folder = folders.popLast(), result.count < limit {
-            for item in try await list(folder) {
+            let items: [RemoteItem]
+            do { items = try await list(folder) } catch RemoteError.notFound where folder == path {
+                // A folder that isn't there yet (the first sync into it) is empty.
+                return [:]
+            }
+            for item in items {
                 if item.isFolder { folders.append(item.path) } else {
                     result[String(item.path.dropFirst(base.count))] = item
                 }
@@ -90,6 +95,14 @@ enum RemotePath {
     /// "/a/b" → "/a/b/" (a folder prefix), "/" stays "/".
     static func folder(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
     static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
+    /// The folders above a path, top down, without "/": "/a/b/c.txt" → ["/a", "/a/b"].
+    static func ancestors(_ path: String) -> [String] {
+        var result: [String] = []
+        var folder = parent(path)
+        while folder != "/" { result.insert(folder, at: 0); folder = parent(folder) }
+        return result
+    }
+
     static func parent(_ path: String) -> String {
         let trimmed = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
         guard let slash = trimmed.lastIndex(of: "/"), slash != trimmed.startIndex else { return "/" }
@@ -201,7 +214,13 @@ struct WebDAVClient: RemoteClient {
     }
 
     func upload(_ local: URL, to path: String) async throws {
-        let (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+        var (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+        // 409: a parent folder is missing (a sync into new folders). Make
+        // them, top down, and try once more.
+        if (response as? HTTPURLResponse)?.statusCode == 409 {
+            for folder in RemotePath.ancestors(path) { try await makeFolder(folder) }
+            (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+        }
         try check(response, data)
     }
 
@@ -537,7 +556,10 @@ struct SFTPClient: RemoteClient {
     }
 
     func list(_ path: String) async throws -> [RemoteItem] {
-        let output = try await run(["ls -la " + (try Self.quote(path))])
+        let output: String
+        do { output = try await run(["ls -la " + (try Self.quote(path))]) } catch RemoteError.sftp(let message) where message.contains("not found") {
+            throw RemoteError.notFound
+        }
         return SFTPListParser.items(output, in: path)
     }
 
@@ -547,8 +569,10 @@ struct SFTPClient: RemoteClient {
     }
 
     func upload(_ local: URL, to path: String) async throws {
-        _ = try await run(["-mkdir " + (try Self.quote(RemotePath.parent(path))),
-                           "put -p " + (try Self.quote(local.path)) + " " + (try Self.quote(path))])
+        // "-" lets a mkdir of a folder that exists fail quietly; every
+        // missing level is made, top down.
+        let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quote($0)) }
+        _ = try await run(folders + ["put -p " + (try Self.quote(local.path)) + " " + (try Self.quote(path))])
     }
 
     func delete(_ path: String) async throws { _ = try await run(["rm " + (try Self.quote(path))]) }
