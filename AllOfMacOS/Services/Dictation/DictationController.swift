@@ -190,7 +190,9 @@ final class DictationController: ObservableObject {
         self.app = app
         latest = ""
         stopping = false
-        showHUD("Listening…")
+        // "Listening…" only once audio is really captured: words spoken
+        // while the recognizer is still loading would be lost.
+        showHUD("Preparing…")
         refreshMonitors()
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                                object: nil, queue: .main) { [weak self] _ in
@@ -232,6 +234,7 @@ final class DictationController: ObservableObject {
                 }
                 self.engine = engine
                 try engine.start()
+                if self.id == id, !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
             } catch { failed(error, id: id) }
         }
         return true
@@ -240,7 +243,12 @@ final class DictationController: ObservableObject {
     @discardableResult
     func finish() -> Bool {
         guard let id, !stopping else { return false }
-        guard engine != nil else { cancel(); return true }
+        guard engine != nil else {
+            // Let go before the recognizer was ready: nothing was recorded.
+            cancel()
+            GestureHUD.shared.show(title: "Dictation", detail: "Wait until “Listening…” appears, then speak.")
+            return true
+        }
         stopping = true
         stopCapture()
         session?.finish()
