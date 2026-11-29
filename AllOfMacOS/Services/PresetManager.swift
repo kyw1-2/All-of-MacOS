@@ -809,9 +809,11 @@ class PresetManager {
         pendingSave = nil
         saveGeneration += 1
         pendingLock.unlock()
+        // 7.27: the newer preset replaces a pending older one (it was written
+        // first and then overwritten); a backup either asked for is kept.
+        let backup = createBackup || (pending?.backup ?? false)
         persistenceQueue.async { [self] in
-            if let pending { persist(pending.preset, createBackup: pending.backup) }
-            persist(preset, createBackup: createBackup)
+            persist(preset, createBackup: backup)
         }
     }
 
@@ -863,7 +865,8 @@ class PresetManager {
     }
 
     func importPreset(from url: URL) throws -> Preset {
-        let data = try Data(contentsOf: url)
+        // 7.27: bounded read; a huge file is refused instead of loaded whole.
+        let data = try BoundedFileData.read(from: url, maximumBytes: 8 << 20)
         return try PresetCodec.decode(data)
     }
 

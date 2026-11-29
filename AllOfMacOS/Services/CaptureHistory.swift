@@ -345,10 +345,27 @@ final class CaptureHistory: ObservableObject {
         var isPinned: Bool? = nil
     }
 
-    init(directory: URL, residentByteBudget: Int = 512 * 1_024 * 1_024) {
+    /// 7.27: 192 MB of decoded captures (was 512 MB); the rest are read back
+    /// from their PNGs when shown.
+    init(directory: URL, residentByteBudget: Int = 192 * 1_024 * 1_024) {
         self.directory = directory
         self.residentByteBudget = max(0, residentByteBudget)
         load()
+        removeOrphanedImages()
+    }
+
+    /// 7.27: managed PNGs the manifest no longer lists (left by a crash
+    /// between a removal and its file deletion) are deleted at launch.
+    private func removeOrphanedImages() {
+        let known = Set(entries.map(\.id))
+        let directory = directory
+        captureHistoryIOQueue.async {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in names where name.hasSuffix(".png") {
+                guard let id = UUID(uuidString: String(name.dropLast(4))), !known.contains(id) else { continue }
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            }
+        }
     }
 
     private func imageURL(for id: UUID) -> URL { Self.imageURL(for: id, in: directory) }
@@ -578,6 +595,7 @@ final class CaptureHistory: ObservableObject {
     func remove(_ entry: CaptureHistoryEntry) {
         entries.first { $0.id == entry.id }?.retireManagedCache()
         entries.removeAll { $0.id == entry.id }
+        CaptureDragFiles.shared.purge([entry.id]) // 7.27
         persistIndex()
     }
 
@@ -585,6 +603,7 @@ final class CaptureHistory: ObservableObject {
         let removed = entries
         removed.forEach { $0.retireManagedCache() }
         entries.removeAll()
+        CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -613,6 +632,7 @@ final class CaptureHistory: ObservableObject {
         let removed = entries.filter { !$0.isPinned }
         removed.forEach { $0.retireManagedCache() }
         entries.removeAll { !$0.isPinned }
+        CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -633,6 +653,7 @@ final class CaptureHistory: ObservableObject {
         // still holding a discarded entry lets go, never while it is readable.
         discarded.forEach { $0.retireManagedCache() }
         entries.removeAll { removedIDs.contains($0.id) }
+        if !removedIDs.isEmpty { CaptureDragFiles.shared.purge(removedIDs) }
         enforceResidentBudget()
         persistIndex()
     }

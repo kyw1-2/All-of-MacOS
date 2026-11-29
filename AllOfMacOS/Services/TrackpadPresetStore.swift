@@ -157,7 +157,10 @@ final class TrackpadPresetStore {
                 }
             }
             try context.save()
-        } catch { context.rollback(); throw error }
+            // 7.27: the saved objects leave the context's row cache (each save
+            // kept another full copy of every gesture and action in memory).
+            context.reset()
+        } catch { context.rollback(); context.reset(); throw error }
     }
     func load() throws -> Preset? {
         try context.performAndWait {

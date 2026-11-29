@@ -32,6 +32,7 @@ enum AOMSystemSound {
         guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),
               let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else { return nil }
         player.prepareToPlay()
+        if players.count >= 16 { players.removeAll() } // 7.27: bounded (one per sound name)
         players[name] = player
         return player
     }

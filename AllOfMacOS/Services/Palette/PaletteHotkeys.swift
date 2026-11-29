@@ -98,6 +98,13 @@ final class PaletteHotkeyStore: ObservableObject {
     private var numbers: [UInt32: String] = [:]
     private var handlerRef: EventHandlerRef?
     private var onFire: ((PaletteHotkey) -> Void)?
+
+    /// 7.27: a store made for a test or preview removes its Carbon handler
+    /// (whose context is an unretained pointer to it) and its hot keys.
+    deinit {
+        for ref in refs.values { UnregisterEventHotKey(ref) }
+        if let handlerRef { RemoveEventHandler(handlerRef) }
+    }
     private var suspended = false
     private let signature: OSType = 0x414F_4D48 // 'AOMH'
 

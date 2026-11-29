@@ -115,6 +115,13 @@ final class ClipboardMeaningIndex {
         let language = Self.language(of: text)
         guard let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) else { return nil }
         vectors[entry.id] = (entry.contentVersion, language, vector)
+        // 7.27: vectors of items no longer in history go once the index passes
+        // 1,500 (it kept every item ever embedded).
+        if vectors.count > 1_500 {
+            let live = Set(ClipboardStore.shared.entries.map(\.id))
+            vectors = vectors.filter { live.contains($0.key) }
+            if vectors.count > 1_500 { vectors.removeAll() }
+        }
         return (language, vector)
     }
 

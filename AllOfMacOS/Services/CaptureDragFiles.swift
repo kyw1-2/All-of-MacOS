@@ -40,6 +40,17 @@ final class CaptureDragFiles {
         return true
     }
 
+    /// 7.27: the drag files of captures that left the history go at once
+    /// (they stayed until the next launch).
+    func purge<S: Sequence>(_ ids: S) where S.Element == UUID {
+        let removed = Set(ids)
+        guard !removed.isEmpty else { return }
+        for (key, file) in ready where removed.contains(key.id) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent().deletingLastPathComponent())
+            ready[key] = nil
+        }
+    }
+
     /// A ready drag file for the entry's current pixels, if one exists.
     func readyFile(for entry: CaptureHistoryEntry) -> URL? {
         let key = Key(id: entry.id, revision: entry.imageRevision)
