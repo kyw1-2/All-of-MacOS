@@ -157,8 +157,7 @@ final class ScreenCaptureService {
         // 7.27.1: one state for the continuation and a cancel that arrives
         // first. A task already cancelled runs `onCancel` before the body, when
         // there was nothing to resume yet; the cancel was lost and the work ran.
-        struct State { var continuation: CheckedContinuation<T, Error>?; var cancelled = false }
-        let state = AOMLocked(State())
+        let state = AOMLocked<(continuation: CheckedContinuation<T, Error>?, cancelled: Bool)>((nil, false))
         func finish(_ result: Result<T, Error>) {
             guard let continuation = state.withValue({ value -> CheckedContinuation<T, Error>? in
                 defer { value.continuation = nil }
