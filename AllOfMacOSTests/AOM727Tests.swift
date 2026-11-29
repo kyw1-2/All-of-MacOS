@@ -273,17 +273,22 @@ final class AOM727Tests: XCTestCase {
     // MARK: Batch rename
 
     func testBatchRenameSwapsAndShiftsAndUndoes() throws {
-        let a = temporary.appendingPathComponent("a.txt"), b = temporary.appendingPathComponent("b.txt")
-        try Data("A".utf8).write(to: a); try Data("B".utf8).write(to: b)
-        var rows = BatchRename.plan([a, b], find: "", template: "x")
-        rows[0].newName = "b.txt"; rows[1].newName = "a.txt"
-        let swapped = BatchRename.plan([a, b], find: "a", template: "b")
-        XCTAssertEqual(swapped[0].problem, nil, "a name the set gives up is free")
-        let done = try BatchRename.twoPhase([(a, b), (b, a)], move: BatchRename.defaultMove)
-        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "B")
-        XCTAssertEqual(try String(contentsOf: b, encoding: .utf8), "A")
-        let back = BatchRename.undoResult(done)
-        XCTAssertTrue(back.failures.isEmpty)
-        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "A")
+        let one = temporary.appendingPathComponent("1.txt"), two = temporary.appendingPathComponent("2.txt")
+        try Data("one".utf8).write(to: one); try Data("two".utf8).write(to: two)
+        // 1 → 2 and 2 → 3: the first takes a name the set gives up.
+        let shift = BatchRename.plan([one, two], find: "", template: "{n}", startingNumber: 2)
+        XCTAssertEqual(shift.map(\.newName), ["2.txt", "3.txt"])
+        XCTAssertTrue(shift.allSatisfy { $0.problem == nil })
+        let shifted = try BatchRename.apply(shift)
+        XCTAssertEqual(try String(contentsOf: temporary.appendingPathComponent("3.txt"), encoding: .utf8), "two")
+        XCTAssertEqual(try String(contentsOf: two, encoding: .utf8), "one")
+        XCTAssertTrue(BatchRename.undoResult(shifted).failures.isEmpty)
+        XCTAssertEqual(try String(contentsOf: one, encoding: .utf8), "one")
+        XCTAssertEqual(try String(contentsOf: two, encoding: .utf8), "two")
+        // A swap.
+        let swapped = try BatchRename.twoPhase([(one, two), (two, one)], move: BatchRename.defaultMove)
+        XCTAssertEqual(try String(contentsOf: one, encoding: .utf8), "two")
+        XCTAssertTrue(BatchRename.undoResult(swapped).failures.isEmpty)
+        XCTAssertEqual(try String(contentsOf: one, encoding: .utf8), "one")
     }
 }
