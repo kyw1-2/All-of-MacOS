@@ -1,0 +1,18 @@
+import AppKit
+import SwiftUI
+import IOKit.ps
+
+// 7.27: split out of WorkflowSupport.swift (one type per file).
+
+/// Structural comparisons avoid tearing down unrelated event taps on every save.
+struct MonitorBindings: Equatable {
+    var triggers: [Trigger]
+    var groups: [ActivationGroup]
+    init(_ triggers: [Trigger], groups: [ActivationGroup], category: TriggerCategory? = nil) {
+        self.triggers = triggers.filter { category == nil || $0.input.category == category }.map {
+            var runtime = $0; runtime.isFavorite = false; return runtime
+        }
+        let ids = Set(self.triggers.compactMap(\.activationGroupID))
+        self.groups = groups.filter { ids.contains($0.id) || $0.disableGlobalTriggers }
+    }
+}

@@ -47,7 +47,9 @@ enum AOMLocalProxy {
     static func userTrustsScript(folder: URL) -> Bool {
         guard let hash = scriptHash(folder: folder) else { return false }
         if UserDefaults.standard.string(forKey: trustedHashKey) == hash { return true }
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
+        // Tests run a router script they wrote themselves in a temporary folder.
+        if PresetManager.isRunningTests { return true }
+        guard !PresetManager.isUIPreview else { return false }
         let alert = NSAlert()
         alert.messageText = "Start the local AI router?"
         alert.informativeText = "All of MacOS would run \(folder.appendingPathComponent(script).path) with Python. "

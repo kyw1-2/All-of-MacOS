@@ -1610,33 +1610,3 @@ final class ClipboardStore: ObservableObject {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     }
 }
-
-/// Public system sounds provide local feedback without bundling proprietary audio.
-@MainActor
-enum ClipboardAudioFeedback {
-    static func copy() { play("Tink", volume: 0.22) }
-    static func paste() { play("Pop", volume: 0.30) }
-    private static func play(_ name: String, volume: Float) {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        // Off the main thread: NSSound's first play waited for the audio
-        // device and froze the shelf mid-animation.
-        AOMSystemSound.play(name, volume: volume)
-    }
-}
-
-/// Shared wording for Erase History confirmations.
-enum ClipboardEraseCopy {
-    static func message(unpinned: Int) -> String {
-        "\(unpinned) unpinned item\(unpinned == 1 ? "" : "s") will be deleted. Pinboards and pinned items are kept, and Undo Delete restores the erased items until you quit."
-    }
-}
-
-/// Shared wording for deleting a pinboard (panel, Studio).
-enum ClipboardBoardDeletionCopy {
-    static func message(onlyHere: Int) -> String {
-        guard onlyHere > 0 else {
-            return "Every item on this pinboard is also on another pinboard, so no item is deleted. Undo Delete restores the pinboard until you quit."
-        }
-        return "Like Paste, you can delete the pinboard together with the \(onlyHere) item\(onlyHere == 1 ? "" : "s") that \(onlyHere == 1 ? "is" : "are") on no other pinboard, or keep them in Clipboard History, where they follow your history limits. Undo Delete restores either choice until you quit."
-    }
-}

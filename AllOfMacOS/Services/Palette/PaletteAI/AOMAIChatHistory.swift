@@ -1,0 +1,83 @@
+import AppKit
+import Combine
+
+// 7.27: split out of PaletteAI.swift (one type per file).
+
+/// 7.0: past conversations for AI Chat's sidebar, newest first, at most 60,
+/// in Application Support (never answers with errors only).
+@MainActor
+final class AOMAIChatHistory: ObservableObject {
+    static let shared = AOMAIChatHistory()
+
+    struct Record: Codable, Identifiable, Equatable {
+        struct Turn: Codable, Equatable { let role: String; let text: String; var model: String?; var receipt: AOMAIReceipt? = nil }
+        let id: UUID
+        var title: String
+        var date: Date
+        var model: String?
+        var messages: [Turn]
+    }
+
+    @Published private(set) var records: [Record] = []
+    let writer: AOMLatestWriter?
+
+    static var defaultURL: URL? {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return nil }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/AllOfMacOS/AI/chats.json")
+    }
+
+    convenience init() { self.init(url: Self.defaultURL) }
+
+    /// `url` nil keeps the history in memory (tests, previews).
+    /// 7.3: chats.json couldn't be read; see `AOMCheckedFile`.
+    @Published private(set) var problem: FocusDataProblem?
+    private var blocksSaving = false
+
+    init(url: URL?) {
+        writer = url.map { AOMLatestWriter(url: $0) }
+        guard let url else { return }
+        let loaded = AOMCheckedFile.load(url, owner: "Ask AI") { try JSONDecoder().decode([Record].self, from: $0) }
+        records = loaded.value ?? []
+        problem = loaded.problem("Your AI chats")
+        blocksSaving = problem?.blocksSaving == true
+    }
+
+    func save(_ chat: PaletteAIChat) {
+        let turns = chat.messages.filter { $0.role != .error && !$0.text.isEmpty }
+            .map { Record.Turn(role: $0.role == .user ? "user" : "assistant", text: $0.sentText, model: $0.model, receipt: $0.receipt) }
+        guard turns.contains(where: { $0.role == "assistant" }) else { return }
+        save(Record(id: chat.chatID, title: chat.title, date: Date(), model: chat.model.key, messages: turns))
+    }
+
+    /// Chats deleted this session: a later save of the open chat (New Chat,
+    /// closing the launcher) doesn't bring one back (7.3 review, Codex probe).
+    private var deleted: Set<UUID> = []
+
+    func save(_ record: Record) {
+        guard !deleted.contains(record.id) else { return }
+        records.removeAll { $0.id == record.id }
+        records.insert(record, at: 0)
+        if records.count > 60 { records.removeLast(records.count - 60) }
+        write()
+    }
+
+    func delete(_ id: UUID) {
+        deleted.insert(id)
+        records.removeAll { $0.id == id }
+        write()
+    }
+
+    /// 7.2.3 (audit B09): each save and delete wrote the whole list from the
+    /// concurrent global queue, so a big save asked for first could finish
+    /// last and bring back a chat deleted after it. Writes now go through
+    /// one serial writer, and one superseded before it starts is dropped.
+    private func write() {
+        guard let writer, !blocksSaving else { return }
+        let snapshot = records
+        writer.write { try JSONEncoder().encode(snapshot) }
+    }
+
+    /// Waits for pending writes (tests).
+    func flush() { writer?.flush() }
+}

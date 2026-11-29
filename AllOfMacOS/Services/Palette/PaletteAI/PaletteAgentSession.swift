@@ -1,0 +1,141 @@
+import AppKit
+import Combine
+
+// 7.27: split out of PaletteAI.swift (one type per file).
+
+/// 7.0: one Claude Code process kept up for the conversation
+/// (`claude -p --input-format stream-json`): each question is a line on its
+/// stdin, the answer streams back on stdout, and the process waits for the
+/// next one. Measured on this Mac: the first answer starts ~1.3 s after
+/// launch, a follow-up within 0.1 s. Read-only (plan mode), no MCP servers
+/// (they slow the start); ⌘J resumes the same session in Terminal with
+/// everything. Ends after ten idle minutes, a model change or New Chat.
+@MainActor
+final class PaletteAgentSession {
+    var onEvents: (([PaletteAIEvent]) -> Void)?
+    var onExit: ((Int32, String) -> Void)?
+    private var process: Process?
+    private var input: FileHandle?
+    private var key: String?
+    private var idleTimer: Timer?
+    private(set) var isBusy = false
+
+    static var environment: [String: String] {
+        var environment = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        // A GUI app gets launchd's PATH; the CLIs need the user's.
+        environment["PATH"] = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
+                               "/usr/bin", "/bin", "/usr/sbin", "/sbin"].joined(separator: ":")
+        environment["TERM"] = "dumb"
+        return environment
+    }
+
+    /// Pure: the warm session's arguments.
+    nonisolated static func arguments(model: String, system: String, resume: String?) -> [String] {
+        var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages",
+                    "--verbose", "--permission-mode", "plan", "--strict-mcp-config", "--append-system-prompt", system]
+        if model != "default", !model.isEmpty { args += ["--model", model] }
+        if let resume { args += ["--resume", resume] }
+        return args
+    }
+
+    /// Pure: one question as a stream-json input line.
+    nonisolated static func inputLine(_ text: String) -> Data {
+        let object: [String: Any] = ["type": "user", "message": ["role": "user", "content": [["type": "text", "text": text]]]]
+        var data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+        data.append(0x0A)
+        return data
+    }
+
+    func start(executable: String, model: String, system: String, resume: String?) {
+        let key = "\(executable)|\(model)"
+        if let process, process.isRunning, self.key == key { return }
+        stop()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = Self.arguments(model: model, system: system, resume: resume)
+        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        process.environment = Self.environment
+        let output = Pipe(), errors = Pipe(), stdin = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+        process.standardInput = stdin
+        let reader = AgentPipeReader()
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            // 7.27: at end of file the handler is removed; it was called again
+            // and again with empty data (a busy loop) until the process exited.
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil; return }
+            let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: .claude) }
+            guard !events.isEmpty else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.deliver(events) } }
+        }
+        errors.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil } else { reader.appendError(chunk) }
+        }
+        process.terminationHandler = { [weak self] finished in
+            output.fileHandleForReading.readabilityHandler = nil
+            errors.fileHandleForReading.readabilityHandler = nil
+            let status = finished.terminationStatus
+            let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
+                .flatMap { PaletteAIEvent.parse($0, provider: .claude) }
+            let stderr = reader.errorText(errors.fileHandleForReading.drainWithoutWaiting())
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.process === finished else { return }
+                    if !tail.isEmpty { self.deliver(tail) }
+                    self.process = nil
+                    self.input = nil
+                    self.isBusy = false
+                    self.onExit?(status, stderr)
+                }
+            }
+        }
+        do {
+            try process.run()
+            self.process = process
+            AgentPipeReader.disableSIGPIPE(stdin.fileHandleForWriting)
+            self.input = stdin.fileHandleForWriting
+            self.key = key
+            armIdleTimer()
+        } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            errors.fileHandleForReading.readabilityHandler = nil
+            onExit?(-1, error.localizedDescription)
+        }
+    }
+
+    private func deliver(_ events: [PaletteAIEvent]) {
+        if events.contains(where: { if case .done = $0 { return true }; if case .failure = $0 { return true }; return false }) {
+            isBusy = false
+            armIdleTimer()
+        }
+        onEvents?(events)
+    }
+
+    func send(_ text: String) {
+        guard let input, process?.isRunning == true else { onExit?(-1, "Claude Code isn't running"); return }
+        isBusy = true
+        idleTimer?.invalidate()
+        do { try input.write(contentsOf: Self.inputLine(text)) } catch { onExit?(-1, error.localizedDescription) }
+    }
+
+    func stop() {
+        idleTimer?.invalidate()
+        idleTimer = nil
+        isBusy = false
+        try? input?.close()
+        input = nil
+        if let process, process.isRunning { process.terminate() }
+        process = nil
+        key = nil
+    }
+
+    private func armIdleTimer() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: PaletteAIChat.idleReset, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
+    }
+}

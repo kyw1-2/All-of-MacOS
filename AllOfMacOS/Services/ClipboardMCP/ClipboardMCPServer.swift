@@ -1,0 +1,368 @@
+import AppKit
+import CryptoKit
+import Darwin
+import Foundation
+
+// 7.27: split out of ClipboardMCP.swift (one type per file).
+
+@MainActor
+final class ClipboardMCPServer {
+    static let shared = ClipboardMCPServer()
+    private var listenFD: Int32 = -1
+    private var acceptSource: DispatchSourceRead?
+    private var connections: [ObjectIdentifier: Connection] = [:]
+    private let queue = DispatchQueue(label: "com.kyw.allofmacos.mcp")
+
+    /// Starts or stops listening to match the setting.
+    func refresh() {
+        let settings = ClipboardMCPSettings.shared
+        if settings.enabled && !settings.tools.isEmpty && !PresetManager.isRunningTests { start() } else { stop() }
+    }
+
+    func stopForTermination() { stop() }
+    private func start() {
+        guard listenFD < 0 else { return }
+        let url = ClipboardMCPSettings.socketURL
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        unlink(url.path)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let path = Array(url.path.utf8CString)
+        guard path.count <= MemoryLayout.size(ofValue: address.sun_path) else { close(fd); return }
+        withUnsafeMutableBytes(of: &address.sun_path) { raw in
+            path.withUnsafeBytes { raw.copyMemory(from: $0) }
+        }
+        let previous = umask(0o177)
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        umask(previous)
+        guard bound == 0, listen(fd, 8) == 0 else { close(fd); return }
+        chmod(url.path, 0o600)
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        listenFD = fd
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        source.setEventHandler { [weak self] in
+            let client = accept(fd, nil, nil)
+            guard client >= 0 else { return }
+            _ = fcntl(client, F_SETFD, FD_CLOEXEC)
+            // Same-user peers only.
+            var uid: uid_t = 0, gid: gid_t = 0
+            guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); return }
+            Task { @MainActor in self?.adopt(client) }
+        }
+        // 7.27: the listener closes in the cancel handler, after the queue
+        // can no longer run `accept(fd)`; closing it right after cancel()
+        // raced a pending accept against a reused descriptor number.
+        source.setCancelHandler { Darwin.close(fd) }
+        source.resume()
+        acceptSource = source
+    }
+
+    /// 7.27: a cap on open connections, and how long one may stay
+    /// unauthenticated, so slow or hostile local peers cannot use up AOM's
+    /// descriptors.
+    static let maximumConnections = 16
+    static let authenticationTimeout: TimeInterval = 5
+
+    private func stop() {
+        acceptSource?.cancel()
+        acceptSource = nil
+        if listenFD >= 0 { listenFD = -1; unlink(ClipboardMCPSettings.socketURL.path) }
+        for connection in connections.values { connection.close() }
+        connections.removeAll()
+    }
+
+    func dropConnections(of toolID: UUID) {
+        for (key, connection) in connections where connection.toolID == toolID {
+            connection.close(); connections[key] = nil
+        }
+        refresh()
+    }
+
+    private func adopt(_ fd: Int32) {
+        guard listenFD >= 0, connections.count < Self.maximumConnections else {
+            NSLog("[AOM MCP] Refusing a connection (%d open)", connections.count)
+            Darwin.close(fd); return
+        }
+        let connection = Connection(fd: fd, queue: queue)
+        let key = ObjectIdentifier(connection)
+        connections[key] = connection
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.authenticationTimeout) { [weak connection] in
+            MainActor.assumeIsolated {
+                guard let connection, connection.toolID == nil else { return }
+                connection.close()
+            }
+        }
+        connection.onLine = { [weak self, weak connection] line in
+            guard let self, let connection else { return }
+            self.handle(line, on: connection)
+        }
+        connection.onClose = { [weak self] in self?.connections[key] = nil }
+        connection.start()
+    }
+
+    private func handle(_ line: String, on connection: Connection) {
+        guard let data = line.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            // JSON-RPC 2.0: an unparseable request still gets an answer (with a
+            // null id), so the client is never left waiting for a reply.
+            if connection.toolID == nil {
+                connection.send(["aom_mcp_auth": "denied"]); connection.closeAfterFlush()
+            } else {
+                connection.send(ClipboardMCPHandler.parseError)
+            }
+            return
+        }
+        if connection.toolID == nil {
+            // First line authenticates the bridge.
+            guard let token = object["aom_mcp_auth"] as? String,
+                  let tool = ClipboardMCPSettings.shared.tool(forToken: token), ClipboardMCPSettings.shared.enabled else {
+                connection.send(["aom_mcp_auth": "denied"]); connection.closeAfterFlush(); return
+            }
+            connection.toolID = tool.id
+            connection.send(["aom_mcp_auth": "ok"])
+            return
+        }
+        if let toolID = connection.toolID { ClipboardMCPSettings.shared.markUsed(toolID) }
+        let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
+        if let response = ClipboardMCPHandler.handle(object, store: .shared, automationAccess: automation) { connection.send(response) }
+    }
+
+    /// One bridge connection. Reading, writing and teardown run on the
+    /// server's private queue; `send` and `close` are called on the main actor.
+    ///
+    /// Every reply is delivered whole or the connection is closed — never a
+    /// truncated line:
+    /// - Darwin's `accept()` hands back a socket that inherits the listener's
+    ///   O_NONBLOCK. The old `send` wrote in a loop and gave up on the first
+    ///   short write, so once a large reply filled the socket buffer `write`
+    ///   returned EAGAIN and the rest of the line, newline included, was
+    ///   dropped (audit F03: 4,096 of 1,000,015 bytes arrived). Unsent bytes
+    ///   now stay in an outbox that a write source drains as the peer reads,
+    ///   without ever blocking the main thread.
+    /// - A bridge that has exited (its AI tool closed it) turned the next
+    ///   `write` into SIGPIPE, whose default action terminated all of AOM
+    ///   (audit F02). The socket carries SO_NOSIGPIPE, as Apple recommends for
+    ///   BSD sockets, so EPIPE just closes this one connection.
+    final class Connection {
+        let fd: Int32
+        private let queue: DispatchQueue
+        private let readSource: DispatchSourceRead
+        private let writeSource: DispatchSourceWrite
+        // Queue-confined state.
+        private var buffer = Data()
+        private var outbox = Data()
+        private var outboxOffset = 0
+        /// A fresh dispatch source is inactive; it is resumed only while
+        /// output waits for the socket to become writable.
+        private var writeSuspended = true
+        private var shutDown = false
+        private var started = false
+        // Main-actor state.
+        private var closed = false
+        var toolID: UUID?
+        var onLine: (@MainActor (String) -> Void)?
+        var onClose: (@MainActor () -> Void)?
+
+        /// Output a peer has not read beyond this means it stopped reading;
+        /// the connection is closed instead of buffering without bound.
+        static let maximumPendingBytes = 64 * 1_024 * 1_024
+        static let maximumLineBytes = 4 * 1_024 * 1_024
+        /// A peer that takes no bytes at all for this long while a reply
+        /// waits has stopped reading (its AI tool hung): only this connection
+        /// is closed. Any progress, however slow, restarts the clock.
+        static let defaultStallTimeout: TimeInterval = 30
+        private let stallTimeout: TimeInterval
+        // Queue-confined.
+        private var lastProgress = DispatchTime.now()
+        private var stallCheckPending = false
+
+        init(fd: Int32, queue: DispatchQueue, stallTimeout: TimeInterval = Connection.defaultStallTimeout) {
+            self.fd = fd
+            self.queue = queue
+            self.stallTimeout = stallTimeout
+            var on: Int32 = 1
+            _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            // Non-blocking by design rather than by inheritance from the listener.
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            readSource = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+            writeSource = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
+        }
+
+        func start() {
+            guard !started else { return }
+            started = true
+            // The descriptor is closed once, after both sources are cancelled.
+            let fd = fd
+            let remaining = CancelCountdown(2) { Darwin.close(fd) }
+            readSource.setEventHandler { [weak self] in self?.readAvailable() }
+            readSource.setCancelHandler { remaining.tick() }
+            writeSource.setEventHandler { [weak self] in self?.flush() }
+            writeSource.setCancelHandler { remaining.tick() }
+            readSource.resume()
+        }
+
+        deinit {
+            // `close()` normally tore the sources down already. One that was
+            // never started or closed must still not release an inactive or
+            // suspended dispatch source, which libdispatch traps on.
+            guard !shutDown else { return }
+            readSource.cancel(); writeSource.cancel()
+            if !started { readSource.resume(); Darwin.close(fd) }
+            if writeSuspended { writeSource.resume() }
+        }
+
+        private func readAvailable() {
+            var chunk = [UInt8](repeating: 0, count: 65_536)
+            let count = read(fd, &chunk, chunk.count)
+            if count < 0 {
+                // A spurious wake-up or a signal is not the end of the stream.
+                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { return }
+                fail(); return
+            }
+            // EOF, an error or an oversized line: stop the (level-triggered)
+            // sources now rather than once main has run close().
+            guard count > 0 else { fail(); return }
+            buffer.append(contentsOf: chunk[0..<count])
+            guard buffer.count < Self.maximumLineBytes else { fail(); return }
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let lineData = buffer[buffer.startIndex..<newline]
+                buffer.removeSubrange(buffer.startIndex...newline)
+                // Invalid UTF-8 is decoded lossily so the request is still
+                // answered (normally with a JSON-RPC parse error) instead of
+                // being dropped while the client waits for a reply forever.
+                let line = String(decoding: lineData, as: UTF8.self)
+                guard !line.isEmpty else { continue }
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { self?.onLine?(line) }
+                }
+            }
+        }
+
+        /// Serialises on the caller's thread and queues the whole line.
+        func send(_ object: [String: Any]) {
+            guard !closed, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+            data.append(0x0A)
+            queue.async { [self] in enqueue(data) }
+        }
+
+        private func enqueue(_ data: Data) {
+            guard !shutDown else { return }
+            // An idle connection's stall clock starts with its next reply.
+            if outboxOffset >= outbox.count { lastProgress = .now() }
+            if outboxOffset > 0, outboxOffset >= outbox.count / 2 {
+                outbox.removeSubrange(0..<outboxOffset)
+                outboxOffset = 0
+            }
+            outbox.append(data)
+            guard outbox.count - outboxOffset <= Self.maximumPendingBytes else {
+                NSLog("[AOM MCP] Closing a connection whose client stopped reading (%d bytes pending)", outbox.count - outboxOffset)
+                fail(); return
+            }
+            flush()
+        }
+
+        /// Writes as much of the outbox as the socket takes, then waits for
+        /// writability if anything is left.
+        private func flush() {
+            guard !shutDown else { return }
+            while outboxOffset < outbox.count {
+                let written = outbox.withUnsafeBytes { raw -> Int in
+                    write(fd, raw.baseAddress! + outboxOffset, raw.count - outboxOffset)
+                }
+                if written > 0 { outboxOffset += written; lastProgress = .now(); continue }
+                if written < 0, errno == EINTR { continue }
+                if written < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    if writeSuspended { writeSuspended = false; writeSource.resume() }
+                    armStallCheck()
+                    return
+                }
+                // EPIPE, ECONNRESET or a zero-length write: the peer is gone.
+                fail(); return
+            }
+            outbox.removeAll(keepingCapacity: outbox.count <= 1_024 * 1_024)
+            outboxOffset = 0
+            if !writeSuspended { writeSuspended = true; writeSource.suspend() }
+            if closeWhenDrained { fail() }
+        }
+
+        /// The output deadline (audit 2026-10-28 F03: "출력 큐 상한과 기한").
+        private func armStallCheck() {
+            guard !stallCheckPending else { return }
+            stallCheckPending = true
+            queue.asyncAfter(deadline: lastProgress + stallTimeout) { [weak self] in self?.checkStall() }
+        }
+
+        private func checkStall() {
+            stallCheckPending = false
+            guard !shutDown, outboxOffset < outbox.count else { return }
+            let idle = Double(DispatchTime.now().uptimeNanoseconds &- lastProgress.uptimeNanoseconds) / 1e9
+            guard idle >= stallTimeout else { armStallCheck(); return }
+            NSLog("[AOM MCP] Closing a connection whose client read nothing for %.1f s (%d bytes pending)",
+                  idle, outbox.count - outboxOffset)
+            fail()
+        }
+
+        /// Queue side: stop all I/O now and report the close on main.
+        private func fail() {
+            shutDownSources()
+            finish()
+        }
+
+        private func shutDownSources() {
+            guard !shutDown else { return }
+            shutDown = true
+            outbox = Data(); outboxOffset = 0
+            readSource.cancel()
+            writeSource.cancel()
+            // A cancelled source runs its cancel handler only once resumed.
+            if writeSuspended { writeSuspended = false; writeSource.resume() }
+        }
+
+        // Queue-confined: set by `closeAfterFlush`.
+        private var closeWhenDrained = false
+
+        /// 7.27: closes once everything queued so far reached the socket (a
+        /// denial used to be discarded by an immediate close). The stall
+        /// deadline still applies, so a peer that never reads is dropped.
+        func closeAfterFlush() {
+            guard !closed else { return }
+            queue.async { [self] in
+                guard !shutDown else { return }
+                if outboxOffset >= outbox.count { fail() } else { closeWhenDrained = true; armStallCheck() }
+            }
+        }
+
+        private func finish() {
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.close() } }
+        }
+
+        func close() {
+            guard !closed else { return }
+            closed = true
+            // A never-started connection still needs its sources activated
+            // (and cancel handlers installed) before they can be released.
+            start()
+            queue.async { [self] in shutDownSources() }
+            let callback = onClose
+            onClose = nil
+            MainActor.assumeIsolated { callback?() }
+        }
+    }
+
+    /// Runs `action` when `tick()` has been called `count` times. Used by the
+    /// two cancel handlers of one connection, both on its serial queue.
+    private final class CancelCountdown {
+        private var count: Int
+        private let action: () -> Void
+        init(_ count: Int, action: @escaping () -> Void) { self.count = count; self.action = action }
+        func tick() {
+            count -= 1
+            if count == 0 { action() }
+        }
+    }
+}

@@ -1,0 +1,93 @@
+import AppKit
+import SwiftUI
+import IOKit.ps
+
+// 7.27: split out of WorkflowSupport.swift (one type per file).
+
+/// Small named string state shared by workflows. Writes are event-driven, not polled.
+/// Persist only explicitly configured variables; cap storage to prevent unbounded growth.
+enum WorkflowVariables {
+    private static let lock = NSLock()
+    private static let defaults = TriggerSuppression.defaultsForCurrentProcess(tag: "Variables")
+    private static let key = "AOMWorkflowVariables"
+    /// Read through to the defaults every time (3.4.0 audit): a copy cached at
+    /// launch outlived Restore Backup, and the next write (a script result,
+    /// Set Variable) put the old variables back over the restored ones.
+    private static var values: [String: String] {
+        get { defaults.dictionary(forKey: key) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: key) }
+    }
+    static let changed = Notification.Name("AOMWorkflowVariablesChanged")
+
+    static func snapshot() -> [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        return values
+    }
+    static func remove(_ name: String) {
+        lock.lock()
+        var stored = values
+        let removed = stored.removeValue(forKey: name) != nil
+        if removed { values = stored }
+        lock.unlock()
+        if removed { notify() }
+    }
+    private static func notify() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+
+    /// BTT's "place variables into string": `{{var:name}}` becomes the
+    /// variable's value, so one action's result (a script's output, an image
+    /// match, Ask for Input) feeds the next action's text, URL or message.
+    /// Unknown names are left exactly as written, and nothing is replaced
+    /// without the explicit `var:` prefix, so existing text is unchanged.
+    static func interpolate(_ text: String, lookup: (String) -> String? = { value($0) }) -> String {
+        guard text.contains("{{var:"), let expression = interpolationExpression else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        var result = text
+        for match in expression.matches(in: text, range: range).reversed() {
+            guard let whole = Range(match.range, in: result), let nameRange = Range(match.range(at: 1), in: text),
+                  let replacement = lookup(String(text[nameRange])) else { continue }
+            result.replaceSubrange(whole, with: replacement)
+        }
+        return result
+    }
+    private static let interpolationExpression = try? NSRegularExpression(pattern: #"\{\{var:([A-Za-z0-9_]{1,64})\}\}"#)
+
+    /// The action with variables placed into its text-bearing parameters.
+    static func interpolated(_ action: TriggerAction, lookup: (String) -> String? = { value($0) }) -> TriggerAction {
+        var result = action
+        func apply(_ key: WritableKeyPath<ActionParameters, String?>) {
+            if let text = result.parameters[keyPath: key], text.contains("{{var:") {
+                result.parameters[keyPath: key] = interpolate(text, lookup: lookup)
+            }
+        }
+        apply(\.text); apply(\.url); apply(\.hudText); apply(\.notificationTitle); apply(\.variableValue)
+        apply(\.menuPath); apply(\.windowTitleQuery)
+        return result
+    }
+
+    static func value(_ name: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return values[name]
+    }
+    @discardableResult
+    static func set(_ name: String, value: String) -> Bool {
+        guard isValid(name: name, value: value) else { return false }
+        lock.lock()
+        var stored = values
+        guard stored[name] != nil || stored.count < 128 else { lock.unlock(); return false }
+        let changed = stored[name] != value
+        stored[name] = value
+        values = stored
+        lock.unlock()
+        if changed { notify() }
+        return true
+    }
+
+    /// What `set` accepts: a name of up to 64 ASCII letters, digits or _,
+    /// and a value of up to 512 characters.
+    static func isValid(name: String, value: String = "") -> Bool {
+        !name.isEmpty && name.count <= 64 && value.count <= 512
+            && name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
+    }
+}

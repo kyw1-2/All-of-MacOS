@@ -1,0 +1,117 @@
+import AppKit
+import Combine
+
+// 7.27: split out of WindowManager.swift (one type per file).
+
+/// Drawn only while a window is actually being dragged. Two reusable, click-through
+/// nonactivating panels communicate the drop zones and resulting window frame.
+final class SnapDragOverlay {
+    private final class LayerView: NSView {
+        var zones: [CustomSnapZone] = []
+        var activeID: UUID?
+        var target: (CGRect, String)?
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            for zone in zones {
+                let rect = CGRect(x: bounds.width * zone.hotX,
+                                  y: bounds.height * (1 - zone.hotY - zone.hotHeight),
+                                  width: bounds.width * zone.hotWidth,
+                                  height: bounds.height * zone.hotHeight)
+                let active = zone.id == activeID
+                let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+                NSColor.controlAccentColor.withAlphaComponent(active ? 0.30 : 0.17).setFill()
+                path.fill()
+                NSColor.controlAccentColor.withAlphaComponent(active ? 0.95 : 0.70).setStroke()
+                path.lineWidth = active ? 3 : 2
+                path.stroke()
+                let text = NSString(string: zone.name)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                    .foregroundColor: NSColor.labelColor
+                ]
+                let size = text.size(withAttributes: attrs)
+                text.draw(at: CGPoint(x: rect.midX - size.width / 2,
+                                      y: rect.midY - size.height / 2), withAttributes: attrs)
+            }
+            if let (frame, name) = target {
+                let path = NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10)
+                NSColor.systemGreen.withAlphaComponent(0.19).setFill(); path.fill()
+                NSColor.systemGreen.withAlphaComponent(0.88).setStroke()
+                path.lineWidth = 3; path.stroke()
+                let text = NSString(string: "⇥  \(name) · Window destination")
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 13, weight: .bold),
+                    .foregroundColor: NSColor.labelColor
+                ]
+                let size = text.size(withAttributes: attrs)
+                text.draw(at: CGPoint(x: frame.midX - size.width / 2,
+                                      y: frame.midY - size.height / 2), withAttributes: attrs)
+            }
+        }
+    }
+    private let dropView = LayerView()
+    private let targetView = LayerView()
+    private lazy var dropPanel = panel(view: dropView)
+    private lazy var targetPanel = panel(view: targetView)
+    private var hasShownPreview = false
+
+    private func panel(view: NSView) -> NSPanel {
+        let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .statusBar
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.hidesOnDeactivate = false
+        window.contentView = view
+        return window
+    }
+    func show(zones: [CustomSnapZone], pointerScreen: NSScreen,
+              active: CustomSnapZone?, windowFrame: CGRect?) {
+        hasShownPreview = true
+        let source = pointerScreen.visibleFrame
+        dropPanel.setFrame(source, display: true)
+        dropView.frame = CGRect(origin: .zero, size: source.size)
+        dropView.zones = zones
+        dropView.activeID = active?.id
+        dropView.target = nil
+        if let active {
+            let screens = WindowManager.shared.screens()
+            let current = windowFrame.flatMap { WindowGeometry.screenIndex(for: $0, screens: screens.map(\.frame)) } ?? 0
+            let next: Int
+            switch active.targetDisplay {
+            case "pointer": next = NSScreen.screens.firstIndex(of: pointerScreen) ?? current
+            case "primary": next = 0
+            case "next": next = (current + (screens.count > 1 ? 1 : 0)) % screens.count
+            default: next = current
+            }
+            if NSScreen.screens.indices.contains(next) {
+                let dest = NSScreen.screens[next].visibleFrame
+                let rectangle = CGRect(x: dest.width * active.targetX,
+                                       y: dest.height * (1 - active.targetY - active.targetHeight),
+                                       width: dest.width * active.targetWidth,
+                                       height: dest.height * active.targetHeight)
+                if next == (NSScreen.screens.firstIndex(of: pointerScreen) ?? -1) {
+                    dropView.target = (rectangle, active.name)
+                    targetPanel.orderOut(nil)
+                } else {
+                    targetPanel.setFrame(dest, display: true)
+                    targetView.frame = CGRect(origin: .zero, size: dest.size)
+                    targetView.zones = []
+                    targetView.target = (rectangle, active.name)
+                    targetView.needsDisplay = true
+                    targetPanel.orderFrontRegardless()
+                }
+            }
+        } else { targetPanel.orderOut(nil) }
+        dropView.needsDisplay = true
+        dropPanel.orderFrontRegardless()
+    }
+    func hide() {
+        guard hasShownPreview else { return }
+        if dropPanel.isVisible { dropPanel.orderOut(nil) }
+        if targetPanel.isVisible { targetPanel.orderOut(nil) }
+    }
+}
