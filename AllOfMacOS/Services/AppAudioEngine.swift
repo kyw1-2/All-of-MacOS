@@ -419,7 +419,9 @@ final class AppAudioEngine {
                 listeners.append((address, block))
             }
         }
-        timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        // 7.27: every 2 s (the shortest sweep interval) instead of every
+        // second; half the idle wake-ups, same sweeps.
+        timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, self.isEnabled else { return }
             // While nothing is captured the timer is only a backstop: the CoreAudio
             // process and device listeners already wake us as soon as playback starts.
@@ -435,7 +437,7 @@ final class AppAudioEngine {
         }
         // A backstop behind the CoreAudio listeners: 10 % slack lets it
         // coalesce with other wake-ups while App Audio runs all day.
-        timer?.tolerance = 0.1
+        timer?.tolerance = 0.3
         if let timer { RunLoop.main.add(timer, forMode: .common) }
     }
 

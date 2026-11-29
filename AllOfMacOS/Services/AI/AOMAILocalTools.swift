@@ -396,8 +396,11 @@ enum AOMAILocalTools {
                 while start < whole.count {
                     var end = min(whole.count, start + max(1_024, chunkBytes))
                     if end < whole.count {
-                        if let newline = memrchr(whole.baseAddress! + start, 10, end - start) {
-                            end = (UnsafeRawPointer(newline) - whole.baseAddress!) + 1
+                        // Darwin has no memrchr: the last newline, found backwards.
+                        var back = end
+                        while back > start, whole[back - 1] != 10 { back -= 1 }
+                        if back > start {
+                            end = back
                         } else if let newline = memchr(whole.baseAddress! + end, 10, whole.count - end) {
                             end = (UnsafeRawPointer(newline) - whole.baseAddress!) + 1
                         } else { end = whole.count }

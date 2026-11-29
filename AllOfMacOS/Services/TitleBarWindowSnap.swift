@@ -516,7 +516,24 @@ final class TitleBarWindowSnap {
                 MainActor.assumeIsolated { TitleBarWindowSnap.shared.displaysChanged() }
             }
         }
+        // 7.27: a quit app's windows leave the history, so their AX elements
+        // are released and the drag monitor stops when nothing is left.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification,
+                                                          object: nil, queue: .main) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            let pid = app.processIdentifier
+            MainActor.assumeIsolated { TitleBarWindowSnap.shared.forgetWindows(of: pid) }
+        }
         refreshEnabled()
+    }
+
+    @MainActor
+    private func forgetWindows(of pid: pid_t) {
+        let prefix = "\(pid):"
+        let keys = Set(history.entries.keys.filter { $0.hasPrefix(prefix) }).union(snapTargets.keys.filter { $0.hasPrefix(prefix) })
+        guard !keys.isEmpty else { return }
+        for key in keys { history.forget(key: key); snapTargets.removeValue(forKey: key) }
+        updateMouseMonitor()
     }
 
     @MainActor

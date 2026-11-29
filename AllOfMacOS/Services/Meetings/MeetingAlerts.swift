@@ -108,6 +108,14 @@ final class MeetingAlerts: NSObject {
     /// Event identity for one occurrence (a repeating event shares its id).
     nonisolated static func key(_ event: PaletteSchedule.Event) -> String { "\(event.id)|\(event.start.timeIntervalSince1970)" }
 
+    /// 7.27: a key whose event started more than a day ago; the alerted,
+    /// snoozed and offered sets drop these instead of growing for as long as
+    /// AOM runs.
+    nonisolated static func isStale(_ key: String, now: Date) -> Bool {
+        guard let bar = key.lastIndex(of: "|"), let start = Double(key[key.index(after: bar)...]) else { return true }
+        return now.timeIntervalSince1970 - start > 24 * 3600
+    }
+
     /// The next timed event that hasn't ended, starting within `window`.
     nonisolated static func next(_ events: [PaletteSchedule.Event], now: Date, window: TimeInterval) -> PaletteSchedule.Event? {
         events.filter { !$0.isAllDay && $0.end > now && $0.start > now.addingTimeInterval(-300) && $0.start.timeIntervalSince(now) <= window }
@@ -183,7 +191,12 @@ final class MeetingAlerts: NSObject {
             return
         }
         let now = Date()
-        if feedLoadedAt.map({ now.timeIntervalSince($0) > 300 }) ?? true { refreshFeed(now: now) }
+        if feedLoadedAt.map({ now.timeIntervalSince($0) > 300 }) ?? true {
+            refreshFeed(now: now)
+            alerted = alerted.filter { !Self.isStale($0, now: now) }
+            snoozed = snoozed.filter { !Self.isStale($0.key, now: now) }
+            MeetingRecordOffer.shared.prune(now: now)
+        }
         let next = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
         updateStatus(next.map { Self.countdown($0, now: now) })
         // An open alert whose event ended, or that a fresh read no longer
@@ -343,6 +356,8 @@ final class MeetingRecordOffer {
 
     private var panel: NSPanel?
     private var offered: Set<String> = []
+
+    func prune(now: Date) { offered = offered.filter { !MeetingAlerts.isStale($0, now: now) } }
 
     func offer(_ event: PaletteSchedule.Event) {
         let key = MeetingAlerts.key(event)

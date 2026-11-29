@@ -348,22 +348,33 @@ final class MenuBarLayoutModel: ObservableObject {
         SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".png"
     }
 
+    static let pictureLimit = 128
+    private static let diskQueue = DispatchQueue(label: "com.kyw.aom.menubar-pictures", qos: .utility)
+
     private func store(_ pictures: [String: NSImage]) {
         guard let folder = Self.cacheFolder, !pictures.isEmpty else { return }
         // The index lists only the keys still pictured (no endless growth).
         let index = Dictionary(images.keys.map { (Self.file(forKey: $0), $0) }, uniquingKeysWith: { a, _ in a })
         let indexData = try? JSONEncoder().encode(index)
-        let encoded: [(URL, Data)] = pictures.compactMap { key, image in
+        let sources: [(URL, CGImage, NSSize)] = pictures.compactMap { key, image in
             guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-            // The point size goes into the PNG's resolution, so it loads at its size.
-            let rep = NSBitmapImageRep(cgImage: cg)
-            rep.size = image.size
-            guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
-            return (folder.appendingPathComponent(Self.file(forKey: key)), data)
+            return (folder.appendingPathComponent(Self.file(forKey: key)), cg, image.size)
         }
-        DispatchQueue.global(qos: .utility).async {
-            for (url, data) in encoded { try? data.write(to: url, options: .atomic) }
+        // 7.27: PNG encoding off the main thread, and files no longer in the
+        // index are deleted (the folder only ever grew). One serial queue, so
+        // an older write's clean-up never removes a newer write's picture.
+        Self.diskQueue.async {
+            for (url, cg, size) in sources {
+                // The point size goes into the PNG's resolution, so it loads at its size.
+                let rep = NSBitmapImageRep(cgImage: cg)
+                rep.size = size
+                if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: url, options: .atomic) }
+            }
             if let indexData { try? indexData.write(to: folder.appendingPathComponent("index.json"), options: .atomic) }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            for name in names where name.hasSuffix(".png") && index[name] == nil {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
     }
 
@@ -466,7 +477,14 @@ final class MenuBarLayoutModel: ObservableObject {
                         let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                         guard let self, ticket == self.generation else { done(); return }
                         // Pictures stay from earlier reads (an item behind the notch keeps its last one).
-                        self.images.merge(pictures.images) { _, new in new }
+                        var merged = self.images.merging(pictures.images) { _, new in new }
+                        // 7.27: bounded. Past the limit only today's items and
+                        // fresh pictures stay (removed apps' pictures piled up).
+                        if merged.count > Self.pictureLimit {
+                            let keep = Set(laid.map(\.imageKey)).union(pictures.images.keys)
+                            merged = merged.filter { keep.contains($0.key) }
+                        }
+                        self.images = merged
                         self.store(pictures.images)
                         if let color = pictures.background {
                             self.barColor = color

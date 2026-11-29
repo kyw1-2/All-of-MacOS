@@ -148,6 +148,13 @@ final class TextActionBarController {
     private var position: TextActionBarPosition = .above
     private var showToken = 0
 
+    /// 7.27: monitors, the workspace observer and the timer go with it.
+    deinit {
+        monitors.forEach(NSEvent.removeMonitor)
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        wakeTimer?.invalidate(); confirmWork?.cancel()
+    }
+
     var isVisible: Bool { lifecycle.phase == .shown }
 
     init() {

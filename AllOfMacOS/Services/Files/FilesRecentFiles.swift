@@ -203,6 +203,9 @@ final class FilesRecentModel: ObservableObject {
         watchers.removeAll()
     }
 
+    /// 7.27: a model made for a preview or test closes its folder descriptors.
+    deinit { watchers.forEach { $0.cancel() }; refreshTask?.cancel() }
+
     private var pendingRefresh: DispatchWorkItem?
     /// Downloads write in bursts; one read after the burst settles.
     private func scheduleRefresh() {

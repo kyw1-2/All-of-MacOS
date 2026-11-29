@@ -48,6 +48,13 @@ final class TextSelectionMonitor {
     private var downDragCount = 0
     private var keyboardWork: DispatchWorkItem?
 
+    /// 7.27: a released monitor takes its global monitors with it.
+    deinit {
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyboardWork?.cancel()
+    }
+
     func update(_ options: Options) {
         self.options = options
         let wantsMouse = options.drag || options.clicks

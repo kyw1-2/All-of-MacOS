@@ -17,8 +17,15 @@ final class NetworkThroughput: ObservableObject {
     private var timer: Timer?
     private var last: (time: TimeInterval, received: UInt64, sent: UInt64)?
     private var watchers = 0
+    /// 7.27: `if_data`'s byte counters are 32-bit and wrap every 4 GiB, so
+    /// each interface's last raw reading is kept and the totals below grow
+    /// by wrap-aware differences.
+    private var lastRaw: [String: (received: UInt32, sent: UInt32)] = [:]
+    private var totals: (received: UInt64, sent: UInt64) = (0, 0)
 
     static let window = 60
+
+    deinit { timer?.invalidate() }
 
     var current: Sample { samples.last ?? Sample(received: 0, sent: 0) }
 
@@ -38,11 +45,15 @@ final class NetworkThroughput: ObservableObject {
         watchers = max(0, watchers - 1)
         guard watchers == 0 else { return }
         timer?.invalidate(); timer = nil
-        last = nil
+        last = nil; lastRaw = [:]
     }
 
     private func read() {
-        let totals = Self.counters()
+        let raw = Self.interfaceCounters()
+        let step = Self.delta(previous: lastRaw, current: raw)
+        lastRaw = raw
+        totals = (totals.received &+ step.received, totals.sent &+ step.sent)
+        let totals = self.totals
         let now = ProcessInfo.processInfo.systemUptime
         defer { last = (now, totals.received, totals.sent) }
         guard let last else { return }
@@ -63,10 +74,15 @@ final class NetworkThroughput: ObservableObject {
 
     /// Received and sent bytes summed over the up, non-loopback link interfaces.
     nonisolated static func counters() -> (received: UInt64, sent: UInt64) {
+        interfaceCounters().values.reduce((0, 0)) { ($0.0 + UInt64($1.received), $0.1 + UInt64($1.sent)) }
+    }
+
+    /// The raw 32-bit counters of each up, non-loopback link interface.
+    nonisolated static func interfaceCounters() -> [String: (received: UInt32, sent: UInt32)] {
         var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0, let first = head else { return (0, 0) }
+        guard getifaddrs(&head) == 0, let first = head else { return [:] }
         defer { freeifaddrs(head) }
-        var received: UInt64 = 0, sent: UInt64 = 0
+        var result: [String: (received: UInt32, sent: UInt32)] = [:]
         var pointer: UnsafeMutablePointer<ifaddrs>? = first
         while let entry = pointer {
             defer { pointer = entry.pointee.ifa_next }
@@ -74,8 +90,26 @@ final class NetworkThroughput: ObservableObject {
             guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_LINK),
                   flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
                   let data = entry.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) else { continue }
-            received += UInt64(data.pointee.ifi_ibytes)
-            sent += UInt64(data.pointee.ifi_obytes)
+            result[String(cString: entry.pointee.ifa_name)] = (data.pointee.ifi_ibytes, data.pointee.ifi_obytes)
+        }
+        return result
+    }
+
+    /// Pure: bytes moved since `previous`, per interface. A counter that
+    /// went from the top quarter of its range to the bottom quarter wrapped
+    /// and counts the difference modulo 2³²; any other drop is a reset (0).
+    /// Interfaces new since `previous` start counting from now.
+    nonisolated static func delta(previous: [String: (received: UInt32, sent: UInt32)],
+                                  current: [String: (received: UInt32, sent: UInt32)]) -> (received: UInt64, sent: UInt64) {
+        func step(_ old: UInt32, _ new: UInt32) -> UInt64 {
+            if new >= old { return UInt64(new - old) }
+            return old > UInt32.max / 4 * 3 && new < UInt32.max / 4 ? UInt64(new &- old) : 0
+        }
+        var received: UInt64 = 0, sent: UInt64 = 0
+        for (name, now) in current {
+            guard let then = previous[name] else { continue }
+            received += step(then.received, now.received)
+            sent += step(then.sent, now.sent)
         }
         return (received, sent)
     }
@@ -118,13 +152,16 @@ final class AppTraffic: ObservableObject {
     }
 
     func stop() { timer?.invalidate(); timer = nil }
+    deinit { timer?.invalidate() } // 7.27
 
     func refresh() {
         guard !reading, !PresetManager.isRunningTests else { return }
         reading = true
-        Task.detached(priority: .utility) {
+        // 7.27: weak, so a closed sheet's model is not kept by the read.
+        Task.detached(priority: .utility) { [weak self] in
             let output = Self.run()
             await MainActor.run {
+                guard let self else { return }
                 self.reading = false
                 if let output {
                     self.rows = Array(Self.parse(output).filter { $0.total >= 1 }.prefix(12))
@@ -144,8 +181,12 @@ final class AppTraffic: ObservableObject {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return nil }
+        // 7.27: a 5 s limit; nettop that never ends no longer holds the reader.
+        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: timer)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        timer.cancel()
         return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
     }
 

@@ -112,16 +112,29 @@ final class FloatingMenuStore: ObservableObject {
 
 }
 
-final class FloatingMenuController {
+/// 7.27: the controller is each window's delegate, so a panel or the editor
+/// closed with its close button leaves `panels`/`editor` and drops its
+/// SwiftUI content. They used to stay in memory, timelines still ticking.
+final class FloatingMenuController: NSObject, NSWindowDelegate {
     static let shared = FloatingMenuController()
+    private override init() { super.init() }
     private var panels: [UUID: NSPanel] = [:]
     private var editor: NSWindow?
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        if window === editor { editor = nil }
+        for (id, panel) in panels where panel === window { panels[id] = nil }
+        // After this event, so SwiftUI is not torn down inside its own close.
+        DispatchQueue.main.async { window.contentView = nil }
+    }
     @discardableResult func show(_ nameOrID: String) -> Bool {
         guard let menu = FloatingMenuStore.shared.find(nameOrID), (try? menu.validate()) != nil else { return false }
         panels.removeValue(forKey: menu.id)?.close()
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: max(FloatingMenuMetrics.panelMinWidth, CGFloat(menu.columns) * 150), height: 240),
                             styleMask: [.titled, .closable, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
         panel.title = menu.name; panel.level = .floating; panel.isReleasedWhenClosed = false
+        panel.delegate = self
         panel.applyCaptureVisibilityPreference()
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: FloatingMenuView(menu: menu, run: { [weak self] item in
@@ -147,9 +160,22 @@ final class FloatingMenuController {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: FloatingMenuMetrics.editorSize),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Floating Menus & Widgets"; window.isReleasedWhenClosed = false
+        window.delegate = self
         window.applyCaptureVisibilityPreference()
         window.contentView = NSHostingView(rootView: FloatingMenuEditor())
         window.center(); editor = window; window.makeKeyAndOrderFront(nil); AOMOverlayActivation.activateForOverlay()
+    }
+}
+
+private struct FloatingVariableValue: View {
+    let name: String
+    @State private var value: String?
+    var body: some View {
+        Text(value ?? "—").font(AOMFont.body).textSelection(.enabled)
+            .onAppear { value = WorkflowVariables.value(name) }
+            .onReceive(NotificationCenter.default.publisher(for: WorkflowVariables.changed).receive(on: RunLoop.main)) { _ in
+                value = WorkflowVariables.value(name)
+            }
     }
 }
 
@@ -170,14 +196,14 @@ private struct FloatingMenuView: View {
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                         .padding(AOMSpace.x2)
                     }
-                    case "variable": TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    case "variable":
+                        // 7.27: redrawn when a variable changes, not polled twice a second.
                         VStack(spacing: AOMSpace.x0_5) {
                             Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
-                            Text(WorkflowVariables.value(item.variableName) ?? "—").font(AOMFont.body).textSelection(.enabled)
+                            FloatingVariableValue(name: item.variableName)
                         }
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                         .padding(AOMSpace.x2)
-                    }
                     case "slider": FloatingValueSlider(item: item)
                     default: Button { run(item) } label: {
                         Label(item.title, systemImage: item.symbol)
