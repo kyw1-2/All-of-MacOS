@@ -50,7 +50,7 @@ sources and did not match; each item was located by grep.
 | BUG-10 meeting recorder | done | whole-transcript map-reduce, tap writes on a queue + drain |
 | BUG-11.1 32-bit counters | done | per-interface wrap-aware totals; nettop 5 s |
 | BUG-11.2 title-bar snap races | done | `AOMLocked` flags/counters, resnap reads off main |
-| BUG-11.3 audio output races | done (part) | request queue pinned to main; NSAppleScript off main: open |
+| BUG-11.3 audio output races | done (part) | request queue pinned to main; NSAppleScript alert-volume calls: open |
 | BUG-11.4 deleted variables, BT proxy | done (part) | deletions emit ""; Bluetooth target proxy: open |
 | BUG-11.5 RecordingFocus | done | `AOMProcessRunner` |
 | 4-A core modules | done (part) | `Core/`: AOMProcessRunner, AOMPathPolicy, AOMPrivacyDefaults, AOMScreenCoords (+AOMDefaultsGeneration), AOMFormatters, AOMLocked. AOMAX, AOMEventHooks, AOMSyntheticEvents, AOMCoreAudio, AOMAtomicFileStore: open |
@@ -67,8 +67,8 @@ sources and did not match; each item was located by grep.
 | MEM-04 clipboard compression | done | no second snapshot, history skips the replacement |
 | MEM-05 dictation HUD | done | one hosting view + model, width 120–340 (FIX-15) |
 | MEM-06 intelligence caches | done | bounded prune, weak-keyed paste logs |
-| MEM-07 other caches | open | FocusAppCatalog icons, bookmark loader, ActionFlowState, DisplayControl gamma, approvals PDF text |
-| MEM-08 observers/deinit | open | |
+| MEM-07 other caches | done (part) | FocusAppCatalog icons bounded; bookmark loader, ActionFlowState, DisplayControl gamma, approvals PDF text: open |
+| MEM-08 observers/deinit | done (part) | menu-bar icon observer no longer duplicated; PointerScroll and HyperKey observers: not a defect (installed once, guarded); Mic/Focus/Backup deinit: open |
 | MEM-09 dlopen/IOHID | done (part) | lock screen, WebP, PowerUI once; PointerAcceleration open/close: open |
 | MEM-10 finished objects | done (part) | macro events cleared; NSSound delegate, WindowManager prune: open |
 | MEM-11 pools | done | PDF pages-as-images (and no TIFF round trip), backup SHA-256 |
@@ -76,12 +76,12 @@ sources and did not match; each item was located by grep.
 | PERF-01.1 secure-input poll | kept by design | off-secure ticks only call IsSecureEventInputEnabled (shortcuts are built only while it is on); a slower idle poll would delay hotkeys in a just-focused password field |
 | PERF-01.2 second pasteboard poller | kept by design | compression must work with history off; no shared poller yet: open |
 | PERF-01.3/.4 sensor timers, IOPS sources | open | |
-| PERF-02 main-thread AX/I/O | open | TimeTracker, WindowPinningService, CaptureCoordinator decode, main.sync in sendKeyStroke; MacMagic waits: done (runner) |
+| PERF-02 main-thread AX/I/O | done | TimeTracker titles + saves + hourly prune off main; pins' AX state read with the snapshot; Quick Access import decode off main; sendKeyStroke uses `AOMKeyWindowState` (no main.sync); MacMagic waits (runner) |
 | PERF-03 TriggerGate O(N²) | done | `isTriggerActive` |
 | PERF-04 formatters / NLTagger | done (part) | RemoteFiles, NLTagger; others: open |
-| PERF-05 image paths | done (part) | WebP vImage unpremultiply; hasTransparency, encode via CGImageDestination: open |
-| PERF-06 write amplification | open | |
-| PERF-07 XPC/HID/dictation tap | open | |
+| PERF-05 image paths | done (part) | WebP vImage unpremultiply + one dlopen; hasTransparency reads 8-bit RGBA/BGRA in place; encode via CGImageDestination: open |
+| PERF-06 write amplification | done (part) | backup progress throttled, sensor snapshot every 5 min, link-router settings cached, folder-rule activity already written on a queue; AppInputSources/Hotspot batching: open |
+| PERF-07 XPC/HID/dictation tap | done (part) | ScriptRunner event-driven (no 10 ms loop); connection reuse: kept by design (one Runner per connection lets two scripts run and never retries one after a crash); HID matching, dictation buffers: open |
 | FIX-01 capture deadline | done | unstructured tasks + once-resume |
 | FIX-02 pipe deadlocks | done | shellEnvironment, lsof (runner) |
 | FIX-03 assumeIsolated | done | keep awake, audio mixer |
@@ -93,10 +93,10 @@ sources and did not match; each item was located by grep.
 | FIX-10 backup | done | + progress throttle (PERF-06 part) |
 | FIX-11 MacMagic | done | lsof -F, openApplication |
 | FIX-12 keep awake | done | |
-| FIX-13 Zoom /my/, browser instance | open | |
-| FIX-14 Finder icons timing, import checks | open | |
-| FIX-15 HyperKey, DDC, WebDAV/Keychain | done (part) | HUD width done; rest open |
-| FIX-16 screen-lock probe | open | |
+| FIX-13 Zoom /my/, browser instance | not a defect (part) | a vanity /my/ link falls back to the browser (only numeric rooms map to zoommtg); browser instances: open |
+| FIX-14 Finder icons timing, import checks | done | waits up to 400 ms for Finder; imports: regular file ≤200 MB, ≤32,768 px, ≤100 MP, MP4 only |
+| FIX-15 HyperKey, DDC, WebDAV/Keychain | done (part) | HUD width, HyperKey reset, DDC dropped after 3 failures (newer request still sent), new keychain items ThisDeviceOnly; WebDAV http warning: open |
+| FIX-16 screen-lock probe | done | InputSourceBadge uses ScreenLock |
 | DEDUP-01 runners | done | Files, FolderRules, SystemTools, Palette, AI shell, MacMagic, RecordingFocus |
 | DEDUP-02…12 | open (part) | formatters, synthetic tag, unique-name, in-progress extensions done |
 | MOD-01…07 | open | |
@@ -121,4 +121,49 @@ sources and did not match; each item was located by grep.
 | BUG-12 transport tick underflow | done | |
 | AudioPCMQueue slot | done | `%=` |
 | MEM-01 annotation caches | done (part) | wallpapers 12/64 MB with cost, secure redaction 32 MB with cost, image layers 256 MB |
-| everything else in Part 3 | open | worked through in spec order |
+| SEC-01 child processes inherit TCC | done (part) | local router: user-owned, not group/world-writable, SHA-256 consent once per version, stopped on timeout, log rotated; Palette Scripts already require a trusted hash; CLIs (claude/codex/dsh) are the user's own tools: kept |
+| SEC-02 ASAR extraction | done | links contained, index ≤32 MB, file ≤100 MB, total ≤512 MB, depth ≤32, offset overflow, signature check |
+| SEC-03 aom://share-images | done | only `<UUID>.<ext>` regular files in the Share extension's staging folder |
+| SEC-04 project paths | done | annotation wallpapers only from system wallpaper folders; studio backgrounds regular files ≤50 MB |
+| SEC-05 link-card SSRF | done | every resolved address checked (v4, v6, mapped), on redirects too |
+| SEC-07 autofix in password fields | done | secure input + front app checked before erase and retype; JetBrains excluded |
+| SEC-08 screen text OCR | done | gate, pause, lock, secure input |
+| SEC-09 automation links | done | gate + pause, steps and risky steps shown, window links 1/s |
+| SEC-10 ReDoS | done | nested quantifiers refused for user patterns (`AOMRegexCache.userRegex`, window-title validation) |
+| SEC-11 AI files | done | AI folder 0700, chats 0600, continue file removes itself |
+| SEC-12 helper signing | done (part) | ScriptRunner built per ARCHS like the hardware helper; hardened runtime: kept (the app itself is self-signed and not notarized; untested on the privileged helper) |
+| BUG-16 XPC universal | not a defect | the app is built for the build Mac's architecture only; the helper matches it (ARCHS now honoured) |
+| SEC-13 Ulanzi | done | loopback host + port check, textContent, JSON guard, readyState |
+| SEC-14 import validation | done | one `isValidForImport` for project and clipboard; clipboard image ≤200 MB/100 MP, downsampled |
+| BUG-09 Spotlight empty predicate | done | |
+| BUG-10 browser tabs pipes | done | runner |
+| BUG-11 highlight loop | done | empty match advances; excerpt search capped |
+| BUG-13…15 Ulanzi | done | worker constant, single onmessage, escaped wildcards, falsy payloads, timeout reject, URL encoding, non-JSON errors, getProperty |
+| BUG-17 input badge | done | generation token, hosting view reused |
+| BUG-18 dsh start | done | kept as `task`, chat ticket |
+| BUG-19 statistics flush | kept by design | `ioQueue.sync {}` is the 3.4.42 quit deadlock (UserDefaults post waits for main) |
+| BUG-20 calculator | done | non-finite results and tan(90°) are math errors |
+| BUG-21 snippet route | done | paste only with a target |
+| BUG-22 misc | done | screen-text case, ActionTree ASCII names, `is:secret` chip, cursor thinning bound |
+| PERF-01 EOF spin | done | handlers remove themselves at EOF (PaletteAI, runner); failed launches clear them |
+| PERF-02 link-card bytes | done | delegate chunks |
+| PERF-03 AudioAtomicCounter | open | |
+| PERF-05 preset saves | done (part) | one write for a pending + new preset, Core Data reset after save; TriggerAction direct init: open |
+| PERF-06 weather formatters | done | |
+| PERF-07 capture thumbnails | kept by design | evicted entries are drawn from the PNG and not kept, which bounds the thumbnail cache |
+| PERF-08 template search | done | offsets precomputed |
+| PERF-09…12 | open | |
+| MEM-04 CaptureHistory | done | 192 MB resident (not 96: cards would decode constantly), orphan PNGs removed at launch |
+| MEM-05 meaning vectors | done | pruned past 1,500 |
+| MEM-06 link failures | done | 5-minute expiry, bounded, generation |
+| MEM-07 drag files | done | purged with their captures |
+| MEM-08 AI process | done | handlers cleared on a failed launch; router stopped on timeout, log rotated |
+| MEM-09 palette hot keys | done | deinit |
+| MEM-10 Core Data | done | reset after save and rollback |
+| MEM-11 system sounds | done | bounded |
+| MEM-13 diff job | not a defect | cleared when the route closes (QuickCommandPalette+Routes/Presentation) |
+| FEAT-05 window drag | done | 50 ms AX timeout, origin first |
+| FEAT-09 relaunch | done | 30 s bound, `--` |
+| FEAT-10 activation snapshot | done | window list kept once wanted |
+| FEAT-02 motion blur angle | done | |
+| other FEAT, MEM-12, MEM-14 | open | |
