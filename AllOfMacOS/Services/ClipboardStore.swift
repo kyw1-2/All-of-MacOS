@@ -1391,6 +1391,15 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
+    /// 7.27 (history-v3): payloads over `blobThreshold` live in their own
+    /// content-addressed files (`blobs/<sha256>`, encrypted like the index)
+    /// and the index refers to them. A save used to JSON-encode every image as
+    /// base64 and encrypt the whole history again (about three times the
+    /// history's size in memory at once, every 0.8 s after a change); now it
+    /// writes the small index and only the payloads that are new.
+    nonisolated static let blobThreshold = 16 * 1_024
+    nonisolated static let blobMarker = Data("AOMBLOB1:".utf8)
+
     private func persist() async {
         guard storageWritable, !isLoading, pendingSave else { return }
         pendingSave = false
@@ -1400,24 +1409,68 @@ final class ClipboardStore: ObservableObject {
         let success = await onQueue { () -> Bool in
             do {
                 try Self.prepare(directory: directory)
-                let file = directory.appendingPathComponent(encrypt ? "history-v2.encrypted" : "history-v1.json")
+                let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
+                try Self.prepare(directory: blobs)
+                var referenced = Set<String>()
+                var index = document
+                for entryIndex in index.entries.indices {
+                    for itemIndex in index.entries[entryIndex].items.indices {
+                        for (type, data) in index.entries[entryIndex].items[itemIndex] where data.count > Self.blobThreshold {
+                            let name = data.sha256Hex
+                            referenced.insert(name)
+                            let file = blobs.appendingPathComponent(name)
+                            if !FileManager.default.fileExists(atPath: file.path) {
+                                try autoreleasepool {
+                                    let stored = try encrypt ? ClipboardArchiveEncryption.encrypt(data) : data
+                                    try stored.write(to: file, options: .atomic)
+                                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                                }
+                            }
+                            index.entries[entryIndex].items[itemIndex][type] = Self.blobMarker + Data(name.utf8)
+                        }
+                    }
+                }
+                let file = directory.appendingPathComponent(encrypt ? "history-v3.encrypted" : "history-v3.json")
                 if try Self.isSymlink(file) { throw StoreError.storageUnavailable }
-                let plain = try JSONEncoder().encode(document)
+                let plain = try JSONEncoder().encode(index)
                 let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
                 try data.write(to: file, options: .atomic)
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-                if encrypt {
-                    let legacy = directory.appendingPathComponent("history-v1.json")
-                    // Retire plaintext only after an atomic encrypted write succeeds.
-                    // A failure before this point leaves the legacy file untouched.
+                // Older formats go only after the new index is safely written.
+                for legacyName in ["history-v2.encrypted", "history-v1.json"] {
+                    let legacy = directory.appendingPathComponent(legacyName)
                     if FileManager.default.fileExists(atPath: legacy.path), !(try Self.isSymlink(legacy)) {
                         try FileManager.default.removeItem(at: legacy)
                     }
+                }
+                // Payloads no entry refers to any more.
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
+                    try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
                 }
                 return true
             } catch { return false }
         }
         if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription }
+    }
+
+    /// Puts the payloads an index refers to back into its entries.
+    nonisolated private static func restoreBlobs(_ document: inout Document, from directory: URL, encrypted: Bool) throws {
+        let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
+        for entryIndex in document.entries.indices {
+            for itemIndex in document.entries[entryIndex].items.indices {
+                for (type, data) in document.entries[entryIndex].items[itemIndex]
+                where data.count < 128 && data.starts(with: blobMarker) {
+                    let name = String(decoding: data.dropFirst(blobMarker.count), as: UTF8.self)
+                    guard name.count == 64, name.allSatisfy({ $0.isHexDigit }) else { throw StoreError.invalidArchive }
+                    let file = blobs.appendingPathComponent(name)
+                    guard !(try isSymlink(file)) else { throw StoreError.invalidArchive }
+                    let stored = try Data(contentsOf: file, options: .mappedIfSafe)
+                    let payload = try encrypted ? ClipboardArchiveEncryption.decrypt(stored) : stored
+                    guard payload.sha256Hex == name else { throw StoreError.invalidArchive }
+                    document.entries[entryIndex].items[itemIndex][type] = payload
+                }
+            }
+        }
     }
 
     private func loadFromDisk() async {
@@ -1428,16 +1481,22 @@ final class ClipboardStore: ObservableObject {
             return
         }
         let directory = directory
+        // 7.27: history-v3 (index + blobs) first, then the v2/v1 single files.
+        let v3URL = directory.appendingPathComponent(isolated ? "history-v3.json" : "history-v3.encrypted")
+        let v3Exists = FileManager.default.fileExists(atPath: v3URL.path)
         let encryptedURL = directory.appendingPathComponent("history-v2.encrypted")
         let encryptedExists = !isolated && FileManager.default.fileExists(atPath: encryptedURL.path)
+        let encryptedIndex = !isolated
         let loaded: Result<(Document, [UUID: String]), Error> = await onQueue {
             do {
-                let file = encryptedExists ? encryptedURL : directory.appendingPathComponent("history-v1.json")
+                let file = v3Exists ? v3URL : encryptedExists ? encryptedURL : directory.appendingPathComponent("history-v1.json")
                 guard FileManager.default.fileExists(atPath: file.path) else { return .success((Document(entries: [], boards: []), [:])) }
                 guard !(try Self.isSymlink(directory)), !(try Self.isSymlink(file)) else { throw StoreError.invalidArchive }
                 let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
-                let plain = try encryptedExists ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
-                let document = try JSONDecoder().decode(Document.self, from: plain)
+                let decrypts = v3Exists ? encryptedIndex : encryptedExists
+                let plain = try decrypts ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
+                var document = try JSONDecoder().decode(Document.self, from: plain)
+                if v3Exists { try Self.restoreBlobs(&document, from: directory, encrypted: encryptedIndex) }
                 guard document.version == 1, document.boards.count <= 100,
                       Set(document.entries.map(\.id)).count == document.entries.count,
                       Set(document.boards.map(\.id)).count == document.boards.count,
@@ -1465,7 +1524,8 @@ final class ClipboardStore: ObservableObject {
                 .sorted { $0.lastCopiedAt > $1.lastCopiedAt }
             for index in merged.indices { merged[index].pinboardIDs.formIntersection(boardIDs) }
             entries = merged
-            if !isolated && !encryptedExists { pendingSave = true }
+            // Anything not yet in the v3 layout is written in it once.
+            if !isolated && !v3Exists { pendingSave = true }
         case .failure(let error):
             handleStorageFailure(error)
         }
@@ -1555,7 +1615,7 @@ final class ClipboardStore: ObservableObject {
                 try Self.prepare(directory: directory)
                 let stamp = String(Int(Date().timeIntervalSince1970))
                 var movedAny = false
-                for name in ["history-v2.encrypted", "history-v1.json"] {
+                for name in ["history-v3.encrypted", "history-v3.json", "history-v2.encrypted", "history-v1.json"] {
                     let file = directory.appendingPathComponent(name)
                     guard FileManager.default.fileExists(atPath: file.path),
                           !(try Self.isSymlink(file)) else { continue }
