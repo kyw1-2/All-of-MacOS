@@ -1,3 +1,11 @@
+## [7.28.1] - 2026-11-29 — Steadier HomePod effects, one microphone notice
+
+From an eight-point check of 7.28.0, each point verified in the code first (three were already right). Ledger: `docs/design-7.28.md` § 6.
+
+- **HomePod / AirPlay**: the EQ, Magic Boost and Volume Overdrive memory the audio thread uses is kept in RAM too (7.28 covered the rest), and EQ runs without reference counting on that thread. After a dropout the fade-in also waits for Overdrive's delay when it is on.
+- **Keep the microphone on**: connecting AirPods while the microphone is muted shows one notice instead of two, and if macOS keeps choosing the headset, AOM stops after three tries in 20 seconds and tries again a minute later.
+- **Dim behind the front window** pauses while the Mac or its displays sleep.
+
 ## [7.28.0] - 2026-11-29 — Dimming, drawing on screen, a scratchpad, 2FA codes, linked items
 
 From DeepSeek's roadmap-16 spec of 2026-11-29 (16 commercial Mac utilities re-judged against 7.27.0), each claim checked in the code first; one (KeyCue's menu shortcuts) was already in AOM. Ledger: `docs/design-7.28.md`.

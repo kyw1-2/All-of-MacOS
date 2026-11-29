@@ -122,3 +122,19 @@ mute-only, downgrade/upgrade; smoothstep values), `AOM63Tests` (watchdog vs swee
 
 Not measured on the HomePod before release: whether `renderCostMax` and `lateCallbacks` drop. The A/B steps of the
 review (§3.A) are the way to check after installing.
+
+## 6. 7.28.1 — eight checks of 7.28.0 (pasted by the user)
+
+| # | Check | Verdict | Change |
+|---|---|---|---|
+| A1 | EQ / Magic Boost / Overdrive buffers unwired; ARC on `appEQ`/`masterEQ` | true | `wireBuffers()` on all three (EQ processors wired as `setEffects` makes them, unwired in deinit on the control thread); `filter` calls the EQs through `Unmanaged._withUnsafeGuaranteedRef` (no retain/release on the IO thread). `dspWired` now includes the EQs |
+| A2 | `retainCode` at `.userInitiated` may add swap pressure | partly not applicable: `__TEXT` pages are clean, file-backed — evicted, never compressed or swapped; keeping 27 MB resident is the real cost | kept; selective warming needs an order file (audit spec §2.5) |
+| A3 | hold frames and mute-only edge cases | Boost off → 0 (verified); Overdrive's limiter delay was missing (true); mute-only: never `effectsOnly` (wantsDirect), reaches `updateProcesses` (helpers join the tap), skipped by `runWatchdog` (no capture) — all verified in code | `MixerBox.chainLatencyFrames` = Boost (active) + Overdrive (engaged) |
+| A4 | arena words zeroed on reuse | already right (initial value stored on allocate, 0 on release; test) | — |
+| B1 | 2FA keychain after updates | not a defect: designated requirement identical in 7.27.0 and 7.28.0 (`identifier "com.kyw.allofmacos" and certificate leaf = H"7a0b14b6…699e"`); remove deletes the item | — |
+| B2 | MicrophonePin vs MicMute: two HUDs, ping-pong | true | MicMute keeps muting a headset the pin is about to leave but shows no HUD for it; `MicrophonePinThrottle` (3 restores in 20 s → 60 s rest, one notice) |
+| B3 | WindowDimmer reads window names; runs while asleep | no `kCGWindowName` read (no permission prompt); polling while asleep: true | paused on will-sleep / screens-did-sleep, one refresh on wake |
+| B4 | ConnectionMap 10 s nettop | off by default, 35 ms a read | none; test HomePod listening with alerts off and on separately |
+
+Tests: `AOM728AudioTests` (chain latency, effect wiring balance, pin throttle).
+The whole-codebase audit asked for in the same message is a separate spec: `~/Downloads/AOM-7.28-전수감사-효율화명세서-20261129.md` (not applied in 7.28.1).

@@ -23,6 +23,9 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "mic", title: "One Microphone Notice",
+             detail: "Connecting AirPods while the microphone is muted shows one notice, and AOM stops switching the input back if macOS keeps choosing the headset. HomePod effects keep their memory in RAM.",
+             note: "7.28.1"),
         Item(symbol: "circle.lefthalf.filled", title: "Dim Behind the Front Window",
              detail: "Everything but the window you're working in gets darker, on every display, and clicks still pass through. System Tools › Display, or Settings › General › Dim behind the front window.",
              note: "New"),
