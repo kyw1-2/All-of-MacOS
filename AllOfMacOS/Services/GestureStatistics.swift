@@ -58,6 +58,7 @@ class GestureStatistics: ObservableObject {
     /// In-memory fixture: recording and resetting never write real preferences.
     init(testEvents: [GestureEvent], totalGestures: Int = 0, totalFired: Int = 0) {
         defaults = nil
+        fileURL = nil
         self.events = Array(testEvents.suffix(Self.recentEventLimit))
         self.totalGestures = totalGestures
         self.totalFired = totalFired
