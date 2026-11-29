@@ -121,7 +121,9 @@ final class HardwareCareModel: ObservableObject {
             let outdated = status == .enabled && Self.helperIsOlderThanItsBinary()
             DispatchQueue.main.async {
                 self.apply(helperStatus: status)
-                if outdated, !self.helperOutdated { self.helperOutdated = true }
+                // 7.27: both ways. A helper launchd has since restarted from
+                // the new binary is current again; the flag used to stick.
+                if self.helperOutdated != outdated { self.helperOutdated = outdated }
             }
         }
     }
@@ -205,6 +207,11 @@ final class HardwareCareModel: ObservableObject {
             let connection = NSXPCConnection(machServiceName: HardwareHelperIdentity.name, options: .privileged)
             connection.setCodeSigningRequirement(requirement)
             connection.remoteObjectInterface = NSXPCInterface(with: HardwareHelperProtocol.self)
+            // 7.27: an interrupted helper (it crashed or launchd restarted it)
+            // is asked again at once instead of when the page next samples.
+            connection.interruptionHandler = { [weak self] in
+                DispatchQueue.main.async { self?.refreshHelper(); self?.sampleNow() }
+            }
             connection.invalidationHandler = { [weak self, weak connection] in
                 DispatchQueue.main.async {
                     guard let self, self.connection === connection else { return }
@@ -233,8 +240,13 @@ final class HardwareCareModel: ObservableObject {
     private func followUp(_ telemetry: BatteryTelemetry?) {
         guard let telemetry, let percent = telemetry.percent else { return }
         if let restore = topUpRestore, percent >= 100 || telemetry.fullyCharged || !telemetry.externalConnected {
-            setLimit(restore, endingTopUp: true)
-            message = percent >= 100 ? "Topped up to 100%; the \(restore)% limit is back" : "Unplugged; the \(restore)% limit is back"
+            // 7.27: the message once the limit is really back (it was set at
+            // once and then replaced by setLimit's own message).
+            let note = percent >= 100 ? "Topped up to 100%; the \(restore)% limit is back" : "Unplugged; the \(restore)% limit is back"
+            setLimit(restore, endingTopUp: true) { [weak self] _ in
+                guard let self, self.topUpRestore == nil else { return }
+                self.message = note
+            }
         }
         if let target = dischargeTarget, percent <= target, !busy {
             stopDischarge(reached: target)
@@ -404,7 +416,21 @@ final class HardwareCareModel: ObservableObject {
     }
 
     private func configureHelper(battery: BatteryCareMode, fan: FanPreset, target: Int?, completion: @escaping (Bool) -> Void) {
-        refreshHelper()
+        // 7.27: the helper's status is read first (on the worker, an XPC
+        // round trip) and the request continues with that answer. It used to
+        // start an async refresh and then test the old `helperReady`.
+        worker.async {
+            let status = SMAppService.daemon(plistName: HardwareHelperIdentity.plist).status
+            let outdated = status == .enabled && Self.helperIsOlderThanItsBinary()
+            DispatchQueue.main.async {
+                self.apply(helperStatus: status)
+                if self.helperOutdated != outdated { self.helperOutdated = outdated }
+                self.configureCheckedHelper(battery: battery, fan: fan, target: target, completion: completion)
+            }
+        }
+    }
+
+    private func configureCheckedHelper(battery: BatteryCareMode, fan: FanPreset, target: Int?, completion: @escaping (Bool) -> Void) {
         if battery == .off && fan == .auto && connection == nil {
             helperBattery = .off
             self.fan = .auto

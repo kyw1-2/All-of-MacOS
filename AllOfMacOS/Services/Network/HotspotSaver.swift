@@ -113,6 +113,10 @@ final class HotspotSaver: ObservableObject {
 
     private func pathChanged(costly: Bool, constrained: Bool, interface: String?) {
         let transition = HotspotSaverLogic.transition(wasCostly: isCostly, isCostly: costly)
+        // 7.27: the last stretch is counted while the hotspot's state and
+        // interface are still current; count() returned at once once
+        // `isCostly` had been set to false, dropping the final seconds.
+        if case .left = transition { stopCounting() }
         isCostly = costly
         isConstrained = constrained
         interfaceName = interface
@@ -121,7 +125,6 @@ final class HotspotSaver: ObservableObject {
             pauseApps()
             startCounting()
         case .left:
-            stopCounting()
             resumeApps()
         case .none:
             break
@@ -133,7 +136,8 @@ final class HotspotSaver: ObservableObject {
         var quit: [String] = []
         for bundleID in apps {
             for app in running where app.bundleIdentifier == bundleID && !app.isTerminated {
-                if app.terminate() { quit.append(bundleID) }
+                // 7.27: once per app, however many processes it has.
+                if app.terminate(), !quit.contains(bundleID) { quit.append(bundleID) }
             }
         }
         paused = quit

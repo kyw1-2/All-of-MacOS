@@ -106,8 +106,14 @@ final class HardwareController {
                 throw HardwareControlError.unavailable("CPU temperature telemetry was lost")
             }
             if thermalPressure() || hottest >= 90 {
+                // 7.27: only the fans go back to Auto. Throwing here made the
+                // helper stop everything, so a hot moment also ended the
+                // battery's charge limit or discharge.
                 curveTemperature = nil
-                throw HardwareControlError.unavailable("Fan curve stopped and Auto restored under high thermal load")
+                try writes.restore(keys: Self.fanKeys)
+                self.fan = .auto
+                NSLog("[HardwareController] Fan curve stopped and Auto restored under high thermal load; battery control continues")
+                return
             }
             if let previous = curveTemperature, hottest < previous, previous - hottest < 3 {
                 curveRPM = curve.rpm(at: previous)

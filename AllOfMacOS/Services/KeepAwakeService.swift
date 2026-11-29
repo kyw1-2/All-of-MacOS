@@ -75,10 +75,8 @@ final class KeepAwakeService: ObservableObject {
 
     var remainingDescription: String? {
         guard let endsAt, isActive else { return isActive ? "until turned off" : nil }
-        let formatter = DateIntervalFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return "until " + formatter.string(from: Date(), to: endsAt)
+        // 7.27: the end time only; an interval formatter wrote "until 2:00 PM – 3:00 PM".
+        return "until " + endsAt.formatted(date: .omitted, time: .shortened)
     }
 
     @discardableResult
@@ -103,6 +101,7 @@ final class KeepAwakeService: ObservableObject {
         if let prior = current, prior.id != assertion.id { releaseAssertion(prior.id) }
         current = assertion
         self.origin = origin
+        scheduleExpiry(assertion)
         let detail = minutes.map { "Active (\($0) min)" } ?? "Active indefinitely"
         GestureLog.shared.logFromAnyThread("Keep Awake enabled\(minutes.map { " for \($0) min" } ?? "")", level: .action)
         GestureHUD.shared.show(title: "Caffeine", detail: "ON — \(detail)")
@@ -121,9 +120,28 @@ final class KeepAwakeService: ObservableObject {
     var hasAssertion: Bool { current != nil }
 
     private func clearCurrent() {
+        expiryTimer?.invalidate(); expiryTimer = nil
         if let current { releaseAssertion(current.id) }
         current = nil
         origin = .manual
+    }
+
+    /// 7.27: a timed assertion ends on time in the UI too. macOS releases it
+    /// at its deadline, but `current` (and every @Published observer) kept
+    /// showing it until something else touched the service.
+    private var expiryTimer: Timer?
+    private func scheduleExpiry(_ assertion: Assertion) {
+        expiryTimer?.invalidate(); expiryTimer = nil
+        guard let endsAt = assertion.endsAt else { return }
+        let timer = Timer(fire: endsAt.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.current?.id == assertion.id else { return }
+                self.clearCurrent()
+                GestureLog.shared.logFromAnyThread("Keep Awake ended (time was up)", level: .action)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        expiryTimer = timer
     }
 }
 
@@ -210,13 +228,15 @@ final class KeepAwakeRules {
         } else if !wanted, awake.isActive, awake.origin == .externalDisplay {
             awake.stop()
         }
-        evaluateBattery()
+        // 7.27: the reading above, not a second IOKit read.
+        evaluateBattery(battery: battery)
     }
 
-    func evaluateBattery() {
+    func evaluateBattery() { evaluateBattery(battery: SystemStatus.battery()) }
+
+    func evaluateBattery(battery: SystemStatus.Battery?) {
         let awake = KeepAwakeService.shared
         guard awake.hasAssertion, batteryFloor > 0 else { return }
-        let battery = SystemStatus.battery()
         let onBattery = battery.map { !$0.onPower } ?? false
         guard Self.shouldStopForBattery(floor: batteryFloor, percent: battery?.percent, onBattery: onBattery) else { return }
         awake.stop()

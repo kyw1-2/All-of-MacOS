@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 /// 7.25 (DeepSeek 2026-11-28 §5.4, Keyboard Maestro's recorder): what the
@@ -293,6 +294,8 @@ final class MacroRecorder: ObservableObject {
         isRecording = false
         panel?.orderOut(nil)
         let steps = MacroRecording.steps(events)
+        // 7.27: the raw events go now, not at the next recording.
+        events.removeAll(keepingCapacity: false)
         let done = finish
         finish = nil
         if keep { done?(steps) }
@@ -307,12 +310,18 @@ final class MacroRecorder: ObservableObject {
     private func activated(_ app: NSRunningApplication?) {
         guard isRecording, let app, app.bundleIdentifier != Bundle.main.bundleIdentifier,
               let url = app.bundleURL else { return }
-        events.append(MacroRecordedEvent(time: ProcessInfo.processInfo.systemUptime,
-                                         kind: .activate(path: url.path, name: app.localizedName ?? url.deletingPathExtension().lastPathComponent)))
+        let event = MacroRecordedEvent(time: ProcessInfo.processInfo.systemUptime,
+                                       kind: .activate(path: url.path, name: app.localizedName ?? url.deletingPathExtension().lastPathComponent))
+        // 7.27: through the same queue as clicks and keys, so an activation
+        // a click caused is not recorded before that click.
+        Self.recordQueue.async { Self.deliver(event) }
     }
 
     private func handle(_ event: CGEvent, type: CGEventType) {
         guard isRecording, !stopping else { return }
+        // 7.27: nothing is recorded while secure keyboard entry is on (a
+        // password field has focus), so a password never lands in a macro.
+        guard !IsSecureEventInputEnabled() else { return }
         // AOM's own synthetic events (a step it is running) are not the user's.
         guard event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return }
         let ownApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Bundle.main.bundleIdentifier
@@ -348,7 +357,6 @@ final class MacroRecorder: ObservableObject {
             return
         default: break
         }
-        updatePanel()
     }
 
     nonisolated static func deliver(_ event: MacroRecordedEvent) {
@@ -356,8 +364,7 @@ final class MacroRecorder: ObservableObject {
             MainActor.assumeIsolated {
                 let recorder = MacroRecorder.shared
                 guard recorder.isRecording else { return }
-                recorder.events.append(event)
-                recorder.updatePanel()
+                recorder.events.append(event) // @Published: the bar updates itself
             }
         }
     }
@@ -399,7 +406,6 @@ final class MacroRecorder: ObservableObject {
         panel.orderFrontRegardless()
     }
 
-    private func updatePanel() { objectWillChange.send() }
 }
 
 /// The floating bar while a recording runs: what has been captured, Stop.

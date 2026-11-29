@@ -52,6 +52,8 @@ enum QuickEntryParser {
         var minute = 0
         var meridiem: Meridiem?
         var koreanHour = false
+        /// 7.27: "밤 12시" and "자정" are midnight, at the end of the day.
+        var midnightWord = false
 
         if let g = take(#"(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|날)?"#) {
             monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
@@ -79,7 +81,9 @@ enum QuickEntryParser {
         if let g = take(#"(오전|오후|아침|저녁|밤|새벽|낮)"#) {
             meridiem = ["오전", "아침", "새벽"].contains(g[0]) ? .am : .pm
             if g[0] == "낮" { meridiem = .pm }
+            midnightWord = g[0] == "밤"
         }
+        if take(#"자정"#) != nil { hour = 12; meridiem = .pm; midnightWord = true }
         if let g = take(#"(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?(?:에|부터|까지)?"#) {
             hour = Int(g[0]); minute = g[2].isEmpty ? (Int(g[1]) ?? 0) : 30; koreanHour = true
         } else if let g = take(#"(?<![\d:])(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])"#) {
@@ -95,6 +99,9 @@ enum QuickEntryParser {
 
         guard found else { return nil }
         if let h = hour, !(0...23).contains(h) || !(0...59).contains(minute) { return nil }
+        // 7.27: "오전 15시" or "3 pm" past 12 is not a time ("오후" only
+        // takes 1–12); it used to pass as 15:00.
+        if let h = hour, meridiem != nil, !(0...12).contains(h) { return nil }
 
         // The title is what is left, without connecting words.
         let filler: Set<String> = ["에", "에서", "at", "on", "for", "-", "–", ",", "·"]
@@ -109,28 +116,50 @@ enum QuickEntryParser {
             guard (1...12).contains(monthDay.month), (1...31).contains(monthDay.day) else { return nil }
             var parts = calendar.dateComponents([.year], from: now)
             parts.month = monthDay.month; parts.day = monthDay.day
-            guard let thisYear = calendar.date(from: parts) else { return nil }
-            day = thisYear < calendar.date(byAdding: .day, value: -1, to: today)! ? calendar.date(byAdding: .year, value: 1, to: thisYear)! : thisYear
+            guard let thisYear = calendar.date(from: parts), let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return nil }
+            // 7.27: a day the month doesn't have ("2월 31일") was rolled into
+            // the next month by Calendar; it is not a date.
+            func exists(_ date: Date) -> Bool {
+                let read = calendar.dateComponents([.month, .day], from: date)
+                return read.month == monthDay.month && read.day == monthDay.day
+            }
+            if thisYear < yesterday {
+                var next = parts
+                next.year = (parts.year ?? 0) + 1
+                guard let nextYear = calendar.date(from: next), exists(nextYear) else { return nil }
+                day = nextYear
+            } else {
+                guard exists(thisYear) else { return nil }
+                day = thisYear
+            }
         } else if let weekday {
             let current = calendar.component(.weekday, from: today)
             if weekday.nextWeek {
                 // Monday-based weeks: "다음 주 수요일" on a Tuesday is eight days on.
                 let sinceMonday = (current + 5) % 7
-                let nextMonday = calendar.date(byAdding: .day, value: 7 - sinceMonday, to: today)!
-                day = calendar.date(byAdding: .day, value: (weekday.value + 5) % 7, to: nextMonday)!
+                guard let nextMonday = calendar.date(byAdding: .day, value: 7 - sinceMonday, to: today),
+                      let found = calendar.date(byAdding: .day, value: (weekday.value + 5) % 7, to: nextMonday) else { return nil }
+                day = found
             } else {
                 var ahead = (weekday.value - current + 7) % 7
                 if ahead == 0 { ahead = 7 }
-                day = calendar.date(byAdding: .day, value: ahead, to: today)!
+                guard let found = calendar.date(byAdding: .day, value: ahead, to: today) else { return nil }
+                day = found
             }
         } else {
-            day = calendar.date(byAdding: .day, value: dayOffset ?? 0, to: today)!
+            guard let found = calendar.date(byAdding: .day, value: dayOffset ?? 0, to: today) else { return nil }
+            day = found
         }
 
         guard var resolved = hour else {
             return QuickEntrySentence(title: title, date: day, hasTime: false)
         }
         switch meridiem {
+        case .pm? where resolved == 12 && midnightWord:
+            // Midnight ending this day: 0:00 of the next.
+            resolved = 0
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return nil }
+            day = next
         case .pm?: if resolved < 12 { resolved += 12 }
         case .am?: if resolved == 12 { resolved = 0 }
         case nil:
@@ -140,7 +169,8 @@ enum QuickEntryParser {
         guard var date = calendar.date(bySettingHour: resolved, minute: minute, second: 0, of: day) else { return nil }
         // Only a time, already past today: the next one.
         if monthDay == nil, weekday == nil, dayOffset == nil, date <= now {
-            date = calendar.date(byAdding: .day, value: 1, to: date)!
+            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
+            date = next
         }
         return QuickEntrySentence(title: title, date: date, hasTime: true)
     }

@@ -349,7 +349,13 @@ enum BackupEngine {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+        // 7.27: a pool per megabyte, so a multi-GB file's chunks are freed as
+        // they are hashed instead of at the end.
+        while autoreleasepool(invoking: { () -> Bool in
+            guard let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty else { return false }
+            hasher.update(data: chunk)
+            return true
+        }) {}
         return hasher.finalize()
     }
 
@@ -405,9 +411,13 @@ final class BackupModel: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
             }
         }
-        // After sleep or a restart: whatever fell due meanwhile.
+        // After sleep or a restart: whatever fell due meanwhile. 7.27: once
+        // per launch; every save() used to queue another check.
+        guard !didScheduleInitialCheck else { return }
+        didScheduleInitialCheck = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
     }
+    private var didScheduleInitialCheck = false
 
     func runDue(now: Date = Date()) {
         guard running == nil else { return }
@@ -428,6 +438,9 @@ final class BackupModel: ObservableObject {
             let outcome: Result<BackupResult, Error> = Result {
                 try BackupEngine.run(set, isCancelled: { BackupModel.cancelFlag.value },
                                      progress: { done, total in
+                                         // 7.27: at most ten updates a second (and the last one),
+                                         // not one main-thread publish per copied file.
+                                         guard Self.progressThrottle.allows(done: done, total: total) else { return }
                                          DispatchQueue.main.async { MainActor.assumeIsolated { BackupModel.shared.progress = (done, total) } }
                                      })
             }
@@ -439,6 +452,7 @@ final class BackupModel: ObservableObject {
 
     /// Read off the main thread by the copy loop.
     nonisolated static let cancelFlag = BackupCancelFlag()
+    nonisolated static let progressThrottle = BackupProgressThrottle()
 
     private func finish(_ id: UUID, _ outcome: Result<BackupResult, Error>) {
         running = nil
@@ -446,7 +460,8 @@ final class BackupModel: ObservableObject {
         guard let index = sets.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
         case .success(let result):
-            sets[index].lastRun = Date()
+            // 7.27: a stopped run is not a run: a scheduled set stays due.
+            if !result.cancelled { sets[index].lastRun = Date() }
             sets[index].lastSummary = result.summary
             sets[index].lastFailed = result.failed
             GestureHUD.shared.show(title: result.failed ? "Backup finished with problems" : "Backup finished",
@@ -468,6 +483,19 @@ final class BackupModel: ObservableObject {
     private func save() {
         if let data = try? JSONEncoder().encode(sets) { UserDefaults.standard.set(data, forKey: Self.key) }
         startScheduler()
+    }
+}
+
+/// 7.27: lets through a progress report every 100 ms, and the last one.
+final class BackupProgressThrottle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: TimeInterval = 0
+    func allows(done: Int, total: Int) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock(); defer { lock.unlock() }
+        guard done >= total || done == 0 || now - last >= 0.1 else { return false }
+        last = now
+        return true
     }
 }
 
