@@ -267,17 +267,3 @@ final class InputSourceBadge {
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
 }
-
-struct InputSourceBadgeView: View {
-    let glyph: String
-
-    var body: some View {
-        Text(glyph)
-            .font(.system(size: 15, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.78)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-    }
-}

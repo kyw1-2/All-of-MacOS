@@ -429,18 +429,6 @@ final class DictationHUDModel: ObservableObject {
     @Published var width: CGFloat = 120
 }
 
-struct DictationHUDView: View {
-    @ObservedObject var model: DictationHUDModel
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "waveform").foregroundStyle(.tint)
-            Text(model.text).font(.callout).lineLimit(1).truncationMode(.head)
-        }
-        .padding(.horizontal, 9).frame(width: model.width, height: 36, alignment: .leading)
-        .background(.regularMaterial, in: Capsule())
-    }
-}
-
 enum DictationHistory {
     static let directory = URL.applicationSupportDirectory.appendingPathComponent("AllOfMacOS/Dictation")
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
