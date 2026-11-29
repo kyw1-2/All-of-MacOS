@@ -204,8 +204,18 @@ final class DisplayMediaKeys: NSObject {
             osd = connection
             connection.resume()
         }
-        let proxy = osd?.remoteObjectProxyWithErrorHandler { [weak connection = osd] _ in connection?.invalidate() }
-        (proxy as? AOMDisplayOSD)?.show(image, display: id, priority: 500, fade: 1000,
-            filled: UInt32((level * 100).rounded()), total: 100, locked: false)
+        // 7.27: when the system's OSD helper is unreachable (its private XPC
+        // interface changed, or it refused), AOM's own HUD shows the level.
+        let fallback = { (percent: Int) in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { GestureHUD.shared.show(title: image == 1 ? "Brightness" : "Volume", detail: "\(percent)%") }
+            }
+        }
+        let percent = Int((level * 100).rounded())
+        guard let proxy = osd?.remoteObjectProxyWithErrorHandler({ [weak connection = osd] _ in
+            connection?.invalidate()
+            fallback(percent)
+        }) as? AOMDisplayOSD else { fallback(percent); return }
+        proxy.show(image, display: id, priority: 500, fade: 1000, filled: UInt32(percent), total: 100, locked: false)
     }
 }
