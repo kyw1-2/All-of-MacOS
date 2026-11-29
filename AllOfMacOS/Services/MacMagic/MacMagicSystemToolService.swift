@@ -303,10 +303,10 @@ final class MacMagicSystemToolService {
                     // 150 dpi (7.2.1 drew at 72 dpi, which blurred small text).
                     let bounds = page.bounds(for: .mediaBox).size
                     let scale = min(150.0 / 72.0, 4_000 / max(bounds.width, bounds.height, 1))
-                    // Upright (the page's rotation applied), white behind, as SystemToolsPDF renders.
+                    // Upright (the page's rotation applied), white behind, as PDFTools renders.
                     let dpi = max(1, Int((72 * scale).rounded()))
                     let data = NSMutableData()
-                    guard let rendered = SystemToolsPDF.render(page, dpi: dpi),
+                    guard let rendered = PDFTools.render(page, dpi: dpi),
                           let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
                         throw CocoaError(.fileWriteUnknown)
                     }
