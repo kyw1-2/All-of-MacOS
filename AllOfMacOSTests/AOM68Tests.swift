@@ -293,7 +293,12 @@ final class AOM610BatteryTests: XCTestCase {
         try controller.tick()
         XCTAssertEqual(smc.values["F0Tg"]?.number, 3500)
         thermalPressure = true
-        XCTAssertThrowsError(try controller.tick())
+        // 7.27: under thermal load only the fans go back to firmware control;
+        // the tick no longer throws (which stopped battery control as well).
+        XCTAssertNoThrow(try controller.tick())
+        XCTAssertEqual(smc.values["F0Md"], mode)
+        XCTAssertEqual(smc.values["F0Tg"], target)
+        XCTAssertNoThrow(try controller.tick(), "fans stay on Auto, nothing throws")
         try controller.stop()
         XCTAssertEqual(smc.values["F0Md"], mode)
         XCTAssertEqual(smc.values["F0Tg"], target)
