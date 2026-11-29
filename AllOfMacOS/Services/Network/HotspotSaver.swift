@@ -37,6 +37,11 @@ enum HotspotSaverLogic {
         return wrapped <= maxStep ? wrapped : min(current, maxStep)
     }
 
+    /// Pure (7.28): whether a launched app is one to keep closed. AOM itself never is.
+    static func keepsClosed(_ bundleID: String, listed: [String], own: String? = Bundle.main.bundleIdentifier) -> Bool {
+        bundleID != own && listed.contains(bundleID)
+    }
+
     /// Pure: the budget levels (0.8, 1.0) crossed going from `before` to `after` bytes.
     static func crossed(before: UInt64, after: UInt64, budget: UInt64) -> [Double] {
         guard budget > 0 else { return [] }
@@ -57,6 +62,9 @@ final class HotspotSaver: ObservableObject {
         static let reopen = "AOMHotspotSaverReopen"
         static let budgetMB = "AOMHotspotSaverBudgetMB"
         static let usage = "AOMHotspotSaverUsage"   // ["yyyy-MM-dd": bytes]
+        /// 7.28 (TripMode's "keep blocked"): a listed app opened while on
+        /// the hotspot is quit again.
+        static let keepClosed = "AOMHotspotSaverKeepClosed"
     }
 
     @Published var isPresented = false
@@ -76,6 +84,8 @@ final class HotspotSaver: ObservableObject {
     var budgetBytes: UInt64 { UInt64(max(0, UserDefaults.standard.double(forKey: Key.budgetMB)) * 1_000_000) }
 
     private var monitor: NWPathMonitor?
+    private var launchObserver: NSObjectProtocol?
+    var keepsClosed: Bool { UserDefaults.standard.bool(forKey: Key.keepClosed) }
     private var counterTimer: Timer?
     private var lastCounter: (received: UInt64, sent: UInt64)?
 
@@ -87,6 +97,7 @@ final class HotspotSaver: ObservableObject {
             counterTimer?.invalidate(); counterTimer = nil
             lastCounter = nil
             // Turned off on a hotspot: the apps it quit come back now.
+            watchLaunches(false)
             if isCostly { isCostly = false; resumeApps() }
             return
         }
@@ -124,11 +135,33 @@ final class HotspotSaver: ObservableObject {
         case .joined:
             pauseApps()
             startCounting()
+            watchLaunches(true)
         case .left:
+            watchLaunches(false)
             resumeApps()
         case .none:
             break
         }
+    }
+
+    /// 7.28: while on the hotspot, a listed app that opens is quit again.
+    private func watchLaunches(_ on: Bool) {
+        if let launchObserver { NSWorkspace.shared.notificationCenter.removeObserver(launchObserver) }
+        launchObserver = nil
+        guard on else { return }
+        launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { HotspotSaver.shared.launched(app) }
+        }
+    }
+
+    private func launched(_ app: NSRunningApplication?) {
+        guard isCostly, keepsClosed, let app, let bundleID = app.bundleIdentifier,
+              HotspotSaverLogic.keepsClosed(bundleID, listed: apps) else { return }
+        guard app.terminate() else { return }
+        if !paused.contains(bundleID) { paused.append(bundleID) }
+        GestureHUD.shared.show(title: "Kept closed on the hotspot", detail: Self.name(bundleID) ?? bundleID, icon: "personalhotspot")
     }
 
     private func pauseApps() {

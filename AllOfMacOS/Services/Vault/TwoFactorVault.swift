@@ -1,0 +1,202 @@
+import AppKit
+import LocalAuthentication
+import ScreenCaptureKit
+import Vision
+
+/// 7.28 (DeepSeek roadmap-16 §2.5, Step Two): two-factor codes kept on this
+/// Mac. The secrets live in the login keychain (this device only, never in a
+/// backup); the file in Application Support holds only names and settings.
+/// Codes are shown after Touch ID or the login password, copied marked
+/// concealed (clipboard histories skip them) and cleared after 30 seconds.
+@MainActor
+final class TwoFactorVault: ObservableObject {
+    static let shared = TwoFactorVault()
+    static let keychain = AOMKeychain(service: "com.kyw.allofmacos.totp")
+    /// How long an unlock lasts without the window open.
+    static let unlockLifetime: TimeInterval = 300
+    static let clipboardSeconds: Double = 30
+
+    struct Account: Codable, Identifiable, Equatable {
+        var id: UUID
+        var issuer: String
+        var name: String
+        var algorithm: TOTPAlgorithm
+        var digits: Int
+        var period: Int
+        var added: Date
+
+        var title: String { issuer.isEmpty ? name : issuer }
+        var subtitle: String { issuer.isEmpty ? "" : name }
+    }
+
+    @Published private(set) var accounts: [Account] = []
+    @Published private(set) var unlockedUntil: Date?
+    @Published var message: String?
+
+    private var secrets: [UUID: Data] = [:]
+    private let fileURL: URL
+
+    init(fileURL: URL? = nil) {
+        self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AllOfMacOS/TwoFactor/accounts.json")
+        load()
+    }
+
+    var isUnlocked: Bool { (unlockedUntil ?? .distantPast) > Date() }
+
+    // MARK: Storage
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }
+
+    static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        if let decoded = try? Self.decoder().decode([Account].self, from: data) {
+            accounts = decoded
+        } else {
+            AOMAtomicFileStore.quarantine(fileURL)
+        }
+    }
+
+    private func save() {
+        guard let data = try? Self.encoder().encode(accounts) else { return }
+        try? AOMAtomicFileStore.write(data, to: fileURL)
+    }
+
+    // MARK: Lock
+
+    /// Touch ID, a watch or the login password. Tests and previews skip it.
+    func unlock() async -> Bool {
+        if isUnlocked { return true }
+        if PresetManager.isRunningTests || PresetManager.isUIPreview { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); return true }
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            message = "This Mac can't confirm it's you: \(error?.localizedDescription ?? "no password or Touch ID")."
+            return false
+        }
+        do {
+            let ok = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your two-factor codes")
+            if ok { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime) }
+            return ok
+        } catch {
+            message = nil
+            return false
+        }
+    }
+
+    func lock() {
+        unlockedUntil = nil
+        secrets.removeAll()
+    }
+
+    // MARK: Codes
+
+    private func secret(for account: Account) -> Data? {
+        if let cached = secrets[account.id] { return cached }
+        let (status, data) = Self.keychain.read(account.id.uuidString)
+        guard status == errSecSuccess, let data else { return nil }
+        secrets[account.id] = data
+        return data
+    }
+
+    /// The current code, or nil while locked or when the keychain item is gone.
+    func code(for account: Account, at date: Date = Date()) -> String? {
+        guard isUnlocked, let secret = secret(for: account) else { return nil }
+        return TOTP.code(secret: secret, at: date, period: account.period, digits: account.digits, algorithm: account.algorithm)
+    }
+
+    /// Copies the code concealed and transient; cleared after 30 s if
+    /// nothing else was copied since.
+    @discardableResult
+    func copy(_ account: Account) -> Bool {
+        guard let code = code(for: account) else { return false }
+        ClipboardMCPSettings.copyPrivately(code, seconds: Self.clipboardSeconds)
+        GestureHUD.shared.show(title: "Code copied", detail: "\(account.title) · cleared in 30 s", icon: "lock.shield")
+        return true
+    }
+
+    // MARK: Adding and removing
+
+    enum AddError: LocalizedError, Equatable {
+        case notALink, duplicate, keychain(OSStatus)
+        var errorDescription: String? {
+            switch self {
+            case .notALink: return "That isn't an otpauth://totp link or a base32 secret."
+            case .duplicate: return "That account is already in the list."
+            case .keychain(let status): return "The keychain refused the secret (\(status))."
+            }
+        }
+    }
+
+    /// Adds an `otpauth://` link, or a bare base32 secret with a name.
+    @discardableResult
+    func add(link: String, fallbackName: String = "") throws -> Account {
+        let parsed: TOTP.Parsed
+        if let link = TOTP.parse(link) {
+            parsed = link
+        } else if let secret = TOTP.base32Decode(link.trimmingCharacters(in: .whitespacesAndNewlines)), secret.count >= 10 {
+            parsed = TOTP.Parsed(issuer: fallbackName, account: "", secret: secret, algorithm: .sha1,
+                                 digits: TOTP.defaultDigits, period: TOTP.defaultPeriod)
+        } else {
+            throw AddError.notALink
+        }
+        if accounts.contains(where: { $0.issuer == parsed.issuer && $0.name == parsed.account }) { throw AddError.duplicate }
+        let account = Account(id: UUID(), issuer: parsed.issuer, name: parsed.account, algorithm: parsed.algorithm,
+                              digits: parsed.digits, period: parsed.period, added: Date())
+        let status = Self.keychain.set(parsed.secret, account: account.id.uuidString,
+                                       label: "All of MacOS 2FA: \(account.title)")
+        guard status == errSecSuccess else { throw AddError.keychain(status) }
+        accounts.append(account)
+        accounts.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        secrets[account.id] = parsed.secret
+        save()
+        return account
+    }
+
+    func remove(_ account: Account) {
+        _ = Self.keychain.set(nil, account: account.id.uuidString, label: "")
+        secrets[account.id] = nil
+        accounts.removeAll { $0.id == account.id }
+        save()
+    }
+
+    func rename(_ account: Account, issuer: String, name: String) {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        accounts[index].issuer = issuer
+        accounts[index].name = name
+        save()
+    }
+
+    /// Reads every QR code on the display under the pointer (AOM's own
+    /// windows left out) and adds the otpauth links among them.
+    func scanScreen() async -> String {
+        do {
+            let capture = try await ScreenCaptureService.shared.captureDisplayUnderPointerWithoutAOM()
+            let codes = try await TextRecognitionEngine.detectBarcodes(capture.image, symbologies: [.qr])
+            let links = codes.map(\.payload).filter { $0.lowercased().hasPrefix("otpauth://totp") }
+            guard !links.isEmpty else {
+                return codes.isEmpty ? "No QR code on this screen." : "The QR code on screen isn't a two-factor link."
+            }
+            var added: [String] = []
+            var failures: [String] = []
+            for link in links {
+                do { added.append(try add(link: link).title) } catch { failures.append(error.localizedDescription) }
+            }
+            if !added.isEmpty { return "Added " + added.joined(separator: ", ") + "." }
+            return failures.first ?? "Nothing was added."
+        } catch {
+            return "The screen couldn't be read: \(error.localizedDescription) Screen Recording permission is needed."
+        }
+    }
+}

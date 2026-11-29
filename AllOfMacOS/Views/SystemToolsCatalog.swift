@@ -77,6 +77,8 @@ enum SystemToolID: String, CaseIterable, Identifiable {
     case finderDisplay, dockSettings, screenshotDefaults
     // 6.11: Ice's menu bar item spacing (Oracle REA report 2026-11-14 §7.3)
     case menuBarSpacing
+    // 7.28 (DeepSeek roadmap-16): HazeOver's dimming, AirBuddy's batteries, Little Snitch's list
+    case windowDim, bluetoothBatteries, connections
 
     var id: String { rawValue }
 }
@@ -214,9 +216,11 @@ enum SystemToolCatalog {
         .init(id: .wifi, title: "Wi-Fi", symbol: "wifi", group: .toggles, keywords: ["network", "wireless"], help: "Turns Wi-Fi on or off.", kind: .toggle),
         .init(id: .bluetooth, title: "Bluetooth Device", symbol: "airpods", group: .toggles, keywords: ["airpods", "headphones", "connect"], help: "Connects or disconnects a paired Bluetooth device.", kind: .toggle),
         .init(id: .lowPower, title: "Low Power Mode", symbol: "battery.25percent", group: .toggles, keywords: ["energy", "pmset", "battery saver"], help: "Turns Low Power Mode on or off.", kind: .toggle),
+        .init(id: .bluetoothBatteries, title: "Bluetooth Batteries…", symbol: "battery.75percent", group: .power, keywords: ["airbuddy", "airpods", "battery", "headphones", "keyboard", "mouse", "microphone", "블루투스", "배터리", "에어팟", "마이크"], help: "Battery levels of AirPods, keyboards and mice, and the microphone kept when a headset connects.", kind: .sheet),
         // Display
         .init(id: .resolution, title: "Resolution", symbol: "arrow.up.left.and.arrow.down.right", group: .display, keywords: ["display", "refresh rate", "hz", "scaled"], help: "Switches a display's resolution or refresh rate.", kind: .sheet),
         .init(id: .brightness, title: "Brightness", symbol: "sun.max", group: .display, keywords: ["display", "dim", "monitorcontrol"], help: "Sets a display's brightness, hardware where the display allows it.", kind: .sheet),
+        .init(id: .windowDim, title: "Dim Behind Window", symbol: "circle.lefthalf.filled", group: .display, keywords: ["hazeover", "dim", "focus", "fade", "background", "창 딤", "어둡게", "집중"], help: "Dims everything behind the front window, on every display.", kind: .toggle),
         // Power & Session
         .init(id: .lockScreen, title: "Lock Screen", symbol: "lock", group: .power, keywords: ["away", "security"], help: "Locks the screen now.", retired: true),
         .init(id: .sleep, title: "Sleep", symbol: "moon.zzz", group: .power, keywords: ["suspend", "power"], help: "Puts the Mac to sleep.", retired: true),
@@ -242,6 +246,7 @@ enum SystemToolCatalog {
         .init(id: .speedTest, title: "Speed Test", symbol: "speedometer", group: .network, keywords: ["networkquality", "bandwidth", "internet"], help: "Measures download, upload and responsiveness with Apple's networkQuality."),
         .init(id: .vpn, title: "VPN…", symbol: "lock.shield", group: .network, keywords: ["vpn", "tailscale", "openvpn", "scutil", "tunnel", "exit node"], help: "Connects or disconnects the VPNs set up on this Mac and Tailscale.", kind: .sheet),
         .init(id: .hotspotSaver, title: "Hotspot Saver…", symbol: "personalhotspot", group: .network, keywords: ["hotspot", "tethering", "data", "budget", "tripmode", "핫스팟", "테더링", "데이터"], help: "On an iPhone hotspot, quits the apps you choose and counts data against a daily budget.", kind: .sheet),
+        .init(id: .connections, title: "Network Connections…", symbol: "point.3.connected.trianglepath.dotted", group: .network, keywords: ["little snitch", "firewall", "connections", "outbound", "nettop", "lulu", "방화벽", "연결"], help: "Which app is connected to which address, with Quit and an alert for new ones.", kind: .sheet),
         .init(id: .dns, title: "Flush DNS", symbol: "arrow.triangle.2.circlepath", group: .network, keywords: ["cache", "mdnsresponder", "resolver"], help: "Clears the DNS cache."),
         // Homebrew
         .init(id: .homebrew, title: "Homebrew…", symbol: "mug", group: .homebrew, keywords: ["brew", "outdated", "upgrade", "installed", "services", "search", "doctor"], help: "Opens outdated, installed and service packages with their live log.", requirement: .homebrew),

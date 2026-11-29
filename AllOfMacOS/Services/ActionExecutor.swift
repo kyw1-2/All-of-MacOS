@@ -396,6 +396,10 @@ class ActionExecutor {
             ParityActions.perform(action, isCancelled: isCancelled, completion: completion)
             return
         }
+        if Actions728.handles(action.actionType) {
+            Actions728.perform(action, completion: completion)
+            return
+        }
 
         if action.actionType == .sendKeyStroke, action.parameters.shortcutKeyCode == nil {
             GestureLog.shared.logFromAnyThread("Record a keyboard shortcut before running this step", level: .error)

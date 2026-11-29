@@ -17,6 +17,8 @@ enum AOMCaptureDeepLink: Equatable {
     /// aom://open-launcher toggles the ⌘K launcher panel (a deck key, Raycast).
     case openLauncher
     case openFreeUpSpace
+    /// 7.28: aom://present-draw, aom://present-spotlight and aom://scratchpad toggle those (a deck key).
+    case presentDraw, presentSpotlight, scratchpad
     /// aom://audio-reconnect rebuilds AOM's app audio (HomePod silent while
     /// the app's controls work): the mixer's Reconnect for every app.
     case reconnectAudio
@@ -68,6 +70,9 @@ enum AOMCaptureDeepLink: Equatable {
         case "audio-reconnect" where exact(): return .reconnectAudio
         case "open-launcher" where exact(): return .openLauncher
         case "open-free-up-space" where exact(): return .openFreeUpSpace
+        case "present-draw" where exact(): return .presentDraw
+        case "present-spotlight" where exact(): return .presentSpotlight
+        case "scratchpad" where exact(): return .scratchpad
         case "show-keystrokes" where exact(): return .keystrokes(.toggle)
         case "show-keystrokes" where exact(["mode"]):
             guard let mode = KeystrokeLinkMode(rawValue: params["mode"]?.lowercased() ?? ""), mode != .toggle else { return nil }
@@ -140,6 +145,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 SensorHistory.shared.refresh()
                 ClipboardImageOptimizer.shared.refresh()
                 Task.detached(priority: .utility) { DictationHistory.prune() }
+                // 7.28: each starts only when its setting is on.
+                WindowDimmer.shared.start()
+                ScratchpadController.shared.refreshEdgeTrigger()
+                BluetoothBatteries.shared.start()
+                MicrophonePin.shared.refresh()
+                ConnectionMap.shared.refreshWatching()
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }
@@ -448,6 +459,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .openClipboard: ClipboardPanelController.shared.toggle()
         case .reconnectAudio: AudioRecovery.reconnect()
         case .openLauncher: AOMLauncherController.shared.toggle()
+        case .presentDraw: PresenterOverlay.shared.toggleDrawing()
+        case .presentSpotlight: PresenterOverlay.shared.togglePointer(.spotlight)
+        case .scratchpad: ScratchpadController.shared.toggle()
         case .openFreeUpSpace:
             appState?.selectedMainTab = .tools
             showMainWindow()
@@ -542,6 +556,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { TimeTracker.shared.save() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
+        MainActor.assumeIsolated { WindowDimmer.shared.stop(); ScratchpadStore.shared.saveNow(); BluetoothBatteries.shared.stop() }
         HardwareCareModel.shared.stop()
         ActionExecutor.cancelAllSequences()
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.

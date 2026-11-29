@@ -342,6 +342,19 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case runScene = "Run Scene"
     case convertKeyboardLayout = "Fix Korean/English Typing"
     case toggleMeetingRecording = "Start / Stop Meeting Recording"
+    // 7.28 (DeepSeek roadmap-16)
+    case toggleWindowDimming = "Dim Behind Front Window"
+    case toggleScreenDrawing = "Draw on Screen"
+    case toggleSpotlightPointer = "Spotlight Pointer"
+    case toggleHighlightPointer = "Highlight Pointer"
+    case clearScreenDrawing = "Clear Screen Drawing"
+    case toggleScratchpad = "Show/Hide Scratchpad"
+    case newScratchNoteFromClipboard = "New Scratch Note from Clipboard"
+    case showTwoFactorCodes = "Show 2FA Codes"
+    case linkCurrentItem = "Link Current Item"
+    case showLinkedItems = "Show Linked Items"
+    case showBluetoothBatteries = "Show Bluetooth Batteries"
+    case showNetworkConnections = "Show Network Connections"
 
     var id: String { rawValue }
 
@@ -429,6 +442,11 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
         case .runScene: return .workflow
         case .convertKeyboardLayout: return .utilityActions
         case .toggleMeetingRecording: return .screenCapture
+        case .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer,
+             .clearScreenDrawing, .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes,
+             .linkCurrentItem, .showLinkedItems:
+            return .utilityActions
+        case .showBluetoothBatteries, .showNetworkConnections: return .systemActions
         }
     }
 
@@ -654,6 +672,18 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
         case .runScene: return "theatermasks"
         case .convertKeyboardLayout: return "character.textbox"
         case .toggleMeetingRecording: return "waveform.badge.mic"
+        case .toggleWindowDimming: return "circle.lefthalf.filled"
+        case .toggleScreenDrawing: return "pencil.tip"
+        case .toggleSpotlightPointer: return "flashlight.on.fill"
+        case .toggleHighlightPointer: return "cursorarrow.rays"
+        case .clearScreenDrawing: return "eraser"
+        case .toggleScratchpad: return "note.text"
+        case .newScratchNoteFromClipboard: return "doc.on.clipboard"
+        case .showTwoFactorCodes: return "lock.shield"
+        case .linkCurrentItem: return "link.badge.plus"
+        case .showLinkedItems: return "link"
+        case .showBluetoothBatteries: return "battery.75percent"
+        case .showNetworkConnections: return "point.3.connected.trianglepath.dotted"
         }
     }
 

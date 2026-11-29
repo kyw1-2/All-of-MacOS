@@ -243,6 +243,7 @@ final class SystemToolsModel: ObservableObject {
         next[.dockAutoHide] = SystemToolState(SystemTweak.bool(preferences.value("autohide", domain: SystemTweak.dock)) ?? false)
         next[.hideMenuBar] = SystemToolState(SystemTweak.bool(preferences.value("_HIHideMenuBar", domain: CFPreferenceStore.globalDomain)) ?? false)
         next[.lowPower] = SystemToolState(ProcessInfo.processInfo.isLowPowerModeEnabled)
+        next[.windowDim] = SystemToolState(WindowDimmer.shared.isEnabled)
         next[.wifi] = CWWiFiClient.shared().interface().map { SystemToolState($0.powerOn()) } ?? .value("None")
         let tweaks: [(SystemToolID, SystemTweak)] = [(.extensions, .showAllExtensions), (.pathbar, .pathBar), (.statusbar, .statusBar),
                                                      (.posixtitle, .fullPathInTitle), (.dockactive, .dockActiveAppsOnly),
@@ -454,6 +455,12 @@ final class SystemToolsModel: ObservableObject {
             runInBackground(id, { try NetworkTools.runSpeedTest() }) { self.succeed(id, $0.summary) }
         case .vpn: VPNModel.shared.present()
         case .hotspotSaver: HotspotSaver.shared.present()
+        // 7.28
+        case .windowDim:
+            WindowDimmer.shared.toggle()
+            refreshStates()
+        case .bluetoothBatteries: AOMFileToolsLauncher.bluetoothBatteries()
+        case .connections: AOMFileToolsLauncher.connections()
         case .dns: flushDNS()
         // Homebrew
         case .homebrew: HomebrewModel.shared.present(.outdated, refresh: true)

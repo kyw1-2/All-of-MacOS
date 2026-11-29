@@ -9,6 +9,7 @@ struct HotspotSaverSheet: View {
     @AppStorage(HotspotSaver.Key.enabled) private var enabled = false
     @AppStorage(HotspotSaver.Key.reopen) private var reopen = true
     @AppStorage(HotspotSaver.Key.budgetMB) private var budgetMB = 0.0
+    @AppStorage(HotspotSaver.Key.keepClosed) private var keepClosed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -39,6 +40,7 @@ struct HotspotSaverSheet: View {
                         }
                     }
                     Button("Add App…", action: addApp)
+                    Toggle("Keep them closed while on the hotspot", isOn: $keepClosed)
                     Toggle("Open them again after", isOn: $reopen)
                 }
                 Section("Daily budget") {

@@ -345,6 +345,36 @@ extension QuickCommandPalette {
                 keywords: "backup mirror safetynet carbon copy cloner ccc rsync 백업 미러") { AOMFileToolsLauncher.backups() }
         command("tools.hotspot", "Hotspot Saver", "Quit data-hungry apps on a hotspot · 핫스팟", "personalhotspot",
                 keywords: "hotspot tethering data budget tripmode 핫스팟 테더링 데이터") { AOMFileToolsLauncher.hotspotSaver() }
+        // 7.28 (DeepSeek roadmap-16 2026-11-29): dimming, presenting, notes, 2FA, links, batteries, connections.
+        let dimOn = WindowDimmer.shared.isEnabled
+        command("tools.dim", dimOn ? "Turn Off Window Dimming" : "Dim Behind Front Window", "Everything but the front window darker · 창 딤", "circle.lefthalf.filled",
+                keywords: "hazeover dim focus fade background window darken 창 어둡게 딤 집중 배경") { WindowDimmer.shared.toggle() }
+        command("present.draw", "Draw on Screen", "A pen over anything, in a screen share too; Esc ends · 화면 필기", "pencil.tip",
+                keywords: "presentify annotate draw pen present whiteboard marker 발표 필기 그리기 판서") { PresenterOverlay.shared.toggleDrawing() }
+        command("present.spotlight", "Spotlight Pointer", "Darken all but a circle around the pointer · 스포트라이트", "flashlight.on.fill",
+                keywords: "presentify spotlight present focus pointer cursor 발표 스포트라이트 커서") { PresenterOverlay.shared.togglePointer(.spotlight) }
+        command("present.highlight", "Highlight Pointer", "A yellow ring that follows the pointer · 커서 강조", "cursorarrow.rays",
+                keywords: "presentify highlight pointer cursor ring present 커서 강조 발표") { PresenterOverlay.shared.togglePointer(.highlight) }
+        command("scratchpad", "Scratchpad", "Notes at the screen edge; a line ending in = adds up · 스크래치패드", "note.text",
+                keywords: "sidenotes scratch scratchpad notes jot sticky memo calculator 메모 스크래치 노트 계산") { ScratchpadController.shared.toggle() }
+        command("vault.2fa", "2FA Codes", "Two-factor codes after Touch ID · 2단계 인증 코드", "lock.shield",
+                keywords: "2fa totp otp authenticator step two two-factor verification code 인증 코드 2단계 otp") { AOMFileToolsLauncher.twoFactorCodes() }
+        for account in TwoFactorVault.shared.accounts {
+            command("vault.2fa." + account.id.uuidString, "2FA Code: \(account.title)", account.subtitle.isEmpty ? "Copy after Touch ID; cleared in 30 s" : "\(account.subtitle) · copy after Touch ID", "lock.shield",
+                    keywords: "2fa totp otp code \(account.issuer) \(account.name) 인증 코드") {
+                Task { @MainActor in
+                    if await TwoFactorVault.shared.unlock() { TwoFactorVault.shared.copy(account) }
+                }
+            }
+        }
+        command("links.link", "Link Current Item", "Mark what's in front, then link it to a second item · 항목 연결", "link.badge.plus",
+                keywords: "hookmark link connect related item file mail page 연결 링크 관련") { ItemLinks.shared.linkCurrentItem() }
+        command("links.show", "Show Linked Items", "What the item in front is linked to · 연결된 항목", "link",
+                keywords: "hookmark linked related items connections backlinks 연결된 관련 항목") { ItemLinks.shared.showRelatedToCurrentItem() }
+        command("tools.btBatteries", "Bluetooth Batteries", "AirPods, keyboard and mouse levels; keep the microphone · 블루투스 배터리", "battery.75percent",
+                keywords: "airbuddy bluetooth battery airpods headphones keyboard mouse microphone 블루투스 배터리 에어팟 마이크") { AOMFileToolsLauncher.bluetoothBatteries() }
+        command("tools.connections", "Network Connections", "Which app talks to which address, with Quit · 네트워크 연결", "point.3.connected.trianglepath.dotted",
+                keywords: "little snitch firewall connections network outbound nettop lulu 방화벽 연결 네트워크") { AOMFileToolsLauncher.connections() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
                 keywords: "menu bar icons notch hidden status items ice bar bartender 메뉴바 노치 숨은 아이콘") { MenuBarStripController.shared.show() }
         command("audio.mark", "I Just Heard a Glitch", "Save what AOM saw 10 s before and after; playback isn't touched · 방금 잡음 들림", "waveform.badge.exclamationmark",

@@ -1,0 +1,159 @@
+import AppKit
+import SwiftUI
+
+/// 7.28 (Little Snitch, list-and-alert form): every process with an open
+/// connection, where it goes, and Quit. Blocking isn't possible for a
+/// self-signed app; the footer says so.
+struct ConnectionsView: View {
+    @ObservedObject var map: ConnectionMap
+    @State private var filter = ""
+    @State private var expanded: Set<Int> = []
+
+    private var shown: [ConnectionMap.ProcessRow] {
+        let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !needle.isEmpty else { return map.processes }
+        return map.processes.filter { process in
+            process.name.lowercased().contains(needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                TextField("Filter by app, address or port", text: $filter).textFieldStyle(.roundedBorder)
+                Toggle("Alert on new connections", isOn: Binding(get: { map.watches }, set: { map.setWatching($0) }))
+                    .toggleStyle(.switch).controlSize(.small)
+            }
+            if let problem = map.problem { Text(problem).font(.caption).foregroundStyle(.orange) }
+            List {
+                if !map.events.isEmpty {
+                    Section {
+                        ForEach(map.events.prefix(20)) { event in
+                            HStack {
+                                Text(event.date, style: .time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(event.process).font(.callout.weight(.medium))
+                                Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                                Text(event.remote).font(.callout.monospaced())
+                                Spacer()
+                                Button("Quit") { map.quit(pid: event.pid) }.controlSize(.small)
+                            }
+                        }
+                    } header: {
+                        HStack { Text("New since watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(.borderless) }
+                    }
+                }
+                Section("Open connections") {
+                    ForEach(shown) { process in
+                        DisclosureGroup(isExpanded: Binding(get: { expanded.contains(process.pid) },
+                                                            set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
+                            ForEach(process.connections) { connection in
+                                HStack {
+                                    Text(connection.proto).font(.caption.monospaced()).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                                    Text("\(connection.remoteHost):\(connection.remotePort)").font(.callout.monospaced()).textSelection(.enabled)
+                                    Spacer()
+                                    if !connection.state.isEmpty { Text(connection.state).font(.caption).foregroundStyle(.secondary) }
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Text(process.name).font(.callout.weight(.medium))
+                                Text("\(process.pid)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(process.connections.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    .accessibilityLabel("\(process.connections.count) connections")
+                                Button("Quit") { map.quit(pid: process.pid) }.controlSize(.small)
+                                    .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.inset)
+            Text("Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(minWidth: 520, minHeight: 420)
+        .onAppear { map.startViewing() }
+        .onDisappear { map.stopViewing() }
+    }
+}
+
+/// 7.28 (AirBuddy): battery levels, the connect HUD, the low-battery alert
+/// and the microphone that stays put.
+struct BluetoothBatteriesView: View {
+    @ObservedObject var batteries: BluetoothBatteries
+    @AppStorage(BluetoothBatteries.hudKey) private var hud = false
+    @AppStorage(BluetoothBatteries.lowKey) private var low = false
+    @AppStorage(MicrophonePin.uidKey) private var pinned = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Bluetooth Batteries").font(.headline)
+                Spacer()
+                if batteries.reading { ProgressView().controlSize(.small) }
+                Button("Refresh") { batteries.refresh() }.disabled(batteries.reading)
+            }
+            if batteries.devices.isEmpty {
+                Text(batteries.lastRead == nil ? "Reading…" : "No Bluetooth devices report a battery level.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(batteries.devices) { device in
+                HStack(spacing: 10) {
+                    Image(systemName: BluetoothBatteries.symbol(device.kind)).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(device.name).font(.callout.weight(.medium))
+                        Text(device.connected ? "Connected" : "Last seen").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ForEach(device.levels, id: \.part) { level in
+                        VStack(spacing: 2) {
+                            Gauge(value: Double(level.percent), in: 0...100) { EmptyView() }
+                                .gaugeStyle(.accessoryCircularCapacity)
+                                .tint(level.percent <= BluetoothBatteries.lowThreshold ? .red : .green)
+                                .scaleEffect(0.6)
+                                .frame(width: 34, height: 34)
+                            Text(level.part.isEmpty ? "\(level.percent)%" : "\(level.part.prefix(1)) \(level.percent)%")
+                                .font(.caption2.monospacedDigit())
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(level.part.isEmpty ? "Battery" : level.part) \(level.percent) percent")
+                    }
+                }
+                .opacity(device.connected ? 1 : 0.6)
+            }
+            Divider()
+            Toggle("Show the battery when a device connects", isOn: $hud)
+            Toggle("Warn when a connected device drops to 20 %", isOn: $low)
+            Picker("Keep the microphone on", selection: $pinned) {
+                Text("Off (macOS decides)").tag("")
+                ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
+            }
+            Text("When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(minWidth: 420, minHeight: 320, alignment: .topLeading)
+        .onAppear { if batteries.lastRead == nil { batteries.refresh() } }
+        .onChange(of: hud) { _, _ in batteries.start() }
+        .onChange(of: low) { _, _ in batteries.start() }
+        .onChange(of: pinned) { _, _ in MicrophonePin.shared.refresh() }
+    }
+}
+
+extension AOMFileToolsLauncher {
+    static func connections() {
+        AOMToolWindows.shared.show("connections", title: "Network Connections", size: NSSize(width: 640, height: 560),
+                                   minSize: NSSize(width: 520, height: 420), autosave: "AOMConnectionsWindow") {
+            ConnectionsView(map: ConnectionMap.shared)
+        }
+    }
+
+    static func bluetoothBatteries() {
+        AOMToolWindows.shared.show("bluetooth-batteries", title: "Bluetooth Batteries", size: NSSize(width: 460, height: 420),
+                                   minSize: NSSize(width: 420, height: 320), autosave: "AOMBluetoothBatteriesWindow") {
+            BluetoothBatteriesView(batteries: BluetoothBatteries.shared)
+        }
+    }
+}

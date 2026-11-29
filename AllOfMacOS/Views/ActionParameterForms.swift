@@ -60,7 +60,10 @@ struct ActionParameterForm: View {
              .allModifiersUp, .toggleCapsLock, .pressPageUp, .pressPageDown, .pressHome, .pressEnd,
              .pressContextMenuKey, .ctrlLeftClick, .optionLeftClick, .shiftLeftClick, .cmdDoubleClick,
              .startScreenSaver, .sleepDisplay, .toggleHiddenFiles, .openNotificationCenter, .openControlCenter,
-             .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles, .emptyTrash, .logOut:
+             .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles, .emptyTrash, .logOut,
+             .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .clearScreenDrawing,
+             .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes, .linkCurrentItem, .showLinkedItems,
+             .showBluetoothBatteries, .showNetworkConnections:
             return .info
         default: return nil
         }

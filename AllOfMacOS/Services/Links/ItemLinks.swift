@@ -1,0 +1,203 @@
+import AppKit
+
+/// 7.28 (DeepSeek roadmap-16 §2.3, Hookmark): two-way links between the
+/// things you work on — a PDF, a mail message, a web page, a folder. "Link
+/// Current Item" marks the item in front; run it on a second item and the
+/// two are linked both ways. "Show Linked Items" lists what the item in
+/// front is linked to and opens any of them.
+///
+/// Items are read with the same resolver as "Copy Link to Current Item"
+/// (PaletteLinkResolver). Files keep a bookmark as well as their path, so a
+/// link survives a move or a rename. Stored in Application Support, JSON.
+@MainActor
+final class ItemLinks: ObservableObject {
+    static let shared = ItemLinks()
+    /// How long a marked item waits for its partner.
+    static let markLifetime: TimeInterval = 180
+
+    struct Item: Codable, Identifiable, Equatable {
+        var id: UUID
+        var title: String
+        var url: String
+        var bookmark: Data?
+        var added: Date
+    }
+
+    struct Link: Codable, Equatable {
+        var a: UUID
+        var b: UUID
+        var created: Date
+        func involves(_ id: UUID) -> Bool { a == id || b == id }
+        func other(_ id: UUID) -> UUID? { a == id ? b : (b == id ? a : nil) }
+    }
+
+    struct Library: Codable, Equatable {
+        var items: [Item] = []
+        var links: [Link] = []
+    }
+
+    @Published private(set) var library = Library()
+    @Published private(set) var marked: (item: Item, at: Date)?
+    @Published var related: [Item] = []
+    @Published var relatedTitle = ""
+
+    private let fileURL: URL
+
+    init(fileURL: URL? = nil) {
+        self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AllOfMacOS/Links/links.json")
+        load()
+    }
+
+    // MARK: Pure
+
+    /// The form two URLs are compared in: files by standardized path,
+    /// web pages without their #fragment, everything else as written.
+    nonisolated static func key(_ url: URL) -> String {
+        if url.isFileURL { return "file://" + url.standardizedFileURL.resolvingSymlinksInPath().path }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        if parts.scheme == "http" || parts.scheme == "https" {
+            parts.fragment = nil
+            parts.host = parts.host?.lowercased()
+        }
+        return parts.string ?? url.absoluteString
+    }
+
+    /// Adds `a`—`b` unless they are the same item or already linked.
+    nonisolated static func linking(_ library: Library, _ a: Item, _ b: Item, now: Date = Date()) -> Library {
+        var result = library
+        var ids: [UUID] = []
+        for item in [a, b] {
+            if let existing = result.items.first(where: { key(string: $0.url) == key(string: item.url) }) {
+                ids.append(existing.id)
+            } else {
+                result.items.append(item)
+                ids.append(item.id)
+            }
+        }
+        guard ids[0] != ids[1],
+              !result.links.contains(where: { $0.involves(ids[0]) && $0.involves(ids[1]) }) else { return result }
+        result.links.append(Link(a: ids[0], b: ids[1], created: now))
+        return result
+    }
+
+    /// The items linked to the one at `url`, newest link first.
+    nonisolated static func related(to url: URL, in library: Library) -> [Item] {
+        let target = key(url)
+        guard let item = library.items.first(where: { key(string: $0.url) == target }) else { return [] }
+        return library.links.filter { $0.involves(item.id) }
+            .sorted { $0.created > $1.created }
+            .compactMap { link in link.other(item.id).flatMap { id in library.items.first { $0.id == id } } }
+    }
+
+    /// Removes the link and any item no longer linked to anything.
+    nonisolated static func unlinking(_ library: Library, _ a: UUID, _ b: UUID) -> Library {
+        var result = library
+        result.links.removeAll { $0.involves(a) && $0.involves(b) }
+        let used = Set(result.links.flatMap { [$0.a, $0.b] })
+        result.items.removeAll { !used.contains($0.id) }
+        return result
+    }
+
+    nonisolated static func key(string: String) -> String { URL(string: string).map { key($0) } ?? string }
+
+    // MARK: Commands
+
+    /// Marks the item in front, or links it to the item marked before.
+    func linkCurrentItem() {
+        Task {
+            guard let item = await Self.currentItem() else { return }
+            if let marked, Date().timeIntervalSince(marked.at) < Self.markLifetime,
+               Self.key(string: marked.item.url) != Self.key(string: item.url) {
+                library = Self.linking(library, marked.item, item)
+                self.marked = nil
+                save()
+                GestureHUD.shared.show(title: "Linked", detail: "\(marked.item.title) ↔ \(item.title)", icon: "link")
+            } else {
+                marked = (item, Date())
+                GestureHUD.shared.show(title: "Marked \(item.title)",
+                                       detail: "Go to the other item and run Link Current Item again.", icon: "link.badge.plus")
+            }
+        }
+    }
+
+    /// Opens the Linked Items window for the item in front.
+    func showRelatedToCurrentItem() {
+        Task {
+            guard let item = await Self.currentItem(), let url = URL(string: item.url) else { return }
+            related = Self.related(to: url, in: library)
+            relatedTitle = item.title
+            AOMFileToolsLauncher.linkedItems()
+        }
+    }
+
+    func open(_ item: Item) {
+        if let bookmark = item.bookmark {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                NSWorkspace.shared.open(url)
+                if stale || url.absoluteString != item.url { refresh(item, to: url) }
+                return
+            }
+        }
+        guard let url = URL(string: item.url) else { return }
+        if url.isFileURL, !FileManager.default.fileExists(atPath: url.path) {
+            GestureHUD.shared.show(title: "Item Not Found", detail: "\(item.title) was moved or deleted.", icon: "questionmark.folder")
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    func unlink(_ a: UUID, _ b: UUID) {
+        library = Self.unlinking(library, a, b)
+        related.removeAll { $0.id == a || $0.id == b }
+        save()
+    }
+
+    func item(_ id: UUID) -> Item? { library.items.first { $0.id == id } }
+
+    private func refresh(_ item: Item, to url: URL) {
+        guard let index = library.items.firstIndex(where: { $0.id == item.id }) else { return }
+        library.items[index].url = url.absoluteString
+        library.items[index].bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        save()
+    }
+
+    /// The front app's current item, as "Copy Link to Current Item" reads it.
+    private static func currentItem() async -> Item? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            GestureHUD.shared.show(title: "No Item in Front", detail: "Switch to the app with the item first.", icon: "link")
+            return nil
+        }
+        let outcome = await PaletteLinkResolver.resolve(pid: app.processIdentifier, bundleID: app.bundleIdentifier,
+                                                        appName: app.localizedName ?? "App", appURL: app.bundleURL)
+        guard let link = outcome.links.first else {
+            GestureHUD.shared.show(title: "Nothing to Link", detail: outcome.note ?? "The app has no current item.", icon: "link")
+            return nil
+        }
+        let bookmark = link.url.isFileURL ? try? link.url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) : nil
+        return Item(id: UUID(), title: link.title, url: link.url.absoluteString, bookmark: bookmark, added: Date())
+    }
+
+    // MARK: Persistence
+
+    private func load() {
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let decoded = try? decoder.decode(Library.self, from: data) {
+            library = decoded
+        } else {
+            AOMAtomicFileStore.quarantine(fileURL)
+        }
+    }
+
+    private func save() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(library) else { return }
+        try? AOMAtomicFileStore.write(data, to: fileURL)
+    }
+}

@@ -35,6 +35,17 @@ struct PaletteShortcutSheetView: View {
         return content.groups.reduce(0) { $0 + $1.items.count } - shown
     }
 
+    /// 7.28 (KeyCue): a row is a button when the sheet can run items.
+    @ViewBuilder private func runnable<Row: View>(_ item: PaletteMenuItem, @ViewBuilder _ row: () -> Row) -> some View {
+        if let run = content.onRun, item.isEnabled {
+            Button { run(item) } label: { row().contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help("Run \(item.title)")
+        } else {
+            row()
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
@@ -44,7 +55,7 @@ struct PaletteShortcutSheetView: View {
                 }
                 Text("\(content.appName) Shortcuts").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 Spacer(minLength: AOMSpace.x4)
-                Text(content.sticky ? "Press any key to close" : "Release ⌘ to close")
+                Text(content.sticky ? (content.onRun == nil ? "Press any key to close" : "Click to run · any key closes") : "Release ⌘ to close")
                     .font(AOMFont.caption)
                     .foregroundStyle(AOMColor.textSecondary)
             }
@@ -57,6 +68,7 @@ struct PaletteShortcutSheetView: View {
                             .padding(.bottom, AOMSpace.x0_5)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(column.items) { item in
+                            runnable(item) {
                             HStack(spacing: AOMSpace.x2) {
                                 Text(item.title)
                                     .font(AOMFont.callout)
@@ -74,6 +86,7 @@ struct PaletteShortcutSheetView: View {
                             }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("\(item.title), \(item.shortcut ?? "")")
+                            }
                         }
                     }
                     .frame(width: Self.columnWidth, alignment: .topLeading)

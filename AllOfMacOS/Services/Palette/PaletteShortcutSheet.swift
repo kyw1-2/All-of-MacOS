@@ -205,7 +205,18 @@ final class PaletteShortcutSheet {
                     if sticky { GestureHUD.shared.show(title: "No Shortcuts", detail: "\(name) has no menu shortcuts.") }
                     return
                 }
-                self.showPanel(PaletteShortcutSheetContent(appName: name, icon: icon, groups: groups, sticky: sticky), sticky: sticky)
+                // 7.28 (KeyCue): opened from the palette, a click on a row runs that menu item.
+                let run: ((PaletteMenuItem) -> Void)? = sticky ? { [weak self] item in
+                    self?.hide()
+                    app.activate(options: [])
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        let error = PaletteMenuIndex.shared.press(item, in: snapshot)
+                        if error != .success {
+                            GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error))
+                        }
+                    }
+                } : nil
+                self.showPanel(PaletteShortcutSheetContent(appName: name, icon: icon, groups: groups, sticky: sticky, onRun: run), sticky: sticky)
             case .failure(.notTrusted):
                 if sticky { GestureHUD.shared.show(title: "Accessibility Needed", detail: "Allow All of MacOS in Privacy & Security › Accessibility.") }
             case .failure(.unreadable):
@@ -242,7 +253,11 @@ final class PaletteShortcutSheet {
             MainActor.assumeIsolated { self?.hide() }
         }
         let local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.hide() }
+            MainActor.assumeIsolated {
+                // 7.28: a click inside the sheet reaches its rows (they run the item and close it).
+                if event.type == .leftMouseDown, let self, event.window === self.panel, content.onRun != nil { return }
+                self?.hide()
+            }
             return event
         }
         stickyMonitors = [keys, local].compactMap { $0 }
@@ -299,4 +314,6 @@ struct PaletteShortcutSheetContent {
     let icon: NSImage?
     let groups: [(menu: String, items: [PaletteMenuItem])]
     let sticky: Bool
+    /// 7.28: set when a click on a row should run it.
+    var onRun: ((PaletteMenuItem) -> Void)? = nil
 }

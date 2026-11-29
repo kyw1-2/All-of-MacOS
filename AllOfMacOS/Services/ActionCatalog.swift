@@ -257,6 +257,18 @@ extension ActionType {
         case .runScene: return "Runs a saved scene: apps, window layout, audio, appearance and Focus."
         case .convertKeyboardLayout: return "Retypes the selection or last word as if the other Korean/English source was on."
         case .toggleMeetingRecording: return "Records the microphone and app audio to a file, then writes a transcript."
+        case .toggleWindowDimming: return "Dims everything behind the front window, or turns the dimming off."
+        case .toggleScreenDrawing: return "Draws on the live screen with the pointer until you press Esc."
+        case .toggleSpotlightPointer: return "Darkens the screen except a circle around the pointer."
+        case .toggleHighlightPointer: return "Rings the pointer in yellow so viewers can follow it."
+        case .clearScreenDrawing: return "Removes every drawing from the screen."
+        case .toggleScratchpad: return "Slides the scratchpad in at the screen edge, or hides it."
+        case .newScratchNoteFromClipboard: return "Opens the scratchpad with a new note holding the clipboard text."
+        case .showTwoFactorCodes: return "Opens the two-factor codes after Touch ID or your password."
+        case .linkCurrentItem: return "Marks the item in front, or links it to the item marked before."
+        case .showLinkedItems: return "Lists what the item in front is linked to."
+        case .showBluetoothBatteries: return "Shows the battery levels of Bluetooth devices."
+        case .showNetworkConnections: return "Lists which apps are connected to which addresses."
         }
     }
 

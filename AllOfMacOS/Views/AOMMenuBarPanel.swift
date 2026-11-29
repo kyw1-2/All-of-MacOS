@@ -193,7 +193,7 @@ struct AOMMenuBarPanel: View {
                 actions.close()
                 DispatchQueue.main.async { AOMMenuEditorNavigation.open() }
             },
-            accessory: battery.power?.percent != nil ? AnyView(batteryRow) : nil,
+            accessory: panelAccessory,
             onCommand: { command in
                 // A capture or a window starts after the panel is gone.
                 if command.closesPanel {
@@ -214,6 +214,22 @@ struct AOMMenuBarPanel: View {
         .onReceive(Timer.publish(every: 5, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in
             if model.hasActiveSessions { model.refresh() }
         }
+    }
+
+    /// 7.28: the battery row and, when turned on, the month and world clocks (Dato).
+    private var panelAccessory: AnyView? {
+        let showsBattery = battery.power?.percent != nil
+        let showsCalendar = PanelCalendar.isEnabled
+        guard showsBattery || showsCalendar else { return nil }
+        return AnyView(VStack(spacing: 10) {
+            if showsBattery { batteryRow }
+            if showsCalendar {
+                PanelCalendarCard(onOpenSchedule: {
+                    actions.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AOMLauncherController.shared.show(route: .schedule) }
+                })
+            }
+        })
     }
 
     /// One word or two under a quick action's symbol, so four fit.

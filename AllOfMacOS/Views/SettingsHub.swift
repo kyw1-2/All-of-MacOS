@@ -524,6 +524,9 @@ enum SettingsCatalog {
         "inputSourcesSwitch": "Input sources", "inputSourcesRules": "Input sources",
         "inputSourcesRemember": "Input sources", "inputSourcesFallback": "Input sources", "typingAutoFix": "Input sources",
         "linkRules": "Links",
+        // 7.28
+        "windowDim": "Focus and presenting", "presenter": "Focus and presenting", "scratchpad": "Focus and presenting",
+        "panelCalendar": "Menu bar panel", "connectionAlerts": "Connections and devices",
         // The window-tiling rows mirror the Window Tiling page and use its
         // row names, in boxes of 8 rows or fewer (e.2).
         "titleBarSnap": "Window tiling", "titleBarSnapGrid": "Window tiling", "titleBarSnapAlmost": "Window tiling",
@@ -579,6 +582,12 @@ enum SettingsCatalog {
             // Per-app input sources (Input Source Pro parity).
             item("sensors", .general, "Hardware sensors", "Menu bar readings and hardware alerts", ["sensor", "fan", "온도", "충전"], AnyView(SensorSettingsView().padding())),
             item("dictation", .general, "Dictation", "Speak into the focused field using on-device recognition", ["voice", "microphone", "받아쓰기"], AnyView(DictationSettingsView())),
+            // 7.28 (DeepSeek roadmap-16): dimming, presenting, the scratchpad, the panel's month, connections.
+            item("windowDim", .general, "Dim behind the front window", "Everything but the window you're in gets darker", ["hazeover", "dim", "focus", "창 딤", "어둡게", "집중"], AnyView(WindowDimSettingsView())),
+            item("presenter", .general, "Presenting", "Draw on screen, spotlight or highlight the pointer", ["presentify", "draw", "annotate", "spotlight", "pointer", "발표", "필기", "스포트라이트"], AnyView(PresenterSettingsView())),
+            item("scratchpad", .general, "Scratchpad", "Notes at the edge of the screen", ["sidenotes", "notes", "memo", "scratch", "메모", "스크래치"], AnyView(ScratchpadSettingsView())),
+            item("panelCalendar", .general, "Month and world clocks", "A month and other cities' time in the menu bar panel", ["dato", "calendar", "world clock", "time zone", "달력", "캘린더", "세계 시계"], AnyView(PanelCalendarSettingsView())),
+            item("connectionAlerts", .general, "Connections and devices", "New-connection alerts, Bluetooth batteries, 2FA codes and linked items", ["little snitch", "firewall", "airbuddy", "battery", "2fa", "totp", "hookmark", "방화벽", "배터리", "인증"], AnyView(ConnectionAlertsSettingsView())),
             item("inputSourcesSwitch", .general, "Switch input sources by app", "Each app types in the input source you choose", ["input source", "입력 소스", "한영", "한/영", "한글", "영어", "korean", "english", "keyboard", "자판", "input source pro"], AnyView(InputSourcesSwitchRow())),
             item("inputSourcesBadge", .general, "Show the input source when it changes", "A 한 or A badge beside the cursor", ["input source", "입력 소스", "한영", "한/영", "badge", "배지", "indicator", "표시", "cursor", "커서", "input source pro", "showyedge"], AnyView(InputSourcesBadgeRow())),
             item("inputSourcesRules", .general, "Apps and their input sources", "Terminal in English, KakaoTalk in Korean", ["input source", "입력 소스", "한영", "terminal", "터미널", "kakaotalk", "카카오톡", "app", "앱"], AnyView(InputSourcesRulesRows())),
