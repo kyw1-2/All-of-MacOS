@@ -363,8 +363,15 @@ extension PasteboardSnapshot {
     /// copied whole (a promised or lazily provided type), so putting it
     /// back would lose something (Codex: check before writing).
     static func whole(_ pasteboard: NSPasteboard = .general) -> PasteboardSnapshot? {
+        // 7.27: a clipboard over 16 MB (a large image or file) is not copied
+        // aside just to paste a snippet; the snippet is typed instead.
+        var total = 0
         for item in pasteboard.pasteboardItems ?? [] {
-            for type in item.types where item.data(forType: type) == nil { return nil }
+            for type in item.types {
+                guard let data = item.data(forType: type) else { return nil }
+                total += data.count
+                if total > 16 << 20 { return nil }
+            }
         }
         return capture(pasteboard)
     }
