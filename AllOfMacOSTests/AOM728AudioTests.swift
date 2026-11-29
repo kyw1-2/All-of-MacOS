@@ -76,6 +76,7 @@ final class AOM728AudioTests: XCTestCase {
         XCTAssertEqual(stopping.hold, 0)
     }
 
+    @available(macOS 14.2, *)
     func testDirectNativeWhenTheChainChangesNothing() {
         XCTAssertFalse(AppAudioEngine.directChainChanges(appSpecific: false, masterEQ: false, deviceEQ: false))
         XCTAssertTrue(AppAudioEngine.directChainChanges(appSpecific: true, masterEQ: false, deviceEQ: false))

@@ -1,3 +1,20 @@
+## [7.28.0] - 2026-11-29 — Dimming, drawing on screen, a scratchpad, 2FA codes, linked items
+
+From DeepSeek's roadmap-16 spec of 2026-11-29 (16 commercial Mac utilities re-judged against 7.27.0), each claim checked in the code first; one (KeyCue's menu shortcuts) was already in AOM. Ledger: `docs/design-7.28.md`.
+
+- **Dim behind the front window** (HazeOver; System Tools › Display, Settings › General): everything but the window you're in gets darker on every display, 10–70 %, with apps you exclude. Clicks pass through; full-screen apps are left alone.
+- **Presenting** (Presentify): Draw on Screen over anything, in a screen share too (1–5 colour, [ ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line), Spotlight Pointer and Highlight Pointer. Esc ends. Drawings can fade after 2, 5 or 10 seconds. `aom://present-draw` and `aom://present-spotlight` for a deck key.
+- **Scratchpad** (SideNotes): notes that slide in at the right edge and take typing without switching apps, optionally when the pointer rests at the edge. A line ending in = shows its answer; drag a note to Finder for a Markdown file. `aom://scratchpad`.
+- **2FA Codes** (Step Two): time-based codes with the secrets in your keychain, shown after Touch ID or your password. Add from a QR code on screen, an otpauth link or a secret. A copied code is hidden from clipboard histories and cleared after 30 seconds; type "2fa" and the account in the launcher.
+- **Linked Items** (Hookmark): Link Current Item marks a file, mail, page or document and links it to the next one, both ways; Show Linked Items opens what's linked. Moved files are found again.
+- **Network Connections** (Little Snitch, list form; System Tools › Network): which app is connected to which address and port, with Quit, and an optional alert when an app reaches a new address. AOM can't block traffic without a Developer ID network filter.
+- **Bluetooth Batteries** (AirBuddy; System Tools › Battery & Power): AirPods left, right and case, keyboards and mice; a HUD on connect and a warning at 20 % if you want them. Keep the microphone on the one you choose when a Bluetooth headset connects, so music doesn't drop to call quality.
+- **Month and world clocks in the menu bar panel** (Dato; Settings › General): days with events get a dot (only times are read), up to three cities. The full-screen meeting alert has been there since 7.4.
+- **Hotspot Saver** (TripMode): listed apps can be kept closed while you're on the hotspot.
+- **Shortcut sheet** (KeyCue): opened from the launcher, a click on a row runs that menu item.
+- Every new feature is an automation action too, so it can get any shortcut or gesture.
+- **HomePod / AirPlay audio** (from an audio review against live diagnostics, each claim checked first): the direct stream asks macOS not to nap AOM while it plays; a muted app keeps only its silent tap instead of a stream running for silence, and unmuting builds the stream on that same tap; an app nothing changes plays to the receiver directly; after a dropout the fade-in waits for the limiter's delay line, so the click a moment later is gone, and it rises on an S-curve; the counters, event logs and effect buffers the audio thread touches are wired in memory; the 2-second check no longer sweeps all of CoreAudio (the full sweep is every 15 seconds while playing) and doesn't wake the mixer unless something changed.
+
 ## [7.27.1] - 2026-11-29 — Share and Quick Look extensions work, clipboard text that looked like a marker
 
 From a review of 7.27.0; each claim checked first (two did not hold up as described). Ledger: `docs/refactor-7.27.md` § 7.27.1.

@@ -81,3 +81,44 @@ action dispatched once; the new System Tools tiles. `AutomationCopyTests` covers
 Runtime behaviour of the overlays (dimming over real windows, drawing in a screen share), the Touch ID prompt,
 QR scanning, the Bluetooth connect notification and the microphone switch, and clicking rows of the shortcut sheet
 were not driven on this Mac; CI covers compilation and the pure logic above.
+
+## 5. Audio review (pasted mid-task by the user, 2026-11-29)
+
+A review of the audio subsystem (69 files) against live `audio-health.json` numbers (Direct path to a HomePod:
+`slowCycles 0`, three `ioGaps` all `lateCallback` 6.5–10.4 ms, `renderCostMean 30.1 µs / Max 969.6 µs`,
+`controlGatherMean 64.4 ms`, `controlApplyMax 122.8 ms`). Each claim was checked in the 7.27.1 code first.
+
+| # | Claim | Checked | Status in 7.28 |
+|---|---|---|---|
+| 0-1 | Master boost / Audio Unit don't run on the direct path | `SharedOutputRenderer.swift:46,72` only; `AirPlayDirectStream.render` runs MixerBox + limiter | true — recorded for A/B tests (use `AOMAudioEQEnabled`, not the master boost) |
+| 0-2 | A ring buffer / os_workgroup can't fix a late IOProc wake | the bridge (`AirPlayPCMBridge`, 120–400 ms ring) showed the same overloads | agreed; no second clock added |
+| 0-3 | 30 µs mean vs 970 µs max = stalls inside the callback | consistent with page faults; not separately measured | basis for P0-3/4 |
+| P0-1 | `AirPlayNapGuard` only on the bridge | `grep`: `AirPlayOutputRenderer.swift:53` only | **done** — the direct stream holds `[.userInitiatedAllowingIdleSystemSleep, .latencyCritical]` from a successful `AudioDeviceStart` to `stop()` |
+| P0-2a | Muted apps hold an aggregate + 375 Hz IOProc | `AirPlayDirectPolicy.decide`: `playing \|\| muted → keep/attach` | **done** — new `muteOnly` session: the `.muted` tap alone (Apple: `.muted` mutes whether or not the tap is read; `.mutedWhenTapped` needs a reader). Mute → `downgrade` (stream and aggregate go, tap stays); unmute while playing → `upgrade` (stream built on the same tap, so nothing leaks); unmute while silent → detach. A failed upgrade restores native playback. |
+| P0-2b | `needsProcessing` is always true for AirPlay | `AppAudioEngine.swift` needsProcessing | **done** — with the direct path on, an app is attached only when the direct chain changes it (own gain/mute/route/boost/Overdrive/balance/EQ, master EQ, device EQ); others play to the receiver natively. Existing direct sessions are kept until idle detach. |
+| P0-3a | `AudioAtomicCounter` = 2 heap objects + protocol witness | `AudioPCMQueue.swift:45` | **done** — one object; its word in `AudioCounterArena` (16 KB page-aligned pages, `mlock`ed when allowed), C11 atomics via `AOMMenuBarNative/include/AOMAudioAtomic.h` |
+| P0-3b | `AudioEventRing(64)` = 321 cold counter objects | `AudioDiagnostics.swift:153` | **done** — one page-aligned wired block per ring; same push/read protocol |
+| P0-3c | DSP buffers unwired | MixerBox 4 chunks, limiter 5 buffers, true-peak 2 | **done** — wired when a direct stream is built (`dspWired` in audio-health.json); per-page counted unwire on deinit |
+| P0-3d | One ~200 KB slab for everything incl. EQ / Boost / Overdrive state | EQ processors are replaced on every curve change (`setEffects`) | open — EQ, Magic Boost and Overdrive state stay heap (they'd need re-wiring per swap) |
+| P0-4a | NSLock in MixerBox on the IO thread | `MixerBox.swift:17,27-31,175` | **done** — `AudioUnfairLock` (`os_unfair_lock`, try-lock on the IO side); the peak is an atomic word, no lock either side |
+| P0-4b | `vDSP_vclr` is redundant | **partly false**: a cycle whose tap delivers fewer frames than the output (`inputShortCycles`/`inputMissingCycles`) relies on the clear for the rest | **done differently** — kept the clear, as `memset` (no Accelerate code on the IO path) |
+| P0-4c | ARC / exclusivity on `var appEQ`/`masterEQ` | they are class `var`s read in `filter` | open — retain/release and access checks are lock-free runtime calls; replacing them needs a different EQ ownership model; measure first |
+| P0-4d | C IOProc instead of a block; one copy fewer | a block invocation is one indirect call, no `objc_msgSend`; the extra copy is 2 × 128 floats | not adopted (no measurable cost) |
+| P0-5 | `retainCode` touches 27 MB at `.utility`, 250 ms leeway | `AudioRealtimeMemory.swift:129` | **done (QoS/leeway)** — `.userInitiated`, 50 ms. Not adopted: touching only RT pages — nothing marks them, and the whole-segment touch is the measured 7.12.1 HomePod fix (rejected before, see 7.27 ledger) |
+| P1-1a | 2 s timer does a full gather for the watchdog | `AppAudioEngine.swift:256` | **done** — `runWatchdog` (in-process atomics only) every 2 s while playing; the full sweep is a 15 s backstop (6 s idle unchanged) |
+| P1-1b | Direct taps' formats read every sweep | `request.tapIDs` included all sessions | **done** — queued sessions only |
+| P1-1c | AirPlay readiness re-read for devices a stream runs on | `AudioControlSnapshot.gather` | **done** — skipped for `liveDirectDevices` (their IsAlive listener rebuilds) |
+| P1-1d | `IsRunningInput` read for every process | gather loop | **done** — only for two minutes after `recentAudioOwners` was asked (Focus probes) |
+| P1-1e | `AOMAudioAppsChanged` posted every sweep | `snapshot.announce \|\| (isEnabled && !systemSleeping)` | **done** — backstop sweeps post only when apps, sessions, kinds, errors or bypass changed, or while an AOM window is visible |
+| P1-1f | Mixer setters lock 4× per sweep | `AppAudioEngine.swift:614` | covered — sweeps are 7.5× rarer and the lock is an unfair lock; not separately changed |
+| P1-1g | Diagnostics JSON on main; direct session creation on main | `AudioDiagnostics.write` | **done (JSON)** — serialized on the writer queue. Open: moving `createDirectSession` to the control queue (session state is main-thread owned) |
+| P1-2 | Gap: fade without limiter reset → hard splice at 96 (and 608 with Magic Boost); linear fade | `AirPlayDirectStream.render`, `AudioDirectFade` | **done** — on a gap the limiter is reset and the fade holds silence for `limiter.latencyFrames + Magic Boost latency` (when on), then rises on a smoothstep |
+| P2-1 | Separate realtime audio helper process | — | open (architecture; after re-measuring with the above) |
+| P2-2 | One aggregate per receiver with several sub-taps | — | open (needs a glitch measurement of live tap-list changes) |
+
+Tests: `AllOfMacOSTests/AOM728AudioTests.swift` (counter semantics, arena reuse and threads, ring block read/loss,
+gap hold + S-curve, the direct no-op rule, DSP wiring balance, the nap guard), `AirPlayDirectTests` (policy:
+mute-only, downgrade/upgrade; smoothstep values), `AOM63Tests` (watchdog vs sweep intervals).
+
+Not measured on the HomePod before release: whether `renderCostMax` and `lateCallbacks` drop. The A/B steps of the
+review (§3.A) are the way to check after installing.
