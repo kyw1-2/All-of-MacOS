@@ -75,7 +75,7 @@ sources and did not match; each item was located by grep.
 | MEM-12 SCShareableContent TTL | not a defect | the display cache is cleared on every display change; 300 s kept |
 | PERF-01.1 secure-input poll | kept by design | off-secure ticks only call IsSecureEventInputEnabled (shortcuts are built only while it is on); a slower idle poll would delay hotkeys in a just-focused password field |
 | PERF-01.2 second pasteboard poller | kept by design | compression must work with history off; no shared poller yet: open |
-| PERF-01.3/.4 sensor timers, IOPS sources | open | |
+| PERF-01.3/.4 sensor timers, IOPS sources | done (part) | one AOMPowerSourceMonitor (common modes, weak handlers) replaces four IOPS sources; the sensor timers: open (they already share HardwareCareModel.sampleNow and stop when unused) |
 | PERF-02 main-thread AX/I/O | done | TimeTracker titles + saves + hourly prune off main; pins' AX state read with the snapshot; Quick Access import decode off main; sendKeyStroke uses `AOMKeyWindowState` (no main.sync); MacMagic waits (runner) |
 | PERF-03 TriggerGate O(N²) | done | `isTriggerActive` |
 | PERF-04 formatters / NLTagger | done (part) | RemoteFiles, NLTagger; others: open |
@@ -147,12 +147,14 @@ sources and did not match; each item was located by grep.
 | BUG-22 misc | done | screen-text case, ActionTree ASCII names, `is:secret` chip, cursor thinning bound |
 | PERF-01 EOF spin | done | handlers remove themselves at EOF (PaletteAI, runner); failed launches clear them |
 | PERF-02 link-card bytes | done | delegate chunks |
-| PERF-03 AudioAtomicCounter | open | |
+| PERF-03 AudioAtomicCounter | kept | one indirect call per operation; swapping the realtime atomics is not testable here without HomePod/AirPlay runs |
 | PERF-05 preset saves | done (part) | one write for a pending + new preset, Core Data reset after save; TriggerAction direct init: open |
 | PERF-06 weather formatters | done | |
 | PERF-07 capture thumbnails | kept by design | evicted entries are drawn from the PNG and not kept, which bounds the thumbnail cache |
 | PERF-08 template search | done | offsets precomputed |
-| PERF-09…12 | open | |
+| PERF-09 statistics / variables | done | gesture statistics in `gesture-stats-v2.json` (defaults entry migrated once; flush now waits for the queue safely); workflow variables cached per defaults change |
+| BUG-19 (again) | done | with the file store the flush is ordered (`ioQueue.sync`, no notification is posted) |
+| PERF-10…12 | open | HUD hosting reuse elsewhere, pinned-window video queue, diff/digest/30 Hz tasks |
 | MEM-04 CaptureHistory | done | 192 MB resident (not 96: cards would decode constantly), orphan PNGs removed at launch |
 | MEM-05 meaning vectors | done | pruned past 1,500 |
 | MEM-06 link failures | done | 5-minute expiry, bounded, generation |
@@ -169,4 +171,8 @@ sources and did not match; each item was located by grep.
 | FEAT-07 agent watchdog | done | 120 s without output ends the turn |
 | FEAT-04 snippet clipboard copy | done | over 16 MB the snippet is typed |
 | FEAT-08 screencapture cancel | done | |
-| other FEAT (01, 03, 04, 06), MEM-12, MEM-14 | open | |
+| FEAT-01 batch rename | done | swaps and shifts in two phases, undo too |
+| FEAT-06 OSD fallback | done | AOM HUD when OSDUIHelper fails |
+| FEAT-03 weather language | kept | the Korean menu-bar labels are 7.11's choice; the settings show both |
+| MEM-12 static dictionaries | not a defect | keyed by targets, HID elements and apps that exist (small, bounded by the devices) |
+| MEM-14 lifetime observers | not a defect | process-lifetime singletons |
