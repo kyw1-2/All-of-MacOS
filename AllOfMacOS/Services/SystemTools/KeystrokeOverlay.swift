@@ -89,7 +89,7 @@ final class KeystrokeOverlay: ObservableObject {
     static let lingerSeconds: TimeInterval = 1.6
 
     @Published private(set) var isActive = false
-    @Published fileprivate var entries: [KeystrokeEntry] = []
+    @Published var entries: [KeystrokeEntry] = []
 
     var shortcutsOnly: Bool {
         get { UserDefaults.standard.bool(forKey: Self.shortcutsOnlyKey) }
