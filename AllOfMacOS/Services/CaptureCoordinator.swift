@@ -131,37 +131,46 @@ final class CaptureCoordinator {
     /// Import an existing screenshot or MP4 into the Quick Access stack without
     /// moving, rewriting or claiming ownership of the source file.
     func importQuickAccessFiles(_ urls: [URL]) {
-        var added = 0
-        for url in urls.prefix(12) {
-            guard url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) else { continue }
-            let ext = url.pathExtension.lowercased()
-            let image: CGImage?
-            let kind: CaptureKind
-            if ext == "mp4" || ext == "mov" || ext == "m4v" {
-                // Quick Access video operations currently require an MP4 source.
-                guard ext == "mp4" else { continue }
-                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-                generator.appliesPreferredTrackTransform = true
-                image = try? generator.copyCGImage(at: .zero, actualTime: nil)
-                kind = .videoRecording
-            } else if ["png", "jpg", "jpeg", "heic", "tiff", "tif", "webp"].contains(ext) {
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { continue }
-                image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-                kind = .area
-            } else {
-                continue
+        // 7.27: decoded off the main thread, with the same limits as an
+        // opened document (a regular file of at most 200 MB, 32,768 px per
+        // side, 100 MP); only MP4 among movies, as the picker offers.
+        let candidates = Array(urls.prefix(12))
+        Task { @MainActor [weak self] in
+            let decoded = await Task.detached(priority: .userInitiated) { () -> [(URL, CGImage, CaptureKind)] in
+                candidates.compactMap { url in Self.decodeQuickAccessFile(url).map { (url, $0.0, $0.1) } }
+            }.value
+            guard let self else { return }
+            for (url, image, kind) in decoded {
+                let size = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+                let result = CaptureResult(image: image, globalRect: size, scale: 1,
+                    kind: kind, windowTitle: url.deletingPathExtension().lastPathComponent)
+                let entry = CaptureHistory.shared.add(result, url: url)
+                self.showOverlay(for: entry, explicit: true)
             }
-            guard let image else { continue }
-            let size = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-            let result = CaptureResult(image: image, globalRect: size, scale: 1,
-                kind: kind, windowTitle: url.deletingPathExtension().lastPathComponent)
-            let entry = CaptureHistory.shared.add(result, url: url)
-            showOverlay(for: entry, explicit: true)
-            added += 1
+            if decoded.isEmpty {
+                GestureHUD.shared.show(title: "Import Failed", detail: "Select readable PNG, JPEG, HEIC, TIFF, WebP or MP4 files.")
+            }
         }
-        if added == 0 {
-            GestureHUD.shared.show(title: "Import Failed", detail: "Select readable PNG, JPEG, HEIC, TIFF, or MP4 files.")
+    }
+
+    nonisolated static func decodeQuickAccessFile(_ url: URL) -> (CGImage, CaptureKind)? {
+        guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, (values.fileSize ?? .max) <= 200_000_000 else { return nil }
+        let ext = url.pathExtension.lowercased()
+        if ext == "mp4" {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            return (try? generator.copyCGImage(at: .zero, actualTime: nil)).map { ($0, .videoRecording) }
         }
+        guard ["png", "jpg", "jpeg", "heic", "tiff", "tif", "webp"].contains(ext),
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              (1...32_768).contains(width), (1...32_768).contains(height), Int64(width) * Int64(height) <= 100_000_000,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return (image, .area)
     }
 
     func chooseQuickAccessFiles() {
@@ -488,6 +497,9 @@ final class CaptureCoordinator {
                 if appliesSelfTimer { try await runSelfTimerIfNeeded() }
                 let hiddenIcons = appliesDesktopSettings ? try hideDesktopIconsIfNeeded() : nil
                 defer { restoreDesktopIconsIfNeeded(hiddenIcons) }
+                // 7.27: Finder is back (with icons off) before the capture, or
+                // 400 ms have passed; the icons were captured while it restarted.
+                if hiddenIcons != nil { await Self.waitForFinder(timeout: 0.4) }
 
                 guard let (result, resolvedKind) = try await body() else { succeeded = succeededWithoutImage(); return }
                 succeeded = await finish(result, kind: resolvedKind, actionOverride: afterCaptureOverride)
@@ -704,6 +716,16 @@ final class CaptureCoordinator {
         CFPreferencesSetAppValue("CreateDesktop" as CFString, previous as CFBoolean, domain)
         CFPreferencesAppSynchronize(domain)
         Self.restartFinder()
+    }
+
+    private static func waitForFinder(timeout: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        try? await Task.sleep(nanoseconds: 60_000_000) // killall has to land first
+        while Date() < deadline {
+            if NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+                .contains(where: { $0.isFinishedLaunching }) { return }
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
     }
 
     private static func restartFinder() {

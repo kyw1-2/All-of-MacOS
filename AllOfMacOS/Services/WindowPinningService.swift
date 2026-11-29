@@ -342,7 +342,11 @@ final class WindowPinningService: NSObject, ObservableObject {
             return
         }
         let ids = Set(pins.map(\.id))
-        snapshotPoller.request(read: { WindowPinSnapshot.read(ids) }) { [weak self] snapshot in
+        // 7.27: the minimized and full-screen states are read with the window
+        // list, off main (two Accessibility calls per pin, 6.7 times a second,
+        // stalled the UI behind a slow app).
+        let elements = Dictionary(pins.map { ($0.id, $0.target.window) }, uniquingKeysWith: { first, _ in first })
+        snapshotPoller.request(read: { WindowPinSnapshot.read(ids, elements: elements) }) { [weak self] snapshot in
             guard let self, !self.pins.isEmpty, !self.sleeping, ProcessInfo.processInfo.systemUptime >= self.spaceTransitionUntil else { return }
             self.apply(snapshot)
         }
@@ -373,10 +377,7 @@ final class WindowPinningService: NSObject, ObservableObject {
             if let parked = pin.parkedFrame, !WindowGeometry.close(parked, cgFrame) { pin.sourceMoved(defaults: defaults) }
             let frame = pin.parkedFrame == nil
                 ? WindowPinningGeometry.appKitFrame(cgFrame, primaryTop: NSScreen.screens.first?.frame.maxY ?? 0) : pin.frame
-            var minimized: CFTypeRef?, fullscreen: CFTypeRef?
-            _ = AXUIElementCopyAttributeValue(pin.target.window, kAXMinimizedAttribute as CFString, &minimized)
-            _ = AXUIElementCopyAttributeValue(pin.target.window, "AXFullScreen" as CFString, &fullscreen)
-            let visible = !app.isHidden && minimized as? Bool != true && fullscreen as? Bool != true &&
+            let visible = !app.isHidden && !item.minimized && !item.fullscreen &&
                 (item.onScreen || pin.parkedFrame != nil) &&
                 NSScreen.screens.contains { $0.frame.intersects(frame) } && frame.width > 0 && frame.height > 0
             let inside = frame.contains(mouse)
@@ -500,16 +501,18 @@ final class WindowPinSnapshotPoller<Value: Sendable> {
     }
 }
 
-private struct WindowPinSnapshot: Sendable {
-    struct Window: Sendable {
+private struct WindowPinSnapshot: @unchecked Sendable {
+    struct Window: @unchecked Sendable {
         let pid: pid_t
         let frame: CGRect
         let onScreen: Bool
+        var minimized = false
+        var fullscreen = false
     }
     let available: Bool
     let windows: [CGWindowID: Window]
 
-    static func read(_ ids: Set<CGWindowID>) -> Self {
+    static func read(_ ids: Set<CGWindowID>, elements: [CGWindowID: AXUIElement] = [:]) -> Self {
         let interval = AOMPerformance.begin("WindowPin.snapshot")
         defer { AOMPerformance.end("WindowPin.snapshot", interval) }
         guard !ScreenLock.isLockedForPolling, CGPreflightScreenCaptureAccess(),
@@ -521,8 +524,16 @@ private struct WindowPinSnapshot: Sendable {
                   let pid = item[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = item[kCGWindowBounds as String] as? [String: Any],
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
-            windows[id] = Window(pid: pid, frame: frame,
-                                 onScreen: item[kCGWindowIsOnscreen as String] as? Bool == true)
+            var window = Window(pid: pid, frame: frame, onScreen: item[kCGWindowIsOnscreen as String] as? Bool == true)
+            if let element = elements[id] {
+                AXUIElementSetMessagingTimeout(element, 0.05)
+                var minimized: CFTypeRef?, fullscreen: CFTypeRef?
+                _ = AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &minimized)
+                _ = AXUIElementCopyAttributeValue(element, "AXFullScreen" as CFString, &fullscreen)
+                window.minimized = minimized as? Bool == true
+                window.fullscreen = fullscreen as? Bool == true
+            }
+            windows[id] = window
         }
         return Self(available: true, windows: windows)
     }

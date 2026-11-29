@@ -97,6 +97,9 @@ enum CompressionEngine {
         default: break
         }
         let width = image.width, height = image.height
+        // 7.27: an 8-bit RGBA/BGRA image is read in place (its own bytes, no
+        // 26 MB redraw); other layouts are drawn as before.
+        if let direct = alphaScan(image) { return direct }
         guard width > 0, height > 0,
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
@@ -108,6 +111,28 @@ enum CompressionEngine {
         for y in 0..<height {
             let start = y * row
             for x in 0..<width where bytes[start + x * 4 + 3] != 255 { return true }
+        }
+        return false
+    }
+
+    /// nil when the layout is not 8-bit, 4-channel with a known alpha byte.
+    static func alphaScan(_ image: CGImage) -> Bool? {
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
+              let data = image.dataProvider?.data else { return nil }
+        let order = image.bitmapInfo.intersection(.byteOrderMask)
+        let little = order == .byteOrder32Little
+        guard order == .byteOrder32Little || order == .byteOrder32Big || order.rawValue == 0 else { return nil }
+        let alphaIndex: Int
+        switch image.alphaInfo {
+        case .premultipliedLast, .last: alphaIndex = little ? 0 : 3
+        case .premultipliedFirst, .first: alphaIndex = little ? 3 : 0
+        default: return nil
+        }
+        let row = image.bytesPerRow, width = image.width, height = image.height
+        guard CFDataGetLength(data) >= row * height, let bytes = CFDataGetBytePtr(data) else { return nil }
+        for y in 0..<height {
+            let start = bytes + y * row + alphaIndex
+            for x in 0..<width where start[x * 4] != 255 { return true }
         }
         return false
     }

@@ -117,6 +117,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var featureSettingsObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AOMKeyWindowState.start() // 7.27
         AppDelegate.current = self
         if appState == nil, let state = AppState.current { appState = state }
         // 7.24: Settings › Appearance styles every AOM window and panel.
@@ -596,6 +597,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         updateStatusIcon()
+        if let combinedObserver { NotificationCenter.default.removeObserver(combinedObserver) }
         combinedObserver = NotificationCenter.default.addObserver(forName: AOMCombinedStatus.didChange, object: nil, queue: .main) { [weak self] _ in
             self?.updateStatusIcon()
         }
@@ -609,6 +611,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+        // 7.27: the icon's status observer goes with it; showing the icon
+        // again added another one each time.
+        if let combinedObserver { NotificationCenter.default.removeObserver(combinedObserver) }
+        combinedObserver = nil
     }
 
     private func observeMenuBarSetting() {

@@ -103,6 +103,7 @@ enum FocusAppCatalog {
         } else {
             image = NSWorkspace.shared.icon(for: .applicationBundle)
         }
+        if icons.count >= 128 { icons.removeAll() } // 7.27: bounded
         icons[bundleID] = image
         return image
     }

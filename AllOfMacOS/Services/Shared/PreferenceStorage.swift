@@ -46,7 +46,9 @@ struct AOMKeychain {
         let attributes = [kSecValueData as String: data, kSecAttrLabel as String: label] as [String: Any]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status != errSecItemNotFound { return status }
-        let added = add(data, account: account, label: label, accessibility: kSecAttrAccessibleAfterFirstUnlock)
+        // 7.27: never restored to another Mac from a backup (credentials for
+        // remote file servers and the like stay on this device).
+        let added = add(data, account: account, label: label, accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
         return added == errSecDuplicateItem ? SecItemUpdate(query as CFDictionary, attributes as CFDictionary) : added
     }
 }

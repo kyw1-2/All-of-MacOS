@@ -63,6 +63,7 @@ final class SensorHistory: ObservableObject {
 
     var metric: SensorMenuMetric { SensorMenuMetric(rawValue: UserDefaults.standard.string(forKey: Self.menuKey) ?? "") ?? .off }
     var alerts: Bool { UserDefaults.standard.bool(forKey: Self.alertsKey) }
+    private var lastSnapshotWrite = Date.distantPast
 
     func refresh() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
@@ -122,7 +123,12 @@ final class SensorHistory: ObservableObject {
         }
         if menuItem != nil, time.timeIntervalSince(lastMenuUpdate) >= 29 {
             lastMenuUpdate = time
-            if let data = try? JSONEncoder().encode(entry) { UserDefaults.standard.set(data, forKey: Self.snapshotKey) }
+            // 7.27: the reading kept for the next launch is written every five
+            // minutes, not every 30 s (each write rewrites the whole defaults plist).
+            if time.timeIntervalSince(lastSnapshotWrite) >= 300 {
+                lastSnapshotWrite = time
+                if let data = try? JSONEncoder().encode(entry) { UserDefaults.standard.set(data, forKey: Self.snapshotKey) }
+            }
             updateMenu(entry)
         }
         guard alerts else { return }

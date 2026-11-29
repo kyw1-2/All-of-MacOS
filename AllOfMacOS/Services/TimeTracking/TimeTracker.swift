@@ -202,18 +202,38 @@ final class TimeTracker: ObservableObject {
     private func sample() {
         let now = Date()
         let day = Self.dayKey(now)
-        if day != ledgerDay { save(); loadDay(day) }
+        if day != ledgerDay { save(synchronously: false); loadDay(day) }
         let front = NSWorkspace.shared.frontmostApplication
         let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let bundleID = front?.bundleIdentifier
         let idle = isPaused || ScreenLock.isLocked || idleSeconds >= idleThreshold
             || bundleID.map(excluded.contains) == true
-        let title = (!idle && recordsTitles) ? front.flatMap { Self.windowTitle(pid: $0.processIdentifier) } : nil
-        ledger.record(bundleID: bundleID, app: front?.localizedName ?? bundleID ?? "", title: title, at: now, idle: idle)
+        let app = front?.localizedName ?? bundleID ?? ""
+        // 7.27: the window title (an Accessibility round trip, up to 100 ms
+        // a slow app) is read off the main thread, then recorded on main.
+        guard !idle, recordsTitles, let pid = front?.processIdentifier else {
+            record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle)
+            return
+        }
+        Self.ioQueue.async {
+            let title = Self.windowTitle(pid: pid)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false) }
+            }
+        }
+    }
+
+    private func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool) {
+        guard Self.dayKey(now) == ledgerDay else { return } // the day turned while the title was read
+        ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: idle)
         today = ledger.kept
         samplesSinceSave += 1
-        if samplesSinceSave >= 12 { save() }
+        if samplesSinceSave >= 12 { save(synchronously: false) }
     }
+
+    /// Writes and pruning, in order, off the main thread.
+    nonisolated private static let ioQueue = DispatchQueue(label: "com.kyw.allofmacos.time-tracking", qos: .utility)
+    private var lastPrune = Date.distantPast
 
     /// The front window's title, through Accessibility (no screen recording).
     nonisolated static func windowTitle(pid: pid_t) -> String? {
@@ -248,17 +268,26 @@ final class TimeTracker: ObservableObject {
         today = ledger.kept
     }
 
-    func save() {
+    /// Saves the day. 7.27: on the I/O queue during the day; at quit (the
+    /// default) it waits for the write, so nothing is lost. The folder is
+    /// pruned at most once an hour instead of on every save.
+    func save(synchronously: Bool = true) {
         guard !ledgerDay.isEmpty else { return }
         samplesSinceSave = 0
         let url = Self.directory.appendingPathComponent("\(ledgerDay).json")
-        do {
-            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-            try JSONEncoder().encode(ledger.kept).write(to: url, options: .atomic)
-        } catch {
-            GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+        let segments = ledger.kept
+        let prunes = Date().timeIntervalSince(lastPrune) > 3600
+        if prunes { lastPrune = Date() }
+        let work = {
+            do {
+                try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+                try JSONEncoder().encode(segments).write(to: url, options: .atomic)
+            } catch {
+                GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+            }
+            if prunes { Self.prune(keepingDays: 90) }
         }
-        Self.prune(keepingDays: 90)
+        if synchronously { Self.ioQueue.sync(execute: work) } else { Self.ioQueue.async(execute: work) }
     }
 
     nonisolated static func load(day: String) -> [TimeSegment] {

@@ -259,10 +259,8 @@ final class InputSourceBadge {
         return nil
     }
 
-    static var screenIsLocked: Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return (session["CGSSessionScreenIsLocked"] as? Bool) == true
-    }
+    /// 7.27: the one screen-lock test (`ScreenLock`), not a second copy.
+    static var screenIsLocked: Bool { ScreenLock.isLocked }
 
     private static func property(_ source: TISInputSource, _ key: CFString) -> String? {
         guard let raw = TISGetInputSourceProperty(source, key) else { return nil }

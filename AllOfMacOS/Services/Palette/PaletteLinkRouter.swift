@@ -208,7 +208,15 @@ enum PaletteLinkRouting {
 final class PaletteLinkRouter {
     static let shared = PaletteLinkRouter()
 
-    var settings: PaletteLinkRouterSettings { PaletteLinkRouterSettings.load() }
+    /// 7.27: decoded once per change of the defaults, not on every link.
+    var settings: PaletteLinkRouterSettings {
+        let generation = AOMDefaultsGeneration.current
+        if let cachedSettings, cachedSettings.generation == generation { return cachedSettings.value }
+        let value = PaletteLinkRouterSettings.load()
+        cachedSettings = (generation, value)
+        return value
+    }
+    private var cachedSettings: (generation: UInt64, value: PaletteLinkRouterSettings)?
 
     /// Whether macOS sends web links to AOM.
     var isDefaultBrowser: Bool {

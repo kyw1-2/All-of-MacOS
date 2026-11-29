@@ -47,7 +47,10 @@ final class MonitorControls {
         let readable: Bool
         var pending: Pending?
         var inFlight: Pending?
+        /// 7.27: consecutive failed writes; the control is dropped at the third.
+        var failures = 0
     }
+    static let failuresBeforeDropping = 3
     private var controls: [Key: Control] = [:]
     /// Write-only monitors cannot confirm a switch. Keep the last requested
     /// input for a clearly *unverified* menu hint, not as a readback.
@@ -233,9 +236,25 @@ final class MonitorControls {
                 return
             }
             controls[key]?.pending = nil
+            controls[key]?.failures = 0
         } else {
             if key.feature == .inputSource { requestedInputs.removeValue(forKey: key.id) }
-            controls[key] = nil
+            // 7.27: one transient I2C failure no longer disables the control
+            // for good; three in a row do. A newer request that arrived
+            // meanwhile is still sent instead of being dropped with this one.
+            let failures = (controls[key]?.failures ?? 0) + 1
+            if failures >= Self.failuresBeforeDropping {
+                controls[key] = nil
+            } else {
+                controls[key]?.failures = failures
+                if latest !== pending {
+                    enqueue(key, revision, control.queue)
+                    lock.unlock()
+                    DispatchQueue.main.async { pending.completion?(self.isCurrent(revision) ? .failed : .cancelled) }
+                    return
+                }
+                controls[key]?.pending = nil
+            }
         }
         lock.unlock()
         DispatchQueue.main.async {

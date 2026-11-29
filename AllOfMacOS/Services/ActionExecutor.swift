@@ -903,7 +903,7 @@ class ActionExecutor {
         // one. AOM's own windows (the launcher) get the keys as before.
         let aomHasKeyboard: Bool = Thread.isMainThread
             ? MainActor.assumeIsolated { NSApp.keyWindow != nil }
-            : DispatchQueue.main.sync { MainActor.assumeIsolated { NSApp.keyWindow != nil } }
+            : AOMKeyWindowState.hasKeyWindow // 7.27: no main.sync from an action thread
         if !aomHasKeyboard, ShortcutMenuPress.pressIfTyping(keyCode: keyCode, flags: flags) { return true }
 
         return sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap, label: "cgSessionEventTap")

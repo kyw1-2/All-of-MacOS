@@ -416,7 +416,7 @@ final class HyperKeyTap {
     private func stop() {
         if let port = tap { CGEvent.tapEnable(tap: port, enable: false); CFMachPortInvalidate(port) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil; source = nil; held = false
+        tap = nil; source = nil; held = false; usedWhileHeld = false // 7.27: both reset
     }
 
     /// What the tap knows after macOS disabled it (a slow callback or user
