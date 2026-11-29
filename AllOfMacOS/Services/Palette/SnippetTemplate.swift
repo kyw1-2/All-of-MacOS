@@ -471,7 +471,7 @@ enum SnippetInserter {
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: source, virtualKey: 123, keyDown: down) else { continue }
                 event.flags = []
-                event.setIntegerValueField(.eventSourceUserData, value: 0x475454)
+                event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
                 event.post(tap: .cghidEventTap)
             }
             usleep(1500)

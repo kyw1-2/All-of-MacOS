@@ -114,7 +114,7 @@ enum MouseNavigationAssist {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = flags
-            event.setIntegerValueField(.eventSourceUserData, value: 0x475454)
+            event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
             if let pid { event.postToPid(pid) } else { event.post(tap: .cgSessionEventTap) }
         }
     }

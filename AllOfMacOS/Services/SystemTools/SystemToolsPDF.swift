@@ -143,13 +143,7 @@ enum PDFTools {
     static func freeURL(in folder: URL, base: String, ext: String = "pdf",
                         exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
         let clean = base.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        var candidate = folder.appendingPathComponent(clean).appendingPathExtension(ext)
-        var number = 2
-        while exists(candidate) {
-            candidate = folder.appendingPathComponent("\(clean) \(number)").appendingPathExtension(ext)
-            number += 1
-        }
-        return candidate
+        return AOMPathPolicy.uniqueURL(folder.appendingPathComponent(clean).appendingPathExtension(ext), isTaken: exists)
     }
 
     // MARK: Split, extract, remove, rotate, reorder

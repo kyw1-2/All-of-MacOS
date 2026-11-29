@@ -411,9 +411,19 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             inputSourceToken = nil
         }
         if let defaultsToken { NotificationCenter.default.removeObserver(defaultsToken); self.defaultsToken = nil }
-        if let batterySource { CFRunLoopRemoveSource(CFRunLoopGetMain(), batterySource, .defaultMode); self.batterySource = nil }
+        // 7.27: invalidated as well, so the C callback (which holds an
+        // unretained pointer to this provider) can never fire again.
+        if let batterySource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), batterySource, .commonModes)
+            CFRunLoopSourceInvalidate(batterySource)
+            self.batterySource = nil
+        }
         if let wifiDelegate { CWWiFiClient.shared().delegate = nil; try? CWWiFiClient.shared().stopMonitoringAllEvents(); _ = wifiDelegate; self.wifiDelegate = nil }
         for (port, iterators) in usbPorts { iterators.forEach { IOObjectRelease($0) }; IONotificationPortDestroy(port) }
+        // 7.27: callbacks the port already queued on main still dereference
+        // their context, so the contexts live until main has run them.
+        let retiredContexts = usbContexts
+        if !retiredContexts.isEmpty { DispatchQueue.main.async { withExtendedLifetime(retiredContexts) {} } }
         usbPorts.removeAll(); usbContexts.removeAll()
         bluetoothTokens.forEach { $0.unregister() }; bluetoothTokens.removeAll()
         bluetoothDisconnectTokens.values.forEach { $0.unregister() }; bluetoothDisconnectTokens.removeAll()
@@ -428,6 +438,22 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         microphoneWatcher?.stop(); microphoneWatcher = nil
         screenTextWatchers.forEach { $0.stop() }; screenTextWatchers.removeAll()
         emit = nil
+    }
+
+    /// 7.27: the battery and USB callbacks hold unretained pointers; a
+    /// provider released without stop() left them pointing at freed memory.
+    deinit {
+        if Thread.isMainThread { stop(); return }
+        // Off main, only what can be torn down from any thread now; the USB
+        // port runs on main, so it goes there (its contexts' provider is weak).
+        if let batterySource { CFRunLoopSourceInvalidate(batterySource) }
+        let ports = usbPorts, contexts = usbContexts
+        if !ports.isEmpty {
+            DispatchQueue.main.async {
+                for (port, iterators) in ports { iterators.forEach { IOObjectRelease($0) }; IONotificationPortDestroy(port) }
+                withExtendedLifetime(contexts) {}
+            }
+        }
     }
 
     private func send(_ signal: SystemSignal) { emit?(signal) }
@@ -495,7 +521,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             if let percent = LiveSystemSignalProvider.batteryPercent() { provider.send(.battery(percent: percent)) }
         }, context) else { return }
         let source = created.takeRetainedValue()
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
+        // 7.27: common modes, so a change during menu tracking is not missed.
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         batterySource = source
         if let percent = Self.batteryPercent() { send(.battery(percent: percent)) } // baseline
     }
@@ -639,6 +666,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             guard let self else { return }
             let now = Self.variableSnapshot()
             for (name, value) in now where self.lastVariableSnapshot[name] != value { self.send(.variable(name: name, value: value)) }
+            // 7.27: a deleted variable is a change too (to empty).
+            for name in self.lastVariableSnapshot.keys where now[name] == nil { self.send(.variable(name: name, value: "")) }
             self.lastVariableSnapshot = now
         }
     }

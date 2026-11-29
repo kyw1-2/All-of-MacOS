@@ -184,17 +184,7 @@ enum FilesNaming {
     /// until nothing exists at the name; `exists` is injectable for tests.
     static func uniqueDestination(for name: String, in folder: URL,
                                   exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
-        let first = folder.appendingPathComponent(name)
-        guard exists(first) else { return first }
-        let ns = name as NSString
-        let ext = ns.pathExtension
-        let stem = ext.isEmpty ? name : ns.deletingPathExtension
-        var number = 2
-        while true {
-            let candidate = folder.appendingPathComponent(ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)")
-            if !exists(candidate) { return candidate }
-            number += 1
-        }
+        AOMPathPolicy.uniqueURL(folder.appendingPathComponent(name), isTaken: exists)
     }
 
     /// The archive name the Finder uses: "Report.pdf.zip" for one item,

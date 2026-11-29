@@ -151,7 +151,8 @@ enum MenuBarCommandDrag {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0x37, keyDown: down) else { return }
             event.type = .flagsChanged
             event.flags = down ? .maskCommand : []
-            event.post(tap: .cghidEventTap)
+            // 7.27: tagged, so AOM's ⌘-drag trigger ignores its own drag.
+            SyntheticInput.post(event, tap: .cghidEventTap)
         }
         func mouse(_ type: CGEventType, _ point: CGPoint, command: Bool = true) {
             guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else { return }
@@ -161,7 +162,8 @@ enum MenuBarCommandDrag {
                 event.setIntegerValueField(.mouseEventNumber, value: number)
                 event.setIntegerValueField(.mouseEventClickState, value: 1)
             }
-            event.post(tap: .cghidEventTap)
+            // 7.27: tagged, so AOM's ⌘-drag trigger ignores its own drag.
+            SyntheticInput.post(event, tap: .cghidEventTap)
         }
         CGWarpMouseCursorPosition(start)
         mouse(.mouseMoved, start, command: false)

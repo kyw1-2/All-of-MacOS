@@ -13,8 +13,7 @@ final class ClipboardStore: ObservableObject {
         var pasteDirectly = true
         var plainText = false
         var retentionDays = 30
-        var ignoredApps: [String] = ["com.1password.1password", "com.agilebits.onepassword7",
-                                     "com.bitwarden.desktop", "com.apple.keychainaccess"]
+        var ignoredApps: [String] = AOMPrivacyDefaults.passwordManagerBundleIDs
         var maxEntries = 1_000
         var maxBytes = 200 * 1_024 * 1_024
         /// 3.3.3 options. Optional, so settings saved by older versions still
@@ -267,9 +266,44 @@ final class ClipboardStore: ObservableObject {
     private var timer: Timer?
     private var lastChangeCount: Int
     private var captureGeneration = 0
+    /// 7.27: AOM's own borrowed clipboard writes (Text Actions' ⌘C/⌘V, the
+    /// selection probe) are skipped by count, apart from the user's pause.
+    /// Toggling `paused` for them could undo a pause the user set meanwhile,
+    /// or resume while another hold still needed it.
+    private var internalSuppressionCount = 0
+
+    /// Skips every clipboard change until the returned closure is called
+    /// (once; later calls do nothing). Holds nest.
+    func beginInternalSuppression() -> () -> Void {
+        internalSuppressionCount += 1
+        captureGeneration += 1
+        lastChangeCount = pasteboard.changeCount
+        var released = false
+        return { [weak self] in
+            MainActor.assumeIsolated {
+                guard !released, let self else { return }
+                released = true
+                self.internalSuppressionCount = max(0, self.internalSuppressionCount - 1)
+                // What AOM wrote and restored meanwhile is not history.
+                self.captureGeneration += 1
+                self.lastChangeCount = self.pasteboard.changeCount
+            }
+        }
+    }
     private var digests: [UUID: String] = [:]
     private var loadingTask: Task<Void, Never>?
-    private var captureTasks: [Task<Void, Never>] = []
+    /// 7.27: keyed, and each task removes itself when done. Only poll()
+    /// trimmed the array; every other path appended without bound.
+    private var captureTasks: [UUID: Task<Void, Never>] = [:]
+
+    private func track(_ task: Task<Void, Never>) {
+        let id = UUID()
+        captureTasks[id] = task
+        Task { [weak self] in
+            await task.value
+            self?.captureTasks[id] = nil
+        }
+    }
     private var saveTask: Task<Void, Never>?
     /// Persistence is blocked whenever the archive could not be read. This
     /// prevents a failed read (a locked Keychain or a corrupt file) from being
@@ -305,13 +339,24 @@ final class ClipboardStore: ObservableObject {
         self.defaults = defaults ?? (isolated ? UserDefaults(suiteName: "AOMClipboard.\(token)")! : .standard)
         self.now = now
         self.lastChangeCount = self.pasteboard.changeCount
-        if let data = self.defaults.data(forKey: Self.settingsKey), let settings = try? JSONDecoder().decode(Settings.self, from: data) {
+        if let data = self.defaults.data(forKey: Self.settingsKey), var settings = try? JSONDecoder().decode(Settings.self, from: data) {
+            // 7.27: saved lists from before Passwords was a default get it once.
+            if let migrated = AOMPrivacyDefaults.migrate(settings.ignoredApps, migrationKey: "AOMClipboardPasswordsExcluded.727",
+                                                         defaults: self.defaults) {
+                settings.ignoredApps = migrated
+                if let data = try? JSONEncoder().encode(settings.bounded) { self.defaults.set(data, forKey: Self.settingsKey) }
+            }
             self.settings = settings.bounded
         } else { self.settings = Settings() }
         loadingTask = Task { [weak self] in await self?.loadFromDisk() }
     }
 
-    deinit { timer?.invalidate(); saveTask?.cancel(); storageRetryTask?.cancel() }
+    deinit {
+        timer?.invalidate(); saveTask?.cancel(); storageRetryTask?.cancel()
+        // 7.27: these outlived a released store too.
+        pauseTimer?.invalidate(); indexingTask?.cancel(); loadingTask?.cancel()
+        captureTasks.values.forEach { $0.cancel() }
+    }
 
     func ready() async { await loadingTask?.value }
 
@@ -399,7 +444,7 @@ final class ClipboardStore: ObservableObject {
         if now().timeIntervalSince(lastTrimDate) >= 60 { trim(); lastTrimDate = now() }
         guard count != lastChangeCount else { return }
         lastChangeCount = count
-        guard settings.enabled, !paused else { return }
+        guard settings.enabled, !paused, internalSuppressionCount == 0 else { return }
         let frontmost = isolated ? nil : NSWorkspace.shared.frontmostApplication
         let bundleID = sourceBundleID ?? frontmost?.bundleIdentifier
         let appName = sourceName ?? frontmost?.localizedName
@@ -448,8 +493,7 @@ final class ClipboardStore: ObservableObject {
             if entries.contains(where: { $0.id == capturedID }) { onCapture?(capturedID) }
             scheduleImageIndexing()
         }
-        captureTasks.append(task)
-        if captureTasks.count > 64 { captureTasks.removeFirst(captureTasks.count - 64) }
+        track(task)
     }
 
     enum PasteboardSnapshot {
@@ -458,6 +502,8 @@ final class ClipboardStore: ObservableObject {
     /// Deterministic slow-provider seam. Production uses a worker-owned board
     /// connection; no promised representation is requested on the UI thread.
     var captureReadOverride: (@Sendable (NSPasteboard.Name, Int) -> PasteboardSnapshot)?
+
+    nonisolated static let redundantBesidePNG: Set<String> = ["public.tiff", "NeXT TIFF v4.0 pasteboard type"]
 
     nonisolated private static func readPasteboard(named name: NSPasteboard.Name, expectedCount: Int) -> PasteboardSnapshot {
         let board = NSPasteboard(name: name)
@@ -468,7 +514,12 @@ final class ClipboardStore: ObservableObject {
         var total = 0
         for boardItem in boardItems {
             var item: [String: Data] = [:]
-            for type in boardItem.types.prefix(64) where Self.supportedTypes.contains(type.rawValue) {
+            // 7.27: with PNG present, the uncompressed TIFF copy of the same
+            // image is not kept (a screenshot was stored twice, 15 MB+).
+            let types = boardItem.types.prefix(64)
+            let hasPNG = types.contains { $0.rawValue == "public.png" }
+            for type in types where Self.supportedTypes.contains(type.rawValue)
+                && !(hasPNG && Self.redundantBesidePNG.contains(type.rawValue)) {
                 guard let data = boardItem.data(forType: type) else { continue }
                 guard data.count <= Self.maximumEntryBytes - total else { return .tooLarge }
                 total += data.count
@@ -520,7 +571,7 @@ final class ClipboardStore: ObservableObject {
                 digests[entry.id] = digest
             }
         }
-        captureTasks.append(task)
+        track(task)
         trim()
         scheduleSave()
         return entries.first { $0.id == entry.id }
@@ -725,7 +776,7 @@ final class ClipboardStore: ObservableObject {
             let digest = await onQueue { edited.payloadDigest }
             if entries.first(where: { $0.id == edited.id })?.items == edited.items { digests[edited.id] = digest }
         }
-        captureTasks.append(task)
+        track(task)
         trim()
         scheduleSave()
     }
@@ -749,7 +800,7 @@ final class ClipboardStore: ObservableObject {
             let digest = await onQueue { duplicated.payloadDigest }
             if entries.contains(where: { $0.id == duplicated.id }) { digests[duplicated.id] = digest }
         }
-        captureTasks.append(task)
+        track(task)
         trim()
         scheduleSave()
         return entries.first { $0.id == entry.id }
@@ -886,7 +937,7 @@ final class ClipboardStore: ObservableObject {
             let values = await onQueue { restored.map { ($0.id, $0.payloadDigest) } }
             for (id, digest) in values where entries.contains(where: { $0.id == id }) { digests[id] = digest }
         }
-        captureTasks.append(task)
+        track(task)
         scheduleSave()
         scheduleImageIndexing()
         return UndoResult(entryIDs: restored.map(\.id), boardCount: restoredBoards)
@@ -1139,9 +1190,8 @@ final class ClipboardStore: ObservableObject {
     /// sleeping or reading a partially written snapshot.
     func flush() async {
         await ready()
-        let tasks = captureTasks
+        let tasks = Array(captureTasks.values)
         for task in tasks { await task.value }
-        captureTasks.removeAll()
         saveTask?.cancel()
         saveTask = nil
         if pendingSave { await persist() }
@@ -1180,7 +1230,7 @@ final class ClipboardStore: ObservableObject {
     /// Finish pending copy transactions before a native stack paste chooses its
     /// next item. This does not force a disk write or change the clipboard.
     func finishPendingCaptures() async {
-        let tasks = captureTasks
+        let tasks = Array(captureTasks.values)
         for task in tasks { await task.value }
     }
 
@@ -1200,7 +1250,7 @@ final class ClipboardStore: ObservableObject {
             let digest = await onQueue { inserted.payloadDigest }
             if entries.contains(where: { $0.id == inserted.id }) { digests[inserted.id] = digest }
         }
-        captureTasks.append(task)
+        track(task)
         trim()
         scheduleSave()
         scheduleImageIndexing()
@@ -1226,7 +1276,7 @@ final class ClipboardStore: ObservableObject {
             let digest = await onQueue { edited.payloadDigest }
             if entries.first(where: { $0.id == edited.id })?.items == edited.items { digests[edited.id] = digest }
         }
-        captureTasks.append(task)
+        track(task)
         scheduleSave()
         scheduleImageIndexing()
     }
@@ -1549,8 +1599,9 @@ final class ClipboardStore: ObservableObject {
     }
 
     nonisolated private static func isSymlink(_ url: URL) throws -> Bool {
-        guard FileManager.default.fileExists(atPath: url.path) else { return false }
-        return try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeSymbolicLink
+        // 7.27: lstat, so a dangling link counts (fileExists follows it and
+        // said false, which let it through).
+        AOMPathPolicy.isSymlink(url)
     }
 
     nonisolated private static func prepare(directory: URL) throws {

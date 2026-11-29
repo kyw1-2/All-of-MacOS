@@ -208,12 +208,11 @@ enum SelectedTextReader {
         let pasteboard = NSPasteboard.general
         let snapshot = PasteboardSnapshot.capture(pasteboard)
         let before = pasteboard.changeCount
-        let store = ClipboardStore.shared
-        let wasPaused = store.paused
-        if !wasPaused { store.paused = true }
+        // 7.27: a counted hold, so the user's own pause is never touched.
+        let release = ClipboardStore.shared.beginInternalSuppression()
         func finish(_ text: String?) {
             if pasteboard.changeCount != before { snapshot.restore(to: pasteboard) }
-            if !wasPaused { store.paused = false }
+            release()
             completion(text)
         }
         guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }

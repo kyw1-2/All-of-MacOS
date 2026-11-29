@@ -153,6 +153,13 @@ class KeyboardMonitor: ObservableObject {
                 if flags.contains(.maskControl) { modifiers.insert(.control) }
                 if flags.contains(.maskSecondaryFn) { modifiers.insert(.function) }
 
+                // 7.27: this tap sees keyDown before the local monitor and
+                // swallows it, so Escape has to cancel here too (it was
+                // recorded as a shortcut instead).
+                if keyCode == 53 && modifiers.isEmpty {
+                    DispatchQueue.main.async { monitor.stopRecording() }
+                    return nil
+                }
                 let shortcut = KeyboardShortcut(keyCode: keyCode, modifiers: modifiers)
                 DispatchQueue.main.async {
                     monitor.finishRecording(with: shortcut)
@@ -212,10 +219,11 @@ class KeyboardMonitor: ObservableObject {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
             runLoopSource = nil
         }
-        if hasTap {
-            Unmanaged<KeyboardMonitor>.passUnretained(self).release()
-            hasTap = false
-        }
+        // 7.27: the tap's +1 on self is dropped last, after every member
+        // access, so a monitor held only by its tap cannot be freed mid-call.
+        let releaseTapRetain = hasTap
+        hasTap = false
+        defer { if releaseTapRetain { Unmanaged<KeyboardMonitor>.passUnretained(self).release() } }
 
         // Ensure UI update happens on main thread
         if Thread.isMainThread {
@@ -282,7 +290,7 @@ class KeyboardMonitor: ObservableObject {
     private var pressed: [UInt16: [Trigger]] = [:]
     /// Keys `releaseKeys` let go while their swallowed press may still be down.
     private var releasedWhileDown = Set<UInt16>()
-    private static var activeMonitor: KeyboardMonitor?
+    private static weak var activeMonitor: KeyboardMonitor?
     private var secureHotKeys: SecureInputHotKeys?
 
     func registerTriggers(_ triggers: [Trigger], groups: [ActivationGroup] = []) {
@@ -329,7 +337,7 @@ class KeyboardMonitor: ObservableObject {
                     if let tap = monitor.triggerEventTap { CGEvent.tapEnable(tap: tap, enable: true) }
                     return Unmanaged.passUnretained(event)
                 }
-                guard event.getIntegerValueField(.eventSourceUserData) != 0x475454, !monitor.isMonitoring, !KeyboardMonitor.isRecordingShortcut else { return Unmanaged.passUnretained(event) }
+                guard event.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag, !monitor.isMonitoring, !KeyboardMonitor.isRecordingShortcut else { return Unmanaged.passUnretained(event) }
                 if type == .flagsChanged {
                     monitor.handleSequenceModifierEvent(keyCode: UInt16(event.getIntegerValueField(.keyboardEventKeycode)),
                         flags: event.flags)
@@ -359,7 +367,7 @@ class KeyboardMonitor: ObservableObject {
         } else {
             // Listen-only fallback cannot consume the original shortcut.
             if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
-                guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x475454 else { return }
+                guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
                 if event.type == .flagsChanged {
                     self?.handleSequenceModifierEvent(keyCode: event.keyCode, flags: event.cgEvent?.flags ?? [])
                 } else {

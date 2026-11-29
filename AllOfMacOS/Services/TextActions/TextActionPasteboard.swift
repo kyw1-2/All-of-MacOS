@@ -13,7 +13,7 @@ import Carbon
 enum TextActionPasteboard {
     static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     /// AOM's synthetic events carry this tag, so its own monitors ignore them.
-    static let syntheticTag: Int64 = 0x475454
+    static let syntheticTag: Int64 = SyntheticInput.selfTag
 
     static let keyC: CGKeyCode = 8
     static let keyV: CGKeyCode = 9
@@ -38,15 +38,8 @@ enum TextActionPasteboard {
     /// Holds AOM's clipboard history; call the returned closure to let it go.
     /// A pause the person set stays as it was.
     static func holdHistory() -> () -> Void {
-        let store = ClipboardStore.shared
-        guard !store.paused else { return {} }
-        store.paused = true
-        var released = false
-        return {
-            guard !released else { return }
-            released = true
-            if store.paused { store.paused = false }
-        }
+        // 7.27: a counted hold, separate from the user's pause.
+        ClipboardStore.shared.beginInternalSuppression()
     }
 
     /// Calls `done` once the clipboard changes after `before` and has been
@@ -58,11 +51,14 @@ enum TextActionPasteboard {
         var seen: Int?
         func check() {
             let count = pasteboard.changeCount
+            // 7.27: the deadline first. It was only checked while the count
+            // was unchanged, so an app writing in steps kept this waiting.
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                done(count != before && seen == count); return
+            }
             if count != before {
                 if seen == count { done(true); return }
                 seen = count
-            } else if ProcessInfo.processInfo.systemUptime >= deadline {
-                done(false); return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { MainActor.assumeIsolated { check() } }
         }

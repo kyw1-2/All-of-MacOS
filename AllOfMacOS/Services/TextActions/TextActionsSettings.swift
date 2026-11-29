@@ -247,8 +247,7 @@ struct TextActionsSettings: Codable, Equatable {
     static let hideDelayRange: ClosedRange<Double> = 1.5...30
 
     /// Password managers and the system's password apps.
-    static let defaultExcludedApps = ["com.1password.1password", "com.agilebits.onepassword7",
-                                      "com.bitwarden.desktop", "com.apple.keychainaccess", "com.apple.Passwords"]
+    static let defaultExcludedApps = AOMPrivacyDefaults.passwordManagerBundleIDs
 
     static var defaultActions: [Action] {
         TextActionID.allCases.map { Action(id: $0, isOn: $0.isOnByDefault) }

@@ -278,9 +278,10 @@ enum AOMAILocalTools {
     /// case-insensitively line by line, so one search could run for minutes
     /// and Ask AI sat on "Thinking…".
     static func search(_ query: String, sources: [Source], home: URL, budget: TimeInterval = 3) -> AOMAIToolResult {
-        let terms = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init).filter { $0.count >= 2 }
+        let terms = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init).filter(isSearchableTerm)
         guard !terms.isEmpty else {
-            return AOMAIToolResult(text: "Give search_records a word of at least two letters.", summary: "Empty search", isError: true)
+            return AOMAIToolResult(text: "Give search_records a word of at least two letters (one is enough in Korean, Chinese or Japanese).",
+                                   summary: "Empty search", isError: true)
         }
         let deadline = Date().addingTimeInterval(budget)
         var candidates: [(source: Source, url: URL, date: Date, size: Int)] = []
@@ -301,10 +302,14 @@ enum AOMAILocalTools {
         for candidate in candidates {
             if Date() > deadline || hits.count >= 30 { break }
             guard !Task.isCancelled else { break }
-            guard candidate.size < 150_000_000,
-                  let data = try? Data(contentsOf: candidate.url, options: .alwaysMapped) else { continue }
+            guard candidate.size < 150_000_000 else { continue }
+            // 7.27: the mapping and its autoreleased helpers go per file.
+            let found: (full: [Match], partial: [Match])? = autoreleasepool {
+                guard let data = try? Data(contentsOf: candidate.url, options: .alwaysMapped) else { return nil }
+                return scan(data, forms: forms, limit: 3, deadline: deadline)
+            }
+            guard let found else { continue }
             scanned += 1
-            let found = scan(data, forms: forms, limit: 3, deadline: deadline)
             let path = tilde(candidate.url.path, home: home)
             for match in found.full {
                 hits.append(Hit(source: candidate.source, path: path, line: match.line, snippet: match.snippet, date: candidate.date))
@@ -336,6 +341,12 @@ enum AOMAILocalTools {
                                summary: "Searched records for “\(query)” · \(shown.count) match\(shown.count == 1 ? "" : "es")")
     }
 
+    /// 7.27: two ASCII letters, or one letter of a non-ASCII script, since
+    /// one Hangul syllable or Han character ("집", "키") is a whole word.
+    static func isSearchableTerm(_ term: String) -> Bool {
+        term.unicodeScalars.contains(where: { !$0.isASCII }) ? !term.isEmpty : term.count >= 2
+    }
+
     struct Match: Equatable {
         var line: Int
         var snippet: String
@@ -365,64 +376,110 @@ enum AOMAILocalTools {
 
     /// Lines of `data` with every term (any of its forms), and lines with
     /// some; the longest term leads and the rest are checked on its lines.
-    static func scan(_ data: Data, forms: [[[UInt8]]], limit: Int, deadline: Date) -> (full: [Match], partial: [Match]) {
+    ///
+    /// 7.27: scanned in line-aligned chunks of `chunkBytes` through one reused
+    /// lowered copy. Lowering the whole file first allocated a second buffer
+    /// as large as the file (up to 150 MB per file, several in one search).
+    static func scan(_ data: Data, forms: [[[UInt8]]], limit: Int, deadline: Date,
+                     chunkBytes: Int = 2 * 1_024 * 1_024) -> (full: [Match], partial: [Match]) {
         guard !forms.isEmpty, !data.isEmpty else { return ([], []) }
-        let lowered = lowercasedASCII(data)
         let lead = forms.indices.max { (forms[$0].first?.count ?? 0) < (forms[$1].first?.count ?? 0) } ?? 0
         var full: [Match] = [], partial: [Match] = []
-        lowered.withUnsafeBufferPointer { hay in
-            data.withUnsafeBytes { (original: UnsafeRawBufferPointer) in
-                guard let base = hay.baseAddress else { return }
-                let count = hay.count
-                func find(_ needle: [UInt8], from: Int, to: Int) -> Int? {
-                    guard !needle.isEmpty, to - from >= needle.count else { return nil }
-                    return needle.withUnsafeBufferPointer { pointer -> Int? in
-                        guard let found = memmem(base + from, to - from, pointer.baseAddress!, pointer.count) else { return nil }
-                        return UnsafeRawPointer(found) - UnsafeRawPointer(base)
+        var seen = Set<Int>()
+        var scratch = [UInt8](repeating: 0, count: min(data.count, max(1_024, chunkBytes)))
+        data.withUnsafeBytes { (whole: UnsafeRawBufferPointer) in
+            guard whole.baseAddress != nil else { return }
+            // Chunk boundaries: each chunk ends just after a newline (or at
+            // the end of the file); a line longer than a chunk extends it.
+            func chunks(_ body: (_ start: Int, _ end: Int, _ firstLine: Int) -> Bool) {
+                var start = 0, line = 1
+                while start < whole.count {
+                    var end = min(whole.count, start + max(1_024, chunkBytes))
+                    if end < whole.count {
+                        if let newline = memrchr(whole.baseAddress! + start, 10, end - start) {
+                            end = (UnsafeRawPointer(newline) - whole.baseAddress!) + 1
+                        } else if let newline = memchr(whole.baseAddress! + end, 10, whole.count - end) {
+                            end = (UnsafeRawPointer(newline) - whole.baseAddress!) + 1
+                        } else { end = whole.count }
+                    }
+                    guard body(start, end, line) else { return }
+                    var cursor = start
+                    while cursor < end, let newline = memchr(whole.baseAddress! + cursor, 10, end - cursor) {
+                        line += 1
+                        cursor = (UnsafeRawPointer(newline) - whole.baseAddress!) + 1
+                    }
+                    start = end
+                }
+            }
+            func run(passes: [Int]) {
+                chunks { chunkStart, chunkEnd, firstLine in
+                    let original = UnsafeRawBufferPointer(rebasing: whole[chunkStart..<chunkEnd])
+                    if scratch.count < original.count { scratch = [UInt8](repeating: 0, count: original.count) }
+                    return autoreleasepool { () -> Bool in
+                        scratch.withUnsafeMutableBytes { lowered in
+                            lowerASCII(original, into: lowered)
+                            scanChunk(original, lowered: UnsafeRawBufferPointer(lowered), offset: chunkStart, firstLine: firstLine,
+                                      passes: passes, forms: forms, lead: lead, limit: limit, deadline: deadline,
+                                      seen: &seen, full: &full, partial: &partial)
+                        }
+                        return full.count < limit && Date() <= deadline && !Task.isCancelled
                     }
                 }
-                // A file with none of the lead term's forms costs one pass.
-                // With no line holding every term, the other terms get a
-                // pass each for the closest lines (each line counted once).
-                var seen = Set<Int>()
-                func pass(_ leading: Int) {
-                    var position = 0
-                    var lineNumber = 1
-                    var counted = 0
-                    var checks = 0
-                    while full.count < limit, position < count {
-                        checks += 1
-                        if checks % 64 == 0, Date() > deadline { break }
-                        var hit: Int?
-                        for form in forms[leading] {
-                            if let index = find(form, from: position, to: count), index < (hit ?? .max) { hit = index }
-                        }
-                        guard let hit else { break }
-                        var start = hit
-                        while start > 0, base[start - 1] != 10 { start -= 1 }
-                        let end = memchr(base + hit, 10, count - hit).map { UnsafeRawPointer($0) - UnsafeRawPointer(base) } ?? count
-                        var cursor = counted
-                        while cursor < start, let newline = memchr(base + cursor, 10, start - cursor) {
-                            lineNumber += 1
-                            cursor = (UnsafeRawPointer(newline) - UnsafeRawPointer(base)) + 1
-                        }
-                        counted = start
-                        if seen.insert(start).inserted {
-                            let matched = forms.filter { term in term.contains { find($0, from: start, to: end) != nil } }.count
-                            let match = Match(line: lineNumber, snippet: snippet(original, from: start, to: end, hit: hit), matched: matched)
-                            if matched == forms.count { full.append(match) } else if partial.count < limit { partial.append(match) }
-                        }
-                        if leading != lead, partial.count >= limit { break }
-                        position = end + 1
-                    }
-                }
-                pass(lead)
-                if full.isEmpty {
-                    for index in forms.indices where index != lead && partial.count < limit && Date() <= deadline { pass(index) }
-                }
+            }
+            run(passes: [lead])
+            if full.isEmpty {
+                for index in forms.indices where index != lead && partial.count < limit && Date() <= deadline { run(passes: [index]) }
             }
         }
         return (full, partial)
+    }
+
+    /// The search over one chunk: `lowered` holds its first `original.count`
+    /// bytes lowered. Line numbers start at `firstLine`.
+    private static func scanChunk(_ original: UnsafeRawBufferPointer, lowered hay: UnsafeRawBufferPointer, offset: Int,
+                                  firstLine: Int, passes: [Int], forms: [[[UInt8]]], lead: Int, limit: Int, deadline: Date,
+                                  seen: inout Set<Int>, full: inout [Match], partial: inout [Match]) {
+        guard let rawBase = hay.baseAddress else { return }
+        let base = rawBase.assumingMemoryBound(to: UInt8.self)
+        let count = original.count
+        func find(_ needle: [UInt8], from: Int, to: Int) -> Int? {
+            guard !needle.isEmpty, to - from >= needle.count else { return nil }
+            return needle.withUnsafeBufferPointer { pointer -> Int? in
+                guard let found = memmem(base + from, to - from, pointer.baseAddress!, pointer.count) else { return nil }
+                return UnsafeRawPointer(found) - UnsafeRawPointer(base)
+            }
+        }
+        for leading in passes {
+            var position = 0
+            var lineNumber = firstLine
+            var counted = 0
+            var checks = 0
+            while full.count < limit, position < count {
+                checks += 1
+                if checks % 64 == 0, Date() > deadline { break }
+                var hit: Int?
+                for form in forms[leading] {
+                    if let index = find(form, from: position, to: count), index < (hit ?? .max) { hit = index }
+                }
+                guard let hit else { break }
+                var start = hit
+                while start > 0, base[start - 1] != 10 { start -= 1 }
+                let end = memchr(base + hit, 10, count - hit).map { UnsafeRawPointer($0) - UnsafeRawPointer(base) } ?? count
+                var cursor = counted
+                while cursor < start, let newline = memchr(base + cursor, 10, start - cursor) {
+                    lineNumber += 1
+                    cursor = (UnsafeRawPointer(newline) - UnsafeRawPointer(base)) + 1
+                }
+                counted = start
+                if seen.insert(offset + start).inserted {
+                    let matched = forms.filter { term in term.contains { find($0, from: start, to: end) != nil } }.count
+                    let match = Match(line: lineNumber, snippet: snippet(original, from: start, to: end, hit: hit), matched: matched)
+                    if matched == forms.count { full.append(match) } else if partial.count < limit { partial.append(match) }
+                }
+                if leading != lead, partial.count >= limit { break }
+                position = end + 1
+            }
+        }
     }
 
     /// Pure: `data` with A–Z lowered, eight bytes at a time (bytes of
@@ -430,25 +487,26 @@ enum AOMAILocalTools {
     /// 271 MB of Claude logs in 0.3 s at -O.
     static func lowercasedASCII(_ data: Data) -> [UInt8] {
         var lowered = [UInt8](repeating: 0, count: data.count)
-        data.withUnsafeBytes { (source: UnsafeRawBufferPointer) in
-            lowered.withUnsafeMutableBytes { target in
-                guard let from = source.baseAddress, let to = target.baseAddress else { return }
-                let words = source.count / 8
-                for index in 0..<words {
-                    let word = from.loadUnaligned(fromByteOffset: index * 8, as: UInt64.self)
-                    let low = word & 0x7F7F_7F7F_7F7F_7F7F
-                    let atLeastA = low &+ 0x3F3F_3F3F_3F3F_3F3F // bit 7 set when ≥ "A"
-                    let pastZ = low &+ 0x2525_2525_2525_2525    // bit 7 set when > "Z"
-                    let upper = atLeastA & ~pastZ & ~word & 0x8080_8080_8080_8080
-                    to.storeBytes(of: word | (upper >> 2), toByteOffset: index * 8, as: UInt64.self)
-                }
-                for index in (words * 8)..<source.count {
-                    let byte = source[index]
-                    target[index] = byte &- 65 < 26 ? byte &+ 32 : byte
-                }
-            }
-        }
+        data.withUnsafeBytes { source in lowered.withUnsafeMutableBytes { lowerASCII(source, into: $0) } }
         return lowered
+    }
+
+    /// The first `source.count` bytes of `target` become `source` lowered.
+    static func lowerASCII(_ source: UnsafeRawBufferPointer, into target: UnsafeMutableRawBufferPointer) {
+        guard let from = source.baseAddress, let to = target.baseAddress, target.count >= source.count else { return }
+        let words = source.count / 8
+        for index in 0..<words {
+            let word = from.loadUnaligned(fromByteOffset: index * 8, as: UInt64.self)
+            let low = word & 0x7F7F_7F7F_7F7F_7F7F
+            let atLeastA = low &+ 0x3F3F_3F3F_3F3F_3F3F // bit 7 set when ≥ "A"
+            let pastZ = low &+ 0x2525_2525_2525_2525    // bit 7 set when > "Z"
+            let upper = atLeastA & ~pastZ & ~word & 0x8080_8080_8080_8080
+            to.storeBytes(of: word | (upper >> 2), toByteOffset: index * 8, as: UInt64.self)
+        }
+        for index in (words * 8)..<source.count {
+            let byte = source[index]
+            target[index] = byte &- 65 < 26 ? byte &+ 32 : byte
+        }
     }
 
     /// ~600 bytes around `hit` within its line, cut on character
@@ -560,18 +618,22 @@ enum AOMAILocalTools {
         if let refusal = refusal(for: full, home: home) {
             return AOMAIToolResult(text: refusal, summary: "Refused \(tilde(full, home: home))", isError: true)
         }
-        let size = (try? FileManager.default.attributesOfItem(atPath: full)[.size] as? Int) ?? 0
+        // 7.27: the file actually opened, and the .env test, use the resolved
+        // path. A link such as ~/notes.txt → ~/.env passed the name test and
+        // was shown unmasked.
+        let real = AOMPathPolicy.canonicalRealPath(full)
+        let size = (try? FileManager.default.attributesOfItem(atPath: real)[.size] as? Int) ?? 0
         guard size < 8_000_000 else {
             return AOMAIToolResult(text: "\(tilde(full, home: home)) is over 8 MB; read a smaller file or search it with search_records.",
                                    summary: "Too large: \(tilde(full, home: home))", isError: true)
         }
-        guard let data = FileManager.default.contents(atPath: full) else {
+        guard let data = FileManager.default.contents(atPath: real) else {
             return AOMAIToolResult(text: "\(tilde(full, home: home)) doesn't exist or can't be read.", summary: "Couldn't read \(tilde(full, home: home))", isError: true)
         }
         guard data.count < 8_000_000, !data.prefix(4_096).contains(0) else {
             return AOMAIToolResult(text: "\(tilde(full, home: home)) isn't a text file (or is over 8 MB).", summary: "Not text: \(tilde(full, home: home))", isError: true)
         }
-        let isEnv = URL(fileURLWithPath: full).lastPathComponent.hasPrefix(".env") || full.hasSuffix(".env")
+        let isEnv = [full, real].contains { URL(fileURLWithPath: $0).lastPathComponent.hasPrefix(".env") || $0.hasSuffix(".env") }
         let lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
         let first = max(1, start), take = min(400, max(1, count))
         let slice = lines.dropFirst(first - 1).prefix(take)
@@ -651,7 +713,16 @@ enum AOMAILocalTools {
             return AOMAIToolResult(text: "Spotlight didn't run.", summary: "Spotlight didn't run", isError: true)
         }
         let timedOut = reading.wait(timeout: .now() + timeout) == .timedOut
-        if timedOut { process.terminate(); _ = reading.wait(timeout: .now() + 1) }
+        if timedOut {
+            // 7.27: SIGTERM, then SIGKILL, and reaped, so no mdfind or reader
+            // thread outlives the call.
+            process.terminate()
+            if reading.wait(timeout: .now() + 1) == .timedOut, process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
+            process.waitUntilExit()
+            _ = reading.wait(timeout: .now() + 1)
+        }
         let (count, dated) = newest.snapshot()
         let body = dated.map { "\(tilde($0.path, home: home))\t\($0.date.formatted(date: .abbreviated, time: .omitted))" }.joined(separator: "\n")
         let stopped = timedOut ? " Spotlight was stopped after \(Int(timeout)) s, so there may be more." : ""
@@ -670,10 +741,18 @@ final class NewestPaths: @unchecked Sendable {
 
     init(limit: Int) { self.limit = limit }
 
+    /// 7.27: past this many results the rest are only counted, not dated
+    /// (each date is a stat; a broad name matched hundreds of thousands).
+    static let datedLimit = 5_000
+
     func add(_ path: String) {
+        lock.lock()
+        count += 1
+        let dates = count <= Self.datedLimit
+        lock.unlock()
+        guard dates else { return }
         let date = (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         lock.lock(); defer { lock.unlock() }
-        count += 1
         if kept.count < limit {
             kept.append((path, date))
         } else if let oldest = kept.indices.min(by: { kept[$0].date < kept[$1].date }), kept[oldest].date < date {

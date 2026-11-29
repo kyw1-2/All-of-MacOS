@@ -95,7 +95,7 @@ final class TypedStringEngine {
         for _ in 0..<count {
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 51, keyDown: down) else { continue }
-                event.setIntegerValueField(.eventSourceUserData, value: 0x475454)
+                event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
                 event.post(tap: .cghidEventTap)
             }
             usleep(6000)

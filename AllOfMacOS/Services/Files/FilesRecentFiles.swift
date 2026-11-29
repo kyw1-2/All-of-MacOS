@@ -55,7 +55,7 @@ enum FilesRecentScanner {
         }
     }
 
-    static let inProgressExtensions: Set<String> = ["download", "crdownload", "part", "partial", "opdownload", "tmp"]
+    static let inProgressExtensions = AOMPathPolicy.inProgressDownloadExtensions
 
     static func isInProgressDownload(_ url: URL) -> Bool {
         inProgressExtensions.contains(url.pathExtension.lowercased())

@@ -915,7 +915,7 @@ class ActionExecutor {
         keyUp.flags = cgFlags
 
         // Tag events so our own CGEventTap in KeyboardMonitor skips them
-        let selfTag = Int64(0x475454) // "AOM"
+        let selfTag = SyntheticInput.selfTag // "AOM"
         keyDown.setIntegerValueField(.eventSourceUserData, value: selfTag)
         keyUp.setIntegerValueField(.eventSourceUserData, value: selfTag)
 
@@ -1028,7 +1028,7 @@ class ActionExecutor {
               let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else { return nil }
         for event in [down, up] {
             event.flags = shifted ? .maskShift : []
-            event.setIntegerValueField(.eventSourceUserData, value: 0x475454)
+            event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
             event.setIntegerValueField(.keyboardEventKeyboardType, value: Int64(LMGetKbdType()))
             units.withUnsafeBufferPointer { event.keyboardSetUnicodeString(stringLength: $0.count, unicodeString: $0.baseAddress) }
         }

@@ -273,17 +273,6 @@ enum FolderRulePatterns {
 
     /// Finder-style conflict names: "Report.pdf" → "Report 2.pdf", "Report 3.pdf".
     static func uniqueURL(_ desired: URL, isTaken: (URL) -> Bool) -> URL {
-        guard isTaken(desired) else { return desired }
-        let directory = desired.deletingLastPathComponent()
-        let name = desired.lastPathComponent
-        let ext = (name as NSString).pathExtension
-        let base = ext.isEmpty ? name : (name as NSString).deletingPathExtension
-        for number in 2...9_999 {
-            let candidateName = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
-            let candidate = directory.appendingPathComponent(candidateName, isDirectory: desired.hasDirectoryPath)
-            if !isTaken(candidate) { return candidate }
-        }
-        let fallback = ext.isEmpty ? "\(base) \(UUID().uuidString.prefix(8))" : "\(base) \(UUID().uuidString.prefix(8)).\(ext)"
-        return directory.appendingPathComponent(fallback)
+        AOMPathPolicy.uniqueURL(desired, isTaken: isTaken)
     }
 }

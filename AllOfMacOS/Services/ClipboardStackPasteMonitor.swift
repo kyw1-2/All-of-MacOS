@@ -26,7 +26,7 @@ final class ClipboardStackPasteMonitor {
                         if let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
                         return Unmanaged.passUnretained(event)
                     }
-                    guard event.getIntegerValueField(.eventSourceUserData) != 0x475454,
+                    guard event.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag,
                           event.getIntegerValueField(.keyboardEventKeycode) == 9 else {
                         return Unmanaged.passUnretained(event)
                     }
@@ -76,7 +76,7 @@ final class ClipboardStackPasteMonitor {
               let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return false }
         for event in [down, up] {
             event.flags = .maskCommand
-            event.setIntegerValueField(.eventSourceUserData, value: 0x475454)
+            event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
             event.postToPid(target.processIdentifier)
         }
         return true

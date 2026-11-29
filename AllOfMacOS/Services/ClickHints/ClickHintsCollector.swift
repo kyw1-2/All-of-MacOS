@@ -271,11 +271,15 @@ enum ClickHintsCollector {
     /// bar and the Dock, then nearest to `reference` (the pointer when it is
     /// over the window, otherwise the window's top-left corner).
     static func rank(_ targets: [ClickHintsTarget], reference: CGPoint) -> [Int] {
-        targets.indices.sorted { a, b in
+        // 7.27: distances within 0.5 pt used to compare as equal, which is not
+        // transitive (0 ~ 0.4 ~ 0.8 but 0 < 0.8) and breaks sort's strict weak
+        // ordering. Each distance is now a whole half-point bucket, computed
+        // once per target.
+        let buckets = targets.map { Int((distance($0.visibleFrame, reference) * 2).rounded()) }
+        return targets.indices.sorted { a, b in
             let ta = targets[a], tb = targets[b]
             if ta.tier != tb.tier { return ta.tier < tb.tier }
-            let da = distance(ta.visibleFrame, reference), db = distance(tb.visibleFrame, reference)
-            if abs(da - db) > 0.5 { return da < db }
+            if buckets[a] != buckets[b] { return buckets[a] < buckets[b] }
             if ta.visibleFrame.minY != tb.visibleFrame.minY { return ta.visibleFrame.minY < tb.visibleFrame.minY }
             if ta.visibleFrame.minX != tb.visibleFrame.minX { return ta.visibleFrame.minX < tb.visibleFrame.minX }
             return a < b

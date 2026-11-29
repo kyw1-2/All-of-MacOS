@@ -63,6 +63,12 @@ final class StreamingCommand: @unchecked Sendable {
     private var finished = false
     /// 7.3 (7.2.1 audit B19): Cancel before the process started was lost.
     private var cancelledBeforeStart = false
+    /// 7.27: each stream leaves the group once, by EOF or by the grace timer.
+    private var streamEnded: Set<Stream> = []
+    /// How long output may stay open after the process exits. A grandchild
+    /// that inherited the pipes (a daemon `brew services` starts) kept EOF
+    /// from ever coming, so the call never returned.
+    static let drainGrace: TimeInterval = 3
 
     init(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, timeout: TimeInterval,
          currentDirectory: URL? = nil) {
@@ -120,27 +126,27 @@ final class StreamingCommand: @unchecked Sendable {
 
         let group = DispatchGroup()
         group.enter(); group.enter(); group.enter()
-        out.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            if data.isEmpty {
-                handle.readabilityHandler = nil
-                self?.flush(.stdout, onLine: onLine)
-                group.leave()
-            } else {
-                self?.append(data, to: .stdout, onLine: onLine)
+        let handles: [Stream: FileHandle] = [.stdout: out.fileHandleForReading, .stderr: err.fileHandleForReading]
+        // Strong captures: the command lives until its completion has run.
+        let endStream: (Stream) -> Void = { stream in
+            let first: Bool = self.locked { self.streamEnded.insert(stream).inserted }
+            guard first else { return }
+            handles[stream]?.readabilityHandler = nil
+            self.flush(stream, onLine: onLine)
+            group.leave()
+        }
+        for (stream, handle) in handles {
+            handle.readabilityHandler = { handle in
+                let data = handle.availableData
+                if data.isEmpty { endStream(stream) } else { self.append(data, to: stream, onLine: onLine) }
             }
         }
-        err.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            if data.isEmpty {
-                handle.readabilityHandler = nil
-                self?.flush(.stderr, onLine: onLine)
-                group.leave()
-            } else {
-                self?.append(data, to: .stderr, onLine: onLine)
+        process.terminationHandler = { _ in
+            group.leave()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.drainGrace) {
+                endStream(.stdout); endStream(.stderr)
             }
         }
-        process.terminationHandler = { _ in group.leave() }
         do {
             try process.run()
         } catch {
@@ -159,8 +165,7 @@ final class StreamingCommand: @unchecked Sendable {
             self.locked { self.didTimeOut = true }
             self.stopSequence()
         }
-        group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
-            guard let self else { return }
+        group.notify(queue: .global(qos: .userInitiated)) {
             let result: Result = self.locked {
                 self.finished = true
                 return Result(status: self.process.terminationStatus,

@@ -217,7 +217,7 @@ enum FolderRuleMetadata {
 /// Reads `FolderRuleFileInfo` from disk. Runs off the main thread.
 enum FolderRuleFileReader {
     /// The suffixes browsers and download tools give unfinished files.
-    static let inProgressExtensions: Set<String> = ["crdownload", "download", "part", "partial", "opdownload", "filepart"]
+    static let inProgressExtensions = AOMPathPolicy.inProgressDownloadExtensions
 
     static func isInProgressName(_ name: String) -> Bool {
         inProgressExtensions.contains((name as NSString).pathExtension.lowercased())

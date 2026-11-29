@@ -37,8 +37,10 @@ final class ScrollingCaptureSession: ObservableObject {
         let first = try await ScreenCaptureService.shared.captureArea(area, showsCursor: false,
                                                                      excludingWindowIDs: ids)
         var previous = first.image
-        var accumulated = first.image
-        update(accumulated)
+        // 7.27: bands are kept and drawn once at the end (O(N) instead of
+        // re-drawing the growing image per frame).
+        var stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
+        update(stitcher)
         frameCount = 1
         var failedFrames = 0
         while !finished {
@@ -53,16 +55,17 @@ final class ScrollingCaptureSession: ObservableObject {
             let next = try await ScreenCaptureService.shared.captureArea(area, showsCursor: false,
                                                                         excludingWindowIDs: ids)
             guard !finished, !paused else { continue }
-            if let joined = ScrollingCaptureService.appendFrame(next.image, after: previous,
-                                                                 to: accumulated, direction: direction) {
-                accumulated = joined.image
+            if stitcher.direction != direction, stitcher.bands.isEmpty {
+                stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
+            }
+            if stitcher.add(next.image, after: previous) != nil {
                 previous = next.image
                 axis = direction
                 frameCount += 1
                 failedFrames = 0
                 message = automatic ? "Auto Scroll is capturing. Pause or finish at any time." :
                     "Captured. Keep scrolling slowly in the same direction."
-                update(accumulated)
+                update(stitcher)
                 if frameCount >= maxFrames {
                     paused = true
                     message = "Frame limit reached. Finish to save this capture."
@@ -78,27 +81,19 @@ final class ScrollingCaptureSession: ObservableObject {
             }
         }
         if cancelled { throw CaptureError.cancelled }
+        guard let accumulated = stitcher.compose() else { throw CaptureError.cancelled }
         return CaptureResult(image: accumulated, globalRect: area, scale: first.scale, kind: .scrolling)
     }
 
     var canChangeDirection: Bool { axis == nil }
 
-    private func update(_ image: CGImage) {
-        pixelSize = CGSize(width: image.width, height: image.height)
-        // Keep a bounded preview instead of handing the full stitched bitmap to
-        // SwiftUI each frame; the full-resolution accumulator remains untouched.
-        let scale = min(1, 1000 / CGFloat(max(image.width, image.height)))
-        let width = max(1, Int(CGFloat(image.width) * scale))
-        let height = max(1, Int(CGFloat(image.height) * scale))
-        if let context = CGContext(data: nil, width: width, height: height,
-                                   bitsPerComponent: 8, bytesPerRow: 0,
-                                   space: CGColorSpaceCreateDeviceRGB(),
-                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            if let reduced = context.makeImage() {
-                preview = NSImage(cgImage: reduced, size: CGSize(width: width, height: height))
-            }
+    private func update(_ stitcher: ScrollingCaptureService.BandStitcher) {
+        let size = stitcher.pixelSize
+        pixelSize = size
+        // A bounded preview drawn straight from the bands at preview scale.
+        let scale = min(1, 1000 / max(1, max(size.width, size.height)))
+        if let reduced = stitcher.compose(scale: scale) {
+            preview = NSImage(cgImage: reduced, size: CGSize(width: reduced.width, height: reduced.height))
         }
     }
 

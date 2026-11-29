@@ -245,33 +245,49 @@ final class TrackpadUtilityGestures: ObservableObject {
     private var pendingScrollToken: Int?
     private var workToken = 0
 
-    var spacesEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.spacesEnabledKey) as? Bool ?? true
+    /// 7.27: the switches read once per UserDefaults change, not per touch
+    /// frame (observe() read them from UserDefaults a dozen times at 120 Hz).
+    private struct Switches {
+        var spaces, dockQuit, dockGestures, menuBar, dockDoublePinch, appMenu, scrollToTop, missionControl, titleBarSnap: Bool
+        var switcher: SwitcherMode
+        static func read() -> Switches {
+            let d = UserDefaults.standard
+            func flag(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: key) as? Bool ?? fallback }
+            return Switches(spaces: flag(spacesEnabledKey, true), dockQuit: flag(dockQuitEnabledKey, true),
+                            dockGestures: flag(dockGesturesKey, true), menuBar: flag(menuBarGesturesKey, true),
+                            dockDoublePinch: flag(dockDoublePinchKey, true), appMenu: flag(appMenuGesturesKey, false),
+                            scrollToTop: flag(menuBarScrollToTopKey, false), missionControl: flag(missionControlGesturesKey, false),
+                            titleBarSnap: flag(TitleBarWindowSnap.enabledKey, false),
+                            switcher: d.string(forKey: menuBarSwitcherKey).flatMap(SwitcherMode.init(rawValue:)) ?? .windows)
+        }
+        private static var spacesEnabledKey: String { TrackpadUtilityGestures.spacesEnabledKey }
+        private static var dockQuitEnabledKey: String { TrackpadUtilityGestures.dockQuitEnabledKey }
+        private static var dockGesturesKey: String { TrackpadUtilityGestures.dockGesturesKey }
+        private static var menuBarGesturesKey: String { TrackpadUtilityGestures.menuBarGesturesKey }
+        private static var dockDoublePinchKey: String { TrackpadUtilityGestures.dockDoublePinchKey }
+        private static var appMenuGesturesKey: String { TrackpadUtilityGestures.appMenuGesturesKey }
+        private static var menuBarScrollToTopKey: String { TrackpadUtilityGestures.menuBarScrollToTopKey }
+        private static var missionControlGesturesKey: String { TrackpadUtilityGestures.missionControlGesturesKey }
+        private static var menuBarSwitcherKey: String { TrackpadUtilityGestures.menuBarSwitcherKey }
     }
-    var dockQuitEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.dockQuitEnabledKey) as? Bool ?? true
+    private var cachedSwitches: (generation: UInt64, value: Switches)?
+    private var switches: Switches {
+        let generation = AOMDefaultsGeneration.current
+        if let cachedSwitches, cachedSwitches.generation == generation { return cachedSwitches.value }
+        let value = Switches.read()
+        cachedSwitches = (generation, value)
+        return value
     }
-    var dockGesturesEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.dockGesturesKey) as? Bool ?? true
-    }
-    var menuBarGesturesEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.menuBarGesturesKey) as? Bool ?? true
-    }
-    var dockDoublePinchEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.dockDoublePinchKey) as? Bool ?? true
-    }
-    var appMenuGesturesEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.appMenuGesturesKey) as? Bool ?? false
-    }
-    var scrollToTopEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.menuBarScrollToTopKey) as? Bool ?? false
-    }
-    var menuBarSwitcherMode: SwitcherMode {
-        UserDefaults.standard.string(forKey: Self.menuBarSwitcherKey).flatMap(SwitcherMode.init(rawValue:)) ?? .windows
-    }
-    var missionControlGesturesEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.missionControlGesturesKey) as? Bool ?? false
-    }
+
+    var spacesEnabled: Bool { switches.spaces }
+    var dockQuitEnabled: Bool { switches.dockQuit }
+    var dockGesturesEnabled: Bool { switches.dockGestures }
+    var menuBarGesturesEnabled: Bool { switches.menuBar }
+    var dockDoublePinchEnabled: Bool { switches.dockDoublePinch }
+    var appMenuGesturesEnabled: Bool { switches.appMenu }
+    var scrollToTopEnabled: Bool { switches.scrollToTop }
+    var menuBarSwitcherMode: SwitcherMode { switches.switcher }
+    var missionControlGesturesEnabled: Bool { switches.missionControl }
     /// Injectable so tests are not at the mercy of the session's lock state
     /// (a headless or locked session reports locked, which would swallow every
     /// gesture). Defaults to the real screen-lock probe.
@@ -284,7 +300,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         guard AutomationGate.isOn else { return false }
         return spacesEnabled || dockQuitEnabled || dockGesturesEnabled || menuBarGesturesEnabled
             || missionControlGesturesEnabled
-            || (UserDefaults.standard.object(forKey: TitleBarWindowSnap.enabledKey) as? Bool ?? false)
+            || switches.titleBarSnap
     }
 
     /// Entry: every touch frame. Two fingers begin a gesture, any other count
@@ -1463,7 +1479,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// The menu-bar band: the top 12 pt of any screen's frame (the menu bar
     /// itself is 24-37 pt; Swish uses the very top so ordinary scrolling near
     /// the top of a window never trips it).
-    static func cursorInTopBand(_ point: CGPoint, screens: [NSRect] = NSScreen.screens.map(\.frame)) -> Bool {
+    static func cursorInTopBand(_ point: CGPoint, screens: [NSRect] = AOMScreenCoords.screenFrames) -> Bool {
         screens.contains { screen in
             guard screen.contains(point) else { return false }
             let top = screen.maxY

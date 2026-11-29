@@ -27,13 +27,9 @@ enum RecordingExportService {
     static func outputURL(for source: URL, suffix: String, extension ext: String) -> URL {
         let stem = source.deletingPathExtension().lastPathComponent + " " + suffix
         let folder = source.deletingLastPathComponent()
-        var target = folder.appendingPathComponent(stem).appendingPathExtension(ext)
-        var index = 2
-        while FileManager.default.fileExists(atPath: target.path) || target == source {
-            target = folder.appendingPathComponent("\(stem) \(index)").appendingPathExtension(ext)
-            index += 1
+        return AOMPathPolicy.uniqueURL(folder.appendingPathComponent(stem).appendingPathExtension(ext)) {
+            FileManager.default.fileExists(atPath: $0.path) || $0 == source
         }
-        return target
     }
 
     static func validatedRange(start: Double, end: Double, duration: Double) throws -> CMTimeRange {

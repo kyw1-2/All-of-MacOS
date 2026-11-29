@@ -59,7 +59,7 @@ class TrackpadMonitor {
     private let frameLock = NSLock()
     private var registrationGeneration = UUID()
     private var monitors: [Any] = []
-    private var registeredTriggers: [Binding] = []
+    private var registeredTriggers: [Binding] = [] { didSet { applicableCache = nil } }
     /// Scroll Up/Down triggers that drive a continuous value instead of firing.
     private var valueBindings: [UUID: ContinuousValueBinding] = [:]
     /// Receives scroll values of value-bound triggers; tests inject a recorder.
@@ -69,7 +69,12 @@ class TrackpadMonitor {
     /// Held modifiers; injectable so scroll+modifier triggers are testable.
     var modifierFlagsProvider: () -> UInt = { NSEvent.modifierFlags.rawValue }
     private var trackpadScroll = ScrollStepper(step: 40, minInterval: 0.15)
-    private var activationGroups: [ActivationGroup] = []
+    private var activationGroups: [ActivationGroup] = [] { didSet { applicableCache = nil } }
+    /// 7.27: `applicableTriggers` for one front app, modifier state and
+    /// automation switch. Each 120 Hz frame computed it three to six times.
+    private typealias ApplicableEntry = (id: UUID, gesture: TrackpadGesture, actions: [TriggerAction], appBundleID: String?, suppressClick: Bool, hapticFeedback: Bool, requiredModifiers: UInt?, activationGroupID: UUID?)
+    private struct ApplicableKey: Equatable { let front: String?; let modifiers: UInt; let automation: Bool }
+    private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry])?
     // Click suppression via CGEventTap
     private var clickSuppressEventTap: CFMachPort?
     private var clickSuppressRunLoopSource: CFRunLoopSource?
@@ -102,7 +107,7 @@ class TrackpadMonitor {
         UserDefaults.standard.bool(forKey: "AOMForcePressEnabled")
     }
     private var suppressedTipTapClicks = 0
-    private static var activeTrackpadMonitor: TrackpadMonitor?
+    private static weak var activeTrackpadMonitor: TrackpadMonitor?
     /// An active CGEventTap is needed only for gestures that can suppress a
     /// native click. Swipe/scroll/drawing triggers must not hold up mouse input.
     static let clickSuppressionGestures: Set<TrackpadGesture> = [
@@ -484,11 +489,17 @@ class TrackpadMonitor {
     /// Check if the tracked path is roughly circular (not a line or zigzag)
     private func isPathCircular() -> Bool {
         guard circlePoints.count >= circleMinPoints else { return false }
+        return Self.isPathCircular(circlePoints, centerX: circleCenterX, centerY: circleCenterY)
+    }
 
+    /// 7.27: a pure check over any path and its own centre. `isTriangle`
+    /// asked the instance version, which looked at the circle buffer.
+    static func isPathCircular(_ points: [(x: Float, y: Float)], centerX: Float, centerY: Float) -> Bool {
+        guard !points.isEmpty else { return false }
         // Calculate distances from each point to the centroid
-        let distances = circlePoints.map { p -> Float in
-            let dx = p.x - circleCenterX
-            let dy = p.y - circleCenterY
+        let distances = points.map { p -> Float in
+            let dx = p.x - centerX
+            let dy = p.y - centerY
             return sqrt(dx * dx + dy * dy)
         }
 
@@ -523,11 +534,21 @@ class TrackpadMonitor {
     /// Whether anything is actually bound to a gesture that needs the pointer
     /// frozen while it is drawn. Suppressing input when no such trigger exists
     /// freezes ordinary drags for no reason at all.
-    private var applicableTriggers: [(id: UUID, gesture: TrackpadGesture, actions: [TriggerAction], appBundleID: String?, suppressClick: Bool, hapticFeedback: Bool, requiredModifiers: UInt?, activationGroupID: UUID?)] {
-        guard AutomationGate.isOn else { return [] }
+    private var applicableTriggers: [ApplicableEntry] {
+        let automation = AutomationGate.isOn
         let front = frontmostBundleID()
+        let modifiers = modifierFlagsProvider()
+        let key = ApplicableKey(front: front, modifiers: modifiers, automation: automation)
+        if let applicableCache, applicableCache.key == key { return applicableCache.value }
+        let value = computeApplicableTriggers(front: front, modifiers: modifiers, automation: automation)
+        applicableCache = (key, value)
+        return value
+    }
+
+    private func computeApplicableTriggers(front: String?, modifiers: UInt, automation: Bool) -> [ApplicableEntry] {
+        guard automation else { return [] }
         return registeredTriggers.filter { binding in
-            guard TriggerResolver.modifiersMatch(binding.requiredModifiers, modifierFlagsProvider()) else { return false }
+            guard TriggerResolver.modifiersMatch(binding.requiredModifiers, modifiers) else { return false }
             if let id = binding.activationGroupID { return activationGroups.contains { $0.id == id && $0.matches(front) } }
             if let bundleID = binding.appBundleID { return bundleID == front }
             return !activationGroups.contains { $0.matches(front) && $0.disableGlobalTriggers }
@@ -614,7 +635,7 @@ class TrackpadMonitor {
                     return .passUnretained(event)
                 }
                 if !TriggerSuppression.shared.allows(kind: .trackpad) ||
-                   event.getIntegerValueField(.eventSourceUserData) == 0x475454 ||
+                   event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag ||
                    ProcessInfo.processInfo.systemUptime >= owner.suppressionDeadline || NSEvent.pressedMouseButtons & 1 == 0 {
                     return .passUnretained(event)
                 }
@@ -643,6 +664,9 @@ class TrackpadMonitor {
         NSLog("[TrackpadMonitor] mouse suppression OFF")
         if let tap = mouseEventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
+            // 7.27: invalidated too, so the mach port and WindowServer
+            // registration go now instead of whenever the port is freed.
+            CFMachPortInvalidate(tap)
             if let source = mouseEventTapRunLoopSource {
                 CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
             }
@@ -692,7 +716,7 @@ class TrackpadMonitor {
         guard span > 0.08 else { return false }
 
         // Reject if path looks circular (let circle detector handle it)
-        if isPathCircular() { return false }
+        if Self.isPathCircular(pts, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2) { return false }
 
         // Check path is roughly closed (end near start)
         let startX = pts.first!.x, startY = pts.first!.y
@@ -999,7 +1023,7 @@ class TrackpadMonitor {
 
     func handleMousePress(_ event: NSEvent? = nil) {
         // Mouse actions generated by AOM must not recursively trigger clicks.
-        guard event?.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x475454 else { return }
+        guard event?.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
         if event?.type == .rightMouseDown {
             // Keep native context menus independent of primary-click zones.
             if currentFingers == 2 || currentFingers == 3 {
@@ -1026,7 +1050,7 @@ class TrackpadMonitor {
     }
 
     func handleMouseRelease(_ event: NSEvent? = nil) {
-        guard event?.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x475454 else { return }
+        guard event?.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
         handlePressDragEnd()
         trackpadIsPressed = false
         positionClickFired = false
@@ -1041,7 +1065,7 @@ class TrackpadMonitor {
     // MARK: - Press-drag handling
 
     private func handleDrag(_ event: NSEvent) {
-        guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x475454 else { return }
+        guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
         // Accumulate while the drag is armed rather than while exactly two
         // fingers are down: the finger count dips as fingers lift mid-gesture,
         // and dropping those deltas loses most of the travel.
@@ -1231,7 +1255,7 @@ class TrackpadMonitor {
                     if let tap = monitor.clickSuppressEventTap { CGEvent.tapEnable(tap: tap, enable: true) }
                     return .passUnretained(event)
                 }
-                if event.getIntegerValueField(.eventSourceUserData) == 0x475454 { return .passUnretained(event) }
+                if event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag { return .passUnretained(event) }
                 return monitor.shouldSuppressMouseEvent(type) ? nil : .passUnretained(event)
             }, userInfo: nil)
         if let tap = clickSuppressEventTap {
@@ -1334,6 +1358,7 @@ class TrackpadMonitor {
     private func tearDownClickSuppressionTap() {
         if let tap = clickSuppressEventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap) // 7.27
             clickSuppressEventTap = nil
         }
         if let source = clickSuppressRunLoopSource {

@@ -103,8 +103,7 @@ struct ClickHintsSettings {
     /// Password managers start excluded (the same five Text Actions uses,
     /// checked on this Mac): 1Password 8 and 7, Bitwarden, Keychain Access
     /// and Passwords.
-    static let defaultExcludedApps = ["com.1password.1password", "com.agilebits.onepassword7",
-                                      "com.bitwarden.desktop", "com.apple.keychainaccess", "com.apple.Passwords"]
+    static let defaultExcludedApps = AOMPrivacyDefaults.passwordManagerBundleIDs
 
     let defaults: UserDefaults
 

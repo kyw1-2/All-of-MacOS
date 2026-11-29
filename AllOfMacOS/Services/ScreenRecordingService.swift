@@ -78,7 +78,20 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var localKeyMonitor: Any?
-    private let ciContext = CIContext()
+    /// 7.27: one context per recording, released with the session (it held
+    /// its Metal texture pool for the app's lifetime).
+    private var sessionContext: CIContext?
+    private var ciContext: CIContext {
+        if let sessionContext { return sessionContext }
+        let context = CIContext(options: [.cacheIntermediates: false])
+        sessionContext = context
+        return context
+    }
+    /// 7.27: frames are rendered and appended here, not on the main thread,
+    /// so a 4K/60 fps take no longer stalls AOM's UI and gestures.
+    private let renderQueue = DispatchQueue(label: "com.kyw.allofmacos.recording.render", qos: .userInitiated)
+    private var rendersInFlight = 0
+    private var firstImageRequested = false
     private let recordingQueue = DispatchQueue(label: "com.kyw.allofmacos.screen-recording", qos: .userInitiated)
     private let audioQueue = DispatchQueue(label: "com.kyw.allofmacos.screen-recording-audio", qos: .userInitiated)
 
@@ -89,13 +102,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let stem = "Screen Recording \(formatter.string(from: date))"
-        var candidate = directory.appendingPathComponent(stem).appendingPathExtension("mp4")
-        var suffix = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(stem)-\(suffix)").appendingPathExtension("mp4")
-            suffix += 1
-        }
-        return candidate
+        return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-")
     }
 
     func toggleRecording() {
@@ -347,6 +354,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         streams.removeAll()
         // After the last frame, so the icons coming back are never recorded.
         RecordingDesktopIcons.shared.restore()
+        await drainRenders()
         guard let writer, let url = outputURL else { clearSession(); return nil }
         videoInput?.markAsFinished(); audioInput?.markAsFinished(); microphoneInput?.markAsFinished()
         let hasFrames = isSessionStarted
@@ -511,6 +519,19 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         writer = nil; videoInput = nil; pixelAdaptor = nil; audioInput = nil; microphoneInput = nil
         outputURL = nil; isSessionStarted = false; isPaused = false
         firstSampleTime = nil; lastVideoTime = nil; cursorSamples.removeAll()
+        // 7.27: a 4K/5K thumbnail, up to 120,000 input events and the GPU
+        // caches stayed in the singleton until the next recording.
+        firstImage = nil; firstImageRequested = false; rendersInFlight = 0
+        clickEvents.removeAll(keepingCapacity: false); keyEvents.removeAll(keepingCapacity: false)
+        sidecarWriteInFlight = false
+        sessionContext?.clearCaches(); sessionContext = nil
+    }
+
+    /// Waits until every frame handed to the render queue is appended.
+    private func drainRenders() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            renderQueue.async { continuation.resume() }
+        }
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -566,27 +587,48 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         guard videoInput?.isReadyForMoreMediaData == true,
               let adaptor = pixelAdaptor, let pool = adaptor.pixelBufferPool else { return }
         if let previous = lastVideoTime, pts <= previous { return }
+        // A frame still rendering means the encoder is behind: drop this one
+        // rather than queue frames without bound.
+        guard rendersInFlight < 2 else { return }
         var destination: CVPixelBuffer?
         guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &destination) == kCVReturnSuccess,
               let destination else { return }
         let canvas = compositedFrame()
-        ciContext.render(canvas, to: destination)
+        let context = ciContext
+        var camera: (image: CIImage, adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool)?
         if let image = cameraImage, let cameraWriter, cameraWriter.status == .writing {
             if !cameraStarted { cameraWriter.startSession(atSourceTime: pts); cameraStarted = true }
             if cameraInput?.isReadyForMoreMediaData == true, let adaptor = cameraAdaptor, let pool = adaptor.pixelBufferPool {
+                camera = (image, adaptor, pool)
+            }
+        }
+        let wantsFirstImage = firstImage == nil && !firstImageRequested
+        if wantsFirstImage { firstImageRequested = true }
+        lastVideoTime = pts
+        rendersInFlight += 1
+        renderQueue.async { [weak self] in
+            context.render(canvas, to: destination)
+            if let camera {
                 var cameraPixel: CVPixelBuffer?
-                if CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &cameraPixel) == kCVReturnSuccess, let cameraPixel {
+                if CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, camera.pool, &cameraPixel) == kCVReturnSuccess, let cameraPixel {
+                    let image = camera.image
                     let factor = max(640 / image.extent.width, 640 / image.extent.height)
                     let scaled = image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
                     let centered = scaled.transformed(by: CGAffineTransform(translationX: 320 - scaled.extent.midX, y: 320 - scaled.extent.midY)).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 640))
-                    ciContext.render(centered, to: cameraPixel)
-                    _ = adaptor.append(cameraPixel, withPresentationTime: pts)
+                    context.render(centered, to: cameraPixel)
+                    _ = camera.adaptor.append(cameraPixel, withPresentationTime: pts)
                 }
             }
-        }
-        if adaptor.append(destination, withPresentationTime: pts) {
-            lastVideoTime = pts
-            if firstImage == nil { firstImage = ciContext.createCGImage(canvas, from: canvas.extent) }
+            let appended = adaptor.append(destination, withPresentationTime: pts)
+            let first = appended && wantsFirstImage ? context.createCGImage(canvas, from: canvas.extent) : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.rendersInFlight = max(0, self.rendersInFlight - 1)
+                    if let first, self.firstImage == nil { self.firstImage = first }
+                    else if wantsFirstImage, first == nil { self.firstImageRequested = false }
+                }
+            }
         }
     }
 
@@ -951,6 +993,8 @@ final class ScreenRecordingBarController: NSObject {
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
 
+        // 7.27: a second show() replaced the monitor without removing it.
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
         keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { event in
             if event.keyCode == 53 { // ESC to stop
                 Task { @MainActor in

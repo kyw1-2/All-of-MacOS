@@ -44,7 +44,7 @@ class MouseButtonMonitor {
     private var wake: DispatchWorkItem?
     private var wakeDeadline: TimeInterval?
     private var lifecycleObservers: [(NotificationCenter, NSObjectProtocol)] = []
-    private static var activeMonitor: MouseButtonMonitor?
+    private static weak var activeMonitor: MouseButtonMonitor?
 
     // Test seams.
     var frontmostBundleID: () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
@@ -348,7 +348,7 @@ class MouseButtonMonitor {
                 return Unmanaged.passUnretained(event)
             }
             // Skip events posted by our own ActionExecutor
-            if event.getIntegerValueField(.eventSourceUserData) == 0x475454 { return Unmanaged.passUnretained(event) }
+            if event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag { return Unmanaged.passUnretained(event) }
             guard let input = MouseButtonMonitor.normalize(type: type, event: event, time: monitor.clock()) else {
                 return Unmanaged.passUnretained(event)
             }

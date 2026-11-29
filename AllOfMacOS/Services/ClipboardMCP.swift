@@ -218,19 +218,30 @@ final class ClipboardMCPServer {
         source.setEventHandler { [weak self] in
             let client = accept(fd, nil, nil)
             guard client >= 0 else { return }
+            _ = fcntl(client, F_SETFD, FD_CLOEXEC)
             // Same-user peers only.
             var uid: uid_t = 0, gid: gid_t = 0
             guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); return }
             Task { @MainActor in self?.adopt(client) }
         }
+        // 7.27: the listener closes in the cancel handler, after the queue
+        // can no longer run `accept(fd)`; closing it right after cancel()
+        // raced a pending accept against a reused descriptor number.
+        source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         acceptSource = source
     }
 
+    /// 7.27: a cap on open connections, and how long one may stay
+    /// unauthenticated, so slow or hostile local peers cannot use up AOM's
+    /// descriptors.
+    static let maximumConnections = 16
+    static let authenticationTimeout: TimeInterval = 5
+
     private func stop() {
         acceptSource?.cancel()
         acceptSource = nil
-        if listenFD >= 0 { close(listenFD); listenFD = -1; unlink(ClipboardMCPSettings.socketURL.path) }
+        if listenFD >= 0 { listenFD = -1; unlink(ClipboardMCPSettings.socketURL.path) }
         for connection in connections.values { connection.close() }
         connections.removeAll()
     }
@@ -243,9 +254,19 @@ final class ClipboardMCPServer {
     }
 
     private func adopt(_ fd: Int32) {
+        guard listenFD >= 0, connections.count < Self.maximumConnections else {
+            NSLog("[AOM MCP] Refusing a connection (%d open)", connections.count)
+            Darwin.close(fd); return
+        }
         let connection = Connection(fd: fd, queue: queue)
         let key = ObjectIdentifier(connection)
         connections[key] = connection
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.authenticationTimeout) { [weak connection] in
+            MainActor.assumeIsolated {
+                guard let connection, connection.toolID == nil else { return }
+                connection.close()
+            }
+        }
         connection.onLine = { [weak self, weak connection] line in
             guard let self, let connection else { return }
             self.handle(line, on: connection)
@@ -260,7 +281,7 @@ final class ClipboardMCPServer {
             // JSON-RPC 2.0: an unparseable request still gets an answer (with a
             // null id), so the client is never left waiting for a reply.
             if connection.toolID == nil {
-                connection.send(["aom_mcp_auth": "denied"]); connection.close()
+                connection.send(["aom_mcp_auth": "denied"]); connection.closeAfterFlush()
             } else {
                 connection.send(ClipboardMCPHandler.parseError)
             }
@@ -270,7 +291,7 @@ final class ClipboardMCPServer {
             // First line authenticates the bridge.
             guard let token = object["aom_mcp_auth"] as? String,
                   let tool = ClipboardMCPSettings.shared.tool(forToken: token), ClipboardMCPSettings.shared.enabled else {
-                connection.send(["aom_mcp_auth": "denied"]); connection.close(); return
+                connection.send(["aom_mcp_auth": "denied"]); connection.closeAfterFlush(); return
             }
             connection.toolID = tool.id
             connection.send(["aom_mcp_auth": "ok"])
@@ -436,6 +457,7 @@ final class ClipboardMCPServer {
             outbox.removeAll(keepingCapacity: outbox.count <= 1_024 * 1_024)
             outboxOffset = 0
             if !writeSuspended { writeSuspended = true; writeSource.suspend() }
+            if closeWhenDrained { fail() }
         }
 
         /// The output deadline (audit 2026-10-28 F03: "출력 큐 상한과 기한").
@@ -469,6 +491,20 @@ final class ClipboardMCPServer {
             writeSource.cancel()
             // A cancelled source runs its cancel handler only once resumed.
             if writeSuspended { writeSuspended = false; writeSource.resume() }
+        }
+
+        // Queue-confined: set by `closeAfterFlush`.
+        private var closeWhenDrained = false
+
+        /// 7.27: closes once everything queued so far reached the socket (a
+        /// denial used to be discarded by an immediate close). The stall
+        /// deadline still applies, so a peer that never reads is dropped.
+        func closeAfterFlush() {
+            guard !closed else { return }
+            queue.async { [self] in
+                guard !shutDown else { return }
+                if outboxOffset >= outbox.count { fail() } else { closeWhenDrained = true; armStallCheck() }
+            }
         }
 
         private func finish() {
@@ -774,7 +810,12 @@ enum ClipboardMCPBridge {
     static func run(arguments: [String]) -> Never {
         setvbuf(stdout, nil, _IOLBF, 0)
         var token = ProcessInfo.processInfo.environment["AOM_MCP_TOKEN"] ?? ""
-        if let i = arguments.firstIndex(of: "--token"), arguments.indices.contains(i + 1) { token = arguments[i + 1] }
+        if let i = arguments.firstIndex(of: "--token"), arguments.indices.contains(i + 1) {
+            // 7.27: still accepted for old configurations, but a command-line
+            // token is visible to every process through `ps`.
+            token = arguments[i + 1]
+            FileHandle.standardError.write(Data("AOM MCP: --token is visible in the process list; set AOM_MCP_TOKEN instead.\n".utf8))
+        }
         let fd = connect(path: ClipboardMCPSettings.socketURL.path)
         var authed = false
         if fd >= 0, !token.isEmpty {
@@ -918,6 +959,10 @@ enum ClipboardMCPBridge {
             if count < 0, errno == EINTR { continue }
             if count <= 0 { return nil }
             pending.append(contentsOf: chunk[0..<count])
+            // 7.27: bounded like the app's side (whose outbox stops at 64 MB),
+            // so a broken peer cannot grow the bridge without limit.
+            if pending.count > maximumLineBytes, !pending.contains(0x0A) { pending.removeAll(); return nil }
         }
     }
+    static let maximumLineBytes = 64 * 1_024 * 1_024
 }
