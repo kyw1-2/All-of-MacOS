@@ -269,4 +269,21 @@ final class AOM727Tests: XCTestCase {
         await reloaded.ready()
         XCTAssertEqual(reloaded.entries.first { $0.id == entry.id }?.items.first?["public.png"], big)
     }
+
+    // MARK: Batch rename
+
+    func testBatchRenameSwapsAndShiftsAndUndoes() throws {
+        let a = temporary.appendingPathComponent("a.txt"), b = temporary.appendingPathComponent("b.txt")
+        try Data("A".utf8).write(to: a); try Data("B".utf8).write(to: b)
+        var rows = BatchRename.plan([a, b], find: "", template: "x")
+        rows[0].newName = "b.txt"; rows[1].newName = "a.txt"
+        let swapped = BatchRename.plan([a, b], find: "a", template: "b")
+        XCTAssertEqual(swapped[0].problem, nil, "a name the set gives up is free")
+        let done = try BatchRename.twoPhase([(a, b), (b, a)], move: BatchRename.defaultMove)
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "B")
+        XCTAssertEqual(try String(contentsOf: b, encoding: .utf8), "A")
+        let back = BatchRename.undoResult(done)
+        XCTAssertTrue(back.failures.isEmpty)
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "A")
+    }
 }

@@ -110,6 +110,9 @@ enum BatchRename {
         }
         // Case-insensitive like APFS: "a.txt" and "A.txt" are one name.
         let sources = Set(urls.map { key($0) })
+        // 7.27: names this set gives up are free for it: swaps (a↔b) and
+        // shifts (01→02, 02→03) run in two phases through temporary names.
+        let renamedAway = Set(rows.filter { $0.problem == nil && $0.changes }.map { key($0.source) })
         var seen: [String: Int] = [:]
         for index in rows.indices where rows[index].problem == nil {
             let target = key(rows[index].target)
@@ -120,7 +123,7 @@ enum BatchRename {
             seen[target] = index
             // Another file already has the name (a file of this set that is
             // being renamed away still counts: the moves aren't reordered).
-            if rows[index].changes, target != key(rows[index].source), exists(rows[index].target) {
+            if rows[index].changes, target != key(rows[index].source), exists(rows[index].target), !renamedAway.contains(target) {
                 rows[index].problem = sources.contains(target) ? "Another file here has this name now" : "A file with this name exists"
             }
         }
@@ -169,6 +172,11 @@ enum BatchRename {
         if let changed = rows.first(where: { $0.changes && $0.identity != nil && FolderRulesSafety.identity($0.source) != $0.identity }) {
             throw Failure.changedSincePreview(name: changed.source.lastPathComponent)
         }
+        let changing = rows.filter(\.changes)
+        let sources = Set(changing.map { key($0.source) })
+        if changing.contains(where: { key($0.target) != key($0.source) && sources.contains(key($0.target)) }) {
+            return try twoPhase(changing.map { ($0.source, $0.target) }, move: move)
+        }
         var done: [Move] = []
         for row in rows where row.changes {
             do {
@@ -180,6 +188,34 @@ enum BatchRename {
             }
         }
         return Done(moves: done)
+    }
+
+    /// 7.27: every file to a temporary name first, then each to its new name,
+    /// so names inside the set can be exchanged. Any failure puts every file
+    /// back where it was.
+    static func twoPhase(_ pairs: [(from: URL, to: URL)], move: (URL, URL) throws -> Void) throws -> Done {
+        var parked: [(from: URL, temporary: URL, to: URL)] = []
+        var placed: [(from: URL, temporary: URL, to: URL)] = []
+        func rollBack() -> Bool {
+            var clean = true
+            for item in placed.reversed() { do { try move(item.to, item.temporary) } catch { clean = false } }
+            for item in parked.reversed() { do { try move(item.temporary, item.from) } catch { clean = false } }
+            return clean
+        }
+        for pair in pairs {
+            let temporary = pair.from.deletingLastPathComponent().appendingPathComponent(".aom-rename-\(UUID().uuidString)")
+            do { try move(pair.from, temporary) } catch {
+                throw Failure.moveFailed(name: pair.from.lastPathComponent, reason: error.localizedDescription, restored: rollBack())
+            }
+            parked.append((pair.from, temporary, pair.to))
+        }
+        for item in parked {
+            do { try move(item.temporary, item.to) } catch {
+                throw Failure.moveFailed(name: item.from.lastPathComponent, reason: error.localizedDescription, restored: rollBack())
+            }
+            placed.append(item)
+        }
+        return Done(moves: placed.map { Move(from: $0.from, to: $0.to, identity: FolderRulesSafety.identity($0.to)) })
     }
 
     /// Puts the names back (newest move first); returns how many couldn't be.
@@ -196,6 +232,27 @@ enum BatchRename {
     /// free; the others are listed with where they are now.
     static func undoResult(_ done: Done, move: (URL, URL) throws -> Void = defaultMove) -> FilesTransfer {
         var result = FilesTransfer()
+        // 7.27: a swap or shift is undone in two phases as well (each old
+        // name is another file's new name until everything has moved).
+        let newNames = Set(done.moves.map { key($0.to) })
+        if done.moves.contains(where: { key($0.from) != key($0.to) && newNames.contains(key($0.from)) }) {
+            let unchanged = done.moves.filter { entry in
+                FolderRulesSafety.exists(entry.to.path) && (entry.identity == nil || FolderRulesSafety.identity(entry.to) == entry.identity)
+            }
+            guard unchanged.count == done.moves.count else {
+                for entry in done.moves where !unchanged.contains(entry) {
+                    result.failures.append(.init(url: entry.to, reason: "“\(entry.to.lastPathComponent)” changed since the rename, so nothing was put back"))
+                }
+                return result
+            }
+            do {
+                let back = try twoPhase(done.moves.map { ($0.to, $0.from) }, move: move)
+                result.done = back.moves.map { .init(from: $0.from, to: $0.to, identity: $0.identity) }
+            } catch {
+                result.failures.append(.init(url: done.moves[0].to, reason: error.localizedDescription))
+            }
+            return result
+        }
         for entry in done.moves.reversed() {
             let name = entry.to.lastPathComponent
             guard FolderRulesSafety.exists(entry.to.path) else {
