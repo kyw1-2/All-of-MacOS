@@ -214,7 +214,10 @@ final class AOM727Tests: XCTestCase {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
         for row in 0..<height {
-            let shade = CGFloat((row + offset) * 37 % 251) / 255
+            // A hash per content row, so no other shift looks alike.
+            var x = UInt32(truncatingIfNeeded: row + offset) &* 2_654_435_761
+            x ^= x >> 15; x = x &* 2_246_822_519; x ^= x >> 13
+            let shade = CGFloat(x % 256) / 255
             context.setFillColor(CGColor(red: shade, green: 1 - shade, blue: shade / 2, alpha: 1))
             context.fill(CGRect(x: 0, y: height - row - 1, width: width, height: 1))
         }
