@@ -16,8 +16,13 @@ class UlanziStreamDeck {
 
   connect(uuid) {
     // console.warn('===---connect:', window.location.search)
-    this.port = Utils.getQueryParams("port") || 3906;
-    this.address = Utils.getQueryParams("address") || "127.0.0.1";
+    // 7.27: Ulanzi Studio runs on this Mac: a loopback host and a valid
+    // port only (the query could point the socket anywhere).
+    const port = Number(Utils.getQueryParams("port") || 3906);
+    this.port = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 3906;
+    const address = String(Utils.getQueryParams("address") || "127.0.0.1");
+    this.address = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(address) ? address : "127.0.0.1";
+    if (this.address === "::1") this.address = "[::1]";
     this.actionid = Utils.getQueryParams("actionid") || "";
     this.key = Utils.getQueryParams("key") || "";
     this.language =
@@ -95,7 +100,12 @@ class UlanziStreamDeck {
         `[ULANZIDECK] ${this.isMain ? "MAIN" : "CLIENT"} WEBSOCKET MESSGE `
       );
 
-      const data = evt && evt.data ? JSON.parse(evt.data) : null;
+      let data = null;
+      try {
+        data = evt && evt.data ? JSON.parse(evt.data) : null;
+      } catch (error) {
+        return; // 7.27: a malformed message is ignored, not thrown
+      }
 
       Utils.log(
         `[ULANZIDECK] ${
@@ -199,7 +209,8 @@ class UlanziStreamDeck {
 
       if (s) {
         // console.log('s:',s)
-        e.innerHTML = this.localization[dl ? dl : s] || e.innerHTML;
+        // 7.27: text only; localization strings are never parsed as HTML.
+        e.textContent = this.localization[dl ? dl : s] || e.textContent;
       }
     });
   }
@@ -240,7 +251,7 @@ class UlanziStreamDeck {
     //   actionid: this.actionid,
     //   ...params,
     // }))
-    this.websocket &&
+    this.websocket && this.websocket.readyState === WebSocket.OPEN &&
       this.websocket.send(
         JSON.stringify({
           cmd,

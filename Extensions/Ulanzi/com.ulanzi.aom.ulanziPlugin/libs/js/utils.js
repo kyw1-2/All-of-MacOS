@@ -270,10 +270,10 @@ class UlanziUtils {
 			//判断数组拼接
 			if (param[e] instanceof Array) {
 				str = param[e].map((item) => {
-					return `${e}=${item}`
+					return `${encodeURIComponent(e)}=${encodeURIComponent(item)}`
 				}).join('&')
 			} else {
-				str = `${e}=${param[e]}`
+				str = `${encodeURIComponent(e)}=${encodeURIComponent(param[e])}`
 			}
 			return str
 		}).join('&');
@@ -284,7 +284,8 @@ class UlanziUtils {
 			req.timeout = 1500; // 设置超时时间为 5 秒
 
 			req.ontimeout = function () {
-				console.error('Request timed out');
+				// 7.27: the promise settles (it waited forever).
+				reject(new Error('Request timed out'));
 			};
 
 			req.onload = function () {
@@ -328,10 +329,10 @@ class UlanziUtils {
 				//判断数组拼接
 				if (param[e] instanceof Array) {
 					str = param[e].map((item) => {
-						return `${e}=${item}`
+						return `${encodeURIComponent(e)}=${encodeURIComponent(item)}`
 					}).join('&')
 				} else {
-					str = `${e}=${param[e]}`
+					str = `${encodeURIComponent(e)}=${encodeURIComponent(param[e])}`
 				}
 				return str
 			}).join('&');
@@ -351,15 +352,14 @@ class UlanziUtils {
 					// console.warn('==fetch success:', url)
 					if (!resp) {
 						reject(new Error('No Resp'));
+						return;
 					}
 					if (!resp.ok) {
-						const errData = await resp.json();
-						if (errData) {
-							reject(errData);
-						} else {
-							reject(new Error(`{${resp.status}: ${await resp.text()}}`));
-						}
-
+						// 7.27: an error page that isn't JSON no longer throws here.
+						const text = await resp.text();
+						let errData;
+						try { errData = JSON.parse(text); } catch (error) { errData = undefined; }
+						reject(errData || new Error(`${resp.status}: ${text}`));
 					} else {
 						resolve(await resp.json());
 					}
@@ -481,7 +481,7 @@ class UlanziUtils {
 				if (typeof key === 'string' && key.includes('[')) {
 					try {
 						// extract the array index as string
-						const pos = /\[([^)]+)\]/.exec(key)[1];
+						const pos = /\[([^\]]+)\]/.exec(key)[1]; // 7.27: up to the closing bracket
 						// get the index string length (i.e. '21'.length === 2)
 						const posLen = pos.length;
 						arr.splice(idx + 1, 0, Number(pos));
@@ -496,7 +496,7 @@ class UlanziUtils {
 				}
 			});
 			// eslint-disable-next-line no-param-reassign, no-confusing-arrow
-			obj = pathArr.reduce((o, key) => (o && o[key] !== 'undefined' ? o[key] : undefined), obj);
+			obj = pathArr.reduce((o, key) => (o && o[key] !== undefined ? o[key] : undefined), obj);
 		}
 		return obj === undefined ? defaultValue : obj;
 	};

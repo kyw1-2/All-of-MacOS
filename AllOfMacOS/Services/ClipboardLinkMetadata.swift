@@ -358,7 +358,7 @@ final class ClipboardLinkMetadataStore {
     }()
 
     nonisolated static func fetch(_ request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
-        guard let host = request.url?.host, resolvesToPublicAddresses(host) else { throw URLError(.cannotConnectToHost) }
+        guard let host = request.url?.host, ClipboardLinkPolicy.resolvesToPublicAddresses(host) else { throw URLError(.cannotConnectToHost) }
         // 7.27: chunks as they arrive (a delegate), not one await per byte —
         // two million suspensions for a 2 MB image.
         return try await BoundedFetch(limit: limit).run(request, on: session)

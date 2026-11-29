@@ -478,13 +478,16 @@ final class PaletteAIChat: ObservableObject {
                 let session = sessions[.dsh]
                 let sent = session == nil ? Self.withHistory(question, sendableEarlier) : question
                 setNotice("Starting DeepSeek Harness…")
-                Task { [weak self] in
+                // 7.27: kept as `task`, so Cancel stops it, and tied to this
+                // chat: a cancelled start no longer runs its old question later.
+                let ticket = chatID
+                task = Task { [weak self] in
                     do {
                         _ = try await Task.detached(priority: .userInitiated) { try AOMDeepSeekHarness.prepareRuntime() }.value
-                        guard let self, self.isRunning else { return }
+                        guard let self, !Task.isCancelled, self.isRunning, self.chatID == ticket else { return }
                         self.run(executable, arguments: agent.arguments(prompt: sent, session: session, model: ref.model), agent: .dsh)
                     } catch {
-                        guard let self else { return }
+                        guard let self, !Task.isCancelled, self.chatID == ticket else { return }
                         self.replaceLast(with: Message(role: .error, text: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
                         self.isRunning = false
                     }
@@ -689,11 +692,18 @@ final class PaletteAIChat: ObservableObject {
         // stdout line was dropped when the process exited first).
         let reader = AgentPipeReader()
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let events = reader.appendOutput(handle.availableData).flatMap { PaletteAIEvent.parse($0, provider: provider) }
+            // 7.27: at end of file the handler is removed; it was called again
+            // and again with empty data (a busy loop) until the process exited.
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil; return }
+            let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: provider) }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.applyAgent(events) } }
         }
-        errors.fileHandleForReading.readabilityHandler = { handle in reader.appendError(handle.availableData) }
+        errors.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil } else { reader.appendError(chunk) }
+        }
         process.terminationHandler = { [weak self] finished in
             output.fileHandleForReading.readabilityHandler = nil
             errors.fileHandleForReading.readabilityHandler = nil
@@ -715,6 +725,8 @@ final class PaletteAIChat: ObservableObject {
                 if let process, process.isRunning { process.terminate() }
             }
         } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            errors.fileHandleForReading.readabilityHandler = nil
             replaceLast(with: Message(role: .error, text: "Couldn't start \(provider.title): \(error.localizedDescription)"))
             isRunning = false
         }
@@ -821,11 +833,18 @@ final class PaletteAgentSession {
         process.standardInput = stdin
         let reader = AgentPipeReader()
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let events = reader.appendOutput(handle.availableData).flatMap { PaletteAIEvent.parse($0, provider: .claude) }
+            // 7.27: at end of file the handler is removed; it was called again
+            // and again with empty data (a busy loop) until the process exited.
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil; return }
+            let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: .claude) }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.deliver(events) } }
         }
-        errors.fileHandleForReading.readabilityHandler = { handle in reader.appendError(handle.availableData) }
+        errors.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil } else { reader.appendError(chunk) }
+        }
         process.terminationHandler = { [weak self] finished in
             output.fileHandleForReading.readabilityHandler = nil
             errors.fileHandleForReading.readabilityHandler = nil
@@ -852,6 +871,8 @@ final class PaletteAgentSession {
             self.key = key
             armIdleTimer()
         } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            errors.fileHandleForReading.readabilityHandler = nil
             onExit?(-1, error.localizedDescription)
         }
     }

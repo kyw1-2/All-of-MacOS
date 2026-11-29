@@ -186,7 +186,8 @@ extension ClipboardSearchQuery {
             switch field {
             case "type": complete = kind(named: value) != nil
             case "before", "after", "on": complete = date(from: value) != nil
-            case "is": complete = ["pinned", "unpinned"].contains(value.lowercased())
+            // 7.27: the secret filter the matcher knows is a chip too.
+            case "is": complete = ["pinned", "unpinned", "secret", "secrets", "hidden"].contains(value.lowercased())
             case "from", "app", "board", "pinboard": complete = pieces[1].contains("\"") ? (pieces[1].filter { $0 == "\"" }.count >= 2 && pieces[1].hasSuffix("\"")) : (query.last?.isWhitespace == true || index < parsed.count - 1)
             default: complete = false
             }
@@ -240,7 +241,10 @@ extension ClipboardSearchQuery {
         // Include the first matching OCR excerpt instead of always truncating
         // the beginning, where a distant match would be invisible.
         var snippet = String(text.prefix(limit))
-        if let match = highlightValues.compactMap({ text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) }).min(by: { $0.lowerBound < $1.lowerBound }) {
+        // 7.27: only the start of a very long text is searched for the excerpt.
+        let searchable = text.utf8.count > 65_536 ? String(text.prefix(65_536)) : text
+        if let match = highlightValues.compactMap({ searchable.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) }).min(by: { $0.lowerBound < $1.lowerBound }) {
+            let text = searchable
             let start = text.index(match.lowerBound, offsetBy: -min(40, text.distance(from: text.startIndex, to: match.lowerBound)))
             snippet = (start > text.startIndex ? "…" : "") + String(text[start...].prefix(limit))
         }
@@ -252,7 +256,9 @@ extension ClipboardSearchQuery {
                     attributed[lower..<upper].backgroundColor = .yellow.opacity(0.65)
                     attributed[lower..<upper].foregroundColor = .black
                 }
-                cursor = range.upperBound
+                // 7.27: an empty match (a combining mark ignored by
+                // .diacriticInsensitive) would never move the cursor.
+                cursor = range.isEmpty ? snippet.index(after: range.lowerBound) : range.upperBound
             }
         }
         return attributed

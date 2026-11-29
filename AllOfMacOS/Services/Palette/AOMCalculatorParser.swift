@@ -598,7 +598,11 @@ enum AOMCalcMath {
 
     static func power(_ base: AOMCalcValue, _ exponent: AOMCalcValue) throws -> AOMCalcValue {
         guard exponent.unit == nil else { throw AOMCalcError.units }
-        guard let unit = base.unit else { return AOMCalcValue(pow(base.number, exponent.number)) }
+        guard let unit = base.unit else {
+            let value = pow(base.number, exponent.number)
+            guard value.isFinite else { throw AOMCalcError.math } // 7.27: (-8)^0.5, 10^400
+            return AOMCalcValue(value)
+        }
         // (3 m)^2 is an area, (2 cm)^3 a volume.
         if exponent.number == 2, let square = AOMCalculatorUnits.squared(unit) {
             return AOMCalcValue(base.number * base.number, unit: square)
@@ -619,7 +623,15 @@ enum AOMCalcMath {
         return AOMCalcValue(result)
     }
 
+    /// 7.27: sqrt(-1), log(0), asin(2), exp(1000) and tan(90°) are math
+    /// errors, not NaN, ±∞ or 1.6e16 shown as an answer.
     static func apply(_ name: String, to argument: AOMCalcValue) throws -> AOMCalcValue {
+        let result = try applyUnchecked(name, to: argument)
+        guard result.number.isFinite else { throw AOMCalcError.math }
+        return result
+    }
+
+    private static func applyUnchecked(_ name: String, to argument: AOMCalcValue) throws -> AOMCalcValue {
         let x = argument.number
         func plain(_ f: (Double) -> Double) throws -> AOMCalcValue {
             guard argument.unit == nil else { throw AOMCalcError.units }
@@ -645,7 +657,10 @@ enum AOMCalcMath {
         case "trunc": return AOMCalcValue(x.rounded(.towardZero), unit: argument.unit)
         case "sin": return AOMCalcValue(snap(sin(try angle())))
         case "cos": return AOMCalcValue(snap(cos(try angle())))
-        case "tan": return AOMCalcValue(snap(tan(try angle())))
+        case "tan":
+            let radians = try angle()
+            guard Swift.abs(cos(radians)) >= 1e-12 else { throw AOMCalcError.math } // tan(90°) is undefined
+            return AOMCalcValue(snap(tan(radians)))
         case "asin": return try plain(asin)
         case "acos": return try plain(acos)
         case "atan": return try plain(atan)

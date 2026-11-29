@@ -128,6 +128,9 @@ struct PaletteFileQuery: Equatable, Codable {
         if !name.isEmpty { parts.append(NSPredicate(format: "%K CONTAINS[cd] %@", NSMetadataItemFSNameKey, name)) }
         if let kind { parts.append(NSPredicate(format: "%K == %@", "kMDItemContentTypeTree", kind.contentType)) }
         if let within { parts.append(NSPredicate(format: "%K >= %@", NSMetadataItemFSContentChangeDateKey, now.addingTimeInterval(-min(within.isFinite ? within : Self.maxDuration, Self.maxDuration)) as NSDate)) }
+        // 7.27: a folder-only search ("in:~/Downloads") has no condition; an
+        // empty AND is not a valid Spotlight query, so match every name.
+        if parts.isEmpty { return NSPredicate(format: "%K LIKE %@", NSMetadataItemFSNameKey, "*") }
         return parts.count == 1 ? parts[0] : NSCompoundPredicate(andPredicateWithSubpredicates: parts)
     }
 

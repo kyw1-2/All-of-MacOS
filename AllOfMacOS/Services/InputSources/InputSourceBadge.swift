@@ -180,17 +180,24 @@ final class InputSourceBadge {
         let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil, screens: NSScreen.screens.map(\.visibleFrame))
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        panel.contentView = NSHostingView(rootView: InputSourceBadgeView(glyph: glyph))
+        // 7.27: one hosting view, its root replaced (a new SwiftUI tree per switch before).
+        if let hosting = panel.contentView as? NSHostingView<InputSourceBadgeView> {
+            hosting.rootView = InputSourceBadgeView(glyph: glyph)
+        } else {
+            panel.contentView = NSHostingView(rootView: InputSourceBadgeView(glyph: glyph))
+        }
         panel.setFrame(frame, display: true)
         hideWork?.cancel()
+        // 7.27: a fade-out still running from the previous switch must not
+        // hide this badge when it completes.
+        badgeGeneration &+= 1
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if !panel.isVisible {
             panel.alphaValue = reduce ? 1 : 0
             panel.orderFrontRegardless()
-            if !reduce {
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.1; panel.animator().alphaValue = 1 }
-            }
         }
+        if reduce { panel.alphaValue = 1 }
+        else { NSAnimationContext.runAnimationGroup { $0.duration = 0.1; panel.animator().alphaValue = 1 } }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "Input source: \(name)", .priority: NSAccessibilityPriorityLevel.low.rawValue])
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.hide(animated: true) } }
@@ -202,9 +209,16 @@ final class InputSourceBadge {
         hideWork?.cancel()
         guard let panel, panel.isVisible else { return }
         guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.orderOut(nil); return }
+        let ticket = badgeGeneration
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; panel.animator().alphaValue = 0 },
-                                             completionHandler: { MainActor.assumeIsolated { panel.orderOut(nil) } })
+                                             completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.badgeGeneration == ticket else { return }
+                panel.orderOut(nil)
+            }
+        })
     }
+    private var badgeGeneration: UInt64 = 0
 
     private func makePanel() -> NSPanel {
         let panel = AOMHUDWindow.passivePanel(size: .zero, level: .popUpMenu, shadow: true, lazy: true)

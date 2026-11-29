@@ -110,7 +110,7 @@ enum AOMDeepSeekHarness {
         }
         let base = UInt64(8 + headerSize)
         let fm = FileManager.default
-        let root = destination.appendingPathComponent(subtree).standardizedFileURL.path
+        let extractedRoot = destination.appendingPathComponent(subtree).standardizedFileURL.path
         var written = 0
         func walk(_ node: [String: Any], _ relative: String, depth level: Int = 0) throws {
             guard level <= extractLimits.depth else { throw AOMAIError(message: "The DeepSeek Harness archive nests too deeply.") }
@@ -131,7 +131,7 @@ enum AOMDeepSeekHarness {
                     let depth = (subtree + "/" + path).split(separator: "/").count - 1
                     let destinationPath = String(repeating: "../", count: depth) + link
                     let resolved = target.deletingLastPathComponent().appendingPathComponent(destinationPath).standardizedFileURL.path
-                    guard !link.hasPrefix("/"), resolved == root || resolved.hasPrefix(root + "/") else { continue }
+                    guard !link.hasPrefix("/"), resolved == extractedRoot || resolved.hasPrefix(extractedRoot + "/") else { continue }
                     try? fm.createSymbolicLink(atPath: target.path, withDestinationPath: destinationPath)
                 } else if entry["unpacked"] as? Bool == true {
                     let source = unpacked.appendingPathComponent(subtree + "/" + path)

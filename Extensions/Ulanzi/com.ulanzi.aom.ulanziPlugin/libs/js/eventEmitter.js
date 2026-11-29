@@ -4,13 +4,28 @@ class ULANZIEventEmitter {
         const eventList = new Map();
         const ALLEVENTS = "*";
 
-        eventList.hasWildcard = function(name, data) {
+        // 7.27: the parts between * are escaped (a "." matched any character),
+        // each pattern is compiled once, and a match is published whatever the
+        // payload is (0, "" and false used to be treated as "only asking").
+        const wildcards = new Map();
+        const compile = (pattern) => {
+            let expression = wildcards.get(pattern);
+            if(!expression) {
+                const escaped = pattern.split(/\*+/).map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+                expression = new RegExp(`^${escaped}$`);
+                wildcards.set(pattern, expression);
+            }
+            return expression;
+        };
+
+        eventList.hasWildcard = function(name, publish, data) {
             for(const [key, value] of this) {
-                if(key !== ALLEVENTS && key.includes(ALLEVENTS) && new RegExp(`^${key.split(/\*+/).join('.*')}$`).test(name)) {
-                    if(data) value.pub(data, name);
+                if(key !== ALLEVENTS && key.includes(ALLEVENTS) && compile(key).test(name)) {
+                    if(publish) value.pub(data, name);
                     else return true;
                 }
             }
+            return false;
         };
 
         this.on = (name, fn) => {
@@ -19,11 +34,11 @@ class ULANZIEventEmitter {
         };
 
         this.has = name => eventList.has(name);
-        this.hasMatch = name => eventList.has(name) || eventList.hasWildcard(name);
+        this.hasMatch = name => eventList.has(name) || eventList.hasWildcard(name, false);
         this.emit = (name, data) => {
             eventList.has(name) && eventList.get(name).pub(data, name);
             eventList.has(ALLEVENTS) && eventList.get(ALLEVENTS).pub(data, name);
-            eventList.hasWildcard(name, data);
+            eventList.hasWildcard(name, true, data);
         };
 
         return this;

@@ -267,35 +267,19 @@ enum PaletteBrowserTabs {
     /// osascript with a 10 s limit; the error names a missing permission.
     /// Output is read while it runs, so a long tab list can't fill the pipe.
     private static func run(_ arguments: [String]) async -> Result<String, AOMAIError> {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                process.arguments = arguments
-                let output = Pipe(), errors = Pipe()
-                process.standardOutput = output
-                process.standardError = errors
-                do { try process.run() } catch {
-                    continuation.resume(returning: .failure(AOMAIError(message: error.localizedDescription))); return
-                }
-                let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: deadline)
-                let out = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                let err = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                process.waitUntilExit()
-                deadline.cancel()
-                if process.terminationStatus == 0 {
-                    continuation.resume(returning: .success(out.trimmingCharacters(in: .whitespacesAndNewlines)))
-                } else if err.contains("-1743") || err.localizedCaseInsensitiveContains("not authorized") {
-                    continuation.resume(returning: .failure(AOMAIError(message: "allow AOM in System Settings › Privacy & Security › Automation")))
-                } else if process.terminationReason == .uncaughtSignal {
-                    continuation.resume(returning: .failure(AOMAIError(message: "didn't answer within 10 seconds")))
-                } else {
-                    continuation.resume(returning: .failure(AOMAIError(message: err.split(separator: "\n").last.map(String.init) ?? "osascript failed")))
-                }
-            }
+        // 7.27: the shared runner. stdout was read to the end before stderr,
+        // so a script filling the stderr pipe (64 KB) stalled both sides.
+        let result = await AOMProcessRunner.run("/usr/bin/osascript", arguments, timeout: 10)
+        let err = result.stderrText
+        if let launchError = result.launchError { return .failure(AOMAIError(message: launchError)) }
+        if result.succeeded { return .success(result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if err.contains("-1743") || err.localizedCaseInsensitiveContains("not authorized") {
+            return .failure(AOMAIError(message: "allow AOM in System Settings › Privacy & Security › Automation"))
         }
+        if result.timedOut { return .failure(AOMAIError(message: "didn't answer within 10 seconds")) }
+        return .failure(AOMAIError(message: err.split(separator: "\n").last.map(String.init) ?? "osascript failed"))
     }
+
 
     static func jsString(_ text: String) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: [text])) ?? Data()
