@@ -12,6 +12,13 @@ import Foundation
 ///
 /// Extraction writes only regular files and folders, and only under the
 /// chosen folder: absolute paths, `..`, NUL and links are skipped and named.
+///
+/// 7.29 security review (docs/security-review-7.29.md, S1–S3): what comes
+/// out keeps the archive's download mark (`com.apple.quarantine`, so
+/// Gatekeeper still checks a package or disk image that arrived inside a
+/// downloaded archive), a link already in the chosen folder is never
+/// followed on the way to a file, and an archive that unpacks to more than
+/// the volume has free stops instead of filling the disk.
 enum AOMArchive {
     enum Format: String, CaseIterable, Identifiable {
         case zip, sevenZip = "7z", tarXZ = "tar.xz"
@@ -44,11 +51,14 @@ enum AOMArchive {
 
     enum Failure: LocalizedError, Equatable {
         case open(String), read(String), write(String), needsPassword, passwordNotSupported(String), cancelled
+        /// The archive unpacks to more than the folder's volume has free.
+        case noRoom(String)
         var errorDescription: String? {
             switch self {
             case .open(let reason): return "The archive couldn't be opened: \(reason)"
             case .read(let reason): return "The archive couldn't be read: \(reason)"
             case .write(let reason): return "The archive couldn't be written: \(reason)"
+            case .noRoom(let folder): return "This archive unpacks to more than “\(folder)” has free. Extraction stopped; what was already written is still there."
             case .needsPassword: return "This archive is protected; enter its password."
             case .passwordNotSupported(let format): return "\(format) archives can't have a password here; choose ZIP."
             case .cancelled: return "Stopped."
@@ -71,6 +81,36 @@ enum AOMArchive {
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains("..") else { return nil }
         return parts.joined(separator: "/")
+    }
+
+    /// Pure: how many bytes one extraction may write when `free` bytes are
+    /// free there: all but a twentieth (at most 1 GB), the reserve the ZIP
+    /// sheet keeps too. Nil (no limit) when the free space is unknown.
+    static func writeAllowance(free: Int64?) -> Int64? {
+        guard let free else { return nil }
+        return max(0, free - min(free / 20, 1_000_000_000))
+    }
+
+    /// Makes the folders `parts` under `root`, one level at a time. A link
+    /// or a file where a folder would go is refused (nil), never followed:
+    /// the chosen folder may already hold a link that leads elsewhere, and
+    /// `createDirectory(withIntermediateDirectories:)` walks through it.
+    /// Folders made here get the archive's download mark.
+    static func makeFolders(_ parts: [String], in root: URL, mark: Data?, known: inout Set<String>) -> URL? {
+        var folder = root
+        for part in parts {
+            folder.appendPathComponent(part, isDirectory: true)
+            if known.contains(folder.path) { continue }
+            var status = stat()
+            if lstat(folder.path, &status) == 0 {
+                guard (status.st_mode & S_IFMT) == S_IFDIR else { return nil }
+            } else {
+                guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)) != nil else { return nil }
+                AOMQuarantine.apply(mark, to: folder)
+            }
+            known.insert(folder.path)
+        }
+        return folder
     }
 
     static func isPasswordError(_ message: String) -> Bool {
@@ -121,11 +161,19 @@ enum AOMArchive {
 
     /// Extracts the entries (all, or `only`) under `folder`. Blocking.
     static func extract(_ url: URL, to folder: URL, passphrase: String? = nil, only: Set<String>? = nil,
+                        freeSpace: ((URL) -> Int64?)? = nil,
                         isCancelled: () -> Bool = { false }) throws -> ExtractResult {
         let reader = try openReader(url, passphrase: passphrase)
         defer { archive_read_free(reader) }
         var result = ExtractResult()
         let root = folder.standardizedFileURL
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // S1: the mark a browser or Mail put on the archive.
+        let mark = AOMQuarantine.mark(of: url)
+        // S3: headers can understate sizes, so the bytes written are counted.
+        let allowance = writeAllowance(free: (freeSpace ?? ZipArchive.availableSpace)(root))
+        var written: Int64 = 0
+        var knownFolders = Set<String>()
         var header: OpaquePointer?
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: 256 * 1024, alignment: 16)
         defer { buffer.deallocate() }
@@ -147,21 +195,30 @@ enum AOMArchive {
             guard target.standardizedFileURL.path.hasPrefix(root.path + "/") else {
                 result.skipped.append("\(path): outside the folder"); archive_read_data_skip(reader); continue
             }
+            let parts = relative.split(separator: "/").map(String.init)
             if type == AOM_AE_IFDIR {
-                try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+                // S2: level by level, never through a link already there.
+                if makeFolders(parts, in: root, mark: mark, known: &knownFolders) == nil {
+                    result.skipped.append("\(path): a link or a file is where this folder would go")
+                }
                 continue
             }
             guard type == AOM_AE_IFREG else {
                 result.skipped.append("\(path): links and special files aren't extracted"); archive_read_data_skip(reader); continue
             }
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard makeFolders(Array(parts.dropLast()), in: root, mark: mark, known: &knownFolders) != nil else {
+                result.skipped.append("\(path): a link or a file is where its folder would go"); archive_read_data_skip(reader); continue
+            }
             // Never through an existing link at the destination.
-            if (try? FileManager.default.destinationOfSymbolicLink(atPath: target.path)) != nil {
+            if AOMPathPolicy.isSymlink(atPath: target.path) {
                 result.skipped.append("\(path): a link is in the way"); archive_read_data_skip(reader); continue
             }
             let unique = FileManager.default.fileExists(atPath: target.path) ? AOMPathPolicy.uniqueURL(target) : target
-            guard FileManager.default.createFile(atPath: unique.path, contents: nil),
-                  let handle = try? FileHandle(forWritingTo: unique) else { throw Failure.write(unique.path) }
+            // A new file or nothing: O_EXCL and O_NOFOLLOW refuse a file or a
+            // link put at this name after the checks above.
+            let descriptor = open(unique.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            guard descriptor >= 0 else { throw Failure.write(unique.path) }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             defer { try? handle.close() }
             while true {
                 if isCancelled() { try? handle.close(); try? FileManager.default.removeItem(at: unique); throw Failure.cancelled }
@@ -172,8 +229,14 @@ enum AOMArchive {
                     let reason = errorString(reader)
                     throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
                 }
+                written += Int64(read)
+                if let allowance, written > allowance {
+                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
+                    throw Failure.noRoom(root.lastPathComponent)
+                }
                 try handle.write(contentsOf: Data(bytes: buffer, count: read))
             }
+            AOMQuarantine.apply(mark, to: unique)
             result.written.append(unique)
         }
         return result
@@ -212,6 +275,8 @@ enum AOMArchive {
                 if isCancelled() { throw Failure.cancelled }
                 let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
                 if values?.isSymbolicLink == true { continue }
+                // An archive saved inside a folder it packs would read itself while it grows.
+                if file.standardizedFileURL.path == destination.standardizedFileURL.path { continue }
                 let relative = String(file.standardizedFileURL.path.dropFirst(base.standardizedFileURL.path.count + 1))
                 guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
                 defer { archive_entry_free(entry) }

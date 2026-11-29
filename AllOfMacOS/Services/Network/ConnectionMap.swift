@@ -114,7 +114,7 @@ final class ConnectionMap: ObservableObject {
         let pairs = Self.pairs(processes)
         guard let known else { self.known = pairs; return }
         let fresh = pairs.subtracting(known)
-        self.known = known.union(pairs)
+        self.known = Self.remembered(known, adding: pairs)
         guard !fresh.isEmpty else { return }
         var added: [Event] = []
         for process in processes {
@@ -164,6 +164,17 @@ final class ConnectionMap: ObservableObject {
     /// (443 → 8443) is a new destination too.
     nonisolated static func pairKey(_ process: String, _ connection: Connection) -> String {
         "\(process)|\(connection.remoteHost):\(connection.remotePort)"
+    }
+
+    /// Pure: the destinations remembered after a reading. 7.29 security
+    /// review (M1): the set only ever grew while "new connection" alerts were
+    /// on (a browser reaches thousands of host:port pairs a day, and the
+    /// switch stays on for weeks). Past `limit` it starts again from the
+    /// connections open now; an older destination that comes back is
+    /// announced once more, which errs on the telling side.
+    nonisolated static func remembered(_ known: Set<String>, adding pairs: Set<String>, limit: Int = 20_000) -> Set<String> {
+        let merged = known.union(pairs)
+        return merged.count > max(limit, pairs.count) ? pairs : merged
     }
 
     /// "process|remote host:port" for every connection with a remote end.

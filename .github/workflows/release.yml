@@ -20,8 +20,12 @@ on:
   workflow_dispatch:
 
 # Private signing key is exposed only to trusted main branch builds, never PRs.
+# 7.29 security review (C1): the workflow token is read-only; only the publish
+# job, which runs no third-party action and never sees the signing key, may
+# write releases. Before, the job that imports the key through a third-party
+# action also held a token that could push tags and code.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: aom-release-main
@@ -92,7 +96,9 @@ jobs:
           xcodebuild -version
 
       - name: Import AOM Dev signing identity into ephemeral keychain
-        uses: apple-actions/import-codesign-certs@v7
+        # 7.29 security review (C2): pinned to the commit v7.2.0 names (a tag
+        # can be moved to other code; this step is handed the signing key).
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.AOM_DEV_P12_BASE64 }}
           p12-password: ${{ secrets.AOM_DEV_P12_PASSWORD }}
@@ -199,6 +205,8 @@ jobs:
     needs: [tests, signed-release]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

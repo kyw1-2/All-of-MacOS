@@ -119,12 +119,21 @@ final class PaletteSchedule: ObservableObject {
     }
 
     /// Pure: a Zoom, Meet, Teams, Webex or FaceTime link in the event's texts.
+    ///
+    /// 7.29 security review (S4): a web link, or the meeting apps' own
+    /// schemes. An invitation's location and notes come from whoever sent
+    /// it, and Join opens this link with one click from the full-screen
+    /// alert. Only the host was checked, so `file://zoom.us/…` (a file
+    /// link: its path is a local one, whatever the host says) or
+    /// `ssh://zoom.us` passed for a meeting.
     nonisolated static func meetingLink(in texts: [String?]) -> URL? {
         let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "facetime.apple.com", "whereby.com"]
+        let schemes: Set<String> = ["https", "http", "zoommtg", "zoomus", "msteams"]
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         for text in texts.compactMap({ $0 }) {
             for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                guard let url = match.url, let host = url.host?.lowercased() else { continue }
+                guard let url = match.url, let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
+                      let host = url.host?.lowercased() else { continue }
                 if hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
             }
         }

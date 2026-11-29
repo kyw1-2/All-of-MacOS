@@ -213,9 +213,32 @@ enum MediaConverter {
         guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
     }
 
+    /// Pure: EXIF orientations 2…8 say the stored pixels are turned or
+    /// mirrored; 1 (or no orientation) says they are upright.
+    static func needsUprighting(orientation: Int) -> Bool { (2...8).contains(orientation) }
+
+    /// The image with its pixels upright. 7.29 security review (B1): only
+    /// the pixels are written to the new file, so the orientation a camera
+    /// records beside them was lost and a portrait iPhone photo came out on
+    /// its side. ImageIO turns them here (the way AOM's other image paths
+    /// read a file); an upright image is read as before.
+    private static func uprightImage(_ input: CGImageSource) -> CGImage? {
+        let properties = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any]
+        let orientation = (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        guard needsUprighting(orientation: orientation) else { return CGImageSourceCreateImageAtIndex(input, 0, nil) }
+        let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        guard width > 0, height > 0 else { return CGImageSourceCreateImageAtIndex(input, 0, nil) }
+        return CGImageSourceCreateThumbnailAtIndex(input, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width, height)
+        ] as CFDictionary)
+    }
+
     private static func image(_ source: URL, to output: URL, preset: Preset) async throws {
         guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(input, 0, nil) else { throw Failure.unsupported(source.lastPathComponent) }
+              let image = uprightImage(input) else { throw Failure.unsupported(source.lastPathComponent) }
         let data: Data
         switch preset.fileExtension {
         case "webp":

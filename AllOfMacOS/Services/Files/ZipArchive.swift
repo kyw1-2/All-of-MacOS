@@ -217,6 +217,10 @@ enum ZipArchive {
             return outcome
         }
         defer { try? handle.close() }
+        // 7.29 security review (S1): files from a downloaded archive keep its
+        // download mark, as Archive Utility's and ditto's do, so Gatekeeper
+        // still checks a package or disk image that was inside.
+        let mark = AOMQuarantine.mark(of: archive)
         var done: Int64 = 0
         for entry in picked where !entry.isDirectory {
             if isCancelled() { outcome.cancelled = true; break }
@@ -226,10 +230,11 @@ enum ZipArchive {
             }
             let parts = keepFolders ? components : [components[components.count - 1]]
             do {
-                let parent = try makeFolders(parts.dropLast(), in: root)
+                let parent = try makeFolders(parts.dropLast(), in: root, mark: mark)
                 let parentIdentity = FileTools.anyIdentity(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
                 let written = try write(entry, from: handle, toFolder: parent, name: parts[parts.count - 1], root: root,
                                         parentIdentity: parentIdentity, isCancelled: isCancelled) { done += $0; progress(done) }
+                AOMQuarantine.apply(mark, to: written)
                 outcome.written.append(written)
             } catch is CancellationError {
                 outcome.cancelled = true
@@ -243,7 +248,7 @@ enum ZipArchive {
 
     /// Creates the folders on the way (keeping ones already there) and
     /// checks each stays inside `root`.
-    private static func makeFolders(_ parts: ArraySlice<String>, in root: URL) throws -> URL {
+    private static func makeFolders(_ parts: ArraySlice<String>, in root: URL, mark: Data? = nil) throws -> URL {
         var folder = root
         for part in parts {
             folder.appendPathComponent(part, isDirectory: true)
@@ -254,6 +259,7 @@ enum ZipArchive {
                 guard (status.st_mode & S_IFMT) == S_IFDIR else { throw Failure.unsupported("a file named “\(part)” is where its folder would go") }
             } else {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                AOMQuarantine.apply(mark, to: folder)
             }
             // A folder already there may be a link to somewhere else.
             guard resolvesInside(folder, root) else { throw Failure.outside(part) }
@@ -361,9 +367,15 @@ enum ZipArchive {
         return total
     }
 
+    /// 7.29 security review (B3): the larger of the two figures. "For
+    /// important usage" is 0, not nil, on volumes that don't report it
+    /// (external and network disks), which read as a full disk here; on the
+    /// startup volume it is the larger one already, so nothing changes there.
     static func availableSpace(_ folder: URL) -> Int64? {
         let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-        return values?.volumeAvailableCapacityForImportantUsage ?? values?.volumeAvailableCapacity.map(Int64.init)
+        let important: Int64? = values?.volumeAvailableCapacityForImportantUsage
+        let plain: Int64? = values?.volumeAvailableCapacity.map { Int64($0) }
+        return [important, plain].compactMap { $0 }.max()
     }
 
     /// Pure: "report.pdf", then "report 2.pdf"; "README" then "README 2".
