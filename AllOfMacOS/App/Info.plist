@@ -62,7 +62,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>7.26.0</string>
+	<string>7.27.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -86,7 +86,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>2026112901</string>
+	<string>2026112902</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -119,16 +119,14 @@
 	<string></string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>AOM records microphone audio only when you start a screen recording with the microphone selected, or start a meeting recording.</string>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Quick Entry adds the reminders you write to Reminders, only when you save one.</string>
-	<key>NSRemindersUsageDescription</key>
-	<string>Quick Entry adds the reminders you write to Reminders, only when you save one.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>AOM writes a transcript of a meeting you record, using speech recognition on this Mac only. The audio is not sent anywhere.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>All of MacOS works with files on network drives only in folders you choose, such as a folder you add to Folder Rules.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Quick Entry adds the reminders you write to Reminders, only when you save one.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Quick Entry adds the reminders you write to Reminders, only when you save one.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>All of MacOS works with files on removable drives and disk images only when you choose them, such as a folder you add to Folder Rules or a disk image you install.</string>
 	<key>NSServices</key>
@@ -171,6 +169,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>AOM writes a transcript of a meeting you record, using speech recognition on this Mac only. The audio is not sent anywhere.</string>
 	<key>OSAScriptingDefinition</key>
 	<string>AllOfMacOS.sdef</string>
 	<key>UTExportedTypeDeclarations</key>

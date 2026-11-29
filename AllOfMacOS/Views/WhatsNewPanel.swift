@@ -23,21 +23,18 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
-        Item(symbol: "mic", title: "AOM Dictation",
-             detail: "Hold ⌃⌥D, speak, let go: the text goes into the field you were typing in, recognised on this Mac in Korean or English. Esc cancels. Settings › General › Dictation adds your own terms, an Apple Intelligence clean-up and fn twice.",
-             module: .textActions, note: "New"),
-        Item(symbol: "doc.zipper", title: "Compress and Share",
-             detail: "Compress Media or PDF makes a smaller copy next to the original (Finder › Services, the Files shelf). Remote & Sync and After capture can upload and copy a link. Large clipboard images can be shrunk too — off until you turn it on.",
-             module: .files, note: "New"),
-        Item(symbol: "thermometer.medium", title: "Sensors and a Fan Curve",
-             detail: "System Tools › Power shows a minute of temperatures, power and fans, can put one reading in the menu bar, alerts when the CPU stays hot, and drives the fans from a five-point curve.",
-             module: .systemTools, note: "New"),
-        Item(symbol: "arrow.triangle.branch", title: "Links Open in a Profile or an App",
-             detail: "A link rule can open a Chrome or Firefox profile, or an app with a URL template. Short links from domains you list are expanded first, and Test shows where a link will go.",
-             note: "New"),
-        Item(symbol: "computermouse", title: "Mouse and Trackpad Scroll Separately",
-             detail: "Reverse the wheel, the trackpad or both, and keep the system direction in apps you choose (Settings › Automation › Scroll direction).",
-             module: .automation, note: "New"),
+        Item(symbol: "memorychip", title: "Lighter on Memory",
+             detail: "Recordings let go of their frames when they finish, clipboard history saves only what changed (images in their own encrypted files), and long scrolling captures and AI record searches use a fraction of the memory.",
+             note: "Improved"),
+        Item(symbol: "speedometer", title: "Smoother While Busy",
+             detail: "Screen recording, Time Tracking, pinned windows and title-bar re-snapping do their heavy work off the main thread, so menus, gestures and shortcuts stay responsive.",
+             note: "Improved"),
+        Item(symbol: "lock.shield", title: "Safer Links and Clipboard",
+             detail: "Apple Passwords is left out of clipboard history, shared-image links open only images you shared, link previews never reach your own network, and Flatten Redactions also clears its undo history.",
+             note: "Fixed"),
+        Item(symbol: "wrench.and.screwdriver", title: "Many Fixes",
+             detail: "Esc cancels shortcut recording, one-letter Korean searches work in Ask AI, meeting summaries cover the whole meeting, and Quick Entry understands 밤 12시 and refuses dates like 2월 31일.",
+             note: "Fixed"),
     ]
 
     /// Pure decision: show for an update, never for a first install or a re-launch.
