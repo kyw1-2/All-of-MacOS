@@ -90,9 +90,16 @@ enum ActivationConditionsContext {
         return age < staleLimit ? .stale : .miss
     }
 
-    static func current(needsWindows: Bool) -> ActivationConditions.Snapshot {
+    /// 7.27: once any group needed the window list, every fresh read keeps
+    /// it; a read without it replaced the cache, so each windows-needing
+    /// group missed and listed the windows synchronously.
+    private static var windowsWanted = false
+
+    static func current(needsWindows requested: Bool) -> ActivationConditions.Snapshot {
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
+        if requested { windowsWanted = true }
+        let needsWindows = requested || windowsWanted
         let use = cacheUse(age: cached.map { now - $0.time }, hasWindows: cached?.value.bundleIDsWithWindows != nil,
                            needsWindows: needsWindows)
         if use != .miss, var value = cached?.value {

@@ -402,7 +402,8 @@ enum SnippetInserter {
             completion(inserted, notes.isEmpty ? nil : notes.joined(separator: " · "))
         }
         let snapshot = PasteboardSnapshot.whole()
-        switch SnippetTemplate.route(for: render, canRestoreClipboard: snapshot != nil) {
+        // 7.27: pasting needs an app to paste into; with none, it is typed.
+        switch SnippetTemplate.route(for: render, canRestoreClipboard: snapshot != nil && target != nil) {
         case .type:
             let caretNote = render.charactersAfterCursor == nil ? nil : "The cursor stayed at the end: the text after {cursor} is too long to walk back over"
             ActionExecutor.typeReplacementText(render.text) { typed in

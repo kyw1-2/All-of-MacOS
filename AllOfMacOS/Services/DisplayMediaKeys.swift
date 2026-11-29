@@ -121,9 +121,16 @@ final class DisplayMediaKeys: NSObject {
                 return Unmanaged.passUnretained(event)
             }
         }, userInfo: nil) else { return }
+        // 7.27: a tap whose run-loop source cannot be made is invalidated, not
+        // kept enabled with nothing reading it.
+        guard let made = CFMachPortCreateRunLoopSource(nil, port, 0) else {
+            CGEvent.tapEnable(tap: port, enable: false)
+            CFMachPortInvalidate(port)
+            return
+        }
         tap = port
-        source = CFMachPortCreateRunLoopSource(nil, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        source = made
+        CFRunLoopAddSource(CFRunLoopGetMain(), made, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
     }
 

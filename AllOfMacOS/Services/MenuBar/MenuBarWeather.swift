@@ -389,10 +389,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             return now.addingTimeInterval(min(86_400, max(60, seconds)))
         }
         if let header {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-            if let date = formatter.date(from: header) { return min(now.addingTimeInterval(86_400), max(now.addingTimeInterval(60), date)) }
+            // 7.27: cached formatters throughout (a menu opening made ~28).
+            if let date = AOMFormatters.rfc1123.date(from: header) { return min(now.addingTimeInterval(86_400), max(now.addingTimeInterval(60), date)) }
         }
         return now.addingTimeInterval(600)
     }
@@ -963,35 +961,22 @@ struct WeatherMenuCard: View {
     // MARK: Times in the city's own zone
 
     private func parse(_ text: String, format: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = format
-        return formatter.date(from: text)
+        return AOMFormatters.date(format, timeZone: timeZone).date(from: text)
     }
 
     private func clock(_ text: String) -> String? {
         guard let date = parse(text, format: "yyyy-MM-dd'T'HH:mm") else { return nil }
-        let formatter = DateFormatter()
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("jmm")
-        return formatter.string(from: date)
+        return AOMFormatters.template("jmm", timeZone: timeZone).string(from: date)
     }
 
     private func hourLabel(_ text: String) -> String {
         guard let date = parse(text, format: "yyyy-MM-dd'T'HH:mm") else { return String(text.suffix(5).prefix(2)) }
-        let formatter = DateFormatter()
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("j")
-        return formatter.string(from: date)
+        return AOMFormatters.template("j", timeZone: timeZone).string(from: date)
     }
 
     private func dayLabel(_ text: String) -> String {
         guard let date = parse(text, format: "yyyy-MM-dd") else { return text }
-        let formatter = DateFormatter()
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEE")
-        return formatter.string(from: date)
+        return AOMFormatters.template("EEE", timeZone: timeZone).string(from: date)
     }
 }
 

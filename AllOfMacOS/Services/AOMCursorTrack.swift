@@ -181,7 +181,7 @@ struct AOMCursorSampler {
             // has nothing to drop but transitions; the next pass ignores them
             // so the track stays bounded whatever the input.
             preserveTransitions = false
-        } while points.count > capacity * 3 / 4
+        } while points.count > capacity * 3 / 4 && spacing < 3_600 // 7.27: never past an hour
     }
 
     /// Keeps the first and last point, visibility transitions (optionally)

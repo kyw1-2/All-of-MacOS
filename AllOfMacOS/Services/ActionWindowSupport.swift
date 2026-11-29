@@ -143,6 +143,9 @@ final class WindowDragController {
         guard timeout.isFinite, (1...600).contains(timeout),
               let window = WindowManager.shared.captureTarget(atMousePoint: NSEvent.mouseLocation) ?? explicit,
               let frame = WindowManager.shared.frame(of: window) else { return false }
+        // 7.27: a 50 ms answer limit; an app that stopped responding froze
+        // each 60 Hz step for the default 6 s.
+        AXUIElementSetMessagingTimeout(window.window, 0.05)
         target = window; startFrame = frame; pointerStart = pointerLocation()
         mode = newMode; deadline = Date().addingTimeInterval(timeout)
         let wasPressed = NSEvent.pressedMouseButtons != 0
@@ -174,8 +177,14 @@ final class WindowDragController {
             let frame = WindowDragMath.resized(start: startFrame, pointerStart: pointerStart, pointer: pointer)
             var position = frame.origin, size = frame.size
             if let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) {
+                // 7.27: growing from the left or top moves the origin first, so
+                // the size is never applied at the old origin (a jitter of the
+                // opposite edge); the size is then set, and the origin again
+                // in case the app clamped it to a minimum size.
+                let movesOrigin = frame.origin != startFrame.origin
+                if movesOrigin { AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, p) }
                 AXUIElementSetAttributeValue(target.window, kAXSizeAttribute as CFString, s)
-                if frame.origin != startFrame.origin { AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, p) }
+                if movesOrigin { AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, p) }
             }
         }
     }

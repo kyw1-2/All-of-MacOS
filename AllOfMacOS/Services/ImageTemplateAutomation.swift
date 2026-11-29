@@ -56,7 +56,15 @@ struct ImageTemplateMatcher {
               template.width * template.height <= 1_048_576 else { throw ImageTemplateError.oversizedTemplate }
         let opaque = stride(from: 0, to: template.rgba.count, by: 4).filter { template.rgba[$0 + 3] >= 250 }
         guard opaque.count >= 4 else { throw ImageTemplateError.invalidImage }
-        let samples = (0..<min(16, opaque.count)).map { opaque[$0 * opaque.count / min(16, opaque.count)] }
+        // 7.27: each template pixel's byte offset in the screen, relative to
+        // the candidate's corner, computed once (two divisions and a modulo
+        // per pixel per candidate before).
+        func screenOffset(_ offset: Int) -> Int {
+            let pixel = offset / 4
+            return ((pixel / template.width) * screen.width + pixel % template.width) * 4
+        }
+        let opaquePairs = opaque.map { (template: $0, screen: screenOffset($0)) }
+        let samples = (0..<min(16, opaque.count)).map { opaquePairs[$0 * opaque.count / min(16, opaque.count)] }
         let allowedError = (1 - threshold) * 255 * 3 * Double(opaque.count)
         let sampleError = min(1, 1 - threshold + 0.03) * 255 * 3 * Double(samples.count)
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
@@ -66,9 +74,8 @@ struct ImageTemplateMatcher {
             guard ProcessInfo.processInfo.systemUptime < deadline else { throw ImageTemplateError.budgetExceeded }
             for x in 0...(screen.width - template.width) {
                 let base = (y * screen.width + x) * 4
-                func difference(_ offset: Int) -> Int {
-                    let pixel = offset / 4
-                    let target = base + ((pixel / template.width) * screen.width + pixel % template.width) * 4
+                func difference(_ pair: (template: Int, screen: Int)) -> Int {
+                    let target = base + pair.screen, offset = pair.template
                     return abs(Int(screen.rgba[target]) - Int(template.rgba[offset]))
                         + abs(Int(screen.rgba[target + 1]) - Int(template.rgba[offset + 1]))
                         + abs(Int(screen.rgba[target + 2]) - Int(template.rgba[offset + 2]))
@@ -81,8 +88,8 @@ struct ImageTemplateMatcher {
                 if comparisons > maximumComparisons { throw ImageTemplateError.budgetExceeded }
                 guard Double(sampled) <= sampleError else { continue }
                 var error = 0
-                for offset in opaque {
-                    error += difference(offset); comparisons += 1
+                for pair in opaquePairs {
+                    error += difference(pair); comparisons += 1
                     if Double(error) > allowedError { break }
                     if comparisons % 4096 == 0 {
                         guard !isCancelled() else { throw ImageTemplateError.cancelled }

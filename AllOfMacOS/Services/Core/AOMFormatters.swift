@@ -24,6 +24,24 @@ enum AOMFormatters {
         return formatter
     }
 
+    private static var templateFormatters: [String: DateFormatter] = [:]
+
+    /// A formatter for a localized template ("jmm", "EEE") in the user's
+    /// locale, cached per template, locale and time zone.
+    static func template(_ template: String, timeZone: TimeZone = .current) -> DateFormatter {
+        let locale = Locale.current
+        let key = "\(template)|\(locale.identifier)|\(timeZone.identifier)"
+        lock.lock(); defer { lock.unlock() }
+        if let cached = templateFormatters[key] { return cached }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        if templateFormatters.count > 64 { templateFormatters.removeAll() }
+        templateFormatters[key] = formatter
+        return formatter
+    }
+
     /// ISO 8601 with and without fractional seconds.
     static let iso8601: ISO8601DateFormatter = ISO8601DateFormatter()
     static let iso8601Fractional: ISO8601DateFormatter = {

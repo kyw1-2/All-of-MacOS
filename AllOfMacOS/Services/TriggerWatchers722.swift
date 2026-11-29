@@ -29,6 +29,7 @@ final class MicrophoneActivityWatcher {
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
 
     func start() {
+        stop() // 7.27: a second start() added a second listener
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.attachToDefault() }
         var address = Self.defaultInputAddress
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
@@ -107,8 +108,15 @@ final class MicrophoneActivityWatcher {
 struct ScreenTextWatchSet {
     let texts: Set<String>
     private var present: Set<String>?
+    /// 7.27: each text in its normalized form (what the haystack is), mapped
+    /// back to the text as written. "Error" was looked for in lower-cased
+    /// screen text unchanged and never matched.
+    private let normalizedTexts: [String: String]
 
-    init(texts: Set<String>) { self.texts = texts }
+    init(texts: Set<String>) {
+        self.texts = texts
+        normalizedTexts = Dictionary(texts.map { (Self.normalized($0), $0) }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// Case-, width- and diacritic-insensitive, whitespace collapsed.
     static func normalized(_ text: String) -> String {
@@ -119,7 +127,7 @@ struct ScreenTextWatchSet {
     /// The watched texts that are in `recognized` now and were not before.
     mutating func appeared(in recognized: String) -> [String] {
         let haystack = Self.normalized(recognized)
-        let now = Set(texts.filter { haystack.contains($0) })
+        let now = Set(normalizedTexts.filter { !$0.key.isEmpty && haystack.contains($0.key) }.map(\.value))
         defer { present = now }
         guard let present else { return [] }
         return now.subtracting(present).sorted()
