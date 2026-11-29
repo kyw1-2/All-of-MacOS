@@ -9,6 +9,8 @@ xcrun swiftc -O -emit-library -parse-as-library -application-extension \
   -module-name AOMAnnotationPreview -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationPreview/PreviewViewController.swift" \
   "$root"/AllOfMacOS/Models/Annotation*.swift \
+  "$root"/AllOfMacOS/Models/AnnotationDocument/*.swift \
+  "$root/AllOfMacOS/Services/Core/AOMPathPolicy.swift" \
   "$root/AllOfMacOS/Services/AnnotationProject.swift" \
   -framework Quartz -o "$preview/MacOS/AOMAnnotationPreview"
 cp "$root/Extensions/AnnotationPreview/Info.plist" "$preview/Info.plist"
@@ -19,6 +21,8 @@ xcrun swiftc -O -emit-library -parse-as-library -application-extension \
   -module-name AOMAnnotationThumbnail -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" \
   "$root"/AllOfMacOS/Models/Annotation*.swift \
+  "$root"/AllOfMacOS/Models/AnnotationDocument/*.swift \
+  "$root/AllOfMacOS/Services/Core/AOMPathPolicy.swift" \
   "$root/AllOfMacOS/Services/AnnotationProject.swift" \
   -framework QuickLookThumbnailing -o "$thumbnail/MacOS/AOMAnnotationThumbnail"
 cp "$root/Extensions/AnnotationThumbnail/Info.plist" "$thumbnail/Info.plist"
