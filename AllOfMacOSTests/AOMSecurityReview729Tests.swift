@@ -125,6 +125,16 @@ final class AOMSecurityReview729Tests: XCTestCase {
         XCTAssertEqual(try AOMArchive.list(archive).filter { !$0.isDirectory }.map(\.path), ["project/a.txt"])
     }
 
+    // MARK: O7 — compression alone isn't offered as an archive
+
+    func testOnlyTarballsAreOfferedForCompressedNames() {
+        XCTAssertTrue(AOMArchive.isArchive(URL(fileURLWithPath: "/tmp/src.tar.gz")))
+        XCTAssertTrue(AOMArchive.isArchive(URL(fileURLWithPath: "/tmp/src.TAR.XZ")))
+        XCTAssertTrue(AOMArchive.isArchive(URL(fileURLWithPath: "/tmp/src.tgz")))
+        XCTAssertFalse(AOMArchive.isArchive(URL(fileURLWithPath: "/tmp/log.txt.gz")), "a lone compressed file fails in libarchive")
+        XCTAssertFalse(AOMArchive.isArchive(URL(fileURLWithPath: "/tmp/notes.txt")))
+    }
+
     // MARK: S3 — room on the volume
 
     func testArchiveExtractionStopsBeforeItFillsTheDisk() throws {

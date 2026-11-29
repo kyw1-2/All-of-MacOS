@@ -23,6 +23,9 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "lock.shield", title: "Safer Archives",
+             detail: "Unpacked files keep their download mark so Gatekeeper still checks them, links in the folder are never followed and a huge archive stops before the disk fills.",
+             note: "Fixed"),
         Item(symbol: "archivebox", title: "Archives",
              detail: "Open 7z, RAR, tar and password-protected ZIP files, or make ZIP with a password, 7z or tar.xz. In the launcher: Archives.",
              note: "New"),

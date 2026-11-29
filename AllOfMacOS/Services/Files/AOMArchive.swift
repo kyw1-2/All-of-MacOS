@@ -36,10 +36,18 @@ enum AOMArchive {
     }
 
     /// File names the Archives window offers to open (Files shelf menu).
-    static let openableExtensions: Set<String> = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz",
-                                                  "zst", "lzma", "cpio", "xar", "iso", "cab", "lha", "lzh"]
+    static let openableExtensions: Set<String> = ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz",
+                                                  "cpio", "xar", "iso", "cab", "lha", "lzh"]
+    /// Compression alone: libarchive's readers need an archive inside, so
+    /// only "x.tar.gz" opens; a lone "x.txt.gz" fails ("Unrecognized archive
+    /// format", measured 7.29.1 — security review O7) and isn't offered.
+    static let tarCompressions: Set<String> = ["gz", "bz2", "xz", "zst", "lzma", "lz4"]
 
-    static func isArchive(_ url: URL) -> Bool { openableExtensions.contains(url.pathExtension.lowercased()) }
+    static func isArchive(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if openableExtensions.contains(ext) { return true }
+        return tarCompressions.contains(ext) && url.deletingPathExtension().pathExtension.lowercased() == "tar"
+    }
 
     struct Entry: Equatable, Identifiable {
         var path: String

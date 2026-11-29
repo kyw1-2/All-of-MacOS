@@ -47,7 +47,7 @@ declarations of the Foundation and libarchive calls they make. That is not a bui
 | O4 | Low | **ScriptRunner checks its caller by pid** (`kSecGuestAttributePid`), which can be reused between the check and the connection. The helper uses `setCodeSigningRequirement`, the audit-token form | The service is inside the bundle (only AOM's launchd domain reaches it), and `build-runner.sh` would need the requirement helper compiled in; untested here |
 | O5 | Low | **Archives drops the executable bit and links inside the archive**, so an unpacked app or script does not run. Safe today by accident; once permissions are kept, S1 is what protects it | A feature (SPEC-4): keep `archive_entry_perm` masked to 0755/0644, links only when they resolve inside the folder |
 | O6 | Low | **Network Connections › Quit signals a pid from a 3-second-old list**; the pid may belong to another process by then | Compare the process start time before the signal |
-| O7 | Info | `AOMArchive.openableExtensions` (ecf4c95) offers `.gz`, `.bz2`, `.xz`, `.zst`, `.lzma`, but `archive_read_support_format_all` has no raw format: a single compressed file that isn't a tar fails with "unrecognized archive format" | Unverified on a Mac. Either add `archive_read_support_format_raw` (the entry is named `data`; name it after the archive) or drop those extensions |
+| O7 | Info (**measured, partly done in 7.29.1**: a lone `x.txt.gz` fails with "Unrecognized archive format"; the Files menu now offers only `x.tar.gz` and the like; raw support stays in SPEC-4) | `AOMArchive.openableExtensions` (ecf4c95) offers `.gz`, `.bz2`, `.xz`, `.zst`, `.lzma`, but `archive_read_support_format_all` has no raw format: a single compressed file that isn't a tar fails with "unrecognized archive format" | Unverified on a Mac. Either add `archive_read_support_format_raw` (the entry is named `data`; name it after the archive) or drop those extensions |
 
 ## 3. Checked, no change
 
@@ -74,3 +74,13 @@ declarations of the Foundation and libarchive calls they make. That is not a bui
   installed app and its XPC service, staged copy verified before the swap, roll-back copy kept.
 - **Workflows**: GitHub-hosted runners (the `xcode-27` label is not self-hosted), pull requests get a read token and
   no secrets, the signed build uses no cache, the prerelease publisher re-checks the run it follows.
+
+## 4. Applied (7.29.1)
+
+Applied as is (`git am`) on ecf4c95, then checked on macOS 27 before CI: a scratchpad harness built from the patched
+`AOMArchive.swift`, `AOMQuarantine.swift` and `AOMPathPolicy.swift` against the system libarchive — S1 mark on files
+and folders for ZIP/7z/tar.xz and the approved flag cleared, S2 a `docs → elsewhere` link skipped with nothing
+written through it, B2 no self entry, S3 stop and cut-off file removed for all three formats, real free space read
+on the startup volume (important 114.5 GB, plain 105.0 GB). `workflowProblems` on the six workflows: 0; on the
+ecf4c95 copies of `release.yml` and `ui-snapshots.yml`: exactly C1, C2, C3. B1: a 4000 × 3000 JPEG with orientation
+6 comes out 3000 × 4000. The pinned `import-codesign-certs` commit is what `v7` and `v7.2.0` name today.

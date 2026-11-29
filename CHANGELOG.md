@@ -1,3 +1,15 @@
+## [7.29.1] - 2026-11-30 — Safer archives, upright converted photos, a locked-down release workflow
+
+From a security review of the 7.29.0 tree (eleven fixes, applied as reviewed and checked on this Mac before CI). Ledger: `docs/security-review-7.29.md`.
+
+- **Archives and the ZIP sheet keep the download mark**: files and folders unpacked from an archive you downloaded stay marked as downloaded, so Gatekeeper still checks an installer or disk image that was inside. Approving the archive never approves what is in it.
+- **Archives never write through a link** already in the folder you chose, stop before an archive fills the disk (the cut-off file is removed), and leave an archive saved inside the folder it packs out of itself. The Files menu offers only real tarballs (`.tar.gz`, `.tgz` …), not a lone compressed file it can't open.
+- **Convert Media keeps photos upright**: portrait photos no longer come out on their side.
+- **Meeting Join opens only web and meeting-app links**, never a file or another app's link written into an invitation.
+- **Free space on external and network disks** is read correctly when unpacking.
+- **New-connection alerts** keep a bounded memory of the connections they've seen.
+- **Release workflow**: only the publishing step can write to the repository, and the action that receives the signing key is pinned to a commit.
+
 ## [7.29.0] - 2026-11-29 — Archives, format conversion, file compare, a lighter clipboard and a smaller app
 
 From DeepSeek's review of 7.28.0 (ten defects and four Mac apps, Oracle) and a whole-codebase audit of all 789 files, revised with an outside review; every claim checked in the code first. Ledger: `docs/design-7.29.md`.
