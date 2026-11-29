@@ -63,7 +63,7 @@ struct ActionParameterForm: View {
              .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles, .emptyTrash, .logOut,
              .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .clearScreenDrawing,
              .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes, .linkCurrentItem, .showLinkedItems,
-             .showBluetoothBatteries, .showNetworkConnections:
+             .showBluetoothBatteries, .showNetworkConnections, .openArchives, .convertMedia, .compareFiles:
             return .info
         default: return nil
         }

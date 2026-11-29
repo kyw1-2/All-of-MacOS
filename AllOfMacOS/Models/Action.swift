@@ -355,6 +355,10 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case showLinkedItems = "Show Linked Items"
     case showBluetoothBatteries = "Show Bluetooth Batteries"
     case showNetworkConnections = "Show Network Connections"
+    // 7.29 (DeepSeek R1, R3, R4)
+    case openArchives = "Open Archives"
+    case convertMedia = "Convert Media"
+    case compareFiles = "Compare Files"
 
     var id: String { rawValue }
 

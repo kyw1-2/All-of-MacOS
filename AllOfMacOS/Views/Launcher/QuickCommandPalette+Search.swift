@@ -375,6 +375,13 @@ extension QuickCommandPalette {
                 keywords: "airbuddy bluetooth battery airpods headphones keyboard mouse microphone 블루투스 배터리 에어팟 마이크") { AOMFileToolsLauncher.bluetoothBatteries() }
         command("tools.connections", "Network Connections", "Which app talks to which address, with Quit · 네트워크 연결", "point.3.connected.trianglepath.dotted",
                 keywords: "little snitch firewall connections network outbound nettop lulu 방화벽 연결 네트워크") { AOMFileToolsLauncher.connections() }
+        // 7.29 (DeepSeek R1, R3, R4)
+        command("files.archives", "Archives", "Open 7z, RAR or protected ZIP; make ZIP, 7z, tar.xz · 압축 파일", "archivebox",
+                keywords: "archive 7z 7zip rar zip tar xz password unzip extract compress betterzip keka 압축 풀기 비밀번호") { AOMFileToolsLauncher.archives() }
+        command("files.convert", "Convert Media", "MP4, MOV, GIF, M4A, WAV, JPEG, HEIC, AVIF, WebP · 형식 변환", "arrow.triangle.2.circlepath.doc.on.clipboard",
+                keywords: "convert permute format video audio image gif mp4 mov m4a wav heic avif webp 변환 동영상 이미지") { AOMFileToolsLauncher.convertMedia() }
+        command("files.compare", "Compare Files", "Two texts line by line, or two images overlaid · 파일 비교", "rectangle.split.2x1",
+                keywords: "compare diff kaleidoscope text image difference 비교 차이 diff") { AOMFileToolsLauncher.compareFiles() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
                 keywords: "menu bar icons notch hidden status items ice bar bartender 메뉴바 노치 숨은 아이콘") { MenuBarStripController.shared.show() }
         command("audio.mark", "I Just Heard a Glitch", "Save what AOM saw 10 s before and after; playback isn't touched · 방금 잡음 들림", "waveform.badge.exclamationmark",

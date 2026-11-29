@@ -10,6 +10,7 @@
 
 #import <Foundation/Foundation.h>
 #include "AOMAudioAtomic.h"
+#include "AOMArchive.h"
 
 NS_ASSUME_NONNULL_BEGIN
 

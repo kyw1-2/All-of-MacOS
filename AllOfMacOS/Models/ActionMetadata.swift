@@ -546,6 +546,12 @@ extension ActionType {
                                      description: "Lists what the item in front is linked to.")
         case .showBluetoothBatteries: return ActionMetadata(category: .systemActions, symbol: "battery.75percent",
                                      description: "Shows the battery levels of Bluetooth devices.")
+        case .openArchives: return ActionMetadata(category: .utilityActions, symbol: "archivebox",
+                                     description: "Opens 7z, RAR, tar or protected ZIP archives, or makes new ones.")
+        case .convertMedia: return ActionMetadata(category: .utilityActions, symbol: "arrow.triangle.2.circlepath.doc.on.clipboard",
+                                     description: "Converts videos, sounds or images to another format next to the originals.")
+        case .compareFiles: return ActionMetadata(category: .utilityActions, symbol: "rectangle.split.2x1",
+                                     description: "Shows what differs between two text files or two images.")
         case .showNetworkConnections: return ActionMetadata(category: .systemActions, symbol: "point.3.connected.trianglepath.dotted",
                                      description: "Lists which apps are connected to which addresses.")
         }

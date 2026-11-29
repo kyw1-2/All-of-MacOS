@@ -287,7 +287,7 @@ final class AOM728Tests: XCTestCase {
             XCTAssertFalse(ExtendedActions.handles(type), "\(type.rawValue) is dispatched once")
             XCTAssertFalse(ParityActions.handles(type), "\(type.rawValue) is dispatched once")
         }
-        XCTAssertEqual(Actions728.handled.count, 12)
+        XCTAssertEqual(Actions728.handled.count, 15, "12 in 7.28, 3 more in 7.29")
     }
 
     func testNewSystemToolsAreListed() {

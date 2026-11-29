@@ -13,7 +13,9 @@ let package = Package(
             name: "AOMMenuBarNative",
             path: "AOMMenuBarNative",
             exclude: ["LICENSE-HiddenBar.txt"],
-            cSettings: [.unsafeFlags(["-fobjc-arc"])]
+            cSettings: [.unsafeFlags(["-fobjc-arc"])],
+            // 7.29 (DeepSeek R4): the system libarchive (AOMArchive.h).
+            linkerSettings: [.linkedLibrary("archive")]
         ),
         .executableTarget(
             name: "AllOfMacOS",

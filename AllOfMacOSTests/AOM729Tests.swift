@@ -32,7 +32,8 @@ final class AOM729Tests: XCTestCase {
 
     func testVaultSecretsLeaveMemoryWhenTheUnlockEnds() async throws {
         let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"))
-        XCTAssertTrue(await vault.unlock())
+        let unlocked = await vault.unlock()
+        XCTAssertTrue(unlocked)
         XCTAssertTrue(vault.isUnlocked)
         vault.expireIfNeeded(now: Date().addingTimeInterval(TwoFactorVault.unlockLifetime + 1))
         XCTAssertFalse(vault.isUnlocked)
@@ -153,5 +154,79 @@ final class AOM729Tests: XCTestCase {
 
     func testMenuBarRestartIncludesMenuBarAgent() {
         XCTAssertTrue(AOMSystemRestarter.menuBarHosts.contains("MenuBarAgent"), "macOS 27 hosts system items there")
+    }
+
+    // MARK: R4 archives
+
+    func testArchivePathsThatLeaveTheFolderAreRefused() {
+        XCTAssertNil(AOMArchive.safeRelativePath("../etc/passwd"))
+        XCTAssertNil(AOMArchive.safeRelativePath("a/../../b"))
+        XCTAssertNil(AOMArchive.safeRelativePath("/etc/passwd"))
+        XCTAssertNil(AOMArchive.safeRelativePath("~/x"))
+        XCTAssertNil(AOMArchive.safeRelativePath("a\u{0}b"), "NUL")
+        XCTAssertEqual(AOMArchive.safeRelativePath("./a//b/"), "a/b")
+    }
+
+    func testArchivesRoundTripAndPasswordsAreChecked() throws {
+        let root = try temporaryFolder()
+        let source = root.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: source.appendingPathComponent("a.txt"))
+        let blob = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try blob.write(to: source.appendingPathComponent("sub/b.bin"))
+        for format in AOMArchive.Format.allCases {
+            let archive = root.appendingPathComponent("t." + format.pathExtension)
+            try AOMArchive.create([source], format: format, to: archive)
+            XCTAssertEqual(try AOMArchive.list(archive).filter { !$0.isDirectory }.count, 2, format.title)
+            let out = root.appendingPathComponent("out-" + format.rawValue)
+            let result = try AOMArchive.extract(archive, to: out)
+            XCTAssertEqual(result.written.count, 2, format.title)
+            XCTAssertEqual(try Data(contentsOf: out.appendingPathComponent("src/sub/b.bin")), blob, format.title)
+        }
+        let locked = root.appendingPathComponent("locked.zip")
+        try AOMArchive.create([source.appendingPathComponent("a.txt")], format: .zip, passphrase: "s3cret", to: locked)
+        XCTAssertThrowsError(try AOMArchive.extract(locked, to: root.appendingPathComponent("none"))) {
+            XCTAssertEqual($0 as? AOMArchive.Failure, .needsPassword)
+        }
+        let opened = try AOMArchive.extract(locked, to: root.appendingPathComponent("open"), passphrase: "s3cret")
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(opened.written.first), encoding: .utf8), "hello")
+        XCTAssertThrowsError(try AOMArchive.create([source], format: .sevenZip, passphrase: "x", to: root.appendingPathComponent("p.7z")))
+    }
+
+    // MARK: R1 media
+
+    func testConvertedCopiesNeverReplaceAFile() {
+        let source = URL(fileURLWithPath: "/tmp/Clip.mov")
+        let mp4 = MediaConverter.videoPresets[0], hevc = MediaConverter.videoPresets[2]
+        XCTAssertEqual(MediaConverter.destination(for: source, preset: mp4, exists: { _ in false }).lastPathComponent, "Clip.mp4")
+        XCTAssertEqual(MediaConverter.destination(for: source, preset: hevc, exists: { _ in false }).lastPathComponent, "Clip (converted).mov",
+                       "the source's own name is never the output")
+        var taken: Set<String> = ["Clip.mp4", "Clip (converted).mp4"]
+        XCTAssertEqual(MediaConverter.destination(for: source, preset: mp4, exists: { taken.contains($0.lastPathComponent) }).lastPathComponent,
+                       "Clip (converted 2).mp4")
+        taken.removeAll()
+        XCTAssertEqual(MediaConverter.gifTimes(duration: 1.0).count, 10)
+        XCTAssertEqual(MediaConverter.gifTimes(duration: 0).count, 0)
+        XCTAssertEqual(MediaConverter.kind(of: URL(fileURLWithPath: "/a.mov")), .video)
+        XCTAssertEqual(MediaConverter.kind(of: URL(fileURLWithPath: "/a.m4a")), .audio)
+        XCTAssertEqual(MediaConverter.kind(of: URL(fileURLWithPath: "/a.png")), .image)
+        XCTAssertNil(MediaConverter.kind(of: URL(fileURLWithPath: "/a.txt")))
+        XCTAssertTrue(MediaConverter.imagePresets.contains { $0.fileExtension == "png" })
+    }
+
+    // MARK: R3 compare
+
+    func testTextDiffIsMinimalAndPairsChanges() throws {
+        let lines = try XCTUnwrap(TextDiff.diff(["a", "b", "c"], ["a", "x", "c", "d"]))
+        XCTAssertEqual(TextDiff.counts(lines).added, 2)
+        XCTAssertEqual(TextDiff.counts(lines).removed, 1)
+        XCTAssertEqual(TextDiff.rows(lines), [TextDiff.Row(left: "a", right: "a"), TextDiff.Row(left: "b", right: "x"),
+                                              TextDiff.Row(left: "c", right: "c"), TextDiff.Row(left: nil, right: "d")])
+        XCTAssertEqual(TextDiff.diff([], ["n"]), [.added("n")])
+        XCTAssertEqual(TextDiff.diff(["o"], []), [.removed("o")])
+        let big = (0..<5_000).map { "line \($0)" }
+        var edited = big; edited[100] = "changed"; edited.append("end")
+        XCTAssertEqual(TextDiff.counts(try XCTUnwrap(TextDiff.diff(big, edited))).added, 2)
+        XCTAssertNil(TextDiff.diff(big, big.reversed(), deadline: Date.distantPast), "an expired budget gives up")
     }
 }

@@ -7,6 +7,8 @@ enum Actions728 {
         .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer,
         .clearScreenDrawing, .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes,
         .linkCurrentItem, .showLinkedItems, .showBluetoothBatteries, .showNetworkConnections,
+        // 7.29
+        .openArchives, .convertMedia, .compareFiles,
     ]
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
@@ -32,6 +34,9 @@ enum Actions728 {
         case .showLinkedItems: ItemLinks.shared.showRelatedToCurrentItem()
         case .showBluetoothBatteries: AOMFileToolsLauncher.bluetoothBatteries()
         case .showNetworkConnections: AOMFileToolsLauncher.connections()
+        case .openArchives: AOMFileToolsLauncher.archives()
+        case .convertMedia: AOMFileToolsLauncher.convertMedia()
+        case .compareFiles: AOMFileToolsLauncher.compareFiles()
         default: return false
         }
         return true

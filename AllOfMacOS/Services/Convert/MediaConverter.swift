@@ -1,0 +1,242 @@
+import AVFoundation
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// 7.29 (DeepSeek R1, Permute): change a video, audio or image file into
+/// another format, next to the original, which is never touched. AOM had
+/// only "Compress Media or PDF" (HEVC 1080p, smaller copies).
+///
+/// Presets are the ones macOS can encode here: AVFoundation for movies and
+/// sound (MP3 has no encoder on macOS — AAC/M4A, WAV and AIFF instead),
+/// ImageIO for still images (each format is offered only when
+/// `CGImageDestinationCopyTypeIdentifiers` lists it — AVIF on newer macOS),
+/// AOM's WebP encoder, and an animated GIF made from a clip.
+enum MediaConverter {
+    enum Kind: Equatable { case video, audio, image }
+
+    struct Preset: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let kind: Kind
+        let fileExtension: String
+    }
+
+    enum Failure: LocalizedError, Equatable {
+        case unsupported(String), cannotEncode, tooLong(Int), cancelled, noSound
+        var errorDescription: String? {
+            switch self {
+            case .unsupported(let name): return "\(name) isn't a video, sound or image AOM can read."
+            case .cannotEncode: return "macOS couldn't write that format."
+            case .tooLong(let seconds): return "A GIF is made from at most \(seconds) seconds; trim the clip first."
+            case .cancelled: return "Stopped."
+            case .noSound: return "This file has no sound to keep."
+            }
+        }
+    }
+
+    static let gifMaxSeconds = 15
+    static let gifFramesPerSecond = 10.0
+    static let gifWidth = 480
+
+    static let videoPresets = [
+        Preset(id: "mp4-1080", title: "MP4 (H.264) 1080p", kind: .video, fileExtension: "mp4"),
+        Preset(id: "mp4-720", title: "MP4 (H.264) 720p", kind: .video, fileExtension: "mp4"),
+        Preset(id: "mov-hevc", title: "MOV (HEVC) 1080p", kind: .video, fileExtension: "mov"),
+        Preset(id: "gif", title: "Animated GIF, 480 px, 10 fps", kind: .video, fileExtension: "gif"),
+        Preset(id: "m4a", title: "Sound only, M4A (AAC)", kind: .video, fileExtension: "m4a"),
+    ]
+    static let audioPresets = [
+        Preset(id: "m4a", title: "M4A (AAC)", kind: .audio, fileExtension: "m4a"),
+        Preset(id: "wav", title: "WAV", kind: .audio, fileExtension: "wav"),
+        Preset(id: "aiff", title: "AIFF", kind: .audio, fileExtension: "aiff"),
+    ]
+
+    /// Still-image presets this Mac can write.
+    static var imagePresets: [Preset] {
+        let writable = Set((CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? [])
+        var presets: [Preset] = []
+        for (type, title, ext) in [(UTType.png, "PNG", "png"), (.jpeg, "JPEG 85 %", "jpg"), (.heic, "HEIC 80 %", "heic"),
+                                   (.tiff, "TIFF", "tiff")] where writable.contains(type.identifier) {
+            presets.append(Preset(id: "image-" + ext, title: title, kind: .image, fileExtension: ext))
+        }
+        if writable.contains("public.avif") { presets.append(Preset(id: "image-avif", title: "AVIF 60 %", kind: .image, fileExtension: "avif")) }
+        presets.append(Preset(id: "image-webp", title: "WebP 80 %", kind: .image, fileExtension: "webp"))
+        return presets
+    }
+
+    // MARK: Pure
+
+    static func kind(of url: URL) -> Kind? {
+        guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else { return nil }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
+        if type.conforms(to: .audio) { return .audio }
+        if type.conforms(to: .image) { return .image }
+        return nil
+    }
+
+    static func presets(for kind: Kind) -> [Preset] {
+        switch kind {
+        case .video: return videoPresets
+        case .audio: return audioPresets
+        case .image: return imagePresets
+        }
+    }
+
+    /// "Clip.mov" → "Clip.mp4", or "Clip (converted).mp4" when the name is
+    /// the source itself; a number is added when that exists too.
+    static func destination(for source: URL, preset: Preset, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
+        let folder = source.deletingLastPathComponent()
+        let base = source.deletingPathExtension().lastPathComponent
+        var candidate = folder.appendingPathComponent(base).appendingPathExtension(preset.fileExtension)
+        if candidate.standardizedFileURL == source.standardizedFileURL || exists(candidate) {
+            candidate = folder.appendingPathComponent(base + " (converted)").appendingPathExtension(preset.fileExtension)
+        }
+        var number = 2
+        while exists(candidate) {
+            candidate = folder.appendingPathComponent("\(base) (converted \(number))").appendingPathExtension(preset.fileExtension)
+            number += 1
+        }
+        return candidate
+    }
+
+    /// The GIF frame times for a clip of `duration` seconds.
+    static func gifTimes(duration: Double, framesPerSecond: Double = gifFramesPerSecond) -> [Double] {
+        guard duration > 0, framesPerSecond > 0 else { return [] }
+        let count = max(1, Int((duration * framesPerSecond).rounded(.down)))
+        return (0..<count).map { Double($0) / framesPerSecond }
+    }
+
+    // MARK: Converting
+
+    static func convert(_ source: URL, preset: Preset, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+        let output = destination(for: source, preset: preset)
+        do {
+            switch preset.id {
+            case "mp4-1080": try await export(source, to: output, preset: AVAssetExportPreset1920x1080, type: .mp4, progress: progress)
+            case "mp4-720": try await export(source, to: output, preset: AVAssetExportPreset1280x720, type: .mp4, progress: progress)
+            case "mov-hevc": try await export(source, to: output, preset: AVAssetExportPresetHEVC1920x1080, type: .mov, progress: progress)
+            case "m4a":
+                // 7.29 harness: a silent clip gave AVFoundation's -11838.
+                guard try await !AVURLAsset(url: source).loadTracks(withMediaType: .audio).isEmpty else { throw Failure.noSound }
+                try await export(source, to: output, preset: AVAssetExportPresetAppleM4A, type: .m4a, progress: progress)
+            case "wav": try await pcm(source, to: output, type: .wav, progress: progress)
+            case "aiff": try await pcm(source, to: output, type: .aiff, progress: progress)
+            case "gif": try await gif(source, to: output, progress: progress)
+            default: try await image(source, to: output, preset: preset)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            throw error is CancellationError ? Failure.cancelled : error
+        }
+        return output
+    }
+
+    private static func export(_ source: URL, to output: URL, preset: String, type: AVFileType,
+                               progress: @escaping @Sendable (Double) -> Void) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let session = AVAssetExportSession(asset: asset, presetName: preset),
+              session.supportedFileTypes.contains(type) else { throw Failure.cannotEncode }
+        session.outputURL = output
+        session.outputFileType = type
+        session.shouldOptimizeForNetworkUse = true
+        let ticker = Task { while !Task.isCancelled { progress(Double(session.progress)); try? await Task.sleep(nanoseconds: 250_000_000) } }
+        defer { ticker.cancel() }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in session.exportAsynchronously { continuation.resume() } }
+        } onCancel: { session.cancelExport() }
+        try Task.checkCancellation()
+        if let error = session.error { throw error }
+        guard session.status == .completed else { throw Failure.cannotEncode }
+        progress(1)
+    }
+
+    /// Linear PCM (WAV, AIFF) through a reader and a writer.
+    private static func pcm(_ source: URL, to output: URL, type: AVFileType, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure.unsupported(source.lastPathComponent) }
+        let duration = try await asset.load(.duration).seconds
+        // 7.29 harness: a passthrough writer for WAV throws an Objective-C
+        // exception (it wants a format hint), so the writer gets the rate and
+        // channel count of the source.
+        let description = try await track.load(.formatDescriptions).first
+        let basic = description.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
+        let rate = basic.map { $0.mSampleRate > 0 ? $0.mSampleRate : 44_100 } ?? 44_100
+        let channels = basic.map { max(1, min(8, Int($0.mChannelsPerFrame))) } ?? 2
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+                                       AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false,
+                                       AVLinearPCMIsBigEndianKey: type == .aiff,
+                                       AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+        let reader = try AVAssetReader(asset: asset)
+        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        reader.add(readerOutput)
+        let writer = try AVAssetWriter(outputURL: output, fileType: type)
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
+        guard writer.canAdd(input) else { throw Failure.cannotEncode }
+        writer.add(input)
+        guard reader.startReading(), writer.startWriting() else { throw writer.error ?? reader.error ?? Failure.cannotEncode }
+        writer.startSession(atSourceTime: .zero)
+        while let buffer = readerOutput.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+            input.append(buffer)
+            if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(buffer).seconds / duration)) }
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? Failure.cannotEncode }
+        progress(1)
+    }
+
+    private static func gif(_ source: URL, to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let asset = AVURLAsset(url: source)
+        let duration = try await asset.load(.duration).seconds
+        guard duration.isFinite, duration > 0 else { throw Failure.unsupported(source.lastPathComponent) }
+        guard duration <= Double(gifMaxSeconds) else { throw Failure.tooLong(gifMaxSeconds) }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: gifWidth, height: gifWidth * 4)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let times = gifTimes(duration: duration)
+        guard let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.gif.identifier as CFString, times.count, nil) else {
+            throw Failure.cannotEncode
+        }
+        CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        let frame = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / gifFramesPerSecond]] as CFDictionary
+        for (index, seconds) in times.enumerated() {
+            try Task.checkCancellation()
+            let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+            CGImageDestinationAddImage(destination, image, frame)
+            progress(Double(index + 1) / Double(times.count))
+        }
+        guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
+    }
+
+    private static func image(_ source: URL, to output: URL, preset: Preset) async throws {
+        guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(input, 0, nil) else { throw Failure.unsupported(source.lastPathComponent) }
+        let data: Data
+        switch preset.fileExtension {
+        case "webp":
+            guard let encoded = WebPEncoder.encode(image: image, quality: 0.8) else { throw Failure.cannotEncode }
+            data = encoded
+        default:
+            let type: String
+            let quality: Double
+            switch preset.fileExtension {
+            case "jpg": type = UTType.jpeg.identifier; quality = 0.85
+            case "heic": type = UTType.heic.identifier; quality = 0.8
+            case "tiff": type = UTType.tiff.identifier; quality = 1
+            case "avif": type = "public.avif"; quality = 0.6
+            default: type = UTType.png.identifier; quality = 1
+            }
+            let buffer = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(buffer, type as CFString, 1, nil) else { throw Failure.cannotEncode }
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
+            data = buffer as Data
+        }
+        try data.write(to: output, options: .withoutOverwriting)
+    }
+}
