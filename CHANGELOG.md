@@ -1,3 +1,16 @@
+## [7.29.0] - 2026-11-29 — Archives, format conversion, file compare, a lighter clipboard and a smaller app
+
+From DeepSeek's review of 7.28.0 (ten defects and four Mac apps, Oracle) and a whole-codebase audit of all 789 files, revised with an outside review; every claim checked in the code first. Ledger: `docs/design-7.29.md`.
+
+- **Archives** (BetterZip, Keka): open 7z, RAR, tar and password-protected ZIP archives, and make ZIP (with an AES-256 password), 7z or tar.xz. Passwords never appear in a command line, and entries that would land outside the folder or are links aren't extracted.
+- **Convert Media** (Permute): videos to MP4 (1080p, 720p), HEVC MOV, an animated GIF or sound only; sound to M4A, WAV or AIFF; images to PNG, JPEG, HEIC, TIFF, AVIF and WebP. Copies go next to the originals.
+- **Compare Files** (Kaleidoscope): two texts side by side, line by line; two images with a blend slider or only what differs. Two PDFs open Compare PDFs.
+- **Clipboard history uses far less memory**: images and long payloads stay encrypted on disk and are read when you paste or preview them (84 MB were kept in memory here).
+- **The app is about 60 MB smaller**: debug symbols are kept apart (with each release) instead of in the app.
+- **Fixes from the review**: Network Connections can't quit AOM itself; a mistyped 2FA secret is refused instead of giving wrong codes; 2FA secrets leave memory when the unlock ends; world clocks show +5:30; scratchpad drags never overwrite each other; new-connection alerts notice new ports; Bluetooth Batteries reads again when stale; Linked Items finds a moved file; Spotlight leaves the other displays alone unless you ask.
+- **Smaller fixes**: Menu Bar Spacing in System Tools also restarts MenuBarAgent (macOS 27's system items); AOM's own dividers stay out of the menu bar strip; a stuck helper tool can't hang Focus shortcuts, key remapping or display sleep.
+- **Under the hood**: action descriptions, symbols and categories in one place; the hardware helper's code is left out of the app; old Time Machine, port-lookup and uninstall-request code removed.
+
 ## [7.28.1] - 2026-11-29 — Steadier HomePod effects, one microphone notice
 
 From an eight-point check of 7.28.0, each point verified in the code first (three were already right). Ledger: `docs/design-7.28.md` § 6.
