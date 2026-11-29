@@ -684,6 +684,13 @@ enum AOMStudioBackgroundImages {
         lock.lock(); defer { lock.unlock() }
         if let image = cache[path] { return image }
         if unreadable[path] != nil { return nil }
+        // 7.27: a regular file of at most 50 MB (a FIFO or device path in a
+        // project would block the decoder).
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values?.isRegularFile == true, (values?.fileSize ?? .max) <= 50_000_000 else {
+            unreadable[path] = true
+            return nil
+        }
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL,
                                                        [kCGImageSourceShouldCache: false] as CFDictionary) else {
             unreadable[path] = true

@@ -73,6 +73,10 @@ enum AOMDeepSeekHarness {
         let folder = runtimeFolder()
         let marker = folder.appendingPathComponent(".complete")
         if FileManager.default.fileExists(atPath: marker.path) { return folder }
+        // 7.27: code is copied out of a signed, unmodified app only.
+        guard AOMCodeSignature.isValid(app) else {
+            throw AOMAIError(message: "DeepSeek Harness's signature isn't valid; reinstall it.")
+        }
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let resources = app.appendingPathComponent("Contents/Resources")
@@ -94,6 +98,11 @@ enum AOMDeepSeekHarness {
         guard let prefix = try handle.read(upToCount: 16), prefix.count == 16 else { throw AOMAIError(message: "The DeepSeek Harness archive is unreadable.") }
         func word(_ offset: Int) -> Int { Int(prefix[offset..<offset + 4].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian) }
         let headerSize = word(4), jsonSize = word(12)
+        // 7.27: limits on what the archive may claim, so a damaged or swapped
+        // app.asar cannot exhaust memory or disk.
+        guard jsonSize > 0, jsonSize <= extractLimits.indexBytes, headerSize >= jsonSize else {
+            throw AOMAIError(message: "The DeepSeek Harness archive is unreadable.")
+        }
         guard let json = try handle.read(upToCount: jsonSize), json.count == jsonSize,
               let index = try JSONSerialization.jsonObject(with: json) as? [String: Any],
               let files = index["files"] as? [String: Any], let root = files[subtree] as? [String: Any] else {
@@ -101,19 +110,29 @@ enum AOMDeepSeekHarness {
         }
         let base = UInt64(8 + headerSize)
         let fm = FileManager.default
-        func walk(_ node: [String: Any], _ relative: String) throws {
+        let root = destination.appendingPathComponent(subtree).standardizedFileURL.path
+        var written = 0
+        func walk(_ node: [String: Any], _ relative: String, depth level: Int = 0) throws {
+            guard level <= extractLimits.depth else { throw AOMAIError(message: "The DeepSeek Harness archive nests too deeply.") }
             guard let children = node["files"] as? [String: Any] else { return }
             for (name, value) in children {
                 guard let entry = value as? [String: Any], !name.contains("/"), name != "..", name != "." else { continue }
                 let path = relative.isEmpty ? name : relative + "/" + name
                 let target = destination.appendingPathComponent(subtree + "/" + path)
+                // 7.27: nothing is written through a link made earlier.
+                guard !AOMPathPolicy.isSymlink(target.deletingLastPathComponent()) else { continue }
                 if entry["files"] != nil {
                     try fm.createDirectory(at: target, withIntermediateDirectories: true)
-                    try walk(entry, path)
+                    try walk(entry, path, depth: level + 1)
                 } else if let link = entry["link"] as? String {
-                    // asar links are relative to the archive's root.
+                    // asar links are relative to the archive's root. 7.27: the
+                    // link must resolve inside the extracted subtree (a "../.."
+                    // or absolute link pointed anywhere).
                     let depth = (subtree + "/" + path).split(separator: "/").count - 1
-                    try? fm.createSymbolicLink(atPath: target.path, withDestinationPath: String(repeating: "../", count: depth) + link)
+                    let destinationPath = String(repeating: "../", count: depth) + link
+                    let resolved = target.deletingLastPathComponent().appendingPathComponent(destinationPath).standardizedFileURL.path
+                    guard !link.hasPrefix("/"), resolved == root || resolved.hasPrefix(root + "/") else { continue }
+                    try? fm.createSymbolicLink(atPath: target.path, withDestinationPath: destinationPath)
                 } else if entry["unpacked"] as? Bool == true {
                     let source = unpacked.appendingPathComponent(subtree + "/" + path)
                     try? fm.removeItem(at: target)
@@ -121,7 +140,13 @@ enum AOMDeepSeekHarness {
                 } else {
                     let size = (entry["size"] as? Int) ?? 0
                     let offset = UInt64((entry["offset"] as? String).flatMap { UInt64($0) } ?? 0)
-                    try handle.seek(toOffset: base + offset)
+                    written += max(0, size)
+                    guard (0...extractLimits.fileBytes).contains(size), written <= extractLimits.totalBytes else {
+                        throw AOMAIError(message: "The DeepSeek Harness archive is larger than expected.")
+                    }
+                    let (start, overflow) = base.addingReportingOverflow(offset)
+                    guard !overflow else { throw AOMAIError(message: "The DeepSeek Harness archive is unreadable.") }
+                    try handle.seek(toOffset: start)
                     let data = size > 0 ? (try handle.read(upToCount: size) ?? Data()) : Data()
                     try data.write(to: target)
                     if entry["executable"] as? Bool == true {
@@ -133,6 +158,8 @@ enum AOMDeepSeekHarness {
         try fm.createDirectory(at: destination.appendingPathComponent(subtree), withIntermediateDirectories: true)
         try walk(root, "")
     }
+
+    static let extractLimits = (indexBytes: 32 << 20, fileBytes: 100 << 20, totalBytes: 512 << 20, depth: 32)
 
     /// ⌘J: the conversation goes on in the DeepSeek Harness app.
     @discardableResult

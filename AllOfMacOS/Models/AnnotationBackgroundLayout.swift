@@ -214,11 +214,19 @@ enum AnnotationWallpaperLibrary {
                       let data = try? Data(contentsOf: url), data.count < 64_000,
                       let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
                       let thumb = plist["thumbnailPath"] as? String,
-                      thumb.hasPrefix(directory.path), fm.fileExists(atPath: thumb) {
+                      AOMPathPolicy.resolvesInside(thumb, root: directory.path), fm.fileExists(atPath: thumb) {
                 result.append(Wallpaper(name: base, path: thumb, thumbnailPath: thumb))
             }
         }
         return result
+    }
+
+    /// The folders a wallpaper may come from.
+    static let allowedRoots = [systemDirectory.path, "/Library/Desktop Pictures"]
+
+    static func isAllowedWallpaper(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), path.utf8.count <= 4096 else { return false }
+        return allowedRoots.contains { AOMPathPolicy.resolvesInside(path, root: $0) }
     }
 
     /// A decoded, downsampled wallpaper (cached).
@@ -228,6 +236,10 @@ enum AnnotationWallpaperLibrary {
         let bucket = Int(pow(2, ceil(log2(Double(size)))))
         let key = "\(path)#\(bucket)" as NSString
         if let hit = imageCache.object(forKey: key) { return hit }
+        // 7.27: system wallpapers only. A project file from elsewhere names
+        // its wallpaper by path, and Quick Look previews render projects, so
+        // any image on the Mac could be drawn into a preview of a received file.
+        guard isAllowedWallpaper(path) else { return nil }
         let url = URL(fileURLWithPath: path)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [

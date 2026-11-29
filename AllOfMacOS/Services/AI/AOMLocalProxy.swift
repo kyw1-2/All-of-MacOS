@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// 7.2.1: the local Claude Code router (claude-code-proxy on 127.0.0.1:8082,
@@ -16,7 +17,46 @@ enum AOMLocalProxy {
 
     /// The router can be started from this Mac.
     static func canStart(folder: URL = folder) -> Bool {
-        FileManager.default.fileExists(atPath: folder.appendingPathComponent(script).path)
+        let path = folder.appendingPathComponent(script).path
+        return FileManager.default.fileExists(atPath: path) && isPrivate(path) && isPrivate(folder.path)
+    }
+
+    /// 7.27: a child process inherits AOM's privacy permissions
+    /// (Accessibility, Screen Recording, Full Disk Access…), so the script is
+    /// run only when it is the user's own, not writable by anyone else, and
+    /// unchanged since the user allowed it (or allowed now).
+    static func isPrivate(_ path: String) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) != S_IFLNK else { return false }
+        return info.st_uid == getuid() && info.st_mode & (S_IWGRP | S_IWOTH) == 0
+    }
+
+    static let trustedHashKey = "AOMLocalProxyTrustedSHA256"
+
+    /// The script's SHA-256, read through a descriptor that refuses a link.
+    static func scriptHash(folder: URL) -> String? {
+        let fd = open(folder.appendingPathComponent(script).path, O_RDONLY | O_NOFOLLOW)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        guard let data = try? handle.read(upToCount: 4 << 20), !data.isEmpty else { return nil }
+        return data.sha256Hex
+    }
+
+    /// Asks once per version of the script (main thread).
+    @MainActor
+    static func userTrustsScript(folder: URL) -> Bool {
+        guard let hash = scriptHash(folder: folder) else { return false }
+        if UserDefaults.standard.string(forKey: trustedHashKey) == hash { return true }
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Start the local AI router?"
+        alert.informativeText = "All of MacOS would run \(folder.appendingPathComponent(script).path) with Python. "
+            + "A program AOM starts gets AOM's privacy permissions, so run it only if you installed it.\n\nSHA-256 \(hash.prefix(16))…"
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Don't Start")
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        UserDefaults.standard.set(hash, forKey: trustedHashKey)
+        return true
     }
 
     /// Pure: its own venv's Python, else the system's.
@@ -89,7 +129,8 @@ enum AOMLocalProxy {
             AOMAIConfig.setLocalProxyReachable(true)
             return true
         }
-        guard isLocal(base), canStart(folder: folder), !PresetManager.isUIPreview else { return false }
+        guard isLocal(base), canStart(folder: folder), !PresetManager.isUIPreview,
+              userTrustsScript(folder: folder) else { return false }
         if let starting { return await starting.value }
         let task = Task { @MainActor () -> Bool in
             guard start(folder: folder) else { return false }
@@ -98,6 +139,9 @@ enum AOMLocalProxy {
                 try? await Task.sleep(for: .milliseconds(250))
                 if await isHealthy(base: base) { return true }
             }
+            // 7.27: one that never answered is stopped, not left behind.
+            if let process = started, process.isRunning { AOMProcessRunner.stop(process) }
+            started = nil
             return false
         }
         starting = task
@@ -117,6 +161,12 @@ enum AOMLocalProxy {
         process.environment = environment(ProcessInfo.processInfo.environment)
         process.standardInput = FileHandle.nullDevice
         let log = folder.appendingPathComponent("proxy.log")
+        // 7.27: kept under 5 MB (the previous log moves to proxy.log.1).
+        if let size = try? FileManager.default.attributesOfItem(atPath: log.path)[.size] as? Int, size > 5_000_000 {
+            let old = folder.appendingPathComponent("proxy.log.1")
+            try? FileManager.default.removeItem(at: old)
+            try? FileManager.default.moveItem(at: log, to: old)
+        }
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
         if let handle = try? FileHandle(forWritingTo: log) {
             handle.seekToEndOfFile()

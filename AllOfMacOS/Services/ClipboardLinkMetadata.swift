@@ -31,6 +31,67 @@ enum ClipboardLinkPolicy {
         return url
     }
 
+    /// 7.27: every address the host resolves to is public. A public name can
+    /// resolve to 127.0.0.1 (AOM's own router listens there), 169.254.169.254
+    /// or a LAN address (DNS rebinding); the name test alone let those through.
+    /// Blocking: call off the main thread.
+    static func resolvesToPublicAddresses(_ host: String) -> Bool {
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0,
+                             ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return false }
+        defer { freeaddrinfo(result) }
+        var found = false
+        var pointer: UnsafeMutablePointer<addrinfo>? = first
+        while let info = pointer {
+            defer { pointer = info.pointee.ai_next }
+            guard let address = info.pointee.ai_addr else { continue }
+            found = true
+            if isLocal(address: address) { return false }
+        }
+        return found
+    }
+
+    /// Pure: a resolved address in a loopback, private, link-local, shared,
+    /// multicast or unspecified range (IPv4, IPv6 and IPv4-mapped IPv6).
+    static func isLocal(address: UnsafePointer<sockaddr>) -> Bool {
+        switch Int32(address.pointee.sa_family) {
+        case AF_INET:
+            let raw = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+            return isLocal(ipv4: raw)
+        case AF_INET6:
+            let bytes = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { pointer -> [UInt8] in
+                withUnsafeBytes(of: pointer.pointee.sin6_addr) { Array($0) }
+            }
+            return isLocal(ipv6: bytes)
+        default:
+            return true
+        }
+    }
+
+    static func isLocal(ipv4 value: UInt32) -> Bool {
+        let a = value >> 24, b = (value >> 16) & 0xFF
+        switch (a, b) {
+        case (0, _), (10, _), (127, _), (169, 254), (192, 168): return true
+        case (172, 16...31), (100, 64...127): return true
+        default: return a >= 224
+        }
+    }
+
+    static func isLocal(ipv6 bytes: [UInt8]) -> Bool {
+        guard bytes.count == 16 else { return true }
+        if bytes.allSatisfy({ $0 == 0 }) { return true }                              // ::
+        if bytes[0..<15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 { return true }    // ::1
+        if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xFF && bytes[11] == 0xFF { // ::ffff:a.b.c.d
+            let v4 = UInt32(bytes[12]) << 24 | UInt32(bytes[13]) << 16 | UInt32(bytes[14]) << 8 | UInt32(bytes[15])
+            return isLocal(ipv4: v4)
+        }
+        if bytes[0] & 0xFE == 0xFC { return true }                                    // fc00::/7
+        if bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80 { return true }                // fe80::/10
+        if bytes[0] == 0xFF { return true }                                           // multicast
+        return false
+    }
+
     /// Hosts on this Mac or its network, including bare intranet names and
     /// every IP literal in a private, loopback, link-local or shared range.
     /// IPv6 literals are treated as local, and so is any numeric spelling
@@ -152,7 +213,28 @@ final class ClipboardLinkMetadataStore {
 
     private var cards: [URL: ClipboardLinkCard] = [:]
     private var images: [URL: CGImage] = [:]
-    private var failures: Set<URL> = []
+    /// 7.27: when each URL last failed; forgotten after `failureLifetime`
+    /// (a page that was offline is tried again) and bounded in number.
+    private var failures: [URL: Date] = [:]
+    static let failureLifetime: TimeInterval = 300
+    /// Bumped by removeAll, so a request it cancelled records nothing.
+    private var generation = 0
+
+    private func recentlyFailed(_ url: URL) -> Bool {
+        guard let at = failures[url] else { return false }
+        if Date().timeIntervalSince(at) < Self.failureLifetime { return true }
+        failures[url] = nil
+        return false
+    }
+
+    private func noteFailure(_ url: URL) {
+        failures[url] = Date()
+        if failures.count > Self.capacity {
+            let now = Date()
+            failures = failures.filter { now.timeIntervalSince($0.value) < Self.failureLifetime }
+            if failures.count > Self.capacity { failures.removeAll() }
+        }
+    }
     private var inFlight: [URL: Task<ClipboardLinkCard?, Never>] = [:]
     private var imageTasks: [URL: Task<CGImage?, Never>] = [:]
     private var recent: [URL] = []
@@ -164,30 +246,34 @@ final class ClipboardLinkMetadataStore {
     func card(for url: URL, enabled: Bool) async -> ClipboardLinkCard? {
         guard enabled, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil else { return nil }
         if let card = cards[url] { return card }
-        if failures.contains(url) { return nil }
+        if recentlyFailed(url) { return nil }
         if let task = inFlight[url] { return await task.value }
         let loader = loader
         requestCount += 1
         let task = Task { await Self.loadCard(url, loader: loader) }
         inFlight[url] = task
+        let ticket = generation
         let card = await task.value
+        guard ticket == generation else { return nil } // turned off meanwhile
         inFlight[url] = nil
-        if let card { remember(url) { cards[url] = card } } else { failures.insert(url) }
+        if let card { remember(url) { cards[url] = card } } else if !task.isCancelled { noteFailure(url) }
         return card
     }
 
     func image(for card: ClipboardLinkCard, enabled: Bool) async -> CGImage? {
         guard enabled, let url = card.imageURL, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil else { return nil }
         if let image = images[url] { return image }
-        if failures.contains(url) { return nil }
+        if recentlyFailed(url) { return nil }
         if let task = imageTasks[url] { return await task.value }
         let loader = loader
         requestCount += 1
         let task = Task { await Self.loadImage(url, loader: loader) }
         imageTasks[url] = task
+        let ticket = generation
         let image = await task.value
+        guard ticket == generation else { return nil }
         imageTasks[url] = nil
-        if let image { remember(url) { images[url] = image } } else { failures.insert(url) }
+        if let image { remember(url) { images[url] = image } } else if !task.isCancelled { noteFailure(url) }
         return image
     }
 
@@ -195,6 +281,7 @@ final class ClipboardLinkMetadataStore {
     func removeAll() {
         for task in inFlight.values { task.cancel() }
         for task in imageTasks.values { task.cancel() }
+        generation += 1
         inFlight.removeAll(); imageTasks.removeAll()
         cards.removeAll(); images.removeAll(); failures.removeAll(); recent.removeAll()
     }
@@ -271,22 +358,77 @@ final class ClipboardLinkMetadataStore {
     }()
 
     nonisolated static func fetch(_ request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
-        let (bytes, response) = try await session.bytes(for: request)
-        var data = Data()
-        data.reserveCapacity(min(limit, 64 * 1_024))
-        for try await byte in bytes {
-            data.append(byte)
-            if data.count >= limit { break }
+        guard let host = request.url?.host, resolvesToPublicAddresses(host) else { throw URLError(.cannotConnectToHost) }
+        // 7.27: chunks as they arrive (a delegate), not one await per byte —
+        // two million suspensions for a 2 MB image.
+        return try await BoundedFetch(limit: limit).run(request, on: session)
+    }
+
+    /// Collects a response body up to `limit` bytes and then stops the transfer.
+    private final class BoundedFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let limit: Int
+        private let lock = NSLock()
+        private var data = Data()
+        private var response: URLResponse?
+        private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+        private var task: URLSessionDataTask?
+
+        init(limit: Int) { self.limit = max(1, limit) }
+
+        func run(_ request: URLRequest, on session: URLSession) async throws -> (Data, URLResponse) {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
+                    let task = session.dataTask(with: request)
+                    task.delegate = self
+                    lock.lock(); self.continuation = continuation; self.task = task; lock.unlock()
+                    task.resume()
+                }
+            } onCancel: {
+                lock.lock(); let task = self.task; lock.unlock()
+                task?.cancel()
+            }
         }
-        // Stop the transfer at the limit instead of draining the rest.
-        bytes.task.cancel()
-        return (data, response)
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            lock.lock(); self.response = response; lock.unlock()
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+            lock.lock()
+            let room = limit - data.count
+            if room > 0 { data.append(chunk.prefix(room)) }
+            let full = data.count >= limit
+            let continuation = full ? self.continuation : nil
+            if full { self.continuation = nil }
+            let result = (data, response)
+            lock.unlock()
+            guard full else { return }
+            // At the limit: answer with what arrived and stop the transfer.
+            dataTask.cancel()
+            if let continuation, let response = result.1 { continuation.resume(returning: (result.0, response)) }
+            else { continuation?.resume(throwing: URLError(.badServerResponse)) }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            lock.lock()
+            let continuation = self.continuation
+            self.continuation = nil
+            let result = (data, response)
+            lock.unlock()
+            guard let continuation else { return }
+            if let error { continuation.resume(throwing: error) }
+            else if let response = result.1 { continuation.resume(returning: (result.0, response)) }
+            else { continuation.resume(throwing: URLError(.badServerResponse)) }
+        }
     }
 
     private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let url = request.url, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil else {
+            guard let url = request.url, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil,
+                  let host = url.host, ClipboardLinkPolicy.resolvesToPublicAddresses(host) else { // 7.27: redirects too
                 completionHandler(nil)
                 return
             }
