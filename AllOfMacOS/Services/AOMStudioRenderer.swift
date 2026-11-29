@@ -315,10 +315,15 @@ enum AOMStudioRenderer {
             let moving = abs(before.magnification - after.magnification) > 0.001 ||
                 (f.magnification > 1 && (abs(before.x - after.x) + abs(before.y - after.y)) > 0.001)
             if moving {
+                // 7.27: along the pan (it was always horizontal); a pure zoom
+                // keeps the horizontal streak it had.
+                let dx = Double(after.x - before.x) * Double(extent.width)
+                let dy = -Double(after.y - before.y) * Double(extent.height)
+                let angle = hypot(dx, dy) > 0.5 ? atan2(dy, dx) : 0
                 result = result.clampedToExtent()
                     .applyingFilter("CIMotionBlur",
                                     parameters: [kCIInputRadiusKey: blur,
-                                                 kCIInputAngleKey: 0])
+                                                 kCIInputAngleKey: angle])
                     .cropped(to: extent)
             }
         }
@@ -373,7 +378,9 @@ enum AOMStudioRenderer {
             }
         }
         let cameraOpacity = AOMStudioTimeline.cameraOpacity(at: time, hidden: settings.cameraHiddenRanges ?? [])
-        if settings.showCamera, let cameraImage, cameraOpacity > 0.01 {
+        // 7.27: an empty camera frame would divide by zero below.
+        if settings.showCamera, let cameraImage, cameraOpacity > 0.01,
+           cameraImage.extent.width > 0, cameraImage.extent.height > 0, !cameraImage.extent.isInfinite {
             let side = min(extent.width, extent.height) * min(0.6, max(0.1, settings.cameraSize))
             let x = min(extent.maxX - side, max(extent.minX, extent.minX + settings.cameraX * extent.width - side / 2))
             let y = min(extent.maxY - side, max(extent.minY, extent.maxY - settings.cameraY * extent.height - side / 2))
@@ -539,16 +546,28 @@ enum AOMStudioRenderer {
         glyphLock.lock(); defer { glyphLock.unlock() }
         let cacheKey = style.rawValue + "|" + label
         if let image = keyGlyphs[cacheKey] { return image }
-        let text = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 28, weight: .semibold),
-                                                                  .foregroundColor: style == .light ? NSColor.black : NSColor.white])
-        let size = CGSize(width: max(70, text.size().width + 36), height: 58)
-        let image = NSImage(size: size)
-        image.lockFocus()
-        (style == .light ? NSColor.white.withAlphaComponent(0.92) : NSColor.black.withAlphaComponent(0.75)).setFill()
-        NSBezierPath(roundedRect: CGRect(origin: .zero, size: size), xRadius: 14, yRadius: 14).fill()
-        text.draw(at: CGPoint(x: (size.width - text.size().width) / 2, y: 12))
-        image.unlockFocus()
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        // 7.27: CoreGraphics and CoreText only. This runs on the export's
+        // composition thread, where NSImage.lockFocus (an AppKit main-thread
+        // drawing path) could crash or draw garbage.
+        let font = NSFont.systemFont(ofSize: 28, weight: .semibold) as CTFont
+        let foreground = style == .light ? CGColor(gray: 0, alpha: 1) : CGColor(gray: 1, alpha: 1)
+        let attributed = NSAttributedString(string: label, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): foreground])
+        let line = CTLineCreateWithAttributedString(attributed)
+        let textWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let width = Int(ceil(max(70, textWidth + 36))), height = 58
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(style == .light ? CGColor(gray: 1, alpha: 0.92) : CGColor(gray: 0, alpha: 0.75))
+        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height),
+                               cornerWidth: 14, cornerHeight: 14, transform: nil))
+        context.fillPath()
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: (CGFloat(width) - textWidth) / 2, y: 12 + 6)
+        CTLineDraw(line, context)
+        guard let cg = context.makeImage() else { return nil }
         let result = CIImage(cgImage: cg)
         if keyGlyphs.count > 256 { keyGlyphs.removeAll() }
         keyGlyphs[cacheKey] = result

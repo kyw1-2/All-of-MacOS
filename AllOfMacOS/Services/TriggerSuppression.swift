@@ -149,10 +149,20 @@ final class TriggerSuppression: ObservableObject {
 
     // MARK: Published state
 
-    @Published private(set) var pause = PauseState()
-    @Published var settings: TriggerSuppressionSettings {
-        didSet { if settings != oldValue, !reloading { persist() } }
+    @Published private(set) var pause = PauseState() {
+        didSet { snapshot.withValue { $0.pause = pause } }
     }
+    @Published var settings: TriggerSuppressionSettings {
+        didSet {
+            snapshot.withValue { $0.settings = settings }
+            if settings != oldValue, !reloading { persist() }
+        }
+    }
+    /// 7.27: what input threads read. `reason(for:)` runs on the multitouch,
+    /// HID and event-tap threads; it read `pause` (a struct holding a Set)
+    /// while main changed it, and `refresh()` mutated the @Published value
+    /// there. The published values stay main-only; this copy follows them.
+    private let snapshot = AOMLocked((pause: PauseState(), settings: TriggerSuppressionSettings()))
     /// Set while `settings` takes what the defaults hold, so it is not written back.
     private var reloading = false
     private var settingsObserver: NSObjectProtocol?
@@ -185,6 +195,7 @@ final class TriggerSuppression: ObservableObject {
         self.secondsSinceLastKeyDown = secondsSinceLastKeyDown
         self.schedulesExpiry = schedulesExpiry
         settings = Self.storedSettings(in: defaults)
+        snapshot.value = (pause, settings) // didSet does not run in init
         // 3.4.0 audit: Reset Preferences and Restore Backup change the
         // defaults underneath; the rules read at launch stayed in force and
         // the next edit wrote them back, undoing the reset or the restore.
@@ -271,6 +282,11 @@ final class TriggerSuppression: ObservableObject {
 
     /// Drops an expired timed pause so published state is current.
     func refresh() {
+        guard Thread.isMainThread else {
+            // Published state changes on main only.
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+            return
+        }
         if let until = pause.until, until <= now() { pause.until = nil }
     }
 
@@ -286,7 +302,12 @@ final class TriggerSuppression: ObservableObject {
 
     // MARK: Queries
 
-    var isPaused: Bool { refresh(); return pause.isGloballyPaused }
+    var isPaused: Bool {
+        refresh()
+        var pause = Thread.isMainThread ? self.pause : snapshot.value.pause
+        if let until = pause.until, until <= now() { pause.until = nil }
+        return pause.isGloballyPaused
+    }
 
     /// Whether AOM is paused for this app (rule b). `evaluate` keys that
     /// pause to the frontmost app; the gestures that act on a background
@@ -294,6 +315,7 @@ final class TriggerSuppression: ObservableObject {
     /// ask about the app they would act on as well (3.3.2 review).
     func isPaused(forApp bundleID: String?) -> Bool {
         guard let bundleID, !bundleID.isEmpty else { return false }
+        let pause = Thread.isMainThread ? self.pause : snapshot.value.pause
         return pause.appBundleIDs.contains(bundleID)
     }
 
@@ -309,8 +331,14 @@ final class TriggerSuppression: ObservableObject {
 
     /// The reason this family of input is blocked now, or nil if allowed.
     func reason(for kind: TriggerSuppressionKind) -> TriggerSuppressionReason? {
-        refresh()
-        return Self.evaluate(kind: kind, pause: pause, settings: settings, now: now(),
+        let current = now()
+        var (pause, settings) = Thread.isMainThread ? (self.pause, self.settings) : snapshot.value
+        // An expired timed pause no longer counts; main drops it from the state.
+        if let until = pause.until, until <= current {
+            pause.until = nil
+            refresh()
+        }
+        return Self.evaluate(kind: kind, pause: pause, settings: settings, now: current,
                              frontmostBundleID: frontmostBundleID(),
                              heldModifiers: heldModifiers(),
                              secondsSinceLastKeyDown: settings.disableTrackpadAfterKeyEnabled && kind == .trackpad

@@ -150,6 +150,10 @@ enum AnnotationKind: String, CaseIterable, Identifiable, Codable {
     /// Redactions that sample the pixels under them (Black Out only fills).
     var samplesPixelsBelow: Bool { self == .pixelate || self == .blur || self == .secureBlur }
 
+    /// 7.27: layers whose pixels a redaction drawn above must sample (the
+    /// image layers, filled boxes and every redaction).
+    var coversPixels: Bool { self == .image || self == .filledRectangle || isRedaction }
+
     /// Kinds whose exported pixels are opaque replacements that cannot be
     /// reversed (Black Out, Secure Blur). Plain Blur / Pixelate are visual only.
     var isSecureRedaction: Bool { self == .secureBlur || self == .redact }
@@ -894,12 +898,26 @@ struct AnnotationDocument {
         // instead of each dimming the others' bright areas.
         let spotlights = list.filter { $0.kind == .spotlight }
         var spotlightsDrawn = false
+        // 7.27: a blur or pixelate over a Black Out (or another redaction,
+        // or a filled box) sampled the original screenshot, so it showed a
+        // blurred copy of what the box hid. From the first covering layer
+        // on, everything is drawn into a base-sized mirror too, and a
+        // redaction samples that mirror: the pixels really below it.
+        let fullRect = CGRect(x: 0, y: 0, width: base.width, height: base.height)
+        var mirror: CGContext?
         for (index, object) in list.enumerated() {
-            if object.kind == .image { layerSinceSource = true }
-            if layerSinceSource, object.kind.samplesPixelsBelow {
-                source = compositeForRedaction(layers: Array(list[..<index]), base: base, scale: scale)
+            if object.kind.samplesPixelsBelow, layerSinceSource {
+                if mirror == nil, let made = Self.mirrorContext(for: base) {
+                    // Everything below so far, drawn as it was (it sampled the base).
+                    for earlier in list[..<index] where earlier.kind != .spotlight {
+                        draw(earlier, in: made, imageRect: fullRect, scale: scale, baseImage: base)
+                    }
+                    mirror = made
+                }
+                source = mirror?.makeImage() ?? compositeForRedaction(layers: Array(list[..<index]), base: base, scale: scale)
                 layerSinceSource = false
             }
+            if object.kind.coversPixels { layerSinceSource = true }
             if spotlights.count > 1, object.kind == .spotlight {
                 if !spotlightsDrawn {
                     drawMergedSpotlights(spotlights, in: context, imageRect: imageRect, scale: scale)
@@ -908,7 +926,20 @@ struct AnnotationDocument {
                 continue
             }
             draw(object, in: context, imageRect: imageRect, scale: scale, baseImage: source)
+            if let mirror, object.kind != .spotlight {
+                draw(object, in: mirror, imageRect: fullRect, scale: scale, baseImage: source)
+            }
         }
+    }
+
+    private static func mirrorContext(for base: CGImage) -> CGContext? {
+        guard base.width > 0, base.height > 0,
+              let context = CGContext(data: nil, width: base.width, height: base.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(base, in: CGRect(x: 0, y: 0, width: base.width, height: base.height))
+        return context
     }
 
     /// Every spotlight cutout punched out of one dim layer, drawn at the lowest
@@ -1040,8 +1071,10 @@ struct AnnotationDocument {
             context.stroke(rect)
         case .filledRectangle:
             context.setFillColor(color.cgColor)
-            let path = CGPath(roundedRect: rect, cornerWidth: object.style.cornerRadius * scale,
-                              cornerHeight: object.style.cornerRadius * scale, transform: nil)
+            // 7.27: clamped; a radius over half the shorter side is a
+            // CoreGraphics assertion failure.
+            let radius = min(max(0, object.style.cornerRadius * scale), max(0, min(rect.width, rect.height) / 2))
+            let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
             context.addPath(path); context.fillPath()
         case .ellipse:
             context.setStrokeColor(color.cgColor)
@@ -1086,10 +1119,10 @@ struct AnnotationDocument {
                            blockSize: object.style.pixelBlockSize, seed: object.id)
         case .blur:
             drawGaussianBlur(in: context, rect: rect, scale: scale,
-                             baseImage: baseImage, imageRect: imageRect, radius: object.style.blurRadius)
+                             baseImage: baseImage, imageRect: imageRect, radius: object.style.blurRadius * scale) // 7.27: in pixels
         case .pixelate:
             drawPixelate(in: context, rect: rect, scale: scale, baseImage: baseImage, imageRect: imageRect,
-                         blockSize: object.style.pixelBlockSize)
+                         blockSize: object.style.pixelBlockSize * scale) // 7.27: in pixels, as on a 1x screen
         case .spotlight:
             // Dim everything except the shape: an even-odd fill of the whole image
             // minus the selection.
@@ -1188,7 +1221,9 @@ struct AnnotationDocument {
 
     private func drawCounter(_ object: AnnotationObject, in context: CGContext, rect: CGRect, scale: CGFloat) {
         let diameter = max(rect.width, 24 * scale)
-        let circle = CGRect(x: rect.minX, y: rect.minY, width: diameter, height: diameter)
+        // 7.27: from the top (the context is Y-up, so rect.maxY is the
+        // object's top), the way its bounds and the eraser measure it.
+        let circle = CGRect(x: rect.minX, y: rect.maxY - diameter, width: diameter, height: diameter)
         context.setFillColor(object.style.resolvedColor.cgColor)
         context.fillEllipse(in: circle)
         context.setStrokeColor(NSColor.white.cgColor)
@@ -1623,7 +1658,13 @@ extension AnnotationDocument {
         guard let last = objects.lastIndex(where: { $0.kind.isRedaction }) else { return false }
         let flattened = Array(objects[...last])
         guard let image = renderFlat(objects: flattened, scale: scale) else { return false }
-        beginChange()
+        // 7.27: the undo history and the analysis caches held the unredacted
+        // screenshot; flattening is meant to remove it, so they go too (this
+        // step cannot be undone).
+        undoStack.removeAll(); undoCrops.removeAll(); undoImages.removeAll(); undoBackgrounds.removeAll()
+        redoStack.removeAll(); redoCrops.removeAll(); redoImages.removeAll(); redoBackgrounds.removeAll()
+        AnnotationContentBounds.clearCache()
+        AnnotationSecureRedaction.clearCaches()
         baseImage = image
         cropRect = nil
         objects = Array(objects[(last + 1)...])

@@ -960,7 +960,10 @@ enum ActionTree {
                 guard (1...100).contains(repeats) else { return "Repeat count must be 1–100." }
                 if let loops = p.loopCount, !(1...100).contains(loops) { return "Loop count must be 1–100." }
                 let loopFactor = action.actionType == .repeatLoop ? (p.loopCount ?? 2) : 1
-                let cost = multiplier * repeats; count += cost
+                // 7.27: overflow-checked, though `count` caps it (≤ 1,000 × 100 per level).
+                let (cost, overflow) = multiplier.multipliedReportingOverflow(by: repeats)
+                guard !overflow else { return "A sequence can contain at most 1,000 expanded steps." }
+                count += cost
                 guard count <= 1000 else { return "A sequence can contain at most 1,000 expanded steps." }
                 for delay in [p.delayBeforeMs, p.delayAfterMs, p.repeatIntervalMs, p.waitMs].compactMap({ $0 }) {
                     guard (0...60000).contains(delay) else { return "Timing must be between 0 and 60,000 ms." }
@@ -990,8 +993,11 @@ enum ActionTree {
                     // If an explicit name was supplied, reject empty/invalid text.
                     if let rawName = p.variableName {
                         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !name.isEmpty, name.count <= 64,
-                              name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return "Invalid variable name." }
+                        // 7.27: ASCII, the rule WorkflowVariables enforces; a name
+                        // like "점수" passed here and then could never be stored.
+                        guard WorkflowVariables.isValid(name: name) else {
+                            return "Variable names use ASCII letters, digits or underscores (at most 64)."
+                        }
                     }
                 }
                 if action.actionType == .customSnapWindow {

@@ -580,7 +580,12 @@ final class AppAudioRenderBus {
     /// `releaseRetiredEffects` (a control thread) gives it back.
     func setEffect(_ effect: AudioUnitEffectHost?) {
         let bits = effect.map { UInt64(UInt(bitPattern: Unmanaged.passRetained($0).toOpaque())) } ?? 0
+        // 7.27: under the control lock the `effect` getter also takes, so a
+        // getter between its load and its retain cannot see this host
+        // retired and released by a concurrent swap.
+        controlEffectLock.lock()
         let old = effectSlot.exchange(bits)
+        controlEffectLock.unlock()
         if old != 0 {
             retiredLock.lock(); retiredEffects.append(old); retiredLock.unlock()
         }
@@ -590,10 +595,14 @@ final class AppAudioRenderBus {
     /// The hosted effect now published (control thread). The caller gets
     /// its own strong reference (`takeUnretainedValue`); the slot keeps its retain.
     var effect: AudioUnitEffectHost? {
+        controlEffectLock.lock(); defer { controlEffectLock.unlock() }
         let bits = effectSlot.load()
         guard bits != 0, let pointer = UnsafeRawPointer(bitPattern: UInt(bits)) else { return nil }
+        // Retained (the strong return value) before the lock is released.
         return Unmanaged<AudioUnitEffectHost>.fromOpaque(pointer).takeUnretainedValue()
     }
+    /// Control threads only (never the render thread).
+    private let controlEffectLock = NSLock()
 
     /// Releases replaced hosts the render thread no longer uses; checks
     /// again later while one is still in use (an idle output keeps it until

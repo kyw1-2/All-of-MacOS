@@ -234,7 +234,9 @@ final class AppAudioTransport {
         }
         let gapLimit = airPlay ? max(1, Double(frames) / rate * 4) : 0.25
         let now = mach_absolute_time(), previous = captureTick.load()
-        if previous > 0 && Double(now - previous) * secondsPerTick > gapLimit {
+        // 7.27: the capture thread may store a tick newer than `now` between
+        // the two reads; `now - previous` then trapped (unsigned underflow).
+        if previous > 0 && now > previous && Double(now &- previous) * secondsPerTick > gapLimit {
             queue.requestClear()
             softener.reset()
             captureTimeline.reset()

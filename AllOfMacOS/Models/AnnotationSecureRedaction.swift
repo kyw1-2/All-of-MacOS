@@ -21,8 +21,12 @@ enum AnnotationSecureRedaction {
     private static let cache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
         cache.countLimit = 64
+        cache.totalCostLimit = 32 * 1024 * 1024 // 7.27: bytes as well as entries
         return cache
     }()
+
+    /// 7.27: drops every cached source and result (Flatten Redactions).
+    static func clearCaches() { cache.removeAllObjects(); regionCache.removeAllObjects() }
 
     private final class CachedRegion {
         let source: CGImage // Retain identity so an allocator cannot recycle its address.
@@ -90,7 +94,7 @@ enum AnnotationSecureRedaction {
         addNoise(&output, seed: seed, amplitude: 10)
         breakIdentity(&output, original: source)
         guard let image = image(from: output) else { return nil }
-        cache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
 

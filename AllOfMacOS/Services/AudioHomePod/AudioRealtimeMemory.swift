@@ -28,12 +28,35 @@ enum AudioRealtimeMemory {
     @discardableResult
     static func wire(_ pointer: UnsafeMutableRawPointer, bytes: Int) -> Bool {
         guard bytes > 0 else { return false }
-        guard mlock(pointer, bytes) == 0 else {
-            failureCounter.add()
-            return false
+        // 7.27: wiring is counted per page. mlock/munlock act on whole pages
+        // (16 KB on Apple silicon) and do not nest, so two malloc'd buffers
+        // sharing a page lost their wiring when the first one was unwired.
+        pageLock.lock(); defer { pageLock.unlock() }
+        let pages = pageRange(pointer, bytes: bytes)
+        var locked: [UInt] = []
+        for page in pages where (pageUsers[page] ?? 0) == 0 {
+            guard mlock(UnsafeMutableRawPointer(bitPattern: page)!, pageSize) == 0 else {
+                for undo in locked { munlock(UnsafeMutableRawPointer(bitPattern: undo)!, pageSize) }
+                failureCounter.add()
+                return false
+            }
+            locked.append(page)
         }
+        for page in pages { pageUsers[page, default: 0] += 1 }
         wiredBytesCounter.add(UInt64(bytes))
         return true
+    }
+
+    private static let pageLock = NSLock()
+    nonisolated(unsafe) private static var pageUsers: [UInt: Int] = [:]
+    private static let pageSize = Int(getpagesize())
+
+    /// The page-aligned addresses `bytes` at `pointer` touch.
+    static func pageRange(_ pointer: UnsafeMutableRawPointer, bytes: Int) -> StrideTo<UInt> {
+        let size = UInt(pageSize)
+        let start = UInt(bitPattern: pointer) & ~(size - 1)
+        let end = (UInt(bitPattern: pointer) + UInt(bytes) + size - 1) & ~(size - 1)
+        return stride(from: start, to: end, by: Int(size))
     }
 
     /// Wires a buffer of `count` floats.
@@ -45,7 +68,17 @@ enum AudioRealtimeMemory {
     /// Releases what `wire` wired (nothing when it was not wired).
     static func unwire(_ pointer: UnsafeMutableRawPointer, bytes: Int, wired: Bool) {
         guard wired, bytes > 0 else { return }
-        munlock(pointer, bytes)
+        pageLock.lock()
+        for page in pageRange(pointer, bytes: bytes) {
+            let users = (pageUsers[page] ?? 1) - 1
+            if users <= 0 {
+                pageUsers[page] = nil
+                munlock(UnsafeMutableRawPointer(bitPattern: page)!, pageSize)
+            } else {
+                pageUsers[page] = users
+            }
+        }
+        pageLock.unlock()
         wiredBytesCounter.add(0 &- UInt64(bytes))
     }
 

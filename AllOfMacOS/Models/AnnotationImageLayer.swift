@@ -93,7 +93,7 @@ enum AnnotationImageCache {
     private static let cache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
         cache.countLimit = 48
-        cache.totalCostLimit = 768 * 1024 * 1024
+        cache.totalCostLimit = 256 * 1024 * 1024 // 7.27: was 768 MB
         return cache
     }()
 

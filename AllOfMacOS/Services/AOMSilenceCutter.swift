@@ -135,24 +135,40 @@ enum AOMSilenceCutter {
             reader.add(output)
             guard reader.startReading() else { throw Failure.unreadable }
             var levels: [Float] = []
-            var carry: [Float] = []
             let frameLength = 160
+            // 7.27: whole floats only (a length not divisible by 4 copied past
+            // the buffer's end; an empty block force-unwrapped a nil address),
+            // one reused buffer, and a running sum instead of a carry array.
+            var scratch = [Float](repeating: 0, count: 4_096)
+            var sum: Float = 0
+            var counted = 0
             while let buffer = output.copyNextSampleBuffer() {
                 try Task.checkCancellation()
                 guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-                let length = CMBlockBufferGetDataLength(block)
-                var samples = [Float](repeating: 0, count: length / MemoryLayout<Float>.size)
-                samples.withUnsafeMutableBytes { raw in
-                    _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: raw.baseAddress!)
+                let count = CMBlockBufferGetDataLength(block) / MemoryLayout<Float>.size
+                guard count > 0 else { continue }
+                if scratch.count < count { scratch = [Float](repeating: 0, count: count) }
+                let status = scratch.withUnsafeMutableBytes { raw -> OSStatus in
+                    guard let base = raw.baseAddress else { return kCMBlockBufferBadLengthParameterErr }
+                    return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size,
+                                                      destination: base)
                 }
-                carry += samples
-                let whole = carry.count / frameLength * frameLength
-                if whole > 0 {
-                    levels += Self.levels(samples: Array(carry[..<whole]), frameLength: frameLength)
-                    carry.removeFirst(whole)
+                guard status == kCMBlockBufferNoErr else { throw Failure.unreadable }
+                for index in 0..<count {
+                    let sample = scratch[index]
+                    sum += sample * sample
+                    counted += 1
+                    if counted == frameLength {
+                        let rms = (sum / Float(frameLength)).squareRoot()
+                        levels.append(rms > 1e-6 ? 20 * log10(rms) : -120)
+                        sum = 0; counted = 0
+                    }
                 }
             }
-            if !carry.isEmpty { levels += Self.levels(samples: carry, frameLength: frameLength) }
+            if counted > 0 {
+                let rms = (sum / Float(counted)).squareRoot()
+                levels.append(rms > 1e-6 ? 20 * log10(rms) : -120)
+            }
             guard reader.status != .failed else { throw Failure.unreadable }
             return levels
         }.value

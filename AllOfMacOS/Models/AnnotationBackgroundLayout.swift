@@ -100,6 +100,8 @@ struct AnnotationContentBounds: Equatable {
     private static let cacheLock = NSLock()
     nonisolated(unsafe) private static var cache: [(image: CGImage, bounds: AnnotationContentBounds)] = []
 
+    static func clearCache() { cacheLock.lock(); cache.removeAll(); cacheLock.unlock() }
+
     static func cached(for image: CGImage) -> AnnotationContentBounds {
         cacheLock.lock()
         if let hit = cache.first(where: { $0.image === image }) { cacheLock.unlock(); return hit.bounds }
@@ -179,9 +181,11 @@ enum AnnotationWallpaperLibrary {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalogCache: [String: [Wallpaper]] = [:]
+    /// 7.27: bounded in bytes too (48 full wallpapers could be gigabytes).
     private static let imageCache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
-        cache.countLimit = 48
+        cache.countLimit = 12
+        cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
 
@@ -232,7 +236,7 @@ enum AnnotationWallpaperLibrary {
             kCGImageSourceThumbnailMaxPixelSize: bucket,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        imageCache.setObject(image, forKey: key)
+        imageCache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
 }

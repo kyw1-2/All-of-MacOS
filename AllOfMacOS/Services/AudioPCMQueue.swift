@@ -649,7 +649,7 @@ final class StereoPCMQueue {
             phase -= Double(advance)
             position += UInt64(advance)
             slot += advance
-            if slot >= capacity { slot -= capacity }
+            if slot >= capacity { slot %= capacity } // 7.27: safe for any advance
         }
         return made
     }
