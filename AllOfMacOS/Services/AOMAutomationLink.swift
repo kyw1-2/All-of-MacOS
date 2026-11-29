@@ -48,6 +48,11 @@ enum AOMLinkConsent {
 
     /// Runs the Named Trigger a link names, asking first unless allowed.
     static func run(_ name: String, ask: (Trigger) -> Answer = askUser) {
+        // 7.27: a link obeys AOM's switch and pause like any trigger.
+        guard AutomationGate.isOn, !TriggerSuppression.shared.isPaused else {
+            GestureHUD.shared.show(title: "Link Ignored", detail: "All of MacOS automation is off or paused.")
+            return
+        }
         let candidates = ActionExecutor.namedTriggerCandidates(name)
         guard candidates.count == 1, let trigger = candidates.first else {
             GestureHUD.shared.show(title: candidates.isEmpty ? "No Named Trigger" : "Two Named Triggers Match",
@@ -76,7 +81,9 @@ enum AOMLinkConsent {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "A link asks to run “\(trigger.name)”"
-        alert.informativeText = "aom:// links can come from other apps and web pages. Run it only if you opened this link yourself. Always Allow is remembered for this automation; Forget Link Permissions in the launcher undoes it."
+        // 7.27: what it would do, with scripts and destructive steps called out.
+        alert.informativeText = "aom:// links can come from other apps and web pages. Run it only if you opened this link yourself. Always Allow is remembered for this automation; Forget Link Permissions in the launcher undoes it.\n\n"
+            + actionSummary(trigger.actions)
         // Return means Don't Run: a link that steals focus while you type can't run anything (Gemini 7.6).
         alert.addButton(withTitle: "Don't Run")
         alert.addButton(withTitle: "Run Once").keyEquivalent = ""
@@ -86,6 +93,32 @@ enum AOMLinkConsent {
         case .alertThirdButtonReturn: return .always
         default: return .no
         }
+    }
+
+    /// The steps a linked automation runs, the risky ones marked (pure).
+    static func actionSummary(_ actions: [TriggerAction], limit: Int = 8) -> String {
+        var lines: [String] = []
+        var risky = false
+        func walk(_ list: [TriggerAction]) {
+            for action in list where action.isEnabled {
+                let warn = riskyTypes.contains(action.actionType)
+                risky = risky || warn
+                if lines.count < limit { lines.append((warn ? "⚠︎ " : "• ") + action.displayName) }
+                walk(action.parameters.children ?? []); walk(action.parameters.elseChildren ?? [])
+            }
+        }
+        walk(actions)
+        if lines.isEmpty { return "It has no enabled steps." }
+        return (risky ? "It runs a script or a step that cannot be undone:\n" : "Steps:\n") + lines.joined(separator: "\n")
+    }
+
+    static let riskyTypes: Set<ActionType> = [.runShellScript, .runAppleScript, .runJavaScript, .emptyTrash, .forceQuitApplication]
+
+    private static var lastWindowLink = Date.distantPast
+    static func allowsWindowLink(now: Date = Date()) -> Bool {
+        guard now.timeIntervalSince(lastWindowLink) >= 1 else { return false }
+        lastWindowLink = now
+        return true
     }
 
     static func forgetAll() {

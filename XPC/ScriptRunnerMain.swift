@@ -56,27 +56,39 @@ final class Runner: NSObject, ScriptRunnerProtocol {
         close(fds[1])
         guard result == 0 else { return (-1, "Cannot spawn script", false) }
         _ = fcntl(fds[0], F_SETFL, O_NONBLOCK)
+        // 7.27: woken by the output and by the exit (dispatch sources), not a
+        // 10 ms sleep loop (a hundred wake-ups a second for a long script).
+        let io = DispatchQueue(label: "com.kyw.allofmacos.scriptrunner.io")
         var output = Data(); var buffer = [UInt8](repeating: 0, count: 8192)
         func drain() {
-            // Bound each drain so an infinite producer cannot starve the deadline.
-            for _ in 0..<32 {
+            while true {
                 let count = read(fds[0], &buffer, buffer.count)
                 guard count > 0 else { return }
                 if output.count < 65536 { output.append(contentsOf: buffer.prefix(min(count, 65536 - output.count))) }
             }
         }
+        let exited = DispatchSemaphore(value: 0)
+        let reader = DispatchSource.makeReadSource(fileDescriptor: fds[0], queue: io)
+        reader.setEventHandler { drain() }
+        let watcher = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: io)
+        watcher.setEventHandler { exited.signal() }
+        reader.resume(); watcher.resume()
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
-        var status: Int32 = 0; var timedOut = false
+        var status: Int32 = 0; var timedOut = false; var reaped = false
         while true {
-            drain()
-            if waitpid(pid, &status, WNOHANG) == pid { break }
+            let left = deadline - ProcessInfo.processInfo.systemUptime
+            // Woken at the exit, or every 250 ms to notice a cancel.
+            if exited.wait(timeout: .now() + max(0, min(0.25, left))) == .success { break }
+            if waitpid(pid, &status, WNOHANG) == pid { reaped = true; break } // an exit before the source armed
             if isCancelled() || ProcessInfo.processInfo.systemUptime >= deadline {
                 timedOut = true; kill(-pid, SIGKILL)
-                while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
                 break
             }
-            Thread.sleep(forTimeInterval: 0.01)
         }
+        if !reaped { while waitpid(pid, &status, 0) < 0 && errno == EINTR {} }
+        reader.cancel(); watcher.cancel()
+        io.sync {}
+        // Whatever is still buffered; no wait for a grandchild holding the pipe.
         drain()
         let code: Int32 = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
         return (code, String(decoding: output, as: UTF8.self), timedOut)

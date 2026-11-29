@@ -4,6 +4,33 @@ import UniformTypeIdentifiers
 
 /// AOM-owned, versioned document. The original pixels and editable objects are
 /// intentionally retained; use image export when sharing a flattened redaction.
+extension AnnotationObject {
+    static func isValidRect(_ rect: CGRect) -> Bool {
+        [rect.origin.x, rect.origin.y, rect.width, rect.height].allSatisfy { $0.isFinite && abs($0) <= 1_000_000 }
+            && rect.width >= 0 && rect.height >= 0
+    }
+
+    /// 7.27: what a project file and the object clipboard both accept: finite
+    /// geometry, bounded points, text and styles, valid text styles, rotation
+    /// and image layers, and at most 280 MB of image layers in all. The
+    /// clipboard checked less (negative sizes, any thickness or radius).
+    var isValidForImport: Bool {
+        guard Self.isValidRect(rect), points.count <= 200_000, text.utf8.count <= 1_000_000,
+              points.allSatisfy({ $0.x.isFinite && $0.y.isFinite && abs($0.x) <= 1_000_000 && abs($0.y) <= 1_000_000 }),
+              [style.thickness, style.fontSize, style.pixelBlockSize, style.blurRadius, style.cornerRadius]
+                .allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 10_000 }),
+              style.opacity.isFinite, (0...1).contains(style.opacity), style.hasValidTextStyle else { return false }
+        if let rotation, !(rotation.isFinite && abs(rotation) <= 100) { return false }
+        if let image, !image.isValid { return false }
+        return true
+    }
+
+    static func areValidForImport(_ objects: [AnnotationObject]) -> Bool {
+        let imageBytes = objects.reduce(0) { $0 + ($1.image?.pngData.count ?? 0) }
+        return imageBytes <= 280_000_000 && objects.allSatisfy(\.isValidForImport)
+    }
+}
+
 struct AnnotationProject: Codable {
     static let contentType = UTType(exportedAs: "com.kyw.allofmacos.annotation-project", conformingTo: .data)
     var version: Int = 1
@@ -46,29 +73,9 @@ struct AnnotationProject: Codable {
               Int64(width) * Int64(height) <= 100_000_000 else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        func validRect(_ rect: CGRect) -> Bool {
-            [rect.origin.x, rect.origin.y, rect.width, rect.height].allSatisfy { $0.isFinite && abs($0) <= 1_000_000 }
-                && rect.width >= 0 && rect.height >= 0
-        }
-        // Text styles, rotation and image layers are checked as well.
-        func validAdditions(_ object: AnnotationObject) -> Bool {
-            guard object.style.hasValidTextStyle else { return false }
-            if let rotation = object.rotation, !(rotation.isFinite && abs(rotation) <= 100) { return false }
-            if let image = object.image, !image.isValid { return false }
-            return true
-        }
-        let imageBytes = project.objects.reduce(0) { $0 + ($1.image?.pngData.count ?? 0) }
-        guard imageBytes <= 280_000_000, project.objects.allSatisfy(validAdditions) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        guard project.crop.map(validRect) ?? true,
-              project.objects.allSatisfy({ object in
-                  validRect(object.rect) && object.points.count <= 200_000 && object.text.utf8.count <= 1_000_000 &&
-                  object.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && abs($0.x) <= 1_000_000 && abs($0.y) <= 1_000_000 } &&
-                  [object.style.thickness, object.style.fontSize, object.style.pixelBlockSize,
-                   object.style.blurRadius, object.style.cornerRadius].allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 10_000 } &&
-                  object.style.opacity.isFinite && (0...1).contains(object.style.opacity)
-              }), project.background.isValid else {
+        // 7.27: one rule set, shared with the object clipboard.
+        guard project.crop.map(AnnotationObject.isValidRect) ?? true,
+              AnnotationObject.areValidForImport(project.objects), project.background.isValid else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let image: CGImage

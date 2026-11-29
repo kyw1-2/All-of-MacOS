@@ -744,9 +744,13 @@ final class PaletteAIChat: ObservableObject {
         let folder = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/AllOfMacOS/AI", isDirectory: true)
         let file = folder.appendingPathComponent("continue-\(cli.rawValue).command")
-        let script = "#!/bin/zsh -l\ncd ~\n\(command)\n"
+        // 7.27: the file (which quotes the last question) removes itself once
+        // Terminal has read it, and the AI folder is private to the user.
+        let script = "#!/bin/zsh -l\nrm -f -- \"$0\"\ncd ~\n\(command)\n"
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
         } catch {
@@ -989,8 +993,11 @@ final class AOMLatestWriter: @unchecked Sendable {
             beforeWrite?(mine)
             do {
                 let data = try encode()
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                // 7.27: chats quote clipboard, window and screen text: 0700 / 0600.
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
                 try data.write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             } catch {
                 NSLog("[AOM] Couldn't save %@: %@", url.lastPathComponent, error.localizedDescription)
             }

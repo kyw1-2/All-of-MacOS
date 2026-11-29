@@ -1,10 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CONTENTS="$1"
+CONTENTS="${1:?Usage: build-runner.sh Contents [signing-identity]}"
 SIGN_ID="$("$ROOT/scripts/resolve-signing-identity.sh" "${2:-${ALLOFMACOS_SIGN_ID:-AOM Dev}}")"
 HELPER="$CONTENTS/XPCServices/ScriptRunner.xpc"
 mkdir -p "$HELPER/Contents/MacOS"
-xcrun swiftc -O -target "$(uname -m)-apple-macosx14.0" "$ROOT/AllOfMacOS/Services/ScriptRunnerClient.swift" "$ROOT/XPC/ScriptRunnerMain.swift" -o "$HELPER/Contents/MacOS/ScriptRunner"
+# 7.27: the same architectures as the hardware helper (ARCHS, default this
+# Mac's), with the SDK named, combined with lipo.
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+ARCHES="${ARCHS:-$(uname -m)}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+BINARIES=()
+for ARCH in $ARCHES; do
+    xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx14.0" -sdk "$SDK" \
+        "$ROOT/AllOfMacOS/Services/ScriptRunnerClient.swift" "$ROOT/XPC/ScriptRunnerMain.swift" -o "$WORK/$ARCH"
+    BINARIES+=("$WORK/$ARCH")
+done
+xcrun lipo -create "${BINARIES[@]}" -output "$HELPER/Contents/MacOS/ScriptRunner"
 cp "$ROOT/XPC/Info.plist" "$HELPER/Contents/Info.plist"
 codesign --force --sign "$SIGN_ID" "$HELPER"

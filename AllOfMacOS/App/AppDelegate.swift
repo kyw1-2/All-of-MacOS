@@ -398,6 +398,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if let command = AOMAutomationLink.parse(link) {
                 Task { @MainActor in
+                    // 7.27: links that open AOM's own windows are limited to one
+                    // a second, so a page cannot flood the screen with them.
+                    if case .trigger = command {} else { guard AOMLinkConsent.allowsWindowLink() else { return } }
                     switch command {
                     case .trigger(let name): AOMLinkConsent.run(name)
                     case .showMenu(let name):

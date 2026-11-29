@@ -140,9 +140,21 @@ final class TextCaptureController {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
                                              options: [.urlReadingFileURLsOnly: true]) as? [URL] {
             for url in urls {
+                // 7.27: at most 200 MB and 100 MP, and decoded no larger than
+                // OCR needs (8192 px), so a huge file cannot exhaust memory.
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
-                      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+                      values?.isRegularFile == true, (values?.fileSize ?? .max) <= 200_000_000,
+                      let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                      let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                      let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                      width > 0, height > 0, Int64(width) * Int64(height) <= 100_000_000,
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: min(8192, max(width, height)),
+                        kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { continue }
                 return image
             }
         }

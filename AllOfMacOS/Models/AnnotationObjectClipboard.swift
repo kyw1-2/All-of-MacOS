@@ -42,18 +42,9 @@ enum AnnotationObjectClipboard {
               payload.version == 1, !payload.objects.isEmpty, payload.objects.count <= maximumObjects else {
             return nil
         }
-        func finite(_ r: CGRect) -> Bool {
-            [r.minX, r.minY, r.width, r.height].allSatisfy { $0.isFinite && abs($0) <= 1_000_000 }
-        }
-        let valid = payload.objects.allSatisfy { object in
-            finite(object.rect) && object.points.count <= 200_000
-                && object.points.allSatisfy { $0.x.isFinite && $0.y.isFinite }
-                && object.text.utf8.count <= 1_000_000
-                && object.style.opacity.isFinite && (0...1).contains(object.style.opacity)
-                && object.style.hasValidTextStyle
-                && (object.image?.isValid ?? true)
-                && (object.rotation?.isFinite ?? true)
-        }
+        // 7.27: the project file's rules (it checked less: negative sizes,
+        // unbounded radii and thickness, no total for image layers).
+        let valid = AnnotationObject.areValidForImport(payload.objects)
         return valid ? payload.objects : nil
     }
 

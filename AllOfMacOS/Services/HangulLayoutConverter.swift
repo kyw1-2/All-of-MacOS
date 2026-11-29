@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import ApplicationServices
 
 /// 7.22 (DeepSeek 7.21 report §4.7): text typed with the wrong input source
@@ -267,7 +268,8 @@ final class TypingAutoFix {
 
     /// One typed character (the tap's text). Returns nothing: the key always goes through.
     func observe(_ text: String, bundleID: String) {
-        guard Self.isEnabled else { return }
+        // 7.27: nothing is collected or rewritten in a password field.
+        guard Self.isEnabled, !IsSecureEventInputEnabled() else { word = ""; return }
         if bundleID != app { word = ""; app = bundleID }
         if text.count == 1, let c = text.first, c.isASCII, c.isLetter {
             word.append(c)
@@ -275,16 +277,25 @@ final class TypingAutoFix {
             return
         }
         defer { word = "" }
-        guard text == " ", !Self.excludedApps.contains(bundleID),
+        guard text == " ", !Self.excludedApps.contains(bundleID), !bundleID.hasPrefix("com.jetbrains."),
               !(InputSources.currentID() ?? "").localizedCaseInsensitiveContains("Korean"),
               let converted = Self.candidate(word, isEnglishWord: Self.isEnglishWord) else { return }
         let erase = word.count + 1
         // After the space has gone in: erase the word and the space, type the fix.
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.03) {
-            TypedStringEngine.shared.erase(erase)
-            DispatchQueue.main.async {
-                ActionExecutor.typeReplacementText(converted + " ")
-                KeyboardLayoutFixer.switchInputSource(korean: true)
+        // 7.27: the same app still in front and no secure entry, both before
+        // the erase and before the retype (30 ms is long enough to switch).
+        func stillValid() -> Bool {
+            !IsSecureEventInputEnabled() && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+            guard stillValid() else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                TypedStringEngine.shared.erase(erase)
+                DispatchQueue.main.async {
+                    guard stillValid() else { return }
+                    ActionExecutor.typeReplacementText(converted + " ")
+                    KeyboardLayoutFixer.switchInputSource(korean: true)
+                }
             }
         }
     }

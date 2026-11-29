@@ -1005,6 +1005,7 @@ enum ActionTree {
                         ["current", "primary", "next", "pointer"].contains(p.snapDisplay ?? "current") else { return "Custom snap area must fit within display (0–100%)." }
                 }
                 if let pattern = p.windowTitleRegex, !pattern.isEmpty, (pattern.count > 256 || (try? NSRegularExpression(pattern: pattern)) == nil) { return "Invalid window title regex." }
+                if let pattern = p.windowTitleRegex, AOMRegexCache.isRisky(pattern) { return "This window title regex repeats a repeated group, which can take very long to match; simplify it." }
             }
             return nil
         }

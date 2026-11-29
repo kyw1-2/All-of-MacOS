@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CoreAudio
 import Vision
 
@@ -163,7 +164,11 @@ final class ScreenTextWatcher {
     deinit { stop() }
 
     private func tick() {
-        guard !busy, ScreenCaptureService.hasPermission, !PresetManager.isRunningTests else { return }
+        // 7.27: never while the screen is locked, a password field has focus,
+        // or AOM's automation is off or paused.
+        guard !busy, ScreenCaptureService.hasPermission, !PresetManager.isRunningTests,
+              AutomationGate.isOn, !TriggerSuppression.shared.isPaused,
+              !ScreenLock.isLocked, !IsSecureEventInputEnabled() else { return }
         busy = true
         guard let bounds = Self.bounds(for: area) else { busy = false; return }
         Task { @MainActor [weak self] in
