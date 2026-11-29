@@ -47,7 +47,7 @@ enum TriggerGate {
                 // A changed binding or an app/group that no longer matches cannot
                 // send a delayed action into the new foreground application.
                 guard ActionExecutor.registeredTriggers.contains(trigger),
-                      ActionExecutor.cheatSheetTriggers().contains(where: { $0.id == triggerID }) else { return }
+                      ActionExecutor.isTriggerActive(trigger) else { return }
                 delayElapsed.insert(triggerID)
                 defer { delayElapsed.remove(triggerID) }
                 redispatch()

@@ -183,9 +183,17 @@ enum ClipboardItemClassifier {
             (lines.count == 1 && hits >= 1 && text.count < 200 && text.first.map { !$0.isUppercase } == true)
     }
 
+    /// 7.27: one tagger, reused under a lock (NLTagger is not thread-safe);
+    /// a new one per classification loaded the model each time.
+    private static let nameTagger = AOMLocked(NLTagger(tagSchemes: [.nameType]))
+
     private static func nameClass(_ text: String) -> ClipboardItemClass? {
-        let tagger = NLTagger(tagSchemes: [.nameType])
+        nameTagger.withValue { tagger in nameClass(text, tagger: tagger) }
+    }
+
+    private static func nameClass(_ text: String, tagger: NLTagger) -> ClipboardItemClass? {
         tagger.string = text
+        defer { tagger.string = "" }
         var person = 0, org = 0, words = 0
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .nameType,
                              options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, _ in
@@ -673,7 +681,9 @@ final class ClipboardIntelligence {
     }
 
     private var classCache: [UUID: (digest: Int, value: ClipboardItemClass)] = [:]
-    private var logs: [ObjectIdentifier: ClipboardPasteLog] = [:]
+    /// 7.27: keyed weakly by the store. An `ObjectIdentifier` key outlived a
+    /// released store, and a new store at the same address got its log.
+    private let logs = NSMapTable<ClipboardStore, ClipboardPasteLog>.weakToStrongObjects()
     private(set) var lastContext = ClipboardDestinationContext()
 
     /// Testing seams. Production reads the focused element through
@@ -684,10 +694,9 @@ final class ClipboardIntelligence {
     var secureInputProbe: () -> Bool = { IsSecureEventInputEnabled() }
 
     func log(for store: ClipboardStore) -> ClipboardPasteLog {
-        let key = ObjectIdentifier(store)
-        if let log = logs[key] { return log }
+        if let log = logs.object(forKey: store) { return log }
         let log = ClipboardPasteLog(directory: store.directory)
-        logs[key] = log
+        logs.setObject(log, forKey: store)
         return log
     }
 
@@ -696,6 +705,7 @@ final class ClipboardIntelligence {
         if let cached = classCache[entry.id], cached.digest == digest { return cached.value }
         let value = ClipboardItemClassifier.classify(entry)
         classCache[entry.id] = (digest, value)
+        pruneCachesIfNeeded()
         return value
     }
 
@@ -737,6 +747,18 @@ final class ClipboardIntelligence {
     private var suggestionGeneration = 0
     private var lastModelRefinement = Date.distantPast
     private var modelAttempted = Set<UUID>()
+
+    /// 7.27: verdicts of deleted or expired items are dropped once the
+    /// caches pass their bound (they grew for as long as AOM ran).
+    static let cacheLimit = 2_000
+    private func pruneCachesIfNeeded() {
+        guard classCache.count > Self.cacheLimit || modelAttempted.count > Self.cacheLimit else { return }
+        let live = Set(ClipboardStore.shared.entries.map(\.id))
+        classCache = classCache.filter { live.contains($0.key) }
+        modelAttempted.formIntersection(live)
+        if classCache.count > Self.cacheLimit { classCache.removeAll() }
+        if modelAttempted.count > Self.cacheLimit { modelAttempted.removeAll() }
+    }
     private static let suggestionQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-suggestions", qos: .userInitiated)
 
     /// Whether the optional screen look may run for a context the

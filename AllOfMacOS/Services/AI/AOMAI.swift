@@ -419,21 +419,14 @@ enum AOMAIConfig {
 
     /// `printenv` for each name in an interactive login zsh, with a timeout.
     nonisolated static func shellEnvironment(_ names: [String]) -> [String: String] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
         // NUL-separated name=value pairs; nothing but these names is read.
         let script = names.map { "printf '%s=%s\\0' \($0) \"${\($0)}\"" }.joined(separator: "; ")
-        process.arguments = ["-ilc", script]
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return [:] }
-        let deadline = Date().addingTimeInterval(8)
-        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        if process.isRunning { process.terminate(); return [:] }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        return parseEnvironment(String(decoding: data, as: UTF8.self))
+        // 7.27: the shared runner drains the pipe while zsh runs. Reading it
+        // only after exit stalled zsh for the full 8 s once a .zshrc printed
+        // more than a pipe holds (64 KB).
+        let result = AOMProcessRunner.run("/bin/zsh", ["-ilc", script], timeout: 8, outputLimit: 1 << 20)
+        guard result.succeeded else { return [:] }
+        return parseEnvironment(result.stdoutText)
     }
 
     /// Pure: "A=1\0B=\0" → ["A": "1"] (empty values dropped).
@@ -1076,8 +1069,15 @@ extension AOMAIClient {
     }
 
     /// The growing message list a tool conversation sends each round.
+    /// 7.27: the transcript the tool loop grows between requests, behind a
+    /// lock (it was an unsynchronised `@unchecked Sendable` box).
     final class MessageBox: @unchecked Sendable {
-        var messages: [[String: Any]]
-        init(messages: [[String: Any]]) { self.messages = messages }
+        private let lock = NSLock()
+        private var stored: [[String: Any]]
+        init(messages: [[String: Any]]) { stored = messages }
+        var messages: [[String: Any]] {
+            get { lock.lock(); defer { lock.unlock() }; return stored }
+            set { lock.lock(); stored = newValue; lock.unlock() }
+        }
     }
 }

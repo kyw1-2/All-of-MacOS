@@ -86,6 +86,16 @@ class ActionExecutor {
         }.sorted { $0.order < $1.order }
     }
 
+    /// 7.27: whether one trigger is among `cheatSheetTriggers()`, resolving
+    /// only its own input (O(N), where filtering every trigger was O(N²)).
+    static func isTriggerActive(_ trigger: Trigger) -> Bool {
+        TriggerResolver.resolve(registeredTriggers, payload: trigger.input, frontBundleID: externalBundleID,
+            payloadOf: { $0.input }, appBundleIDOf: { $0.appBundleID },
+            modifiers: trigger.requiredModifiers ?? 0, requiredModifiersOf: { $0.requiredModifiers },
+            groups: activationGroups, activationGroupIDOf: { $0.activationGroupID })
+            .contains { $0.id == trigger.id }
+    }
+
     static func releaseHold(_ id: UUID) { if holds[id] != nil { cancelSequence(id) } }
     static func cancelSequence(_ id: UUID) {
         TriggerGate.cancel(id)
@@ -627,21 +637,24 @@ class ActionExecutor {
             // the same 1...1440 range the form offers.
             let minutes = action.parameters.keepAwakeMinutes.flatMap { $0.isFinite ? Int(min(max($0, 1), 1440)) : nil }
             let keepDisplay = action.parameters.keepDisplayOn ?? false
-            result = MainActor.assumeIsolated {
-                KeepAwakeService.shared.toggle(minutes: minutes, keepDisplay: keepDisplay)
+            // 7.27: assumeIsolated trapped when a later step of a sequence ran
+            // this off the main thread; off main it hops there instead.
+            if Thread.isMainThread {
+                result = MainActor.assumeIsolated {
+                    KeepAwakeService.shared.toggle(minutes: minutes, keepDisplay: keepDisplay)
+                }
+            } else {
+                onMain { _ = KeepAwakeService.shared.toggle(minutes: minutes, keepDisplay: keepDisplay) }
             }
         case .showWindowSwitcher, .setAppVolume, .toggleAppMute, .setAppAudioOutput, .toggleMuteAllApps, .muteFrontAppAudio:
             break // Handled above with completion reporting (Codex F21: copies here never ran).
         case .showAudioMixer:
-            MainActor.assumeIsolated { AppAudioMixerService.shared.showPanel() }
+            onMain { AppAudioMixerService.shared.showPanel() } // 7.27: was assumeIsolated from any thread
         case .lockScreen:
-            if let lib = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY) {
-                typealias LockFn = @convention(c) () -> Void
-                if let sym = dlsym(lib, "SACLockScreenImmediate") {
-                    let lock = unsafeBitCast(sym, to: LockFn.self)
-                    lock()
-                    return
-                }
+            // 7.27: resolved once (each lock opened the framework again and never closed it).
+            if let lock = lockScreenFunction {
+                lock()
+                return
             }
             result = SyntheticInput.key(12, flags: [.maskControl, .maskCommand])
         case .toggleDarkMode:
@@ -726,6 +739,13 @@ class ActionExecutor {
             }
         }
     }
+
+    private typealias LockScreenFunction = @convention(c) () -> Void
+    private static let lockScreenFunction: LockScreenFunction? = {
+        guard let lib = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+              let symbol = dlsym(lib, "SACLockScreenImmediate") else { return nil }
+        return unsafeBitCast(symbol, to: LockScreenFunction.self)
+    }()
 
     /// Runs `work` on the main actor from whatever thread the executor is on.
     ///

@@ -14,31 +14,21 @@ enum SystemToolsCommand {
     /// Runs to completion and captures both streams. Blocking: call it off
     /// the main thread. Standard error is drained on a background queue so a
     /// chatty helper can't fill one pipe while the other is being read.
+    /// 7.27: through the shared `AOMProcessRunner`, now with a time limit
+    /// (there was none) and both pipes drained the same way.
+    static let timeout: TimeInterval = 600
+
     static func run(_ path: String, _ arguments: [String]) throws -> Output {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        process.standardInput = FileHandle.nullDevice
-        try process.run()
-        var errorData = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            errorData = err.fileHandleForReading.readDataToEndOfFile()
-            group.leave()
+        let result = AOMProcessRunner.run(path, arguments, timeout: timeout)
+        if let launchError = result.launchError {
+            throw SystemToolError.commandFailed(command: URL(fileURLWithPath: path).lastPathComponent, status: -1, message: launchError)
         }
-        let outputData = out.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
-        process.waitUntilExit()
-        return Output(status: process.terminationStatus,
-                      stdout: String(decoding: outputData, as: UTF8.self),
-                      stderr: String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        return Output(status: result.timedOut ? -1 : result.status,
+                      stdout: result.stdoutText,
+                      stderr: (result.timedOut ? "Stopped after \(Int(timeout)) seconds. " : "")
+                        + result.stderrText.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// `run` that throws `SystemToolError.commandFailed` on a non-zero exit.
     @discardableResult
     static func runChecked(_ path: String, _ arguments: [String]) throws -> Output {
         let output = try run(path, arguments)

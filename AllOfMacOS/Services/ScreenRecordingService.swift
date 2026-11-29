@@ -1153,21 +1153,15 @@ enum RecordingFocus {
     }
 
     nonisolated private static func launch(_ shortcut: String) -> (ok: Bool, message: String) {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-        task.arguments = ["run", shortcut]
-        let errors = Pipe()
-        task.standardError = errors
-        task.standardOutput = FileHandle.nullDevice
-        do { try task.run() } catch { return (false, error.localizedDescription) }
         // A Shortcut that waits on UI must not leave Focus in limbo forever.
-        let deadline = Date().addingTimeInterval(10)
-        while task.isRunning, Date() < deadline { usleep(50_000) }
-        if task.isRunning { task.terminate(); return (false, "Timed out after 10 seconds") }
-        let detail = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if task.terminationStatus == 0 { return (true, "") }
-        return (false, detail.isEmpty ? "Exit status \(task.terminationStatus)" : String(detail.prefix(200)))
+        // 7.27: the shared runner (stderr drained while it runs, SIGKILL
+        // after SIGTERM) instead of a 50 ms sleep loop.
+        let result = AOMProcessRunner.run("/usr/bin/shortcuts", ["run", shortcut], timeout: 10, outputLimit: 64 << 10)
+        if let launchError = result.launchError { return (false, launchError) }
+        if result.timedOut { return (false, "Timed out after 10 seconds") }
+        if result.status == 0 { return (true, "") }
+        let detail = result.stderrText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (false, detail.isEmpty ? "Exit status \(result.status)" : String(detail.prefix(200)))
     }
 }
 

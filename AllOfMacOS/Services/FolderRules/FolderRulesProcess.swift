@@ -38,54 +38,13 @@ enum FolderRulesProcess {
         }
     }
 
-    private final class Buffer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var stored = Data()
-        func set(_ data: Data) { lock.lock(); stored = data; lock.unlock() }
-        var data: Data { lock.lock(); defer { lock.unlock() }; return stored }
-    }
-
+    /// 7.27: runs through the shared `AOMProcessRunner`.
     static func run(_ request: Request) -> Result {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: request.executable)
-        process.arguments = request.arguments
-        process.standardInput = FileHandle.nullDevice
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do {
-            try process.run()
-        } catch {
-            return Result(status: -1, stdout: Data(), stderr: "", launchError: error.localizedDescription)
+        let result = AOMProcessRunner.run(request.executable, request.arguments, timeout: max(0.1, request.timeout))
+        if let launchError = result.launchError {
+            return Result(status: -1, stdout: Data(), stderr: "", launchError: launchError)
         }
-        // Both pipes drain while the process runs, so a chatty helper can't
-        // fill one pipe and stall.
-        let outBuffer = Buffer(), errBuffer = Buffer()
-        let readers = DispatchGroup()
-        for (pipe, buffer) in [(out, outBuffer), (err, errBuffer)] {
-            readers.enter()
-            DispatchQueue.global(qos: .utility).async {
-                buffer.set(pipe.fileHandleForReading.readDataToEndOfFile())
-                readers.leave()
-            }
-        }
-        var timedOut = false
-        if finished.wait(timeout: .now() + max(0.1, request.timeout)) == .timedOut {
-            timedOut = true
-            process.terminate()
-            if finished.wait(timeout: .now() + 3) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                _ = finished.wait(timeout: .now() + 3)
-            }
-        }
-        // A grandchild that inherited a pipe could keep it open; don't wait forever.
-        _ = readers.wait(timeout: .now() + 5)
-        return Result(status: process.isRunning ? -1 : process.terminationStatus,
-                      stdout: outBuffer.data,
-                      stderr: String(decoding: errBuffer.data, as: UTF8.self),
-                      timedOut: timedOut)
+        return Result(status: result.status, stdout: result.stdout, stderr: result.stderrText, timedOut: result.timedOut)
     }
 
     /// stderr without hdiutil's "is deprecated" notes, joined on one line.

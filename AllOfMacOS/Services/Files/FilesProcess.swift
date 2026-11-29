@@ -28,55 +28,13 @@ enum FilesProcess {
     }
 
     /// Cancels a running tool from another thread.
-    final class Handle: @unchecked Sendable {
-        private let lock = NSLock()
-        private var process: Process?
-        private var cancelled = false
-        var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-        func cancel() {
-            lock.lock(); cancelled = true; let running = process; lock.unlock()
-            if running?.isRunning == true { running?.terminate() }
-        }
-        fileprivate func attach(_ process: Process) -> Bool {
-            lock.lock(); defer { lock.unlock() }
-            self.process = process
-            return !cancelled
-        }
-    }
+    typealias Handle = AOMProcessRunner.Handle
 
+    /// 7.27: runs through the shared `AOMProcessRunner`.
     static func run(_ path: String, _ arguments: [String], timeout: TimeInterval, handle: Handle? = nil) -> Output {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        let out = Pipe()
-        let err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        let collected = Collector()
-        out.fileHandleForReading.readabilityHandler = { collected.appendOut($0.availableData) }
-        err.fileHandleForReading.readabilityHandler = { collected.appendErr($0.availableData) }
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch {
-            out.fileHandleForReading.readabilityHandler = nil
-            err.fileHandleForReading.readabilityHandler = nil
-            return Output(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false)
-        }
-        if let handle, !handle.attach(process) { process.terminate() }
-        var timedOut = false
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            timedOut = true
-            process.terminate()
-            if finished.wait(timeout: .now() + 2) == .timedOut { kill(process.processIdentifier, SIGKILL); process.waitUntilExit() }
-        }
-        out.fileHandleForReading.readabilityHandler = nil
-        err.fileHandleForReading.readabilityHandler = nil
-        // Not readDataToEndOfFile (Codex F15): a child that kept the pipe
-        // open would hold this call after the tool itself had exited.
-        collected.appendOut(out.fileHandleForReading.drainWithoutWaiting())
-        collected.appendErr(err.fileHandleForReading.drainWithoutWaiting())
-        return Output(status: process.terminationStatus, stdout: collected.stdout, stderr: collected.stderr, timedOut: timedOut)
+        let result = AOMProcessRunner.run(path, arguments, timeout: timeout, handle: handle)
+        if let launchError = result.launchError { return Output(status: -1, stdout: "", stderr: launchError, timedOut: false) }
+        return Output(status: result.status, stdout: result.stdoutText, stderr: result.stderrText, timedOut: result.timedOut)
     }
 
     /// Throws a readable error for a failed or stopped run.
@@ -89,15 +47,5 @@ enum FilesProcess {
             throw Failure.failed(tool, output.status, output.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return output
-    }
-
-    private final class Collector: @unchecked Sendable {
-        private let lock = NSLock()
-        private var outData = Data()
-        private var errData = Data()
-        func appendOut(_ data: Data) { lock.lock(); outData.append(data); lock.unlock() }
-        func appendErr(_ data: Data) { lock.lock(); errData.append(data); lock.unlock() }
-        var stdout: String { lock.lock(); defer { lock.unlock() }; return String(decoding: outData, as: UTF8.self) }
-        var stderr: String { lock.lock(); defer { lock.unlock() }; return String(decoding: errData, as: UTF8.self) }
     }
 }

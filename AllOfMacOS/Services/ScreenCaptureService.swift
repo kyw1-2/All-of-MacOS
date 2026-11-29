@@ -150,17 +150,38 @@ final class ScreenCaptureService {
     /// deadline the whole capture path would sit there with no UI and no message,
     /// which is the worst possible failure for something bound to a gesture.
     static func withDeadline<T>(seconds: Double, _ work: @escaping () async throws -> T) async throws -> T {
-        try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await work() }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                throw CaptureError.captureFailed("Screen capture did not respond within \(Int(seconds)) seconds. Check Screen Recording permission.")
+        // 7.27: a task group cannot leave before all its children finish, so a
+        // ScreenCaptureKit call that never answered kept the "timeout" waiting
+        // forever. The work and the timer are separate tasks now; whichever
+        // ends first answers, the other is cancelled and left behind.
+        let once = AOMLocked<CheckedContinuation<T, Error>?>(nil)
+        func finish(_ result: Result<T, Error>) {
+            guard let continuation = once.withValue({ value -> CheckedContinuation<T, Error>? in
+                defer { value = nil }
+                return value
+            }) else { return }
+            continuation.resume(with: result)
+        }
+        let workTask = AOMLocked<Task<Void, Never>?>(nil)
+        let timerTask = AOMLocked<Task<Void, Never>?>(nil)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
+                once.value = continuation
+                workTask.value = Task {
+                    do { finish(.success(try await work())) } catch { finish(.failure(error)) }
+                    timerTask.value?.cancel()
+                }
+                timerTask.value = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    finish(.failure(CaptureError.captureFailed(
+                        "Screen capture did not respond within \(Int(seconds)) seconds. Check Screen Recording permission.")))
+                    workTask.value?.cancel()
+                }
             }
-            guard let first = try await group.next() else {
-                throw CaptureError.captureFailed("Screen capture returned no result.")
-            }
-            group.cancelAll()
-            return first
+        } onCancel: {
+            finish(.failure(CancellationError()))
+            workTask.value?.cancel(); timerTask.value?.cancel()
         }
     }
 

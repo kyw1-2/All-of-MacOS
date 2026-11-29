@@ -20,8 +20,11 @@ final class NativeChargeLimit {
     private let set: SetLimit
     private let disable: Disable
 
+    /// 7.27: opened once per process, not once per instance.
+    private static let frameworkLoaded = dlopen("/System/Library/PrivateFrameworks/PowerUI.framework/PowerUI", RTLD_LAZY) != nil
+
     init?() {
-        guard dlopen("/System/Library/PrivateFrameworks/PowerUI.framework/PowerUI", RTLD_LAZY) != nil,
+        guard Self.frameworkLoaded,
               let cls = NSClassFromString("PowerUISmartChargeClient"),
               let alloc = class_getClassMethod(cls, NSSelectorFromString("alloc")),
               let initialize = Self.method(cls, "initWithClientName:", result: "@", arguments: ["@"]),

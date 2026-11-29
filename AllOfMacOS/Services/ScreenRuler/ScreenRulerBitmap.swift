@@ -111,7 +111,8 @@ struct ScreenRulerBitmap: @unchecked Sendable {
     func span(from start: ScreenRulerPixel, axis: Axis, tolerance: Double) -> ScreenRulerSpan? {
         guard contains(start) else { return nil }
         let limit = Self.threshold(for: tolerance)
-        return pixels.withUnsafeBufferPointer { buffer -> ScreenRulerSpan in
+        return pixels.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> ScreenRulerSpan in
+            let buffer = raw.bindMemory(to: UInt8.self)
             let base = buffer.baseAddress!
             let origin = (start.y * width + start.x) * 4
             let r = Int(base[origin]), g = Int(base[origin + 1]), b = Int(base[origin + 2]), a = Int(base[origin + 3])
@@ -147,7 +148,8 @@ struct ScreenRulerBitmap: @unchecked Sendable {
     func backgroundColor(around rect: ScreenRulerPixelRect) -> UInt32? {
         let area = rect.clamped(width: width, height: height)
         guard !area.isEmpty else { return nil }
-        return pixels.withUnsafeBufferPointer { buffer -> UInt32? in
+        return pixels.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> UInt32? in
+            let buffer = raw.bindMemory(to: UInt8.self)
             let base = buffer.baseAddress!
             var counts: [UInt32: Int] = [:]
             @inline(__always) func add(_ x: Int, _ y: Int) {
@@ -181,7 +183,8 @@ struct ScreenRulerBitmap: @unchecked Sendable {
         let limit = Self.threshold(for: tolerance)
         let r = Int(background >> 24 & 0xFF), g = Int(background >> 16 & 0xFF)
         let b = Int(background >> 8 & 0xFF), a = Int(background & 0xFF)
-        return pixels.withUnsafeBufferPointer { buffer -> ScreenRulerPixelRect? in
+        return pixels.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> ScreenRulerPixelRect? in
+            let buffer = raw.bindMemory(to: UInt8.self)
             let base = buffer.baseAddress!
             @inline(__always) func isBackground(_ x: Int, _ y: Int) -> Bool {
                 let offset = (y * width + x) * 4

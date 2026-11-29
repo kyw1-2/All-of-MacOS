@@ -142,18 +142,14 @@ final class MacMagicSystemToolService {
     /// Runs a helper to completion and returns its exit status and standard
     /// error (standard output is discarded).
     static func run(_ command: ToolCommand) throws -> (status: Int32, message: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: command.path)
-        process.arguments = command.arguments
-        let errors = Pipe()
-        process.standardError = errors
-        process.standardOutput = FileHandle.nullDevice
-        try process.run()
-        // Read before waiting, so a chatty helper cannot fill the pipe and stall.
-        let data = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let message = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return (process.terminationStatus, message)
+        // 7.27: the shared runner, with a time limit.
+        let result = AOMProcessRunner.run(command.path, command.arguments, timeout: 300, outputLimit: 1 << 20)
+        if let launchError = result.launchError {
+            throw SystemToolError.commandFailed(command: URL(fileURLWithPath: command.path).lastPathComponent,
+                                                status: -1, message: launchError)
+        }
+        let message = result.stderrText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (result.timedOut ? -1 : result.status, result.timedOut ? "Stopped after 300 seconds. " + message : message)
     }
 
     /// Restarts the Finder process cleanly.
@@ -164,13 +160,12 @@ final class MacMagicSystemToolService {
         }
         try? await Task.sleep(nanoseconds: 300_000_000)
         // If Finder does not auto-relaunch immediately, open it
-        if NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == "com.apple.finder" }).isEmpty {
-            NSWorkspace.shared.launchApplication(
-                withBundleIdentifier: "com.apple.finder",
-                options: [],
-                additionalEventParamDescriptor: nil,
-                launchIdentifier: nil
-            )
+        // 7.27: the current API (launchApplication(withBundleIdentifier:) is deprecated).
+        if NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == "com.apple.finder" }).isEmpty,
+           let finder = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder") {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            _ = try? await NSWorkspace.shared.openApplication(at: finder, configuration: configuration)
         }
     }
 
@@ -216,33 +211,33 @@ final class MacMagicSystemToolService {
 
     /// Identifies all processes currently locking or holding open file descriptors for a target path.
     func findProcessesLockingFile(at url: URL) async throws -> [LockingProcess] {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        process.arguments = [url.path]
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        // 7.27: lsof's field output (-F), so a command with spaces ("Google
+        // Chrome Helper") parses, through the shared runner (stderr drained,
+        // a time limit) instead of a blocking wait on the async pool.
+        let result = await AOMProcessRunner.run("/usr/sbin/lsof", ["-F", "pcLf", "--", url.path], timeout: 20)
+        if let launchError = result.launchError {
+            throw SystemToolError.commandFailed(command: "lsof", status: -1, message: launchError)
+        }
+        return Self.parseLsofFields(result.stdoutText)
+    }
 
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        guard let output = String(data: data, encoding: .utf8) else { return [] }
+    /// Pure: `lsof -F pcLf` output (one field per line: p pid, c command,
+    /// L login, f descriptor) as one entry per open descriptor.
+    static func parseLsofFields(_ text: String) -> [LockingProcess] {
         var results: [LockingProcess] = []
-
-        let lines = output.components(separatedBy: "\n")
-        guard lines.count > 1 else { return [] }
-
-        // Skip header line
-        for line in lines.dropFirst() {
-            let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
-            guard tokens.count >= 4, let pid = pid_t(tokens[1]) else { continue }
-            results.append(LockingProcess(
-                command: tokens[0],
-                pid: pid,
-                user: tokens[2],
-                fileDescriptor: tokens[3]
-            ))
+        var pid: pid_t?
+        var command = "", user = ""
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard let tag = line.first else { continue }
+            let value = String(line.dropFirst())
+            switch tag {
+            case "p": pid = pid_t(value); command = ""; user = ""
+            case "c": command = value
+            case "L": user = value
+            case "f":
+                if let pid { results.append(LockingProcess(command: command, pid: pid, user: user, fileDescriptor: value)) }
+            default: continue
+            }
         }
         return results
     }
@@ -300,18 +295,30 @@ final class MacMagicSystemToolService {
         case .pagesAsImages:
             let output = PDFDocument()
             for index in 0..<source.pageCount {
-                guard let page = source.page(at: index) else { continue }
-                // 150 dpi (7.2.1 drew at 72 dpi, which blurred small text).
-                let bounds = page.bounds(for: .mediaBox).size
-                let scale = min(150.0 / 72.0, 4_000 / max(bounds.width, bounds.height, 1))
-                let thumbnail = page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
-                guard let tiff = thumbnail.tiffRepresentation,
-                      let bitmap = NSBitmapImageRep(data: tiff),
-                      let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality]),
-                      let image = NSImage(data: jpeg) else { throw CocoaError(.fileWriteUnknown) }
-                image.size = bounds
-                guard let pageImage = PDFPage(image: image) else { throw CocoaError(.fileWriteUnknown) }
-                output.insert(pageImage, at: output.pageCount)
+                // 7.27: one pool per page (a 100-page PDF piled up every
+                // page's bitmaps until the end), and the page is drawn into a
+                // bitmap and encoded once, not through a TIFF round trip.
+                try autoreleasepool {
+                    guard let page = source.page(at: index) else { return }
+                    // 150 dpi (7.2.1 drew at 72 dpi, which blurred small text).
+                    let bounds = page.bounds(for: .mediaBox).size
+                    let scale = min(150.0 / 72.0, 4_000 / max(bounds.width, bounds.height, 1))
+                    // Upright (the page's rotation applied), white behind, as SystemToolsPDF renders.
+                    let dpi = max(1, Int((72 * scale).rounded()))
+                    let data = NSMutableData()
+                    guard let rendered = SystemToolsPDF.render(page, dpi: dpi),
+                          let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    CGImageDestinationAddImage(destination, rendered, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+                    guard CGImageDestinationFinalize(destination), let image = NSImage(data: data as Data) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    image.size = CGSize(width: CGFloat(rendered.width) * 72 / CGFloat(dpi),
+                                        height: CGFloat(rendered.height) * 72 / CGFloat(dpi))
+                    guard let pageImage = PDFPage(image: image) else { throw CocoaError(.fileWriteUnknown) }
+                    output.insert(pageImage, at: output.pageCount)
+                }
             }
             guard output.pageCount == source.pageCount else { throw CocoaError(.fileWriteUnknown) }
             guard output.write(to: destination) else { throw CocoaError(.fileWriteUnknown) }
