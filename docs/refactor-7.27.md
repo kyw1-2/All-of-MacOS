@@ -67,9 +67,9 @@ sources and did not match; each item was located by grep.
 | MEM-04 clipboard compression | done | no second snapshot, history skips the replacement |
 | MEM-05 dictation HUD | done | one hosting view + model, width 120–340 (FIX-15) |
 | MEM-06 intelligence caches | done | bounded prune, weak-keyed paste logs |
-| MEM-07 other caches | done (part) | FocusAppCatalog icons bounded; bookmark loader, ActionFlowState, DisplayControl gamma, approvals PDF text: open |
+| MEM-07 other caches | done (part) | FocusAppCatalog icons bounded; DisplayControl gamma and ActionFlowState: not a defect (keyed by displays / actions that exist, a handful); approval PDF text kept (the approval preview builds PDF-derived names from it); bookmark loader: open |
 | MEM-08 observers/deinit | done (part) | menu-bar icon observer no longer duplicated; PointerScroll and HyperKey observers: not a defect (installed once, guarded); Mic/Focus/Backup deinit: open |
-| MEM-09 dlopen/IOHID | done (part) | lock screen, WebP, PowerUI once; PointerAcceleration open/close: open |
+| MEM-09 dlopen/IOHID | done (part) | lock screen, WebP, PowerUI once; PointerAcceleration IOHIDManagerOpen: kept (opening pointing devices may raise an Input Monitoring prompt; the registry is re-read on activation and wake) |
 | MEM-10 finished objects | done | macro events cleared; finished NSSounds released; WindowManager history: not a defect (capped at 50) |
 | MEM-11 pools | done | PDF pages-as-images (and no TIFF round trip), backup SHA-256 |
 | MEM-12 SCShareableContent TTL | not a defect | the display cache is cleared on every display change; 300 s kept |
@@ -167,5 +167,6 @@ sources and did not match; each item was located by grep.
 | FEAT-10 activation snapshot | done | window list kept once wanted |
 | FEAT-02 motion blur angle | done | |
 | FEAT-07 agent watchdog | done | 120 s without output ends the turn |
+| FEAT-04 snippet clipboard copy | done | over 16 MB the snippet is typed |
 | FEAT-08 screencapture cancel | done | |
 | other FEAT (01, 03, 04, 06), MEM-12, MEM-14 | open | |
