@@ -35,35 +35,53 @@ struct AudioIOGapDetector: Equatable {
     }
 }
 
-/// The direct path's 5 ms linear fades: in at start and after an IO gap, out
-/// when the session is stopped deliberately (a mute is a gain change, not a
-/// stop). Sample k of a fade-in has gain (k + 1) / length; a fade-out from
-/// full reaches 0 on its `length`th sample. Pure; render thread state.
+/// The direct path's 5 ms fades: in at start and after an IO gap, out when
+/// the session is stopped deliberately (a mute is a gain change, not a
+/// stop). 7.28 (audio review P1-2): an S-curve (smoothstep, as every other
+/// fade in AOM) instead of a straight line, and after a gap a hold of silence
+/// first: the limiter (and Magic Boost) delay lines still hold audio from
+/// before the gap, so the fade starts where the new audio comes out of them.
+/// Sample k of a fade-in has gain s((k + 1) / length); a fade-out from full
+/// reaches 0 on its `length`th sample. Pure; render thread state.
 struct AudioDirectFade: Equatable {
     static func frames(sampleRate: Double) -> Int {
         let rate = sampleRate.isFinite && sampleRate > 0 ? sampleRate : 48000
         return max(1, Int((rate * 0.005).rounded()))
     }
 
+    /// 0 at 0, 1 at 1, flat at both ends.
+    @inline(__always) static func smoothstep(_ x: Float) -> Float {
+        let t = min(1, max(0, x))
+        return t * t * (3 - 2 * t)
+    }
+
     let length: Int
     /// 0: silent … `length`: full level.
     private(set) var position = 0
     private(set) var stopping = false
+    /// Silent frames left before the fade-in starts.
+    private(set) var hold = 0
 
     init(sampleRate: Double) { length = Self.frames(sampleRate: sampleRate) }
 
-    /// Fade in from silence (start, or the cycle after an IO gap).
-    mutating func restart() { if !stopping { position = 0 } }
+    /// Fade in from silence (start, or the cycle after an IO gap), after
+    /// `holdFrames` of silence.
+    mutating func restart(holdFrames: Int = 0) {
+        guard !stopping else { return }
+        position = 0
+        hold = max(0, min(holdFrames, 1 << 20))
+    }
     /// Fade out from the current level; there is no way back in.
-    mutating func stop() { stopping = true }
+    mutating func stop() { stopping = true; hold = 0 }
     /// Faded out completely after a stop.
     var finished: Bool { stopping && position == 0 }
-    var isSteady: Bool { !stopping && position == length }
+    var isSteady: Bool { !stopping && hold == 0 && position == length }
 
     mutating func nextGain() -> Float {
         if stopping { if position > 0 { position -= 1 } }
+        else if hold > 0 { hold -= 1; return 0 }
         else if position < length { position += 1 }
-        return Float(position) / Float(length)
+        return Self.smoothstep(Float(position) / Float(length))
     }
 
     mutating func apply(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
@@ -77,21 +95,32 @@ struct AudioDirectFade: Equatable {
 }
 
 /// Which sessions the AirPlay direct path keeps: each one is a 128-frame IO
-/// thread on the receiver's clock, so only apps that play (or that the user
-/// muted, which must never leak sound) hold one. Pure.
+/// thread on the receiver's clock, so only apps that play hold one. 7.28
+/// (audio review P0-2): a muted app holds only its tap. The tap is created
+/// `.muted` (not `.mutedWhenTapped`), which silences the app whether or not
+/// anything reads it, so a muted app needs no aggregate and no IOProc: it
+/// used to keep one running at 375 Hz on the receiver for silence. Unmuting
+/// while it plays builds the stream on the same tap, so nothing leaks. Pure.
 enum AirPlayDirectPolicy {
-    enum Kind: Equatable { case direct, queued }
+    enum Kind: Equatable { case direct, queued, muteOnly }
     enum Decision: Equatable {
         /// No session: eligible to attach (a queued destination: the
         /// existing `needsProcessing` / retry rules still decide).
         case attach
+        /// No session and the app is muted: a tap alone.
+        case attachMuteOnly
         /// No session and nothing to attach for yet.
         case wait
         case keep
-        /// Release a direct session that has been idle too long.
+        /// Release a direct session that has been idle too long, or a
+        /// mute-only tap the user unmuted while the app is silent.
         case detach
         /// The session's kind or device no longer matches its destination.
         case recreate
+        /// Mute-only → direct on the same tap (unmuted while playing).
+        case upgrade
+        /// Direct → mute-only on the same tap (muted).
+        case downgrade
     }
 
     /// 300 s since 6.3.3 (30 s before). Each reattach builds a new aggregate
@@ -106,13 +135,26 @@ enum AirPlayDirectPolicy {
     static func decide(session: Kind?, wantsDirect: Bool, sameDevice: Bool, playing: Bool, muted: Bool,
                        hasProcessObjects: Bool, idleSeconds: TimeInterval) -> Decision {
         if let session {
-            if (session == .direct) != wantsDirect || (session == .direct && !sameDevice) { return .recreate }
-            guard session == .direct else { return .keep }
-            if playing || muted { return .keep }
-            return idleSeconds >= idleDetachSeconds ? .detach : .keep
+            switch session {
+            case .queued:
+                return wantsDirect ? .recreate : .keep
+            case .muteOnly:
+                // A tap mutes on any device; only leaving the direct path
+                // or being unmuted changes it.
+                guard wantsDirect else { return .recreate }
+                if muted { return .keep }
+                return playing && hasProcessObjects ? .upgrade : .detach
+            case .direct:
+                guard wantsDirect, sameDevice else { return .recreate }
+                if muted { return .downgrade }
+                if playing { return .keep }
+                return idleSeconds >= idleDetachSeconds ? .detach : .keep
+            }
         }
         guard wantsDirect else { return .attach }
-        return hasProcessObjects && (playing || muted) ? .attach : .wait
+        guard hasProcessObjects else { return .wait }
+        if muted { return .attachMuteOnly }
+        return playing ? .attach : .wait
     }
 }
 
@@ -203,6 +245,8 @@ struct AirPlayDirectCounters: Equatable {
     var sampleRate: Double = 48000
     var peak: Float = 0
     var wired = false
+    /// 7.28: the mixer's and the limiter's buffers are wired too.
+    var dspWired = false
     /// 7.6 (Codex AUD-01).
     var lateEntries: UInt64 = 0
     var slowCycles: UInt64 = 0
@@ -232,6 +276,7 @@ struct AirPlayDirectCounters: Equatable {
          "sampleRate": sampleRate,
          "peak": peak.isFinite ? Double(peak) : 0,
          "wired": wired,
+         "dspWired": dspWired,
          "lateCallbacks": lateEntries,
          "slowCycles": slowCycles,
          "inputShortCycles": inputShortCycles,
@@ -322,6 +367,11 @@ final class AirPlayDirectStream: AppAudioActivitySource {
 
     private var procID: AudioDeviceIOProcID?
     private var retainsCode = false
+    /// 7.28 (audio review P0-1): the bridge held a latency-critical activity
+    /// while it ran; the direct path held none, so App Nap and timer
+    /// coalescing could slow AOM (a menu bar app with no window open) while
+    /// a HomePod played through it.
+    private let napGuard = AirPlayNapGuard(reason: "AirPlay direct stream (realtime audio)")
     private let queue: DispatchQueue
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     /// On the AirPlay device itself, not the aggregate (its availability).
@@ -380,6 +430,9 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         addListeners(onReconfigure: onReconfigure)
         // 7.12: the code the IO thread runs stays resident while a HomePod plays.
         retainsCode = AudioRealtimeMemory.retainCode()
+        // 7.28 (audio review P0-3): and so do the buffers it works in.
+        mixer.wireBuffers()
+        limiter.wireBuffers()
     }
 
     deinit { releaseBuffers() }
@@ -394,8 +447,13 @@ final class AirPlayDirectStream: AppAudioActivitySource {
 
     func start() -> OSStatus {
         guard let procID else { return kAudioHardwareNotRunningError }
-        return AudioDeviceStart(aggregateID, procID)
+        let status = AudioDeviceStart(aggregateID, procID)
+        if status == noErr { napGuard.acquire() }
+        return status
     }
+
+    /// The latency-critical activity is held (tests, diagnostics).
+    var holdsNapGuard: Bool { napGuard.isHeld }
 
     /// Deliberate stop (any thread but main): fade out over 5 ms, wait for it
     /// up to `stopFadeTimeout`, then stop IO and destroy the IOProc. The
@@ -408,6 +466,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         AudioDeviceStop(aggregateID, procID)
         AudioDeviceDestroyIOProcID(aggregateID, procID)
         self.procID = nil
+        napGuard.release()
         for (address, block) in listeners {
             var address = address
             AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, block)
@@ -523,7 +582,11 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             let valid = stamp.mFlags.contains(.sampleTimeValid) && stamp.mSampleTime.isFinite && stamp.mSampleTime >= 0
             events.push(.cycleGap, value: UInt64(missing),
                         extra: valid ? UInt64(min(stamp.mSampleTime, 9.0e15)) : AudioEventRing.unknownSampleTime, host: start)
-            fade.restart()
+            // 7.28 (audio review P1-2): the limiter's delay line still holds
+            // audio from before the gap; it is emptied, and the fade-in waits
+            // until the new audio leaves it (and Magic Boost's, when on).
+            limiter.reset()
+            fade.restart(holdFrames: limiter.latencyFrames + mixer.boostLatencyFrames)
         }
         if stopRequested.load() != 0 { fade.stop() }
         guard frames <= Self.capacity, !fade.finished else {
@@ -613,6 +676,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             secondsPerTick: secondsPerTick, bufferFrames: bufferFrames.load(), configuredIOFrames: ioFrames,
             oversizedCycles: oversizedCycles.load(), sampleRate: sampleRate,
             peak: Float(bitPattern: UInt32(truncatingIfNeeded: peakBits.load())), wired: wired.left && wired.right,
+            dspWired: mixer.buffersWired && limiter.buffersWired,
             lateEntries: lateEntries.load(), slowCycles: slowCycles.load(), inputShortCycles: inputShortCycles.load(),
             inputMissingCycles: inputMissingCycles.load(), gapsLateEntry: gapsLateEntry.load(), gapsInputShort: gapsInputShort.load(),
             gapsClockJump: gapsClockJump.load(), entryBins: entryBins.map { $0.load() }, entryMaxTicks: entryMaxTicks.load()).json

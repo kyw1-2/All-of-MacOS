@@ -16,10 +16,12 @@ nonisolated enum Mixer {
     static func mix(input: UnsafePointer<AudioBufferList>, output: UnsafeMutablePointer<AudioBufferList>, box: MixerBox) {
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let outputs = UnsafeMutableAudioBufferListPointer(output)
+        // Cleared first: a cycle whose tap delivered fewer frames (or none)
+        // than the output asks for writes only those, and the rest must be
+        // silence. 7.28 (audio review P0-4): memset, not vDSP — the clear
+        // stays, but the IO thread no longer pulls in Accelerate's code pages.
         for buffer in outputs {
-            if let data = buffer.mData?.assumingMemoryBound(to: Float.self) {
-                vDSP_vclr(data, 1, vDSP_Length(Int(buffer.mDataByteSize) / MemoryLayout<Float32>.stride))
-            }
+            if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
         }
         var peak: Float = 0
         defer { box.publishPeak(peak) }

@@ -52,7 +52,22 @@ final class AudioTruePeakDetector {
         }
         norm = Float(largest) * 1.001
     }
-    deinit { coefficients.deallocate(); history.deallocate() }
+    deinit {
+        AudioRealtimeMemory.unwire(regions: regions, wired: wired)
+        coefficients.deallocate(); history.deallocate()
+    }
+
+    /// 7.28: wired with its limiter (control thread).
+    private var wired: [Bool] = []
+    private var regions: [(UnsafeMutableRawPointer, Int)] {
+        [(UnsafeMutableRawPointer(coefficients), 3 * Self.taps * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(history), 4 * Self.taps * MemoryLayout<Float>.stride)]
+    }
+
+    func wireBuffers() {
+        guard wired.isEmpty else { return }
+        wired = AudioRealtimeMemory.wire(regions: regions)
+    }
 
     func reset() {
         memset(history, 0, 4 * Self.taps * MemoryLayout<Float>.size)

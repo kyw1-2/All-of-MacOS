@@ -38,6 +38,9 @@ final class AppAudioEngine {
         /// (`AirPlayDirectStream`): no transport, no shared-renderer source.
         var isDirect: Bool { stream != nil }
         var stream: AirPlayDirectStream?
+        /// 7.28 (audio review P0-2): a muted app on the direct path: its
+        /// `.muted` tap and nothing else (no aggregate, no IOProc).
+        var muteOnly = false
         /// Direct path: when the app last played (idle detach).
         var lastPlayingAt = ProcessInfo.processInfo.systemUptime
         /// What status, the watchdog and diagnostics read, either kind.
@@ -57,6 +60,8 @@ final class AppAudioEngine {
     }
 
     private var sessions: [pid_t: Session] = [:]
+    /// Until when sweeps read processes' input state (7.28).
+    private var inputInterestUntil: TimeInterval = -.infinity
 
     /// 7.6 (Codex M12): what plays through AOM now, for a glitch mark —
     /// the app, its path and the direct stream's counters; no device names.
@@ -264,13 +269,24 @@ final class AppAudioEngine {
             // app to play) has nothing for the watchdog to check; its
             // IsRunningOutput listener syncs at once when playback starts.
             let playing = self.sessions.keys.contains { self.controlSnapshot.playingOwners.contains($0) }
+            // 7.28 (audio review P1-1): the watchdog reads only the sessions'
+            // own atomics (no coreaudiod call), so it keeps its 2 s pace on
+            // its own; the full CoreAudio sweep behind it is a backstop.
+            if playing, !self.syncing { self.runWatchdog(now: now) }
             guard now - self.lastSyncAt >= Self.sweepInterval(hasSessions: !self.sessions.isEmpty, playing: playing) else { return }
-            self.scheduleSync()
+            // A backstop notifies the mixer only when something changed.
+            self.scheduleGather(announce: false)
         }
         // A backstop behind the CoreAudio listeners: 10 % slack lets it
         // coalesce with other wake-ups while App Audio runs all day.
         timer?.tolerance = 0.3
         if let timer { RunLoop.main.add(timer, forMode: .common) }
+    }
+
+    /// What a session list looks like to the mixer: which apps, and on which
+    /// path (7.28: whether a sweep changed anything worth a reload).
+    static func sessionSignature(_ sessions: [pid_t: Session]) -> Set<String> {
+        Set(sessions.map { "\($0.key):\($0.value.isDirect ? "d" : ($0.value.muteOnly ? "m" : "q")):\($0.value.muted)" })
     }
 
     /// Seconds between backstop sweeps. Playback edges and process-list
@@ -284,8 +300,36 @@ final class AppAudioEngine {
     /// silent Terminal tap held to AirPlay: a 57 ms gather every 2 s kept AOM
     /// at 4–6 % CPU and coreaudiod at ~2 % while nothing played. Everything
     /// else is a backstop behind the CoreAudio listeners: 6 s.
+    ///
+    /// 7.28 (audio review P1-1): the 2 s watchdog runs without a sweep
+    /// (`watchdogInterval`); a playing session's backstop sweep is every
+    /// 15 s. Measured before: a 64 ms gather (122 ms apply) every 2 s while
+    /// a HomePod played, each a few hundred reads queued in coreaudiod
+    /// beside the IO it runs for us.
     static func sweepInterval(hasSessions: Bool, playing: Bool = true) -> TimeInterval {
-        hasSessions && playing ? 2 : 6
+        hasSessions && playing ? 15 : 6
+    }
+
+    /// How often a playing session's capture and output are checked.
+    static let watchdogInterval: TimeInterval = 2
+
+    /// The watchdog alone, against the last sweep's playing processes (a
+    /// playback change syncs at once through its listener anyway).
+    private func runWatchdog(now: TimeInterval) {
+        let running = controlSnapshot.runningOutput
+        for session in Array(sessions.values) {
+            guard let capture = session.capture else { continue }
+            let playing = session.processIDs.contains { running.contains($0) }
+            let activity = capture.activity
+            guard let failure = session.watchdog.failure(playing: playing, capturing: activity.recent,
+                                                         rendering: activity.rendering, now: now) else { continue }
+            let message = failure == .capture
+                ? "Audio capture stopped receiving app audio. Native playback restored; use Reconnect to retry."
+                : "Audio output stopped consuming app audio. Native playback restored; use Reconnect to retry."
+            if session.isAirPlay { failAirPlay(session, message: message, recover: failure == .output) }
+            else { fail(session, message: message) }
+            NotificationCenter.default.post(name: NSNotification.Name("AOMAudioAppsChanged"), object: nil)
+        }
     }
 
     func requestSync() { scheduleSync() }
@@ -336,7 +380,11 @@ final class AppAudioEngine {
         request.identityGeneration = identityGeneration
         request.knownPIDs = Set(appIdentities.map(\.pid))
         request.sessionPIDs = Set(sessions.keys)
-        request.tapIDs = Set(sessions.values.map(\.tapID))
+        // 7.28 (audio review P1-1): only queued sessions read their tap's
+        // format; direct and mute-only ones never use it.
+        request.tapIDs = Set(sessions.values.filter { !$0.isDirect && !$0.muteOnly }.map(\.tapID))
+        request.liveDirectDevices = Set(sessions.values.compactMap { $0.stream?.deviceID })
+        request.readsInput = ProcessInfo.processInfo.systemUptime < inputInterestUntil
         return request
     }
 
@@ -393,6 +441,8 @@ final class AppAudioEngine {
         controlSnapshot = snapshot
         let wasBypassed = airPlayBypassed
         let hadSessions = !sessions.isEmpty
+        let sessionsBefore = Self.sessionSignature(sessions)
+        let errorsBefore = errors
         var listChanged = false
         defer {
             syncing = false
@@ -416,8 +466,14 @@ final class AppAudioEngine {
             // While App Audio is off, a playback refresh the mixer asked for
             // only notifies when it changed something; otherwise the reload
             // it causes would ask again.
-            if snapshot.announce || (isEnabled && !systemSleeping) || listChanged ||
-                wasBypassed != airPlayBypassed || hadSessions != !sessions.isEmpty {
+            // 7.28 (audio review P1-1): a backstop sweep that changed nothing
+            // posts nothing (it used to, every 2 s, and the mixer then read
+            // every app's status on main); while an AOM window is on screen
+            // the mixer's live status still refreshes with each sweep.
+            let changed = listChanged || wasBypassed != airPlayBypassed || hadSessions != !sessions.isEmpty ||
+                sessionsBefore != Self.sessionSignature(sessions) || errorsBefore != errors
+            let watched = isEnabled && !systemSleeping && MainActor.assumeIsolated { AOMUIVisibility.shared.anyWindowVisible }
+            if snapshot.announce || changed || watched {
                 NotificationCenter.default.post(name: NSNotification.Name("AOMAudioAppsChanged"), object: nil)
             }
         }
@@ -558,7 +614,7 @@ final class AppAudioEngine {
                 let sameDevice = session.map { $0.outputUID == route?.uid && $0.stream?.deviceID == route?.id &&
                     $0.stream?.needsRebuild == false } ?? false
                 return AirPlayDirectPolicy.decide(
-                    session: session.map { $0.isDirect ? .direct : .queued }, wantsDirect: wantsDirect,
+                    session: session.map { $0.isDirect ? .direct : ($0.muteOnly ? .muteOnly : .queued) }, wantsDirect: wantsDirect,
                     sameDevice: sameDevice, playing: appPlaying, muted: muted, hasProcessObjects: !ids.isEmpty,
                     idleSeconds: session.map { snapshot.takenAt - $0.lastPlayingAt } ?? 0)
             }
@@ -569,6 +625,33 @@ final class AppAudioEngine {
             }
             if decision == .detach {
                 stop(pid: app.pid)
+                continue
+            }
+            // 7.28 (audio review P0-2): muting keeps only the tap; unmuting
+            // while the app plays builds the stream on that same tap.
+            if decision == .downgrade, let session = sessions[app.pid] {
+                downgradeToMuteOnly(session)
+                continue
+            }
+            if decision == .upgrade, let session = sessions[app.pid] {
+                if let device = route, !snapshot.isReadyAirPlay(device) {
+                    pendingAirPlayPIDs.insert(app.pid)
+                    continue
+                }
+                upgradeToDirect(session, ids: ids, snapshot: snapshot)
+                continue
+            }
+            if decision == .attachMuteOnly {
+                guard isEnabled, ProcessInfo.processInfo.systemUptime >= (retryAfter[app.pid] ?? 0) else { continue }
+                if let session = createMuteOnlySession(pid: app.pid, bundleID: app.bundleID, ids: ids, snapshot: snapshot,
+                                                       gain: Self.storedGain(bundleID: app.bundleID)) {
+                    sessions[app.pid] = session
+                    errors.removeValue(forKey: app.pid)
+                    GestureLog.shared.logFromAnyThread("Audio session muted (tap only): pid \(app.pid) (\(app.bundleID))", level: .noMatch)
+                } else {
+                    retryAfter[app.pid] = .infinity
+                    failedProcessIDs[app.pid] = ids.sorted()
+                }
                 continue
             }
             // A local-output tap held only for master effects (EQ, boost, an
@@ -623,7 +706,7 @@ final class AppAudioEngine {
                 }
                 // A direct session renders on its device's clock: no output
                 // to move or restart, and an AirPlay device has no software gain.
-                if session.isDirect { continue }
+                if session.isDirect || session.muteOnly { continue }
                 // A tap created after this snapshot was gathered is read here
                 // once; the next gather covers it.
                 let format = snapshot.queriedTaps.contains(session.tapID)
@@ -742,7 +825,9 @@ final class AppAudioEngine {
     /// `maxAge` old; otherwise nil, and a background sweep is requested.
     func recentAudioOwners(maxAge: TimeInterval) -> (playing: Set<pid_t>, recording: Set<pid_t>)? {
         let snapshot = controlSnapshot
-        if snapshot.swept, ProcessInfo.processInfo.systemUptime - snapshot.takenAt <= maxAge {
+        // 7.28: input state is read for two minutes after each ask.
+        inputInterestUntil = ProcessInfo.processInfo.systemUptime + 120
+        if snapshot.swept, snapshot.readInput, ProcessInfo.processInfo.systemUptime - snapshot.takenAt <= maxAge {
             return (snapshot.playingOwners, snapshot.recordingOwners)
         }
         if !systemSleeping {
@@ -773,6 +858,7 @@ final class AppAudioEngine {
             return "Reconnecting HomePod — native playback continues meanwhile"
         }
         if let error = errors[pid] { return error }
+        if let session = sessions[pid], session.muteOnly { return "Muted · HomePod" }
         guard let session = sessions[pid], let transport = session.capture else {
             if pid <= 0 { return "App closed — settings saved" }
             return needsProcessing(bundleID ?? "", in: controlSnapshot) ? "Waiting for app audio" : "Native playback — no effects applied"
@@ -863,13 +949,32 @@ final class AppAudioEngine {
             Self.appEQ(bundleID: bundleID).isEnabled
     }
 
+    /// Pure (7.28): whether the direct chain would change an app's audio —
+    /// its own gain, mute, route, Magic Boost, Overdrive, balance or EQ, the
+    /// master EQ, or the receiver's EQ.
+    static func directChainChanges(appSpecific: Bool, masterEQ: Bool, deviceEQ: Bool) -> Bool {
+        appSpecific || masterEQ || deviceEQ
+    }
+
     private func needsProcessing(_ bundleID: String, in snapshot: AudioControlSnapshot) -> Bool {
         guard isEnabled else { return false }
         let target = snapshot.targetOutputUID(for: bundleID)
         if let destination = target.flatMap({ snapshot.device(uid: $0) }), snapshot.isAirPlay(destination) {
-            // All apps on this route share the buffered clock, including unity
-            // gain apps, so changing an effect never rebuilds the connection.
-            return Self.airPlayProcessingEnabled
+            guard Self.airPlayProcessingEnabled else { return false }
+            // 7.28 (audio review P0-2): on the direct path each app has its
+            // own stream, so an app nothing changes plays to the receiver
+            // natively instead of holding a 375 Hz IO thread for a copy.
+            // Only what the direct chain applies counts (the master boost
+            // and Audio Unit run on the shared renderer, not here).
+            if AirPlayDirectStream.isEnabled() {
+                return Self.directChainChanges(appSpecific: needsAppSpecificProcessing(bundleID),
+                                               masterEQ: Self.masterEQ().isEnabled,
+                                               deviceEQ: target.map { AudioDeviceEQ.hasEQ(uid: $0) } == true)
+            }
+            // The bridge: all apps on this route share the buffered clock,
+            // including unity gain apps, so changing an effect never
+            // rebuilds the connection.
+            return true
         }
         let d = UserDefaults.standard
         return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: "AOMAudioMute_\(bundleID)") ||
@@ -1265,9 +1370,12 @@ final class AppAudioEngine {
         if let session = sessions[pid] {
             session.box.takeUnretainedValue().gain = clamped
             session.box.takeUnretainedValue().muted = muted
+            let changesKind = (session.muteOnly && !muted) || (session.isDirect && muted)
             session.gain = clamped
             session.muted = muted
             sessions[pid] = session
+            // 7.28: mute moves a direct session to its tap alone and back.
+            if changesKind { scheduleSync() }
             return true
         }
         // Persist quiet-app settings and arm once process objects are available.
@@ -1487,16 +1595,22 @@ final class AppAudioEngine {
     /// compensated to it) and one IOProc running the app's chain at the
     /// aggregate's rate. No buffer size is written: the AirPlay device keeps
     /// its 128 frames whatever is asked.
+    /// `existingTap`: a mute-only session's tap, taken over (7.28) — the app
+    /// stays silent from the first moment; on failure it is left alone.
     private func createDirectSession(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot,
-                                     gain: Float, muted: Bool) -> Session? {
+                                     gain: Float, muted: Bool,
+                                     existingTap: (id: AudioObjectID, description: CATapDescription)? = nil) -> Session? {
         guard let uid = snapshot.targetOutputUID(for: bundleID),
               let device = snapshot.device(uid: uid), snapshot.isAirPlay(device), !ids.isEmpty else { return nil }
-        let description = Self.captureDescription(processIDs: ids, bundleID: bundleID)
-        var tapID = AudioObjectID(kAudioObjectUnknown)
-        let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
-        guard tapStatus == noErr, tapID != kAudioObjectUnknown else {
-            errors[pid] = "Cannot capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission."
-            return nil
+        let description = existingTap?.description ?? Self.captureDescription(processIDs: ids, bundleID: bundleID)
+        var tapID = existingTap?.id ?? AudioObjectID(kAudioObjectUnknown)
+        let ownsTap = existingTap == nil
+        if ownsTap {
+            let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
+            guard tapStatus == noErr, tapID != kAudioObjectUnknown else {
+                errors[pid] = "Cannot capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission."
+                return nil
+            }
         }
         let aggregateDict: [String: Any] = [
             kAudioAggregateDeviceNameKey: "AOM App Audio \(pid)",
@@ -1512,12 +1626,12 @@ final class AppAudioEngine {
         let aggregateStatus = AudioHardwareCreateAggregateDevice(aggregateDict as CFDictionary, &aggregateID)
         guard aggregateStatus == noErr, aggregateID != kAudioObjectUnknown else {
             errors[pid] = "Audio capture device could not be created (\(aggregateStatus))."
-            AudioHardwareDestroyProcessTap(tapID)
+            if ownsTap { AudioHardwareDestroyProcessTap(tapID) }
             return nil
         }
         func discard() {
             AudioHardwareDestroyAggregateDevice(aggregateID)
-            AudioHardwareDestroyProcessTap(tapID)
+            if ownsTap { AudioHardwareDestroyProcessTap(tapID) }
         }
         guard let format = Self.property(tapID, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
               Self.supports(format),
@@ -1561,7 +1675,7 @@ final class AppAudioEngine {
             Self.directTeardown.async {
                 stream.stop()
                 AudioHardwareDestroyAggregateDevice(aggregateID)
-                AudioHardwareDestroyProcessTap(tapID)
+                if ownsTap { AudioHardwareDestroyProcessTap(tapID) }
             }
             return nil
         }
@@ -1588,6 +1702,83 @@ final class AppAudioEngine {
     /// Direct sessions stop here, off main: a 5 ms fade-out (waited for up to
     /// 30 ms), then IO, the IOProc, the aggregate and the tap, in that order.
     private static let directTeardown = DispatchQueue(label: "com.kyw.allofmacos.audio.direct.teardown", qos: .userInitiated)
+
+    /// 7.28 (audio review P0-2): a muted app on the direct path — its tap
+    /// alone, which keeps it silent with no aggregate and no IO thread.
+    private func createMuteOnlySession(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot,
+                                       gain: Float) -> Session? {
+        guard let uid = snapshot.targetOutputUID(for: bundleID), !ids.isEmpty else { return nil }
+        let description = Self.captureDescription(processIDs: ids, bundleID: bundleID)
+        var tapID = AudioObjectID(kAudioObjectUnknown)
+        let status = AudioHardwareCreateProcessTap(description, &tapID)
+        guard status == noErr, tapID != kAudioObjectUnknown else {
+            errors[pid] = "Cannot mute this app’s audio (\(status)). Check Screen & System Audio Recording permission."
+            return nil
+        }
+        let session = Session(pid: pid, bundleID: bundleID, tapID: tapID, aggregateID: AudioObjectID(kAudioObjectUnknown),
+                              procID: nil, box: .passRetained(MixerBox(gain: gain, muted: true)), gain: gain, muted: true)
+        session.processIDs = ids.sorted()
+        session.tapDescription = description
+        session.outputUID = uid
+        session.isAirPlay = true
+        session.muteOnly = true
+        AudioEventLog.shared.record(.tapAttached, source: "app:" + (bundleID.isEmpty ? "pid-\(pid)" : bundleID), value: Int64(ids.count),
+                                    detail: "pid \(pid), muted: tap only, no stream")
+        return session
+    }
+
+    /// Unmuted while playing: the stream on the mute-only session's own tap.
+    /// A failure restores native playback (the user asked to hear the app).
+    private func upgradeToDirect(_ session: Session, ids: [AudioObjectID], snapshot: AudioControlSnapshot) {
+        guard let description = session.tapDescription,
+              let direct = createDirectSession(pid: session.pid, bundleID: session.bundleID, ids: ids, snapshot: snapshot,
+                                               gain: Self.storedGain(bundleID: session.bundleID), muted: false,
+                                               existingTap: (session.tapID, description)) else {
+            stop(pid: session.pid)
+            retryAfter[session.pid] = .infinity
+            failedProcessIDs[session.pid] = ids.sorted()
+            if errors[session.pid] == nil { errors[session.pid] = "Audio processing could not start. Native playback restored; use Reconnect to retry." }
+            return
+        }
+        // The tap's members are what the mute-only session last wrote.
+        direct.processIDs = session.processIDs
+        direct.membership = session.membership
+        direct.tapRewrites = session.tapRewrites
+        sessions[session.pid] = direct
+        errors.removeValue(forKey: session.pid)
+        session.box.release()
+        GestureLog.shared.logFromAnyThread("Audio session unmuted onto its tap: pid \(session.pid) (\(session.bundleID))", level: .noMatch)
+    }
+
+    /// Muted: the stream and its aggregate go (after their 5 ms fade), the
+    /// tap stays and keeps the app silent.
+    private func downgradeToMuteOnly(_ session: Session) {
+        guard let stream = session.stream else { return }
+        let muted = Session(pid: session.pid, bundleID: session.bundleID, tapID: session.tapID,
+                            aggregateID: AudioObjectID(kAudioObjectUnknown), procID: nil,
+                            box: .passRetained(MixerBox(gain: session.gain, muted: true)), gain: session.gain, muted: true)
+        muted.processIDs = session.processIDs
+        muted.membership = session.membership
+        muted.tapRewrites = session.tapRewrites
+        muted.tapDescription = session.tapDescription
+        muted.outputUID = session.outputUID
+        muted.isAirPlay = true
+        muted.muteOnly = true
+        sessions[session.pid] = muted
+        session.stream = nil
+        if let events = session.eventSource {
+            AudioEventLog.shared.unregister(events)
+            session.eventSource = nil
+            AudioEventLog.shared.record(.tapDetached, source: events.name, detail: "pid \(session.pid), muted: stream released, tap kept")
+        }
+        let box = session.box, aggregateID = session.aggregateID
+        Self.directTeardown.async {
+            stream.stop()
+            AudioHardwareDestroyAggregateDevice(aggregateID)
+            box.release()
+        }
+        GestureLog.shared.logFromAnyThread("Audio session muted, stream released: pid \(session.pid) (\(session.bundleID))", level: .noMatch)
+    }
 
     private static func supports(_ format: AudioStreamBasicDescription) -> Bool {
         format.mFormatID == kAudioFormatLinearPCM &&
@@ -1724,6 +1915,12 @@ final class AppAudioEngine {
     }
 
     static func destroy(_ session: Session) {
+        if session.muteOnly {
+            session.box.release()
+            AudioHardwareDestroyProcessTap(session.tapID)
+            AudioEventLog.shared.record(.tapDetached, source: "app:" + session.bundleID, detail: "pid \(session.pid), mute-only tap")
+            return
+        }
         if let stream = session.stream {
             session.stream = nil
             if let events = session.eventSource {

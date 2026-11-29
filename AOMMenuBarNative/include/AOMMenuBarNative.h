@@ -9,6 +9,7 @@
 // changed private API is caught instead of crashing AOM.
 
 #import <Foundation/Foundation.h>
+#include "AOMAudioAtomic.h"
 
 NS_ASSUME_NONNULL_BEGIN
 

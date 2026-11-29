@@ -123,8 +123,33 @@ final class AudioLookaheadLimiter {
     }
 
     deinit {
+        unwireBuffers()
         delay.deallocate(); dequeValues.deallocate(); dequeFrames.deallocate()
         first.deallocate(); second.deallocate()
+    }
+
+    /// 7.28 (audio review P0-3): the delay line, the window and the deque,
+    /// wired while an AirPlay direct stream runs this limiter (control thread).
+    private var wiredRegions: [Bool] = []
+    private var regions: [(UnsafeMutableRawPointer, Int)] {
+        [(UnsafeMutableRawPointer(delay), delayLength * 2 * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(dequeValues), dequeCapacity * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(dequeFrames), dequeCapacity * MemoryLayout<Int>.stride),
+         (UnsafeMutableRawPointer(first), firstWidth * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(second), secondWidth * MemoryLayout<Float>.stride)]
+    }
+
+    func wireBuffers() {
+        guard wiredRegions.isEmpty else { return }
+        wiredRegions = AudioRealtimeMemory.wire(regions: regions)
+        detector?.wireBuffers()
+    }
+
+    var buffersWired: Bool { !wiredRegions.isEmpty && wiredRegions.allSatisfy { $0 } }
+
+    private func unwireBuffers() {
+        AudioRealtimeMemory.unwire(regions: regions, wired: wiredRegions)
+        wiredRegions = []
     }
 
     func reset() {

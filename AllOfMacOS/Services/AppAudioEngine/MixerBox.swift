@@ -14,21 +14,19 @@ import os
 /// Overdrive run over preallocated deinterleaved chunks.
 final class MixerBox {
     static let chunk = 512
-    private let lock = NSLock()
+    /// 7.28 (audio review P0-4): os_unfair_lock, a C call, instead of NSLock
+    /// (an Objective-C message on the IO thread every cycle). The render side
+    /// still only try-locks.
+    private let lock = AudioUnfairLock()
     private var desiredGain: Float
     private var desiredMuted: Bool
     private var desiredBoost: Bool
     private var desiredOverdrive: Float = 1
     private var desiredDeviceGain: Float = 1
-    private var peak: Float = 0
-    var peakLevel: Float {
-        lock.lock(); defer { lock.unlock() }; return peak
-    }
-    func publishPeak(_ value: Float) {
-        guard lock.try() else { return }
-        peak = value
-        lock.unlock()
-    }
+    /// 7.28: the cycle's peak as an atomic word; no lock on either side.
+    private let peakBits = AudioAtomicCounter()
+    var peakLevel: Float { Float(bitPattern: UInt32(truncatingIfNeeded: peakBits.load())) }
+    func publishPeak(_ value: Float) { peakBits.store(UInt64(value.bitPattern)) }
     private var desiredAppEQ: AudioEQProcessor
     private var desiredMasterEQ: AudioEQProcessor
     private var desiredEQHeadroom: Float
@@ -51,6 +49,8 @@ final class MixerBox {
     /// sessions, the aggregate's nominal rate on the AirPlay direct path.
     let sampleRate: Double
     let boostProcessor: AudioMagicBoost
+    /// 7.28: frames Magic Boost delays the signal by while it is on (IO thread).
+    var boostLatencyFrames: Int { boostProcessor.isActive ? boostProcessor.latencyFrames : 0 }
     /// 3.3.3 (S06): the app's Magic Boost preset (an index into
     /// `AudioBoostPreset.all`); the processor takes it up lock-free.
     var boostPreset: Int {
@@ -139,7 +139,28 @@ final class MixerBox {
         previousRight = .allocate(capacity: Self.chunk); previousRight.initialize(repeating: 0, count: Self.chunk)
     }
     deinit {
+        unwireBuffers()
         left.deallocate(); right.deallocate(); previousLeft.deallocate(); previousRight.deallocate()
+    }
+
+    /// 7.28 (audio review P0-3): the four chunk buffers the IO thread works
+    /// in, wired while an AirPlay direct stream uses this box (per buffer:
+    /// `wire` counts pages, so only what was wired is unwired).
+    private var wired: [Bool] = []
+    private var buffers: [UnsafeMutablePointer<Float>] { [left, right, previousLeft, previousRight] }
+
+    func wireBuffers() {
+        guard wired.isEmpty else { return }
+        wired = buffers.map { AudioRealtimeMemory.wire($0, count: Self.chunk) }
+    }
+
+    var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
+
+    private func unwireBuffers() {
+        for (buffer, ok) in zip(buffers, wired) {
+            AudioRealtimeMemory.unwire(UnsafeMutableRawPointer(buffer), bytes: Self.chunk * MemoryLayout<Float>.stride, wired: ok)
+        }
+        wired = []
     }
     /// `appBoost` is the Magic Boost switch (any value above zero is on).
     func setEffects(app: AudioEQ, master: AudioEQ, appBoost: Int) {
@@ -172,7 +193,7 @@ final class MixerBox {
             leftBalanceRamp = AudioGainRamp(sides.left); rightBalanceRamp = AudioGainRamp(sides.right)
             balanceStarted = true
         }
-        guard lock.try() else { return }
+        guard lock.tryLock() else { return }
         renderGain = desiredGain; renderMuted = desiredMuted
         renderBoost = desiredBoost
         renderOverdrive = desiredOverdrive

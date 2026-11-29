@@ -1,75 +1,94 @@
 import Foundation
 import Darwin
 import Accelerate
-#if canImport(Synchronization)
-import Synchronization
-#endif
+import AOMMenuBarNative
 
-private protocol AudioAtomicStorage: AnyObject {
-    func load() -> UInt64
-    func store(_ value: UInt64)
-    func add(_ value: UInt64) -> UInt64
-    func exchange(expected: UInt64, desired: UInt64) -> Bool
-}
-
-#if canImport(Synchronization)
-@available(macOS 15.0, *)
-private final class ModernAudioAtomic: AudioAtomicStorage {
-    private let value: Atomic<UInt64>
-    init(_ initial: UInt64) { value = Atomic(initial) }
-    func load() -> UInt64 { value.load(ordering: .acquiring) }
-    func store(_ new: UInt64) { value.store(new, ordering: .releasing) }
-    func add(_ amount: UInt64) -> UInt64 { value.wrappingAdd(amount, ordering: .acquiringAndReleasing).newValue }
-    func exchange(expected: UInt64, desired: UInt64) -> Bool {
-        value.compareExchange(expected: expected, desired: desired, ordering: .acquiringAndReleasing).exchanged
-    }
-}
-#endif
-
-/// macOS 14 compatibility; all storage is allocated before any IO starts.
-private final class LegacyAudioAtomic: AudioAtomicStorage {
-    private let value: UnsafeMutablePointer<Int64>
-    init(_ initial: UInt64) { value = .allocate(capacity: 1); value.initialize(to: Int64(bitPattern: initial)) }
-    deinit { value.deinitialize(count: 1); value.deallocate() }
-    func load() -> UInt64 { UInt64(bitPattern: OSAtomicAdd64Barrier(0, value)) }
-    func store(_ new: UInt64) {
-        var old = load()
-        while !exchange(expected: old, desired: new) { old = load() }
-    }
-    func add(_ amount: UInt64) -> UInt64 { UInt64(bitPattern: OSAtomicAdd64Barrier(Int64(bitPattern: amount), value)) }
-    func exchange(expected: UInt64, desired: UInt64) -> Bool {
-        OSAtomicCompareAndSwap64Barrier(Int64(bitPattern: expected), Int64(bitPattern: desired), value)
-    }
-}
-
+/// 7.28 (audio review P0-3): one object per counter, its word in a wired
+/// arena, read and written with C atomics (AOMAudioAtomic.h). It used to be
+/// two heap objects behind a protocol (a witness call per access) on macOS
+/// 15, and the words lay wherever malloc put them. The arena is allocated
+/// before any IO starts (counters are made with their owners, on control
+/// threads), so an IO thread never allocates through it.
 final class AudioAtomicCounter {
-    private let storage: AudioAtomicStorage
+    private let word: UnsafeMutablePointer<UInt64>
     init(_ initial: UInt64 = 0) {
-#if canImport(Synchronization)
-        if #available(macOS 15.0, *) { storage = ModernAudioAtomic(initial); return }
-#endif
-        storage = LegacyAudioAtomic(initial)
+        word = AudioCounterArena.shared.allocate()
+        aom_atomic_store_u64(word, initial)
     }
-    func load() -> UInt64 { storage.load() }
-    func store(_ value: UInt64) { storage.store(value) }
-    @discardableResult func add(_ value: UInt64 = 1) -> UInt64 { storage.add(value) }
+    deinit { AudioCounterArena.shared.release(word) }
+    @inline(__always) func load() -> UInt64 { aom_atomic_load_u64(word) }
+    @inline(__always) func store(_ value: UInt64) { aom_atomic_store_u64(word, value) }
+    @inline(__always) @discardableResult func add(_ value: UInt64 = 1) -> UInt64 { aom_atomic_add_u64(word, value) }
     func raise(to value: UInt64) {
         var old = load()
         while old < value {
-            if storage.exchange(expected: old, desired: value) { return }
+            if aom_atomic_cas_u64(word, old, value) { return }
             old = load()
         }
     }
     /// The current value, leaving zero (a consumer taking a raised peak).
     func take() -> UInt64 {
         var old = load()
-        while !storage.exchange(expected: old, desired: 0) { old = load() }
+        while !aom_atomic_cas_u64(word, old, 0) { old = load() }
         return old
     }
     /// Stores `desired` only if the value is still `expected`.
     @discardableResult
     func compareExchange(expected: UInt64, desired: UInt64) -> Bool {
-        storage.exchange(expected: expected, desired: desired)
+        aom_atomic_cas_u64(word, expected, desired)
+    }
+}
+
+/// 7.28: the words of every `AudioAtomicCounter`, in page-aligned pages that
+/// are wired when the kernel allows it (a refusal leaves them pageable and is
+/// counted). Words are reused after their counter goes; pages stay. Not
+/// `AudioRealtimeMemory.wire`, which itself uses counters.
+final class AudioCounterArena {
+    static let shared = AudioCounterArena()
+    static let pageBytes = 16_384
+    static var wordsPerPage: Int { pageBytes / MemoryLayout<UInt64>.stride }
+
+    private let lock = AudioUnfairLock()
+    private var free: [UnsafeMutablePointer<UInt64>] = []
+    private var pages: [UnsafeMutableRawPointer] = []
+    private var wiredPages = 0
+    private var live = 0
+
+    init() { free.reserveCapacity(Self.wordsPerPage) }
+
+    func allocate() -> UnsafeMutablePointer<UInt64> {
+        lock.lock(); defer { lock.unlock() }
+        if free.isEmpty { grow() }
+        live += 1
+        return free.removeLast()
+    }
+
+    func release(_ word: UnsafeMutablePointer<UInt64>) {
+        lock.lock(); defer { lock.unlock() }
+        aom_atomic_store_u64(word, 0)
+        live -= 1
+        free.append(word)
+    }
+
+    /// (pages, of which wired, words in use) — audio-health.json and tests.
+    var usage: (pages: Int, wired: Int, live: Int) {
+        lock.lock(); defer { lock.unlock() }
+        return (pages.count, wiredPages, live)
+    }
+
+    private func grow() {
+        var raw: UnsafeMutableRawPointer?
+        guard posix_memalign(&raw, Self.pageBytes, Self.pageBytes) == 0, let raw else {
+            // Out of memory: one plain word, so a counter still works.
+            free.append(.allocate(capacity: 1))
+            return
+        }
+        memset(raw, 0, Self.pageBytes)
+        if mlock(raw, Self.pageBytes) == 0 { wiredPages += 1 }
+        pages.append(raw)
+        let words = raw.bindMemory(to: UInt64.self, capacity: Self.wordsPerPage)
+        // Handed out from the start of the page.
+        for index in stride(from: Self.wordsPerPage - 1, through: 0, by: -1) { free.append(words + index) }
     }
 }
 

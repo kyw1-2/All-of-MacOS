@@ -1,4 +1,5 @@
 import Foundation
+import AOMMenuBarNative
 import Darwin
 
 /// Opt-in local counters only: never records sample audio. Encoding takes
@@ -64,8 +65,10 @@ enum AudioDiagnostics {
             AudioEventLog.shared.resetCounters()
         }
         let object = payload(captures: captures, outputs: outputs, control: control)
-        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
+        // 7.28 (audio review P1-1): serialized on the writer queue, not on
+        // main inside the audio control apply.
         writer.async {
+            guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
             guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
             let directory = base.appendingPathComponent("AllOfMacOS/Diagnostics", isDirectory: true)
             do {
@@ -161,43 +164,61 @@ final class AudioEventRing {
     }
 
     let capacity: Int
-    /// Index + 1 of the record in the slot; 0 while it is being written.
-    private let stamp: [AudioAtomicCounter]
-    private let hostTime: [AudioAtomicCounter]
-    private let kindValue: [AudioAtomicCounter]
-    private let firstValue: [AudioAtomicCounter]
-    private let secondValue: [AudioAtomicCounter]
-    private let written = AudioAtomicCounter()
+    /// 7.28 (audio review P0-3): every slot in one page-aligned block, wired
+    /// when allowed: [written][stamp, host, kind, value, extra] × capacity.
+    /// It was 5 × capacity + 1 counter objects (321 for 64 slots) spread over
+    /// the heap, untouched until an IO gap — when the IO thread then faulted
+    /// them in, cycle after cycle.
+    private let block: UnsafeMutableRawPointer
+    private let words: UnsafeMutablePointer<UInt64>
+    private let bytes: Int
+    private let wired: Bool
+    private static let fields = 5
 
     init(capacity: Int = 64) {
         self.capacity = max(2, capacity)
-        stamp = (0..<self.capacity).map { _ in AudioAtomicCounter() }
-        hostTime = (0..<self.capacity).map { _ in AudioAtomicCounter() }
-        kindValue = (0..<self.capacity).map { _ in AudioAtomicCounter() }
-        firstValue = (0..<self.capacity).map { _ in AudioAtomicCounter() }
-        secondValue = (0..<self.capacity).map { _ in AudioAtomicCounter() }
+        let page = AudioCounterArena.pageBytes
+        let needed = (1 + self.capacity * Self.fields) * MemoryLayout<UInt64>.stride
+        bytes = (needed + page - 1) / page * page
+        var raw: UnsafeMutableRawPointer?
+        if posix_memalign(&raw, page, bytes) != 0 || raw == nil { raw = UnsafeMutableRawPointer.allocate(byteCount: bytes, alignment: 16) }
+        block = raw!
+        memset(block, 0, bytes)
+        wired = mlock(block, bytes) == 0
+        words = block.bindMemory(to: UInt64.self, capacity: bytes / MemoryLayout<UInt64>.stride)
+    }
+
+    deinit {
+        if wired { munlock(block, bytes) }
+        free(block)
+    }
+
+    var isWired: Bool { wired }
+
+    @inline(__always) private func word(_ slot: Int, _ field: Int) -> UnsafeMutablePointer<UInt64> {
+        words + 1 + slot * Self.fields + field
     }
 
     /// Records pushed so far.
-    var count: UInt64 { written.load() }
+    var count: UInt64 { aom_atomic_load_u64(words) }
 
     /// Producer only. `host` is mach_absolute_time ticks.
     func push(_ kind: AudioEventKind, value: UInt64 = 0, extra: UInt64 = 0, host: UInt64 = mach_absolute_time()) {
-        let index = written.load()
+        let index = aom_atomic_load_u64(words)
         let slot = Int(index % UInt64(capacity))
-        stamp[slot].store(0)
-        hostTime[slot].store(host)
-        kindValue[slot].store(kind.rawValue)
-        firstValue[slot].store(value)
-        secondValue[slot].store(extra)
-        stamp[slot].store(index + 1)
-        written.store(index + 1)
+        aom_atomic_store_u64(word(slot, 0), 0)
+        aom_atomic_store_u64(word(slot, 1), host)
+        aom_atomic_store_u64(word(slot, 2), kind.rawValue)
+        aom_atomic_store_u64(word(slot, 3), value)
+        aom_atomic_store_u64(word(slot, 4), extra)
+        aom_atomic_store_u64(word(slot, 0), index + 1)
+        aom_atomic_store_u64(words, index + 1)
     }
 
     /// Reader only: the records after `cursor` (records read so far), oldest
     /// first, and how many were lost (overwritten or being rewritten).
     func read(from cursor: inout UInt64) -> (records: [Record], lost: UInt64) {
-        let end = written.load()
+        let end = aom_atomic_load_u64(words)
         guard end > cursor else { return ([], 0) }
         var lost: UInt64 = 0
         if end - cursor > UInt64(capacity) {
@@ -208,10 +229,10 @@ final class AudioEventRing {
         records.reserveCapacity(Int(end - cursor))
         for index in cursor..<end {
             let slot = Int(index % UInt64(capacity))
-            guard stamp[slot].load() == index + 1 else { lost += 1; continue }
-            let record = Record(host: hostTime[slot].load(), kind: kindValue[slot].load(),
-                                value: firstValue[slot].load(), extra: secondValue[slot].load())
-            guard stamp[slot].load() == index + 1 else { lost += 1; continue }
+            guard aom_atomic_load_u64(word(slot, 0)) == index + 1 else { lost += 1; continue }
+            let record = Record(host: aom_atomic_load_u64(word(slot, 1)), kind: aom_atomic_load_u64(word(slot, 2)),
+                                value: aom_atomic_load_u64(word(slot, 3)), extra: aom_atomic_load_u64(word(slot, 4)))
+            guard aom_atomic_load_u64(word(slot, 0)) == index + 1 else { lost += 1; continue }
             records.append(record)
         }
         cursor = end

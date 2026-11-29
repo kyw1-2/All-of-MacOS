@@ -59,6 +59,15 @@ enum AudioRealtimeMemory {
         return stride(from: start, to: end, by: Int(size))
     }
 
+    /// 7.28: wires several buffers; the result says which were wired, for `unwire(regions:)`.
+    static func wire(regions: [(UnsafeMutableRawPointer, Int)]) -> [Bool] {
+        regions.map { wire($0.0, bytes: $0.1) }
+    }
+
+    static func unwire(regions: [(UnsafeMutableRawPointer, Int)], wired: [Bool]) {
+        for (region, ok) in zip(regions, wired) { unwire(region.0, bytes: region.1, wired: ok) }
+    }
+
     /// Wires a buffer of `count` floats.
     @discardableResult
     static func wire(_ pointer: UnsafeMutablePointer<Float>, count: Int) -> Bool {
@@ -128,8 +137,14 @@ enum AudioRealtimeMemory {
         }
         guard let text = mainImageSegments(["__TEXT"]).first else { return true }
         let page = Int(getpagesize())
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: 1.0, leeway: .milliseconds(250))
+        // 7.28 (audio review P0-5): user-initiated with a 50 ms leeway; at
+        // utility with 250 ms, coalescing while AOM had no window could push
+        // the touch back by seconds. The whole __TEXT is still touched: the
+        // IO path's functions (and the specializations and thunks the
+        // compiler made for them) are spread through it, nothing marks which
+        // pages they are, and the 7.12.1 fix was measured on the whole segment.
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInitiated))
+        timer.schedule(deadline: .now(), repeating: 1.0, leeway: .milliseconds(50))
         timer.setEventHandler {
             let base = UnsafeRawPointer(text.0)
             var sum: UInt8 = 0

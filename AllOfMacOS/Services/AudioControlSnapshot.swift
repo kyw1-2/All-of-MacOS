@@ -27,6 +27,13 @@ struct AudioControlGatherRequest: Sendable {
     /// PIDs already in the identity list: a newly playing regular app outside
     /// it forces a rebuild in the same gather.
     var knownPIDs = Set<pid_t>()
+    /// 7.28 (audio review P1-1): AirPlay devices a direct stream runs on. Its
+    /// IsAlive listener already rebuilds on a change, so their readiness is
+    /// not read again on every sweep (a property read on a device mid-IO).
+    var liveDirectDevices = Set<AudioDeviceID>()
+    /// 7.28: read each process's IsRunningInput only while someone asked for
+    /// recording owners recently (a third of the per-process reads).
+    var readsInput = true
     /// Live sessions: whether their app terminated, and their taps' formats.
     var sessionPIDs = Set<pid_t>()
     var tapIDs = Set<AudioObjectID>()
@@ -47,6 +54,8 @@ struct AudioControlSnapshot: Sendable {
     var runningOutput = Set<AudioObjectID>()
     /// Process objects whose `kAudioProcessPropertyIsRunningInput` is 1.
     var runningInput = Set<AudioObjectID>()
+    /// Whether `runningInput` was read in this sweep (7.28).
+    var readInput = false
     var playingOwners = Set<pid_t>()
     var defaultOutputID: AudioDeviceID?
     var defaultOutputUID: String?
@@ -116,6 +125,7 @@ struct AudioControlSnapshot: Sendable {
         var includeIdentities = request.includeIdentities
         if request.sweep {
             snapshot.swept = true
+            snapshot.readInput = request.readsInput
             let objects = AppAudioEngine.readProcessObjectList()
             snapshot.processObjects = objects
             snapshot.objectsByOwner = AppAudioEngine.processObjectsByOwner(objects: objects ?? [])
@@ -123,7 +133,8 @@ struct AudioControlSnapshot: Sendable {
                 if AppAudioEngine.property(object, selector: kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1 {
                     snapshot.runningOutput.insert(object)
                 }
-                if AppAudioEngine.property(object, selector: kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1 {
+                if request.readsInput,
+                   AppAudioEngine.property(object, selector: kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1 {
                     snapshot.runningInput.insert(object)
                 }
             }
@@ -133,7 +144,8 @@ struct AudioControlSnapshot: Sendable {
             for device in snapshot.devices {
                 if let type = AppAudioEngine.outputTransport(device.id) {
                     snapshot.transport[device.id] = type
-                    if type == kAudioDeviceTransportTypeAirPlay, !AirPlayDeviceReadiness.isReady(deviceID: device.id) {
+                    if type == kAudioDeviceTransportTypeAirPlay, !request.liveDirectDevices.contains(device.id),
+                       !AirPlayDeviceReadiness.isReady(deviceID: device.id) {
                         snapshot.unreadyAirPlay.insert(device.id)
                     }
                 }

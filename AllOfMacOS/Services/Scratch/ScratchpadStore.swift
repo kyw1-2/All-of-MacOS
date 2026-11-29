@@ -126,8 +126,10 @@ final class ScratchpadStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
+    /// Writes pending changes now (on hide and quit); nothing when none are pending.
     func saveNow() {
-        saveWork?.cancel(); saveWork = nil
+        guard let pending = saveWork else { return }
+        pending.cancel(); saveWork = nil
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]

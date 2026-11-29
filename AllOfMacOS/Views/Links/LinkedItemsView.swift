@@ -12,7 +12,7 @@ struct LinkedItemsView: View {
                 Text("This Item").tag(false)
                 Text("All Links (\(links.library.links.count))").tag(true)
             }
-            .pickerStyle(.segmented)
+            .aomSegmented()
             .labelsHidden()
             if showAll { allLinks } else { current }
             Text("Link Current Item marks what's in front; run it on a second item to link the two both ways. Files are found again after a move.")

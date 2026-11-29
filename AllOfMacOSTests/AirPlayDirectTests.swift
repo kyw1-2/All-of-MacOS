@@ -67,7 +67,7 @@ final class AirPlayDirectTests: XCTestCase {
             XCTAssertEqual(fade.length, length)
             var gains: [Float] = []
             for _ in 0..<(length + 2) { gains.append(fade.nextGain()) }
-            XCTAssertEqual(gains[0], 1 / Float(length), accuracy: 1e-6)
+            XCTAssertEqual(gains[0], AudioDirectFade.smoothstep(1 / Float(length)), accuracy: 1e-6)
             XCTAssertLessThan(gains[length - 2], 1)
             XCTAssertEqual(gains[length - 1], 1)
             XCTAssertEqual(gains[length], 1)
@@ -103,7 +103,7 @@ final class AirPlayDirectTests: XCTestCase {
         defer { left.deallocate(); right.deallocate() }
         left.initialize(repeating: 1, count: 480); right.initialize(repeating: -1, count: 480)
         fade.apply(left: left, right: right, frames: 480)
-        XCTAssertEqual(left[0], 1 / 240, accuracy: 1e-6)
+        XCTAssertEqual(left[0], AudioDirectFade.smoothstep(1 / 240), accuracy: 1e-6)
         XCTAssertEqual(right[119], -0.5, accuracy: 1e-6)
         XCTAssertEqual(left[239], 1)
         XCTAssertEqual(left[479], 1)
@@ -126,24 +126,35 @@ final class AirPlayDirectTests: XCTestCase {
                                    muted: muted, hasProcessObjects: objects, idleSeconds: idle)
     }
 
-    func testDirectAttachesOnlyWhilePlayingOrMuted() {
+    func testDirectAttachesWhilePlayingAndMutedAppsGetATapAlone() {
         XCTAssertEqual(decide(nil, playing: true), .attach)
-        XCTAssertEqual(decide(nil, muted: true), .attach, "a muted app must never leak sound")
+        XCTAssertEqual(decide(nil, muted: true), .attachMuteOnly, "a muted app must never leak sound")
+        XCTAssertEqual(decide(nil, playing: true, muted: true), .attachMuteOnly, "no IO thread for silence")
         XCTAssertEqual(decide(nil), .wait)
         XCTAssertEqual(decide(nil, playing: true, objects: false), .wait)
         XCTAssertEqual(decide(nil, muted: true, objects: false), .wait)
         XCTAssertEqual(decide(nil, direct: false), .attach, "a queued destination keeps the existing rules")
     }
 
-    func testDirectSessionsDetachAfterFiveIdleMinutesUnlessMuted() {
+    func testDirectSessionsDetachAfterFiveIdleMinutes() {
         XCTAssertEqual(decide(.direct, playing: true, idle: 900), .keep)
         // A pause shorter than five minutes keeps the stream: pressing play
         // again must not rebuild the aggregate (its first cycles overloaded).
         XCTAssertEqual(decide(.direct, idle: 60), .keep)
         XCTAssertEqual(decide(.direct, idle: 299.9), .keep)
         XCTAssertEqual(decide(.direct, idle: 300), .detach)
-        XCTAssertEqual(decide(.direct, muted: true, idle: 900), .keep)
         XCTAssertEqual(decide(.queued, direct: false, idle: 600), .keep, "queued sessions keep today's lifetime")
+    }
+
+    func testMuteMovesBetweenStreamAndTapOnTheSameTap() {
+        XCTAssertEqual(decide(.direct, playing: true, muted: true), .downgrade)
+        XCTAssertEqual(decide(.direct, muted: true, idle: 900), .downgrade)
+        XCTAssertEqual(decide(.muteOnly, playing: true, muted: true), .keep)
+        XCTAssertEqual(decide(.muteOnly, same: false, muted: true), .keep, "a tap mutes on any device")
+        XCTAssertEqual(decide(.muteOnly, playing: true), .upgrade, "unmuted while playing: the stream on the same tap")
+        XCTAssertEqual(decide(.muteOnly), .detach, "unmuted and silent: nothing to hold")
+        XCTAssertEqual(decide(.muteOnly, playing: true, objects: false), .detach)
+        XCTAssertEqual(decide(.muteOnly, direct: false, muted: true), .recreate, "the queued path takes over")
     }
 
     func testKindOrDeviceMismatchRecreates() {

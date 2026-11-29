@@ -135,12 +135,13 @@ final class MissionControlDeferralTests: XCTestCase {
 
 @available(macOS 14.2, *)
 final class AudioLoadTests: XCTestCase {
-    func testLiveSessionsSweepEveryTwoSecondsAndIdleEverySix() {
-        XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: true), 2)
+    func testPlayingSessionsAreWatchedEveryTwoSecondsAndSweptEveryFifteen() {
+        // 7.28: the watchdog runs on its own; the sweep is a backstop.
+        XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: true), 15)
         XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: true, playing: false), 6)
         XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: false), 6)
-        // The watchdog needs more than 5 s of silence: two sweeps still fall inside it.
-        XCTAssertLessThan(AppAudioEngine.sweepInterval(hasSessions: true) * 2, 5)
+        // The watchdog needs more than 5 s of silence: two checks still fall inside it.
+        XCTAssertLessThan(AppAudioEngine.watchdogInterval * 2, 5)
     }
 
     func testOwnerCacheOutlivesManySweeps() {
