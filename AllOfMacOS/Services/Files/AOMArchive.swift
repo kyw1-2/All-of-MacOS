@@ -28,6 +28,12 @@ enum AOMArchive {
         var supportsPassword: Bool { self == .zip }
     }
 
+    /// File names the Archives window offers to open (Files shelf menu).
+    static let openableExtensions: Set<String> = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz",
+                                                  "zst", "lzma", "cpio", "xar", "iso", "cab", "lha", "lzh"]
+
+    static func isArchive(_ url: URL) -> Bool { openableExtensions.contains(url.pathExtension.lowercased()) }
+
     struct Entry: Equatable, Identifiable {
         var path: String
         var size: Int64

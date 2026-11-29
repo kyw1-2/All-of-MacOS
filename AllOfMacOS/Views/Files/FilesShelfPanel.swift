@@ -1075,10 +1075,17 @@ struct FilesShelfView: View {
                     let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
                     return values?.isDirectory == true && values?.isPackage != true
                 }
-                if pdfs.count == 2 || zips.count == 1 || folders.count == 2 {
+                // 7.29 (DeepSeek R1, R3, R4): the new tools from the same menu.
+                let archives = urls.filter { AOMArchive.isArchive($0) }
+                let media = urls.filter { MediaConverter.kind(of: $0) != nil }
+                let files = urls.filter { url in !folders.contains(url) && url.pathExtension.lowercased() != "pdf" }
+                if pdfs.count == 2 || zips.count == 1 || folders.count == 2 || archives.count == 1 || !media.isEmpty || files.count == 2 {
                     Divider()
                     if pdfs.count == 2 { Button("Compare the Two PDFs") { AOMFileToolsLauncher.comparePDFs(pdfs) } }
+                    if files.count == 2, pdfs.isEmpty, folders.isEmpty { Button("Compare the Two Files") { AOMFileToolsLauncher.compareFiles(files) } }
                     if zips.count == 1 { Button("Extract Files from \(zips[0].lastPathComponent)…") { AOMFileToolsLauncher.openZip(zips[0]) } }
+                    if archives.count == 1 { Button("Open \(archives[0].lastPathComponent) in Archives…") { AOMFileToolsLauncher.archives(archives[0]) } }
+                    if !media.isEmpty { Button(media.count == 1 ? "Convert \(media[0].lastPathComponent)…" : "Convert \(media.count) Files…") { AOMFileToolsLauncher.convertMedia(media) } }
                     if folders.count == 2 { Button("Compare the Two Folders") { AOMFileToolsLauncher.compareFolders(folders) } }
                 }
                 Divider()

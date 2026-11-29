@@ -35,6 +35,11 @@ Base: `main` 0af835e (7.28.1). Branch `feat/7.29`. Status words: **done**, **not
 | R3 | Kaleidoscope — file comparison | `Services/Files/FileDiff.swift` (Myers line diff with a 5 s budget; image difference via `CIDifferenceBlendMode` + changed-pixel share) + Compare Files window (side-by-side text, image overlay slider, difference view); two PDFs open Compare PDFs | **done**. 3-way merge: out of scope (DeepSeek too) |
 | R4 | BetterZip / Keka — archive formats | `Services/Files/AOMArchive.swift` over the system libarchive (declared in `AOMMenuBarNative/include/AOMArchive.h`, linked `-larchive`): reads every libarchive format (7z, RAR/RAR5, tar.*, protected ZIP…), writes ZIP (AES-256 with a password), 7z, tar.xz; passwords through the API, never argv; extraction refuses absolute paths, `..`, NUL and links. Archives window. Real-run harness (§5) | **done**. 7z/tar passwords: libarchive's writers have none — refused with a message |
 
+Entry points (DeepSeek R1/R3/R4 "진입점"): launcher commands and actions, the Files page's Tools menu
+(Archives…, Compare Two Files…, Convert Media…), the Files shelf's ⋯ menu (Open in Archives, Convert, Compare the
+Two Files), and Compare Folders (a differing file row's menu and double-click open Compare Files). Drop onto the
+Convert Media and Archives windows; progress and Stop in both.
+
 DeepSeek § 5 (open items of earlier ledgers: BetterDisplay, local Whisper, bootable clones, SSD sensors, SSID
 profiles, `aom://link`, 2FA export, zoom lens) were listed as priorities, not part of this spec: still **open**.
 

@@ -214,6 +214,9 @@ struct FolderCompareView: View {
                         let urls = [item.left?.url, item.right?.url].compactMap { $0 }
                         if urls.count == 2, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) {
                             Button("Compare the Two PDFs") { AOMFileToolsLauncher.comparePDFs(urls) }
+                        } else if urls.count == 2, item.left?.isFolder == false, item.right?.isFolder == false {
+                            // 7.29 (DeepSeek R3): what differs inside the two files.
+                            Button("Compare the Two Files") { AOMFileToolsLauncher.compareFiles(urls) }
                         }
                         Button(urls.count == 2 ? "Show Both in Finder" : "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                         Button("Copy Path") {
@@ -225,6 +228,7 @@ struct FolderCompareView: View {
                     guard let item = comparison.items.first(where: { ids.contains($0.id) }) else { return }
                     let urls = [item.left?.url, item.right?.url].compactMap { $0 }
                     if urls.count == 2, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) { AOMFileToolsLauncher.comparePDFs(urls) }
+                    else if urls.count == 2, item.left?.isFolder == false, item.right?.isFolder == false { AOMFileToolsLauncher.compareFiles(urls) }
                     else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                 }
                 .overlay {
