@@ -8,10 +8,10 @@ struct CompressionSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Compress large clipboard images", isOn: $optimizeClipboard)
             if optimizeClipboard {
-                Text("Original images are saved locally in Application Support → AllOfMacOS → Compressed Originals.")
+                Text("Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Picker("Compressed image format", selection: $format) {
+            Picker("Image format for compressed files", selection: $format) {
                 ForEach(CompressionEngine.ImageFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
             }
         }

@@ -1,3 +1,15 @@
+## [7.26.0] - 2026-11-29 — Dictation, compression and share links, sensors, link profiles
+
+From DeepSeek's spec of five features found in nine Mac apps (Oracle `apps725`, against 7.25.1) and the 7.25.1 code-health audit (Downloads, 2026-11-29). Ledger: `docs/design-7.25.1-follow-up.md`.
+
+- **AOM Dictation** (Settings › General › Dictation): hold ⌃⌥D, speak, let go — the text goes into the field you were typing in, recognised on this Mac in Korean or English. Esc cancels. Double-press fn instead when macOS Dictation is off. Optional: your own terms, Apple Intelligence clean-up with a style per app, and seven days of history. Automations get Start/Stop AOM Dictation actions.
+- **Scroll direction for mouse and trackpad separately**, with apps that keep the system direction (Settings › Automation › Scroll direction). Per-app input sources now remember the source you last used in each app even when macOS switches it on activation.
+- **Compress Media or PDF** (Finder › Services, the Files shelf, an action): a smaller copy of an image, a PDF or a movie up to 60 seconds, next to the original. Large images you copy can be shrunk on the clipboard too (off by default); they stay JPEG, or PNG when they have transparent pixels, so every app can paste them, and only a plain image copy is touched — a Keynote shape or a web image with its page text is left alone. Originals are kept for seven days.
+- **Upload and copy a link**: Remote & Sync's Share menu and Capture › After capture upload to WebDAV, S3 or SFTP and copy a public link, or an S3 link signed for 1, 3 or 7 days.
+- **Sensors** (System Tools › Power): one-minute graphs of temperatures, power and fans, one reading in the menu bar, an alert when the CPU stays hot or a fan stops, and a five-point fan curve (needs the updated hardware helper; it falls back to Auto under heavy load). Adapter input, its negotiated rating and battery power with its sign.
+- **Links open in a browser profile or an app**: a link rule can name a Chrome-family or Firefox profile, or an app with a URL template. Short-link domains you list are expanded first, and Test shows where a link would go.
+- **Under the hood**: UI previews and benchmarks are left out of release builds; a media key test no longer reports success without sending keys; the launcher, clipboard panel and annotation editor are split into smaller files, four design-kit files were folded into the others, and shared Keychain, defaults and Accessibility helpers replace copies.
+
 ## [7.25.1] - 2026-11-28 — The menu bar panel grows instead of scrolling
 
 - **The menu bar panel grows down with its content** (your request): opening a tile's choices or more copies makes the panel taller, down to the bottom of the screen, instead of showing a scroll bar at 560 pt. It scrolls only when the whole screen height isn't enough.

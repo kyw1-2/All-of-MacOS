@@ -77,4 +77,55 @@ final class ShareCompressionTests: XCTestCase {
         XCTAssertEqual(compressed.deletingPathExtension().lastPathComponent, "Screenshot (compressed)")
         XCTAssertEqual(UTType(filenameExtension: compressed.pathExtension), .jpeg)
     }
+
+    func testClipboardRewritesOnlyPlainImageItems() {
+        XCTAssertTrue(ClipboardImageOptimizer.isPlainImage(["public.png"]))
+        XCTAssertTrue(ClipboardImageOptimizer.isPlainImage(["public.png", "public.tiff"]))
+        XCTAssertFalse(ClipboardImageOptimizer.isPlainImage([]))
+        XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "public.html"]))
+        XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.tiff", "com.apple.iWork.TSPNativeData"]))
+        XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "public.file-url"]))
+        XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "org.nspasteboard.ConcealedType"]))
+    }
+
+    func testClipboardImageIsJPEGForOpaqueScreenshotsAndPNGWhenTransparent() async throws {
+        func png(width: Int, height: Int, clearCorner: Bool) throws -> Data {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            for y in stride(from: 0, to: height, by: 40) {
+                context.setFillColor(CGColor(red: Double(y % 255) / 255, green: 0.4, blue: 0.7, alpha: 1))
+                context.fill(CGRect(x: 0, y: y, width: width, height: 40))
+            }
+            if clearCorner { context.clear(CGRect(x: 0, y: 0, width: 20, height: 20)) }
+            let image = try XCTUnwrap(context.makeImage())
+            return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        }
+        // An opaque RGBA screenshot, as macOS writes them.
+        let opaque = try png(width: 3000, height: 2000, clearCorner: false)
+        let jpeg = try await CompressionEngine.clipboardImage(opaque)
+        XCTAssertEqual(jpeg.type, .jpeg)
+        XCTAssertLessThan(jpeg.data.count, opaque.count)
+        // A transparent corner keeps PNG so the alpha survives.
+        let clear = try png(width: 3000, height: 2000, clearCorner: true)
+        if let result = try? await CompressionEngine.clipboardImage(clear) {
+            XCTAssertEqual(result.type, .png)
+        }
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(clear as CFData, nil))
+        XCTAssertTrue(CompressionEngine.hasTransparency(try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))))
+    }
+
+    func testCompressedOriginalsArePrunedAfterSevenDays() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = folder.appendingPathComponent("old.png"), fresh = folder.appendingPathComponent("fresh.png")
+        try Data([1]).write(to: old)
+        try Data([2]).write(to: fresh)
+        let now = Date()
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-8 * 86_400)], ofItemAtPath: old.path)
+        ClipboardImageOptimizer.pruneOriginals(now: now, in: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
+    }
 }

@@ -107,6 +107,25 @@ enum ShareUpload {
 @MainActor
 final class ClipboardImageOptimizer {
     static let shared = ClipboardImageOptimizer()
+    nonisolated static let originals = URL.applicationSupportDirectory
+        .appendingPathComponent("AllOfMacOS/Compressed Originals", isDirectory: true)
+    nonisolated static let originalsLifetime: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Only a plain image copy is rewritten. An item that also carries other
+    /// flavors (a Keynote shape, a web image's HTML, a file) keeps them all —
+    /// replacing it with bare image data would lose what the app copied.
+    nonisolated static func isPlainImage(_ types: [String]) -> Bool {
+        !types.isEmpty && types.allSatisfy { UTType($0)?.conforms(to: .image) == true }
+    }
+
+    nonisolated static func pruneOriginals(now: Date = Date(), in directory: URL = originals) {
+        let manager = FileManager.default
+        let entries = (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for entry in entries {
+            if let date = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+               now.timeIntervalSince(date) >= originalsLifetime { try? manager.removeItem(at: entry) }
+        }
+    }
     private var timer: Timer?
     private var lastChange = 0
     private var pending: Task<Void, Never>?
@@ -140,19 +159,18 @@ final class ClipboardImageOptimizer {
         pending?.cancel()
         guard !ClipboardStore.shared.paused, !InputSourceBadge.screenIsLocked, AutomationGate.isOn,
               let items = pasteboard.pasteboardItems, items.count == 1, let item = items.first,
-              !item.types.contains(where: { $0.rawValue.hasPrefix("org.nspasteboard") || $0 == .fileURL }),
+              Self.isPlainImage(item.types.map(\.rawValue)),
               let type = [NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg")].first(where: { item.types.contains($0) }),
               let data = item.data(forType: type), (1_000_000...80_000_000).contains(data.count) else { return }
-        let raw = UserDefaults.standard.string(forKey: ShareUpload.imageFormatKey) ?? ""
-        let format = CompressionEngine.ImageFormat(rawValue: raw) ?? .heic
         pending = Task {
-            guard let smaller = try? await CompressionEngine.image(data, format: format),
+            guard let result = try? await CompressionEngine.clipboardImage(data),
                   !Task.isCancelled, pasteboard.changeCount == version else { return }
             let sourceExtension = UTType(type.rawValue)?.preferredFilenameExtension ?? "image"
-            let directory = URL.applicationSupportDirectory.appendingPathComponent("AllOfMacOS/Compressed Originals", isDirectory: true)
+            let directory = Self.originals
             let saved: URL
             do {
                 saved = try await Task.detached(priority: .utility) {
+                    Self.pruneOriginals(in: directory)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                     let output = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(sourceExtension)
                     try data.write(to: output, options: .atomic)
@@ -165,7 +183,7 @@ final class ClipboardImageOptimizer {
                 return
             }
             let replacement = NSPasteboardItem()
-            replacement.setData(smaller, forType: .init(format.type.identifier))
+            replacement.setData(result.data, forType: .init(result.type.identifier))
             let previous = PasteboardSnapshot.capture(pasteboard)
             pasteboard.clearContents()
             guard pasteboard.writeObjects([replacement]) else {
@@ -173,7 +191,7 @@ final class ClipboardImageOptimizer {
                 return
             }
             lastChange = pasteboard.changeCount
-            let reduction = Int((1 - Double(smaller.count) / Double(data.count)) * 100)
+            let reduction = Int((1 - Double(result.data.count) / Double(data.count)) * 100)
             GestureHUD.shared.show(title: "Clipboard Image Compressed", detail: "\(reduction)% smaller · Original saved")
         }
     }

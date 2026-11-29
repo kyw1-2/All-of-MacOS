@@ -75,19 +75,65 @@ enum CompressionEngine {
         }
     }
 
-    private static func encode(_ source: CGImageSource, format: ImageFormat, pixels: Int, quality: Double) throws -> Data {
+    /// A clipboard copy has to paste into every app, so it stays JPEG — or
+    /// PNG when pixels really are transparent — whatever the file format
+    /// setting says. HEIC and WebP pasteboard data is unreadable in many apps.
+    static func clipboardImage(_ data: Data, pixels: Int = 2560, quality: Double = 0.8) async throws -> (data: Data, type: UTType) {
+        try await background {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw Failure.cannotEncode }
+            let image = try thumbnail(source, pixels: pixels)
+            let type: UTType = hasTransparency(image) ? .png : .jpeg
+            let output = try write(image, type: type, quality: quality)
+            guard output.count < data.count else { throw Failure.notSmaller }
+            return (output, type)
+        }
+    }
+
+    /// macOS screenshots always carry an alpha channel, even when every
+    /// pixel is opaque, so the pixels decide — not the channel layout.
+    static func hasTransparency(_ image: CGImage) -> Bool {
+        switch image.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: return false
+        default: break
+        }
+        let width = image.width, height = image.height
+        guard width > 0, height > 0,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let base = context.data else { return true }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let row = context.bytesPerRow
+        let bytes = base.bindMemory(to: UInt8.self, capacity: row * height)
+        for y in 0..<height {
+            let start = y * row
+            for x in 0..<width where bytes[start + x * 4 + 3] != 255 { return true }
+        }
+        return false
+    }
+
+    private static func thumbnail(_ source: CGImageSource, pixels: Int) throws -> CGImage {
         guard CGImageSourceGetCount(source) == 1,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: pixels
               ] as CFDictionary) else { throw Failure.unsupported }
+        return image
+    }
+
+    private static func encode(_ source: CGImageSource, format: ImageFormat, pixels: Int, quality: Double) throws -> Data {
+        let image = try thumbnail(source, pixels: pixels)
         if format == .webp {
             guard let data = WebPEncoder.encode(image: image, quality: quality) else { throw Failure.cannotEncode }
             return data
         }
+        return try write(image, type: format.type, quality: quality)
+    }
+
+    private static func write(_ image: CGImage, type: UTType, quality: Double) throws -> Data {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, format.type.identifier as CFString, 1, nil)
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
         else { throw Failure.cannotEncode }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
