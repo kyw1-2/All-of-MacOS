@@ -138,7 +138,11 @@ enum ClipboardSecretScanner {
         add(entry.recognizedText)
         for item in entry.items {
             for type in item.keys.sorted() {
-                guard let data = item[type] else { continue }
+                guard let raw = item[type] else { continue }
+                // 7.29: a text payload kept in its blob is read back to be
+                // checked; images and other binary blobs are left closed.
+                if ClipboardBlobVault.parse(raw) != nil, !Self.isTextual(type) { continue }
+                guard let data = ClipboardBlobVault.shared.resolve(raw) else { continue }
                 for form in decodedRepresentation(type: type, data: data) { add(form) }
             }
         }
@@ -558,5 +562,11 @@ enum ClipboardSecretScanner {
         case let array as [Any]: return array.contains(where: containsPlaceholder)
         default: return false
         }
+    }
+
+    /// Pasteboard types whose payload is text of some kind.
+    static func isTextual(_ type: String) -> Bool {
+        let lowered = type.lowercased()
+        return ["text", "string", "rtf", "html", "url", "json", "xml"].contains { lowered.contains($0) }
     }
 }

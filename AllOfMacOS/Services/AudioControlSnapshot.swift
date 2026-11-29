@@ -101,7 +101,7 @@ struct AudioControlSnapshot: Sendable {
     /// `AppAudioEngine.targetOutputUID(for:)` against this snapshot: a stored
     /// route while its device is connected, otherwise the default output.
     func targetOutputUID(for bundleID: String, defaults: UserDefaults = .standard) -> String? {
-        if let stored = defaults.string(forKey: "AOMAudioRoute_\(bundleID)"),
+        if let stored = defaults.string(forKey: AOMDefaultsKey.audioRoute(bundleID)),
            devices.contains(where: { $0.uid == stored }) { return stored }
         return defaultOutputUID
     }

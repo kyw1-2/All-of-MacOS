@@ -78,7 +78,7 @@ final class TwoFactorVault: ObservableObject {
     /// Touch ID, a watch or the login password. Tests and previews skip it.
     func unlock() async -> Bool {
         if isUnlocked { return true }
-        if PresetManager.isRunningTests || PresetManager.isUIPreview { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); return true }
+        if PresetManager.isRunningTests || PresetManager.isUIPreview { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock(); return true }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
@@ -87,7 +87,7 @@ final class TwoFactorVault: ObservableObject {
         }
         do {
             let ok = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your two-factor codes")
-            if ok { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime) }
+            if ok { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock() }
             return ok
         } catch {
             message = nil
@@ -98,7 +98,32 @@ final class TwoFactorVault: ObservableObject {
     func lock() {
         unlockedUntil = nil
         secrets.removeAll()
+        relockTask?.cancel(); relockTask = nil
     }
+
+    /// 7.29 (DeepSeek D3): the secrets read while unlocked leave memory when
+    /// the unlock ends, even with the window still open.
+    private var relockTask: Task<Void, Never>?
+
+    private func scheduleRelock() {
+        relockTask?.cancel()
+        let lifetime = Self.unlockLifetime
+        relockTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.expireIfNeeded()
+        }
+    }
+
+    /// Clears the cached secrets once the unlock has run out.
+    func expireIfNeeded(now: Date = Date()) {
+        guard (unlockedUntil ?? .distantPast) <= now else { return }
+        unlockedUntil = nil
+        secrets.removeAll()
+    }
+
+    /// Secrets held in memory (tests).
+    var cachedSecretCount: Int { secrets.count }
 
     // MARK: Codes
 
@@ -112,7 +137,8 @@ final class TwoFactorVault: ObservableObject {
 
     /// The current code, or nil while locked or when the keychain item is gone.
     func code(for account: Account, at date: Date = Date()) -> String? {
-        guard isUnlocked, let secret = secret(for: account) else { return nil }
+        guard isUnlocked else { expireIfNeeded(); return nil }
+        guard let secret = secret(for: account) else { return nil }
         return TOTP.code(secret: secret, at: date, period: account.period, digits: account.digits, algorithm: account.algorithm)
     }
 

@@ -16,7 +16,7 @@ enum AppAudioPreferences {
     static func setGain(_ gain: Float, bundleID: String, defaults: UserDefaults = .standard) -> Bool {
         guard !bundleID.isEmpty, gain.isFinite else { return false }
         let clamped = Mixer.clamp(gain)
-        defaults.set(Double(min(1, clamped)), forKey: "AOMAudioGain_\(bundleID)")
+        defaults.set(Double(min(1, clamped)), forKey: AOMDefaultsKey.audioGain(bundleID))
         if clamped > 1 { defaults.set(Double(AudioVolumeOverdrive.clamp(clamped)), forKey: "AOMAudioOverdrive_\(bundleID)") }
         return true
     }
@@ -66,7 +66,7 @@ enum AppAudioPreferences {
 
     static func toggleMute(bundleID: String, defaults: UserDefaults = .standard) -> Bool? {
         guard !bundleID.isEmpty else { return nil }
-        let key = "AOMAudioMute_\(bundleID)"
+        let key = AOMDefaultsKey.audioMute(bundleID)
         let muted = !defaults.bool(forKey: key)
         defaults.set(muted, forKey: key)
         return muted

@@ -588,8 +588,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func showCheatSheet() { GestureHUD.shared.toggleCheatSheet() }
     @objc private func toggleHUD() {
-        let enabled = UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true
-        UserDefaults.standard.set(!enabled, forKey: "AOMHUDEnabled")
+        let enabled = UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true
+        UserDefaults.standard.set(!enabled, forKey: AOMDefaultsKey.hudEnabled)
     }
     @objc private func testHUD() {
         GestureHUD.shared.show(title: "Three Finger Swipe Up", detail: "Mission Control")
@@ -829,7 +829,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         moreMenu.addItem(entry("Menu Bar Strip", "menubar.rectangle", #selector(showMenuBarStrip)))
         moreMenu.addItem(entry("Show Cheat Sheet", "list.bullet.rectangle", #selector(showCheatSheet)))
         let hudItem = entry("Gesture HUD", "rectangle.on.rectangle", #selector(toggleHUD))
-        hudItem.state = (UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true) ? .on : .off
+        hudItem.state = (UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true) ? .on : .off
         hudItem.keyEquivalentModifierMask = []
         moreMenu.addItem(hudItem)
         // A developer check, not an everyday command (Codex audit R03): debug

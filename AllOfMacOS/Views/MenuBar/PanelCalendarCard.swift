@@ -138,13 +138,30 @@ struct PanelCalendarCard: View {
         }
     }
 
-    static func time(_ date: Date, _ zone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.timeZone = zone
-        formatter.dateFormat = "HH:mm"
-        let offset = (zone.secondsFromGMT(for: date) - TimeZone.current.secondsFromGMT(for: date)) / 3600
-        let day = Calendar.current.dateComponents(in: zone, from: date).day != Calendar.current.component(.day, from: date)
-        return formatter.string(from: date) + (offset == 0 ? "" : String(format: " %+dh", offset)) + (day ? " ·" : "")
+    /// 7.29 (audit §4.2): one formatter per zone, not a new one every 30 s.
+    private static var formatters: [String: DateFormatter] = [:]
+
+    static func time(_ date: Date, _ zone: TimeZone, local: TimeZone = .current) -> String {
+        let formatter = formatters[zone.identifier] ?? {
+            let made = DateFormatter()
+            made.timeZone = zone
+            made.dateFormat = "HH:mm"
+            formatters[zone.identifier] = made
+            return made
+        }()
+        let day = Calendar.current.dateComponents(in: zone, from: date).day != Calendar.current.dateComponents(in: local, from: date).day
+        let offset = offsetText(seconds: zone.secondsFromGMT(for: date) - local.secondsFromGMT(for: date))
+        return formatter.string(from: date) + (offset.isEmpty ? "" : " " + offset) + (day ? " ·" : "")
+    }
+
+    /// Pure (DeepSeek D4): "+5:30", "-3:30", "+9h", "" for the same offset —
+    /// half-hour zones (Kolkata, Adelaide) were cut to whole hours.
+    static func offsetText(seconds: Int) -> String {
+        guard seconds != 0 else { return "" }
+        let sign = seconds < 0 ? "-" : "+"
+        let minutes = abs(seconds) / 60
+        let hours = minutes / 60, rest = minutes % 60
+        return rest == 0 ? "\(sign)\(hours)h" : String(format: "%@%d:%02d", sign, hours, rest)
     }
 
     private func shift(_ months: Int) {

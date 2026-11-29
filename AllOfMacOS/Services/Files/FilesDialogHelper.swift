@@ -308,9 +308,9 @@ final class FilesDialogHelper {
         let generation = attachmentGeneration
         model.busy = true
         model.status = .working("Going to \(name)…")
-        tracker.jump(to: folder, frontmostPID: {
-            DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-        }) { [weak self] result in
+        // 7.29 (audit §4.4): the focused app from Accessibility (thread-safe),
+        // not a main.sync hop that waited for whatever main was doing.
+        tracker.jump(to: folder, frontmostPID: { FilesDialogHelper.focusedApplicationPID() }) { [weak self] result in
             guard let self else { return }
             if case .success(let folder) = result { FilesRecentFolderStore.shared.note(folder) }
             guard self.attachmentGeneration == generation else { return }
@@ -377,5 +377,19 @@ final class FilesDialogHelper {
     private func hideForThisDialog() {
         hiddenDialog = attached?.element
         apply()
+    }
+}
+
+extension FilesDialogHelper {
+    /// The app that has keyboard focus, read off any thread. No messaging
+    /// timeout is set on the system-wide element (7.25: that affects every
+    /// later AX call of the process).
+    nonisolated static func focusedApplicationPID() -> pid_t? {
+        let system = AXUIElementCreateSystemWide()
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        var pid: pid_t = 0
+        return AXUIElementGetPid(value as! AXUIElement, &pid) == .success ? pid : nil
     }
 }

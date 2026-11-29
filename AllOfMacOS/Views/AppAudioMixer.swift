@@ -45,7 +45,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @Published var allAppsBoostEnabled: Bool {
         didSet {
             guard allAppsBoostEnabled != oldValue else { return }
-            UserDefaults.standard.set(allAppsBoostEnabled, forKey: "AOMAudioMasterBoostEnabled")
+            UserDefaults.standard.set(allAppsBoostEnabled, forKey: AOMDefaultsKey.audioMasterBoost)
             applyEQ()
         }
     }
@@ -68,7 +68,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @Published var eqGains: [Float] = AudioEQ.presets["Flat"]!
     @Published var eqEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(eqEnabled, forKey: "AOMAudioEQEnabled")
+            UserDefaults.standard.set(eqEnabled, forKey: AOMDefaultsKey.audioEQEnabled)
             applyEQ()
         }
     }
@@ -105,8 +105,8 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         _airPlayProcessingEnabled = Published(initialValue:
             UserDefaults.standard.object(forKey: "AOMAudioAirPlayProcessingEnabled") as? Bool ?? true)
         _stableAirPlayDynamics = Published(initialValue: AppAudioRenderBus.stableDynamicsEnabled())
-        _allAppsBoostEnabled = Published(initialValue: UserDefaults.standard.bool(forKey: "AOMAudioMasterBoostEnabled"))
-        _eqEnabled = Published(initialValue: UserDefaults.standard.object(forKey: "AOMAudioEQEnabled") as? Bool ?? false)
+        _allAppsBoostEnabled = Published(initialValue: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMasterBoost))
+        _eqEnabled = Published(initialValue: UserDefaults.standard.object(forKey: AOMDefaultsKey.audioEQEnabled) as? Bool ?? false)
         let preset = UserDefaults.standard.string(forKey: "AOMAudioEQPreset")
         _eqPreset = Published(initialValue: preset ?? "Flat")
         if let preset, let gains = AudioEQ.presets[preset] {
@@ -344,7 +344,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         guard #available(macOS 14.2, *), !bundleID.isEmpty, seconds > 0 else { return }
         timedMutes[bundleID]?.cancel()
         let defaults = UserDefaults.standard
-        if !defaults.bool(forKey: "AOMAudioMute_\(bundleID)") { _ = toggleMute(bundleID: bundleID) }
+        if !defaults.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) { _ = toggleMute(bundleID: bundleID) }
         timedMuteEnds[bundleID] = Date().addingTimeInterval(seconds)
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.endTimedMute(bundleID: bundleID) }
@@ -366,7 +366,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         let target = AppAudioEngine.storedGain(bundleID: bundleID)
         // Fade in: start silent, unmute, then step back to the saved volume.
         _ = AppAudioPreferences.setGain(0, bundleID: bundleID)
-        if UserDefaults.standard.bool(forKey: "AOMAudioMute_\(bundleID)") { _ = toggleMute(bundleID: bundleID) }
+        if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) { _ = toggleMute(bundleID: bundleID) }
         for step in 1...10 {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.1) { [weak self] in
                 MainActor.assumeIsolated { self?.setGain(target * Float(step) / 10, bundleID: bundleID) }
@@ -429,13 +429,13 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         guard #available(macOS 14.2, *) else { return false }
         if action.actionType == .toggleMuteAllApps {
             if let saved = muteSnapshot {
-                for (bundle, muted) in saved { UserDefaults.standard.set(muted, forKey: "AOMAudioMute_\(bundle)") }
+                for (bundle, muted) in saved { UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundle)) }
                 muteSnapshot = nil
             } else {
                 let currentApps = AppAudioEngine.shared.runningAudioApps()
                 muteSnapshot = Dictionary(currentApps.filter { !$0.bundleID.isEmpty }.map { ($0.bundleID, $0.muted) }, uniquingKeysWith: { first, _ in first })
                 for bundle in muteSnapshot?.keys ?? Dictionary<String, Bool>().keys {
-                    UserDefaults.standard.set(true, forKey: "AOMAudioMute_\(bundle)")
+                    UserDefaults.standard.set(true, forKey: AOMDefaultsKey.audioMute(bundle))
                 }
             }
             refresh()
@@ -447,7 +447,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         let engine = AppAudioEngine.shared
         engine.addCustomApp(bundleID: bundleID)
         let defaults = UserDefaults.standard
-        let muteKey = "AOMAudioMute_\(bundleID)"
+        let muteKey = AOMDefaultsKey.audioMute(bundleID)
         switch action.actionType {
         case .setAppVolume:
             let value = action.parameters.levelPercent ?? 100
@@ -593,7 +593,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     func toggleMagicBoost(bundleID: String) {
         guard #available(macOS 14.2, *) else { return }
-        let current = UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(bundleID)")
+        let current = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
         AppAudioEngine.shared.setMagicBoost(!current, bundleID: bundleID)
         refresh()
     }

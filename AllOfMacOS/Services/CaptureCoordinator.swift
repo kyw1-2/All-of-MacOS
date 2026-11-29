@@ -729,11 +729,8 @@ final class CaptureCoordinator {
     }
 
     private static func restartFinder() {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-        task.arguments = ["Finder"]
         // A failure here means Finder was not running, which is not a problem.
-        try? task.run()
+        AOMSystemRestarter.restartSoon(["Finder"])
     }
 
     // MARK: - Selection UI

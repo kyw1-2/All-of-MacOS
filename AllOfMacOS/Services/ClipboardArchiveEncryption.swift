@@ -20,6 +20,10 @@ enum ClipboardArchiveEncryption {
         }
     }
 
+    /// Bytes `encrypt` adds: the 12-byte nonce and the 16-byte tag of a
+    /// combined AES-GCM box (7.29: a blob's payload size without opening it).
+    static let overhead = 28
+
     static func encrypt(_ data: Data) throws -> Data {
         let key = try loadKey(createIfMissing: true)
         guard let sealed = try AES.GCM.seal(data, using: key).combined else { throw Failure.invalidKey }

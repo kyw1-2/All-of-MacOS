@@ -84,7 +84,8 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
         for item in items {
             for type in [NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
                          "public.jpeg", "public.heic", "org.webmproject.webp", "com.compuserve.gif"] {
-                if let data = item[type] { return data }
+                // 7.29: a payload kept in its blob is read back here.
+                if let data = item[type] { return ClipboardBlobVault.shared.resolve(data) }
             }
         }
         return nil
@@ -101,10 +102,14 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
         }
     }
 
-    var byteCount: Int { items.reduce(0) { total, item in total + item.values.reduce(0) { $0 + $1.count } } }
+    /// 7.29: a payload kept in its blob counts its real size.
+    var byteCount: Int { items.reduce(0) { total, item in total + item.values.reduce(0) { $0 + ClipboardBlobVault.size(of: $1) } } }
 
     /// Length prefixes and sorted type names make the digest independent of
     /// dictionary iteration order without conflating item boundaries.
+    /// 7.29: each payload enters as its size and SHA-256, so an entry whose
+    /// payloads wait in their blobs (lazy references carry both) has the same
+    /// digest as when they were in memory — de-duplication still matches.
     var payloadDigest: String {
         var hash = SHA256()
         func append(_ data: Data) {
@@ -117,7 +122,9 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
             withUnsafeBytes(of: &count) { hash.update(data: Data($0)) }
             for key in item.keys.sorted() {
                 append(Data(key.utf8))
-                append(item[key]!)
+                let value = item[key]!
+                let (name, size) = ClipboardBlobVault.parse(value) ?? (value.sha256Hex, value.count)
+                append(Data("\(size):\(name)".utf8))
             }
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()

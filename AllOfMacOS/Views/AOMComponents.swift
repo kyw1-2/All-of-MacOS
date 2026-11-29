@@ -171,16 +171,6 @@ struct AOMPageHeader<Trailing: View>: View {
         }
     }
 
-    /// Identify facts repeated by the headline, pill or toolbar, independently of copy.
-    func aomHeaderContentIDs(headline: AOMHeaderContentID? = nil, subtitle: AOMHeaderContentID? = nil,
-                             status: AOMHeaderContentID? = nil) -> Self {
-        var view = self
-        view.headlineID = headline
-        view.subtitleID = subtitle
-        if let status { view.status?.semanticID = status }
-        return view
-    }
-
     private var toolbarIDs: [AOMHeaderContentID] {
         guard identity, let pageTab else { return [] }
         return [.pageTitle(pageTab), toolbarSubtitleID].compactMap { $0 }

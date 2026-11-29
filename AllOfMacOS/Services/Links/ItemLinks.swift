@@ -82,9 +82,16 @@ final class ItemLinks: ObservableObject {
     }
 
     /// The items linked to the one at `url`, newest link first.
-    nonisolated static func related(to url: URL, in library: Library) -> [Item] {
+    /// 7.29 (DeepSeek D9): a file found under its stored path, or — moved or
+    /// renamed since — through its bookmark (`resolve`, tried only for file
+    /// items when no path matches).
+    nonisolated static func related(to url: URL, in library: Library,
+                                    resolve: (Item) -> URL? = { _ in nil }) -> [Item] {
         let target = key(url)
-        guard let item = library.items.first(where: { key(string: $0.url) == target }) else { return [] }
+        let direct = library.items.first(where: { key(string: $0.url) == target })
+        let moved = direct == nil && url.isFileURL
+            ? library.items.first(where: { $0.bookmark != nil && resolve($0).map { key($0) } == target }) : nil
+        guard let item = direct ?? moved else { return [] }
         return library.links.filter { $0.involves(item.id) }
             .sorted { $0.created > $1.created }
             .compactMap { link in link.other(item.id).flatMap { id in library.items.first { $0.id == id } } }
@@ -125,7 +132,7 @@ final class ItemLinks: ObservableObject {
     func showRelatedToCurrentItem() {
         Task {
             guard let item = await Self.currentItem(), let url = URL(string: item.url) else { return }
-            related = Self.related(to: url, in: library)
+            related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
             relatedTitle = item.title
             AOMFileToolsLauncher.linkedItems()
         }
@@ -146,6 +153,13 @@ final class ItemLinks: ObservableObject {
             return
         }
         NSWorkspace.shared.open(url)
+    }
+
+    nonisolated static func resolveBookmark(_ item: Item) -> URL? {
+        guard let bookmark = item.bookmark else { return nil }
+        var stale = false
+        return try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil,
+                        bookmarkDataIsStale: &stale)
     }
 
     func unlink(_ a: UUID, _ b: UUID) {

@@ -1447,6 +1447,13 @@ final class ClipboardStore: ObservableObject {
                 for entryIndex in index.entries.indices {
                     for itemIndex in index.entries[entryIndex].items.indices {
                         for (type, data) in index.entries[entryIndex].items[itemIndex] {
+                            // 7.29: a payload still in its blob is written as its reference.
+                            if let lazy = ClipboardBlobVault.parse(data),
+                               FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
+                                referenced.insert(lazy.name)
+                                index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: lazy.name)
+                                continue
+                            }
                             guard data.count > Self.blobThreshold else {
                                 let value = Self.indexValue(for: data, blobName: nil)
                                 if value.count != data.count { index.entries[entryIndex].items[itemIndex][type] = value }
@@ -1462,6 +1469,7 @@ final class ClipboardStore: ObservableObject {
                                     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
                                 }
                             }
+                            ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypt)
                             index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: name)
                         }
                     }
@@ -1486,7 +1494,27 @@ final class ClipboardStore: ObservableObject {
                 return true
             } catch { return false }
         }
-        if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription }
+        if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return }
+        releaseWrittenPayloads()
+    }
+
+    /// 7.29 (audit §2.1): payloads now safe in their blobs leave memory; the
+    /// entries keep lazy references (`ClipboardBlobVault`). Entries edited
+    /// meanwhile are left for the next save.
+    private func releaseWrittenPayloads() {
+        var changed = entries
+        var any = false
+        for entryIndex in changed.indices where changed[entryIndex].hasResidentPayload(over: Self.blobThreshold) {
+            for itemIndex in changed[entryIndex].items.indices {
+                for (type, data) in changed[entryIndex].items[itemIndex] where data.count > Self.blobThreshold && ClipboardBlobVault.parse(data) == nil {
+                    let name = data.sha256Hex
+                    guard ClipboardBlobVault.shared.isRegistered(name) else { continue }
+                    changed[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: data.count)
+                    any = true
+                }
+            }
+        }
+        if any { entries = changed }
     }
 
     /// Puts the payloads an index refers to back into its entries.
@@ -1509,10 +1537,12 @@ final class ClipboardStore: ObservableObject {
                             continue
                         }
                         guard !(try isSymlink(file)) else { throw StoreError.invalidArchive }
-                        let stored = try Data(contentsOf: file, options: .mappedIfSafe)
-                        let payload = try encrypted ? ClipboardArchiveEncryption.decrypt(stored) : stored
-                        guard payload.sha256Hex == name else { throw StoreError.invalidArchive }
-                        document.entries[entryIndex].items[itemIndex][type] = payload
+                        // 7.29 (audit §2.1): left in its blob; read, decrypted
+                        // and checked against its hash when it is needed.
+                        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypted)
+                        let plainSize = encrypted ? max(0, size - ClipboardArchiveEncryption.overhead) : size
+                        document.entries[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: plainSize)
                     }
                 }
             }

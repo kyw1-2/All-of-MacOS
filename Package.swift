@@ -19,7 +19,10 @@ let package = Package(
             name: "AllOfMacOS",
             dependencies: ["AOMMenuBarNative"],
             path: "AllOfMacOS",
-            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]
+            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"],
+            // 7.29: HardwareController / SMCWriteSession belong to the helper;
+            // debug builds keep them for AllOfMacOSTests.
+            swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
         ),
         .testTarget(
             name: "AllOfMacOSTests",

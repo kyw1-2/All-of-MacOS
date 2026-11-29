@@ -485,16 +485,9 @@ enum AOMAILocalTools {
         }
     }
 
-    /// Pure: `data` with A–Z lowered, eight bytes at a time (bytes of
-    /// UTF-8 sequences are left alone). Three times faster than a byte loop:
-    /// 271 MB of Claude logs in 0.3 s at -O.
-    static func lowercasedASCII(_ data: Data) -> [UInt8] {
-        var lowered = [UInt8](repeating: 0, count: data.count)
-        data.withUnsafeBytes { source in lowered.withUnsafeMutableBytes { lowerASCII(source, into: $0) } }
-        return lowered
-    }
-
-    /// The first `source.count` bytes of `target` become `source` lowered.
+    /// The first `source.count` bytes of `target` become `source` with A–Z
+    /// lowered, eight bytes at a time (UTF-8 sequence bytes are left alone);
+    /// three times faster than a byte loop: 271 MB of Claude logs in 0.3 s at -O.
     static func lowerASCII(_ source: UnsafeRawBufferPointer, into target: UnsafeMutableRawBufferPointer) {
         guard let from = source.baseAddress, let to = target.baseAddress, target.count >= source.count else { return }
         let words = source.count / 8

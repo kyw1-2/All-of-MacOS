@@ -117,12 +117,6 @@ extension View {
         }
     }
 
-    /// The one hero area of a page (the Workspace header): an ordinary
-    /// content pane with the card fill.
-    @ViewBuilder func aomGlassPanel(radius: CGFloat = AOMRadius.card) -> some View {
-        modifier(AOMCardSurface(style: .paper, radius: radius, padding: 0))
-    }
-
     /// The one top-edge treatment for every page: the automatic scroll edge
     /// effect under the toolbar (macOS 26+).
     @ViewBuilder func aomScrollEdge() -> some View {

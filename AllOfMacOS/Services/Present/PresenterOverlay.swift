@@ -12,6 +12,8 @@ final class PresenterOverlay {
     static let fadeKey = "AOMPresenterFadeSeconds"
     static let fadeChoices: [Double] = [0, 2, 5, 10]
     static let spotlightRadiusKey = "AOMPresenterSpotlightRadius"
+    /// 7.29: Spotlight darkens displays without the pointer too (default off).
+    static let dimOthersKey = "AOMPresenterSpotlightDimsOthers"
     static let colors: [NSColor] = [.systemRed, .systemYellow, .systemGreen, .systemBlue, .white]
     static let colorNames = ["red", "yellow", "green", "blue", "white"]
 
@@ -221,6 +223,9 @@ final class PresenterCanvasView: NSView {
         let here = bounds.contains(local)
         switch pointer {
         case .spotlight:
+            // 7.29 (DeepSeek D10): other displays stay as they are unless
+            // "Darken other displays" is on.
+            guard here || UserDefaults.standard.object(forKey: PresenterOverlay.dimOthersKey) as? Bool ?? false else { return }
             let path = NSBezierPath(rect: bounds)
             if here {
                 path.append(NSBezierPath(ovalIn: NSRect(x: local.x - radius, y: local.y - radius, width: radius * 2, height: radius * 2)))

@@ -114,7 +114,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let target = try defaults()
         XCTAssertNotNil(PresetManager.restoreSettings(fromFile: PresetManager.settingsURL(forBackup: older), into: target))
         XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 12)
-        XCTAssertNotNil(PresetManager.restoreUserDefaultsFromBackup(into: target, from: backups))
+        XCTAssertNotNil(PresetManager.restoreSettings(fromFile: backups.appendingPathComponent(PresetManager.settingsBackupFileName), into: target))
         XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 30, "the legacy file holds only the latest settings")
     }
 

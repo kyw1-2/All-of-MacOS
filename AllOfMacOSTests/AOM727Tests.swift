@@ -270,7 +270,13 @@ final class AOM727Tests: XCTestCase {
         XCTAssertLessThan(index.count, big.count, "the index does not carry the image")
         let reloaded = ClipboardStore(directory: directory)
         await reloaded.ready()
-        XCTAssertEqual(reloaded.entries.first { $0.id == entry.id }?.items.first?["public.png"], big)
+        // 7.29: the reloaded entry holds a lazy reference; the bytes come back on demand.
+        let loaded = try XCTUnwrap(reloaded.entries.first { $0.id == entry.id })
+        XCTAssertNotNil(ClipboardBlobVault.parse(try XCTUnwrap(loaded.items.first?["public.png"])), "not resident after loading")
+        XCTAssertEqual(loaded.resolvedItems.first?["public.png"], big)
+        XCTAssertEqual(loaded.imageData, big)
+        XCTAssertEqual(loaded.byteCount, entry.byteCount, "size from the reference")
+        XCTAssertEqual(loaded.payloadDigest, entry.payloadDigest, "de-duplication matches across the reload")
     }
 
     // MARK: Batch rename

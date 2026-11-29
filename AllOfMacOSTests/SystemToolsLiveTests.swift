@@ -126,14 +126,10 @@ final class SystemToolsLiveTests: XCTestCase {
 
     // MARK: Storage
 
-    func testVolumesTimeMachineAndSnapshots() throws {
+    func testVolumes() throws {
+        // 7.29: the Time Machine status parsers left with their tiles (7.2.2).
         let volumes = DiskTools.volumes()
         XCTAssertTrue(volumes.contains { $0.url.path == "/" || $0.isInternal })
-        let status = try SystemToolsCommand.run("/usr/bin/tmutil", ["status"])
-        XCTAssertNotNil(DiskTools.parseBackupStatus(status.stdout))
-        let snapshots = try SystemToolsCommand.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"])
-        XCTAssertEqual(snapshots.status, 0)
-        _ = DiskTools.parseLocalSnapshots(snapshots.stdout)
     }
 
     func testFreeUpSpaceScansATemporaryFolder() throws {
@@ -176,11 +172,6 @@ final class SystemToolsLiveTests: XCTestCase {
         let ping = try NetworkTools.ping(host: "127.0.0.1")
         XCTAssertEqual(ping.lossPercent, 0)
         _ = NetworkTools.wifiDetails()
-        let listening = try NetworkTools.listeningUsers()
-        XCTAssertFalse(listening.isEmpty, "nothing listening (AOM's own MCP socket is a Unix socket; rapportd and others listen on TCP)")
-        if let port = listening.lazy.compactMap({ NetworkTools.port(from: String($0.name.split(separator: ":").last ?? "")) }).first {
-            XCTAssertFalse(try NetworkTools.users(ofPort: port).isEmpty, "port \(port)")
-        }
         let address = try await NetworkTools.publicIP()
         XCTAssertTrue(NetworkTools.isIPAddress(address), address)
     }

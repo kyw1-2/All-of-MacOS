@@ -84,7 +84,7 @@ final class ClipboardPreviewCache: @unchecked Sendable {
             summary = [Self.counted(characters, "character"), Self.counted(words, "word"), Self.counted(lines, "line")]
                 .joined(separator: " · ")
             characterCount = characters
-            if let rtf = entry.items.first?[NSPasteboard.PasteboardType.rtf.rawValue],
+            if let rtf = entry.payload(NSPasteboard.PasteboardType.rtf.rawValue),
                let rich = try? NSAttributedString(data: rtf,
                     options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil),
                rich.string == text {

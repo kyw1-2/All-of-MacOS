@@ -2,27 +2,18 @@ import AppKit
 import Combine
 import UniformTypeIdentifiers
 
-/// A one-shot request from ⌘K's app row ("Uninstall…", 6.5). System Tools
-/// takes it when its page shows, so the review sheet stays up after the
-/// palette closes; nothing is scanned until then.
+/// One-shot requests for the System Tools page (aom://open-free-up-space).
+/// 7.29: the 6.5 uninstall request left — ⌘K runs its own Uninstall flow
+/// (PaletteUninstallFlow) and nothing called it any more.
 @MainActor
 final class SystemToolsRequests: ObservableObject {
     static let shared = SystemToolsRequests()
-    @Published private(set) var pendingUninstall: URL?
     @Published private(set) var pendingFreeUpSpace = false
 
     func requestFreeUpSpace() { pendingFreeUpSpace = true }
     func takeFreeUpSpace() -> Bool {
         defer { pendingFreeUpSpace = false }
         return pendingFreeUpSpace
-    }
-
-    func requestUninstall(_ app: URL) { pendingUninstall = app }
-
-    /// The request, once.
-    func takeUninstall() -> URL? {
-        defer { pendingUninstall = nil }
-        return pendingUninstall
     }
 }
 

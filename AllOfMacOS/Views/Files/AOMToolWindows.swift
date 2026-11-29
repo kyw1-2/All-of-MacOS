@@ -44,6 +44,9 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         guard let window = notification.object as? NSWindow,
               let key = windows.first(where: { $0.value === window })?.key else { return }
         windows[key] = nil
+        // 7.29 (audit §2.4): the SwiftUI tree goes with the window even if
+        // AppKit keeps the closed window a moment longer.
+        DispatchQueue.main.async { window.contentViewController = nil }
     }
 
     func close(_ key: String) { windows[key]?.close() }

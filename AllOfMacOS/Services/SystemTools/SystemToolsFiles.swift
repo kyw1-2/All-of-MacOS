@@ -177,15 +177,6 @@ enum FileTools {
         })
     }
 
-    struct DuplicateTrashPlan: Equatable {
-        /// Checked copies that are still what the scan saw, with a copy that stays.
-        var trash: [CleanupCandidate] = []
-        /// "Set 2 (report.pdf): changed since the scan" for each set held back.
-        var held: [String] = []
-        /// Sets where every copy was checked and the first one stays.
-        var keptLast: [String] = []
-    }
-
     /// One set's decision: the copies that may go, or why the set stays.
     enum SetDecision: Equatable {
         case skip
@@ -229,24 +220,6 @@ enum FileTools {
         }
         guard verified.isEmpty else { return .trash(chosen, staying: verified, keptFirst: keptFirst) }
         return .hold("\(label): no copy that stays is the same any more (\(stayingProblem ?? "changed"))")
-    }
-
-    /// Every set's decision at once (tests and previews; Move to Trash uses `trashDuplicates`).
-    static func planDuplicateTrash(_ sets: [DuplicateSet], selected: Set<String>,
-                                   fingerprint: (URL) -> Fingerprint? = FileTools.fingerprint,
-                                   hash: (URL) throws -> String) -> DuplicateTrashPlan {
-        var plan = DuplicateTrashPlan()
-        for (index, set) in sets.enumerated() {
-            let label = "Set \(index + 1)"
-            switch decide(set, label: label, selected: selected, fingerprint: fingerprint, hash: hash) {
-            case .skip: break
-            case .hold(let reason): plan.held.append(reason)
-            case .trash(let members, _, let keptFirst):
-                if let keptFirst { plan.keptLast.append(keptFirst) }
-                plan.trash += members.map { CleanupCandidate(url: $0.url, size: $0.fingerprint.size, note: label) }
-            }
-        }
-        return plan
     }
 
     struct DuplicateTrashResult: Equatable {

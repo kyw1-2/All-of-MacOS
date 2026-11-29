@@ -1,86 +1,9 @@
 import AppKit
 
-/// "What is using port N" (lsof) and the Apple `networkQuality` speed test.
-/// Both run the system tools with argument arrays; their output parsers are
-/// pure and unit tested.
+/// The Apple `networkQuality` speed test and quitting a process. 7.29: the
+/// port lookup (lsof) left with its tiles in 7.2.2; its code went in 7.29.
 enum NetworkTools {
-    // MARK: Ports
-
-    struct PortUser: Identifiable, Equatable, Hashable {
-        var id: String { "\(pid)|\(proto)|\(name)" }
-        let pid: pid_t
-        let command: String
-        /// TCP or UDP.
-        let proto: String
-        /// lsof's NAME column: "*:8080", "127.0.0.1:5000->127.0.0.1:61234".
-        let name: String
-        /// TCP state ("LISTEN", "ESTABLISHED"); empty for UDP.
-        let state: String
-    }
-
-    /// A port typed by the user: digits only, 1–65535.
-    static func port(from text: String) -> Int? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 5, trimmed.allSatisfy({ $0.isASCII && $0.isNumber }),
-              let value = Int(trimmed), (1...65_535).contains(value) else { return nil }
-        return value
-    }
-
-    static func lsofArguments(port: Int) -> [String] {
-        ["-nP", "-i", ":\(port)", "-F", "pcPnT"]
-    }
-
-    /// Parses `lsof -F pcPnT` field output: a `p` line starts a process, `c`
-    /// names it, then each open file has `P` (protocol), `n` (name) and `T`
-    /// lines (only `TST=` matters). Listeners sort first.
-    static func parsePortUsers(_ output: String) -> [PortUser] {
-        var users: [PortUser] = []
-        var seen = Set<String>()
-        var pid: pid_t?
-        var command = ""
-        var proto = ""
-        var name: String?
-        var state = ""
-
-        func flush() {
-            guard let pid, let current = name else { return }
-            let user = PortUser(pid: pid, command: command, proto: proto, name: current, state: state)
-            if seen.insert(user.id).inserted { users.append(user) }
-            name = nil
-            state = ""
-        }
-
-        for line in output.split(whereSeparator: \.isNewline) {
-            guard let tag = line.first else { continue }
-            let value = String(line.dropFirst())
-            switch tag {
-            case "p": flush(); pid = pid_t(value); command = ""; proto = ""
-            case "c": command = value
-            case "f": flush(); proto = ""
-            case "P": proto = value
-            case "n": flush(); name = value
-            case "T": if value.hasPrefix("ST=") { state = String(value.dropFirst(3)) }
-            default: break
-            }
-        }
-        flush()
-        return users.sorted { lhs, rhs in
-            let l = lhs.state == "LISTEN", r = rhs.state == "LISTEN"
-            if l != r { return l }
-            return lhs.pid < rhs.pid
-        }
-    }
-
-    /// Blocking: lsof exits 1 when nothing matches, which is an empty answer,
-    /// not a failure.
-    static func users(ofPort port: Int) throws -> [PortUser] {
-        let output = try SystemToolsCommand.run("/usr/sbin/lsof", lsofArguments(port: port))
-        if output.status != 0 && output.stdout.isEmpty {
-            if output.stderr.isEmpty { return [] }
-            throw SystemToolError.commandFailed(command: "lsof", status: output.status, message: output.stderr)
-        }
-        return parsePortUsers(output.stdout)
-    }
+    // MARK: Processes
 
     /// Asks a process to quit (SIGTERM, so it can clean up). Apps get the
     /// normal terminate request. Another user's process is refused by macOS

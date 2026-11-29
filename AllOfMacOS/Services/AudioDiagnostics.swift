@@ -258,7 +258,7 @@ final class AudioEventLog {
     static let capacity = 200
     static let pollInterval: TimeInterval = 0.25
     /// The opt-in that writes audio-health.json (docs/airplay-crackle-3.3.2.md).
-    static let diagnosticsKey = "AOMAudioDiagnostics"
+    static let diagnosticsKey = AOMDefaultsKey.audioDiagnostics
 
     struct Event: Equatable {
         var time: Date

@@ -1,5 +1,9 @@
 import Foundation
 
+// 7.29 (audit §3.3): the hardware helper's code. The helper build passes
+// -D AOM_HELPER; the app compiles it only in debug builds, for its tests.
+#if AOM_HELPER || AOM_HELPER_TESTS
+
 /// Runs exclusively on the helper's serial queue. There is no arbitrary-key RPC.
 final class HardwareController {
     private let smc: SMCWriting
@@ -169,3 +173,5 @@ final class HardwareController {
         try writes.restore()
     }
 }
+
+#endif

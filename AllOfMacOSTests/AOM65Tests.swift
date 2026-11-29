@@ -72,14 +72,6 @@ final class PaletteAppActionTests: XCTestCase {
         XCTAssertEqual(QuickCommandPalette.PaletteSearch.action(at: 5, of: row)?.title, "A4")
     }
 
-    @MainActor
-    func testUninstallRequestIsTakenOnce() {
-        let requests = SystemToolsRequests()
-        let app = URL(fileURLWithPath: "/Applications/Tool.app")
-        requests.requestUninstall(app)
-        XCTAssertEqual(requests.takeUninstall(), app)
-        XCTAssertNil(requests.takeUninstall(), "reopening System Tools does not start a second review")
-    }
 }
 
 final class PaletteCommandSearchTests: XCTestCase {

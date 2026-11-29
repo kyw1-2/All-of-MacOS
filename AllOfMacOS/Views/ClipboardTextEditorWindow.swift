@@ -106,7 +106,7 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
         var initial: NSAttributedString?
         if case .editEntry(let id) = request.operation,
            let entry = store.entries.first(where: { $0.id == id }),
-           let data = entry.items.compactMap({ $0[NSPasteboard.PasteboardType.rtf.rawValue] }).first {
+           let data = entry.resolvedItems.compactMap({ $0[NSPasteboard.PasteboardType.rtf.rawValue] }).first {
             initial = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
         }
         let attributed = initial ?? NSAttributedString(string: request.text, attributes: [

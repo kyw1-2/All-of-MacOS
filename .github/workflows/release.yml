@@ -60,6 +60,7 @@ jobs:
     outputs:
       tag: ${{ steps.package.outputs.tag }}
       dmg: ${{ steps.package.outputs.name }}
+      dsym: ${{ steps.package.outputs.dsym }}
       version: ${{ steps.package.outputs.version }}
       build: ${{ steps.package.outputs.build }}
       sha256: ${{ steps.package.outputs.sha256 }}
@@ -166,6 +167,13 @@ jobs:
           hdiutil verify "$dmg"
           test "$(stat -f %z "$dmg")" -lt 2147483648
           checksum="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          # 7.29 (audit §4.3): the dSYM build-and-sign.sh split off, zipped
+          # beside the DMG, so a crash report from this build can be symbolicated.
+          dsym_zip="$PWD/build/releases/AllOfMacOS-${version}-b${build}-g${short}-dSYM.zip"
+          test -d build/dsym/AllOfMacOS.dSYM
+          ditto -c -k --keepParent build/dsym/AllOfMacOS.dSYM "$dsym_zip"
+          echo "dsym=$(basename "$dsym_zip")" >> "$GITHUB_OUTPUT"
+          echo "dsym_path=$dsym_zip" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$dmg")" >> "$GITHUB_OUTPUT"
@@ -180,6 +188,13 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aom-dsym
+          path: ${{ steps.package.outputs.dsym_path }}
+          retention-days: 90
+          if-no-files-found: error
+
   publish:
     needs: [tests, signed-release]
     runs-on: ubuntu-latest
@@ -189,6 +204,10 @@ jobs:
         with:
           name: aom-signed-dmg
           path: dmg
+      - uses: actions/download-artifact@v4
+        with:
+          name: aom-dsym
+          path: dsym
       - name: Check the DMG digest
         env:
           SHA256: ${{ needs.signed-release.outputs.sha256 }}
@@ -202,6 +221,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.signed-release.outputs.tag }}
           DMG: dmg/${{ needs.signed-release.outputs.dmg }}
+          DSYM: dsym/${{ needs.signed-release.outputs.dsym }}
           VERSION: ${{ needs.signed-release.outputs.version }}
           BUILD: ${{ needs.signed-release.outputs.build }}
           SHA256: ${{ needs.signed-release.outputs.sha256 }}
@@ -222,14 +242,18 @@ jobs:
           - DMG SHA-256: $SHA256 (also available in GitHub asset digest)
           - Self-signed: not Apple Developer ID signed or notarized.
           - Gatekeeper may require manual approval; no separate .sha256 asset is needed.
+          - Debug symbols: $(basename "$DSYM") (for symbolicating crash reports).
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$DMG")" >/dev/null; then
               gh release upload "$TAG" "$DMG" --repo "$GITHUB_REPOSITORY"
             fi
+            if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$DSYM")" >/dev/null; then
+              gh release upload "$TAG" "$DSYM" --repo "$GITHUB_REPOSITORY"
+            fi
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
           else
-            gh release create "$TAG" "$DMG" --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" "$DMG" "$DSYM" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "All of MacOS $VERSION ($BUILD) - AOM Dev" \
               --notes-file "$RUNNER_TEMP/aom-release-notes.md" --latest
           fi

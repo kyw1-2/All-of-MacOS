@@ -162,32 +162,6 @@ extension NetworkTools {
         return servers
     }
 
-    // MARK: Listening ports
-
-    static let listeningArguments = ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcPnT"]
-
-    /// One row per process and port; listeners on both IPv4 and IPv6 for the
-    /// same port collapse into one.
-    static func listeningPorts(_ users: [PortUser]) -> [PortUser] {
-        var seen = Set<String>()
-        return users.filter { user in
-            let port = user.name.split(separator: ":").last.map(String.init) ?? user.name
-            return seen.insert("\(user.pid)|\(port)").inserted
-        }.sorted { lhs, rhs in
-            let l = Int(lhs.name.split(separator: ":").last ?? "") ?? 0, r = Int(rhs.name.split(separator: ":").last ?? "") ?? 0
-            return l != r ? l < r : lhs.pid < rhs.pid
-        }
-    }
-
-    static func listeningUsers() throws -> [PortUser] {
-        let output = try SystemToolsCommand.run("/usr/sbin/lsof", listeningArguments)
-        if output.status != 0 && output.stdout.isEmpty {
-            if output.stderr.isEmpty { return [] }
-            throw SystemToolError.commandFailed(command: "lsof", status: output.status, message: output.stderr)
-        }
-        return listeningPorts(parsePortUsers(output.stdout))
-    }
-
     // MARK: Public IP
 
     /// ipify answers with the bare address over HTTPS; one request per click.

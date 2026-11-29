@@ -318,17 +318,11 @@ final class InputRemapService {
         return plan.displaced
     }
 
+    /// 7.29 (audit §4.2): through the shared runner (timeout, SIGKILL,
+    /// drained pipes) instead of a hand-rolled Process with no timeout.
     static func hidutil(_ arguments: [String]) -> String? {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
-        task.arguments = arguments
-        let output = Pipe()
-        task.standardOutput = output
-        task.standardError = FileHandle.nullDevice
-        do { try task.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-        return task.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        let result = AOMProcessRunner.run("/usr/bin/hidutil", arguments, timeout: 10)
+        return result.succeeded ? result.stdoutText : nil
     }
 }
 

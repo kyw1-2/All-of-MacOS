@@ -47,6 +47,7 @@ struct WindowDimSettingsView: View {
 struct PresenterSettingsView: View {
     @AppStorage(PresenterOverlay.fadeKey) private var fade = 0.0
     @AppStorage(PresenterOverlay.spotlightRadiusKey) private var radius = 140.0
+    @AppStorage(PresenterOverlay.dimOthersKey) private var dimOthers = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -62,6 +63,7 @@ struct PresenterSettingsView: View {
                 Slider(value: $radius, in: 60...400, step: 10).frame(maxWidth: 220)
                     .accessibilityValue("\(Int(radius)) points")
             }
+            Toggle("Spotlight darkens the other displays too", isOn: $dimOthers)
             HStack {
                 Button("Draw on Screen") { PresenterOverlay.shared.toggleDrawing() }
                 Button("Spotlight") { PresenterOverlay.shared.togglePointer(.spotlight) }

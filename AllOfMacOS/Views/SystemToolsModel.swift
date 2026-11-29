@@ -736,24 +736,14 @@ final class SystemToolsModel: ObservableObject {
         runInBackground(.menuBarSpacing, { () -> (written: Bool, restarted: [String]) in
             // Both keys or neither (Codex MB05); the restarts are reported apart.
             guard choice.apply(to: .live) else { return (false, []) }
-            var restarted: [String] = []
-            for host in ["ControlCenter", "SystemUIServer"] {
-                let kill = Process()
-                kill.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-                kill.arguments = [host]
-                kill.standardError = FileHandle.nullDevice
-                try? kill.run()
-                kill.waitUntilExit()
-                if kill.terminationStatus == 0 { restarted.append(host) }
-            }
-            return (true, restarted)
+            return (true, AOMSystemRestarter.restart())
         }) { outcome in
             let name = choice.title.components(separatedBy: " —").first ?? choice.title
             guard outcome.written else {
                 self.fail(.menuBarSpacing, "Spacing Not Changed", "macOS didn't keep the two spacing settings, so both were put back as they were.")
                 return
             }
-            if outcome.restarted.count == 2 {
+            if outcome.restarted.count >= 2 {
                 self.succeed(.menuBarSpacing, "Menu bar spacing: \(name). Other apps' icons follow when they relaunch or after you log out.")
             } else {
                 self.succeed(.menuBarSpacing, "Menu bar spacing saved as \(name); the menu bar didn't restart, so it shows after you log out.")

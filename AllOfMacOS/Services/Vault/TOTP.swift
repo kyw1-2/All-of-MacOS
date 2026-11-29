@@ -32,6 +32,10 @@ enum TOTP {
                 output.append(UInt8((buffer >> UInt32(bits)) & 0xFF))
             }
         }
+        // 7.29 (DeepSeek D2): left-over bits must be padding zeros and fewer
+        // than a character's five; otherwise the secret was cut or mistyped
+        // and would only ever give wrong codes.
+        guard bits < 5, buffer & ((UInt32(1) << UInt32(bits)) - 1) == 0 else { return nil }
         guard !output.isEmpty else { return nil }
         return Data(output)
     }

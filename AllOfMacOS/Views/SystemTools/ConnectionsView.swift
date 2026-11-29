@@ -135,7 +135,9 @@ struct BluetoothBatteriesView: View {
         }
         .padding(16)
         .frame(minWidth: 420, minHeight: 320, alignment: .topLeading)
-        .onAppear { if batteries.lastRead == nil { batteries.refresh() } }
+        // 7.29 (DeepSeek D8): read again when the last read is over a minute
+        // old — with the HUD and alerts off nothing else refreshes it.
+        .onAppear { if BluetoothBatteries.isStale(batteries.lastRead) { batteries.refresh() } }
         .onChange(of: hud) { _, _ in batteries.start() }
         .onChange(of: low) { _, _ in batteries.start() }
         .onChange(of: pinned) { _, _ in MicrophonePin.shared.refresh() }

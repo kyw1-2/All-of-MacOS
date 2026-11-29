@@ -163,8 +163,8 @@ class PresetManager {
             "AOMSuppressMouseDuringDrawing",
             "launchAtLogin",
             "showMenuBarIcon",
-            "AOMAudioEQEnabled", "AOMAudioEQPreset", "AOMAudioEQGains", "AOMAudioUserApps",
-            "AOMAudioMasterBoostEnabled", "AOMAudioMasterBoostLevel",
+            AOMDefaultsKey.audioEQEnabled, "AOMAudioEQPreset", "AOMAudioEQGains", "AOMAudioUserApps",
+            AOMDefaultsKey.audioMasterBoost, "AOMAudioMasterBoostLevel",
             "AOMSoundEnabled", "AOMAudioEngineEnabled",
             "AOMWindowGesturesEnabled", "AOMWindowGestureEdgeSize", "AOMWindowGestureRequireModifier",
             // Added in 3.2–3.3 and missing from backups until 3.3.1 (audit
@@ -200,7 +200,7 @@ class PresetManager {
             "AOMMouseDragThresholdPx", "AOMForcePressEnabled", "AOMForcePressThreshold",
             // How far Force Touch pressure eases off before a stage can fire again.
             PressureStageTracker.hysteresisKey,
-            "AOMHUDEnabled", "AOMReverseMouseWheel", "AOMReverseTouchScroll", "AOMScrollExceptions", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
+            AOMDefaultsKey.hudEnabled, "AOMReverseMouseWheel", "AOMReverseTouchScroll", "AOMScrollExceptions", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
             // Key remapping and the Hyper key (the remaps AOM owns at runtime are not settings).
             "AOMKeyRemaps", "AOMHyperKeyEnabled", "AOMHyperKeySource", "AOMHyperKeyTapEscape",
             "AOMMissionControlButtons", "AOMMissionControlHotkeys",
@@ -302,7 +302,7 @@ class PresetManager {
             ShareUpload.clipboardEnabledKey: "automatically copies original clipboard images to this Mac after explicit opt-in",
             SensorHistory.snapshotKey: "live sensor reading on this Mac",
             "AOMIntelligentClipboardReadsScreen": "reads the screen: turned on on purpose, never by a restore",
-            "AOMAudioDiagnostics": "diagnostics opt-in",
+            AOMDefaultsKey.audioDiagnostics: "diagnostics opt-in",
             "AOMAudioAirPlaySafetyReason": "local AirPlay safety fuse diagnostic; must not reactivate or overwrite another Mac safety state on restore",
             AudioDiagnostics.resetRequestKey: "a one-off request to reset the diagnostics counters, not a setting",
             "AOMKeyRemapOwnedPairs": "runtime state of the remapper",
@@ -530,12 +530,6 @@ class PresetManager {
                                 madeBy: dict[backupAppVersionKey] as? String)
     }
 
-    /// Applies the latest-settings file in `directory` (see `restoreSettings`).
-    @discardableResult
-    static func restoreUserDefaultsFromBackup(into defaults: UserDefaults = .standard, from directory: URL = backupDirectory) -> Int? {
-        restoreSettings(fromFile: directory.appendingPathComponent(settingsBackupFileName), into: defaults)
-    }
-
     /// Applies a settings backup, e.g. on a new Mac or user account (see
     /// `readSettings` for what is applied). Returns how many settings were
     /// set, or nil when the file is missing or unreadable. Until 3.3.1 the
@@ -630,7 +624,7 @@ class PresetManager {
             return "Capture"
         }
         if key.hasPrefix("AOMAudio") || key.hasPrefix("aom.audio.") || key == "AOMSoundEnabled" { return "Audio" }
-        if key == "AOMAppearance" || key == "AOMAccentColor" || key == "AOMHUDBackgroundOpacity" || key == "AOMHUDEnabled"
+        if key == "AOMAppearance" || key == "AOMAccentColor" || key == "AOMHUDBackgroundOpacity" || key == AOMDefaultsKey.hudEnabled
             || key == "showMenuBarIcon" {
             return "Appearance"
         }

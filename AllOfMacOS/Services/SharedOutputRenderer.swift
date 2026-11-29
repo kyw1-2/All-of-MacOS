@@ -43,7 +43,7 @@ final class SharedOutputRenderer {
         }
     }
     /// Output Magic Boost is a switch, as in SoundSource; 0 = off, 1 = on.
-    private var masterBoostLevel: Int = UserDefaults.standard.bool(forKey: "AOMAudioMasterBoostEnabled") ? 1 : 0
+    private var masterBoostLevel: Int = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMasterBoost) ? 1 : 0
 
     func setMasterBoostLevel(_ level: Int) {
         masterBoostLevel = level > 0 ? 1 : 0

@@ -118,8 +118,9 @@ final class ConnectionMap: ObservableObject {
         guard !fresh.isEmpty else { return }
         var added: [Event] = []
         for process in processes {
-            for connection in process.connections where fresh.contains("\(process.name)|\(connection.remoteHost)") {
-                if added.contains(where: { $0.process == process.name && $0.remote.hasPrefix(connection.remoteHost) }) { continue }
+            for connection in process.connections where fresh.contains(Self.pairKey(process.name, connection)) {
+                let remote = "\(connection.remoteHost):\(connection.remotePort)"
+                if added.contains(where: { $0.process == process.name && $0.remote == remote }) { continue }
                 added.append(Event(date: Date(), process: process.name, pid: process.pid,
                                    remote: "\(connection.remoteHost):\(connection.remotePort)"))
             }
@@ -136,20 +137,39 @@ final class ConnectionMap: ObservableObject {
 
     /// Quits the process's app (or asks a plain process to end).
     func quit(pid: Int) {
-        if let app = NSRunningApplication(processIdentifier: pid_t(pid)) {
-            _ = app.terminate()
-        } else {
-            kill(pid_t(pid), SIGTERM)
+        // 7.29 (DeepSeek D1): never AOM itself (its own rows are listed too).
+        guard Self.canQuit(pid: pid) else {
+            GestureHUD.shared.show(title: "Not Quit", detail: "That is All of MacOS itself.", icon: "xmark.octagon")
+            return
         }
+        let ok: Bool
+        if let app = NSRunningApplication(processIdentifier: pid_t(pid)) {
+            ok = app.terminate()
+        } else {
+            ok = kill(pid_t(pid), SIGTERM) == 0
+        }
+        // A process of another user or the system refuses (EPERM): say so.
+        if !ok { GestureHUD.shared.show(title: "Not Quit", detail: "macOS didn't let AOM end that process.", icon: "xmark.octagon") }
         refresh()
+    }
+
+    /// Pure (D1): any process but AOM's own, and not the kernel or launchd.
+    nonisolated static func canQuit(pid: Int, own: Int = Int(ProcessInfo.processInfo.processIdentifier)) -> Bool {
+        pid > 1 && pid != own
     }
 
     // MARK: Pure
 
-    /// "process|remote host" for every connection with a remote end.
+    /// 7.29 (DeepSeek D7): "process|host:port" — a new port on a known host
+    /// (443 → 8443) is a new destination too.
+    nonisolated static func pairKey(_ process: String, _ connection: Connection) -> String {
+        "\(process)|\(connection.remoteHost):\(connection.remotePort)"
+    }
+
+    /// "process|remote host:port" for every connection with a remote end.
     static func pairs(_ processes: [ProcessRow]) -> Set<String> {
         var result = Set<String>()
-        for process in processes { for connection in process.connections { result.insert("\(process.name)|\(connection.remoteHost)") } }
+        for process in processes { for connection in process.connections { result.insert(pairKey(process.name, connection)) } }
         return result
     }
 

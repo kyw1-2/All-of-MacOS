@@ -45,36 +45,6 @@ enum DiskTools {
 
     // MARK: Time Machine
 
-    struct BackupStatus: Equatable {
-        let running: Bool
-        let phase: String?
-        /// 0…1 while copying, nil otherwise (tmutil says -1).
-        let progress: Double?
-    }
-
-    /// `tmutil status` prints a header line, then an old-style property list
-    /// ({ Running = 0; Percent = "-1"; BackupPhase = Copying; … }).
-    static func parseBackupStatus(_ text: String) -> BackupStatus? {
-        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") else { return nil }
-        let body = Data(text[start...end].utf8)
-        guard let plist = try? PropertyListSerialization.propertyList(from: body, format: nil) as? [String: Any] else { return nil }
-        func double(_ key: String) -> Double? {
-            if let number = plist[key] as? NSNumber { return number.doubleValue }
-            return (plist[key] as? String).flatMap(Double.init)
-        }
-        let running = (double("Running") ?? 0) != 0
-        let percent = double("Percent") ?? -1
-        return BackupStatus(running: running, phase: plist["BackupPhase"] as? String,
-                            progress: running && percent >= 0 ? min(1, percent) : nil)
-    }
-
-    /// `tmutil listlocalsnapshots /`: a header, then one name per line.
-    static func parseLocalSnapshots(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("com.apple.") }
-    }
-
-
     /// Asks macOS to purge up to 20 GB of Time Machine local snapshots now,
     /// at the highest urgency.
 }

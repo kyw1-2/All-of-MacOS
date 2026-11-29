@@ -446,7 +446,7 @@ final class AppAudioEngine {
         var listChanged = false
         defer {
             syncing = false
-            if UserDefaults.standard.bool(forKey: "AOMAudioDiagnostics"), AudioDiagnostics.isWriteDue {
+            if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioDiagnostics), AudioDiagnostics.isWriteDue {
                 if AudioDiagnostics.isResetRequested { controlTimings.reset() }
                 let capture = Dictionary(uniqueKeysWithValues: sessions.values.compactMap { session -> (String, [String: Any])? in
                     if let stream = session.stream {
@@ -606,7 +606,7 @@ final class AppAudioEngine {
             // while the app plays or is muted; a session whose kind or device
             // no longer matches its destination is rebuilt in this pass.
             let wantsDirect = direct && route.map { snapshot.isAirPlay($0) } == true
-            let muted = UserDefaults.standard.bool(forKey: "AOMAudioMute_\(app.bundleID)")
+            let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
             let appPlaying = snapshot.playingOwners.contains(app.pid)
             if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
             func directDecision() -> AirPlayDirectPolicy.Decision {
@@ -695,9 +695,9 @@ final class AppAudioEngine {
                 // reasons to destroy the app's current audio device.
                 let mixer = session.box.takeUnretainedValue()
                 session.gain = Self.storedGain(bundleID: app.bundleID)
-                session.muted = UserDefaults.standard.bool(forKey: "AOMAudioMute_\(app.bundleID)")
+                session.muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
                 mixer.gain = session.gain; mixer.muted = session.muted
-                mixer.magicBoost = UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(app.bundleID)")
+                mixer.magicBoost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(app.bundleID))
                 mixer.boostPreset = AudioBoostPreset.index(of: AudioBoostPreset.storedID(bundleID: app.bundleID))
                 mixer.overdrive = AppAudioPreferences.overdrive(bundleID: app.bundleID)
                 mixer.balance = AppAudioPreferences.balance(bundleID: app.bundleID)
@@ -941,9 +941,9 @@ final class AppAudioEngine {
     /// muted or quieter app never plays a first moment at its native level.
     private func needsAppSpecificProcessing(_ bundleID: String) -> Bool {
         let d = UserDefaults.standard
-        return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: "AOMAudioMute_\(bundleID)") ||
-            d.string(forKey: "AOMAudioRoute_\(bundleID)") != nil ||
-            d.bool(forKey: "AOMAudioMagicBoost_\(bundleID)") ||
+        return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) ||
+            d.string(forKey: AOMDefaultsKey.audioRoute(bundleID)) != nil ||
+            d.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)) ||
             AppAudioPreferences.overdrive(bundleID: bundleID) > 1 ||
             AppAudioPreferences.balance(bundleID: bundleID) != 0 ||
             Self.appEQ(bundleID: bundleID).isEnabled
@@ -977,12 +977,12 @@ final class AppAudioEngine {
             return true
         }
         let d = UserDefaults.standard
-        return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: "AOMAudioMute_\(bundleID)") ||
-            d.string(forKey: "AOMAudioRoute_\(bundleID)") != nil ||
-            d.bool(forKey: "AOMAudioMagicBoost_\(bundleID)") ||
+        return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) ||
+            d.string(forKey: AOMDefaultsKey.audioRoute(bundleID)) != nil ||
+            d.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)) ||
             AppAudioPreferences.overdrive(bundleID: bundleID) > 1 ||
             AppAudioPreferences.balance(bundleID: bundleID) != 0 ||
-            d.bool(forKey: "AOMAudioMasterBoostEnabled") ||
+            d.bool(forKey: AOMDefaultsKey.audioMasterBoost) ||
             d.string(forKey: AudioUnitEffectHost.choiceKey) != nil ||
             Self.appEQ(bundleID: bundleID).isEnabled || Self.masterEQ().isEnabled ||
             target.map { AudioDeviceEQ.hasEQ(uid: $0) } == true ||
@@ -1029,7 +1029,7 @@ final class AppAudioEngine {
 
     static func masterEQ(sampleRate: Double = 48000) -> AudioEQ {
         let d = UserDefaults.standard
-        guard d.bool(forKey: "AOMAudioEQEnabled") else { return AudioEQ(sampleRate: sampleRate) }
+        guard d.bool(forKey: AOMDefaultsKey.audioEQEnabled) else { return AudioEQ(sampleRate: sampleRate) }
         let preset = d.string(forKey: "AOMAudioEQPreset") ?? "Flat"
         let gains = AudioEQ.presets[preset] ?? (d.array(forKey: "AOMAudioEQGains") as? [Double] ?? []).map(Float.init)
         return AudioEQ(gains: gains, sampleRate: sampleRate)
@@ -1043,7 +1043,7 @@ final class AppAudioEngine {
     }
 
     func updateEffects() {
-        let masterBoost = UserDefaults.standard.bool(forKey: "AOMAudioMasterBoostEnabled") ? 1 : 0
+        let masterBoost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMasterBoost) ? 1 : 0
         let masterPreset = AudioBoostPreset.index(of: AudioBoostPreset.storedID(bundleID: nil))
         MainActor.assumeIsolated {
             SharedOutputRenderer.shared.setMasterBoostLevel(masterBoost)
@@ -1054,7 +1054,7 @@ final class AppAudioEngine {
             mixer.setEffects(
                 app: Self.appEQ(bundleID: session.bundleID, sampleRate: mixer.sampleRate),
                 master: Self.masterEQ(sampleRate: mixer.sampleRate, outputUID: session.outputUID),
-                appBoost: UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(session.bundleID)") ? 1 : 0)
+                appBoost: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(session.bundleID)) ? 1 : 0)
             mixer.boostPreset = AudioBoostPreset.index(of: AudioBoostPreset.storedID(bundleID: session.bundleID))
             mixer.overdrive = AppAudioPreferences.overdrive(bundleID: session.bundleID)
             mixer.balance = AppAudioPreferences.balance(bundleID: session.bundleID)
@@ -1259,11 +1259,11 @@ final class AppAudioEngine {
             var state = identity
             let d = UserDefaults.standard
             state.gain = Self.storedGain(bundleID: state.bundleID)
-            state.muted = d.bool(forKey: "AOMAudioMute_\(state.bundleID)")
+            state.muted = d.bool(forKey: AOMDefaultsKey.audioMute(state.bundleID))
             state.tapped = sessions[state.pid] != nil
             state.isPlaying = playingPIDs.contains(state.pid)
-            state.outputDeviceUID = d.string(forKey: "AOMAudioRoute_\(state.bundleID)")
-            state.magicBoost = d.bool(forKey: "AOMAudioMagicBoost_\(state.bundleID)")
+            state.outputDeviceUID = d.string(forKey: AOMDefaultsKey.audioRoute(state.bundleID))
+            state.magicBoost = d.bool(forKey: AOMDefaultsKey.audioMagicBoost(state.bundleID))
             state.overdrive = AppAudioPreferences.overdrive(bundleID: state.bundleID, defaults: d)
             state.balance = AppAudioPreferences.balance(bundleID: state.bundleID, defaults: d)
             let recovering = !recoveringAirPlayUIDs.isEmpty &&
@@ -1287,7 +1287,7 @@ final class AppAudioEngine {
     }
 
     func setRoute(uid: String?, bundleID: String) {
-        UserDefaults.standard.set(uid, forKey: "AOMAudioRoute_\(bundleID)")
+        UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
         for app in runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
             retryAfter.removeValue(forKey: app.pid)
             failedProcessIDs.removeValue(forKey: app.pid)
@@ -1296,7 +1296,7 @@ final class AppAudioEngine {
     }
 
     func setMagicBoost(_ enabled: Bool, bundleID: String) {
-        UserDefaults.standard.set(enabled, forKey: "AOMAudioMagicBoost_\(bundleID)")
+        UserDefaults.standard.set(enabled, forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
         updateEffects()
     }
 
@@ -1340,7 +1340,7 @@ final class AppAudioEngine {
     }
 
     static func targetOutputUID(for bundleID: String) -> String? {
-        if let stored = UserDefaults.standard.string(forKey: "AOMAudioRoute_\(bundleID)"),
+        if let stored = UserDefaults.standard.string(forKey: AOMDefaultsKey.audioRoute(bundleID)),
            AudioOutputService.devices().contains(where: { $0.uid == stored }) { return stored }
         // Keep the preference so reconnecting headphones restores the route.
         return defaultOutputDeviceUID()
@@ -1352,7 +1352,7 @@ final class AppAudioEngine {
     /// saved settings; the normal sync path attaches only when audio is ready.
     func refreshGainAndMute(bundleID: String) {
         let gain = Self.storedGain(bundleID: bundleID)
-        let muted = UserDefaults.standard.bool(forKey: "AOMAudioMute_\(bundleID)")
+        let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
         for session in sessions.values where session.bundleID == bundleID {
             session.gain = gain
             session.muted = muted
@@ -1428,13 +1428,13 @@ final class AppAudioEngine {
     private func persistState(gain: Float, muted: Bool, pid: pid_t) {
         let app = Self.mainApp(for: pid) ?? NSRunningApplication(processIdentifier: pid)
         if let bundleID = app?.bundleIdentifier, !bundleID.isEmpty {
-            UserDefaults.standard.set(Double(gain), forKey: "AOMAudioGain_\(bundleID)")
-            UserDefaults.standard.set(muted, forKey: "AOMAudioMute_\(bundleID)")
+            UserDefaults.standard.set(Double(gain), forKey: AOMDefaultsKey.audioGain(bundleID))
+            UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundleID))
         }
     }
 
     static func storedGain(bundleID: String) -> Float {
-        Mixer.clamp(Float(UserDefaults.standard.object(forKey: "AOMAudioGain_\(bundleID)") as? Double ?? 1))
+        Mixer.clamp(Float(UserDefaults.standard.object(forKey: AOMDefaultsKey.audioGain(bundleID)) as? Double ?? 1))
     }
 
     // MARK: - Core Audio plumbing
@@ -1529,9 +1529,9 @@ final class AppAudioEngine {
         }
         let sampleRate = format.mSampleRate
         let mixer = MixerBox(gain: gain, muted: muted,
-                             magicBoost: UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(bundleID)"),
+                             magicBoost: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)),
                              eq: Self.appEQ(bundleID: bundleID, sampleRate: SharedOutputRenderer.sampleRate))
-        let appBoost = UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(bundleID)") ? 1 : 0
+        let appBoost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)) ? 1 : 0
         mixer.setEffects(app: Self.appEQ(bundleID: bundleID, sampleRate: SharedOutputRenderer.sampleRate),
                          master: Self.masterEQ(sampleRate: SharedOutputRenderer.sampleRate, outputUID: outUID),
                          appBoost: appBoost)
@@ -1643,7 +1643,7 @@ final class AppAudioEngine {
         }
         // The chain runs at the device's rate: EQ, Magic Boost and Overdrive
         // are built for it (a rate change rebuilds the session).
-        let boost = UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(bundleID)")
+        let boost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
         let mixer = MixerBox(gain: gain, muted: muted, magicBoost: boost,
                              eq: Self.appEQ(bundleID: bundleID, sampleRate: rate), sampleRate: rate)
         mixer.setEffects(app: Self.appEQ(bundleID: bundleID, sampleRate: rate),
@@ -1864,7 +1864,7 @@ final class AppAudioEngine {
         // the hand-over's fades).
         mixer.setEffects(app: Self.appEQ(bundleID: session.bundleID, sampleRate: mixer.sampleRate),
                          master: Self.masterEQ(sampleRate: mixer.sampleRate, outputUID: device.uid),
-                         appBoost: UserDefaults.standard.bool(forKey: "AOMAudioMagicBoost_\(session.bundleID)") ? 1 : 0)
+                         appBoost: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(session.bundleID)) ? 1 : 0)
         return true
     }
 

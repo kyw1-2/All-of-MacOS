@@ -55,15 +55,16 @@ enum ClipboardWritePayload {
             return [item]
         }
         guard selected.reduce(0, { $0 + $1.byteCount }) <= 1_024 * 1_024 * 1_024 else { throw ClipboardStore.StoreError.tooLarge }
-        return selected.flatMap(\.items)
+        // 7.29: payloads kept in their blobs are read back for the paste.
+        return selected.flatMap(\.resolvedItems)
     }
 
     static let rtfdType = "com.apple.flat-rtfd"
     static let htmlType = NSPasteboard.PasteboardType.html.rawValue
 
     private static func richTextData(_ entry: ClipboardEntry) -> (Data, NSAttributedString.DocumentType)? {
-        if let rtf = entry.items.first?[NSPasteboard.PasteboardType.rtf.rawValue] { return (rtf, .rtf) }
-        if let rtfd = entry.items.first?[rtfdType] { return (rtfd, .rtfd) }
+        if let rtf = entry.payload(NSPasteboard.PasteboardType.rtf.rawValue) { return (rtf, .rtf) }
+        if let rtfd = entry.payload(rtfdType) { return (rtfd, .rtfd) }
         return nil
     }
 
@@ -79,7 +80,7 @@ enum ClipboardWritePayload {
     static func mergedHTML(_ selected: [ClipboardEntry], separator: String) -> String {
         let breakHTML = escapeHTML(separator).replacingOccurrences(of: "\n", with: "<br>")
         return selected.map { entry -> String in
-            if let data = entry.items.first?[htmlType], let html = String(data: data, encoding: .utf8) { return html }
+            if let data = entry.payload(htmlType), let html = String(data: data, encoding: .utf8) { return html }
             return escapeHTML(entry.text ?? "").replacingOccurrences(of: "\n", with: "<br>")
         }.joined(separator: breakHTML)
     }

@@ -108,6 +108,12 @@ final class BluetoothBatteries: ObservableObject {
 
     // MARK: Pure
 
+    /// Never read, or read over `maxAge` ago (7.29, D8).
+    nonisolated static func isStale(_ lastRead: Date?, now: Date = Date(), maxAge: TimeInterval = 60) -> Bool {
+        guard let lastRead else { return true }
+        return now.timeIntervalSince(lastRead) > maxAge
+    }
+
     /// "L 80 % · R 75 % · Case 40 %" or "62 %".
     static func summary(_ device: Device) -> String {
         device.levels.map { level in
@@ -201,11 +207,6 @@ final class MicrophonePin {
     var pinnedUID: String? {
         let value = UserDefaults.standard.string(forKey: Self.uidKey)
         return value?.isEmpty == false ? value : nil
-    }
-
-    func setPinned(_ uid: String?) {
-        UserDefaults.standard.set(uid ?? "", forKey: Self.uidKey)
-        refresh()
     }
 
     func refresh() {

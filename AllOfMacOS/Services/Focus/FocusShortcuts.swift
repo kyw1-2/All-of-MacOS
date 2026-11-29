@@ -30,44 +30,14 @@ enum FocusProcess {
         let timedOut: Bool
     }
 
-    private final class Buffer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-        func set(_ value: Data) { lock.lock(); data = value; lock.unlock() }
-        var string: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
-    }
-
+    /// 7.29 (audit §4.2): the shared runner (the same SIGTERM → SIGKILL,
+    /// drained pipes and timeout rules this copy re-implemented).
     static func run(_ executable: URL, arguments: [String], timeout: TimeInterval) throws -> Output {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        let outPipe = Pipe(), errPipe = Pipe()
-        process.standardOutput = outPipe
-        process.standardError = errPipe
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        let out = Buffer(), err = Buffer()
-        let readers = DispatchGroup()
-        try process.run()
-        for (pipe, buffer) in [(outPipe, out), (errPipe, err)] {
-            readers.enter()
-            DispatchQueue.global(qos: .utility).async {
-                buffer.set(pipe.fileHandleForReading.readDataToEndOfFile())
-                readers.leave()
-            }
+        let result = AOMProcessRunner.run(executable.path, arguments, timeout: timeout)
+        if let launchError = result.launchError {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT), userInfo: [NSLocalizedDescriptionKey: launchError])
         }
-        var timedOut = false
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            timedOut = true
-            process.terminate()
-            if finished.wait(timeout: .now() + 2) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                _ = finished.wait(timeout: .now() + 2)
-            }
-        }
-        _ = readers.wait(timeout: .now() + 2)
-        return Output(status: process.terminationStatus, stdout: out.string, stderr: err.string, timedOut: timedOut)
+        return Output(status: result.status, stdout: result.stdoutText, stderr: result.stderrText, timedOut: result.timedOut)
     }
 }
 

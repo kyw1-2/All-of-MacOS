@@ -67,7 +67,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwake, awake.isActive)
         set(\.keepAwakeRemaining, awake.isActive ? awake.remainingDescription : nil)
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
-        set(\.hud, UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true)
+        set(\.hud, UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true)
         set(\.focusRunning, FocusModule.isSessionActive)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
@@ -136,7 +136,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         refresh()
     }
     func toggleHUD() {
-        UserDefaults.standard.set(!hud, forKey: "AOMHUDEnabled")
+        UserDefaults.standard.set(!hud, forKey: AOMDefaultsKey.hudEnabled)
         refresh()
     }
     func endFocus() { FocusModule.toggleSession(); refresh() }

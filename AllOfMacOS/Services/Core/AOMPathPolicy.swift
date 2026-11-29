@@ -5,8 +5,6 @@ import Foundation
 enum AOMPathPolicy {
     static func expandTilde(_ path: String) -> String { (path as NSString).expandingTildeInPath }
 
-    static func abbreviateTilde(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
-
     /// The path with `~`, `..` and every symlink resolved.
     static func canonicalRealPath(_ path: String) -> String {
         URL(fileURLWithPath: expandTilde(path)).standardizedFileURL.resolvingSymlinksInPath().path

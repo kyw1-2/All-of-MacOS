@@ -1,5 +1,9 @@
 import Foundation
 
+// 7.29 (audit §3.3): the hardware helper's code. The helper build passes
+// -D AOM_HELPER; the app compiles it only in debug builds, for its tests.
+#if AOM_HELPER || AOM_HELPER_TESTS
+
 protocol SMCWriting {
     func read(_ key: String) throws -> SMCValue
     func write(_ key: String, value: SMCValue) throws
@@ -99,3 +103,5 @@ private enum SetValues {
         values.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }
+
+#endif

@@ -87,7 +87,9 @@ final class AOM722Tests: XCTestCase {
         bytes += bytes.reversed()
         for length in [0, 1, 7, 8, 9, bytes.count] {
             let slice = Data(bytes.prefix(length))
-            XCTAssertEqual(AOMAILocalTools.lowercasedASCII(slice), slice.map { $0 &- 65 < 26 ? $0 &+ 32 : $0 }, "length \(length)")
+            var lowered = [UInt8](repeating: 0, count: slice.count)
+            slice.withUnsafeBytes { source in lowered.withUnsafeMutableBytes { AOMAILocalTools.lowerASCII(source, into: $0) } }
+            XCTAssertEqual(lowered, slice.map { $0 &- 65 < 26 ? $0 &+ 32 : $0 }, "length \(length)")
         }
     }
 

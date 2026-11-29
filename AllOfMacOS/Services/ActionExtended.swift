@@ -392,12 +392,10 @@ enum ExtendedActions {
 
     private static func runProcess(_ path: String, _ arguments: [String], _ completion: @escaping (Bool) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: path)
-            task.arguments = arguments
-            let ok = (try? task.run()) != nil
-            if ok { task.waitUntilExit() }
-            DispatchQueue.main.async { completion(ok && task.terminationStatus == 0) }
+            // 7.29 (audit §4.2): the shared runner — a minute's timeout and
+            // SIGKILL after it, instead of waiting forever on a stuck tool.
+            let ok = AOMProcessRunner.run(path, arguments, timeout: 60).succeeded
+            DispatchQueue.main.async { completion(ok) }
         }
     }
 

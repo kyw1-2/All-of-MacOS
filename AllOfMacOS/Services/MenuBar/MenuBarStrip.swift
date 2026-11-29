@@ -100,7 +100,10 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
         let lanes = model.lanes
         let hidden = (lanes[.hidden] ?? []) + (includeAlways ? (lanes[.alwaysHidden] ?? []) : [])
         let list = MenuBarHider.shared.isRunning || model.isSample ? hidden : (lanes[.shown] ?? [])
-        return list.filter { $0.lockedReason == nil || $0.section != .shown }
+        // 7.29 (audit §3.2): AOM's own Hider dividers were filtered only in
+        // the shown lane; the policy for them existed but nothing called it.
+        let own = ProcessInfo.processInfo.processIdentifier
+        return list.filter { ($0.lockedReason == nil || $0.section != .shown) && !MenuBarStripPolicy.isOwnDivider($0.item, ownPID: own) }
     }
 
     func toggle(includeAlways: Bool = false) { if isVisible { dismiss() } else { show(includeAlways: includeAlways) } }

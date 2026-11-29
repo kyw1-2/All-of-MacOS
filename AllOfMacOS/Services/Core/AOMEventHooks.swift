@@ -18,12 +18,6 @@ final class EventMonitorBag {
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: handler) { monitors.append(monitor) }
     }
 
-    /// Both, with one handler that never swallows.
-    func addBoth(_ mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) {
-        addGlobal(mask, handler: handler)
-        addLocal(mask) { handler($0); return $0 }
-    }
-
     var isEmpty: Bool { monitors.isEmpty }
 
     func removeAll() {
@@ -57,9 +51,6 @@ final class ManagedEventTap {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
     }
-
-    /// After tapDisabledByTimeout / ByUserInput.
-    func reenable() { if let port { CGEvent.tapEnable(tap: port, enable: true) } }
 
     var isEnabled: Bool { port.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
 

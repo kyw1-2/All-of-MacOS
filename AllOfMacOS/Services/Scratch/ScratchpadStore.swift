@@ -92,11 +92,14 @@ final class ScratchpadStore: ObservableObject {
 
     /// A Markdown copy of the note in a temporary folder, for dragging to Finder.
     func exportFile(_ note: Note) -> URL? {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOMScratchpad", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = Self.fileName(for: note.title)
-        let url = folder.appendingPathComponent(name)
-        do { try Data(note.text.utf8).write(to: url, options: .atomic); return url } catch { return nil }
+        // 7.29 (DeepSeek D5): one 0700 folder per note, so two notes with
+        // the same first line never overwrite each other's drag file, and
+        // the file is 0600 like every other AOM data file.
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AOMScratchpad", isDirectory: true)
+            .appendingPathComponent(note.id.uuidString, isDirectory: true)
+        let url = folder.appendingPathComponent(Self.fileName(for: note.title))
+        do { try AOMAtomicFileStore.write(Data(note.text.utf8), to: url); return url } catch { return nil }
     }
 
     /// "Meeting: notes/2" → "Meeting- notes-2.md": no path separators or colons.

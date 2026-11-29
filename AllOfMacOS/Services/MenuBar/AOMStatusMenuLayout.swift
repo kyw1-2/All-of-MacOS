@@ -45,9 +45,9 @@ enum AOMMenuCommandCatalog {
                 AppDelegate.current?.appState?.toggleGlobalEnabled()
             },
             AOMMenuCommand(id: "aom.hud", title: "Gesture HUD", symbol: "rectangle.on.rectangle", category: "Automation",
-                           isOn: { UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true }) {
-                let on = UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true
-                UserDefaults.standard.set(!on, forKey: "AOMHUDEnabled")
+                           isOn: { UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true }) {
+                let on = UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true
+                UserDefaults.standard.set(!on, forKey: AOMDefaultsKey.hudEnabled)
             },
             AOMMenuCommand(id: "aom.cheatSheet", title: "Show Cheat Sheet", symbol: "list.bullet.rectangle", category: "Automation") {
                 GestureHUD.shared.toggleCheatSheet()

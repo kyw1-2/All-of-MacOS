@@ -157,7 +157,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// setting is off (3.3.3, B06: these lines used to show regardless).
     /// Any thread: `GestureHUD` moves to main itself.
     nonisolated static func showHUD(_ title: String, _ detail: String?) {
-        guard UserDefaults.standard.object(forKey: "AOMHUDEnabled") as? Bool ?? true else { return }
+        guard UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true else { return }
         GestureHUD.shared.show(title: title, detail: detail)
     }
 

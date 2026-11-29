@@ -42,6 +42,18 @@ if [ -n "$SDK_VERSION" ]; then
     mv "$MACOS/$BINARY_NAME.sdk" "$MACOS/$BINARY_NAME"
     echo "==> Recorded build SDK macOS $SDK_VERSION (minimum $MIN_SYSTEM)"
 fi
+# 7.29 (audit §4.3): the symbol table was 60 of the binary's 93 MB. The
+# debug symbols go to a dSYM first (kept by release.yml for symbolicating
+# crash reports), then local symbols are stripped (93 → 34 MB, measured on
+# 7.28.1). AOM looks up no symbol of its own with dlsym, only frameworks'.
+if [ "${ALLOFMACOS_STRIP:-1}" = "1" ]; then
+    DSYM_DIR="$PWD/build/dsym"
+    rm -rf "$DSYM_DIR"
+    mkdir -p "$DSYM_DIR"
+    xcrun dsymutil "$MACOS/$BINARY_NAME" -o "$DSYM_DIR/AllOfMacOS.dSYM"
+    xcrun strip -x "$MACOS/$BINARY_NAME"
+    echo "==> dSYM at $DSYM_DIR/AllOfMacOS.dSYM; local symbols stripped ($(stat -f %z "$MACOS/$BINARY_NAME") bytes)"
+fi
 cp AllOfMacOS/App/Info.plist "$CONTENTS/Info.plist"
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
     SOURCE_REVISION="$(git rev-parse HEAD)"

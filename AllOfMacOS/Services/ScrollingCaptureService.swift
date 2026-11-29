@@ -192,35 +192,6 @@ final class ScrollingCaptureService {
         return best
     }
 
-    /// Extend the accumulated image while matching against the *most recent
-    /// original viewport*, not the ever-growing accumulator. Otherwise the
-    /// source and next-frame heights differ after frame two and stitching stops.
-    nonisolated static func appendFrame(_ next: CGImage, after previous: CGImage,
-                                        to accumulated: CGImage,
-                                        direction: Direction = .vertical) -> (image: CGImage, shift: Int)? {
-        let detected: CGFloat?
-        switch direction {
-        case .vertical: detected = verticalShift(from: previous, to: next)
-        case .horizontal: detected = horizontalShift(from: previous, to: next)
-        }
-        guard let detected, detected > 0 else { return nil }
-        let shift = Int(detected.rounded())
-        let edge = direction == .vertical ? next.height : next.width
-        guard shift > 0, shift < edge else { return nil }
-        let joined: CGImage?
-        switch direction {
-        case .vertical: joined = append(next, to: accumulated, shift: shift)
-        case .horizontal: joined = appendHorizontal(next, to: accumulated, shift: shift)
-        }
-        guard let joined else { return nil }
-        switch direction {
-        case .vertical:
-            guard joined.height == accumulated.height + shift else { return nil }
-        case .horizontal:
-            guard joined.width == accumulated.width + shift else { return nil }
-        }
-        return (joined, shift)
-    }
 
     nonisolated static func appendHorizontal(_ next: CGImage, to current: CGImage,
                                              shift: Int) -> CGImage? {

@@ -68,4 +68,6 @@ final class SMCTransport {
     }
 }
 
+#if AOM_HELPER || AOM_HELPER_TESTS
 extension SMCTransport: SMCWriting {}
+#endif

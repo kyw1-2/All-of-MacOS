@@ -38,11 +38,8 @@ final class RecordingDesktopIcons {
             },
             restart: {
                 guard !PresetManager.isRunningTests else { return }
-                let task = Process()
-                task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-                task.arguments = ["Finder"]
                 // Finder relaunches itself; a failure means it was not running.
-                try? task.run()
+                AOMSystemRestarter.restartSoon(["Finder"])
             })
     }
 

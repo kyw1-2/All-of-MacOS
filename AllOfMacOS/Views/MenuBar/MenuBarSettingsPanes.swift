@@ -158,18 +158,8 @@ struct MenuBarGeneralPane: View {
         spacingMessage = nil
         DispatchQueue.global(qos: .utility).async {
             let saved = choice.apply(to: .live)
-            var restarted = 0
-            if saved {
-                // macOS 27 hosts system items in MenuBarAgent (Gemini 7.9).
-                for name in ["ControlCenter", "SystemUIServer", "MenuBarAgent"] {
-                    let task = Process()
-                    task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-                    task.arguments = [name]
-                    task.standardError = FileHandle.nullDevice
-                    do { try task.run(); task.waitUntilExit(); if task.terminationStatus == 0 { restarted += 1 } }
-                    catch { /* next login applies saved preferences */ }
-                }
-            }
+            // macOS 27 hosts system items in MenuBarAgent (Gemini 7.9).
+            let restarted = saved ? AOMSystemRestarter.restart().count : 0
             DispatchQueue.main.async {
                 spacingBusy = false
                 if !saved { spacing = previous; spacingMessage = "Spacing failed; original values were restored." }

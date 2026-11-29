@@ -28,6 +28,12 @@ final class AOM75Tests: XCTestCase {
 
     private func hash(_ url: URL) throws -> String { try FileTools.sha256Hex(fileAt: url) }
 
+    /// 7.29: the app's own Move to Trash path (`trashDuplicates`), with a
+    /// Trash that only records — the test-only planner it used is gone.
+    private func trashing(_ sets: [FileTools.DuplicateSet], selected: Set<String>) -> FileTools.DuplicateTrashResult {
+        FileTools.trashDuplicates(sets, selected: selected, hash: hash) { _ in }
+    }
+
     func testD01ReplacedCopyIsHeldBack() throws {
         let sets = try duplicateSets(["A", "B"], bytes: Data(repeating: 65, count: 100_001))
         XCTAssertEqual(sets.count, 1)
@@ -36,8 +42,8 @@ final class AOM75Tests: XCTestCase {
         // The Codex probe: the checked copy's path now holds a same-size file with other contents.
         let checked = try XCTUnwrap(rows.items.first { rows.preselected.contains($0.id) })
         try Data(repeating: 66, count: 100_001).write(to: checked.url, options: .atomic)
-        let plan = FileTools.planDuplicateTrash(sets, selected: rows.preselected, hash: hash)
-        XCTAssertTrue(plan.trash.isEmpty, "the new file must not reach the Trash")
+        let plan = trashing(sets, selected: rows.preselected)
+        XCTAssertTrue(plan.moved.isEmpty, "the new file must not reach the Trash")
         XCTAssertEqual(plan.held.count, 1)
         XCTAssertTrue(plan.held[0].contains("replaced"), plan.held[0])
     }
@@ -45,7 +51,7 @@ final class AOM75Tests: XCTestCase {
     func testD01UnchangedCopyGoesAndInPlaceEditIsHeld() throws {
         let sets = try duplicateSets(["A", "B"], bytes: Data(repeating: 65, count: 4_096))
         let rows = FileTools.duplicateCandidates(sets)
-        XCTAssertEqual(FileTools.planDuplicateTrash(sets, selected: rows.preselected, hash: hash).trash.count, 1)
+        XCTAssertEqual(trashing(sets, selected: rows.preselected).moved.count, 1)
         // Same inode, same size, contents changed and the date put back.
         let checked = try XCTUnwrap(rows.items.first { rows.preselected.contains($0.id) })
         let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: checked.url.path)[.modificationDate] as? Date)
@@ -53,8 +59,8 @@ final class AOM75Tests: XCTestCase {
         try handle.write(contentsOf: Data([66]))
         try handle.close()
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: checked.url.path)
-        let plan = FileTools.planDuplicateTrash(sets, selected: rows.preselected, hash: hash)
-        XCTAssertTrue(plan.trash.isEmpty)
+        let plan = trashing(sets, selected: rows.preselected)
+        XCTAssertTrue(plan.moved.isEmpty)
         XCTAssertEqual(plan.held.count, 1)
     }
 
@@ -63,8 +69,8 @@ final class AOM75Tests: XCTestCase {
         let rows = FileTools.duplicateCandidates(sets)
         let keeper = try XCTUnwrap(rows.items.first { !rows.preselected.contains($0.id) })
         try FileManager.default.removeItem(at: keeper.url)
-        let plan = FileTools.planDuplicateTrash(sets, selected: rows.preselected, hash: hash)
-        XCTAssertTrue(plan.trash.isEmpty, "the last copy stays")
+        let plan = trashing(sets, selected: rows.preselected)
+        XCTAssertTrue(plan.moved.isEmpty, "the last copy stays")
         XCTAssertTrue(plan.held.first?.contains("no copy that stays") ?? false)
     }
 
@@ -82,8 +88,8 @@ final class AOM75Tests: XCTestCase {
         let replaced = ySet.members[1].url
         try FileManager.default.removeItem(at: replaced)
         try Data(repeating: 9, count: 2_000).write(to: replaced)
-        let plan = FileTools.planDuplicateTrash(sets, selected: all, hash: hash)
-        XCTAssertEqual(plan.trash.count, 1, "the healthy set loses one copy and keeps one")
+        let plan = trashing(sets, selected: all)
+        XCTAssertEqual(plan.moved.count, 1, "the healthy set loses one copy and keeps one")
         // 7.6: a set held back isn't also "kept last"; only the healthy set is.
         XCTAssertEqual(plan.keptLast.count, 1)
         XCTAssertEqual(plan.held.count, 1)

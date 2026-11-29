@@ -570,7 +570,7 @@ struct ClipboardCardView: View, Equatable {
         for item in entry.items {
             for type in [NSPasteboard.PasteboardType.png.rawValue, "public.jpeg", "public.heic",
                          NSPasteboard.PasteboardType.tiff.rawValue] {
-                if let data = item[type] { return (type, data) }
+                if let data = item[type].flatMap(ClipboardBlobVault.shared.resolve) { return (type, data) }
             }
         }
         return nil
