@@ -1,3 +1,4 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
 import AppKit
 import CoreGraphics
 
@@ -76,3 +77,4 @@ enum CapturePreviewSamples {
         return context.makeImage()
     }
 }
+#endif

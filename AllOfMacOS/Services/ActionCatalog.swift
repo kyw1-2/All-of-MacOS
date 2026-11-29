@@ -165,6 +165,9 @@ extension ActionType {
         case .openNotificationCenter: return "Opens Notification Center from the menu bar clock."
         case .openControlCenter: return "Opens Control Center from the menu bar."
         case .startDictation: return "Starts macOS Dictation."
+        case .startAOMDictation: return "Starts on-device speech recognition in the focused app."
+        case .stopAOMDictation: return "Ends AOM dictation and inserts the transcript."
+        case .compressFiles: return "Saves a smaller copy of the selected image, PDF, or short video."
         // Utility
         case .playSoundFile: return "Plays an audio file."
         case .speakText: return "Reads text aloud with the system voice."

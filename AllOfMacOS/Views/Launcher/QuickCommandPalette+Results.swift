@@ -1,0 +1,604 @@
+import AppKit
+import SwiftUI
+
+extension QuickCommandPalette {
+    // MARK: Screen rows
+
+    func routeItems(_ route: PaletteRoute) -> [PaletteItem] {
+        switch route {
+        case .tool(let tool): return toolItems(tool)
+        case .automationCatalog: return automationCatalogItems()
+        case .killApps: return killAppItems()
+        case .killProcess: return killProcessItems()
+        case .uninstallApps: return uninstallListItems()
+        case .uninstallReview: return uninstallReviewItems()
+        case .soundDevices: return soundItems()
+        case .clipboard: return clipboardHistoryItems()
+        case .windowLayouts: return windowLayoutItems()
+        case .keepAwake: return keepAwakeItems()
+        case .system: return PaletteSystemCommand.all.map(systemCommandItem)
+        case .battery: return batteryItems()
+        case .menuBarItems: return menuBarItemRows()
+        case .browserTabs: return browserTabRows()
+        case .ai: return aiItems()
+        case .aiModels: return aiModelItems()
+        case .aiRecords: return aiRecordItems()
+        case .confirm: return confirmationItems()
+        case .folder(let url): return folderItems(url)
+        case .rulePreview(let id): return rulePreviewItems(id)
+        case .emoji: return emojiItems()
+        case .symbols: return symbolItems()
+        case .snippets: return snippetItems()
+        case .newSnippet(let text): return newSnippetItems(text)
+        case .scripts: return scriptItems()
+        case .scriptOutput: return scriptOutputItems()
+        case .scriptArgument(let id): return scriptArgumentItems(id)
+        case .snippetArguments(let id): return snippetArgumentItems(id)
+        case .schedule: return scheduleItems()
+        case .contacts: return contactItems()
+        case .sendTo(let payload): return sendToItems(payload)
+        case .hotkey(let itemID, let title): return hotkeyItems(itemID: itemID, title: title)
+        case .hotkeyFinder: return hotkeyFinderItems()
+        case .themes: return themeItems()
+        case .saveSearch(let text): return saveSearchItems(text)
+        case .clipboardCompare(let id): return clipboardCompareItems(id)
+        case .clipboardDiff(let a, let b): return clipboardDiffItems(a, b)
+        case .availability: return availabilityItems()
+        }
+    }
+
+    func screenRow(_ id: String, _ title: String, _ subtitle: String, icon: String, group: String?,
+                     section: Section = .commands, primary: PaletteAction, secondaries: [PaletteAction] = [],
+                     accessory: String? = nil, image: NSImage? = nil, dimmed: Bool = false) -> PaletteItem {
+        var item = PaletteItem(id: id, title: title, subtitle: subtitle, icon: icon, section: section,
+                               primary: primary, secondaries: secondaries, accessory: accessory, image: image,
+                               isDimmed: dimmed, secondaryLimit: .max)
+        item.group = group
+        return item
+    }
+
+    func folder(of path: String?) -> String {
+        guard let path else { return "" }
+        return (URL(fileURLWithPath: path).deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+    }
+
+    // Kill Process (7.11, spec §1): one row per instance; ↩ force quits that
+    // one at once — no question, no action menu — and the list and search stay.
+    private func killProcessItems() -> [PaletteItem] {
+        guard let entries = screens.processes else { return [] }
+        let quittable = entries.filter { !$0.isProtected }.count
+        return entries.map { entry in
+            let image = entry.kind == .process ? nil : entry.path.flatMap(Self.bundlePath).map { session.icon(forPath: $0) }
+            let origin = [entry.kind.label, entry.owner.map { entry.kind == .process ? "from \($0)" : $0 }]
+                .compactMap { $0 }.joined(separator: " · ")
+            let place = entry.kind == .process ? entry.path.map { ($0 as NSString).abbreviatingWithTildeInPath } : nil
+            let subtitle = ["PID \(entry.pid)", origin, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            if entry.isProtected {
+                return screenRow(entry.id, entry.name, subtitle + " · keeps your session running",
+                                 icon: "lock", group: "Not ended from here", primary: PaletteAction(title: "Protected") {},
+                                 image: image, dimmed: true)
+            }
+            var item = screenRow(entry.id, entry.name, subtitle,
+                                 icon: entry.kind == .process ? "terminal" : "app", group: "Processes · \(quittable)",
+                                 primary: PaletteAction(title: "강제 종료", symbol: "xmark.octagon.fill", effect: .stay,
+                                                        isDestructive: true) {
+                                     // The neighbour is selected at once, so a refresh can't
+                                     // drop the selection onto the first (largest) row (review 7.11).
+                                     let ids = results.map(\.id)
+                                     if let index = ids.firstIndex(of: entry.id) {
+                                         selectedID = ids.indices.contains(index + 1) ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+                                     }
+                                     screens.forceQuit(entry)
+                                 },
+                                 accessory: PaletteKillApps.memoryDescription(entry.memory), image: image)
+            item.keywords = PaletteProcesses.keywords(entry)
+            return item
+        }
+    }
+
+    /// The .app bundle a process's executable is in, for its icon.
+    private static func bundlePath(_ executable: String) -> String? {
+        guard let range = executable.range(of: ".app/", options: .backwards) else { return nil }
+        return String(executable[..<range.lowerBound]) + ".app"
+    }
+
+    // Kill Apps (Codex spec 03): ↩ quits the normal way and keeps the list,
+    // ⌘K holds Force Quit…, Hide, Switch To and Show in Finder.
+    private func killAppItems() -> [PaletteItem] {
+        let entries = PaletteKillApps.entries()
+        // 6.8 (Codex review K2): the app captured when the launcher opened,
+        // not the session's guess; with none, there is no "all except".
+        let frontApp = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
+        let front = frontApp.map { (pid: $0.processIdentifier, name: $0.localizedName ?? "the Front App") }
+        let quittable = entries.filter { !$0.isProtected }
+        var items: [PaletteItem] = []
+        let now = Date()
+        for entry in entries {
+            let path = entry.path
+            let image = path.map { session.icon(forPath: $0) }
+            guard !entry.isProtected else {
+                items.append(screenRow(entry.id, entry.name, "AOM doesn't quit itself, Finder or the system's own hosts from here",
+                                 icon: "lock", group: "Can't quit from here", primary: PaletteAction(title: "Protected") {},
+                                 image: image, dimmed: true))
+                continue
+            }
+            let state = PaletteKillApps.quitState(askedAt: screens.quitting[entry.pid], now: now)
+            var accessory = [PaletteKillApps.memoryDescription(entry.memory), entry.isHidden ? "Hidden" : nil]
+                .compactMap { $0 }.joined(separator: " · ")
+            switch state {
+            case .quitting: accessory = "Quitting…"
+            case .stillRunning: accessory = "Still running · ⌘K to force quit"
+            case nil: break
+            }
+            var secondaries = [
+                PaletteAction(title: "Force Quit…", symbol: "exclamationmark.octagon", effect: .stay, isDestructive: true) {
+                    confirmForceQuit([PaletteKillApps.resolve(entry)].compactMap { $0 }, name: entry.name, path: entry.path)
+                },
+                PaletteAction(title: entry.isHidden ? "Unhide" : "Hide", symbol: entry.isHidden ? "eye" : "eye.slash", effect: .stay) {
+                    guard let app = PaletteKillApps.resolve(entry) else { screens.show("\(entry.name) has quit"); return }
+                    _ = entry.isHidden ? app.unhide() : app.hide()
+                },
+                PaletteAction(title: "Switch To \(entry.name)", symbol: "macwindow") {
+                    PaletteKillApps.resolve(entry)?.activate(options: [.activateAllWindows])
+                },
+            ]
+            if let path {
+                secondaries.append(PaletteAction(title: "Show in Finder", symbol: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                })
+            }
+            var item = screenRow(entry.id, entry.name, folder(of: path), icon: "app",
+                           group: "Running · \(quittable.count)",
+                           primary: PaletteAction(title: state == .stillRunning ? "Ask Again" : "Quit", symbol: "xmark.circle",
+                                                  effect: .stay) { quit(entry) },
+                           secondaries: secondaries, accessory: accessory.isEmpty ? nil : accessory, image: image)
+            item.keywords = entry.bundleID ?? ""
+            items.append(item)
+        }
+        // Bulk commands after the apps, so ↩ on open never starts with "all".
+        if !isSearching, quittable.count > 1, let front {
+            let others = quittable.filter { $0.pid != front.pid }
+            let frontName = front.name
+            items.append(screenRow("kill.all", "Quit All Apps Except \(frontName)…",
+                             "\(others.count) app\(others.count == 1 ? "" : "s") are asked to quit; each can still ask to save",
+                             icon: "xmark.circle", group: "All apps",
+                             primary: PaletteAction(title: "Quit All…", effect: .stay) { confirmQuitAll(others, keeping: frontName) }))
+            items.append(screenRow("kill.hideOthers", "Hide All Apps Except \(frontName)", "Their windows come back when you switch to them",
+                             icon: "eye.slash", group: "All apps",
+                             primary: PaletteAction(title: "Hide Others") {
+                                 ActionExecutor.executeAction(TriggerAction(actionType: .hideOtherApps))
+                             }))
+        }
+        return items
+    }
+
+    /// A result line on a screen; at the root (the panel may be closing) a HUD.
+    func announce(_ text: String) {
+        screens.show(text)
+        if navigation.isRoot || host == .window { GestureHUD.shared.show(title: text, detail: nil) }
+    }
+
+    static func whenTerminated(_ apps: [NSRunningApplication], triesLeft: Int, then done: @escaping (Bool) -> Void) {
+        if apps.allSatisfy(\.isTerminated) { done(true); return }
+        guard triesLeft > 0 else { done(false); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { whenTerminated(apps, triesLeft: triesLeft - 1, then: done) }
+    }
+
+    func quit(_ entry: PaletteKillApps.Entry) {
+        guard let app = PaletteKillApps.resolve(entry) else {
+            screens.show("\(entry.name) has already quit")
+            return
+        }
+        guard !PaletteAppControl.isProtected(app.bundleIdentifier) else { return }
+        if app.terminate() {
+            screens.markQuitting(entry.pid)
+            screens.show("Asked \(entry.name) to quit — it can still ask to save")
+        } else {
+            screens.show("\(entry.name) refused to quit · ⌘K for Force Quit…")
+        }
+    }
+
+    func confirmQuitAll(_ entries: [PaletteKillApps.Entry], keeping front: String) {
+        guard !entries.isEmpty else { screens.show("No other app to quit"); return }
+        let names = entries.prefix(4).map(\.name).joined(separator: ", ") + (entries.count > 4 ? " and \(entries.count - 4) more" : "")
+        confirm(PaletteConfirmation(title: "Quit \(entries.count) App\(entries.count == 1 ? "" : "s")?",
+                                    message: "\(names) are asked to quit the normal way; \(front) stays open. An app with unsaved work can still ask.",
+                                    confirmTitle: "Quit \(entries.count) App\(entries.count == 1 ? "" : "s")",
+                                    symbol: "xmark.circle.fill", destructive: false) {
+            var asked = 0
+            for entry in entries {
+                guard let app = PaletteKillApps.resolve(entry), !PaletteAppControl.isProtected(app.bundleIdentifier) else { continue }
+                if app.terminate() { asked += 1; screens.markQuitting(entry.pid) }
+            }
+            screens.show("Asked \(asked) app\(asked == 1 ? "" : "s") to quit")
+        })
+    }
+
+    // Uninstall App (Codex spec 04): the installed apps it can remove, then
+    // a review in the panel with System Tools' rules.
+    private func uninstallListItems() -> [PaletteItem] {
+        let runningKeys = PaletteAppControl.runningKeys()
+        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs).filter { app in
+            PaletteAppControl.isUninstallable(bundleID: PaletteApplications.bundleID(for: app.url),
+                                              path: PaletteAppControl.installedKey(app.url))
+        }
+        var items: [PaletteItem] = []
+        if !isSearching, let recent = PaletteUninstallFlow.recent, Date().timeIntervalSince(recent.date) < 3600 {
+            let stayed = !recent.outcome.failures.isEmpty && FileManager.default.fileExists(atPath: recent.app.path)
+            items.append(screenRow("uninstall.recent", PaletteUninstallFlow.title(for: recent.outcome, app: recent.app, name: recent.name),
+                                   "\(recent.outcome.summary) · \(AOMRelativeTime.string(recent.date))", icon: "clock.arrow.circlepath",
+                                   group: "Last uninstall",
+                                   primary: stayed
+                                       ? PaletteAction(title: "Review Again", effect: .push(.uninstallReview(recent.app))) {}
+                                       : PaletteAction(title: "Open Trash") {
+                                           NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+                                       }))
+        }
+        return items + apps.map { app in
+            let key = PaletteAppControl.installedKey(app.url)
+            var item = screenRow("uninstall.\(app.url.path)", app.name, folder(of: app.url.path), icon: "app",
+                           group: "Installed apps · \(apps.count)",
+                           primary: PaletteAction(title: "Review…", symbol: "list.bullet.rectangle",
+                                                  effect: .push(.uninstallReview(app.url))) {},
+                           secondaries: [PaletteAction(title: "Show in Finder", symbol: "folder") {
+                               NSWorkspace.shared.activateFileViewerSelecting([app.url])
+                           }],
+                           accessory: runningKeys.contains(key) ? "Running" : nil, image: session.icon(forPath: app.url.path))
+            item.keywords = PaletteApplications.bundleID(for: app.url) ?? ""
+            return item
+        }
+    }
+
+    func uninstallReviewItems() -> [PaletteItem] {
+        guard let flow = screens.uninstall else { return [] }
+        let back = screenRow("uninstall.back", "Back to Installed Apps", "Nothing changes", icon: "chevron.left", group: nil,
+                       primary: PaletteAction(title: "Back", effect: .stay) { pop() })
+        switch flow.phase {
+        case .checking, .scanning, .quitting, .moving:
+            return []
+        case .needsQuit(let name):
+            return [screenRow("uninstall.quit", "Quit \(name) and Review", "\(name) is asked to quit the normal way first; it can still ask to save",
+                        icon: "xmark.circle", group: nil,
+                        primary: PaletteAction(title: "Quit and Review", effect: .stay) { flow.quitAndReview() }),
+                    back]
+        case .failed:
+            return [screenRow("uninstall.retry", "Check Again", "Run the checks and the scan once more", icon: "arrow.clockwise",
+                        group: nil, primary: PaletteAction(title: "Check Again", effect: .stay) { flow.start() }),
+                    back]
+        case .done(let outcome):
+            var items: [PaletteItem] = []
+            if flow.canRetry {
+                items.append(screenRow("uninstall.retry", "Try Again for What Stayed", "Only the items that didn't move, ticked again",
+                                       icon: "arrow.clockwise", group: "Next",
+                                       primary: PaletteAction(title: "Review Again", effect: .stay) { flow.retryFailed() }))
+            }
+            items.append(screenRow("uninstall.done", "Done", "Back to the installed apps", icon: "checkmark", group: "Next",
+                             primary: PaletteAction(title: "Done", effect: .stay) { pop() }))
+            items.append(screenRow("uninstall.trash", "Open the Trash", "Put Back works for everything moved", icon: "trash",
+                             group: "Next", primary: PaletteAction(title: "Open Trash") {
+                                 NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+                             }))
+            items += outcome.failures.enumerated().map { index, failure in
+                screenRow("uninstall.failure.\(index)", failure, "Stayed where it was", icon: "exclamationmark.triangle",
+                          group: "Not moved", primary: PaletteAction(title: "Stayed", effect: .stay) {}, dimmed: true)
+            }
+            return items
+        case .review:
+            let count = flow.chosen.count
+            let trashTitle = "Move \(count) Item\(count == 1 ? "" : "s") to Trash…"
+            return flow.candidates.map { candidate in
+                let ticked = flow.selected.contains(candidate.id)
+                let nameOnly = flow.isNameOnly(candidate)
+                let path = (candidate.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+                var item = screenRow("review.\(candidate.id)", candidate.url.lastPathComponent,
+                               nameOnly ? "Matches the app's name only · \(path)" : path,
+                               icon: candidate.note == "App" ? "app" : "doc", group: candidate.note,
+                               primary: PaletteAction(title: ticked ? "Untick" : "Tick", effect: .stay) { flow.toggle(candidate.id) },
+                               secondaries: (count > 0 ? [
+                                   PaletteAction(title: trashTitle, symbol: "trash", effect: .stay, isDestructive: true) {
+                                       confirmTrash(flow)
+                                   }] : []) + [
+                                   PaletteAction(title: "Show in Finder", symbol: "folder") {
+                                       NSWorkspace.shared.activateFileViewerSelecting([candidate.url])
+                                   },
+                                   PaletteAction(title: "Tick All", symbol: "checklist.checked", effect: .stay) { flow.selectAll() },
+                                   PaletteAction(title: "Untick All", symbol: "checklist.unchecked", effect: .stay) { flow.selectNone() },
+                               ],
+                               accessory: SystemStatus.size(candidate.size),
+                               image: candidate.note == "App" ? session.icon(forPath: candidate.url.path) : nil)
+                item.checked = ticked
+                return item
+            }
+        }
+    }
+
+    private func confirmTrash(_ flow: PaletteUninstallFlow) {
+        let chosen = flow.chosen
+        guard !chosen.isEmpty else { screens.show("Tick at least one item first"); return }
+        let appIncluded = chosen.contains { $0.url == flow.app }
+        confirm(PaletteConfirmation(
+            title: "Move \(chosen.count) Item\(chosen.count == 1 ? "" : "s") to the Trash?",
+            message: "\(appIncluded ? "\(flow.name) and \(chosen.count - 1) leftover\(chosen.count == 2 ? "" : "s")" : "\(chosen.count) leftover\(chosen.count == 1 ? "" : "s")") · \(SystemStatus.size(flow.selectedSize)). Finder's Put Back can restore them.",
+            confirmTitle: "Move to Trash", symbol: "trash.fill") { flow.trash() })
+    }
+
+    // Sound devices (Raycast's Manage Sound Output/Input Devices).
+    private func soundItems() -> [PaletteItem] {
+        guard let sound = screens.sound else { return [] }
+        var items: [PaletteItem] = sound.outputs.map { device in
+            let current = device.id == sound.currentOutput
+            return screenRow("sound.out.\(device.uid)", device.name, current ? "Current output" : "Sound output",
+                       icon: current ? "speaker.wave.2.fill" : "speaker.wave.2", group: "Output",
+                       primary: PaletteAction(title: current ? "Current Output" : "Use for Sound Output", effect: .stay) {
+                           AudioOutputService.shared.select(name: device.name, uid: device.uid) { ok in
+                               DispatchQueue.main.async {
+                                   screens.show(ok ? "Sound output: \(device.name)" : "\(device.name) didn't take the output")
+                                   screens.loadSound()
+                               }
+                           }
+                       }, accessory: current ? "✓ Current" : nil)
+        }
+        items += sound.inputs.map { device in
+            let current = device.id == sound.currentInput
+            return screenRow("sound.in.\(device.uid)", device.name, current ? "Current input" : "Sound input",
+                       icon: current ? "mic.fill" : "mic", group: "Input",
+                       primary: PaletteAction(title: current ? "Current Input" : "Use for Sound Input", effect: .stay) {
+                           let ok = AudioOutputService.selectInput(uid: device.uid)
+                           screens.show(ok ? "Sound input: \(device.name)" : "\(device.name) didn't take the input")
+                           screens.loadSound()
+                       }, accessory: current ? "✓ Current" : nil)
+        }
+        items.append(screenRow("sound.mute", sound.isMuted ? "Unmute" : "Mute", "The current output · 음소거",
+                         icon: sound.isMuted ? "speaker.wave.2" : "speaker.slash", group: "Volume",
+                         primary: PaletteAction(title: sound.isMuted ? "Unmute" : "Mute", effect: .stay) {
+                             AudioOutputService.shared.toggleOutputMute { _ in DispatchQueue.main.async { screens.loadSound() } }
+                         }))
+        for level in [25, 50, 75, 100] {
+            var item = screenRow("sound.volume.\(level)", "Set Volume to \(level)%", "The current output", icon: "speaker.wave.\(level >= 75 ? 3 : level >= 50 ? 2 : 1)",
+                           group: "Volume", primary: PaletteAction(title: "Set \(level)%", effect: .stay) {
+                               AudioOutputService.shared.setVolume(percent: Double(level)) { ok in
+                                   DispatchQueue.main.async { screens.show(ok ? "Volume \(level)%" : "This output has no volume control") }
+                               }
+                           })
+            item.aliases = ["\(level)", "\(level)%"]
+            items.append(item)
+        }
+        return items
+    }
+
+    // Clipboard History (Raycast, Spotlight in macOS 26): every entry, not
+    // the root's 20; ↩ pastes into the app that was in front.
+    func clipboardHistoryItems() -> [PaletteItem] {
+        let target = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
+        let canPaste = AXIsProcessTrusted() && target != nil
+        let pasteTitle = canPaste ? "Paste to \(target?.localizedName ?? "App")" : "Copy"
+        let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
+        let boards = clipboardStore.boards
+        let matching = search.map { query in clipboardStore.entries.lazy.filter { query.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }) } }
+        // 7.2 (report 05 §3-E): the kind filter of the chips (⇥).
+        let kind = clipboardFilter
+        let source: LazyFilterSequence<[ClipboardEntry]> = matching
+            ?? clipboardStore.entries.lazy.filter { _ in true }
+        let entries: [ClipboardEntry] = Array(source.filter { kind == nil || $0.kind == kind }.prefix(300))
+        return entries.map { entry in
+            var secondaries = [PaletteAction(title: "Copy", symbol: "doc.on.doc") { copyEntry(entry.id, plainText: false) }]
+            if entry.kind == .text || entry.kind == .link {
+                secondaries.append(PaletteAction(title: "Copy as Plain Text", symbol: "textformat") { copyEntry(entry.id, plainText: true) })
+            }
+            secondaries.append(PaletteAction(title: "Add to Paste Stack", symbol: "square.stack", effect: .stay) {
+                let state = ClipboardPanelController.shared.state
+                if !state.stack.contains(entry.id) { state.stack.append(entry.id) }
+                screens.show("Paste Stack · \(state.stack.count) queued")
+            })
+            // 7.12 (Codex 30-app #2): two texts side by side, changes marked.
+            if entry.kind == .text || entry.kind == .link {
+                secondaries.append(PaletteAction(title: "Compare With…", symbol: "arrow.left.arrow.right.square",
+                                                 effect: .push(.clipboardCompare(entry.id))) {})
+            }
+            var item = screenRow("cliphistory.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
+                           [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.joined(separator: " · "),
+                           icon: entry.kind.symbol, group: nil, section: .clipboard,
+                           primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {
+                               guard copyEntry(entry.id, plainText: false), canPaste, let target else { return }
+                               Self.paste(into: target, triesLeft: 10) { pasted in
+                                   if !pasted {
+                                       GestureHUD.shared.show(title: "Copied",
+                                                              detail: "\(target.localizedName ?? "The app") didn't come back in time — press ⌘V there.")
+                                   }
+                               }
+                           },
+                           secondaries: secondaries)
+            item.keywords = entry.sourceName ?? ""
+            item.sendText = entry.kind == .text || entry.kind == .link ? entry.text : nil
+            return item
+        }
+    }
+
+    /// ⌘V to the app once it is frontmost again (the panel gave focus back).
+    static func paste(into target: NSRunningApplication, triesLeft: Int, done: @escaping (Bool) -> Void = { _ in }) {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier {
+            done(ClipboardStackPasteMonitor.sendPaste(to: target))
+        } else if triesLeft > 0, !target.isTerminated {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { paste(into: target, triesLeft: triesLeft - 1, done: done) }
+        } else {
+            done(false)
+        }
+    }
+
+    // Window Management: every layout WindowManager performs, grouped.
+    private func windowLayoutItems() -> [PaletteItem] {
+        func layout(_ id: String, _ title: String, _ subtitle: String, _ type: ActionType, _ group: String) -> PaletteItem {
+            screenRow("window.\(id)", title, subtitle, icon: type.iconName, group: group, section: .commands,
+                primary: PaletteAction(title: "Apply") { ActionExecutor.executeAction(TriggerAction(actionType: type)) })
+        }
+        var items = [
+            layout("left", "Left Half", "Move the front window to the left half", .snapWindowLeft, "Halves"),
+            layout("right", "Right Half", "Move the front window to the right half", .snapWindowRight, "Halves"),
+            layout("maximize", "Maximize", "Fill the visible screen", .maximizeWindow, "Whole screen"),
+        ]
+        for entry in Self.windowLayouts {
+            let group = entry.id.contains("Third") ? "Thirds" : entry.id.contains("Half") ? "Halves"
+                : entry.id == "center" ? "Whole screen" : "Quarters"
+            var item = layout(entry.id, entry.title.replacingOccurrences(of: "Tile Window ", with: ""), entry.subtitle, entry.type, group)
+            item.keywords = entry.keywords
+            items.append(item)
+        }
+        let order = ["Halves", "Quarters", "Thirds", "Whole screen"]
+        items = items.enumerated().sorted {
+            ((order.firstIndex(of: $0.element.group ?? "") ?? 9), $0.offset) < ((order.firstIndex(of: $1.element.group ?? "") ?? 9), $1.offset)
+        }.map(\.element)
+        items.append(screenRow("window.pinFront", "Pin Front Window", "Keep it above the others", icon: "pin", group: "Pins & windows",
+                         primary: PaletteAction(title: "Pin") { ActionExecutor.executeAction(TriggerAction(actionType: .togglePinFrontWindow)) }))
+        items.append(screenRow("window.unpinAll", "Unpin All Windows", "Remove every live pin", icon: "pin.slash", group: "Pins & windows",
+                         primary: PaletteAction(title: "Unpin All") { ActionExecutor.executeAction(TriggerAction(actionType: .unpinAllWindows)) }))
+        items.append(screenRow("window.switcher", "Window Switcher", "Every window with thumbnails", icon: "rectangle.stack",
+                         group: "Pins & windows", primary: PaletteAction(title: "Show") { WindowSwitcherController.shared.show() }))
+        return items
+    }
+
+    // Keep Awake: durations (KeepingYouAwake, Amphetamine), the display rule.
+    private func keepAwakeItems() -> [PaletteItem] {
+        let awake = KeepAwakeService.shared
+        let rules = KeepAwakeRules.shared
+        var items: [PaletteItem] = []
+        if awake.isActive {
+            items.append(screenRow("awake.off", "Turn Off Keep Awake", "Running \(awake.remainingDescription ?? "")", icon: "cup.and.saucer.fill",
+                             group: "Now", primary: PaletteAction(title: "Turn Off") { awake.stop() }))
+        }
+        for choice in PaletteKeepAwakeChoices.all {
+            var item = screenRow(choice.id, choice.title, choice.keepDisplay ? "The display stays on too, until turned off" : "Then the Mac may sleep again",
+                           icon: choice.keepDisplay ? "sun.max" : "timer", group: "Keep the Mac awake",
+                           primary: PaletteAction(title: "Start") { awake.start(minutes: choice.minutes, keepDisplay: choice.keepDisplay) })
+            item.aliases = choice.aliases
+            items.append(item)
+        }
+        items.append(screenRow("awake.rule", "While a Display Is Connected", "Turn Keep Awake on whenever an external display is connected",
+                         icon: "display.2", group: "Rules",
+                         primary: PaletteAction(title: rules.whileExternalDisplay ? "Turn Off Rule" : "Turn On Rule", effect: .stay) {
+                             rules.whileExternalDisplay.toggle()
+                             screens.show(rules.whileExternalDisplay ? "Rule on: a display keeps the Mac awake" : "Rule off")
+                         }, accessory: rules.whileExternalDisplay ? "On" : "Off"))
+        return items
+    }
+
+    /// 6.10: AlDente's controls from the launcher. Each shows the result it
+    /// actually got (macOS's confirmation or refusal), when it arrives.
+    func batteryItems() -> [PaletteItem] {
+        let battery = HardwareCareModel.shared
+        let report: (String) -> Void = { text in GestureHUD.shared.show(title: "Battery", detail: text) }
+        func row(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ aliases: [String],
+                 _ run: @escaping (@escaping (String) -> Void) -> Void) -> PaletteItem {
+            var item = screenRow(id, title, subtitle, icon: icon, group: "Battery",
+                                 primary: PaletteAction(title: "Run") { run(report) })
+            item.aliases = aliases
+            item.keywords = "battery 배터리 aldente 충전"
+            return item
+        }
+        let level = battery.power?.percent.map { "\($0)%" } ?? "—"
+        var items = [
+            row("battery.hold", "Hold Battery Here", "Stop charging at \(level) and run on the adapter (80% at least) · 바이패스",
+                "pause.circle", ["hold", "bypass", "hold here", "바이패스", "충전 멈춤", "충전 중지"]) { battery.holdHere(done: $0) },
+        ]
+        // Only when it can do something: a limit to lift, on the adapter.
+        if battery.canTopUp {
+            items.append(row("battery.topup", "Top Up Battery to 100%", "Once; your limit comes back when full · 완충", "arrow.up.circle",
+                             ["top up", "full charge", "완충", "100%"]) { battery.topUp(done: $0) })
+        }
+        for limit in HardwareCareModel.limits {
+            items.append(row("battery.limit.\(limit)", "Charge Limit \(limit)%", battery.nativeLimit == limit ? "In use" : "macOS's own limit",
+                             "battery.75percent", ["limit \(limit)", "충전 제한 \(limit)"]) { battery.setLimit(limit, done: $0) })
+        }
+        items.append(row("battery.limit.off", "Charge Limit Off", "Charge to 100% every time", "battery.100percent",
+                         ["no limit", "limit off", "충전 제한 끄기"]) { battery.setLimit(nil, done: $0) })
+        if battery.dischargeTarget != nil {
+            items.append(row("battery.stopDischarge", "Stop Discharge", "Give the adapter back", "stop.circle",
+                             ["stop discharge", "방전 중지"]) { battery.stopDischarge(done: $0) })
+        } else if battery.power?.externalConnected ?? false {
+            for target in [80, 60] {
+                items.append(row("battery.discharge.\(target)", "Discharge Battery to \(target)%", "Cut the adapter until \(target)% (hardware helper) · 방전",
+                                 "arrow.down.circle", ["discharge", "방전", "sailing"]) { battery.discharge(to: target, done: $0) })
+            }
+        }
+        return items
+    }
+
+    /// 7.4: open tabs, grouped by browser — ↩ brings the tab forward, ⌘↩ copies its address.
+    private func browserTabRows() -> [PaletteItem] {
+        guard let scan = screens.browserTabs else { return [] }
+        var rows = scan.tabs.map { tab in
+            var row = screenRow("tab.\(tab.id)", tab.title, tab.host, icon: "globe", group: tab.browser.name,
+                                primary: PaletteAction(title: "Show Tab", symbol: "arrow.up.forward.app") {
+                                    // 7.5 (Codex D04): found again by id (or one matching address) when it runs.
+                                    Task { @MainActor in
+                                        if let message = await PaletteBrowserTabs.activate(tab).message {
+                                            GestureHUD.shared.show(title: "Browser Tabs", detail: message, icon: "square.on.square")
+                                        }
+                                    }
+                                },
+                                secondaries: [PaletteAction(title: "Copy Address", symbol: "link") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(tab.url, forType: .string)
+                                }],
+                                image: session.icon(forBundleID: tab.browser.bundleID))
+            row.keywords = tab.url
+            row.sendText = tab.url
+            return row
+        }
+        for problem in scan.problems {
+            rows.append(screenRow("tab.problem.\(problem)", "Couldn't Read Tabs", problem, icon: "exclamationmark.triangle", group: "Not read",
+                                  primary: PaletteAction(title: "Open Automation Settings") {
+                                      if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(url) }
+                                  }))
+        }
+        return rows
+    }
+
+    /// 6.11: Ice's menu bar search — ↩ opens the item's menu in place.
+    private func menuBarItemRows() -> [PaletteItem] {
+        guard let items = screens.menuBarItems else { return [] }
+        return items.map { item in
+            var row = screenRow(item.id, item.title, [item.appName, item.detail].compactMap { $0 }.joined(separator: " · "), icon: "menubar.rectangle",
+                                group: item.x > 0 ? "Menu bar, right to left" : "Not placed on screen",
+                                primary: PaletteAction(title: "Open Its Menu", symbol: "cursorarrow.click") {
+                                    if !PaletteMenuBarItems.press(item) {
+                                        GestureHUD.shared.show(title: "Couldn't Open \(item.title)", detail: "\(item.appName) didn't answer through Accessibility.")
+                                    }
+                                },
+                                image: item.bundleID.flatMap { session.icon(forBundleID: $0) })
+            row.keywords = [item.appName, item.bundleID ?? ""].joined(separator: " ")
+            return row
+        }
+    }
+
+    func systemCommandItem(_ command: PaletteSystemCommand) -> PaletteItem {
+        let action: PaletteAction
+        if let words = command.confirmation {
+            action = PaletteAction(title: "Run…", effect: .stay, isDestructive: true) {
+                confirm(PaletteConfirmation(title: words.title, message: words.message, confirmTitle: words.button,
+                                            after: .close(restoresFocus: true)) { command.run() })
+            }
+        } else if case .desktop = command.kind {
+            action = PaletteAction(title: "Go", symbol: "arrow.right.circle") { command.run() }
+        } else {
+            action = PaletteAction(title: "Run") { command.run() }
+        }
+        var secondaries: [PaletteAction] = []
+        if case .desktop = command.kind {
+            secondaries = [PaletteAction(title: "Move Front Window Here", symbol: "rectangle.portrait.and.arrow.forward") { command.moveFrontWindowHere() },
+                           PaletteAction(title: "Rename…", symbol: "pencil") { command.rename() }]
+        }
+        var item = screenRow(command.id, command.title, command.subtitle, icon: command.symbol, group: command.group,
+                             primary: action, secondaries: secondaries)
+        item.aliases = command.aliases
+        return item
+    }
+
+    func sectionTitle(_ section: Section) -> String {
+        switch section {
+        case .menuItems: return session.target.map { "\($0.name) menus" } ?? section.rawValue
+        case .fallback: return "Search with"
+        case .events: return isSearching ? "Calendar" : section.rawValue
+        default: return section.rawValue
+        }
+    }
+}

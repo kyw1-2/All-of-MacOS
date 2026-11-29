@@ -520,7 +520,7 @@ enum AOMMotion {
     /// or `aomAnimation(_:value:)`.
     static var systemReduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation {
+    static func resolve(_ animation: Animation = quickCurve, reduceMotion: Bool = systemReduceMotion) -> Animation {
         reduceMotion ? crossfade : animation
     }
 

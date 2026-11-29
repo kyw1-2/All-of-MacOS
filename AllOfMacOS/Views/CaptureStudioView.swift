@@ -87,7 +87,9 @@ struct CaptureStudioView: View {
     var body: some View {
         HStack(spacing: 0) {
             library
+#if DEBUG || AOM_INTERNAL_PREVIEWS
                 .task { CapturePreviewSamples.seedIfRequested(into: history) }
+#endif
             if inspectorShown {
                 AOMDivider(axis: .vertical)
                 captureInspector

@@ -207,16 +207,7 @@ final class InputSourceBadge {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .popUpMenu
-        // Display only: clicks pass through to the app being typed in.
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
+        let panel = AOMHUDWindow.passivePanel(size: .zero, level: .popUpMenu, shadow: true, lazy: true)
         panel.setAccessibilityElement(false)
         return panel
     }

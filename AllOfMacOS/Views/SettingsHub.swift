@@ -577,6 +577,8 @@ enum SettingsCatalog {
             // 7.3: module switches.
             item("modules", .general, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),
             // Per-app input sources (Input Source Pro parity).
+            item("sensors", .general, "Hardware sensors", "Menu bar readings and hardware alerts", ["sensor", "fan", "온도", "충전"], AnyView(SensorSettingsView().padding())),
+            item("dictation", .general, "Dictation", "Speak into the focused field using on-device recognition", ["voice", "microphone", "받아쓰기"], AnyView(DictationSettingsView())),
             item("inputSourcesSwitch", .general, "Switch input sources by app", "Each app types in the input source you choose", ["input source", "입력 소스", "한영", "한/영", "한글", "영어", "korean", "english", "keyboard", "자판", "input source pro"], AnyView(InputSourcesSwitchRow())),
             item("inputSourcesBadge", .general, "Show the input source when it changes", "A 한 or A badge beside the cursor", ["input source", "입력 소스", "한영", "한/영", "badge", "배지", "indicator", "표시", "cursor", "커서", "input source pro", "showyedge"], AnyView(InputSourcesBadgeRow())),
             item("inputSourcesRules", .general, "Apps and their input sources", "Terminal in English, KakaoTalk in Korean", ["input source", "입력 소스", "한영", "terminal", "터미널", "kakaotalk", "카카오톡", "app", "앱"], AnyView(InputSourcesRulesRows())),
@@ -618,6 +620,7 @@ enum SettingsCatalog {
         let crosshairs = CrosshairMode.allCases.map { (label: $0.displayName, value: $0.rawValue) }
         let audio = RecordingAudioSource.allCases.map { (label: $0.displayName, value: $0.rawValue) }
         return [
+            item("captureUpload", .capture, "Upload screenshots", "Copy a share link after capture", ["upload", "share", "업로드"], AnyView(CaptureUploadSettingsRow())),
             item("captureFormat", .capture, "Image format", "PNG is lossless; JPEG and HEIC use less space", ["포맷", "png", "jpeg", "heic"], AnyView(HubChoiceRow(icon: "doc", tint: .blue, title: "Image format", subtitle: "PNG is lossless; JPEG and HEIC use less space", key: "AOMCaptureFormat", fallback: CaptureFormat.png.rawValue, options: formats, width: 120))),
             item("captureQuality", .capture, "Image quality", "Higher quality produces larger files", ["품질", "quality", "압축"], AnyView(HubSliderRow(icon: "slider.horizontal.3", tint: .indigo, title: "Image quality", subtitle: "Higher quality produces larger files", key: "AOMCaptureQuality", fallback: 0.9, range: 0.3...1.0, step: 0.05, percent: true))),
             item("showsCursor", .capture, "Show cursor", "Include the pointer in captures", ["커서", "포인터"], AnyView(HubToggleRow(icon: "cursorarrow", tint: .teal, title: "Show cursor", subtitle: "", key: "AOMCaptureShowsCursor", fallback: false))),
@@ -654,6 +657,7 @@ enum SettingsCatalog {
     private static func clipboardItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         let modifiers = ClipboardPreferences.Modifier.allCases.map { (label: $0.symbol + " " + $0.rawValue.capitalized, value: $0.rawValue) }
         return [
+            item("compressClipboard", .clipboard, "Compress images", "Shrink large images copied to the clipboard", ["compression", "압축"], AnyView(CompressionSettingsView())),
             item("clipboardCompact", .clipboard, "Compact shelf", "Use a smaller clipboard shelf", ["컴팩트", "선반", "shelf"], AnyView(ClipboardPreferenceRow(icon: "rectangle.compress.vertical", tint: .blue, title: "Compact shelf", subtitle: "", keyPath: \.compact))),
             item("clipboardCapture", .clipboard, "Visible in screen capture", "Include clipboard windows in screen sharing", ["캡처", "공유", "녹화"], AnyView(ClipboardPreferenceRow(icon: "eye", tint: .purple, title: "Visible in screen capture", subtitle: "Include clipboard windows in screen sharing", keyPath: \.showInScreenCapture))),
             item("clipboardPreviews", .clipboard, "Link previews", "Private web previews on link cards", ["링크", "미리보기"], AnyView(ClipboardPreferenceRow(icon: "link", tint: .teal, title: "Link previews", subtitle: "Private link previews, off by default", keyPath: \.networkPreviews))),
@@ -682,7 +686,7 @@ enum SettingsCatalog {
             item("forceTouchStageHysteresis", .automation, "Force Touch stage hysteresis", "How far the pressure must ease off before a Force Touch stage can fire again", ["force touch", "포스 터치", "pressure", "압력", "stage", "단계", "hysteresis", "히스테리시스", "deep press", "강한 클릭"], AnyView(HubSliderRow(icon: "hand.tap", tint: .orange, title: "Force Touch stage hysteresis", subtitle: "How far pressure eases off before a stage fires again", key: PressureStageTracker.hysteresisKey, fallback: PressureStageTracker.defaultHysteresis, range: PressureStageTracker.hysteresisRange, step: 0.01, percent: false, decimals: 2))),
             item("hyperKey", .automation, "Hyper key", "Hold Caps Lock or another key for ⌃⌥⇧⌘", ["hyper", "caps lock", "캡스락", "하이퍼", "modifier"], AnyView(HyperKeyRow())),
             item("keyRemaps", .automation, "Remap keys", "Turn one key into another", ["remap", "리맵", "키 변경", "karabiner", "키보드"], AnyView(KeyRemapRow())),
-            item("reverseWheel", .automation, "Reverse mouse wheel", "Flip a wheel mouse, keep the trackpad natural", ["scroll", "스크롤", "휠", "마우스", "reverse", "natural"], AnyView(ReverseWheelRow())),
+            item("reverseWheel", .automation, "Scroll direction", "Set mouse and trackpad direction with app exceptions", ["scroll", "스크롤", "휠", "마우스", "reverse", "natural"], AnyView(ReverseWheelRow())),
             item("mouseNavigationAssist", .automation, "Mouse Back and Forward everywhere", "The mouse's side buttons go back and forward in Finder, VS Code, Xcode, Slack and other apps that only take Back/Forward from the keyboard — in the app under the pointer", ["mouse", "마우스", "back", "forward", "뒤로", "앞으로", "side button", "사이드 버튼", "button 4", "navigation"], AnyView(HubToggleRow(icon: "arrow.left.arrow.right.circle", tint: .blue, title: "Mouse Back and Forward everywhere", subtitle: "Side buttons work in Finder, VS Code, Xcode, Slack… under the pointer", key: MouseNavigationAssist.enabledKey, fallback: true))),
             item("pointerEngine", .automation, "Mouse movement", "Linear acceleration and smooth wheel scrolling", ["mouse", "pointer", "linear", "smooth", "가속도", "마우스"], AnyView(PointerOptionsRow())),
         ]
@@ -998,7 +1002,7 @@ struct SettingsHubView: View {
         revealTask = Task {
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             guard !Task.isCancelled else { return }
-            await MainActor.run { withAnimation(AOMDesign.animation(.easeIn(duration: 0.2))) { revealedRowID = nil } }
+            await MainActor.run { withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { revealedRowID = nil } }
         }
     }
 
@@ -1073,11 +1077,11 @@ struct SettingsHubView: View {
 
     private func flashSaved() {
         flashTask?.cancel()
-        withAnimation(AOMDesign.animation(.easeOut(duration: 0.15))) { savedFlash = true }
+        withAnimation(AOMMotion.resolve(.easeOut(duration: 0.15))) { savedFlash = true }
         flashTask = Task {
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             guard !Task.isCancelled else { return }
-            await MainActor.run { withAnimation(AOMDesign.animation(.easeIn(duration: 0.2))) { savedFlash = false } }
+            await MainActor.run { withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { savedFlash = false } }
         }
     }
 

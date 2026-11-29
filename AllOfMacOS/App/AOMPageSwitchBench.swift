@@ -1,3 +1,4 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
 import AppKit
 
 /// Isolated previews only (`--aom-preview-bench <out.json>`): visits every
@@ -118,3 +119,4 @@ enum AOMPageSwitchBench {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 }
+#endif

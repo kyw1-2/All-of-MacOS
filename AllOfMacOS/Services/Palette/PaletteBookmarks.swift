@@ -284,18 +284,8 @@ enum PaletteBookmarkOpener {
             completion(nil)
             return
         }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        if bookmark.browser.isChromium, let profile = bookmark.profileName != nil ? bookmark.profileDirectory : nil {
-            configuration.createsNewApplicationInstance = true
-            configuration.arguments = ["--profile-directory=\(profile)", bookmark.url.absoluteString]
-            NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
-                DispatchQueue.main.async { completion(error) }
-            }
-        } else {
-            NSWorkspace.shared.open([bookmark.url], withApplicationAt: app, configuration: configuration) { _, error in
-                DispatchQueue.main.async { completion(error) }
-            }
-        }
+        BrowserProfileLauncher.open(bookmark.url, app: app, bundleID: bookmark.browser.bundleID,
+                                    profile: bookmark.profileName == nil ? nil : bookmark.profileDirectory,
+                                    completion: completion)
     }
 }

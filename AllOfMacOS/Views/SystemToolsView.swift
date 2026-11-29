@@ -86,7 +86,10 @@ struct SystemToolsView: View {
                     VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                         AOMSectionTitle(entry.group.name)
                         // 6.11: the battery card heads Battery & Power.
-                        if entry.group == .power && query.isEmpty { HardwareCareCard() }
+                        if entry.group == .power && query.isEmpty {
+                            HardwareCareCard()
+                            SensorsView()
+                        }
                         if entry.group == .toggles { toggleGrid(entry.tools) }
                         else if entry.group == .tweaks { tweaksCard(entry.tools) }
                         else { grid(entry.tools) }

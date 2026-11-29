@@ -274,30 +274,25 @@ enum TextSelectionReader {
     /// app took it: some apps report success and change nothing, so the
     /// selection is read back.
     static func setSelectedText(_ text: String, in handle: TextSelectionElement, replacing original: String) -> Bool {
-        dispatchPrecondition(condition: .notOnQueue(.main))
-        AXUIElementSetMessagingTimeout(handle.element, writeTimeout)
-        guard AXUIElementSetAttributeValue(handle.element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
-            return false
-        }
+        guard insertText(text, in: handle) else { return false }
         guard text != original else { return true }
         // Still selected and unchanged: the app ignored the write.
         return string(handle.element, kAXSelectedTextAttribute) != original
     }
 
+    /// For insertion at a caret, the selection can be empty before and
+    /// after a successful edit. Fall back to paste only if AX rejected it.
+    static func insertText(_ text: String, in handle: TextSelectionElement) -> Bool {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        AXUIElementSetMessagingTimeout(handle.element, writeTimeout)
+        return AXUIElementSetAttributeValue(handle.element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+    }
+
     // MARK: Helpers
 
-    static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
+    static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? { AX.element(element, attribute) }
 
-    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
+    static func string(_ element: AXUIElement, _ attribute: String) -> String? { AX.string(element, attribute) }
 
     private static func rect(parameterized element: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CGRect? {
         var value: CFTypeRef?

@@ -252,6 +252,9 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case setBrightness = "Set Brightness"
     case toggleMuteMicrophone = "Mute/Unmute Microphone"
     case startDictation = "Start Dictation"
+    case startAOMDictation = "Start AOM Dictation"
+    case stopAOMDictation = "Stop AOM Dictation"
+    case compressFiles = "Compress Media or PDF"
 
     // Utility
     case playSoundFile = "Play Sound File"
@@ -398,9 +401,9 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
             return .keyboardActions
         case .startScreenSaver, .emptyTrash, .sleepDisplay, .logOut, .toggleHiddenFiles,
              .openNotificationCenter, .openControlCenter, .setVolume, .setBrightness,
-             .toggleMuteMicrophone, .startDictation:
+             .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation:
             return .systemActions
-        case .playSoundFile, .speakText, .showNotification, .copyTextToClipboard, .openFileOrFolder, .revealInFinder:
+        case .playSoundFile, .speakText, .showNotification, .copyTextToClipboard, .openFileOrFolder, .revealInFinder, .compressFiles:
             return .utilityActions
         case .runAppleShortcut, .runJavaScript, .runSwiftScript: return .scriptExecution
         case .showFloatingMenu, .hideFloatingMenus, .editFloatingMenus: return .utilityActions
@@ -582,7 +585,9 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
         case .setVolume: return "speaker.wave.2"
         case .setBrightness: return "sun.max.fill"
         case .toggleMuteMicrophone: return "mic.slash"
-        case .startDictation: return "mic"
+        case .startDictation, .startAOMDictation: return "mic"
+        case .stopAOMDictation: return "mic.slash"
+        case .compressFiles: return "doc.zipper"
         case .playSoundFile: return "music.note"
         case .speakText: return "waveform"
         case .showNotification: return "bell.badge"

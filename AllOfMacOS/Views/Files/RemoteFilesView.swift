@@ -28,14 +28,13 @@ final class RemoteFilesModel: ObservableObject {
     private var remoteSnapshot: [String: FileSyncPlanner.Entry] = [:]
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.connectionsKey),
-           let saved = try? JSONDecoder().decode([RemoteConnection].self, from: data) { connections = saved }
+        connections = UserDefaults.standard.decoded([RemoteConnection].self, forKey: Self.connectionsKey) ?? []
     }
 
     var connection: RemoteConnection? { connections.first { $0.id == selected } }
 
     private func saveConnections() {
-        if let data = try? JSONEncoder().encode(connections) { UserDefaults.standard.set(data, forKey: Self.connectionsKey) }
+        UserDefaults.standard.setEncoded(connections, forKey: Self.connectionsKey)
     }
 
     func open(_ id: RemoteConnection.ID?) {
@@ -56,6 +55,17 @@ final class RemoteFilesModel: ObservableObject {
         Task {
             do { try await body() } catch { self.error = error.localizedDescription }
             self.busy = nil
+        }
+    }
+
+    func compressAndShare(_ files: [URL]) {
+        guard let connection, busy == nil, !files.isEmpty else { return }
+        let folder = path
+        work("Compressing and uploading…") {
+            _ = await ShareUpload.compressFiles(files, to: connection, folder: folder)
+            guard self.selected == connection.id, self.path == folder else { return }
+            let items = try await RemoteClients.make(connection).list(folder)
+            if self.selected == connection.id, self.path == folder { self.items = items }
         }
     }
 
@@ -274,9 +284,30 @@ struct RemoteFilesView: View {
                 Spacer()
                 if let busy = model.busy { ProgressView().controlSize(.small); Text(busy).font(AOMFont.caption) }
                 Button("Upload…") { model.upload() }
+                Menu("Share") {
+                    Button("Compress and Copy Link…") {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = CompressionEngine.packageTypes
+                        panel.allowsMultipleSelection = true
+                        guard panel.runModal() == .OK else { return }
+                        model.compressAndShare(panel.urls)
+                    }
+                }
+                .disabled(model.busy != nil)
                 Button { askingFolder = true } label: { Image(systemName: "folder.badge.plus") }.accessibilityLabel("New folder")
                 Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
             }
+            Text("Drop image, PDF, or short video files here to compress and copy links.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                .dropDestination(for: URL.self) { files, _ in
+                    let local = files.filter(\.isFileURL)
+                    guard model.busy == nil, !local.isEmpty else { return false }
+                    model.compressAndShare(local)
+                    return true
+                }
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
             }
@@ -376,6 +407,15 @@ private struct RemoteConnectionEditor: View {
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 }
                 TextField("Start in", text: $connection.rootPath)
+                TextField("Public HTTPS base for this folder", text: Binding(
+                    get: { connection.publicBaseURL ?? "" }, set: { connection.publicBaseURL = $0.isEmpty ? nil : $0 }))
+                if connection.kind == .s3 {
+                    Picker("Signed link lifetime", selection: Binding(
+                        get: { connection.signedLinkDays ?? 0 }, set: { connection.signedLinkDays = $0 == 0 ? nil : $0 })) {
+                        Text("Public link").tag(0)
+                        ForEach([1, 3, 7], id: \.self) { Text("\($0) day\($0 == 1 ? "" : "s")").tag($0) }
+                    }
+                }
             }
             HStack {
                 Spacer()

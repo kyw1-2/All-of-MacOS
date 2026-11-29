@@ -522,6 +522,7 @@ struct CaptureSettingsView: View {
 
     private var afterCaptureGroup: some View {
         AOMSection("After capture") {
+            CaptureUploadSettingsRow()
             AOMSettingRow("Action", help: "What happens the moment a capture completes.") {
                 Picker("Action", selection: $afterActionRaw) {
                     ForEach(AfterCaptureAction.allCases) { Text($0.displayName).tag($0.rawValue) }

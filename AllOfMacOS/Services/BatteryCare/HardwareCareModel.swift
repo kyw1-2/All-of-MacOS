@@ -29,6 +29,13 @@ final class HardwareCareModel: ObservableObject {
     }()
     /// The running helper is older than this AOM (it refused a new policy).
     @Published private(set) var helperOutdated = false
+    static let fanCurveKey = "AOMFanCurve"
+    static var savedFanCurve: FanCurve {
+        guard let curve = UserDefaults.standard.decoded(FanCurve.self, forKey: fanCurveKey), curve.isValid else { return .standard }
+        return curve
+    }
+
+    var onRead: ((HardwareSample, BatteryTelemetry?) -> Void)?
     static let topUpKey = "AOMBatteryTopUpRestore"
 
     private let worker = DispatchQueue(label: "com.kyw.allofmacos.hardware.read", qos: .utility)
@@ -96,6 +103,7 @@ final class HardwareCareModel: ObservableObject {
                     let limit = current.enabled ? current.percent : nil
                     if self.nativeLimit != limit { self.nativeLimit = limit }
                 }
+                self.onRead?(snapshot, telemetry)
                 self.followUp(telemetry)
                 if !self.busy, self.helperBattery == .off {
                     let next: BatteryCareMode = current?.enabled == true && current?.percent == 80 ? .limit80 : .off
@@ -172,6 +180,12 @@ final class HardwareCareModel: ObservableObject {
             refreshHelperNow()
             if !helperReady { SMAppService.openSystemSettingsLoginItems() }
         } catch { message = error.localizedDescription; refreshHelperNow() }
+    }
+
+    func saveFanCurve(_ curve: FanCurve) {
+        guard curve.isValid, !busy else { return }
+        UserDefaults.standard.setEncoded(curve, forKey: Self.fanCurveKey)
+        if fan == .curve { setFan(.curve) }
     }
 
     func setFan(_ preset: FanPreset) {
@@ -416,7 +430,8 @@ final class HardwareCareModel: ObservableObject {
             self.timeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
             let code = battery == .discharge ? "discharge-\(target ?? 80)" : battery.rawValue
-            proxy.configure(battery: code, fan: fan.rawValue) { error in
+            let fanCode = fan == .curve ? Self.savedFanCurve.wireValue : fan.rawValue
+            proxy.configure(battery: code, fan: fanCode) { error in
                 DispatchQueue.main.async {
                     guard self.generation == request, !self.terminating else { return }
                     self.timeout?.cancel(); self.timeout = nil

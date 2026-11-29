@@ -47,7 +47,7 @@ enum ExtendedActions {
         .pasteString, .pressFunctionKey, .modifierKeyDown, .modifierKeyUp, .allModifiersUp, .toggleCapsLock,
         .pressPageUp, .pressPageDown, .pressHome, .pressEnd, .pressArrowKey, .pressContextMenuKey,
         .startScreenSaver, .emptyTrash, .sleepDisplay, .logOut, .toggleHiddenFiles, .openNotificationCenter,
-        .openControlCenter, .setVolume, .setBrightness, .toggleMuteMicrophone, .startDictation,
+        .openControlCenter, .setVolume, .setBrightness, .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles,
         .playSoundFile, .speakText, .showNotification, .copyTextToClipboard, .openFileOrFolder, .revealInFinder,
         .runAppleShortcut, .runJavaScript, .matchScreenImage]
 
@@ -194,6 +194,19 @@ enum ExtendedActions {
             onMain { GestureHUD.shared.show(muted ? "Microphone muted" : "Microphone on") }
             completion(true)
         case .startDictation: startDictation(completion)
+        case .startAOMDictation:
+            Task { @MainActor in completion(DictationController.shared.start()) }
+        case .stopAOMDictation:
+            Task { @MainActor in completion(DictationController.shared.finish()) }
+        case .compressFiles:
+            Task { @MainActor in
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = CompressionEngine.packageTypes
+                panel.allowsMultipleSelection = true
+                guard panel.runModal() == .OK, !isCancelled() else { completion(false); return }
+                let results = await ShareUpload.compressFiles(panel.urls)
+                completion(!results.isEmpty)
+            }
 
         // MARK: Utility
         case .playSoundFile: playSound(p, completion)

@@ -23,6 +23,20 @@ enum AOMHUDWindow {
         panel.hasShadow = false
     }
 
+    static func passivePanel(size: NSSize, level: NSWindow.Level, position: NSWindow.CollectionBehavior = .stationary,
+                             shadow: Bool = false, lazy: Bool = false) -> NSPanel {
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: lazy)
+        configure(panel)
+        panel.hasShadow = shadow
+        panel.level = level
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, position]
+        return panel
+    }
+
     /// The window size for a card of `card` size.
     static func windowSize(card: NSSize) -> NSSize {
         NSSize(width: card.width + margin * 2, height: card.height + margin * 2)

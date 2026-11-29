@@ -584,6 +584,7 @@ final class CaptureCoordinator {
         case .showOverlay:
             showOverlay(for: stored)
         }
+        ShareUpload.afterCapture(result)
         return true
     }
 

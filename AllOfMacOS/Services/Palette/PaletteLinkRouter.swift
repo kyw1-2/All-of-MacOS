@@ -22,6 +22,19 @@ struct PaletteLinkRule: Codable, Equatable, Identifiable {
     /// The app the link opens in.
     var browserBundleID: String = "com.apple.Safari"
     var isEnabled = true
+    var profileID: String?
+    var appBundleID: String?
+    var urlTemplate: String?
+
+    func appURL(for url: URL) -> URL? {
+        guard let urlTemplate, !urlTemplate.isEmpty else { return url }
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#%")
+        let encoded = url.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        guard let target = URL(string: urlTemplate.replacingOccurrences(of: "{url}", with: encoded)),
+              let scheme = target.scheme?.lowercased(), !["file", "javascript", "data"].contains(scheme) else { return nil }
+        return target
+    }
 
     func matches(_ url: URL) -> Bool {
         let needle = pattern.trimmingCharacters(in: .whitespaces).lowercased()
@@ -49,6 +62,7 @@ struct PaletteLinkRouterSettings: Codable, Equatable {
     var fallbackBrowserBundleID = "com.apple.Safari"
     /// Figma, Zoom and Notion links open their apps when installed.
     var opensAppLinks = true
+    var shortLinkDomains: [String]?
     var rules: [PaletteLinkRule] = [
         PaletteLinkRule(match: .hostContains, pattern: "uos.ac.kr", browserBundleID: "com.apple.Safari"),
         // The user's examples (steer f9dff59d): GitHub and local servers in Chrome.
@@ -59,14 +73,11 @@ struct PaletteLinkRouterSettings: Codable, Equatable {
     static let storageKey = "AOMPaletteLinkRouter"
 
     static func load(from defaults: UserDefaults = .standard) -> PaletteLinkRouterSettings {
-        guard let data = defaults.data(forKey: storageKey),
-              let settings = try? JSONDecoder().decode(PaletteLinkRouterSettings.self, from: data) else { return .init() }
-        return settings
+        defaults.decoded(Self.self, forKey: Self.storageKey) ?? .init()
     }
 
     func save(to defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        defaults.set(data, forKey: Self.storageKey)
+        defaults.setEncoded(self, forKey: Self.storageKey)
     }
 }
 
@@ -140,13 +151,31 @@ enum PaletteLinkRouting {
         return nil
     }
 
-    /// Where `url` goes: the first matching rule's browser, else the
-    /// fallback; never `ownBundleID` (that would route the link back to AOM).
-    static func destination(for url: URL, settings: PaletteLinkRouterSettings, ownBundleID: String?) -> String {
-        if let rule = settings.rules.first(where: { $0.matches(url) }), rule.browserBundleID != ownBundleID {
-            return rule.browserBundleID
+    struct Destination: Equatable {
+        let bundleID: String
+        let url: URL
+        var profile: String?
+        var isApp = false
+    }
+
+    static func destination(for url: URL, settings: PaletteLinkRouterSettings, ownBundleID: String?,
+                            isInstalled: (String) -> Bool) -> Destination {
+        func available(_ id: String) -> Bool {
+            id != ownBundleID && !id.hasPrefix("com.kyw.allofmacos") && isInstalled(id)
         }
-        return settings.fallbackBrowserBundleID == ownBundleID ? "com.apple.Safari" : settings.fallbackBrowserBundleID
+        if settings.isEnabled, let rule = settings.rules.first(where: { $0.matches(url) }) {
+            if let app = rule.appBundleID, available(app), let target = rule.appURL(for: url) {
+                return Destination(bundleID: app, url: target, isApp: true)
+            }
+            if rule.appBundleID == nil, available(rule.browserBundleID) {
+                return Destination(bundleID: rule.browserBundleID, url: url, profile: rule.profileID)
+            }
+        }
+        if settings.opensAppLinks, let app = appLink(for: url), available(app.bundleID) {
+            return Destination(bundleID: app.bundleID, url: app.url, isApp: true)
+        }
+        let fallback = available(settings.fallbackBrowserBundleID) ? settings.fallbackBrowserBundleID : "com.apple.Safari"
+        return Destination(bundleID: fallback, url: url)
     }
 
     struct Browser: Identifiable, Equatable {
@@ -213,29 +242,50 @@ final class PaletteLinkRouter {
     /// AppDelegate hands every http and https URL it is asked to open here.
     func route(_ url: URL, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
         let settings = self.settings
+        let domains = settings.shortLinkDomains ?? []
+        if PaletteShortLinks.shouldResolve(url, domains: domains) {
+            Task {
+                let resolved = await PaletteShortLinks.resolve(url, domains: domains)
+                deliver(resolved, settings: settings, modifiers: modifiers)
+            }
+        } else {
+            deliver(url, settings: settings, modifiers: modifiers)
+        }
+    }
+
+    private func deliver(_ url: URL, settings: PaletteLinkRouterSettings, modifiers: NSEvent.ModifierFlags) {
         let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(url, parameters: settings.trackingParameters) : url
         if modifiers.contains(.option) {
             showPicker(for: cleaned)
             return
         }
-        if settings.opensAppLinks, let appLink = PaletteLinkRouting.appLink(for: cleaned),
-           NSWorkspace.shared.urlForApplication(withBundleIdentifier: appLink.bundleID) != nil,
-           NSWorkspace.shared.open(appLink.url) {
-            return
+        let target = Self.destination(for: cleaned, settings: settings)
+        if target.isApp, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.bundleID) {
+            NSWorkspace.shared.open([target.url], withApplicationAt: app, configuration: .init()) { _, error in
+                if error != nil { Task { @MainActor in self.open(cleaned, in: settings.fallbackBrowserBundleID) } }
+            }
+        } else {
+            open(target.isApp ? cleaned : target.url,
+                 in: target.isApp ? settings.fallbackBrowserBundleID : target.bundleID, profile: target.profile)
         }
-        let target = settings.isEnabled
-            ? PaletteLinkRouting.destination(for: cleaned, settings: settings, ownBundleID: Bundle.main.bundleIdentifier)
-            : (settings.fallbackBrowserBundleID == Bundle.main.bundleIdentifier ? "com.apple.Safari" : settings.fallbackBrowserBundleID)
-        if let rule = settings.rules.first(where: { $0.matches(cleaned) }), settings.isEnabled {
-            NSLog("[AOM] Link rule matched: %@ %@", rule.match.title, rule.pattern)
-        }
-        open(cleaned, in: target)
     }
 
-    private func open(_ url: URL, in bundleID: String) {
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else { return }
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    static func destination(for url: URL, settings: PaletteLinkRouterSettings) -> PaletteLinkRouting.Destination {
+        PaletteLinkRouting.destination(for: url, settings: settings, ownBundleID: Bundle.main.bundleIdentifier) {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }
+    }
+
+    private func open(_ url: URL, in bundleID: String, profile: String? = nil) {
+        let isAOM = bundleID == Bundle.main.bundleIdentifier || bundleID.hasPrefix("com.kyw.allofmacos")
+        let selected = isAOM ? "com.apple.Safari" : bundleID
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selected) {
+            BrowserProfileLauncher.open(url, app: app, bundleID: selected, profile: profile) { error in
+                if error != nil, profile != nil { self.open(url, in: selected) }
+            }
+        } else if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
+            BrowserProfileLauncher.open(url, app: safari, bundleID: "com.apple.Safari", profile: nil)
+        }
     }
 
     /// The ⌥ menu: every installed browser with its icon, at the pointer.
@@ -278,6 +328,9 @@ struct PaletteLinkRouterSettingsView: View {
     @State private var browsers: [PaletteLinkRouting.Browser] = []
     @State private var isDefault = false
     @State private var message: String?
+    @State private var testURL = ""
+    @State private var testResult = ""
+    @State private var profiles: [String: [BrowserProfileLauncher.Profile]] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -322,9 +375,13 @@ struct PaletteLinkRouterSettingsView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .accessibilityLabel("Pattern")
                             Text("open in").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                            browserPicker($rule.browserBundleID)
+                            if rule.appBundleID == nil {
+                                browserPicker($rule.browserBundleID)
+                                    .onChange(of: rule.browserBundleID) { _, _ in rule.profileID = nil }
+                            }
                         }
                     }
+                    ruleDestination($rule)
                 }
                 if settings.rules.isEmpty {
                     AOMInlineEmpty(symbol: "arrow.triangle.branch", message: "No rules yet.", actionTitle: "Add Rule") {
@@ -332,6 +389,10 @@ struct PaletteLinkRouterSettingsView: View {
                     }
                 }
                 AOMSettingRow("Other links open in", symbol: "globe") { browserPicker($settings.fallbackBrowserBundleID) }
+                AOMSettingRow("Test a link", detail: testResult, symbol: "link") {
+                    TextField("https://…", text: $testURL).textFieldStyle(.roundedBorder)
+                    Button("Test") { testLink() }
+                }
             }
             AOMSection("Clean links") {
                 AOMToggleRow("Remove tracking parameters", detail: "utm_source, fbclid, gclid and the names below",
@@ -350,6 +411,13 @@ struct PaletteLinkRouterSettingsView: View {
                 .padding(.trailing, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                AOMSettingRow("Resolve short links", detail: "Only these domains get a HEAD request",
+                              symbol: "arrow.turn.up.right") {
+                    AOMTokenField(tokens: Binding(get: { settings.shortLinkDomains ?? [] },
+                                                  set: { settings.shortLinkDomains = $0 }),
+                                  placeholder: "Add domain", suggestions: ["bit.ly", "t.co", "tinyurl.com"],
+                                  normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+                }
                 AOMToggleRow("Open Figma, Zoom and Notion links in their apps", detail: "Only when the app is installed",
                              symbol: "app.badge", isOn: $settings.opensAppLinks)
             }
@@ -359,6 +427,63 @@ struct PaletteLinkRouterSettingsView: View {
             isDefault = PaletteLinkRouter.shared.isDefaultBrowser
         }
         .onChange(of: settings) { _, value in value.save() }
+        .task(id: browsers.map(\.bundleID)) {
+            let ids = browsers.map(\.bundleID)
+            profiles = await Task.detached(priority: .utility) {
+                Dictionary(uniqueKeysWithValues: ids.map { ($0, BrowserProfileLauncher.profiles(for: $0)) })
+            }.value
+        }
+    }
+
+    private func testLink() {
+        guard let url = URL(string: testURL), PaletteBookmarkParser.isOpenable(url) else {
+            testResult = "Enter an HTTP or HTTPS URL."
+            return
+        }
+        let settings = settings
+        Task {
+            let resolved = await PaletteShortLinks.resolve(url, domains: settings.shortLinkDomains ?? [])
+            let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(resolved, parameters: settings.trackingParameters) : resolved
+            let target = PaletteLinkRouter.destination(for: cleaned, settings: settings)
+            let profileName = profiles[target.bundleID]?.first { $0.id == target.profile }?.name ?? target.profile
+            testResult = [target.bundleID, profileName, target.url.absoluteString].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    private func ruleDestination(_ rule: Binding<PaletteLinkRule>) -> some View {
+        let options = profiles[rule.wrappedValue.browserBundleID] ?? []
+        return HStack {
+            Picker("Destination", selection: Binding(get: { rule.wrappedValue.appBundleID != nil }, set: {
+                rule.wrappedValue.appBundleID = $0 ? "" : nil
+            })) {
+                Text("Browser").tag(false)
+                Text("Native App").tag(true)
+            }
+            .fixedSize()
+            if let app = rule.wrappedValue.appBundleID {
+                TextField("App bundle ID", text: Binding(get: { app }, set: { rule.wrappedValue.appBundleID = $0 }))
+                TextField("URL template ({url} optional)", text: Binding(get: { rule.wrappedValue.urlTemplate ?? "" },
+                                                                         set: { rule.wrappedValue.urlTemplate = $0 }))
+                Button("Choose App…") {
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = [.applicationBundle]
+                    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                    guard panel.runModal() == .OK, let url = panel.url,
+                          let id = Bundle(url: url)?.bundleIdentifier else { return }
+                    rule.wrappedValue.appBundleID = id
+                }
+            } else if !options.isEmpty || rule.wrappedValue.profileID != nil {
+                Picker("Profile", selection: rule.profileID) {
+                    Text("Default").tag(nil as String?)
+                    ForEach(options) { Text($0.name).tag(Optional($0.id)) }
+                    if let id = rule.wrappedValue.profileID, !options.contains(where: { $0.id == id }) {
+                        Text(id).tag(Optional(id))
+                    }
+                }
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .padding(.horizontal, AOMSpace.rowInset)
     }
 
     private func browserPicker(_ selection: Binding<String>) -> some View {

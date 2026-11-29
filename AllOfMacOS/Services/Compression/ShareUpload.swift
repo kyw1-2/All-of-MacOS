@@ -1,0 +1,180 @@
+import AppKit
+import UniformTypeIdentifiers
+
+enum ShareUpload {
+    static let captureDestinationKey = "AOMCaptureShareConnection"
+    static let clipboardEnabledKey = "AOMCompressClipboardImages"
+    static let imageFormatKey = "AOMCompressionImageFormat"
+
+    enum Failure: LocalizedError {
+        case missingDestination, invalidPublicURL
+        var errorDescription: String? {
+            switch self {
+            case .missingDestination: "Choose an upload destination in Files → Remote & Sync."
+            case .invalidPublicURL: "Set a valid HTTPS public base URL or enable S3 signed links for this connection."
+            }
+        }
+    }
+
+    static func publicURL(base: String, relativePath: String) -> URL? {
+        guard var url = URLComponents(string: base), url.scheme?.lowercased() == "https",
+              url.host?.isEmpty == false, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
+        let prefix = url.percentEncodedPath.hasSuffix("/") ? url.percentEncodedPath : url.percentEncodedPath + "/"
+        url.percentEncodedPath = prefix + parts.map { S3Signer.encode(String($0)) }.joined(separator: "/")
+        return url.url
+    }
+
+    static func upload(_ file: URL, connection: RemoteConnection, folder: String? = nil) async throws -> URL {
+        let client = try RemoteClients.make(connection)
+        let root = connection.rootPath.isEmpty ? "/" : RemotePath.folder(connection.rootPath)
+        let destination = folder.map { RemotePath.folder($0) } ?? root
+        guard destination.hasPrefix(root) else { throw Failure.invalidPublicURL }
+        let filename = String(UUID().uuidString.prefix(12)) + "-" + file.lastPathComponent
+        let path = RemotePath.join(destination, filename)
+        let relative = String(path.dropFirst(root.count))
+        let link: URL
+        if let days = connection.signedLinkDays, days > 0, let s3 = client as? S3Client,
+           let signed = s3.shareURL(path: path, seconds: min(days, 7) * 86_400) {
+            link = signed
+        } else if let base = connection.publicBaseURL, let url = publicURL(base: base, relativePath: relative) {
+            link = url
+        } else if connection.signedLinkDays == nil, let s3 = client as? S3Client,
+                  s3.endpoint.scheme?.lowercased() == "https" {
+            link = s3.url(key: String(path.drop(while: { $0 == "/" })))
+        } else {
+            throw Failure.invalidPublicURL
+        }
+        try await client.upload(file, to: path)
+        return link
+    }
+
+    @MainActor
+    static func afterCapture(_ capture: CaptureResult) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests,
+              let id = UserDefaults.standard.string(forKey: captureDestinationKey), !id.isEmpty else { return }
+        guard let destination = RemoteFilesModel.shared.connections.first(where: { $0.id.uuidString == id }) else {
+            GestureHUD.shared.show(title: "Capture Upload Failed", detail: Failure.missingDestination.localizedDescription)
+            return
+        }
+        Task {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            do {
+                let file = try await ScreenCaptureService.shared.writeToDiskAsync(capture, directory: directory)
+                let link = try await upload(file, connection: destination)
+                _ = TextActionPasteboard.copy(link.absoluteString)
+                GestureHUD.shared.show(title: "Capture Link Copied", detail: link.absoluteString)
+            } catch {
+                GestureHUD.shared.show(title: "Capture Upload Failed", detail: error.localizedDescription)
+            }
+        }
+    }
+
+    @MainActor
+    static func compressFiles(_ files: [URL], to destination: RemoteConnection? = nil, folder: String? = nil) async -> [URL] {
+        let raw = UserDefaults.standard.string(forKey: imageFormatKey) ?? ""
+        let format = CompressionEngine.ImageFormat(rawValue: raw) ?? .heic
+        var results: [URL] = []
+        var links: [URL] = []
+        var failures: [String] = []
+        for file in files {
+            do {
+                let output = try await CompressionEngine.compressedCopy(of: file, format: format)
+                results.append(output)
+                if let destination { links.append(try await upload(output, connection: destination, folder: folder)) }
+            } catch CompressionEngine.Failure.notSmaller {
+                if let destination {
+                    do { links.append(try await upload(file, connection: destination, folder: folder)) }
+                    catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
+                } else {
+                    failures.append("\(file.lastPathComponent): \(CompressionEngine.Failure.notSmaller.localizedDescription)")
+                }
+            } catch {
+                failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        if !links.isEmpty { TextActionPasteboard.copy(links.map(\.absoluteString).joined(separator: "\n")) }
+        GestureHUD.shared.show(title: links.isEmpty ? (results.isEmpty ? "Compression" : "Compressed \(results.count)")
+                                : "Copied \(links.count) Upload Link\(links.count == 1 ? "" : "s")",
+                               detail: failures.first ?? links.first?.absoluteString ?? results.first?.lastPathComponent ?? "")
+        return results
+    }
+}
+
+@MainActor
+final class ClipboardImageOptimizer {
+    static let shared = ClipboardImageOptimizer()
+    private var timer: Timer?
+    private var lastChange = 0
+    private var pending: Task<Void, Never>?
+
+    func refresh() {
+        stop()
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview,
+              UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { return }
+        lastChange = NSPasteboard.general.changeCount
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+        timer.tolerance = 0.15
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        pending?.cancel()
+        pending = nil
+    }
+
+    private func poll() {
+        guard UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { stop(); return }
+        let pasteboard = NSPasteboard.general
+        let version = pasteboard.changeCount
+        guard version != lastChange else { return }
+        lastChange = version
+        pending?.cancel()
+        guard !ClipboardStore.shared.paused, !InputSourceBadge.screenIsLocked, AutomationGate.isOn,
+              let items = pasteboard.pasteboardItems, items.count == 1, let item = items.first,
+              !item.types.contains(where: { $0.rawValue.hasPrefix("org.nspasteboard") || $0 == .fileURL }),
+              let type = [NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg")].first(where: { item.types.contains($0) }),
+              let data = item.data(forType: type), (1_000_000...80_000_000).contains(data.count) else { return }
+        let raw = UserDefaults.standard.string(forKey: ShareUpload.imageFormatKey) ?? ""
+        let format = CompressionEngine.ImageFormat(rawValue: raw) ?? .heic
+        pending = Task {
+            guard let smaller = try? await CompressionEngine.image(data, format: format),
+                  !Task.isCancelled, pasteboard.changeCount == version else { return }
+            let sourceExtension = UTType(type.rawValue)?.preferredFilenameExtension ?? "image"
+            let directory = URL.applicationSupportDirectory.appendingPathComponent("AllOfMacOS/Compressed Originals", isDirectory: true)
+            let saved: URL
+            do {
+                saved = try await Task.detached(priority: .utility) {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    let output = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(sourceExtension)
+                    try data.write(to: output, options: .atomic)
+                    return output
+                }.value
+            } catch { return }
+            guard !Task.isCancelled, pasteboard.changeCount == version,
+                  UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else {
+                try? FileManager.default.removeItem(at: saved)
+                return
+            }
+            let replacement = NSPasteboardItem()
+            replacement.setData(smaller, forType: .init(format.type.identifier))
+            let previous = PasteboardSnapshot.capture(pasteboard)
+            pasteboard.clearContents()
+            guard pasteboard.writeObjects([replacement]) else {
+                previous.restore(to: pasteboard)
+                return
+            }
+            lastChange = pasteboard.changeCount
+            let reduction = Int((1 - Double(smaller.count) / Double(data.count)) * 100)
+            GestureHUD.shared.show(title: "Clipboard Image Compressed", detail: "\(reduction)% smaller · Original saved")
+        }
+    }
+}

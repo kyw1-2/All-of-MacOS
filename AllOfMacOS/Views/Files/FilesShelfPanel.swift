@@ -1061,6 +1061,9 @@ struct FilesShelfView: View {
                 .disabled(empty)
             Spacer(minLength: 0)
             Menu {
+                Button("Compress Media & PDFs") {
+                    Task { _ = await ShareUpload.compressFiles(urls) }
+                }.disabled(urls.isEmpty)
                 Button("Copy Paths") { controller.copyPaths() }
                 Button("Move To…") { controller.moveTo() }
                 Button("Copy To…") { controller.copyTo() }

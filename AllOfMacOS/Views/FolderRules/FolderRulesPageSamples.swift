@@ -3,6 +3,7 @@ import Foundation
 /// Read-only fixtures for CI. The page displays this configuration without
 /// writing it through the engine or opening any actual folder.
 enum FolderRulesPageSamples {
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
     static var enabled: Bool {
         PresetManager.isUIPreview && CommandLine.arguments.contains("--aom-preview-sample-data")
     }
@@ -35,4 +36,8 @@ enum FolderRulesPageSamples {
                                          steps: steps, conditionResults: rule.conditions.map { _ in true })
         return FolderRulePreview(ruleID: rule.id, folderState: .ok(items: 1), items: [item], inProgress: 0, scanned: 1)
     }
+    #else
+    static var enabled: Bool { false }
+    #endif
+
 }

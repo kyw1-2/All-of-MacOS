@@ -1,0 +1,116 @@
+import Charts
+import SwiftUI
+
+struct SensorsView: View {
+    @ObservedObject private var history = SensorHistory.shared
+    @ObservedObject private var hardware = HardwareCareModel.shared
+    @State private var showsCurve = false
+
+    var body: some View {
+        AOMSectionCard("Sensors", symbol: "waveform.path") {
+            if let latest = history.entries.last, !latest.readings.isEmpty {
+                let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 12) {
+                    ForEach(latest.readings) { reading in
+                        readingCard(reading, time: latest.time, entries: previous)
+                    }
+                }
+            } else {
+                Text("Temperature, power and fan readings appear when supported by this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if hardware.sample.fanCount ?? 0 > 0 {
+                Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy)
+            }
+            SensorSettingsView()
+        }
+        .sheet(isPresented: $showsCurve) {
+            FanCurveEditor(hardware: hardware)
+        }
+    }
+
+    private func readingCard(_ reading: SensorHistory.Reading, time: Date, entries: [SensorHistory.Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(reading.title).font(.caption).foregroundStyle(.secondary)
+            Text(String(format: reading.id == "battery" ? "%+.1f %@" : "%.1f %@", reading.value, reading.unit))
+                .monospacedDigit()
+            Chart(entries) { entry in
+                if let point = entry.readings.first(where: { $0.id == reading.id }) {
+                    LineMark(x: .value("Time", entry.time), y: .value(reading.unit, point.value))
+                    if entries.count == 1 {
+                        PointMark(x: .value("Time", entry.time), y: .value(reading.unit, point.value))
+                    }
+                }
+            }
+            .chartXScale(domain: time.addingTimeInterval(-60)...time)
+            .chartYScale(domain: .automatic(includesZero: false))
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .frame(height: 30)
+            .accessibilityLabel("\(reading.title) during the last minute")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct SensorSettingsView: View {
+    @AppStorage(SensorHistory.menuKey) private var metric = SensorMenuMetric.off
+    @AppStorage(SensorHistory.alertsKey) private var alerts = false
+    @AppStorage(SensorHistory.thresholdKey) private var degrees = 95.0
+    @AppStorage(SensorHistory.durationKey) private var seconds = 300.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Sensor on the menu bar", selection: $metric) {
+                ForEach(SensorMenuMetric.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Temperature and fan alerts", isOn: $alerts)
+            if alerts {
+                Stepper("CPU threshold  \(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
+                Stepper("Above threshold for  \(Int(seconds / 60)) min", value: $seconds, in: 60...900, step: 60)
+            }
+        }
+        .onChange(of: metric) { _, _ in SensorHistory.shared.refresh() }
+        .onChange(of: alerts) { _, _ in SensorHistory.shared.refresh() }
+        .onChange(of: degrees) { _, _ in SensorHistory.shared.refresh() }
+        .onChange(of: seconds) { _, _ in SensorHistory.shared.refresh() }
+    }
+}
+
+private struct FanCurveEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var hardware: HardwareCareModel
+    @State private var curve = HardwareCareModel.savedFanCurve
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fan Curve").font(.headline)
+            Text("Enter five increasing temperatures and nondecreasing speeds. The helper bounds each target to that fan’s verified range and restores Auto during high thermal load.")
+                .font(.callout).foregroundStyle(.secondary)
+            ForEach(curve.points.indices, id: \.self) { index in
+                HStack {
+                    TextField("°C", value: $curve.points[index].temperature, format: .number)
+                    Text("°C")
+                    TextField("RPM", value: $curve.points[index].rpm, format: .number.grouping(.never))
+                    Text("RPM")
+                }
+                .textFieldStyle(.roundedBorder)
+            }
+            HStack {
+                Button("Reset Values") { curve = .standard }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save Curve") {
+                    hardware.saveFanCurve(curve)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!curve.isValid || hardware.busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+}

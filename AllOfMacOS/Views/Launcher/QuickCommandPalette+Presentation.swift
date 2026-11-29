@@ -1,0 +1,500 @@
+import AppKit
+import SwiftUI
+
+extension QuickCommandPalette {
+    // MARK: Body
+
+    @ViewBuilder var body: some View {
+        let items = results
+        // A row that went away (an app that quit) hands the selection to its neighbour.
+        let selected = items.first { $0.id == selectedID }
+            ?? screens.neighbor(of: selectedID).flatMap { id in items.first { $0.id == id } }
+            ?? items.first
+        let size = host == .launcher ? AOMLauncherController.shared.panelSize
+            : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
+        let header = routeHeader
+        ZStack {
+            if host == .window {
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+                    .onTapGesture { close() }
+                    .accessibilityHidden(true)
+            }
+
+            paletteContents(items: items, selected: selected, header: header)
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .bottomTrailing) {
+                if showsActions, let selected {
+                    actionPanel(selected)
+                        .padding(.trailing, AOMSpace.x3)
+                        .padding(.bottom, PaletteMetrics.actionBarHeight + AOMSpace.x1)
+                        // Fades in over the Actions key it belongs to; no scaling (7.0).
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                }
+            }
+            // 7.0: frosted — glass at the rim, a mostly opaque base under the
+            // text, so nothing behind the launcher makes it hard to read.
+            .aomLauncherSurface(radius: PaletteMetrics.panelRadius, inWindow: host == .window)
+            // Fade and settle by 6 pt; content never scales (7.0 craft rules).
+            .offset(y: appeared || Self.reducesMotion ? 0 : -6)
+            .opacity(appeared ? 1 : 0)
+            .background(alignment: .topLeading) {
+                // ⌘K inside the palette opens the Actions panel (Raycast).
+                Button("Actions") { toggleActions(selected) }
+                    .keyboardShortcut("k", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+                // 6.9/7.0: Raycast's Quick AI keys on Ask AI.
+                if navigation.current == .ai {
+                    Button("Continue") { continueChat() }
+                        .keyboardShortcut("j", modifiers: .command).opacity(0).accessibilityHidden(true)
+                    Button("New Chat") { ai.newChat(); query = "" }
+                        .keyboardShortcut("n", modifiers: .command).opacity(0).accessibilityHidden(true)
+                    Button("Ask Again") { ai.regenerate() }
+                        .keyboardShortcut("r", modifiers: .command).opacity(0).accessibilityHidden(true)
+                    Button("Stop") { ai.cancel() }
+                        .keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
+                }
+                if navigation.isRoot || navigation.current == .ai {
+                    Button("Choose Model") { push(.aiModels) }
+                        .keyboardShortcut("p", modifiers: .command).opacity(0).accessibilityHidden(true)
+                }
+                // ⌘, opens Settings from the palette, as in Raycast.
+                Button("Settings") { close(); openAOMSettings() }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .background(PaletteNavigationKeys(handle: { event in
+            handleKey(event, items: items, selected: selected)
+        }, flagsChanged: { flags in
+            commandFlagsChanged(flags)
+        }))
+        .aomAnimation(.quick, value: showsActions)
+        .onAppear {
+            appear()
+            withAnimation(PresetManager.isUIPreview ? nil : Self.reducesMotion ? .linear(duration: 0.1) : .smooth(duration: 0.22)) {
+                appeared = true
+            }
+        }
+        // Every source of rows; hover and arrow keys reuse the cached list.
+        .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(captureHistory.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(quicklinks.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(session.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(recentFiles.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(KeepAwakeService.shared.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(appState.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(screens.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(PaletteUninstallFlow.recentDidChange) { _ in sourcesChanged() }
+        // 7.11: kept while hidden — Kill Process stops reading processes, and
+        // reads them again (and refreshes everything) when shown as it was.
+        .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
+            let visible = note.userInfo?["visible"] as? Bool ?? true
+            if navigation.current == .killProcess { screens.watchProcesses(visible, keepingRows: true) }
+            if visible { sourcesChanged() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in sourcesChanged() }
+        // 7.2: the new screens' sources.
+        .onReceive(data.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(brew.objectWillChange) { _ in if isBrewScreen { sourcesChanged() } }
+        .onReceive(vpn.objectWillChange) { _ in if navigation.current == .tool(.vpn) { sourcesChanged() } }
+        .onReceive(hotkeys.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(schedule.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(contacts.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(brew.toasts.$message.compactMap { $0 }) { text in if isBrewScreen { screens.show(text) } }
+        .onReceive(vpn.toasts.$message.compactMap { $0 }) { text in if navigation.current == .tool(.vpn) { screens.show(text) } }
+        // 7.0: only what the AI rows show; tokens are drawn by the transcript.
+        .onReceive(PaletteAIChat.shared.objectWillChange) { _ in
+            DispatchQueue.main.async {
+                let signature = Self.aiSignature(ai)
+                if signature != aiSignature { aiSignature = signature; sourcesChanged() }
+            }
+        }
+        .onChange(of: query) { _, _ in
+            // A popped screen gives its selected row back with its query.
+            if let restore = pendingSelection {
+                selectedID = restore
+                pendingSelection = nil
+            } else {
+                selectedID = nil
+            }
+            showsActions = false
+            // A confirmation is answered, not searched.
+            if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
+            queryChanged72()
+        }
+        .onDisappear {
+            session.end()
+            recentFiles.stop()
+            screens.end()
+            end72()
+            PaletteDiffJob.shared.clear()
+        }
+        .onExitCommand {
+            // Esc goes back one level: the Actions panel, the screen (6.7),
+            // the query, then the palette.
+            if showsActions { showsActions = false; return }
+            switch PaletteSearch.escapeOutcome(query: query, depth: navigation.depth) {
+            case .pop: pop()
+            case .clearQuery: query = ""
+            case .close: close()
+            }
+        }
+        .onKeyPress(.upArrow) { moveSelection(-1, in: items, selected: selected); return .handled }
+        .onKeyPress(.downArrow) { moveSelection(1, in: items, selected: selected); return .handled }
+        .onKeyPress(.return, phases: .down) { press in
+            // 7.11 (spec §1): on Kill Process a Return that commits Korean
+            // input, or a held key repeating, never ends the selected row.
+            if navigation.current == .killProcess {
+                if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+                if NSApp.currentEvent?.isARepeat == true { return .handled }
+            }
+            // On Ask AI a typed line is a question, not a row choice.
+            if navigation.current == .ai, !trimmed.isEmpty, !press.modifiers.contains(.command) {
+                askAI(trimmed)
+                return .handled
+            }
+            guard let item = selected else { return .handled }
+            if showsActions {
+                let actions = panelActions(item)
+                let action = actions.indices.contains(actionIndex) ? actions[actionIndex] : nil
+                showsActions = false
+                perform(action, of: item)
+            } else if press.modifiers.contains(.command) {
+                // ⌘↩ keeps running the first secondary, as before. A
+                // confirmation has none: ⌘↩ never skips its Cancel row.
+                perform(item.secondaries.first, of: item)
+            } else {
+                perform(item.primary, of: item)
+            }
+            return .handled
+        }
+        .sheet(isPresented: $editingQuicklinks) {
+            PaletteQuicklinksEditor(store: quicklinks)
+        }
+        .sheet(isPresented: $editingLinkRouter) {
+            PaletteLinkRouterSheet()
+        }
+    }
+
+    /// Pure: what the AI rows depend on (not the streamed text).
+    static func aiSignature(_ chat: PaletteAIChat) -> String {
+        "\(chat.messages.count)|\(chat.isRunning)|\(chat.lastAnswer == nil)|\(chat.model.key)|\(chat.chatID)|\(chat.pendingScope.summary)|\(chat.historyStart)|\(chat.recentFolders.count)"
+    }
+
+    /// 7.0: screens whose rows have something to show beside them.
+    var showsDetailPane: Bool {
+        host == .launcher && AOMLauncherController.shared.panelSize.width >= 600
+            && (navigation.current == .clipboard || navigation.current == .windowLayouts || showsInfoDetail)
+    }
+
+    @ViewBuilder
+    private func paletteContents(items: [PaletteItem], selected: PaletteItem?, header: RouteHeader?) -> some View {
+        VStack(spacing: 0) {
+            searchField(count: items.count)
+            AOMDivider()
+            if navigation.current == .ai {
+                // 7.0: Raycast's Quick AI — the model on top, then the
+                // transcript (or, before a question, the AI rows).
+                if ai.messages.isEmpty {
+                    AOMAIHomeHeader(chat: ai, frontApp: frontAppForAI?.localizedName)
+                    if let notice = screens.notice { noticeLine(notice) }
+                    AOMDivider()
+                    resultList(items, selected: selected)
+                } else {
+                    if let notice = screens.notice { noticeLine(notice) }
+                    // 7.3: what the next question reads, and earlier turns held
+                    // back, stay in view during a conversation.
+                    aiScopeBar
+                    AOMDivider()
+                    AOMAITranscriptView(chat: ai) { copyToClipboard($0, announce: "Answer") }
+                }
+            } else {
+                if navigation.current == .clipboard {
+                    clipboardFilterBar
+                    AOMDivider()
+                }
+                if let header {
+                    routeHeaderView(header, fills: items.isEmpty)
+                    if !items.isEmpty { AOMDivider() }
+                } else if let notice = screens.notice, !navigation.isRoot {
+                    noticeLine(notice)
+                }
+                if case .scriptOutput = navigation.current, let run = data.scriptRun {
+                    scriptOutputView(run)
+                    AOMDivider()
+                }
+                if !items.isEmpty {
+                    if showsDetailPane {
+                        // 7.0: Raycast's list with a detail on the right.
+                        AOMLauncherSplitView(list: { resultList(items, selected: selected) },
+                                             detail: { detailPane(selected) })
+                    } else {
+                        resultList(items, selected: selected)
+                    }
+                } else if header == nil {
+                    emptyState
+                }
+            }
+            actionBar(selected)
+        }
+    }
+
+    @ViewBuilder
+    private func detailPane(_ item: PaletteItem?) -> some View {
+        if navigation.current == .clipboard, let item,
+           let id = UUID(uuidString: String(item.id.dropFirst("cliphistory.".count))),
+           let entry = clipboardStore.entries.first(where: { $0.id == id }) {
+            AOMLauncherClipDetail(entry: entry)
+        } else if navigation.current == .windowLayouts, let item {
+            AOMLauncherWindowDetail(layoutID: item.id, title: item.title, shortcut: item.shortcut)
+        } else if let info = item.flatMap(detailInfo) {
+            AOMLauncherInfoDetail(info: info)
+        } else {
+            Color.clear
+        }
+    }
+
+    private func appear() {
+        isFieldFocused = true
+        // One battery read per launcher open (its rows are found from the root search).
+        HardwareCareModel.shared.refreshBattery()
+        if let initialRoute, navigation.isRoot { push(initialRoute) }
+        session.begin()
+        recentFiles.start()
+        appear72()
+        if let runItem { runHotkeyItem(runItem) }
+        guard PresetManager.isUIPreview else { return }
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.lastIndex(of: "--aom-preview-palette-query"), arguments.indices.contains(index + 1) {
+            query = arguments[index + 1]
+        }
+        let now = Date()
+        recentFiles.showSamples([
+            PaletteFile(url: URL(fileURLWithPath: "/Users/Shared/Report draft.pages"), name: "Report draft.pages",
+                        date: now.addingTimeInterval(-1800)),
+            PaletteFile(url: URL(fileURLWithPath: "/Users/Shared/Lecture 7.pdf"), name: "Lecture 7.pdf",
+                        date: now.addingTimeInterval(-7200)),
+        ], download: PaletteFile(url: URL(fileURLWithPath: "/Users/Shared/Downloads/Syllabus.pdf"), name: "Syllabus.pdf",
+                                 date: now.addingTimeInterval(-600)),
+           screenshot: PaletteFile(url: URL(fileURLWithPath: "/Users/Shared/Screenshot 2026-10-31.png"),
+                                   name: "Screenshot 2026-10-31.png", date: now.addingTimeInterval(-300)))
+        // 6.7: `--aom-preview-palette-route killApps|uninstallApps|sound|clipboard|
+        // windows|keepAwake|system|confirm|review:<app path>` opens a screen.
+        if let index = arguments.lastIndex(of: "--aom-preview-palette-route"), arguments.indices.contains(index + 1) {
+            let name = arguments[index + 1]
+            let filter = arguments.lastIndex(of: "--aom-preview-palette-route-query").flatMap {
+                arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                switch name {
+                case "confirm":
+                    push(.killApps)
+                    confirmQuitAll(PaletteKillApps.entries().filter { !$0.isProtected }, keeping: session.target?.name ?? "Finder")
+                case "clipDiff":
+                    let texts = clipboardStore.entries.filter { $0.kind == .text }
+                    if texts.count >= 2 { push(.clipboardDiff(texts[1].id, texts[0].id)) }
+                case let review where review.hasPrefix("review:"):
+                    push(.uninstallApps)
+                    push(.uninstallReview(URL(fileURLWithPath: String(review.dropFirst("review:".count)))))
+                default:
+                    if name == "ai", let question = arguments.lastIndex(of: "--aom-preview-ai-question").flatMap({
+                        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }) {
+                        askAI(question)
+                        return
+                    }
+                    let routes: [String: PaletteRoute] = ["ai": .ai, "killApps": .killApps, "killProcess": .killProcess, "uninstallApps": .uninstallApps,
+                                                          "sound": .soundDevices, "clipboard": .clipboard,
+                                                          "windows": .windowLayouts, "keepAwake": .keepAwake, "system": .system]
+                    if let route = routes[name] ?? Self.previewRoute72(name) { push(route) }
+                }
+                if let filter { query = filter }
+            }
+        }
+        if arguments.contains("--aom-preview-quick-run-hints") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showsQuickRunHints = true }
+        }
+        if let index = arguments.lastIndex(of: "--aom-preview-clipboard-filter"), arguments.indices.contains(index + 1) {
+            clipboardFilter = ClipboardEntry.Kind(rawValue: arguments[index + 1])
+        }
+        if arguments.contains("--aom-preview-palette-actions") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showsActions = true }
+        }
+        if arguments.contains("--aom-preview-quicklinks") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editingQuicklinks = true }
+        }
+        if arguments.contains("--aom-preview-link-rules") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editingLinkRouter = true }
+        }
+        if arguments.contains("--aom-preview-switcher") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                close()
+                WindowSwitcherController.shared.showPreviewSample()
+            }
+        }
+        if arguments.contains("--aom-preview-shortcut-sheet") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                close()
+                PaletteShortcutSheet.shared.showPreviewSample()
+            }
+        }
+    }
+
+    func toggleActions(_ item: PaletteItem?) {
+        // Kill Process has no action menu: ↩ is the only thing a row does (spec §1).
+        guard item != nil, navigation.current != .killProcess else { return }
+        actionIndex = 0
+        showsActions.toggle()
+    }
+
+    func moveSelection(_ offset: Int, in items: [PaletteItem], selected: PaletteItem?) {
+        if showsActions, let selected {
+            actionIndex = min(panelActions(selected).count - 1, max(0, actionIndex + offset))
+            return
+        }
+        guard !items.isEmpty else { return }
+        let current = items.firstIndex { $0.id == selected?.id } ?? 0
+        selectedID = items[min(items.count - 1, max(0, current + offset))].id
+    }
+
+    // MARK: Screen header
+
+    /// What a screen says above its rows: the question, the progress, the result.
+    struct RouteHeader {
+        var symbol: String
+        var tint: Color
+        var title: String
+        var detail: String
+        var busy = false
+        var image: NSImage?
+    }
+
+    static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    private var routeHeader: RouteHeader? {
+        switch navigation.current {
+        case .confirm?:
+            guard let question = confirmation else { return nil }
+            return RouteHeader(symbol: question.symbol, tint: question.destructive ? AOMColor.danger : AOMColor.warning,
+                               title: question.title, detail: question.message)
+        case .uninstallReview?:
+            guard let flow = screens.uninstall else { return nil }
+            let icon = session.icon(forPath: flow.app.path)
+            switch flow.phase {
+            case .checking:
+                return RouteHeader(symbol: "magnifyingglass", tint: AOMModule.systemTools.hue, title: "Checking \(flow.name)…",
+                                   detail: "Whether it may be removed and whether a copy is open.", busy: true, image: icon)
+            case .needsQuit(let name):
+                return RouteHeader(symbol: "xmark.circle", tint: AOMColor.warning, title: "Quit \(name) First?",
+                                   detail: "\(name) is open. AOM asks it to quit the normal way (it can still ask to save), then lists what would move to the Trash. Nothing moves until you confirm.",
+                                   image: icon)
+            case .quitting(let name):
+                return RouteHeader(symbol: "hourglass", tint: AOMColor.warning, title: "Waiting for \(name) to Quit…",
+                                   detail: "If it asks about unsaved work, answer it in \(name). Nothing is moved meanwhile.", busy: true, image: icon)
+            case .scanning:
+                return RouteHeader(symbol: "magnifyingglass", tint: AOMModule.systemTools.hue, title: "Looking for \(flow.name)'s Leftovers…",
+                                   detail: "~/Library: Application Support, Caches, Preferences, Containers, Saved State, Logs …", busy: true, image: icon)
+            case .review:
+                let count = flow.chosen.count
+                let unread = flow.unreadable.isEmpty ? ""
+                    : " Not checked (no access): \(flow.unreadable.joined(separator: ", "))."
+                return RouteHeader(symbol: "trash", tint: AOMColor.danger, title: "Uninstall \(flow.name)",
+                                   detail: (count == 0
+                                       ? "Nothing ticked. ↩ ticks a row; ⌘↩ appears once something is ticked."
+                                       : "\(count) of \(flow.candidates.count) ticked · \(SystemStatus.size(flow.selectedSize)). ↩ ticks a row, ⌘↩ moves the ticked items to the Trash (Put Back works). Items that only share the app's name start unticked.")
+                                       + unread,
+                                   image: icon)
+            case .moving:
+                return RouteHeader(symbol: "trash", tint: AOMColor.danger, title: "Moving to the Trash…",
+                                   detail: "\(flow.chosen.count) item\(flow.chosen.count == 1 ? "" : "s").", busy: true, image: icon)
+            case .done(let outcome):
+                return RouteHeader(symbol: outcome.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                                   tint: outcome.failures.isEmpty ? AOMColor.success : AOMColor.warning,
+                                   title: PaletteUninstallFlow.title(for: outcome, app: flow.app, name: flow.name),
+                                   detail: outcome.summary + ".", image: icon)
+            case .failed(let title, let detail):
+                return RouteHeader(symbol: "exclamationmark.triangle.fill", tint: AOMColor.warning, title: title, detail: detail, image: icon)
+            }
+        case .browserTabs? where screens.browserTabs == nil:
+            return RouteHeader(symbol: "square.on.square", tint: AOMBrand.graphite, title: "Reading Open Tabs…",
+                               detail: "Each running browser is asked once; the first time, macOS asks to let AOM control it.", busy: true)
+        case .browserTabs? where screens.browserTabs?.tabs.isEmpty == true && screens.browserTabs?.problems.isEmpty == true:
+            return RouteHeader(symbol: "square.on.square", tint: AOMBrand.graphite, title: "No Open Tabs",
+                               detail: "Safari, Chrome, Arc, Edge, Brave or Vivaldi, when one is running with a window open.")
+        case .menuBarItems? where screens.menuBarItems == nil:
+            return RouteHeader(symbol: "menubar.rectangle", tint: AOMBrand.graphite, title: "Reading the Menu Bar…",
+                               detail: "Every app's menu bar icon, including those the notch hides.", busy: true)
+        case .menuBarItems? where screens.menuBarItems?.isEmpty == true:
+            return RouteHeader(symbol: "hand.raised", tint: AOMColor.warning, title: "No Menu Bar Items Found",
+                               detail: AXIsProcessTrusted() ? "No app answered through Accessibility." : "Allow Accessibility for All of MacOS in System Settings › Privacy & Security to read other apps' menu bar items.")
+        case .soundDevices? where screens.sound == nil:
+            return RouteHeader(symbol: "hifispeaker.2", tint: AOMModule.audio.hue, title: "Reading Sound Devices…",
+                               detail: "Outputs, inputs and the current volume.", busy: true)
+        default:
+            return routeHeader72
+        }
+    }
+
+    private func routeHeaderView(_ header: RouteHeader, fills: Bool) -> some View {
+        HStack(alignment: .top, spacing: AOMSpace.x3) {
+            ZStack(alignment: .bottomTrailing) {
+                if let image = header.image {
+                    Image(nsImage: image).resizable().interpolation(.high).frame(width: 40, height: 40)
+                } else {
+                    Image(systemName: header.symbol)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(header.tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                if header.image != nil {
+                    Image(systemName: header.symbol)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(header.tint, in: Circle())
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(header.title).font(AOMFont.headline).foregroundStyle(AOMCraftColor.ink)
+                    if header.busy { ProgressView().controlSize(.small).scaleEffect(0.8) }
+                }
+                Text(header.detail)
+                    .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let notice = screens.notice {
+                    Text(notice).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.accent)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
+        .background(header.tint.opacity(contrast == .increased ? 0.14 : 0.06))
+        .accessibilityElement(children: .combine)
+    }
+
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
+    }
+
+    /// The result of an action that kept the screen ("Asked Safari to quit").
+    private func noticeLine(_ text: String) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: "info.circle").foregroundStyle(AOMColor.accent).accessibilityHidden(true)
+            Text(text).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMCraftColor.ink).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: 28)
+        .background(AOMColor.accent.opacity(0.08))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}

@@ -248,10 +248,10 @@ enum SwitcherWindowReader {
            let windows = value as? [AXUIElement] {
             for window in windows.prefix(40) {
                 guard limit.allow(window) else { break }
-                let role = string(window, kAXSubroleAttribute)
+                let role = AX.string(window, kAXSubroleAttribute)
                 guard role == nil || role == (kAXStandardWindowSubrole as String) || role == (kAXDialogSubrole as String) else { continue }
-                app.axWindows.append(SwitcherAXWindow(title: string(window, kAXTitleAttribute) ?? "", frame: frame(window),
-                                                      isMinimized: bool(window, kAXMinimizedAttribute) ?? false, element: window))
+                app.axWindows.append(SwitcherAXWindow(title: AX.string(window, kAXTitleAttribute) ?? "", frame: frame(window),
+                                                      isMinimized: AX.bool(window, kAXMinimizedAttribute) ?? false, element: window))
             }
         }
         if readWindowMenu { app.windowMenu = windowMenu(element, limit: limit) }
@@ -267,38 +267,20 @@ enum SwitcherWindowReader {
               CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
         let menuBar = bar as! AXUIElement
         guard limit.allow(menuBar) else { return [] }
-        for barItem in children(menuBar).reversed() {
-            guard limit.allow(barItem), let menu = children(barItem).first, limit.allow(menu) else { continue }
-            let items = children(menu)
+        for barItem in AX.children(menuBar).reversed() {
+            guard limit.allow(barItem), let menu = AX.children(barItem).first, limit.allow(menu) else { continue }
+            let items = AX.children(menu)
             let hasMinimize = items.prefix(6).contains { item in
-                limit.allow(item) && string(item, "AXMenuItemCmdChar")?.uppercased() == "M"
+                limit.allow(item) && AX.string(item, "AXMenuItemCmdChar")?.uppercased() == "M"
                     && ((number(item, "AXMenuItemCmdModifiers") ?? 0) & 0x7) == 0
             }
             guard hasMinimize else { continue }
             return items.compactMap { item in
-                guard limit.allow(item), let title = string(item, kAXTitleAttribute), !title.isEmpty else { return nil }
+                guard limit.allow(item), let title = AX.string(item, kAXTitleAttribute), !title.isEmpty else { return nil }
                 return (title, item)
             }
         }
         return []
-    }
-
-    static func children(_ element: AXUIElement) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
-        return value as? [AXUIElement] ?? []
-    }
-
-    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
-
-    static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? Bool
     }
 
     static func number(_ element: AXUIElement, _ attribute: String) -> Int? {

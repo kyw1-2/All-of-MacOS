@@ -1,0 +1,470 @@
+import AppKit
+import SwiftUI
+
+// AOM 7.2: the launcher's new screens and keys.
+//
+// Codex's 7.2 patch (2026-11-21, ~/Documents/Codex/2026-11-21/new-chat-2)
+// opened Homebrew, Network Info, VPN, Spotlight and the folder-rule preview
+// inside the launcher by embedding their System Tools sheets: segmented
+// pickers, Back buttons and lists the keyboard couldn't reach (its own UI
+// check failed on Esc, Services and Network Info). Here each is a screen of
+// launcher rows — ↑↓, ↩, ⌘K, esc, the same footer — and the Oracle report
+// 05 (DeepSeek, 2026-11-21) adds emoji, recent searches, clipboard filters,
+// ⌘1…⌘9, row density, command hotkeys, snippets, script commands, Send To,
+// calendar and contacts, and file browsing. What was adopted or not and why:
+// docs/design-7.2-launcher.md.
+
+extension QuickCommandPalette {
+    // MARK: Keys
+
+    /// The launcher's own keys (PaletteNavigationKeys); true when used.
+    func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
+        let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
+        // 7.11: ⌘[ goes back a screen even though the search field has the
+        // cursor — the Back gesture (and mouse button) sends ⌘[ (user report).
+        if event.keyCode == 33, mods == .command, navigation.current != .hotkeyFinder, navigation.depth > 0 {
+            if !event.isARepeat {
+                if showsActions { showsActions = false }
+                // 7.12 (Codex UX-1): in a snippet's questions ⌘[ goes to the previous one first.
+                else if case .snippetArguments = navigation.current, snippetFormBack() {}
+                else { pop() }
+            }
+            return true
+        }
+        // 7.3: Find a Shortcut — any key combination is looked up, nothing is set.
+        if navigation.current == .hotkeyFinder {
+            if event.keyCode == 53, mods.isEmpty { if !event.isARepeat { pop() }; return true }
+            if !event.isARepeat, [54, 55, 56, 58, 59, 60, 61, 62, 63].contains(event.keyCode) == false {
+                PaletteHotkeyFinder.shared.shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
+                sourcesChanged()
+            }
+            return true
+        }
+        // Recording a hotkey: the next key is the hotkey, whatever it is.
+        if case .hotkey(let itemID, let title) = navigation.current {
+            if event.keyCode == 53, mods.isEmpty { if !event.isARepeat { pop() }; return true }
+            if !event.isARepeat { recordHotkey(KeyboardShortcut(keyCode: event.keyCode, modifiers: mods), itemID: itemID, title: title) }
+            return true
+        }
+        if event.keyCode == 53, mods.isEmpty, !navigation.isRoot || showsActions {
+            if !event.isARepeat { if showsActions { showsActions = false } else { pop() } }
+            return true
+        }
+        if event.keyCode == 48, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift {
+            guard !event.isARepeat else { return true }
+            let backwards = mods == .shift
+            if navigation.isRoot { guard !backwards else { return false }; quickAsk(); return true }
+            if navigation.current == .ai { guard !backwards else { return false }; nextModel(); return true }
+            if navigation.current == .clipboard { cycleClipboardFilter(backwards: backwards); return true }
+            if case .tool(.brew(let tab, _))? = navigation.current { cycleBrewTab(from: tab, backwards: backwards); return true }
+            return false
+        }
+        // 7.3: ⌘⇧M opens Records for the Next Question (there, it adds the
+        // last question's records); ⌘⇧0 clears them.
+        if navigation.current == .ai || navigation.current == .aiRecords, mods == [.command, .shift], [46, 29].contains(event.keyCode) {
+            guard !event.isARepeat else { return true }
+            if event.keyCode == 29 { ai.clearPendingScope(); screens.show("Records cleared") }
+            else if navigation.current == .ai { push(.aiRecords) }
+            else { ai.reuseLastScope(); screens.show("Records: \(ai.pendingScope.summary)") }
+            return true
+        }
+        // ⌥↩: Send To (LaunchBar's Instant Send).
+        if [36, 76].contains(event.keyCode), mods == .option, !showsActions, let selected, selected.sendText != nil {
+            if !event.isARepeat, let payload = sendPayload(for: selected) { push(.sendTo(payload)) }
+            return true
+        }
+        // ⌘- and ⌘=: row density.
+        if [27, 24].contains(event.keyCode), mods == .command || mods == [.command, .shift] {
+            if !event.isARepeat {
+                AOMLauncherDensity.step(event.keyCode == 24 ? 1 : -1)
+                screens.show("Rows: \(AOMLauncherDensity.current.title)")
+                generation &+= 1
+            }
+            return true
+        }
+        // ⌘1…⌘9: the row with that number, at once.
+        if mods == .command, let digit = Self.quickRunDigit(event.keyCode), quickRunAllowed, !showsActions {
+            guard !event.isARepeat, items.indices.contains(digit - 1) else { return true }
+            let item = items[digit - 1]
+            showsQuickRunHints = false
+            selectedID = item.id
+            perform(item.primary, of: item)
+            return true
+        }
+        return false
+    }
+
+    /// Pure: 1…9 for the number row's key codes.
+    static func quickRunDigit(_ keyCode: UInt16) -> Int? {
+        [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9][keyCode]
+    }
+
+    var quickRunAllowed: Bool {
+        guard !showsActions else { return false }
+        return navigation.current.map(\.allowsQuickRun) ?? true
+    }
+
+    /// ⌘ held for 0.35 s shows the ⌘1…⌘9 hints; any other key or release hides them.
+    func commandFlagsChanged(_ flags: NSEvent.ModifierFlags) {
+        commandDownTicket &+= 1
+        let ticket = commandDownTicket
+        let onlyCommand = flags.intersection([.command, .option, .control, .shift]) == .command
+        guard onlyCommand, quickRunAllowed else {
+            if showsQuickRunHints { showsQuickRunHints = false }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if commandDownTicket == ticket { showsQuickRunHints = true }
+        }
+    }
+
+    // MARK: Actions every row may add
+
+    /// The Actions panel (⌘K): the row's own actions, then Send To… and the hotkey.
+    func panelActions(_ item: PaletteItem) -> [PaletteAction] {
+        var actions = item.actions
+        let inSendTo: Bool = { if case .sendTo? = navigation.current { return true }; return false }()
+        if !inSendTo, let payload = sendPayload(for: item) {
+            actions.append(PaletteAction(title: "Send To…", symbol: "paperplane", effect: .push(.sendTo(payload))) {})
+        }
+        if item.hotkeyable, navigation.isRoot {
+            if let binding = hotkeys.binding(for: item.id) {
+                actions.append(PaletteAction(title: "Change Hotkey (\(binding.display))…", symbol: "keyboard",
+                                             effect: .push(.hotkey(itemID: item.id, title: binding.title))) {})
+                actions.append(PaletteAction(title: "Remove Hotkey", symbol: "keyboard.badge.ellipsis", effect: .stay) {
+                    hotkeys.remove(item.id)
+                    screens.show("Hotkey for “\(binding.title)” removed")
+                })
+            } else {
+                actions.append(PaletteAction(title: "Set Hotkey…", symbol: "keyboard",
+                                             effect: .push(.hotkey(itemID: item.id, title: item.title))) {})
+            }
+        }
+        return actions
+    }
+
+    func sendPayload(for item: PaletteItem) -> PaletteSendPayload? {
+        guard let text = item.sendText, !text.isEmpty else { return nil }
+        let entry: UUID? = {
+            for prefix in ["cliphistory.", "clipboard."] where item.id.hasPrefix(prefix) {
+                return UUID(uuidString: String(item.id.dropFirst(prefix.count)))
+            }
+            return nil
+        }()
+        return PaletteSendPayload(text: text, title: item.title, clipboardEntry: entry)
+    }
+
+    /// Root rows that may get a hotkey: commands, screens, apps, Settings
+    /// pages, quicklinks, snippets and scripts (not files, menus or text).
+    static func canHaveHotkey(_ item: PaletteItem) -> Bool {
+        guard item.placement == .ranked, !item.isDimmed else { return false }
+        switch item.section {
+        case .commands, .navigation, .applications, .quicklinks, .snippets, .scripts: return !item.id.hasPrefix("menu.")
+        default: return false
+        }
+    }
+
+    func withHotkey(_ item: PaletteItem) -> PaletteItem {
+        guard Self.canHaveHotkey(item) else { return item }
+        var item = item
+        item.hotkeyable = true
+        if item.shortcut == nil, let binding = hotkeys.binding(for: item.id) { item.shortcut = binding.display }
+        return item
+    }
+
+    func recordHotkey(_ shortcut: KeyboardShortcut, itemID: String, title: String) {
+        hotkeys.resume()
+        do {
+            let binding = try hotkeys.set(shortcut, for: itemID, title: title, triggers: appState.currentPreset.triggers)
+            pop()
+            screens.show("“\(title)” · \(binding.display) from any app")
+        } catch {
+            hotkeys.suspend()
+            screens.show("\(shortcut.displayString): \(error.localizedDescription)")
+        }
+    }
+
+    /// A launcher hotkey's row: the rows that exist without a search first,
+    /// then those its title finds. A row that closes the launcher runs
+    /// without the panel ever showing; a screen shows it.
+    func runHotkeyItem(_ binding: PaletteHotkey) {
+        DispatchQueue.main.async {
+            if let item = results.first(where: { $0.id == binding.itemID }) { runFromHotkey(item); return }
+            query = binding.title
+            DispatchQueue.main.async {
+                if let item = results.first(where: { $0.id == binding.itemID }) {
+                    runFromHotkey(item)
+                } else {
+                    AOMLauncherController.shared.reveal()
+                    screens.show("“\(binding.title)” isn't available right now")
+                }
+            }
+        }
+    }
+
+    private func runFromHotkey(_ item: PaletteItem) {
+        query = ""
+        if item.primary.effect != .close { AOMLauncherController.shared.reveal() }
+        perform(item.primary, of: item)
+    }
+
+    // MARK: Lifetime
+
+    func enter72(_ route: PaletteRoute) {
+        switch route {
+        case .tool(.brew(let tab, let term)):
+            brew.launcherConfirm = { title, message, button, destructive, proceed in
+                confirm(PaletteConfirmation(title: title, message: message, confirmTitle: button,
+                                            symbol: destructive ? "trash.fill" : "mug.fill", destructive: destructive, run: proceed))
+            }
+            if tab == .search, !term.isEmpty { DispatchQueue.main.async { query = term } }
+        case .tool(.files(let term)):
+            if !term.isEmpty { DispatchQueue.main.async { query = term } }
+        case .tool(.network): data.loadNetwork()
+        case .tool(.vpn):
+            vpn.refreshForTiles()
+            vpn.startLive()
+        case .folder(let url): data.browse(url)
+        case .rulePreview(let id): data.previewRule(id)
+        case .scripts: data.loadScripts()
+        case .schedule: schedule.load()
+        case .contacts: contacts.load()
+        case .hotkey: hotkeys.suspend()
+        default: break
+        }
+    }
+
+    func leave72(_ route: PaletteRoute) {
+        switch route {
+        // 7.3: going back from the form leaves the typed text as it was.
+        case .snippetArguments: PaletteSnippetForm.shared.cancel()
+        case .tool(.brew):
+            let stillBrew = navigation.frames.contains { if case .tool(.brew) = $0.route { return true }; return false }
+            if !stillBrew { brew.launcherConfirm = nil }
+        case .tool(.vpn): vpn.stopLive()
+        case .tool(.files): data.resetFiles()
+        case .hotkey: hotkeys.resume()
+        default: break
+        }
+    }
+
+    func end72() {
+        data.end()
+        hotkeys.resume()
+        brew.launcherConfirm = nil
+        vpn.stopLive()
+    }
+
+    func queryChanged72() {
+        switch navigation.current {
+        case .tool(.files)?:
+            data.searchFiles(query)
+        case .tool(.brew(.search, _))?:
+            let term = LauncherTool.packageQuery(trimmed)
+            // Opening the screen with a term already searches for it.
+            guard term != brew.searchText else { return }
+            brew.searchText = term
+            guard Homebrew.isValidSearchText(term) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                guard brew.searchText == term, isBrewSearchScreen else { return }
+                brew.whenIdle { if brew.searchText == term { brew.search() } }
+            }
+        case nil:
+            // People and events join the root search once access was given.
+            if isSearching, contacts.people == nil, contacts.access == .granted { DispatchQueue.main.async { contacts.load() } }
+        default:
+            break
+        }
+    }
+
+    /// Read when the launcher opens: cheap, and only what access allows.
+    func appear72() {
+        data.loadScripts()
+        if schedule.access == .granted, schedule.loadedAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { schedule.load() }
+    }
+
+    var isBrewScreen: Bool {
+        if case .tool(.brew)? = navigation.current { return true }
+        return false
+    }
+
+    var isBrewSearchScreen: Bool {
+        if case .tool(.brew(.search, _))? = navigation.current { return true }
+        return false
+    }
+
+    // MARK: Text into the app in front
+
+    /// Types `text` into the app that was in front (the launcher has gone
+    /// by then); without Accessibility, copies it and says so. Long text is
+    /// pasted instead of typed.
+    func insertIntoFrontApp(_ text: String, announce: String) {
+        let target = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
+        guard AXIsProcessTrusted(), let target else {
+            copyToClipboard(text, announce: announce)
+            return
+        }
+        if text.count > 600 {
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.setString(text, forType: .string)
+            Self.paste(into: target, triesLeft: 10) { pasted in
+                if !pasted { GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V in \(target.localizedName ?? "the app").") }
+            }
+        } else {
+            ActionExecutor.typeReplacementText(text) { typed in
+                if !typed { DispatchQueue.main.async { copyToClipboard(text, announce: "Couldn't type it — copied instead") } }
+            }
+        }
+    }
+
+    // MARK: Recent searches (report 05 §3-D)
+
+    func recentQueryItems() -> [PaletteItem] {
+        guard !isSearching, navigation.isRoot else { return [] }
+        return PaletteRecentQueryStore.shared.value.recent(limit: 4).map { entry in
+            PaletteItem(id: "recent.\(entry.text)", title: entry.text, subtitle: AOMRelativeTime.string(entry.date),
+                        icon: "clock.arrow.circlepath", section: .recent,
+                        primary: PaletteAction(title: "Search Again", symbol: "magnifyingglass", effect: .stay) {
+                            query = entry.text
+                            isFieldFocused = true
+                        },
+                        secondaries: [
+                            PaletteAction(title: "Remove from Recent Searches", symbol: "xmark", effect: .stay) {
+                                PaletteRecentQueryStore.shared.remove(entry.text)
+                            },
+                            PaletteAction(title: "Clear Recent Searches", symbol: "trash", effect: .stay) {
+                                PaletteRecentQueryStore.shared.clear()
+                            },
+                        ])
+        }
+    }
+
+    // MARK: Emoji (report 05 §3-A)
+
+    /// ":fire" in the root search: the matches first, pinned.
+    func emojiRootItems() -> [PaletteItem] {
+        guard isSearching, trimmed.hasPrefix(":"), PaletteEmojiIndex.needle(trimmed).count >= 2 else { return [] }
+        return PaletteEmojiIndex.matches(trimmed, in: PaletteEmojiIndex.all(), limit: 6).map { emoji in
+            var row = emojiRow(emoji, group: nil)
+            row.placement = .pinned
+            return row
+        }
+    }
+
+    func emojiItems() -> [PaletteItem] {
+        let all = PaletteEmojiIndex.all()
+        guard isSearching else {
+            let recent = PaletteRecentEmoji.all
+            return PaletteEmojiIndex.browsing(recent: recent, in: all).map { emoji in
+                emojiRow(emoji, group: recent.contains(emoji.glyph) ? "Recently used" : "Frequently used")
+            }
+        }
+        return PaletteEmojiIndex.matches(trimmed, in: all, limit: 80).map { emojiRow($0, group: nil) }
+    }
+
+    func emojiRow(_ emoji: PaletteEmoji, group: String?) -> PaletteItem {
+        var row = screenRow("emoji.\(emoji.glyph)", emoji.displayName,
+                            [emoji.otherName, emoji.codePoints].compactMap { $0 }.joined(separator: " · "), icon: "face.smiling", group: group,
+                            section: .emoji,
+                            primary: PaletteAction(title: "Type Emoji", symbol: "keyboard") {
+                                PaletteRecentEmoji.record(emoji.glyph)
+                                insertIntoFrontApp(emoji.glyph, announce: emoji.glyph)
+                            },
+                            secondaries: [
+                                PaletteAction(title: "Copy Emoji", symbol: "doc.on.doc") {
+                                    PaletteRecentEmoji.record(emoji.glyph)
+                                    copyToClipboard(emoji.glyph, announce: emoji.glyph)
+                                },
+                                PaletteAction(title: "Copy Code Point", symbol: "number") { copyToClipboard(emoji.codePoints, announce: emoji.codePoints) },
+                                PaletteAction(title: "Copy Name", symbol: "textformat") { copyToClipboard(emoji.name, announce: emoji.name) },
+                            ])
+        row.glyph = emoji.glyph
+        row.sendText = emoji.glyph
+        return row
+    }
+
+    // MARK: Symbols (7.23)
+
+    func symbolItems() -> [PaletteItem] {
+        guard isSearching else {
+            let recent = PaletteRecentSymbols.all.compactMap { glyph in PaletteSymbols.all.first { $0.glyph == glyph } }
+            let rest = PaletteSymbols.all.filter { !PaletteRecentSymbols.all.contains($0.glyph) }
+            return recent.map { symbolRow($0, group: "Recently used") } + rest.map { symbolRow($0, group: $0.category.title) }
+        }
+        return PaletteSymbols.matches(trimmed).map { symbolRow($0, group: nil) }
+    }
+
+    func symbolRow(_ symbol: PaletteSymbol, group: String?) -> PaletteItem {
+        var row = screenRow("symbol.\(symbol.glyph)", symbol.name, "\(symbol.category.title) · \(symbol.codePoint)",
+                            icon: "function", group: group, section: .emoji,
+                            primary: PaletteAction(title: "Type Symbol", symbol: "keyboard") {
+                                PaletteRecentSymbols.record(symbol.glyph)
+                                insertIntoFrontApp(symbol.glyph, announce: symbol.glyph)
+                            },
+                            secondaries: [
+                                PaletteAction(title: "Copy Symbol", symbol: "doc.on.doc") {
+                                    PaletteRecentSymbols.record(symbol.glyph)
+                                    copyToClipboard(symbol.glyph, announce: symbol.glyph)
+                                },
+                                PaletteAction(title: "Copy Code Point", symbol: "number") { copyToClipboard(symbol.codePoint, announce: symbol.codePoint) },
+                            ])
+        row.glyph = symbol.glyph
+        row.sendText = symbol.glyph
+        return row
+    }
+
+    // MARK: Clipboard filters (report 05 §3-E)
+
+    static let clipboardFilters: [ClipboardEntry.Kind?] = [nil] + ClipboardEntry.Kind.allCases.map { $0 }
+
+    func cycleClipboardFilter(backwards: Bool) {
+        let filters = Self.clipboardFilters
+        let index = filters.firstIndex(of: clipboardFilter) ?? 0
+        clipboardFilter = filters[(index + (backwards ? filters.count - 1 : 1)) % filters.count]
+        selectedID = nil
+        generation &+= 1
+    }
+
+    static func filterTitle(_ kind: ClipboardEntry.Kind?) -> String {
+        switch kind {
+        case nil: return "All"
+        case .text?: return "Text"
+        case .link?: return "Links"
+        case .image?: return "Images"
+        case .file?: return "Files"
+        case .color?: return "Colors"
+        }
+    }
+
+    var clipboardFilterBar: some View {
+        HStack(spacing: AOMSpace.x1 + 2) {
+            ForEach(Array(Self.clipboardFilters.enumerated()), id: \.offset) { _, kind in
+                let on = kind == clipboardFilter
+                Button {
+                    clipboardFilter = kind
+                    selectedID = nil
+                    generation &+= 1
+                    isFieldFocused = true
+                } label: {
+                    HStack(spacing: 4) {
+                        if let kind { Image(systemName: kind.symbol).font(.system(size: 10.5, weight: .semibold)) }
+                        Text(Self.filterTitle(kind)).font(.system(size: 12, weight: on ? .semibold : .regular))
+                    }
+                    .foregroundStyle(on ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .padding(.horizontal, AOMSpace.x2 + 2)
+                    .frame(height: 24)
+                    .background(on ? AOMColor.accent.opacity(contrast == .increased ? 0.22 : 0.13) : AOMCraftColor.rowHover, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show \(Self.filterTitle(kind))")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+            Text("⇥ next filter").font(.system(size: 11)).foregroundStyle(AOMCraftColor.inkTertiary)
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: 36)
+    }
+}

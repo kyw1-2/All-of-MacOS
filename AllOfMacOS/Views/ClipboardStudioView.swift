@@ -221,6 +221,7 @@ struct ClipboardStudioView: View {
             let live = filteredEntries
             reconcileSelection(live.map(\.id), pending: search.isSearchPending)
         }, onDeactivate: { cancelRename() })
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         .task {
             guard AOMWorkbenchPreviewData.enabled else { return }
             await store.ready()
@@ -228,6 +229,7 @@ struct ClipboardStudioView: View {
             let samples = AOMWorkbenchPreviewData.clipboard()
             store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
         }
+#endif
         .sheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
         .onChange(of: search.board) { _, board in savedBoard = board?.uuidString ?? "" }
         .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }

@@ -91,7 +91,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @MainActor static weak var current: AppDelegate?
     var statusItem: NSStatusItem?
     /// Keeps the UI-preview menu bar window alive; written only, on purpose.
+#if DEBUG || AOM_INTERNAL_PREVIEWS
     private var previewPanelWindow: NSWindow?
+#endif
     var appState: AppState? {
         didSet {
             // AppState is main-actor isolated and the delegate is wired from
@@ -112,6 +114,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var menuBarObserver: NSKeyValueObservation?
     private var suppressionObserver: AnyCancellable?
     private var enabledObserver: AnyCancellable?
+    private var featureSettingsObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.current = self
@@ -132,9 +135,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 GlobalHotKeyManager.shared.start { AOMLauncherController.shared.toggle() }
                 // 7.23: Quick Entry from any app (⌃⌥N unless changed in Settings › Shortcuts).
                 GlobalHotKeyManager.shared.startQuickEntry { QuickEntryController.shared.toggle() }
+                DictationController.shared.refreshShortcut()
+                SensorHistory.shared.refresh()
+                ClipboardImageOptimizer.shared.refresh()
+                Task.detached(priority: .utility) { DictationHistory.prune() }
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }
+            featureSettingsObserver = NotificationCenter.default.publisher(for: .aomSettingChanged)
+                .receive(on: DispatchQueue.main)
+                .sink { _ in
+                    MainActor.assumeIsolated {
+                        DictationController.shared.refreshShortcut()
+                        SensorHistory.shared.refresh()
+                        ClipboardImageOptimizer.shared.refresh()
+                        InputRemapService.shared.apply()
+                        AppInputSourcesModule.start()
+                    }
+                }
             DisplayMediaKeys.shared.start()
             startMissionControlOverlay()
             AppAudioMixerService.shared.start()
@@ -153,6 +171,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         suppressionObserver = TriggerSuppression.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateStatusIcon() }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-clipboard-preview") {
             Task { @MainActor in
                 let store = ClipboardStore.shared
@@ -213,6 +232,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
 
+#endif
         if !PresetManager.isUIPreview {
             ClipboardMCPServer.shared.refresh()
             requestAccessibilityPermissions()
@@ -260,7 +280,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
                 TextCaptureHUDController.shared.prewarm()
             }
-        } else if ProcessInfo.processInfo.arguments.contains("--aom-preview-whats-new") {
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-whats-new") {
             // Isolated previews can show What's New for review; the panel's
             // own preview path never reads or records the last-seen version.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { WhatsNew.presentIfUpdated() } }
@@ -281,6 +303,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
+#endif
         // Monitor start-up is owned by AppState (see AppState.init) — it runs
         // whether or not a window is ever shown, which is what an LSUIElement
         // menu-bar app needs.
@@ -296,6 +319,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 AOMOverlayActivation.registerMainWindow(window)
                 window.delegate = self
             }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
             // Isolated previews can be reviewed as the active app, so window
             // chrome, selection and glass render in their key-window state.
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-activate") {
@@ -337,6 +361,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             let visits = appState.map(AOMPreviewVisit.runIfRequested) ?? 0
             AOMPreviewSnapshot.scheduleIfRequested(after: visits)
+#endif
         }
     }
 
@@ -479,6 +504,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         AnnotationEditorController.shared.open(capture: entry, url: url)
     }
 
+    @objc func compressFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        var files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if files.isEmpty, let paths = pasteboard.propertyList(forType: .init("NSFilenamesPboardType")) as? [String] {
+            files = paths.map { URL(fileURLWithPath: $0) }
+        }
+        guard !files.isEmpty else { error.pointee = "Select one or more files to compress."; return }
+        let selected = files
+        Task { @MainActor in _ = await ShareUpload.compressFiles(selected) }
+    }
+
     @objc func annotateFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         var urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         if urls.isEmpty, let paths = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
@@ -502,7 +537,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// until the user changed the resolution or logged out.
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { TimeTracker.shared.save() }
-        MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop() }
+        MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
         HardwareCareModel.shared.stop()
         ActionExecutor.cancelAllSequences()
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.

@@ -38,6 +38,7 @@ struct HardwareCareCard: View {
                             Text("Auto").tag(FanPreset.auto)
                             Text("Quiet").tag(FanPreset.quiet)
                             Text("Max").tag(FanPreset.max)
+                            Text("Curve").tag(FanPreset.curve)
                         }.frame(maxWidth: 240).disabled(model.busy)
                     }
                 }

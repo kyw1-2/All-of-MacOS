@@ -53,15 +53,7 @@ final class FocusHUD {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 220, height: 140),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating
-        AOMHUDWindow.configure(panel)   // drawn shadow, no Dark Mode outline (7.25)
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        return panel
+        AOMHUDWindow.passivePanel(size: NSSize(width: 220, height: 140), level: .floating, position: .transient)
     }
 }
 

@@ -16,6 +16,7 @@ enum FilesLocationSelection: Equatable {
 
 /// In-memory fixtures. Never substitute paths from the person’s real home folder.
 enum FilesPageSamples {
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
     static var enabled: Bool {
         PresetManager.isUIPreview && CommandLine.arguments.contains("--aom-preview-sample-data")
     }
@@ -39,4 +40,14 @@ enum FilesPageSamples {
         }
         return FilesItemInfo(kind: "Folder", exists: url.path != favorites.last)
     }
+    #else
+    static var enabled: Bool { false }
+    static let downloadsFolder = URL.downloadsDirectory
+    static let screenshotFolder = URL.desktopDirectory
+    static let favorites: [String] = []
+    static let downloads: [FilesRecentFile] = []
+    static let screenshots: [FilesRecentFile] = []
+    static func info(for url: URL) -> FilesItemInfo? { nil }
+    #endif
+
 }

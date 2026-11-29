@@ -11,6 +11,8 @@ final class HardwareController {
     private var fan: FanPreset = .auto
     private var batteryKeys: [String] = []
     private var quietSuspended = false
+    private var curve: FanCurve?
+    private var curveTemperature: Double?
     private var dischargeTarget = 80
     private var discharge = DischargePolicy()
     private static let batteryKeys: Set<String> = ["CH0B", "CH0C", "CHTE", "CHIE"]
@@ -23,11 +25,13 @@ final class HardwareController {
         writes = try SMCWriteSession(smc: smc, journal: journal)
     }
 
-    func configure(battery: BatteryCareMode, fan: FanPreset, dischargeTarget: Int? = nil) throws {
+    func configure(battery: BatteryCareMode, fan: FanPreset, dischargeTarget: Int? = nil, curve: FanCurve? = nil) throws {
+        guard fan != .curve || curve?.isValid == true else { throw HardwareControlError.unavailable("Invalid fan curve") }
         // Release the previous policy before taking ownership of another.
         try stop()
         self.battery = battery
         self.fan = fan
+        self.curve = curve
         if battery == .discharge {
             // macOS 26+ firmware: the adapter key. Never taken from another utility.
             guard let target = dischargeTarget, (10...95).contains(target) else {
@@ -94,6 +98,24 @@ final class HardwareController {
                 return
             }
         }
+        var curveRPM: Double?
+        if let curve, fan == .curve {
+            let temperatures = sample.sensors.filter { $0.unit == "°C" && $0.id != "TB0T" }
+            guard let cpu = temperatures.first(where: { $0.id == "Tp09" }),
+                  let hottest = temperatures.map(\.value).max(), cpu.value.isFinite else {
+                throw HardwareControlError.unavailable("CPU temperature telemetry was lost")
+            }
+            if thermalPressure() || hottest >= 90 {
+                curveTemperature = nil
+                throw HardwareControlError.unavailable("Fan curve stopped and Auto restored under high thermal load")
+            }
+            if let previous = curveTemperature, hottest < previous, previous - hottest < 3 {
+                curveRPM = curve.rpm(at: previous)
+            } else {
+                curveTemperature = hottest
+                curveRPM = curve.rpm(at: hottest)
+            }
+        }
         for item in sample.fans {
             guard let minimum = item.minimum, let maximum = item.maximum,
                   minimum >= 500, maximum > minimum, maximum <= 20000 else {
@@ -101,7 +123,8 @@ final class HardwareController {
             }
             let targetKey = "F\(item.id)Tg"
             let current = try smc.read(targetKey)
-            guard let target = current.encoding(fan == .max ? maximum : minimum) else {
+            let requested = curveRPM.map { min(maximum, max(minimum, $0.rounded())) } ?? (fan == .max ? maximum : minimum)
+            guard let target = current.encoding(requested) else {
                 throw HardwareControlError.unavailable("Unsupported fan target format")
             }
             let modeKey = "F\(item.id)Md"
@@ -133,6 +156,8 @@ final class HardwareController {
         fan = .auto
         policy = BatteryCarePolicy()
         quietSuspended = false
+        curve = nil
+        curveTemperature = nil
         batteryKeys = []
         discharge = DischargePolicy()
         try writes.restore()

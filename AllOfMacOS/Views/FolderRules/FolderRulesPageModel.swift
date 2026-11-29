@@ -72,7 +72,12 @@ final class FolderRulesPageModel: ObservableObject {
 
     // MARK: Lookups
 
-    var config: FolderRulesConfig { FolderRulesPageSamples.enabled ? FolderRulesPageSamples.config : engine.config }
+    var config: FolderRulesConfig {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if FolderRulesPageSamples.enabled { return FolderRulesPageSamples.config }
+#endif
+        return engine.config
+    }
 
     func rules(in folder: UUID) -> [FolderRule] { config.rules(in: folder) }
 
@@ -245,12 +250,14 @@ final class FolderRulesPageModel: ObservableObject {
     func refreshPreview() {
         previewTask?.cancel()
         guard let rule = draft else { preview = nil; previewRule = nil; previewLoading = false; return }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         if FolderRulesPageSamples.enabled {
             previewRule = rule
             preview = FolderRulesPageSamples.preview(rule)
             previewLoading = false
             return
         }
+#endif
         previewLoading = true
         previewTask = Task { [weak self] in
             guard let self else { return }

@@ -1,0 +1,93 @@
+import AppKit
+import SwiftUI
+
+extension QuickCommandPalette {
+    // MARK: Screens
+
+    func push(_ route: PaletteRoute) {
+        navigation.push(route, query: query, selection: selectedID ?? results.first?.id)
+        pendingSelection = nil
+        let hadQuery = !query.isEmpty
+        query = ""
+        selectedID = nil
+        // 7.8: the Theme screen opens on the theme in use.
+        if route == .themes {
+            let current = Self.themeRowPrefix + AOMLauncherAppearance.shared.theme.id
+            if hadQuery { pendingSelection = current } else { selectedID = current }
+        }
+        showsActions = false
+        enter(route)
+        isFieldFocused = true
+        generation &+= 1
+    }
+
+    func pop() {
+        guard let frame = navigation.pop() else { return }
+        leave(frame.route)
+        showsActions = false
+        if frame.returnQuery == query {
+            selectedID = frame.returnSelection
+        } else {
+            pendingSelection = frame.returnSelection
+            query = frame.returnQuery
+        }
+        isFieldFocused = true
+        generation &+= 1
+    }
+
+    /// What a screen starts when it opens.
+    private func enter(_ route: PaletteRoute) {
+        enter72(route)
+        switch route {
+        case .tool(.brew(let tab, let term)):
+            let brew = HomebrewModel.shared
+            brew.prepare(tab, refresh: true)
+            if tab == .search {
+                brew.searchText = term
+                if !term.isEmpty { brew.whenIdle { if brew.searchText == term, brew.tab == .search { brew.search() } } }
+            }
+        case .tool, .automationCatalog, .folder, .rulePreview, .emoji, .symbols, .snippets, .newSnippet, .scripts, .scriptOutput,
+             .scriptArgument, .snippetArguments, .schedule, .contacts, .sendTo, .hotkey, .themes, .saveSearch,
+             .clipboardCompare, .clipboardDiff: break
+        case .availability: enterAvailability()
+        case .hotkeyFinder: PaletteHotkeyFinder.shared.shortcut = nil
+        case .killApps: screens.watchApps(true)
+        case .killProcess: screens.watchProcesses(true)
+        case .uninstallReview(let app): screens.beginUninstall(app)
+        case .soundDevices: screens.loadSound()
+        // Read once when the screen opens, never per keystroke.
+        case .battery: HardwareCareModel.shared.refreshBattery()
+        case .menuBarItems: screens.loadMenuBarItems()
+        case .browserTabs: screens.loadBrowserTabs()
+        // 7.0: Claude Code starts while the question is typed; the local router is checked once.
+        case .ai:
+            ai.prewarm()
+            Task { await AOMAIConfig.probeLocalProxy() }
+        case .uninstallApps, .clipboard, .windowLayouts, .keepAwake, .system, .aiModels, .aiRecords, .confirm: break
+        }
+    }
+
+    /// What it stops when it goes (a screen still lower on the stack keeps its own).
+    private func leave(_ route: PaletteRoute) {
+        leave72(route)
+        switch route {
+        case .killApps where !navigation.frames.contains { $0.route == .killApps }:
+            screens.watchApps(false)
+        case .killProcess where !navigation.frames.contains { $0.route == .killProcess }:
+            screens.watchProcesses(false)
+        case .uninstallReview:
+            screens.endUninstall()
+        case .soundDevices:
+            screens.clearSound()
+        case .confirm:
+            confirmation = nil
+        case .clipboardDiff:
+            PaletteDiffJob.shared.clear()
+        case .themes:
+            // A theme only tried on goes back to the saved one.
+            AOMLauncherAppearance.shared.preview(nil)
+        default:
+            break
+        }
+    }
+}

@@ -1,11 +1,12 @@
 import AppKit
 
-/// Reverses a wheel mouse's scrolling and leaves trackpads (continuous
-/// scrolling) alone, so each device keeps its own natural direction.
+/// Shares one event tap for scroll direction and discrete-wheel smoothing.
 final class ScrollWheelReverser {
     static let shared = ScrollWheelReverser()
     fileprivate var reverseEnabled = false
     fileprivate var smoothEnabled = false
+    fileprivate var reverseTouch = false
+    fileprivate var exceptions: Set<String> = []
     private var smoothing = WheelSmoothing()
     private var animation: Timer?
     private var template: CGEvent?
@@ -18,15 +19,18 @@ final class ScrollWheelReverser {
 
     func setEnabled(_ enabled: Bool) {
         let smooth = InputRemapSettings.smoothMouseWheel
-        if enabled == reverseEnabled, smooth == smoothEnabled, isRunning { return }
+        let touch = InputRemapSettings.reverseTouchScroll
+        exceptions = Set(InputRemapSettings.scrollExceptions)
+        if enabled == reverseEnabled, smooth == smoothEnabled, touch == reverseTouch, isRunning { return }
         stop()
         reverseEnabled = enabled
+        reverseTouch = touch
         smoothEnabled = smooth
         if !observing {
             observing = true
             for name in [PermissionWatchdog.accessibilityRecovered, NSApplication.didBecomeActiveNotification] {
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    guard let self, self.reverseEnabled || self.smoothEnabled else { return }
+                    guard let self, self.reverseEnabled || self.reverseTouch || self.smoothEnabled else { return }
                     self.start()
                 }
             }
@@ -34,11 +38,12 @@ final class ScrollWheelReverser {
                 self?.stop()
             }
         }
-        if reverseEnabled || smoothEnabled { start() }
+        if reverseEnabled || reverseTouch || smoothEnabled { start() }
     }
 
     func stopAll() {
         reverseEnabled = false
+        reverseTouch = false
         smoothEnabled = false
         stop()
     }
@@ -148,14 +153,22 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
     guard type == .scrollWheel, let refcon else { return Unmanaged.passUnretained(event) }
     let engine = Unmanaged<ScrollWheelReverser>.fromOpaque(refcon).takeUnretainedValue()
     guard event.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return Unmanaged.passUnretained(event) }
-    guard AutomationGate.allows(.mouse), ScrollWheelReverser.shouldReverse(
-        isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous), isSynthetic: false,
-        scrollPhase: event.getIntegerValueField(.scrollWheelEventScrollPhase),
-        momentumPhase: event.getIntegerValueField(.scrollWheelEventMomentumPhase)) else {
+    guard AutomationGate.allows(.mouse) else {
         engine.cancelAnimation()
         return Unmanaged.passUnretained(event)
     }
-    if engine.reverseEnabled { ScrollWheelReverser.reverse(event) }
+    let bundleID = engine.exceptions.isEmpty ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    let reverseAllowed = bundleID.map { !engine.exceptions.contains($0) } ?? true
+    let isWheel = ScrollWheelReverser.shouldReverse(
+        isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous), isSynthetic: false,
+        scrollPhase: event.getIntegerValueField(.scrollWheelEventScrollPhase),
+        momentumPhase: event.getIntegerValueField(.scrollWheelEventMomentumPhase))
+    if !isWheel {
+        engine.cancelAnimation()
+        if reverseAllowed, engine.reverseTouch { ScrollWheelReverser.reverse(event) }
+        return Unmanaged.passUnretained(event)
+    }
+    if reverseAllowed, engine.reverseEnabled { ScrollWheelReverser.reverse(event) }
     if engine.smoothEnabled, engine.smooth(event) { return nil }
     return Unmanaged.passUnretained(event)
 }

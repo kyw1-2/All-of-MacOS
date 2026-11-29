@@ -1,0 +1,162 @@
+import AppKit
+
+enum SensorMenuMetric: String, CaseIterable, Identifiable {
+    case off, temperature, fan, charging
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .temperature: "CPU temperature"
+        case .fan: "Fan speed"
+        case .charging: "Adapter input"
+        }
+    }
+    var channel: String {
+        switch self {
+        case .off: ""
+        case .temperature: "Tp09"
+        case .fan: "fan0"
+        case .charging: "adapter"
+        }
+    }
+}
+
+struct SensorThreshold {
+    private var firstReading: Date?
+    private var alerted = false
+
+    mutating func record(over threshold: Bool, at date: Date, duration: TimeInterval) -> Bool {
+        guard threshold else { self = .init(); return false }
+        if firstReading == nil { firstReading = date }
+        guard !alerted, let firstReading, date.timeIntervalSince(firstReading) >= duration else { return false }
+        alerted = true
+        return true
+    }
+}
+
+@MainActor
+final class SensorHistory: ObservableObject {
+    struct Reading: Identifiable, Codable, Equatable {
+        let id: String
+        let title: String
+        let value: Double
+        let unit: String
+    }
+    struct Entry: Identifiable, Codable, Equatable {
+        let time: Date
+        let readings: [Reading]
+        var id: Date { time }
+    }
+
+    static let shared = SensorHistory()
+    static let menuKey = "AOMSensorMenu"
+    static let alertsKey = "AOMSensorAlerts"
+    static let thresholdKey = "AOMSensorAlertTemperature"
+    static let durationKey = "AOMSensorAlertDuration"
+    static let snapshotKey = "AOMSensorLatestSnapshot"
+    @Published private(set) var entries: [Entry] = []
+    private var timer: Timer?
+    private var menuItem: NSStatusItem?
+    private var lastMenuUpdate = Date.distantPast
+    private var temperatureAlert = SensorThreshold()
+    private var fanAlerts: [Int: SensorThreshold] = [:]
+
+    var metric: SensorMenuMetric { SensorMenuMetric(rawValue: UserDefaults.standard.string(forKey: Self.menuKey) ?? "") ?? .off }
+    var alerts: Bool { UserDefaults.standard.bool(forKey: Self.alertsKey) }
+
+    func refresh() {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        let model = HardwareCareModel.shared
+        model.onRead = { [weak self] sample, power in self?.record(sample, power: power) }
+        let visible = metric != .off
+        if visible, menuItem == nil {
+            menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        } else if !visible, let menuItem {
+            NSStatusBar.system.removeStatusItem(menuItem)
+            self.menuItem = nil
+        }
+        let needed = visible || alerts
+        if needed, timer == nil {
+            let timer = Timer(timeInterval: alerts ? 8 : 30, repeats: true) { _ in HardwareCareModel.shared.refreshBattery() }
+            timer.tolerance = 1
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        } else if !needed || timer?.timeInterval != (alerts ? 8 : 30) {
+            timer?.invalidate()
+            timer = nil
+            if needed { refresh(); return }
+        }
+        temperatureAlert = SensorThreshold()
+        fanAlerts = [:]
+        lastMenuUpdate = .distantPast
+        updateMenu(entries.last)
+        if needed { model.refreshBattery() }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let menuItem { NSStatusBar.system.removeStatusItem(menuItem) }
+        menuItem = nil
+        HardwareCareModel.shared.onRead = nil
+    }
+
+    private func record(_ sample: HardwareSample, power: BatteryTelemetry?, at time: Date = Date()) {
+        let readings = sample.sensors.map { Reading(id: $0.id, title: $0.name, value: $0.value, unit: $0.unit) }
+            + sample.fans.map { Reading(id: "fan\($0.id)", title: "Fan \($0.id + 1)", value: $0.rpm, unit: "RPM") }
+        var current = readings
+        if power?.externalConnected == true, let value = power?.adapterWatts {
+            current.append(Reading(id: "adapter", title: "Adapter input", value: value, unit: "W"))
+        }
+        if let value = power?.batteryWatts ?? sample.batteryWatts {
+            current.append(Reading(id: "battery", title: "Battery", value: value, unit: "W"))
+        }
+        if power?.externalConnected == true, let value = power?.adapterRating {
+            current.append(Reading(id: "adapterRating", title: "Negotiated adapter rating", value: Double(value), unit: "W"))
+        }
+        let entry = Entry(time: time, readings: current)
+        if let previous = entries.last, time.timeIntervalSince(previous.time) < 5 {
+            entries[entries.count - 1] = entry
+        } else {
+            entries = Array(entries.suffix(59)) + [entry]
+        }
+        if menuItem != nil, time.timeIntervalSince(lastMenuUpdate) >= 29 {
+            lastMenuUpdate = time
+            if let data = try? JSONEncoder().encode(entry) { UserDefaults.standard.set(data, forKey: Self.snapshotKey) }
+            updateMenu(entry)
+        }
+        guard alerts else { return }
+        let defaults = UserDefaults.standard
+        let threshold = defaults.object(forKey: Self.thresholdKey) as? Double ?? 95
+        let seconds = defaults.object(forKey: Self.durationKey) as? Double ?? 300
+        let cpu = current.first { $0.id == "Tp09" }
+        if temperatureAlert.record(over: cpu.map { $0.value >= threshold } ?? false, at: time, duration: seconds),
+           let cpu {
+            notify(title: "CPU temperature alert", detail: "\(Int(cpu.value)) °C for \(Int(seconds / 60)) minutes.")
+        }
+        fanAlerts = fanAlerts.filter { key, _ in sample.fans.contains { $0.id == key } }
+        for fan in sample.fans {
+            let stalled = fan.rpm == 0 && HardwareCareModel.shared.fan != .auto
+            if fanAlerts[fan.id, default: SensorThreshold()].record(over: stalled, at: time, duration: 16) {
+                notify(title: "Fan speed alert", detail: "Fan \(fan.id + 1) reports 0 RPM while manual control is active.")
+            }
+        }
+    }
+
+    private func updateMenu(_ entry: Entry?) {
+        guard let button = menuItem?.button else { return }
+        let snapshot = entry ?? UserDefaults.standard.data(forKey: Self.snapshotKey)
+            .flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }
+        let reading = snapshot.flatMap { Date().timeIntervalSince($0.time) < 60 ? $0 : nil }?
+            .readings.first { $0.id == metric.channel }
+        button.title = reading.map { "\(Int($0.value.rounded())) \($0.unit)" } ?? "—"
+        button.toolTip = metric.title
+        button.setAccessibilityLabel(metric.title + " " + button.title)
+    }
+
+    private func notify(title: String, detail: String) {
+        ExtendedActions.notify(title: title, body: detail) { delivered in
+            if !delivered { DispatchQueue.main.async { GestureHUD.shared.show(title: title, detail: detail) } }
+        }
+    }
+}

@@ -1,3 +1,4 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
 import AppKit
 import ScreenCaptureKit
 
@@ -98,3 +99,4 @@ enum MenuBarSelfTest {
         try? png.write(to: folder.appendingPathComponent("\(name).png"))
     }
 }
+#endif

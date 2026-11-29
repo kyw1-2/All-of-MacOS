@@ -1110,32 +1110,30 @@ class ActionExecutor {
         DispatchQueue.main.async { session.start() }
     }
 
+    static func mediaKeyEvents(keyCode: Int32) -> [NSEvent] {
+        [0xa00, 0xb00].compactMap { state in
+            NSEvent.otherEvent(with: .systemDefined, location: .zero,
+                               modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state)),
+                               timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+                               data1: Int(keyCode) << 16 | state, data2: -1)
+        }
+    }
+
     @discardableResult
     private static func sendMediaKey(keyCode: Int32) -> Bool {
-        // Test hosts never press real media keys; that is not a failure.
-        guard NSClassFromString("XCTestCase") == nil,
-              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return true }
-        defer { if !ActionPermissions.canPostEvents { GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error) } }
-        func doKey(down: Bool) -> Bool {
-            let flags = NSEvent.ModifierFlags(rawValue: (down ? 0xa00 : 0xb00))
-            let data1 = Int((keyCode << 16) | (down ? 0xa00 : 0xb00))
-            let event = NSEvent.otherEvent(
-                with: .systemDefined,
-                location: .zero,
-                modifierFlags: flags,
-                timestamp: 0,
-                windowNumber: 0,
-                context: nil,
-                subtype: 8,
-                data1: data1,
-                data2: -1
-            )
-            event?.cgEvent?.post(tap: .cghidEventTap)
-            return event?.cgEvent != nil
+        #if DEBUG
+        // Test hosts can inspect both events without sending them to the desktop.
+        guard !PresetManager.isRunningTests,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return false }
+        #endif
+        guard ActionPermissions.canPostEvents else {
+            GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error)
+            return false
         }
-        let pressed = doKey(down: true)
-        let released = doKey(down: false)
-        return pressed && released && ActionPermissions.canPostEvents
+        let events = mediaKeyEvents(keyCode: keyCode).compactMap(\.cgEvent)
+        guard events.count == 2 else { return false }
+        events.forEach { $0.post(tap: .cghidEventTap) }
+        return true
     }
 
     private static func actionDetail(_ action: TriggerAction) -> String {

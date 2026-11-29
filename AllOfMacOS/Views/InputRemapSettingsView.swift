@@ -80,16 +80,30 @@ struct KeyRemapRow: View {
 }
 
 struct ReverseWheelRow: View {
-    @State private var enabled = InputRemapSettings.reverseMouseWheel
+    @State private var wheel = InputRemapSettings.reverseMouseWheel
+    @State private var touch = InputRemapSettings.reverseTouchScroll
+    @State private var exceptions = InputRemapSettings.scrollExceptions
 
     var body: some View {
-        HubRowShell(icon: "computermouse", tint: .teal, title: "Reverse mouse wheel",
-                    subtitle: "Flip a wheel mouse only; the trackpad keeps natural scrolling",
-                    onLabelTap: { enabled.toggle() }) {
-            Toggle("", isOn: $enabled).labelsHidden().toggleStyle(AOMRowSwitchStyle())
-                .accessibilityLabel("Reverse mouse wheel")
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Reverse mouse wheel", isOn: $wheel)
+            Toggle("Reverse trackpad scrolling", isOn: $touch)
+            AOMTokenField(tokens: $exceptions, placeholder: "Add an app bundle ID", suggestions: [],
+                          normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+                .accessibilityLabel("Scroll exceptions")
+            Button("Add App Exception…") {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.applicationBundle]
+                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
+                      !exceptions.contains(id) else { return }
+                exceptions.append(id)
+            }
         }
-        .onChange(of: enabled) { _, value in InputRemapSettings.reverseMouseWheel = value; InputRemapService.shared.apply() }
+        .padding()
+        .onChange(of: wheel) { _, value in InputRemapSettings.reverseMouseWheel = value; InputRemapService.shared.apply() }
+        .onChange(of: touch) { _, value in InputRemapSettings.reverseTouchScroll = value; InputRemapService.shared.apply() }
+        .onChange(of: exceptions) { _, value in InputRemapSettings.scrollExceptions = value; InputRemapService.shared.apply() }
     }
 }
 
@@ -113,7 +127,7 @@ struct PointerOptionsRow: View {
             Toggle("Reverse UGREEN side-wheel direction", isOn: $thumbWheelReversed)
                 .disabled(!thumbWheel)
                 .help("Reverse the UGREEN side wheel for volume or horizontal scrolling without reversing the main wheel.")
-            Text("Wheel changes require Accessibility permission. Continuous touch scrolling keeps its system behavior.")
+            Text("Wheel changes require Accessibility permission.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding()

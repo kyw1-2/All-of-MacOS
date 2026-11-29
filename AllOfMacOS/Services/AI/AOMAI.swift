@@ -196,14 +196,8 @@ enum AOMAIKeychain {
     static func key(for provider: AOMAIProvider) -> String? {
         if let cached = cache[provider] { return cached }
         if missing.contains(provider) || PresetManager.isRunningTests { return nil }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: provider.rawValue,
-                                    kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else {
+        let (status, data) = AOMKeychain(service: service).read(provider.rawValue)
+        guard status == errSecSuccess, let data, let value = String(data: data, encoding: .utf8), !value.isEmpty else {
             missing.insert(provider)
             return nil
         }
@@ -217,25 +211,12 @@ enum AOMAIKeychain {
     /// Saves (or with nil/empty, removes) the key. Returns false on a Keychain error.
     @MainActor @discardableResult
     static func setKey(_ value: String?, for provider: AOMAIProvider) -> Bool {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecAttrService as String: service,
-                                   kSecAttrAccount as String: provider.rawValue]
-        SecItemDelete(base as CFDictionary)
-        cache[provider] = nil
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty else {
-            missing.insert(provider)
-            NotificationCenter.default.post(name: AOMAIConfig.didChange, object: nil)
-            return true
-        }
-        var add = base
-        add[kSecValueData as String] = Data(trimmed.utf8)
-        add[kSecAttrLabel as String] = "All of MacOS — \(provider.title) API key"
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let status = SecItemAdd(add as CFDictionary, nil)
+        let data = trimmed.isEmpty ? nil : Data(trimmed.utf8)
+        let status = AOMKeychain(service: service).set(data, account: provider.rawValue, label: "All of MacOS — \(provider.title) API key")
         if status == errSecSuccess {
-            cache[provider] = trimmed
-            missing.remove(provider)
+            cache[provider] = trimmed.isEmpty ? nil : trimmed
+            if trimmed.isEmpty { missing.insert(provider) } else { missing.remove(provider) }
         }
         NotificationCenter.default.post(name: AOMAIConfig.didChange, object: nil)
         return status == errSecSuccess

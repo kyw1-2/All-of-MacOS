@@ -50,7 +50,7 @@ struct FilesPage: View {
     private var favorites: [String] { FilesPageSamples.enabled ? FilesPageSamples.favorites : settings.favorites }
 
     private var currentSelection: FilesLocationSelection? {
-        selection ?? (FilesPageSamples.enabled ? .favorite(FilesPageSamples.favorites[0]) : nil)
+        selection ?? (FilesPageSamples.enabled ? FilesPageSamples.favorites.first.map(FilesLocationSelection.favorite) : nil)
     }
 
     private var illustrationBinding: Binding<Bool> {

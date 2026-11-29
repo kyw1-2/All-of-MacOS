@@ -1374,12 +1374,14 @@ struct ModernGesturesWorkspace: View {
     }
 
     private func seedPreviewAutomations() {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         guard AOMWorkbenchPreviewData.enabled, appState.currentPreset.triggers.isEmpty else { return }
         appState.currentPreset.triggers = AOMWorkbenchPreviewData.automations()
         // Keep the actual page layout and selection policy in the snapshot.
         // An optional explicit recipe preview gives nested steps coverage too.
         if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"),
            let first = appState.currentPreset.triggers.first { selection.wrappedValue = first.id }
+#endif
     }
 
     /// All Run entry points validate the current preset and the latest saved
@@ -1541,7 +1543,7 @@ private struct FiredFlash: ViewModifier {
                 let value = pageActivity.isActive && id == triggerID
                 if flashing != value { flashing = value }
             }
-            .animation(AOMDesign.animation(.easeOut(duration: 0.3)), value: flashing)
+            .animation(AOMMotion.resolve(.easeOut(duration: 0.3)), value: flashing)
     }
 }
 

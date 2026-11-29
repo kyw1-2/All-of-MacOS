@@ -59,7 +59,54 @@ struct BatteryCarePolicy {
 }
 
 enum FanPreset: String, Codable, CaseIterable {
-    case auto, quiet, max
+    case auto, quiet, max, curve
+}
+
+/// A fixed-size, increasing temperature-to-RPM curve. The daemon validates
+/// the same limits before it can acquire fans or touch an SMC key.
+struct FanCurve: Codable, Equatable {
+    struct Point: Codable, Equatable {
+        var temperature: Int
+        var rpm: Int
+    }
+    var points: [Point]
+
+    static let standard = FanCurve(points: [
+        Point(temperature: 40, rpm: 2000), Point(temperature: 55, rpm: 2500),
+        Point(temperature: 65, rpm: 3200), Point(temperature: 75, rpm: 4200),
+        Point(temperature: 85, rpm: 6000)
+    ])
+
+    var isValid: Bool {
+        points.count == 5 && points.allSatisfy { (25...90).contains($0.temperature) && (500...20_000).contains($0.rpm) }
+            && zip(points, points.dropFirst()).allSatisfy { $0.temperature < $1.temperature && $0.rpm <= $1.rpm }
+    }
+
+    var wireValue: String {
+        "curve:" + points.map { "\($0.temperature)=\($0.rpm)" }.joined(separator: ",")
+    }
+
+    init(points: [Point]) { self.points = points }
+
+    init?(wireValue: String) {
+        guard wireValue.hasPrefix("curve:"), wireValue.count <= 80 else { return nil }
+        points = wireValue.dropFirst(6).split(separator: ",").compactMap { pair in
+            let values = pair.split(separator: "=")
+            guard values.count == 2, let temperature = Int(values[0]), let rpm = Int(values[1]) else { return nil }
+            return Point(temperature: temperature, rpm: rpm)
+        }
+        guard isValid, self.wireValue == wireValue else { return nil }
+    }
+
+    func rpm(at temperature: Double) -> Double {
+        guard let first = points.first, let last = points.last else { return 0 }
+        if temperature <= Double(first.temperature) { return Double(first.rpm) }
+        for (low, high) in zip(points, points.dropFirst()) where temperature <= Double(high.temperature) {
+            let fraction = (temperature - Double(low.temperature)) / Double(high.temperature - low.temperature)
+            return Double(low.rpm) + fraction * Double(high.rpm - low.rpm)
+        }
+        return Double(last.rpm)
+    }
 }
 
 struct HardwareSample: Codable, Equatable {

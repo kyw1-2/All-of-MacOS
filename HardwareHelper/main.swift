@@ -73,7 +73,10 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
 
     func configure(battery: String, fan: String, reply: @escaping (String?) -> Void) {
         state.queue.async {
-            guard let parsed = BatteryCareMode.parse(battery), let fan = FanPreset(rawValue: fan) else {
+            let curve = FanCurve(wireValue: fan)
+            guard let parsed = BatteryCareMode.parse(battery),
+                  let fan = curve == nil ? FanPreset(rawValue: fan) : .curve,
+                  fan != .curve || curve != nil else {
                 reply("Unknown hardware policy"); return
             }
             let battery = parsed.mode
@@ -82,7 +85,7 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
             }
             do {
                 try self.state.prepare()
-                try self.state.controller?.configure(battery: battery, fan: fan, dischargeTarget: parsed.target)
+                try self.state.controller?.configure(battery: battery, fan: fan, dischargeTarget: parsed.target, curve: curve)
                 self.state.failure = nil
                 if battery == .off && fan == .auto { self.state.stop() }
                 else {

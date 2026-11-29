@@ -1,3 +1,4 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
 import AppKit
 
 /// Isolated previews only (`--aom-preview-snapshot <folder>`): once the
@@ -85,3 +86,4 @@ enum AOMPreviewVisit {
         return end
     }
 }
+#endif

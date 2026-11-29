@@ -80,12 +80,11 @@ struct AppInputSourcesSettings {
     }
     var rules: [AppInputSourcesRule] {
         get {
-            guard let data = defaults.data(forKey: Self.rulesKey),
-                  let decoded = try? JSONDecoder().decode([AppInputSourcesRule].self, from: data) else { return [] }
+            guard let decoded = defaults.decoded([AppInputSourcesRule].self, forKey: Self.rulesKey) else { return [] }
             var seen = Set<String>()
             return decoded.filter { seen.insert($0.bundleID).inserted }
         }
-        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.rulesKey) }
+        nonmutating set { defaults.setEncoded(newValue, forKey: Self.rulesKey) }
     }
     var memory: [String: String] {
         get { defaults.dictionary(forKey: Self.memoryKey) as? [String: String] ?? [:] }
@@ -106,6 +105,9 @@ final class AppInputSources: ObservableObject {
     @Published private(set) var lastSwitch: (app: String, source: String)?
     private var observer: NSObjectProtocol?
     private var activeBundleID: String?
+    private var activeSource: String?
+    private var changeToken: UUID?
+    private var activationID = UUID()
     private let settings = AppInputSourcesSettings()
 
     var isRunning: Bool { observer != nil }
@@ -119,6 +121,12 @@ final class AppInputSources: ObservableObject {
     private func begin() {
         guard observer == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         activeBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        activeSource = InputSources.currentID()
+        changeToken = InputSourceChangeHub.shared.subscribe { [weak self] in
+            guard let self, self.activeBundleID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                  self.mayAct(in: self.activeBundleID) else { return }
+            self.activeSource = InputSources.currentID()
+        }
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -130,27 +138,36 @@ final class AppInputSources: ObservableObject {
 
     private func end() {
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        if let changeToken { InputSourceChangeHub.shared.unsubscribe(changeToken) }
+        changeToken = nil
         observer = nil
         activeBundleID = nil
+        activeSource = nil
+        activationID = UUID()
     }
 
     private func appDidActivate(_ app: NSRunningApplication?) {
         let bundleID = app?.bundleIdentifier
         let current = InputSources.currentID()
-        // The source still selected belongs to the app being left.
-        if settings.remembers, let previous = activeBundleID, previous != Bundle.main.bundleIdentifier {
-            let next = AppInputSourcesPolicy.remembering(current, for: previous, in: settings.memory,
+        // macOS may already have restored the new document's input source.
+        // Keep the last source observed while the previous app was in front.
+        if settings.remembers, let previous = activeBundleID, previous != bundleID, previous != Bundle.main.bundleIdentifier {
+            let next = AppInputSourcesPolicy.remembering(activeSource, for: previous, in: settings.memory,
                                                          order: settings.memoryOrder, rules: settings.rules)
             settings.memory = next.memory
             settings.memoryOrder = next.order
         }
         activeBundleID = bundleID
+        activeSource = current
+        let activation = UUID()
+        activationID = activation
         guard mayAct(in: bundleID) else { return }
         let enabled = Set(InputSources.enabled().map(\.id))
         guard let target = AppInputSourcesPolicy.target(for: bundleID, rules: settings.rules, memory: settings.memory,
                                                         remembers: settings.remembers, fallback: settings.fallback,
                                                         current: current, enabled: enabled),
               let chosen = InputSources.select(target) else { return }
+        activeSource = chosen.id
         lastSwitch = (app?.localizedName ?? bundleID ?? "", chosen.name)
         // macOS can restore a document's own source right after activation
         // (Keyboard › "Automatically switch to a document's input source");
@@ -158,12 +175,12 @@ final class AppInputSources: ObservableObject {
         // and (7.3, Codex 7.2.3 report) not when the person pressed a key in
         // between: a 한/영 switch of their own wins over the rule.
         let switchedAt = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.isRunning, self.activeBundleID == bundleID, self.mayAct(in: bundleID),
+                guard let self, self.isRunning, self.activationID == activation, self.mayAct(in: bundleID),
                       InputSources.currentID() != target,
                       !AppInputSourcesPolicy.typedSince(switchedAt) else { return }
-                _ = InputSources.select(target)
+                if let chosen = InputSources.select(target) { self.activeSource = chosen.id }
             }
         }
     }

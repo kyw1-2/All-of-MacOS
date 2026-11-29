@@ -35,17 +35,10 @@ enum ClipboardArchiveEncryption {
         keyLock.lock()
         defer { keyLock.unlock() }
         if let cachedKey { return cachedKey }
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: account,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let store = AOMKeychain(service: service)
+        let (status, storedData) = store.read(account)
         if status == errSecSuccess {
-            guard let data = result as? Data, data.count == 32 else { throw Failure.invalidKey }
+            guard let data = storedData, data.count == 32 else { throw Failure.invalidKey }
             let key = SymmetricKey(data: data)
             cachedKey = key
             return key
@@ -54,15 +47,8 @@ enum ClipboardArchiveEncryption {
         guard createIfMissing else { throw Failure.missingKey }
         let key = SymmetricKey(size: .bits256)
         let data = key.withUnsafeBytes { Data($0) }
-        let create: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: account,
-            kSecAttrLabel: "All of MacOS Clipboard History",
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecValueData: data
-        ]
-        let added = SecItemAdd(create as CFDictionary, nil)
+        let added = store.add(data, account: account, label: "All of MacOS Clipboard History",
+                              accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
         if added == errSecDuplicateItem { return try loadKey(createIfMissing: false) }
         guard added == errSecSuccess else { throw Failure.keychain(added) }
         cachedKey = key

@@ -1,0 +1,785 @@
+import AppKit
+import ImageIO
+import SwiftUI
+import UniformTypeIdentifiers
+import QuickLookUI
+
+@MainActor
+struct ClipboardPanelView: View {
+    @ObservedObject var store: ClipboardStore
+    @ObservedObject var state: ClipboardPanelState
+    let controller: ClipboardPanelController
+    @FocusState private var searchFocused: Bool
+    @State private var boardPendingDeletion: ClipboardPinboard?
+    /// The pinboard tab a card is being dragged over (design-3.4.0 #99).
+    @State private var dropTargetTab: String?
+    /// Link cards follow their switches without reopening the shelf.
+    @ObservedObject var preferences = ClipboardPreferences.shared
+
+    var entries: [ClipboardEntry] { state.displayedResults(in: store) }
+    private var sources: [ClipboardStore.AppSource] { store.availableAppSources }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PastePanelResizeGrip()
+                .frame(height: 4)
+                .help("Drag to resize · Double-click to reset")
+            headerBar
+            // Active tokens stay in the search capsule; suggestions remain keyboard focusable below it.
+            if state.searchExpanded {
+                searchSuggestions
+            }
+            carouselContent
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Messages float over the shelf instead of pushing the cards up, and
+        // fade away on their own (Paste shows no permanent status row).
+        .overlay(alignment: .bottom) {
+            if !state.status.isEmpty {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(state.status)
+                        .font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(AOMColor.text)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("ClipboardStatus")
+                    Button { state.status = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary)
+                    }.buttonStyle(.plain).help("Dismiss Message").accessibilityLabel("Dismiss Message")
+                }
+                .padding(.leading, AOMSpace.x4).padding(.trailing, AOMSpace.x2).frame(minHeight: AOMSize.rowSingle)
+                // The shelf is already glass: the message is an opaque capsule (c.4).
+                .aomInPanelCapsule()
+                .padding(.bottom, AOMSpace.x3)
+                .transition(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                            ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .aomAnimation(.standard, value: state.status)
+        .task(id: state.status) {
+            guard !state.status.isEmpty else { return }
+            let shown = state.status
+            // VoiceOver hears every message; longer ones stay long enough to
+            // read (about three words a second, 3.5 to 8 seconds).
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: shown,
+                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            try? await Task.sleep(for: .seconds(ClipboardStatusTiming.seconds(for: shown)))
+            if !Task.isCancelled, state.status == shown { state.status = "" }
+        }
+        .modifier(PastePanelBackground())
+        .alert("Delete selected items?", isPresented: Binding(
+            get: { !state.pendingDeletion.isEmpty },
+            set: { if !$0 { state.pendingDeletion = [] } }
+        )) {
+            Button("Delete", role: .destructive) { controller.delete(state.pendingDeletion) }
+            Button("Cancel", role: .cancel) { state.pendingDeletion = [] }
+        } message: {
+            Text("\(state.pendingDeletion.count) items will be removed from the history. You can undo with ⌘Z.")
+        }
+        .alert("Delete “\(boardPendingDeletion?.name ?? "")”?", isPresented: Binding(
+            get: { boardPendingDeletion != nil },
+            set: { if !$0 { boardPendingDeletion = nil } }
+        )) {
+            let only = boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0
+            Button(only == 0 ? "Delete Pinboard" : "Delete Pinboard and \(only) Item\(only == 1 ? "" : "s")", role: .destructive) {
+                deleteBoard(deletingItems: true)
+            }
+            if only > 0 {
+                Button("Delete Pinboard, Keep Items") { deleteBoard(deletingItems: false) }
+            }
+            Button("Cancel", role: .cancel) { boardPendingDeletion = nil }
+        } message: {
+            Text(ClipboardBoardDeletionCopy.message(onlyHere: boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0))
+        }
+        // `--aom-clipboard-preview-open` (isolated previews only): opens the
+        // first card's preview, so its title bar can be reviewed.
+        .task {
+            guard PresetManager.isUIPreview,
+                  ProcessInfo.processInfo.arguments.contains("--aom-clipboard-preview-open") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if let first = entries.first { controller.openPreview(first) }
+        }
+        .onChange(of: state.searchFocusToken) { _, _ in
+            withAnimation(AOMMotion.quick) {
+                state.searchExpanded = true
+            }
+            DispatchQueue.main.async { searchFocused = true }
+        }
+        .onChange(of: searchFocused) { _, focused in state.searchFieldActive = focused }
+        .onChange(of: state.searchFieldActive) { _, focused in searchFocused = focused }
+        .onChange(of: state.searchExpanded) { _, expanded in if !expanded { searchFocused = false } }
+        .onChange(of: state.focusedID) { _, id in
+            if id != nil {
+                // Card selection has priority over the old search cursor.
+                searchFocused = false
+                state.searchFieldActive = false
+            }
+        }
+        .onChange(of: state.query) { _, _ in
+            absorbChipTokens()
+            state.clearSelection()
+        }
+        .onChange(of: state.kind) { _, _ in state.clearSelection() }
+        .onChange(of: state.source) { _, _ in state.clearSelection() }
+        .onChange(of: state.recentDays) { _, _ in state.clearSelection() }
+        .onChange(of: entries.map(\.id)) { _, ids in
+            let visible = Set(ids)
+            let selection = state.selected.intersection(visible)
+            if state.selected != selection { state.selected = selection }
+            if let id = state.focusedID, !visible.contains(id) { state.focusedID = nil }
+            if let preview = state.preview, !visible.contains(preview.id) { state.preview = nil }
+        }
+        .sheet(item: Binding(
+            get: { state.editor?.isTextEditor == false ? state.editor : nil },
+            set: { if $0 == nil, state.editor?.isTextEditor == false { state.editor = nil } }
+        )) { request in ClipboardEditorSheet(request: request, store: store) }
+        .background(ClipboardTextEditorPresenter(request: $state.editor, store: store))
+    }
+
+    // MARK: - Paste-inspired search, horizontal pinboards and filters
+
+    // Keep layout arithmetic outside the SwiftUI view-builder expression.
+    private func pinboardScrollWidth(containerWidth: CGFloat) -> CGFloat {
+        let boardsWidth = store.boards.reduce(CGFloat(170)) { total, board in
+            total + min(CGFloat(190), CGFloat(board.name.count * 8 + 35))
+        }
+        let available = containerWidth - (state.searchExpanded ? (ClipboardSearchQuery.filterTokens(in: state.query).isEmpty ? CGFloat(620) : CGFloat(810)) : CGFloat(160))
+        return max(CGFloat(90), min(CGFloat(560), min(available, boardsWidth)))
+    }
+
+    /// Deletes the pinboard awaiting confirmation; Undo Delete restores it.
+    private func deleteBoard(deletingItems: Bool) {
+        guard let board = boardPendingDeletion else { return }
+        let deleted = store.deleteBoard(id: board.id, deletingItems: deletingItems)
+        if state.board == board.id { state.selectBoard(nil) }
+        boardPendingDeletion = nil
+        state.status = deleted > 0
+            ? "Deleted “\(board.name)” and \(deleted) item\(deleted == 1 ? "" : "s"). Press ⌘Z to undo."
+            : "Deleted “\(board.name)”. Press ⌘Z to undo."
+    }
+
+    /// Typed `type:`/`from:`/`board:` tokens become chip selections, so the
+    /// chips and the query never disagree. Unknown apps or boards stay typed.
+    /// While searches cover every list, a `board:` token stays in the query:
+    /// it is the only way to narrow such a search to one pinboard.
+    private func absorbChipTokens() {
+        var query = state.query
+        for filter in ClipboardSearchQuery.chipFilters(in: query) {
+            switch filter.field {
+            case "type":
+                guard let kind = ClipboardSearchQuery.kind(named: filter.value) else { continue }
+                state.kind = kind
+            case "from":
+                guard let source = sources.first(where: { $0.name.caseInsensitiveCompare(filter.value) == .orderedSame
+                    || $0.bundleID?.caseInsensitiveCompare(filter.value) == .orderedSame }) else { continue }
+                state.source = source.filterValue
+            case "board":
+                guard !store.settings.searchesAllLists,
+                      let board = store.boards.first(where: { $0.name.caseInsensitiveCompare(filter.value) == .orderedSame }) else { continue }
+                state.selectBoard(board.id)
+            default: continue
+            }
+            query = ClipboardSearchQuery.removing(token: filter.token, from: query)
+        }
+        if query != state.query { state.query = query.isEmpty ? "" : query + " " }
+    }
+
+    /// The Filters popover's Pinboard choice. While searches cover every list
+    /// it adds or removes a `board:` filter; otherwise it opens the pinboard.
+    private func toggleBoardFilter(_ board: ClipboardPinboard) {
+        guard store.settings.searchesAllLists, state.isSearching || state.searchExpanded else {
+            state.selectBoard(state.board == board.id ? nil : board.id)
+            return
+        }
+        let token = "board:\"\(board.name)\""
+        if ClipboardSearchQuery.tokens(in: state.query).contains(token) {
+            state.query = ClipboardSearchQuery.removing(token: token, from: state.query)
+        } else {
+            state.query = ClipboardSearchQuery.inserting(token: token, into: state.query)
+        }
+    }
+
+    private func boardFilterSelected(_ board: ClipboardPinboard) -> Bool {
+        guard store.settings.searchesAllLists, state.isSearching || state.searchExpanded else { return state.board == board.id }
+        return ClipboardSearchQuery.tokens(in: state.query).contains("board:\"\(board.name)\"")
+    }
+
+    /// Paste-style filter chips under the search field: kind, date and the
+    /// apps you copy from most. Selecting a chip and typing its token are the
+    /// same filter.
+    private var searchSuggestions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AOMSpace.x1) {
+                ForEach(ClipboardEntry.Kind.allCases) { kind in
+                    quickChip(kind.displayName, icon: symbol(kind), selected: state.kind == kind,
+                              help: "Only \(kind.displayName.lowercased()) items (type:\(kind.rawValue))") {
+                        state.kind = state.kind == kind ? nil : kind
+                    }
+                }
+                Divider().frame(height: AOMSpace.x4)
+                ForEach([1, -7, 30], id: \.self) { code in
+                    quickChip(ClipboardPanelState.dateFilterTitle(code), icon: "calendar", selected: state.recentDays == code,
+                              help: "Copied \(ClipboardPanelState.dateFilterTitle(code).lowercased())") {
+                        state.recentDays = state.recentDays == code ? 0 : code
+                    }
+                }
+                if state.recentDays != 0, ![1, -7, 30].contains(state.recentDays) {
+                    quickChip(ClipboardPanelState.dateFilterTitle(state.recentDays), icon: "calendar", selected: true, help: "Date filter") {
+                        state.recentDays = 0
+                    }
+                }
+                if !sources.isEmpty { Divider().frame(height: AOMSpace.x4) }
+                ForEach(chipSources) { source in
+                    quickChip(source.name, icon: nil, appIcon: AppMetadataCache.shared.icon(for: source.bundleID),
+                              selected: state.source == source.filterValue,
+                              help: "Copied from \(source.name) (from:\"\(source.name)\")") {
+                        state.source = state.source == source.filterValue ? nil : source.filterValue
+                    }
+                }
+                ForEach(filterSuggestions, id: \.self) { token in
+                    Button("+ " + token) { state.query = ClipboardSearchQuery.inserting(token: token, into: state.query); state.searchFocusToken = UUID() }
+                        .buttonStyle(AOMSoftButtonStyle()).controlSize(.mini)
+                }
+                if state.query.isEmpty {
+                    ForEach(state.recentSearches.prefix(3), id: \.self) { query in
+                        Button(query) { state.query = query }.buttonStyle(AOMSoftButtonStyle()).controlSize(.mini)
+                    }
+                }
+            }.padding(.horizontal, AOMSpace.x6).padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)
+        }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+    }
+    /// The three most-used apps, plus the selected one if it is not among them.
+    private var chipSources: [ClipboardStore.AppSource] {
+        var top = Array(sources.prefix(3))
+        if let selected = state.source, !top.contains(where: { $0.filterValue == selected }),
+           let source = sources.first(where: { $0.filterValue == selected }) { top.append(source) }
+        return top
+    }
+
+    /// One filter under the search field: the shared filter chip, with a
+    /// resting fill so it reads as a button on the glass shelf.
+    private func quickChip(_ title: String, icon: String?, appIcon: NSImage? = nil, selected: Bool,
+                           help: String, action: @escaping () -> Void) -> some View {
+        AOMFilterChip(title, symbol: icon, appIcon: appIcon, selected: selected, filled: true, showsClear: true,
+                      help: help, action: action)
+    }
+    /// Token completions, only while a token is being typed ("from:Sa…").
+    private var filterSuggestions: [String] {
+        let suffix = state.query.last?.isWhitespace == true ? "" : (ClipboardSearchQuery.editableText(in: state.query).split(separator: " ").last.map(String.init) ?? "")
+        guard suffix.contains(":") else { return [] }
+        let all = ClipboardEntry.Kind.allCases.map { "type:" + $0.rawValue }
+            + store.availableAppSources.prefix(6).map { "from:\"" + $0.name + "\"" }
+            + store.boards.prefix(6).map { "board:\"" + $0.name + "\"" }
+        return Array(all.filter { !state.query.contains($0) && $0.localizedCaseInsensitiveContains(suffix) }.prefix(7))
+    }
+
+    private var headerBar: some View {
+        GeometryReader { geometry in
+        HStack(spacing: AOMSpace.x3) {
+            Spacer(minLength: AOMSpace.x8)
+            HStack(spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
+                Button { state.searchFocusToken = UUID() } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(AOMFont.pageStatus.weight(.regular))
+                        .frame(width: AOMIcon.hitArea + AOMSpace.x0_5, height: AOMIcon.hitArea + AOMSpace.x0_5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Search Clipboard (⌘F)")
+                .accessibilityLabel("Search Clipboard")
+                if state.searchExpanded {
+                    if !ClipboardSearchQuery.filterTokens(in: state.query).isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: AOMSpace.x1) {
+                                ForEach(ClipboardSearchQuery.filterTokens(in: state.query), id: \.self) { token in
+                                    ClipboardSearchTokenChip(token: token, update: { edited in
+                                        state.query = ClipboardSearchQuery.replacing(token: token, with: edited, in: state.query)
+                                        state.searchFocusToken = UUID()
+                                    }, remove: {
+                                        state.query = ClipboardSearchQuery.removing(token: token, from: state.query)
+                                        state.searchFocusToken = UUID()
+                                    })
+                                }
+                            }
+                        }.frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
+                    }
+                    TextField("Search Clipboard · ~ by meaning", text: Binding(
+                        get: { ClipboardSearchQuery.editableText(in: state.query) },
+                        set: { state.query = ClipboardSearchQuery.updatingEditableText($0, in: state.query) }))
+                        .textFieldStyle(.plain)
+                        .font(AOMFont.body)
+                        .focused($searchFocused)
+                        .frame(width: min(AOMFeatureSize.shelfSearchField.upperBound,
+                                          max(AOMFeatureSize.shelfSearchField.lowerBound, geometry.size.width * 0.28)))
+                        .accessibilityIdentifier("PasteStyleClipboardSearch")
+                        .help("Search titles, text, apps and image text. Use quotes for phrases, -word to exclude, from:Safari, board:Work, type:image, after:2026-01-01.")
+                        .onSubmit {
+                            state.rememberSearch()
+                            searchFocused = false
+                            if let first = entries.first { state.select(first.id, in: entries) }
+                        }
+                    if store.indexingImages {
+                        ProgressView().controlSize(.mini).help("Indexing image text…")
+                            .accessibilityLabel("Indexing image text")
+                    }
+                    if !state.query.isEmpty || hasFilters {
+                        Text(resultsLabel)
+                            .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textSecondary).fixedSize()
+                            .help(state.searchesAllLists(in: store)
+                                  ? "Search looks through Clipboard History and every pinboard. Add board:Name to search one pinboard."
+                                  : "Results in the list on screen")
+                    }
+                    Button {
+                        state.query = ""
+                        state.searchExpanded = false
+                        searchFocused = false
+                    } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
+                    .buttonStyle(.plain)
+                    .help("Close Search")
+                    .accessibilityLabel("Close Search")
+                    Button { state.filtersExpanded.toggle() } label: {
+                        Image(systemName: "line.3.horizontal.decrease")
+                            .foregroundStyle(hasFilters ? AOMColor.accent : AOMColor.textSecondary)
+                            .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Filters")
+                    .accessibilityLabel("Filters")
+                    .popover(isPresented: $state.filtersExpanded, arrowEdge: .top) { filterPopover }
+                }
+                }
+                .padding(.horizontal, state.searchExpanded ? AOMSpace.x2 : 0)
+                .frame(height: AOMFeatureSize.barControlHeight + AOMSpace.x0_5)
+                .background(state.searchExpanded ? AOMColor.sunken : Color.clear, in: Capsule())
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: AOMSpace.x3) {
+                        boardButton("Clipboard", color: AOMColor.textSecondary, icon: "clock.arrow.circlepath", id: nil)
+                        ForEach(store.boards) { board in
+                            boardButton(board.name, color: PasteClipboardPalette.board(board.color), icon: nil, id: board.id)
+                                .contextMenu {
+                                    Button("Rename") {
+                                        state.editor = .init(operation: .renameBoard(board.id), title: "Rename Pinboard", text: board.name)
+                                    }
+                                    Button("Delete…", role: .destructive) { boardPendingDeletion = board }
+                                    Divider()
+                                    ForEach(PasteClipboardPalette.boardColors, id: \.self) { color in
+                                        Button { store.setBoardColor(id: board.id, color: color) } label: {
+                                            Label {
+                                                Text(color.capitalized)
+                                            } icon: {
+                                                Image(nsImage: PasteClipboardPalette.swatch(color, selected: board.color == color))
+                                            }
+                                        }
+                                    }
+                                }
+                        }
+                        Button {
+                            state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "")
+                        } label: {
+                            Image(systemName: "plus").font(AOMFont.pageStatus.weight(.regular))
+                                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Add Pinboard (⇧⌘N)")
+                        .accessibilityLabel("Add Pinboard")
+                    }
+                    .padding(.horizontal, AOMSpace.x1)
+                    .background(NativeScrollChrome(.hidden))
+                }
+                .scrollIndicators(.hidden)
+                .frame(width: pinboardScrollWidth(containerWidth: geometry.size.width))
+            }
+            Spacer(minLength: AOMSpace.x8)
+        }
+        .overlay(alignment: .trailing) {
+            Menu {
+                Button("New Text Item") { state.editor = .init(operation: .newText, title: "New Text Item", text: "") }
+                Button("New Pinboard…") { state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "") }
+                Divider()
+                Button("Paste Stack") { controller.showStack() }
+                Button("Add Selection to Paste Stack") { controller.enqueueSelection() }
+                    .disabled(state.selected.isEmpty)
+                Divider()
+                Menu("Filters") {
+                    compactTypeMenu
+                    compactAppMenu
+                    compactTimeMenu
+                    if hasFilters {
+                        Divider()
+                        Button("Clear Filters") { state.kind = nil; state.source = nil; state.recentDays = 0 }
+                    }
+                }
+                Button("Undo Delete") {
+                    let restored = store.undoDeletion()
+                    state.selected = Set(restored)
+                    state.focusedID = restored.first
+                }.disabled(!store.canUndoDeletion)
+                Button("Erase History…") { controller.confirmEraseHistory() }
+                    .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
+                Divider()
+                Button("Settings…") { controller.openSettings() }
+                Divider()
+                if store.paused {
+                    Button("Resume Clipboard History") { controller.togglePause() }
+                } else {
+                    Menu("Pause Clipboard History") {
+                        Button("For 5 Minutes") { controller.pause(for: 5) }
+                        Button("For 15 Minutes") { controller.pause(for: 15) }
+                        Button("For 1 Hour") { controller.pause(for: 60) }
+                        Button("For 8 Hours") { controller.pause(for: 480) }
+                        Divider()
+                        Button("Until Resumed") { controller.pause(for: nil) }
+                    }
+                }
+                Button("Close") { controller.hide() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(AOMFont.pageStatus)
+                    .foregroundStyle(store.paused || state.kind != nil || state.source != nil || state.recentDays != 0 ? AOMColor.accent : AOMColor.text)
+                    .frame(width: AOMIcon.hitArea + AOMSpace.x0_5, height: AOMIcon.hitArea + AOMSpace.x0_5)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Clipboard Options and Filters")
+            .accessibilityLabel("Clipboard Options")
+        }
+        .padding(.horizontal, AOMSpace.x5)
+        .frame(height: AOMSize.rowDetail)
+        }
+        .frame(height: AOMSize.rowDetail)
+        .accessibilityIdentifier("PasteStyleClipboardToolbar")
+    }
+
+    private func boardButton(_ name: String, color: Color, icon: String?, id: UUID?) -> some View {
+        Button {
+            state.selectBoard(id)
+        } label: {
+            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(AOMFont.caption)
+                        .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+                } else {
+                    Circle().fill(color).frame(width: AOMFeatureSize.chipDot + AOMSpace.x1, height: AOMFeatureSize.chipDot + AOMSpace.x1)
+                }
+                if !state.searchExpanded {
+                Text(name)
+                    .font(state.board == id ? AOMFont.body.weight(.medium) : AOMFont.body)
+                    .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMIcon.hitArea + AOMSpace.x0_5)
+            .background(state.board == id
+                        ? AOMColor.sunken
+                        : Color.clear,
+                        in: Capsule())
+            .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        // The name stays readable to VoiceOver while search hides it.
+        .accessibilityLabel(name)
+        .aomDropTarget(dropTargetTab == (id?.uuidString ?? "history"), radius: (AOMIcon.hitArea + AOMSpace.x0_5) / 2)
+        .accessibilityIdentifier("PasteStylePinboard_\(id?.uuidString ?? "clipboard-history")")
+        .accessibilityAddTraits(state.board == id ? [.isSelected] : [])
+        .onDrag {
+            let provider = NSItemProvider()
+            if let id { provider.registerDataRepresentation(forTypeIdentifier: PasteClipboardDrag.boardType, visibility: .ownProcess) { done in done(Data(id.uuidString.utf8), nil); return nil } }
+            return provider
+        }
+        .onDrop(of: [PasteClipboardDrag.entryType, PasteClipboardDrag.boardType], isTargeted: Binding(
+            get: { dropTargetTab == (id?.uuidString ?? "history") },
+            // History takes no drops, so it never lights up as a target.
+            set: { targeted in
+                let key = id?.uuidString ?? "history"
+                if targeted, id != nil { dropTargetTab = key } else if dropTargetTab == key { dropTargetTab = nil }
+            })) { providers in
+            if let id, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(PasteClipboardDrag.boardType) }) {
+                provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.boardType) { data, _ in
+                    guard let data, let raw = String(data: data, encoding: .utf8), let moved = UUID(uuidString: raw) else { return }
+                    Task { @MainActor in store.moveBoard(moved, before: id) }
+                }
+                return true
+            }
+            guard let id, let provider = providers.first(where: {
+                $0.hasItemConformingToTypeIdentifier(PasteClipboardDrag.entryType)
+            }) else { return false }
+            // Paste: dragging a card from one pinboard onto another moves it;
+            // holding ⌥ copies (a separate copy while each item stays on one
+            // pinboard). Dragging out of History always adds.
+            let sourceBoard = state.board
+            let copies = NSEvent.modifierFlags.contains(.option)
+            provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) {
+                data, _ in
+                guard let data, let raw = String(data: data, encoding: .utf8),
+                      let entryID = UUID(uuidString: raw) else { return }
+                Task { @MainActor in
+                    if copies {
+                        store.copy(entryID: entryID, toBoard: id)
+                    } else {
+                        store.pin(entryID: entryID, boardID: id)
+                        if let sourceBoard, sourceBoard != id { store.unpin(entryID: entryID, boardID: sourceBoard) }
+                    }
+                }
+            }
+            return true
+        }
+    }
+
+    private var hasFilters: Bool { state.kind != nil || state.source != nil || state.recentDays != 0 }
+
+    private var resultsLabel: String {
+        let count = entries.count == 1 ? "1 result" : "\(entries.count) results"
+        return state.searchesAllLists(in: store) ? count + " in all lists" : count
+    }
+
+    private var filterPopover: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1 + AOMSpace.x0_5), count: 3)
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack {
+                    Text("Filters").font(AOMFont.headline).foregroundStyle(AOMColor.text)
+                    Spacer()
+                    Button("Clear") { state.kind = nil; state.source = nil; state.recentDays = 0 }
+                        .buttonStyle(.plain).foregroundStyle(AOMColor.accent).disabled(!hasFilters)
+                }
+                filterSection("Type")
+                LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                    ForEach(ClipboardEntry.Kind.allCases) { kind in
+                        filterChip(kind.displayName, icon: symbol(kind), selected: state.kind == kind) {
+                            state.kind = state.kind == kind ? nil : kind
+                        }
+                    }
+                }
+                if !sources.isEmpty {
+                    filterSection("App")
+                    LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                        ForEach(sources) { source in
+                            filterChip(source.name, icon: nil,
+                                       appIcon: AppMetadataCache.shared.icon(for: source.bundleID),
+                                       selected: state.source == source.filterValue) {
+                                state.source = state.source == source.filterValue ? nil : source.filterValue
+                            }
+                            .help("\(source.name) · \(source.count) saved clips")
+                        }
+                    }
+                }
+                if !store.boards.isEmpty {
+                    filterSection("Pinboard")
+                    LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                        ForEach(store.boards) { board in
+                            filterChip(board.name, icon: nil, dot: PasteClipboardPalette.board(board.color),
+                                       selected: boardFilterSelected(board)) {
+                                toggleBoardFilter(board)
+                            }
+                        }
+                    }
+                }
+                filterSection("Date")
+                LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                    ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
+                        filterChip(filter.title, icon: "calendar", selected: state.recentDays == filter.code) {
+                            state.recentDays = state.recentDays == filter.code ? 0 : filter.code
+                        }
+                    }
+                }
+            }.padding(AOMSpace.x4)
+        }
+        .frame(width: AOMFeatureSize.shelfFilterPopover.width).frame(maxHeight: AOMFeatureSize.shelfFilterPopover.height)
+    }
+
+    private func filterSection(_ title: String) -> some View {
+        Text(title).font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary).padding(.top, AOMSpace.x1)
+    }
+
+    /// A choice in the Filters popover grid: the shared filter chip, full
+    /// width in its cell. Pinboards show their colour, apps their icon.
+    private func filterChip(_ title: String, icon: String?, appIcon: NSImage? = nil, dot: Color? = nil,
+                            selected: Bool, action: @escaping () -> Void) -> some View {
+        AOMFilterChip(title, symbol: icon ?? (appIcon == nil && dot == nil ? "app" : nil), appIcon: appIcon, dot: dot,
+                      selected: selected, filled: true, expands: true, action: action)
+    }
+
+    // MARK: - Filters in the overflow menu
+
+    private var compactTypeMenu: some View {
+        Menu("Type") {
+            Button("All Types") { state.kind = nil }
+            Divider()
+            ForEach(ClipboardEntry.Kind.allCases) { kind in
+                Button { state.kind = kind } label: {
+                    HStack {
+                        Text(kind.displayName)
+                        if state.kind == kind { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    private var compactAppMenu: some View {
+        Menu("App") {
+            Button("All Apps") { state.source = nil }
+            Divider()
+            ForEach(sources) { source in
+                Button { state.source = source.filterValue } label: {
+                    HStack {
+                        if let appIcon = AppMetadataCache.shared.icon(for: source.bundleID) {
+                            Image(nsImage: appIcon).resizable().scaledToFit()
+                                .frame(width: 16, height: 16).accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "app")
+                        }
+                        Text(source.name)
+                        if state.source == source.filterValue { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    private var compactTimeMenu: some View {
+        Menu("Date") {
+            Button("Any Time") { state.recentDays = 0 }
+            Divider()
+            ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
+                Button { state.recentDays = filter.code } label: {
+                    HStack {
+                        Text(filter.title)
+                        if state.recentDays == filter.code { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Resizable timeline / automatic compact mode
+
+    private var carouselContent: some View {
+        GeometryReader { geometry in
+            let _ = entries // Start a pending search before choosing its progress state.
+            let compact = geometry.size.height < 205
+            let cardSide = min(240, max(100, geometry.size.height - (compact ? AOMSpace.x6 : AOMSpace.x10 + AOMSpace.x1)))
+            Group {
+                if state.isSearchPending {
+                    AOMDelayedProgress { ProgressView().controlSize(.small) }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if entries.isEmpty {
+                    // The shelf's empty state: ContentUnavailableView's anatomy
+                    // (symbol, title, one sentence, at most one action) sized
+                    // for a panel that can be shorter than its 40 pt glyph needs.
+                    VStack(spacing: AOMSpace.x2) {
+                        Image(systemName: isFiltering ? "magnifyingglass" : state.board == nil ? "clipboard" : "pin")
+                            .font(AOMFont.hero.weight(.regular))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(AOMColor.textSecondary)
+                            .accessibilityHidden(true)
+                        Text(store.isLoading ? "Loading Clipboard…" : emptyTitle)
+                            .font(AOMFont.headline)
+                            .foregroundStyle(AOMColor.text)
+                        Text(emptyMessage)
+                            .font(AOMFont.caption)
+                            .foregroundStyle(AOMColor.textSecondary)
+                            .multilineTextAlignment(.center)
+                        // One quiet action per state: fix a broken store, or
+                        // resume recording; a merely empty history stays text-only.
+                        if !store.isLoading && !isFiltering && state.board == nil {
+                            if store.storageStatus != .ok {
+                                Button("Open Clipboard Settings…") { controller.openSettings() }
+                                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                            } else if store.paused {
+                                Button("Resume") { controller.togglePause() }
+                                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    let entries = self.entries
+                    let spacing: CGFloat = compact ? AOMSpace.x3 - AOMSpace.x0_5 : AOMSpace.x3 + AOMSpace.x0_5
+                    let quickIDs = state.quickPasteIDs(in: store)
+                    let suggested = Set(state.suggestedIDs)
+                    let boards = store.boards
+                    let linkCards = preferences.networkPreviews && preferences.linkCards
+                    let conceals = preferences.concealSecrets
+                    let revealed = state.revealedSecrets
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: spacing) {
+                                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                    ClipboardCardView(entry: entry, revision: store.revision, number: index + 1,
+                                                      compact: compact, side: cardSide,
+                                                      isSelected: state.selected.contains(entry.id),
+                                                      quickNumber: quickIDs.firstIndex(of: entry.id).map { $0 + 1 },
+                                                      showsQuickNumber: state.commandHeld,
+                                                      searchActive: state.searchFieldActive,
+                                                      searchQuery: state.query,
+                                                      isPreviewing: state.preview?.id == entry.id,
+                                                      isSuggested: suggested.contains(entry.id),
+                                                      boards: boards,
+                                                      linkCards: linkCards,
+                                                      concealed: conceals && !revealed.contains(entry.id)
+                                                        && ClipboardIntelligence.shared.itemClass(entry) == .secret,
+                                                      store: store, state: state, controller: controller)
+                                        .equatable()
+                                        .id(entry.id)
+                                        .modifier(ClipboardLegacyVisibilityProbe(id: entry.id))
+                                }
+                            }
+                            .padding(.horizontal, Self.shelfInset)
+                            .padding(.top, compact ? AOMSpace.x2 : AOMSpace.x3)
+                            .padding(.bottom, compact ? AOMSpace.x3 : AOMSpace.x6)
+                            .frame(minHeight: geometry.size.height, alignment: .center)
+                            .background(NativeScrollChrome(.hidden))
+                        }
+                        .coordinateSpace(name: "clipboardViewport")
+                        .modifier(ClipboardVisibleRangeTracker(
+                            ids: entries.map(\.id), pitch: cardSide + spacing, side: cardSide,
+                            inset: Self.shelfInset, viewportWidth: geometry.size.width, state: state))
+                        .scrollIndicators(.hidden)
+                        .background(NativeScrollChrome(.hidden))
+                        .id(state.board?.uuidString ?? "clipboard-history")
+                        .onChange(of: state.keyboardScrollTarget) { _, id in
+                            guard let id else { return }
+                            searchFocused = false
+                            proxy.scrollTo(id)
+                        }
+                    }
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+    }
+
+    static let shelfInset: CGFloat = 18
+
+    private var isFiltering: Bool { !state.query.isEmpty || hasFilters }
+    /// A storage failure is reported before "empty" (audit 2026-10-28 F08).
+    private var storageContent: ClipboardEmptyContent {
+        ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
+    }
+    private var emptyTitle: String {
+        if isFiltering { return "Nothing found" }
+        if state.board != nil { return "Pinboard is empty" }
+        // Loading and storage problems say so; only a real empty history is "empty".
+        if case .empty = storageContent { return "History is empty" }
+        return storageContent.title
+    }
+    private var emptyMessage: String {
+        if isFiltering { return "Try another search or clear the filters." }
+        if state.board != nil { return "Drag items onto this Pinboard, or use Pin in a card's menu." }
+        return storageContent.compactMessage
+    }
+
+    func symbol(_ kind: ClipboardEntry.Kind) -> String {
+        switch kind { case .text: return "text.alignleft"; case .link: return "link"; case .image: return "photo"; case .file: return "doc"; case .color: return "paintpalette" }
+    }
+
+}

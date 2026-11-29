@@ -351,7 +351,7 @@ struct SwipeAnimation: View {
                 )
         }
         .animation(
-            animating ? AOMDesign.animation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) : nil,
+            animating ? AOMMotion.resolve(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) : nil,
             value: animating
         )
     }
@@ -412,7 +412,7 @@ struct TapAnimation: View {
             }
         }
         .animation(
-            animating ? AOMDesign.animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) : nil,
+            animating ? AOMMotion.resolve(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) : nil,
             value: animating
         )
     }
@@ -455,7 +455,7 @@ struct DoubleTapAnimation: View {
                     for (delay, next) in [(300, 1), (200, 0), (200, 2), (200, 0), (600, 0)] {
                         try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
                         try Task.checkCancellation()
-                        withAnimation(AOMDesign.animation(.easeInOut(duration: 0.15))) { phase = next }
+                        withAnimation(AOMMotion.resolve(.easeInOut(duration: 0.15))) { phase = next }
                     }
                 }
             } catch { /* View disappeared or preview changed: stop the loop. */ }
@@ -485,7 +485,7 @@ struct PinchAnimation: View {
             }
         }
         .animation(
-            animating ? AOMDesign.animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) : nil,
+            animating ? AOMMotion.resolve(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) : nil,
             value: animating
         )
     }
@@ -508,7 +508,7 @@ struct RotateAnimation: View {
         }
         .rotationEffect(.degrees(animating ? (clockwise ? 45 : -45) : 0))
         .animation(
-            animating ? AOMDesign.animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) : nil,
+            animating ? AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) : nil,
             value: animating
         )
     }
@@ -557,10 +557,10 @@ struct TipTapAnimation: View {
             guard animating, scenePhase == .active, !reduceMotion else { return }
             do {
                 while !Task.isCancelled {
-                    withAnimation(AOMDesign.animation(.easeOut(duration: 0.2))) { tapping = true }
+                    withAnimation(AOMMotion.resolve(.easeOut(duration: 0.2))) { tapping = true }
                     try await Task.sleep(nanoseconds: 350_000_000)
                     try Task.checkCancellation()
-                    withAnimation(AOMDesign.animation(.easeIn(duration: 0.2))) { tapping = false }
+                    withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { tapping = false }
                     try await Task.sleep(nanoseconds: 650_000_000)
                     try Task.checkCancellation()
                 }
@@ -735,7 +735,7 @@ struct EdgeDragAnimation: View {
     let direction: Direction
     let animating: Bool
     @Environment(\.themeColor) private var themeColor
-    private var progress: CGFloat { animating || AOMDesign.reduceMotion ? 1 : 0 }
+    private var progress: CGFloat { animating || AOMMotion.systemReduceMotion ? 1 : 0 }
 
     var body: some View {
         let edgeX: CGFloat = edge == .left ? -65 : 65
@@ -759,7 +759,7 @@ struct EdgeDragAnimation: View {
             FingerDot(size: 16)
                 .offset(x: edgeX, y: startY + (endY - startY) * progress)
         }
-        .animation(animating ? AOMDesign.animation(.easeInOut(duration: 1.0).repeatForever(autoreverses: false)) : nil,
+        .animation(animating ? AOMMotion.resolve(.easeInOut(duration: 1.0).repeatForever(autoreverses: false)) : nil,
                    value: animating)
     }
 }
@@ -801,10 +801,10 @@ struct PositionClickAnimation: View {
             guard animating, scenePhase == .active, !reduceMotion else { return }
             do {
                 while !Task.isCancelled {
-                    withAnimation(AOMDesign.animation(.easeOut(duration: 0.25))) { pressing = true }
+                    withAnimation(AOMMotion.resolve(.easeOut(duration: 0.25))) { pressing = true }
                     try await Task.sleep(nanoseconds: 500_000_000)
                     try Task.checkCancellation()
-                    withAnimation(AOMDesign.animation(.easeIn(duration: 0.25))) { pressing = false }
+                    withAnimation(AOMMotion.resolve(.easeIn(duration: 0.25))) { pressing = false }
                     try await Task.sleep(nanoseconds: 700_000_000)
                     try Task.checkCancellation()
                 }

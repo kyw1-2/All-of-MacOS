@@ -110,7 +110,7 @@ final class SnapPreviewOverlay {
         guard isShowing, let panel, panel.isVisible else { return }
         let alpha = 1 - 0.7 * min(max(amount, 0), 1)
         guard abs(panel.alphaValue - alpha) > 0.01 else { return }
-        let time = AOMDesign.reduceMotion ? 0 : duration(0.2, movesFrame: false)
+        let time = AOMMotion.systemReduceMotion ? 0 : duration(0.2, movesFrame: false)
         guard time > 0 else { panel.alphaValue = alpha; return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = time
@@ -123,7 +123,7 @@ final class SnapPreviewOverlay {
     /// frame from sliding.
     private func duration(_ base: Double, movesFrame: Bool) -> Double {
         SwishSnap.animationDuration(base, speed: TitleBarWindowSnap.animationSpeed(),
-                                    reduceMotion: AOMDesign.reduceMotion, movesFrame: movesFrame)
+                                    reduceMotion: AOMMotion.systemReduceMotion, movesFrame: movesFrame)
     }
 
     private func makePanel() -> NSPanel {

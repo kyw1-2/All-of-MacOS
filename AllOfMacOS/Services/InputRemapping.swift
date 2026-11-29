@@ -160,6 +160,16 @@ enum InputRemapSettings {
         get { d.bool(forKey: "AOMReverseMouseWheel") }
         set { d.set(newValue, forKey: "AOMReverseMouseWheel") }
     }
+    static var reverseTouchScroll: Bool {
+        get { d.bool(forKey: "AOMReverseTouchScroll") }
+        set { d.set(newValue, forKey: "AOMReverseTouchScroll") }
+    }
+
+    static var scrollExceptions: [String] {
+        get { d.stringArray(forKey: "AOMScrollExceptions") ?? [] }
+        set { d.set(newValue, forKey: "AOMScrollExceptions") }
+    }
+
     /// Restore the known UGREEN 2B89:0912 relative AC Pan thumb wheel.
     /// Enabled by default only on that exact receiver; other mice are ignored.
     static var ugreenThumbWheel: Bool {

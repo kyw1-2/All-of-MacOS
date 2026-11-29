@@ -267,6 +267,38 @@ final class AOM610BatteryTests: XCTestCase {
         XCTAssertEqual(smc.values["CHIE"]?.bytes, [0x00])
     }
 
+    func testFanCurveWritesClampedRPMAndRestoresFirmwareMode() throws {
+        let target = SMCValue(type: "fpe2", bytes: [0, 0])
+        let mode = SMCValue(type: "ui8 ", bytes: [0])
+        let smc = FakeSMC(["F0Tg": target, "F0Md": mode])
+        var sample = HardwareSample()
+        sample.fanCount = 1
+        sample.fans = [.init(id: 0, rpm: 1800, minimum: 1800, maximum: 3500)]
+        func temperature(_ value: Double) -> HardwareSample.Sensor {
+            .init(id: "Tp09", name: "CPU", value: value, unit: "°C")
+        }
+        sample.sensors = [temperature(60)]
+        let journal = FileManager.default.temporaryDirectory.appendingPathComponent("aom-fan-\(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: journal) }
+        var thermalPressure = false
+        let controller = try HardwareController(smc: smc, journal: journal, readSample: { sample },
+                                                thermalPressure: { thermalPressure })
+        try controller.configure(battery: .off, fan: .curve, curve: .standard)
+        XCTAssertEqual(smc.values["F0Md"]?.bytes, [1])
+        XCTAssertEqual(smc.values["F0Tg"]?.number, 2850)
+        sample.sensors = [temperature(58)]
+        try controller.tick()
+        XCTAssertEqual(smc.values["F0Tg"]?.number, 2850)
+        sample.sensors = [temperature(82)]
+        try controller.tick()
+        XCTAssertEqual(smc.values["F0Tg"]?.number, 3500)
+        thermalPressure = true
+        XCTAssertThrowsError(try controller.tick())
+        try controller.stop()
+        XCTAssertEqual(smc.values["F0Md"], mode)
+        XCTAssertEqual(smc.values["F0Tg"], target)
+    }
+
     func testAnotherUtilitysAdapterCutIsNeverTaken() throws {
         let smc = FakeSMC(["CHIE": SMCValue(type: "hex_", bytes: [0x08])])
         var sample = HardwareSample()

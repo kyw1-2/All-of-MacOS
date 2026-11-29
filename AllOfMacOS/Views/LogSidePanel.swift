@@ -117,7 +117,7 @@ private struct LogEntryRow: View {
         }
         .onAppear {
             if entry.level == .fire {
-                withAnimation(AOMDesign.animation(.easeOut(duration: 0.6))) {
+                withAnimation(AOMMotion.resolve(.easeOut(duration: 0.6))) {
                     ripple = true
                 }
             }

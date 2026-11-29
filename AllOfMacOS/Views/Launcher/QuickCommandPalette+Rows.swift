@@ -1,0 +1,480 @@
+import AppKit
+import SwiftUI
+
+extension QuickCommandPalette {
+    // MARK: Pieces
+
+    func searchField(count: Int) -> some View {
+        // One alignment line for the whole palette: the search glyph,
+        // section titles, row icons and the action bar start 16 pt in,
+        // and the query lines up with the row titles.
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: "magnifyingglass")
+                .font(AOMFont.body.weight(.medium))
+                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .frame(width: PaletteMetrics.rowBadge)
+                .accessibilityHidden(true)
+            if let route = navigation.current {
+                // 6.7: where you are, as Raycast's navigation title; click to go back.
+                Button { pop() } label: {
+                    HStack(spacing: AOMSpace.x1) {
+                        Image(systemName: "chevron.left").font(AOMFont.caption.weight(.bold))
+                        Text(navigation.breadcrumb.last ?? route.title).font(AOMFont.token.weight(.semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(route == .confirm ? AOMColor.dangerText : AOMColor.accent)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.tokenHeight)
+                    .background((route == .confirm ? AOMColor.danger : AOMColor.accent).opacity(contrast == .increased ? 0.22 : 0.12),
+                                in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Back (esc)")
+                .accessibilityLabel("Back from \(route.title)")
+            } else if let match = PaletteQuicklinks.match(query, in: quicklinks.links),
+                      !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
+                // The matched quicklink reads as a token before the search.
+                Text(match.link.name)
+                    .font(AOMFont.token.weight(.medium))
+                    .foregroundStyle(AOMColor.accent)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.tokenHeight)
+                    .background(AOMColor.accent.opacity(contrast == .increased ? 0.22 : 0.12), in: Capsule())
+                    .accessibilityLabel("Quicklink \(match.link.name)")
+            }
+            // 7.0: the prompt in launcher ink (the system placeholder is too faint over glass).
+            let prompt = Text(navigation.current == .ai && !ai.messages.isEmpty ? "Ask a follow-up…"
+                              : navigation.current?.placeholder ?? "Search apps, commands, menus, files, or calculate…")
+                .foregroundStyle(AOMCraftColor.inkTertiary)
+            Group {
+                // 7.2.2 (audit B11): a script's password argument is typed
+                // into a secure field and never shown.
+                if secureEntry {
+                    SecureField("", text: $query, prompt: prompt).accessibilityLabel("Password")
+                } else {
+                    TextField("", text: $query, prompt: prompt).accessibilityLabel("Search")
+                }
+            }
+                .textFieldStyle(.plain)
+                .foregroundStyle(AOMCraftColor.ink)
+                // Raycast's search line is the largest type in the panel.
+                .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))
+                .focused($isFieldFocused)
+            if recentFiles.isLoading {
+                // Spotlight is still answering (report 04 §5.5).
+                ProgressView().controlSize(.small).scaleEffect(0.8)
+                    .accessibilityLabel("Searching files")
+            }
+            if navigation.current == .ai {
+                // Raycast's model dropdown at the end of the field.
+                AOMAIModelMenu(chat: ai)
+            } else if navigation.isRoot {
+                Button(ai.model.title) { push(.aiModels) }
+                    .buttonStyle(.plain).lineLimit(1).help("Choose model (⌘P)")
+                Button("⇥ Ask AI") { quickAsk() }
+                    .buttonStyle(.plain)
+                    .help("Ask the current model using this search")
+                    .accessibilityLabel("Ask AI with Tab")
+            } else if isSearching {
+                Text("\(count) result\(count == 1 ? "" : "s")")
+                    .font(AOMFont.caption.monospacedDigit())
+                    .foregroundStyle(AOMCraftColor.inkTertiary)
+            }
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: host == .launcher ? PaletteMetrics.launcherSearchHeight : AOMSize.rowDetail)
+    }
+
+    /// 6.7: "No search results" and "nothing to list" read differently,
+    /// and a screen never falls back to a web search.
+    private var emptyTitle: String {
+        switch navigation.current {
+        case nil: return "No results for “\(query)”"
+        case .killApps?: return isSearching ? "No running app matches “\(query)”" : "No app AOM can quit is running"
+        case .killProcess?: return screens.processes == nil ? "Reading processes…" : (isSearching ? "No process matches “\(query)”" : "No process to end")
+        case .uninstallApps?: return isSearching ? "No installed app matches “\(query)”" : "No app AOM can uninstall"
+        case .clipboard? where clipboardFilter != nil:
+            let kind = Self.filterTitle(clipboardFilter).lowercased()
+            return isSearching ? "No \(kind) match “\(query)”" : "No \(kind) in clipboard history"
+        case .clipboard?: return isSearching ? "Nothing copied matches “\(query)”" : "Clipboard history is empty"
+        case let route?: return isSearching ? "Nothing in \(route.title) matches “\(query)”" : "Nothing here yet"
+        }
+    }
+
+    private var emptyDetail: String {
+        switch navigation.current {
+        case nil: return "Try an automation name, an app, a menu item or a sum such as 12 × 11."
+        case .killApps?: return "Only apps with a Dock icon are listed; Finder and AOM itself are never quit from here."
+        case .killProcess?: return "Your apps, menu bar apps, helpers and command-line processes. ↩ force quits the selected one at once."
+        case .uninstallApps?: return "Apps that come with macOS and All of MacOS itself aren't listed."
+        // 7.12: an empty history isn't a search with no match.
+        case .clipboard? where !isSearching && clipboardFilter == nil:
+            return "What you copy shows up here. Clipboard collecting can be paused from the AOM menu."
+        default: return "esc goes back to the previous screen."
+        }
+    }
+
+    var emptyState: some View {
+        VStack(spacing: AOMSpace.x2) {
+            Image(systemName: isSearching ? "magnifyingglass" : "tray")
+                .font(AOMFont.title.weight(.regular)).imageScale(.large)
+                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .padding(.bottom, AOMSpace.x1)
+                .accessibilityHidden(true)
+            Text(emptyTitle).font(AOMFont.headline).foregroundStyle(AOMCraftColor.ink)
+            Text(emptyDetail)
+                .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
+                .multilineTextAlignment(.center)
+            // The empty state needs a mouse-reachable way out too. 7.12: the
+            // way out that fits — Clear Search only when something is typed
+            // (an empty Clipboard History offered it with an empty field).
+            if isSearching {
+                Button("Clear Search") {
+                    query = ""
+                    isFieldFocused = true
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, AOMSpace.x2)
+            } else if navigation.current == .clipboard, clipboardFilter != nil {
+                Button("Show Everything") { clipboardFilter = nil; isFieldFocused = true }
+                    .buttonStyle(.borderless)
+                    .padding(.top, AOMSpace.x2)
+            } else if navigation.depth > 0 {
+                Button("Go Back") { pop() }
+                    .buttonStyle(.borderless)
+                    .padding(.top, AOMSpace.x2)
+            }
+        }
+        .padding(AOMSpace.x6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    func resultList(_ items: [PaletteItem], selected: PaletteItem?) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if showsHeader(at: index, in: items) {
+                            // Sentence case, no tracking (c.2).
+                            Text(headerTitle(item))
+                                .font(AOMFont.caption.weight(.semibold))
+                                .foregroundStyle(AOMCraftColor.inkSecondary)
+                                .padding(.horizontal, AOMSpace.x2)
+                                .padding(.top, index == 0 ? AOMSpace.x1 : AOMSpace.x3)
+                                .padding(.bottom, AOMSpace.x1)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        row(item, selected: item.id == selected?.id, index: index)
+                            .id(item.id)
+                    }
+                }
+                .padding(AOMSpace.x2)
+            }
+            // 7.2 (report 05 §4): rows fade under the field and the footer
+            // instead of being cut by a hard edge.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom).frame(height: 8)
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                }
+            }
+            .onChange(of: selectedID) { _, id in
+                if let id { proxy.scrollTo(id, anchor: nil) }
+                previewTheme(forSelection: id)
+            }
+        }
+    }
+
+    /// Section titles while browsing; while searching only where the pinned
+    /// rows and the fallbacks start, since the middle is one ranked list.
+    private func headerTitle(_ item: PaletteItem) -> String {
+        if !navigation.isRoot { return item.group ?? "" }
+        return item.placement == .fallback ? "Search with" : item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
+    }
+
+    private func showsHeader(at index: Int, in items: [PaletteItem]) -> Bool {
+        let item = items[index]
+        let previous = index > 0 ? items[index - 1] : nil
+        // A screen groups its rows by `group`, searching or not.
+        if !navigation.isRoot {
+            guard let group = item.group, !group.isEmpty, navigation.current != .confirm else { return false }
+            return previous?.group != group
+        }
+        if !isSearching {
+            guard let previous else { return true }
+            return previous.isSuggestion != item.isSuggestion || (!item.isSuggestion && previous.section != item.section)
+        }
+        if item.placement == .fallback { return previous?.placement != .fallback }
+        return false
+    }
+
+    func row(_ item: PaletteItem, selected: Bool, index: Int) -> some View {
+        // The hover lives in the row (6.5): moving the pointer redraws one
+        // row, not the palette and its search. 6.7: a destructive answer is
+        // selected in red.
+        PaletteRowButton(selected: selected,
+                         tint: item.isDimmed ? Color.gray.opacity(0.55)
+                             : item.primary.isDestructive && navigation.current == .confirm ? AOMColor.danger : nil,
+                         plain: item.section == .calculator) {
+            // 6.8 (Codex review K1): inside a screen a click selects and a
+            // second click (or ↩) acts — one click never quits or trashes.
+            if !navigation.isRoot, !selected {
+                selectedID = item.id
+                return
+            }
+            selectedID = item.id
+            perform(item.primary, of: item)
+        } label: {
+            if item.section == .calculator {
+                calculatorRow(item, selected: selected)
+            } else {
+                standardRow(item, selected: selected, quickRun: showsQuickRunHints && index < 9 && quickRunAllowed ? index + 1 : nil)
+            }
+        }
+        .contextMenu {
+            ForEach(Array(panelActions(item).enumerated()), id: \.offset) { _, action in
+                Button(action.title) { perform(action, of: item) }
+            }
+            if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.id, now: Date()) > 0 {
+                Divider()
+                Button("Forget This Suggestion") { PaletteKnowledgeStore.shared.forget(item.id); refreshToken += 1 }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel(item))
+        .accessibilityValue(item.checked.map { $0 ? "ticked" : "not ticked" } ?? "")
+        .accessibilityHint(item.primary.title)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    func accessibilityLabel(_ item: PaletteItem) -> String {
+        var parts = [item.title, item.subtitle]
+        if let accessory = item.accessory { parts.append(accessory) }
+        if let keys = item.shortcut { parts.append(keys) }
+        if item.isDimmed { parts.append("unavailable") }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    func badge(_ item: PaletteItem, selected: Bool) -> some View {
+        if let glyph = item.glyph {
+            // 7.2: an emoji is its own badge, drawn large (report 05 §4).
+            Text(glyph)
+                .font(.system(size: PaletteMetrics.rowBadge * 0.86))
+                .frame(width: PaletteMetrics.rowBadge + 4, height: PaletteMetrics.rowBadge)
+                .accessibilityHidden(true)
+        } else if let image = item.image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: PaletteMetrics.rowBadge, height: PaletteMetrics.rowBadge)
+                .accessibilityHidden(true)
+        } else {
+            // 5.0: every row wears a mark — the destination's own, the hue
+            // of the tool a command belongs to, or its section's hue
+            // (Raycast's coloured command icons).
+            AOMAppIcon(item.identity ?? AOMIdentity(symbol: item.icon,
+                                                    color: Self.commandColor(id: item.id) ?? Self.sectionColor(item.section)),
+                       size: PaletteMetrics.rowBadge, active: !item.isDimmed)
+        }
+    }
+
+    /// The tool a command row belongs to, from its id's prefix.
+    static func commandColor(id: String) -> Color? {
+        let prefix = id.split(separator: ".").first.map(String.init) ?? ""
+        switch prefix {
+        case "capture": return AOMModule.capture.hue
+        case "clipboard": return AOMModule.clipboard.hue
+        case "window": return AOMModule.tiling.hue
+        case "audio": return AOMModule.audio.hue
+        case "system": return AOMModule.systemTools.hue
+        case "files": return AOMModule.files.hue
+        // 6.7: the launcher screens' rows.
+        case "kill", "uninstall", "review": return AOMModule.systemTools.hue
+        case "sound": return AOMModule.audio.hue
+        case "cliphistory": return AOMModule.clipboard.hue
+        case "ai": return AOMBrand.start
+        case "awake": return AOMModule.focus.hue
+        case "battery": return AOMColor.success
+        // 7.2
+        case "brew", "go": return id == "go.homebrew" || id.hasPrefix("brew") ? Color(red: 0.85, green: 0.6, blue: 0.2) : nil
+        case "network", "vpn": return AOMModule.systemTools.hue
+        case "snippet", "snippets": return AOMModule.textActions.hue
+        case "event", "schedule": return AOMColor.danger
+        case "contact", "contacts": return AOMModule.tiling.hue
+        case "send": return AOMBrand.start
+        case "script", "scripts": return AOMBrand.graphite
+        case "confirm": return id == "confirm.accept" ? AOMColor.danger : AOMBrand.graphite
+        default: return nil
+        }
+    }
+
+    /// The hue of a section's rows: the module that owns them, graphite for
+    /// system-wide rows.
+    static func sectionColor(_ section: Section) -> Color {
+        switch section {
+        case .commands: return AOMBrand.start
+        case .automations: return AOMModule.automation.hue
+        case .clipboard: return AOMModule.clipboard.hue
+        case .captures: return AOMModule.capture.hue
+        case .recentFiles, .files: return AOMModule.files.hue
+        case .quicklinks, .bookmarks: return AOMModule.tiling.hue
+        case .calculator, .navigation, .applications, .menuItems, .fallback, .recent: return AOMBrand.graphite
+        case .emoji: return AOMColor.warning
+        case .snippets: return AOMModule.textActions.hue
+        case .scripts: return AOMBrand.graphite
+        case .events: return AOMColor.danger
+        case .contacts: return AOMModule.tiling.hue
+        }
+    }
+
+    private func standardRow(_ item: PaletteItem, selected: Bool, quickRun: Int? = nil) -> some View {
+        // 7.0: Raycast's neutral selection — the row's colours stay, so the
+        // subtitle and keys read the same selected or not.
+        let destructive = item.primary.isDestructive && navigation.current == .confirm
+        return HStack(spacing: AOMSpace.x2 + 2) {
+            if let checked = item.checked {
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+            }
+            badge(item, selected: selected)
+            Text(item.title)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(destructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                .lineLimit(1)
+                .layoutPriority(1)
+            // Beside a detail pane the row is the title alone (Raycast's List).
+            if !showsDetailPane {
+                Text(item.subtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            if let accessory = item.accessory {
+                Text(accessory)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .lineLimit(1)
+            } else if isSearching, navigation.isRoot, item.placement == .ranked, !item.pushes {
+                Text(sectionTitle(item.section))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .lineLimit(1)
+            }
+            if let quickRun {
+                // 7.2: ⌘ held — ⌘1…⌘9 run these rows (Alfred, Raycast).
+                AOMCraftKeycap(text: "⌘\(quickRun)")
+            } else if let keys = item.shortcut {
+                HStack(spacing: AOMSpace.x0_5 + 1) {
+                    ForEach(Array(AOMShortcutKeys.parts(keys).enumerated()), id: \.offset) { _, part in
+                        AOMCraftKeycap(text: part)
+                    }
+                }
+            }
+            if item.pushes {
+                // Raycast: a command that opens a screen.
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .opacity(item.isDimmed ? 0.55 : 1)
+        .frame(height: PaletteMetrics.rowHeight)
+    }
+
+    /// Raycast's calculator: the question and the answer side by side, large.
+    private func calculatorRow(_ item: PaletteItem, selected: Bool) -> some View {
+        AOMCalculatorSplitCard(expression: item.subtitle, expressionLabel: item.accessory ?? "Question",
+                               answer: item.title, answerLabel: selected ? "↩ Copy Answer" : "Answer")
+            .overlay {
+                RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous)
+                    .strokeBorder(selected ? AOMColor.accent.opacity(0.7) : .clear, lineWidth: 1.5)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .allowsHitTesting(false)
+            }
+            .padding(.horizontal, -(AOMSpace.x2 + 2))
+            .textSelection(.enabled)
+    }
+
+    /// 7.0: the three-zone footer — where you are, the primary action with
+    /// ↩, Actions ⌘K (⌘↩ and every other action are in the panel).
+    func actionBar(_ item: PaletteItem?) -> some View {
+        let path = navigation.current.map { _ in navigation.breadcrumb.joined(separator: " › ") }
+            ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
+        let status: String? = item == nil ? (isSearching ? "No match" : nil)
+            : item!.isDimmed ? (item!.id.hasPrefix("kill.") ? "Protected" : "Unavailable") : nil
+        return AOMLauncherFooterBar(
+            breadcrumbSymbol: navigation.current?.symbol ?? "command",
+            breadcrumbPath: path,
+            primaryTitle: item?.primary.title,
+            primaryDestructive: item?.primary.isDestructive ?? false,
+            status: status,
+            showsActions: (item.map(panelActions)?.count ?? 0) > 1 && !(item?.isDimmed ?? true),
+            bindsKeys: false,
+            onPrimary: { if let item { perform(item.primary, of: item) } },
+            onActionsPanel: { toggleActions(item) })
+    }
+
+    /// Every action of the selected row (⌘K): ↑↓ to move, ↩ to run, esc to close.
+    func actionPanel(_ item: PaletteItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(item.title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, AOMSpace.x3)
+                .padding(.top, AOMSpace.x2 + 2)
+                .padding(.bottom, AOMSpace.x1)
+            ForEach(Array(panelActions(item).enumerated()), id: \.offset) { index, action in
+                let isCurrent = index == actionIndex
+                Button {
+                    showsActions = false
+                    perform(action, of: item)
+                } label: {
+                    HStack(spacing: AOMSpace.x2 + 2) {
+                        Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
+                            .frame(width: AOMIcon.row)
+                            .accessibilityHidden(true)
+                        Text(action.title)
+                            .font(.system(size: 13))
+                            .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: AOMSpace.x3)
+                        if index == 0 { AOMCraftKeycap(text: "↩") }
+                        if index == 1 { AOMCraftKeycap(text: "⌘↩") }
+                        if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
+                    }
+                    .padding(.horizontal, AOMSpace.x2 + 2)
+                    .frame(height: 32)
+                    .background(isCurrent ? launcherSelection : .clear,
+                                in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, AOMSpace.x1 + 2)
+                .accessibilityAddTraits(isCurrent ? [.isSelected, .isButton] : .isButton)
+            }
+            .padding(.bottom, AOMSpace.x0_5)
+        }
+        .padding(.bottom, AOMSpace.x1 + 2)
+        .frame(width: PaletteMetrics.actionPanelWidth, alignment: .leading)
+        .background(launcherOpaqueBase, in: RoundedRectangle(cornerRadius: AOMCraftRadius.actionPopover, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AOMCraftRadius.actionPopover, style: .continuous)
+                .strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMCraftColor.hairline,
+                              lineWidth: contrast == .increased ? 1 : 0.5)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Actions for \(item.title)")
+    }
+}

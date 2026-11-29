@@ -1,0 +1,950 @@
+import AppKit
+import SwiftUI
+
+extension QuickCommandPalette {
+    // MARK: Items
+
+    func close() { isPresented = false }
+
+    /// Rows that lead into AOM's own window: in the launcher, AOM comes forward.
+    func showAOM() {
+        if host == .launcher { AppDelegate.current?.showMainWindow() }
+    }
+
+    func openAOMSettings() {
+        if host == .launcher { AppDelegate.current?.openSettingsWindow() } else { openSettings() }
+    }
+
+    private func captureKeys(_ action: CaptureShortcutAction) -> String? {
+        CaptureShortcuts.shared.shortcut(for: action)?.displayString
+    }
+
+    private var keepAwakeTitle: String {
+        KeepAwakeService.shared.isActive
+            ? "Turn Off Keep Awake\(KeepAwakeService.shared.remainingDescription.map { " (\($0))" } ?? "")"
+            : "Keep Awake"
+    }
+
+    /// A rule's session comes back at the next display or power change.
+    private var keepAwakeSubtitle: String {
+        let awake = KeepAwakeService.shared
+        guard awake.isActive else { return "Hold a prevent-idle-sleep power assertion" }
+        return awake.origin == .externalDisplay
+            ? "Started by the external display rule; it turns on again at the next display or power change"
+            : "Let the Mac sleep again"
+    }
+
+    struct WindowLayout {
+        let id: String
+        let title: String
+        let subtitle: String
+        let type: ActionType
+        let keywords: String
+    }
+
+    /// 6.7: a root command that opens a launcher screen.
+    struct ScreenCommand {
+        let id: String
+        let route: PaletteRoute
+        let subtitle: String
+        let aliases: [String]
+        var keywords = ""
+    }
+
+    static let screenCommands: [ScreenCommand] = [
+        .init(id: "automation.catalog", route: .automationCatalog, subtitle: "Choose an action to configure · 자동화 만들기",
+              aliases: ["configure automation", "자동화 만들기"]),
+        // 7.11 (spec §1): force quit any process with one Return.
+        .init(id: "system.screen.killProcess", route: .killProcess,
+              subtitle: "Force quit an app, helper or command-line process · 프로세스 강제 종료",
+              aliases: ["kill process", "killprocess", "kill", "killapps", "kill apps", "force quit", "kill -9", "pkill",
+                        "프로세스 강제 종료", "프로세스 종료", "강종", "강제 종료", "강제종료"],
+              keywords: "process pid activity monitor helper cli terminal sigkill 프로세스 작업 관리자"),
+        // 7.12 (Codex 30-app #3): free times from your calendars, as text.
+        .init(id: "calendar.screen.freeTimes", route: .availability,
+              subtitle: "Pick up to three free times and copy them — no titles or people · 가능 시간 복사",
+              aliases: ["free times", "free time", "availability", "copy availability", "when am i free", "meeting times",
+                        "가능 시간", "가능 시간 복사", "빈 시간", "회의 시간", "일정 제안"],
+              keywords: "calendar fantastical proposal schedule slot meeting 캘린더 회의 약속 빈시간"),
+        .init(id: "system.screen.killApps", route: .killApps,
+              subtitle: "Quit an app the normal way, so it can save · 일반 종료",
+              aliases: ["quit app", "quit apps", "앱 종료", "일반 종료", "종료", "앱 끄기"],
+              keywords: "process activity monitor memory 메모리 작업 관리자"),
+        .init(id: "system.screen.uninstall", route: .uninstallApps,
+              subtitle: "Review an app and its leftovers, then move them to the Trash · 앱 삭제",
+              aliases: ["uninstall", "uninstall app", "uninstall apps", "unistall", "unistall app", "uninstal",
+                        "remove app", "delete app", "앱 삭제", "앱 제거", "삭제", "제거"],
+              keywords: "appcleaner pearcleaner leftovers 잔여 파일 trash"),
+        .init(id: "audio.screen.devices", route: .soundDevices,
+              subtitle: "Output, input and volume · 사운드 출력·입력",
+              aliases: ["sound", "output", "input", "audio output", "speaker", "출력", "입력", "스피커", "사운드"],
+              keywords: "airpods homepod airplay microphone 마이크 볼륨 volume 홈팟 에어팟"),
+        .init(id: "clipboard.screen.history", route: .clipboard,
+              subtitle: "Search everything you copied and paste it · 클립보드 기록",
+              aliases: ["clipboard", "clipboard history", "clip", "클립보드", "복사 기록"],
+              keywords: "paste history copied 붙여넣기"),
+        .init(id: "window.screen.layouts", route: .windowLayouts,
+              subtitle: "Halves, quarters, thirds and pins for the front window · 창 배치",
+              aliases: ["window", "windows", "tile", "layout", "창", "창 배치", "창 정렬"],
+              keywords: "rectangle moom snap 분할 maximize"),
+        .init(id: "system.screen.keepAwake", route: .keepAwake,
+              subtitle: "Keep the Mac awake for a while · 잠자기 방지",
+              aliases: ["keep awake", "caffeinate", "caffeine", "amphetamine", "잠자기 방지", "카페인"],
+              keywords: "sleep timer awake 깨어 있기"),
+        .init(id: "ai.screen.ask", route: .ai,
+              subtitle: "Apple Intelligence, Claude, GPT, DeepSeek, local models or your Claude Code · ⇥ asks from any search · AI 질문",
+              aliases: ["ai", "ask", "ask ai", "claude", "claude code", "codex", "chatgpt", "gpt", "deepseek", "ollama",
+                        "apple intelligence", "질문", "물어보기", "에이아이"],
+              keywords: "llm assistant agent quick ai 클로드 코덱스"),
+        .init(id: "battery.screen", route: .battery,
+              subtitle: "Charge limit, hold, top up and discharge · 배터리 (AlDente)",
+              aliases: ["battery", "배터리", "aldente", "charge limit", "충전 제한", "bypass", "바이패스"],
+              keywords: "hold top up discharge sailing 방전 완충 충전"),
+        .init(id: "browser.screen.tabs", route: .browserTabs,
+              subtitle: "Safari, Chrome, Arc, Edge, Brave and Vivaldi · ↩ brings the tab forward · 브라우저 탭",
+              aliases: ["tabs", "browser tabs", "search tabs", "탭", "탭 검색", "브라우저 탭"],
+              keywords: "safari chrome arc edge brave vivaldi tab 사파리 크롬"),
+        .init(id: "launcher.screen.themes", route: .themes,
+              subtitle: "Theme, opacity and blur of this launcher · 런처 테마",
+              aliases: ["theme", "themes", "change theme", "launcher theme", "launcher opacity", "launcher transparency",
+                        "테마", "런처 테마", "런처 투명도", "투명도"],
+              keywords: "dark light midnight ocean forest plum rose mint glass blur opacity 유리 블러 불투명도 다크 라이트"),
+        .init(id: "system.screen.menubar", route: .menuBarItems,
+              subtitle: "Find any app's menu bar icon, even behind the notch, and open it · 메뉴바 아이콘",
+              aliases: ["menu bar", "menubar", "menu bar items", "status items", "메뉴바", "메뉴 막대", "ice", "bartender"],
+              keywords: "notch hidden icons extras tray 노치 숨은 아이콘"),
+        // 7.2 (Oracle report 05 §3-A, B, F, H).
+        .init(id: "emoji.screen", route: .emoji, subtitle: "Find an emoji or symbol by name and type it · 이모지 (:fire)",
+              aliases: ["emoji", "emojis", "symbols", "emoji picker", "이모지", "이모티콘", "기호", "특수문자"],
+              keywords: "smiley face heart 웃음 하트 표정"),
+        // 7.23 (Monodraw's character picker).
+        .init(id: "symbols.screen", route: .symbols, subtitle: "Box drawing, arrows, maths, shapes, currency · 기호 (→ ≠ ─ ₩)",
+              aliases: ["symbols", "symbol picker", "box drawing", "arrows", "special characters", "기호", "특수기호", "화살표"],
+              keywords: "unicode character math currency box line 수학 통화 선"),
+        .init(id: "snippets.screen", route: .snippets, subtitle: "Paste saved text by its keyword; it also expands as you type · 스니펫",
+              aliases: ["snippet", "snippets", "text expansion", "스니펫", "상용구", "자주 쓰는 문구"],
+              keywords: "typed string abbreviation espanso textexpander 텍스트 확장"),
+        .init(id: "scripts.screen", route: .scripts, subtitle: "Your scripts as commands — Raycast script commands work too · 스크립트",
+              aliases: ["script", "scripts", "script commands", "스크립트"], keywords: "shell bash python zsh raycast"),
+        .init(id: "schedule.screen", route: .schedule, subtitle: "Today and the next seven days; join a meeting link · 일정",
+              aliases: ["calendar", "schedule", "my schedule", "agenda", "일정", "캘린더", "오늘 일정"],
+              keywords: "events meeting zoom meet teams 회의 약속"),
+        .init(id: "contacts.screen", route: .contacts, subtitle: "Copy an address, call or message someone · 연락처",
+              aliases: ["contacts", "contact", "people", "연락처", "주소록"], keywords: "phone email call message 전화 이메일 문자"),
+        .init(id: "system.screen.commands", route: .system,
+              subtitle: "Lock, sleep, restart, empty Trash, dark mode … · 시스템 명령",
+              aliases: ["system", "system commands", "시스템", "시스템 명령"],
+              keywords: "lock sleep restart shut down log out trash eject dark mode 잠금 재시동"),
+    ]
+
+    /// Layouts WindowManager already performs (halves, quarters, thirds).
+    static let windowLayouts: [WindowLayout] = [
+        .init(id: "topHalf", title: "Tile Window Top Half", subtitle: "Move the front window to the top half",
+              type: .snapWindowTopHalf, keywords: "위 절반 top half"),
+        .init(id: "bottomHalf", title: "Tile Window Bottom Half", subtitle: "Move the front window to the bottom half",
+              type: .snapWindowBottomHalf, keywords: "아래 절반 bottom half"),
+        .init(id: "topLeft", title: "Tile Window Top Left Quarter", subtitle: "Move the front window to the top left quarter",
+              type: .snapWindowTopLeft, keywords: "4분할 왼쪽 위 quarter corner"),
+        .init(id: "topRight", title: "Tile Window Top Right Quarter", subtitle: "Move the front window to the top right quarter",
+              type: .snapWindowTopRight, keywords: "4분할 오른쪽 위 quarter corner"),
+        .init(id: "bottomLeft", title: "Tile Window Bottom Left Quarter", subtitle: "Move the front window to the bottom left quarter",
+              type: .snapWindowBottomLeft, keywords: "4분할 왼쪽 아래 quarter corner"),
+        .init(id: "bottomRight", title: "Tile Window Bottom Right Quarter", subtitle: "Move the front window to the bottom right quarter",
+              type: .snapWindowBottomRight, keywords: "4분할 오른쪽 아래 quarter corner"),
+        .init(id: "leftThird", title: "Tile Window Left Third", subtitle: "Move the front window to the left third",
+              type: .snapWindowLeftThird, keywords: "3분할 왼쪽 1/3 third"),
+        .init(id: "centerThird", title: "Tile Window Center Third", subtitle: "Move the front window to the center third",
+              type: .snapWindowCenterThird, keywords: "3분할 가운데 1/3 third"),
+        .init(id: "rightThird", title: "Tile Window Right Third", subtitle: "Move the front window to the right third",
+              type: .snapWindowRightThird, keywords: "3분할 오른쪽 1/3 third"),
+        .init(id: "leftTwoThirds", title: "Tile Window Left Two Thirds", subtitle: "Move the front window to the left two thirds",
+              type: .snapWindowLeftTwoThirds, keywords: "3분할 왼쪽 2/3 two thirds"),
+        .init(id: "rightTwoThirds", title: "Tile Window Right Two Thirds", subtitle: "Move the front window to the right two thirds",
+              type: .snapWindowRightTwoThirds, keywords: "3분할 오른쪽 2/3 two thirds"),
+        .init(id: "center", title: "Center Window", subtitle: "Center the front window on its screen",
+              type: .centerWindow, keywords: "가운데 center"),
+    ]
+
+    var trimmed: String { PaletteSearch.trimmedQuery(query) }
+    var isSearching: Bool { !trimmed.isEmpty }
+
+    private var allItems: [PaletteItem] {
+        var items: [PaletteItem] = []
+        items += recentQueryItems()
+        items += upNextItems()
+        items += emojiRootItems()
+        items += calculatorItems()
+        items += sentenceItems()
+        items += quicklinkItems()
+        items += commandItems()
+        items += automationItems()
+        items += clipboardItems()
+        items += captureItems()
+        items += recentFileItems()
+        items += navigationItems()
+        if isSearching {
+            items += applicationItems()
+            items += snippetRootItems()
+            items += sceneRootItems()
+            items += finderRootItems()
+            items += folderFavoriteRows()
+            items += scriptRootItems()
+            items += contactRootItems()
+            items += eventSearchItems()
+            items += menuItems()
+            items += bookmarkItems()
+            items += fallbackItems()
+        } else {
+            items += suggestedApplicationItems()
+        }
+        return items.map(withHotkey)
+    }
+
+    func copyToClipboard(_ text: String, announce: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        GestureHUD.shared.show(title: "Copied", detail: announce)
+    }
+
+    private func calculatorItems() -> [PaletteItem] {
+        guard isSearching, let result = AOMCalculator.evaluate(trimmed) else { return [] }
+        let question = result.expression ?? trimmed
+        let kind: String
+        switch result.kind {
+        case .number: kind = "Calculation"
+        case .conversion: kind = "Conversion"
+        case .base: kind = "Number base"
+        }
+        return [PaletteItem(
+            id: "calculator", title: result.display, subtitle: question, icon: "equal.square", section: .calculator,
+            primary: PaletteAction(title: "Copy Answer", symbol: "doc.on.doc") {
+                close(); copyToClipboard(result.display, announce: result.display)
+            },
+            secondaries: [PaletteAction(title: "Copy Equation", symbol: "equal") {
+                close(); copyToClipboard("\(question) = \(result.display)", announce: "\(question) = \(result.display)")
+            }],
+            placement: .pinned, accessory: kind)].map { item in
+                var item = item
+                item.sendText = result.display
+                return item
+            }
+    }
+
+    /// 7.23 (DeepSeek design reference §2.2, Fantastical): a sentence with a
+    /// day or time ("내일 3시 회의") offers itself as an event (↩) or a
+    /// reminder (⌘↩) above the results. Anything that doesn't parse, names
+    /// no time ("오늘 할일" is a search), or is a calculation searches as
+    /// before, with no error.
+    private func sentenceItems() -> [PaletteItem] {
+        guard isSearching, trimmed.contains(" "), AOMCalculator.evaluate(trimmed) == nil,
+              let sentence = QuickEntryParser.parse(trimmed), sentence.hasTime else { return [] }
+        let text = trimmed
+        func add(_ destination: QuickEntryStore.Destination) {
+            close()
+            Task { @MainActor in
+                let outcome = await QuickEntryStore.shared.save(text, to: destination)
+                switch outcome {
+                case .saved(let detail): GestureHUD.shared.show(title: destination == .event ? "Event Added" : "Reminder Added", detail: detail)
+                case .failed(let title, let why, _): GestureHUD.shared.show(title: title, detail: why)
+                }
+            }
+        }
+        return [PaletteItem(
+            id: "sentence", title: "Add “\(sentence.title)”", subtitle: QuickEntryParser.describe(sentence) + " · Calendar",
+            icon: "calendar.badge.plus", section: .commands,
+            primary: PaletteAction(title: "Add to Calendar", symbol: "calendar") { add(.event) },
+            secondaries: [PaletteAction(title: "Add as Reminder", symbol: "checklist") { add(.reminder) }],
+            placement: .pinned, accessory: "Event")]
+    }
+
+    private func quicklinkItems() -> [PaletteItem] {
+        guard isSearching else { return [] }
+        let links = quicklinks.links
+        if let match = PaletteQuicklinks.match(query, in: links) {
+            let link = match.link
+            if link.keyword.lowercased() == "brew", link.template == "https://formulae.brew.sh/formula/{query}" {
+                if LauncherTool.entries.contains(where: { $0.aliases.contains(trimmed.lowercased()) }) { return [] }
+                let term = LauncherTool.packageQuery(match.query)
+                if Homebrew.isValidSearchText(term) {
+                    let tool = LauncherTool.brew(.search, term)
+                    return [PaletteItem(id: "brew.lookup", title: "Search Homebrew for “\(term)”",
+                                        subtitle: "Formulae and casks · in this launcher", icon: tool.symbol, section: .commands,
+                                        primary: PaletteAction(title: "Search", effect: .push(.tool(tool))) {}, placement: .pinned)]
+                }
+            }
+            guard !match.query.isEmpty, let url = PaletteQuicklinks.url(for: link, query: match.query) else {
+                return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name)…",
+                                    subtitle: "Type what to search for after “\(link.keyword) ”", icon: "link",
+                                    section: .quicklinks,
+                                    primary: PaletteAction(title: "Type a Search", effect: .stay) { isFieldFocused = true },
+                                    placement: .pinned, accessory: link.keyword)]
+            }
+            return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name) for “\(match.query)”",
+                                subtitle: url.host ?? url.absoluteString, icon: "link", section: .quicklinks,
+                                primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+                                    close(); NSWorkspace.shared.open(url)
+                                },
+                                secondaries: [PaletteAction(title: "Copy URL", symbol: "doc.on.doc") {
+                                    close(); copyToClipboard(url.absoluteString, announce: url.absoluteString)
+                                }],
+                                placement: .pinned, accessory: link.keyword)]
+        }
+        return PaletteQuicklinks.suggestions(trimmed, in: links).map { link in
+            PaletteItem(id: "quicklink.\(link.id)", title: link.name,
+                        subtitle: PaletteQuicklinks.hasPlaceholder(link) ? "Type “\(link.keyword) ” and a search" : "Quicklink",
+                        icon: "link", section: .quicklinks,
+                        // 6.7 (report L1): the panel stays while the keyword waits for its search.
+                        primary: PaletteAction(title: PaletteQuicklinks.hasPlaceholder(link) ? "Use Quicklink" : "Open",
+                                               effect: PaletteQuicklinks.hasPlaceholder(link) ? .stay : .close) {
+                            if PaletteQuicklinks.hasPlaceholder(link) {
+                                query = link.keyword + " "
+                                isFieldFocused = true
+                            } else if let url = PaletteQuicklinks.url(for: link, query: "") {
+                                close(); NSWorkspace.shared.open(url)
+                            }
+                        },
+                        accessory: link.keyword)
+        }
+    }
+
+    private func commandItems() -> [PaletteItem] {
+        var items: [PaletteItem] = []
+        func command(_ id: String, _ title: String, _ subtitle: String, _ icon: String, keys: String? = nil,
+                     keywords: String = "",
+                     primaryTitle: String = "Run", secondaries: [PaletteAction] = [], _ run: @escaping () -> Void) {
+            var item = PaletteItem(id: id, title: title, subtitle: subtitle, icon: icon, section: .commands, shortcut: keys,
+                                   primary: PaletteAction(title: primaryTitle) { close(); run() }, secondaries: secondaries)
+            // Search aliases (Korean names among them); `keys` is only the keycap.
+            item.keywords = keywords
+            items.append(item)
+        }
+        // 6.7: commands that open a screen of their own come first, with the
+        // verbs people type for them (the Codex spec's aliases, typo included).
+        for screen in Self.screenCommands {
+            var item = PaletteItem(id: screen.id, title: screen.route.title, subtitle: screen.subtitle,
+                                   icon: screen.route.symbol, section: .commands,
+                                   primary: PaletteAction(title: "Open", symbol: "chevron.right", effect: .push(screen.route)) {})
+            item.aliases = screen.aliases
+            item.keywords = screen.keywords
+            items.append(item)
+        }
+        // Keycaps mirror the user's real bindings; unbound commands show none.
+        // Capture Text resolves to the OCR binding, as in CaptureMenu.
+        // 7.6 (Codex M08, M12).
+        // 7.23: Quick Entry, the small field from any app (Things-style).
+        command("quickentry", "Quick Entry", "A note, reminder or event from any app · 빠른 입력", "square.and.pencil",
+                keys: QuickEntryShortcut.current == .off ? nil : QuickEntryShortcut.current.displayString,
+                keywords: "quick entry capture note jot remind todo things 빠른 입력 메모 할 일") { QuickEntryController.shared.show() }
+        command("files.dualpane", "Two-Pane Browser", "Two folders side by side; drag to copy, ⌘ to move · 두 창 파일", "rectangle.split.2x1",
+                keywords: "dual pane two pane commander transmit copy move files folders 파일 두 창 복사 이동") { AOMFileToolsLauncher.dualPane() }
+        // 7.25 (DeepSeek 2026-11-28): remote files, backups, time, hotspot.
+        command("files.remote", "Remote & Sync", "WebDAV, S3 and SFTP; preview and sync a folder · 원격 동기화", "externaldrive.connected.to.line.below",
+                keywords: "remote sftp s3 webdav sync forklift transmit cloud server upload download 원격 서버 동기화 업로드") { AOMFileToolsLauncher.remoteFiles() }
+        command("tools.backups", "Backups", "Copy a folder to a disk on a schedule, verified · 백업", "externaldrive.badge.timemachine",
+                keywords: "backup mirror safetynet carbon copy cloner ccc rsync 백업 미러") { AOMFileToolsLauncher.backups() }
+        command("tools.hotspot", "Hotspot Saver", "Quit data-hungry apps on a hotspot · 핫스팟", "personalhotspot",
+                keywords: "hotspot tethering data budget tripmode 핫스팟 테더링 데이터") { AOMFileToolsLauncher.hotspotSaver() }
+        command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
+                keywords: "menu bar icons notch hidden status items ice bar bartender 메뉴바 노치 숨은 아이콘") { MenuBarStripController.shared.show() }
+        command("audio.mark", "I Just Heard a Glitch", "Save what AOM saw 10 s before and after; playback isn't touched · 방금 잡음 들림", "waveform.badge.exclamationmark",
+                keywords: "crackle glitch noise airplay homepod audio mark 지지직 잡음 끊김 표시") { AudioGlitchMarker.mark() }
+        command("audio.mark.reveal", "Reveal Last Glitch Mark", "The newest audio-marks file in Finder · 잡음 기록 보기", "doc.text.magnifyingglass",
+                keywords: "glitch mark file audio diagnostics finder 잡음 기록") { AudioGlitchMarker.revealLast() }
+        // 7.8 (Codex HB-03, ME-01): reveal everything from anywhere, and the menu editor.
+        command("menubar.revealAll", "Show All Hidden Menu Bar Icons", "Both Hider sections, until you hide them again · 숨긴 아이콘 모두 보기", "chevron.left.2",
+                keywords: "hider hidden bar reveal show all icons 숨김 해제 전체 펼치기 메뉴바") { MenuBarHider.shared.expand(all: true) }
+        command("menubar.editMenu", "Edit AOM Menu", "AOM's right-click menu and click panel, in your order · 메뉴 편집", "slider.horizontal.below.rectangle",
+                keywords: "status menu panel customize reorder quick actions 메뉴 편집 순서 상태 메뉴") { AOMMenuEditorNavigation.open() }
+        // 7.6 (Codex SEC04): aom://trigger links ask again.
+        command("links.forget", "Forget Link Permissions", "aom:// links ask again before running an automation · 링크 권한 초기화", "link.badge.plus",
+                keywords: "aom link url scheme trigger permission allow reset 링크 권한") { AOMLinkConsent.forgetAll() }
+        // 7.5 (Codex F03, F07, F08): the Files module's comparison and archive windows.
+        command("files.tool.comparePDFs", "Compare PDFs", "Two PDFs side by side, pages linked · PDF 비교", "rectangle.split.2x1",
+                keywords: "compare pdf diff side by side contract draft 비교 대조 계약서") { AOMFileToolsLauncher.comparePDFs() }
+        command("files.tool.compareFolders", "Compare Folders", "What one folder has that the other doesn't, then copy it · 폴더 비교", "folder.badge.questionmark",
+                keywords: "compare folders sync backup external drive missing files diff 폴더 비교 동기화 백업 누락") { AOMFileToolsLauncher.compareFolders() }
+        command("files.tool.zipExtract", "Extract from ZIP", "Search a ZIP and take out only the files you pick · 압축 일부 풀기", "doc.zipper",
+                keywords: "unzip archive extract selected files zip 압축 풀기 압축해제 일부") { AOMFileToolsLauncher.openZip() }
+        // 7.12 (Codex 30-app #1): saved file searches by their names.
+        items += savedSearchRootItems()
+        // 7.12 (Codex NEW-1): each Drop Shelf by its name, pinned shelves first.
+        // One unnamed Default Shelf stays under "Show Drop Shelf" only.
+        let shelves = FilesShelfStore.shared.shelves
+        for (rank, shelf) in shelves.enumerated() where shelves.count > 1 || shelf.name != FilesShelfLibrary.defaultName {
+            let count = shelf.items.count
+            command("files.shelf.\(shelf.id.uuidString)", "\(shelf.name)",
+                    "Drop Shelf · \(count == 1 ? "1 file" : "\(count) files")\(shelf.pinned ? " · pinned" : "") · 보관함",
+                    shelf.pinned ? "pin" : "tray.full",
+                    keywords: "drop shelf dropover yoink files 보관함 선반 파일 모음 \(rank == 0 ? "last used" : "")",
+                    primaryTitle: "Open Shelf") { FilesShelfPanelController.shared.show(shelf: shelf.id) }
+        }
+        command("capture.area", "Capture Area", "Drag a region to capture", "viewfinder",
+                keys: captureKeys(.captureArea)) { CaptureCoordinator.shared.captureArea() }
+        command("capture.window", "Capture Window", "Pick a window to capture", "macwindow",
+                keys: captureKeys(.captureWindow)) {
+            CaptureCoordinator.shared.captureWindowInteractive()
+        }
+        command("capture.fullscreen", "Capture Full Screen", "The display under the pointer", "display",
+                keys: captureKeys(.captureFullscreen)) {
+            CaptureCoordinator.shared.captureFullscreen()
+        }
+        command("capture.text", "Capture Text", "Recognize text in a region and copy it", "text.viewfinder",
+                keys: captureKeys(.ocr)) {
+            CaptureCoordinator.shared.captureText()
+        }
+        command("capture.record", "Record Screen", "Start a screen recording", "record.circle",
+                keys: captureKeys(.recordScreen)) {
+            ScreenRecordingService.shared.promptAndStartRecording()
+        }
+        command("clipboard.shelf", "Open Clipboard Shelf", "Find and paste a copied item", "doc.on.clipboard",
+                keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString) {
+            ClipboardPanelController.shared.show()
+        }
+        let source = session.target?.name
+        let linkSubtitle = source.map { "From \($0): Markdown, rich text and the URL" } ?? "Markdown, rich text and the URL"
+        command("links.copyCurrent", "Copy Link to Current Item", linkSubtitle, "link.badge.plus", primaryTitle: "Copy Link",
+                secondaries: [
+                    PaletteAction(title: "Copy as Markdown", symbol: "text.badge.checkmark") { close(); session.copyLink(style: .markdown) },
+                    PaletteAction(title: "Copy URL", symbol: "link") { close(); session.copyLink(style: .plainURL) },
+                ]) {
+            session.copyLink(style: .rich)
+        }
+        if let app = source {
+            command("menus.shortcuts", "Show Keyboard Shortcuts for \(app)", "Every menu shortcut in \(app), grouped by menu",
+                    "command.square", primaryTitle: "Show") {
+                PaletteShortcutSheet.shared.showForPreviousApp()
+            }
+        }
+        let holdOn = PaletteShortcutSheet.shared.isEnabled
+        command("menus.holdCommand", holdOn ? "Turn Off Hold ⌘ for Shortcuts" : "Turn On Hold ⌘ for Shortcuts",
+                "Hold ⌘ in any app to see its menu shortcuts", "command") {
+            PaletteShortcutSheet.shared.setEnabled(!holdOn)
+            GestureHUD.shared.show(title: holdOn ? "Hold ⌘ Off" : "Hold ⌘ On",
+                                   detail: holdOn ? nil : "Hold ⌘ for \(PaletteShortcutSheet.shared.holdDescription) to see an app's shortcuts.")
+        }
+        command("window.left", "Tile Window Left Half", "Move the front window to the left half", "rectangle.lefthalf.filled") {
+            ActionExecutor.executeAction(TriggerAction(actionType: .snapWindowLeft))
+        }
+        command("window.right", "Tile Window Right Half", "Move the front window to the right half", "rectangle.righthalf.filled") {
+            ActionExecutor.executeAction(TriggerAction(actionType: .snapWindowRight))
+        }
+        command("window.maximize", "Maximize Window", "Fill the visible screen", "arrow.up.left.and.arrow.down.right") {
+            ActionExecutor.executeAction(TriggerAction(actionType: .maximizeWindow))
+        }
+        // 6.5: the tiling layouts that already exist, runnable from a search
+        // (only while searching, so the browsing list stays short).
+        if isSearching {
+            for layout in Self.windowLayouts {
+                command("window.\(layout.id)", layout.title, layout.subtitle, layout.type.iconName, keywords: layout.keywords) {
+                    ActionExecutor.executeAction(TriggerAction(actionType: layout.type))
+                }
+            }
+        }
+        command("window.switcher", "Window Switcher", "Every window with thumbnails, like AltTab", "rectangle.stack",
+                keys: captureKeys(.windowSwitcher)) {
+            WindowSwitcherController.shared.show()
+        }
+        command("window.pinFront", "Pin Front Window", "Keep the front window on top", "pin",
+                keys: captureKeys(.togglePinFrontWindow)) {
+            ActionExecutor.executeAction(TriggerAction(actionType: .togglePinFrontWindow))
+        }
+        command("window.unpinAll", "Unpin All Windows", "Remove every live window pin", "pin.slash") {
+            ActionExecutor.executeAction(TriggerAction(actionType: .unpinAllWindows))
+        }
+        let awake = KeepAwakeService.shared
+        let rules = KeepAwakeRules.shared
+        // The toggle keeps its ID and keys; running, it is "Turn Off" (지금 종료).
+        command("system.keepAwake", keepAwakeTitle, keepAwakeSubtitle, "flask",
+                keys: captureKeys(.keepAwake),
+                keywords: awake.isActive ? "지금 종료 끄기 stop caffeine 잠자기 방지" : "잠자기 방지 카페인 caffeine amphetamine") {
+            awake.toggle(minutes: nil, keepDisplay: false)
+        }
+        // 6.5: durations and the display from ⌘K (KeepingYouAwake's menu).
+        // Each replaces a running session: the new assertion first, so a
+        // refusal leaves the old one running. 6.7: the whole list is the
+        // Keep Awake screen; these three stay findable by name.
+        if isSearching {
+        command("system.keepAwake.30", "Keep Awake for 30 Minutes", "Then the Mac may sleep again · 30분 잠자기 방지", "timer",
+                keywords: "30분 30 minutes 30m caffeine 잠자기") {
+            awake.start(minutes: 30, keepDisplay: false)
+        }
+        command("system.keepAwake.60", "Keep Awake for 1 Hour", "Then the Mac may sleep again · 1시간 잠자기 방지", "timer",
+                keywords: "1시간 60분 1 hour 60 minutes caffeine 잠자기") {
+            awake.start(minutes: 60, keepDisplay: false)
+        }
+        command("system.keepAwake.display", "Keep Display On", "The display and the Mac stay awake until turned off · 화면 계속 켜기",
+                "sun.max", keywords: "화면 켜기 화면 유지 화면 계속 display screen awake caffeine") {
+            awake.start(minutes: nil, keepDisplay: true)
+        }
+        }
+        if rules.whileExternalDisplay {
+            // A manual Turn Off lasts until the next display or power change;
+            // this one stops the rule itself (자동 규칙 끄기).
+            command("system.keepAwake.rule", "Turn Off Keep Awake While a Display Is Connected",
+                    "Stops the automatic rule, not just this session · 자동 규칙 끄기", "display.2",
+                    keywords: "외장 모니터 자동 규칙 끄기 external display rule keep awake") {
+                rules.whileExternalDisplay = false
+                GestureHUD.shared.show(title: "Keep Awake Rule Off", detail: "A connected display no longer keeps the Mac awake.")
+            }
+        }
+        command("audio.mixer", "App Audio Mixer", "Per-app volume and mute (macOS 14.2+)", "slider.horizontal.3") {
+            AppAudioMixerService.shared.showPanel()
+        }
+        // 6.5: HomePod plays nothing while the app's controls work.
+        command("audio.reconnect", "Reconnect App Audio",
+                "When a HomePod stays silent while the app plays · 홈팟 소리 복구", "arrow.triangle.2.circlepath",
+                keywords: "homepod airplay 홈팟 에어플레이 소리 무음 복구 다시 연결 reconnect repair silent") {
+            AudioRecovery.reconnect()
+        }
+        command("audio.check", "Check HomePod Audio", "Why it crackles, the last 30 minutes, which app to reopen · 홈팟 끊김 점검", "stethoscope",
+                keywords: "homepod airplay 홈팟 지지직 끊김 crackle 점검 check memory 메모리") {
+            AudioRecovery.checkHomePod()
+        }
+        command("audio.restartCoreAudio", "Restart Core Audio…",
+                "Silent in every app · asks for a password · 오디오 재시작",
+                "waveform.badge.exclamationmark",
+                keywords: "coreaudiod core audio homepod airplay 홈팟 오디오 재시작 restart") {
+            AudioRecovery.restartCoreAudio()
+        }
+        command("clipboard.stack.next", "Paste Next in Stack", "Paste the next queued item · 순서대로 붙여넣기",
+                "doc.on.clipboard", keywords: "paste stack next 다음 붙여넣기") {
+            ClipboardPanelController.shared.pasteNext()
+        }
+        command("menus.edit", "Floating Menus & Widgets", "Create menus, clocks and variable widgets · 플로팅 메뉴",
+                "rectangle.grid.2x2") {
+            FloatingMenuController.shared.edit()
+        }
+        items.append(PaletteItem(id: "quicklinks.edit", title: "Edit Quicklinks…",
+                                 subtitle: "Keywords that search a site: g Google, n Naver, gh GitHub …", icon: "link.circle",
+                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay) { editingQuicklinks = true }))
+        items.append(PaletteItem(id: "links.router", title: "Link Rules…",
+                                 subtitle: "Open links in the right browser or app and remove tracking parameters",
+                                 icon: "arrow.triangle.branch", section: .commands,
+                                 primary: PaletteAction(title: "Edit", effect: .stay) { editingLinkRouter = true }))
+        // 6.7: Raycast's System Commands are found from the root search too.
+        if isSearching {
+            items += PaletteSystemCommand.all.map(systemCommandItem)
+            items += batteryItems()
+            items += PaletteAICommand.all.map(aiCommandItem)
+        }
+        return items
+    }
+
+    func automationCatalogItems() -> [PaletteItem] {
+        ActionType.allCases.map { type in
+            PaletteItem(id: "action.\(type.rawValue)", title: type.rawValue, subtitle: type.description,
+                        icon: type.iconName, section: .commands,
+                        primary: PaletteAction(title: "Configure Automation") {
+                            close(); showAOM(); appState.createDraft(for: type)
+                        })
+        }
+    }
+
+    private func automationItems() -> [PaletteItem] {
+        appState.currentPreset.triggers.map { trigger in
+            var keys: String?
+            if case .keyboardShortcut(let shortcut) = trigger.input { keys = shortcut.displayString }
+            // Never offer a list-level run for Type Text (it could type a stored password).
+            var secondaries: [PaletteAction] = []
+            if trigger.isEnabled, !trigger.actions.isEmpty, !trigger.aomTypesText {
+                secondaries = [PaletteAction(title: "Run Now", symbol: "play") {
+                    close()
+                    ActionExecutor.executeActions(trigger.actions, fromTrackpad: trigger.input.category == .trackpad,
+                                                  triggerID: trigger.id)
+                }]
+            }
+            return PaletteItem(id: "trigger.\(trigger.id.uuidString)", title: trigger.displayName,
+                               subtitle: trigger.aomRowDetail, icon: AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category),
+                               section: .automations, shortcut: keys,
+                               primary: PaletteAction(title: "Open in Editor") {
+                                   close()
+                                   appState.selectedActivationGroupID = trigger.activationGroupID
+                                   if trigger.activationGroupID == nil {
+                                       appState.selectedAppTarget = (trigger.appBundleID ?? "").isEmpty ? .allApps
+                                           : appState.currentPreset.appTargets.first { $0.bundleID == trigger.appBundleID } ?? .allApps
+                                   }
+                                   appState.selectedTrigger = trigger
+                                   appState.selectedMainTab = .gestures
+                                   showAOM()
+                               },
+                               secondaries: secondaries)
+        }
+    }
+
+    private func clipboardItems() -> [PaletteItem] {
+        clipboardStore.entries.prefix(20).map { entry in
+            var item = PaletteItem(
+                id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),
+                subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.joined(separator: " · "),
+                icon: entry.kind.symbol, section: .clipboard,
+                primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {
+                    close(); copyEntry(entry.id, plainText: false)
+                },
+                secondaries: entry.kind == .text || entry.kind == .link
+                    ? [PaletteAction(title: "Copy as Plain Text", symbol: "textformat") {
+                        close(); copyEntry(entry.id, plainText: true)
+                    }]
+                    : [])
+            item.sendText = entry.kind == .text || entry.kind == .link ? entry.text : nil
+            return item
+        }
+    }
+
+    /// 6.7 (report A3): a copy that fails says so instead of closing silently.
+    @discardableResult
+    func copyEntry(_ id: UUID, plainText: Bool) -> Bool {
+        do {
+            _ = try clipboardStore.write(entryIDs: [id], plainText: plainText)
+            return true
+        } catch {
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
+            return false
+        }
+    }
+
+    private func captureItems() -> [PaletteItem] {
+        captureHistory.entries.prefix(6).map { capture in
+            PaletteItem(
+                id: "capture.\(capture.id.uuidString)", title: capture.displayName,
+                subtitle: "\(Int(capture.pixelSize.width))×\(Int(capture.pixelSize.height)) · \(AOMRelativeTime.string(capture.capturedAt))",
+                icon: capture.kind == .videoRecording ? "film" : "photo", section: .captures,
+                primary: PaletteAction(title: "Edit") { close(); CaptureItemActions.edit(capture) },
+                secondaries: [PaletteAction(title: "Copy", symbol: "doc.on.doc") { close(); CaptureItemActions.copy(capture) }])
+        }
+    }
+
+    func fileActions(_ file: PaletteFile) -> [PaletteAction] {
+        [PaletteAction(title: "Show in Finder", symbol: "folder") {
+            close(); NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        },
+         PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
+             close(); copyToClipboard(file.url.path, announce: file.url.path)
+         }]
+    }
+
+    private func fileItem(_ file: PaletteFile, id: String, title: String? = nil) -> PaletteItem {
+        let folder = (file.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        var item = PaletteItem(id: id, title: title ?? file.name,
+                           subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
+                           primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+                               close(); NSWorkspace.shared.open(file.url)
+                           },
+                           secondaries: fileActions(file), accessory: AOMRelativeTime.string(file.date),
+                           image: session.icon(forPath: file.url.path))
+        item.sendText = file.url.path
+        return item
+    }
+
+    private func recentFileItems() -> [PaletteItem] {
+        var items: [PaletteItem] = []
+        if let download = recentFiles.latestDownload {
+            items.append(fileItem(download, id: "files.latestDownload", title: "Latest Download"))
+        }
+        if let screenshot = recentFiles.latestScreenshot {
+            items.append(fileItem(screenshot, id: "files.latestScreenshot", title: "Latest Screenshot"))
+        }
+        let recent = isSearching
+            ? recentFiles.recent.filter { PaletteFuzzy.score(trimmed, $0.name) != nil }.prefix(6)
+            : recentFiles.recent.prefix(5)
+        items += recent.map { fileItem($0, id: "files.recent.\($0.url.path)") }
+        return items
+    }
+
+    private func navigationItems() -> [PaletteItem] {
+        var items = AOMMainTab.allCases.map { tab in
+            var item = PaletteItem(id: "go.\(tab.rawValue)", title: tab.title, subtitle: tab.subtitle,
+                                  icon: tab.sidebarSymbol, section: .navigation,
+                                  shortcut: tab.shortcutKey.map { "⌘\($0.character)" },
+                                  primary: PaletteAction(title: "Open") { close(); appState.selectedMainTab = tab; showAOM() })
+            item.keywords = tab.discoveryKeywords
+            item.identity = tab.identity
+            return item
+        }
+        items += SettingsCategory.allCases.map { category in
+            var item = PaletteItem(id: "settings.\(category.rawValue)", title: "\(category.title) Settings",
+                        subtitle: "Settings › \(category.title)", icon: category.symbol, section: .navigation,
+                        primary: PaletteAction(title: "Open Settings") {
+                            close(); openAOMSettings()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: category.rawValue)
+                            }
+                        })
+            item.keywords = category.discoveryKeywords
+            item.identity = category.identity
+            return item
+        }
+        items += LauncherTool.entries.map { tool in
+            var item = PaletteItem(id: tool.id, title: tool.title, subtitle: tool.subtitle, icon: tool.symbol,
+                                   section: .commands, primary: PaletteAction(title: "Open", effect: .push(.tool(tool))) {})
+            item.aliases = tool.aliases
+            return item
+        }
+        items.append(PaletteItem(id: "go.settings", title: "Settings", subtitle: "Open All of MacOS Settings",
+                                 icon: "gearshape", section: .navigation, shortcut: "⌘,",
+                                 primary: PaletteAction(title: "Open") { close(); openAOMSettings() }))
+        return items
+    }
+
+    // BTT / Raycast launcher: installed apps, plus running apps elsewhere
+    // (an external volume, Downloads). 6.5: Hide, Quit, Force Quit… and
+    // Uninstall… after Show in Finder, so ↩ and ⌘↩ never change meaning.
+    var runningAppURLs: [URL] {
+        NSWorkspace.shared.runningApplications.compactMap { $0.activationPolicy == .regular && !$0.isTerminated ? $0.bundleURL : nil }
+    }
+
+    private func applicationItems() -> [PaletteItem] {
+        let runningKeys = PaletteAppControl.runningKeys()
+        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs)
+        return PaletteApplications.matching(trimmed, in: apps).map { applicationItem($0, runningKeys: runningKeys) }
+    }
+
+    /// 6.7 (report L3): apps picked from a search come back under
+    /// Suggestions in the empty launcher, as the commands always did.
+    private func suggestedApplicationItems() -> [PaletteItem] {
+        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs)
+        let byID = Dictionary(apps.map { ("app.\($0.url.path)", $0) }, uniquingKeysWith: { first, _ in first })
+        let picked = PaletteKnowledgeStore.shared.knowledge.suggestions(among: Array(byID.keys), limit: 5, now: Date())
+        guard !picked.isEmpty else { return [] }
+        let runningKeys = PaletteAppControl.runningKeys()
+        return picked.compactMap { byID[$0] }.map { applicationItem($0, runningKeys: runningKeys) }
+    }
+
+    private func applicationItem(_ app: PaletteApplications.App, runningKeys: Set<String>) -> PaletteItem {
+        let key = PaletteAppControl.installedKey(app.url)
+        let bundleID = PaletteApplications.bundleID(for: app.url)
+        let isRunning = runningKeys.contains(key)
+        let secondaries = PaletteAppControl.commands(isRunning: isRunning, bundleID: bundleID, path: key).map { command in
+            appCommandAction(command, app: app)
+        }
+        return PaletteItem(id: "app.\(app.url.path)", title: app.name, subtitle: app.url.deletingLastPathComponent().path,
+                           icon: "app", section: .applications,
+                           primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+                               close(); NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+                           },
+                           secondaries: secondaries, accessory: isRunning ? "Running" : nil,
+                           image: session.icon(forPath: app.url.path), secondaryLimit: .max)
+    }
+
+    /// 6.7: Force Quit… asks in the panel and Uninstall… opens the review in
+    /// the panel (the Codex spec, test 14); the rest close it as before.
+    private func appCommandAction(_ command: PaletteAppControl.Command, app: PaletteApplications.App) -> PaletteAction {
+        switch command {
+        case .uninstall:
+            return PaletteAction(title: command.title, symbol: command.symbol, effect: .push(.uninstallReview(app.url))) {}
+        case .forceQuit:
+            return PaletteAction(title: command.title, symbol: command.symbol, effect: .stay, isDestructive: true) {
+                confirmForceQuit(PaletteAppControl.instances(of: app.url), name: app.name, path: PaletteAppControl.installedKey(app.url))
+            }
+        default:
+            return PaletteAction(title: command.title, symbol: command.symbol) { runAppCommand(command, app: app) }
+        }
+    }
+
+    private func runAppCommand(_ command: PaletteAppControl.Command, app: PaletteApplications.App) {
+        close()
+        switch command {
+        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([app.url])
+        case .hide: PaletteAppControl.hide(app.url, name: app.name)
+        case .quit: PaletteAppControl.quit(app.url, name: app.name)
+        case .forceQuit, .uninstall: break
+        }
+    }
+
+    /// Force Quit inside the panel: the app's name and copy in the question,
+    /// Cancel selected, and the same instances checked again on confirm.
+    func confirmForceQuit(_ instances: [NSRunningApplication], name: String, path: String?) {
+        let targets = instances.filter { !$0.isTerminated && !PaletteAppControl.isProtected($0.bundleIdentifier) }
+        guard !targets.isEmpty else {
+            screens.show("\(name) isn't running")
+            return
+        }
+        let place = path.map { (URL(fileURLWithPath: $0).deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+        let count = targets.count > 1 ? " (\(targets.count) instances)" : ""
+        confirm(PaletteConfirmation(
+            title: "Force Quit “\(name)”\(count)?",
+            message: "\(name)\(place.map { " from \($0)" } ?? "") closes at once. Unsaved changes in it are lost.",
+            confirmTitle: "Force Quit \(name)", symbol: "exclamationmark.octagon.fill") {
+            let sent = targets.filter { target in
+                !target.isTerminated && target.bundleURL?.standardizedFileURL.path == path && target.forceTerminate()
+            }
+            GestureLog.shared.logFromAnyThread("Force quit \(name) from the launcher (\(sent.count) of \(targets.count))", level: .action)
+            guard !sent.isEmpty else { announce("\(name) had already quit or changed; nothing was force quit"); return }
+            announce("Force quitting \(name)…")
+            // forceTerminate() can return before the process ends (Codex review K3).
+            Self.whenTerminated(sent, triesLeft: 30) { ended in
+                announce(ended ? "\(name) was force quit" : "\(name) is still running after Force Quit")
+            }
+        })
+    }
+
+    func menuItems() -> [PaletteItem] {
+        guard let target = session.target else { return [] }
+        switch session.menu {
+        case .ready(let snapshot):
+            let appIcon = target.bundleID.flatMap { session.icon(forBundleID: $0) }
+            return PaletteMenuSearch.results(snapshot.items, query: trimmed, limit: 8).map { item in
+                PaletteItem(id: "menu.\(item.id)", title: item.title, subtitle: item.path.joined(separator: " › "),
+                            icon: "filemenu.and.selection", section: .menuItems, shortcut: item.shortcut,
+                            primary: PaletteAction(title: "Choose in \(target.name)", symbol: "cursorarrow.click") {
+                                close(); session.choose(item)
+                            },
+                            accessory: item.isEnabled ? (item.isChecked ? "On" : nil) : "Unavailable",
+                            image: appIcon, isDimmed: !item.isEnabled)
+            }
+        case .failed(.notTrusted):
+            return [PaletteItem(id: "menu.permission", title: "Allow Accessibility to Search \(target.name) Menus",
+                                subtitle: "Menu search reads the menu bar through Accessibility", icon: "hand.raised",
+                                section: .menuItems, primary: PaletteAction(title: "Open Settings") {
+                                    close()
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }, placement: .fallback)]
+        case .idle, .loading, .failed(.unreadable):
+            return []
+        }
+    }
+
+    private func bookmarkItems() -> [PaletteItem] {
+        var items = PaletteBookmarkSearch.results(session.bookmarks, query: trimmed, limit: 8).map { bookmark in
+            let place = [bookmark.url.host, bookmark.folderPath.isEmpty ? nil : bookmark.folderPath].compactMap { $0 }
+                .joined(separator: " · ")
+            return PaletteItem(id: "bookmark.\(bookmark.id)", title: bookmark.title, subtitle: place, icon: "bookmark",
+                               section: .bookmarks,
+                               primary: PaletteAction(title: "Open in \(bookmark.browser.name)", symbol: "arrow.up.forward.app") {
+                                   close(); PaletteBookmarkOpener.open(bookmark)
+                               },
+                               secondaries: [
+                                   PaletteAction(title: "Copy URL", symbol: "doc.on.doc") {
+                                       close(); copyToClipboard(bookmark.url.absoluteString, announce: bookmark.url.absoluteString)
+                                   },
+                                   PaletteAction(title: "Copy as Markdown", symbol: "text.badge.checkmark") {
+                                       close()
+                                       let link = PaletteLink(title: bookmark.title, url: bookmark.url)
+                                       PaletteLinkFormat.write([link], style: .markdown)
+                                       GestureHUD.shared.show(title: "Copied", detail: PaletteLinkFormat.markdown(link))
+                                   },
+                               ],
+                               accessory: bookmark.profileName, image: session.icon(forBundleID: bookmark.browser.bundleID))
+        }
+        if session.safariAccess == .needsFullDiskAccess, trimmed.count >= 2 {
+            items.append(PaletteItem(id: "bookmark.safari.permission", title: "Allow Full Disk Access to Search Safari Bookmarks",
+                                     subtitle: "Safari keeps bookmarks in a folder only Full Disk Access can read",
+                                     icon: "lock.shield", section: .bookmarks,
+                                     primary: PaletteAction(title: "Open Settings") {
+                                         close(); NSWorkspace.shared.open(PaletteBookmarkOpener.fullDiskAccessURL)
+                                     }, placement: .fallback))
+        }
+        return items
+    }
+
+    private func fallbackItems() -> [PaletteItem] {
+        var items: [PaletteItem] = []
+        // 6.9: Raycast's Quick AI fallback (⇥ does the same from the field).
+        let question = trimmed
+        items.append(PaletteItem(id: "fallback.ai", title: "Ask \(ai.model.title) “\(question)”",
+                                 subtitle: "Streams the answer here · ⇥", icon: "sparkles", section: .fallback,
+                                 primary: PaletteAction(title: "Ask", symbol: "sparkles", effect: .stay) { askAI(question) },
+                                 placement: .fallback, accessory: "⇥"))
+        if PaletteQuicklinks.match(query, in: quicklinks.links) == nil {
+            for keyword in ["g", "n"] {
+                guard let link = quicklinks.links.first(where: { $0.isEnabled && $0.keyword == keyword }),
+                      let url = PaletteQuicklinks.url(for: link, query: trimmed) else { continue }
+                items.append(PaletteItem(id: "fallback.\(keyword)", title: "Search \(link.name) for “\(trimmed)”",
+                                         subtitle: url.host ?? "", icon: "magnifyingglass", section: .fallback,
+                                         primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+                                             close(); NSWorkspace.shared.open(url)
+                                         }, placement: .fallback, accessory: link.keyword))
+            }
+        }
+        let text = trimmed
+        items.append(PaletteItem(id: "files.search", title: "Search Files for “\(text)”",
+                                 subtitle: "Spotlight results in this launcher", icon: "doc.text.magnifyingglass", section: .files,
+                                 primary: PaletteAction(title: "Search", effect: .push(.tool(.files(text)))) {},
+                                 placement: .fallback))
+        return items
+    }
+
+    /// Searching ranks one flat list; menus, bookmarks and files are capped
+    /// by their own searches before they get here.
+    /// 6.5: built once per query and change of a source, not on every
+    /// hover or arrow key (each rebuild ranked every row, the apps and, while
+    /// searching, all 242 actions).
+    var results: [PaletteItem] {
+        let route = navigation.current
+        return resultsCache.items(for: .init(query: query, refresh: refreshToken, generation: generation,
+                                             route: route.map { "\($0)" } ?? "")) {
+            let items: [PaletteItem]
+            if let route {
+                switch route {
+                case .confirm: items = confirmationItems()
+                // The field is the composer here, not a filter.
+                case .ai: items = aiItems()
+                // The main window's matcher (body text, from:, type:), not titles only.
+                case .clipboard: items = clipboardHistoryItems()
+                // Results and progress rows are never filtered away (Codex review U4).
+                case .uninstallReview where screens.uninstall?.phase != .review: items = uninstallReviewItems()
+                // 7.2: here the field is the search (brew search, Spotlight, names) or an input.
+                case .tool(let tool) where tool.takesQuery: items = toolItems(tool)
+                case .emoji: items = emojiItems()
+                case .symbols: items = symbolItems()
+                case .contacts: items = contactItems()
+                case .hotkey, .hotkeyFinder, .newSnippet, .scriptArgument, .snippetArguments, .saveSearch, .availability,
+                     .clipboardDiff: items = routeItems(route)
+                // 7.3: loading, error and "Show More" rows stay while typing.
+                case .folder(let url):
+                    let rows = folderItems(url)
+                    let fixed: Set<String> = ["folder.loading", "folder.error"]
+                    items = rows.contains { fixed.contains($0.id) } ? rows
+                        : PaletteSearch.filtered(rows.filter { $0.id != "folder.more" }, query: query) + rows.filter { $0.id == "folder.more" && query.isEmpty }
+                default: items = PaletteSearch.filtered(routeItems(route), query: query)
+                }
+            } else {
+                items = PaletteSearch.results(for: AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
+                                                                           mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow),
+                                              query: query, knowledge: PaletteKnowledgeStore.shared.knowledge)
+            }
+            screens.remember(items.map(\.id))
+            return items
+        }
+    }
+
+    func sourcesChanged() {
+        // After the change lands (objectWillChange fires before it).
+        DispatchQueue.main.async { generation &+= 1 }
+    }
+
+    /// Runs one of a row's actions and lets ⌘K learn the pick. In the
+    /// launcher the panel goes first and, unless the row opens AOM itself,
+    /// the app that was in front is active again when the action runs.
+    func perform(_ action: PaletteAction?, of item: PaletteItem) {
+        guard let action, !item.isDimmed else { return }
+        // 7.11: a row that closes the launcher sends the next open back to the root.
+        if host == .launcher, case .close = action.effect { AOMLauncherController.shared.resetOnNextOpen() }
+        // ⌘K learns root picks only: a row inside a screen (an app to kill,
+        // a confirmation) never becomes the default for a similar search.
+        if navigation.isRoot, item.section != .recent { PaletteKnowledgeStore.shared.record(itemID: item.id, query: query) }
+        // 7.2 (report 05 §3-D): the search comes back under Recent searches.
+        if navigation.isRoot, isSearching, item.section != .recent, item.section != .calculator {
+            PaletteRecentQueryStore.shared.record(trimmed)
+        }
+        switch action.effect {
+        case .push(let route):
+            push(route)
+            return
+        case .stay:
+            action.run()
+            sourcesChanged()
+            return
+        case .close:
+            break
+        }
+        guard host == .launcher, !PaletteLauncherRouting.keepsPanel(item.id) else { action.run(); return }
+        AOMLauncherController.shared.dismiss(restoringFocus: PaletteLauncherRouting.restoresFocus(id: item.id,
+                                                                                                 section: item.section,
+                                                                                                 action: action.title)) {
+            action.run()
+        }
+    }
+}

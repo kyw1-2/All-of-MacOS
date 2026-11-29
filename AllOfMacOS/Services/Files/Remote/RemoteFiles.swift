@@ -38,6 +38,10 @@ struct RemoteConnection: Codable, Identifiable, Equatable {
     var port: Int = 0
     /// The folder a connection opens at.
     var rootPath: String = "/"
+    /// Public HTTPS prefix that corresponds to rootPath.
+    var publicBaseURL: String?
+    /// S3 signed link lifetime. Nil preserves existing connection profiles.
+    var signedLinkDays: Int?
 }
 
 struct RemoteItem: Equatable, Identifiable {
@@ -117,26 +121,17 @@ enum RemoteKeychain {
 
     static func secret(for id: UUID) -> String? {
         guard !PresetManager.isRunningTests else { return nil }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: id.uuidString, kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        let (status, data) = AOMKeychain(service: service).read(id.uuidString)
+        guard status == errSecSuccess, let data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     @discardableResult
     static func setSecret(_ value: String?, for id: UUID, label: String) -> Bool {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                   kSecAttrAccount as String: id.uuidString]
-        SecItemDelete(base as CFDictionary)
-        guard let value, !value.isEmpty else { return true }
-        var add = base
-        add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrLabel as String] = "All of MacOS — \(label)"
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        let data = value.flatMap { $0.isEmpty ? nil : Data($0.utf8) }
+        return AOMKeychain(service: service).set(data, account: id.uuidString, label: "All of MacOS — \(label)") == errSecSuccess
     }
+
 }
 
 enum RemoteClients {
@@ -314,6 +309,12 @@ struct S3Client: RemoteClient {
         return components.url ?? endpoint
     }
 
+    func shareURL(path: String, seconds: Int) -> URL? {
+        guard endpoint.scheme?.lowercased() == "https", !accessKey.isEmpty, !secretKey.isEmpty else { return nil }
+        let base = url(key: Self.key(path))
+        return S3Signer.presign(base, accessKey: accessKey, secretKey: secretKey, region: region, date: now(), seconds: seconds)
+    }
+
     private func signed(_ method: String, key: String, query: [(String, String)] = []) -> URLRequest {
         var request = URLRequest(url: url(key: key, query: query))
         request.httpMethod = method
@@ -388,11 +389,7 @@ enum S3Signer {
 
     static func sign(_ request: inout URLRequest, accessKey: String, secretKey: String, region: String, date: Date) {
         guard let url = request.url, let host = url.host else { return }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        let amzDate = formatter.string(from: date)
+        let amzDate = timestamp(date)
         let day = String(amzDate.prefix(8))
         let hostHeader = url.port.map { "\(host):\($0)" } ?? host
         let payload = "UNSIGNED-PAYLOAD"
@@ -408,14 +405,46 @@ enum S3Signer {
                          signedHeaders,
                          payload].joined(separator: "\n")
         let scope = "\(day)/\(region)/s3/aws4_request"
-        let toSign = ["AWS4-HMAC-SHA256", amzDate, scope, hex(SHA256.hash(data: Data(canonical.utf8)))].joined(separator: "\n")
-        var key = SymmetricKey(data: Data("AWS4\(secretKey)".utf8))
+        let signature = sign(canonical, timestamp: amzDate, scope: scope, secret: secretKey, day: day, region: region)
+        request.setValue("AWS4-HMAC-SHA256 Credential=\(accessKey)/\(scope), SignedHeaders=\(signedHeaders), Signature=\(signature)",
+                         forHTTPHeaderField: "Authorization")
+    }
+
+    static func presign(_ url: URL, accessKey: String, secretKey: String, region: String, date: Date, seconds: Int) -> URL? {
+        guard (1...604_800).contains(seconds), var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let host = components.host, !host.isEmpty, components.scheme == "https",
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        let time = timestamp(date)
+        let day = String(time.prefix(8))
+        let scope = "\(day)/\(region)/s3/aws4_request"
+        let query = [("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+                     ("X-Amz-Credential", accessKey + "/" + scope), ("X-Amz-Date", time),
+                     ("X-Amz-Expires", String(seconds)), ("X-Amz-SignedHeaders", "host")]
+            .map { $0.0 + "=" + encode($0.1) }.joined(separator: "&")
+        let hostHeader = components.port.map { "\(host):\($0)" } ?? host
+        let path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
+        let canonical = ["GET", path, query, "host:\(hostHeader)\n", "host", "UNSIGNED-PAYLOAD"].joined(separator: "\n")
+        let signature = sign(canonical, timestamp: time, scope: scope, secret: secretKey, day: day, region: region)
+        components.percentEncodedQuery = query + "&X-Amz-Signature=" + signature
+        return components.url
+    }
+
+    private static func timestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        return formatter.string(from: date)
+    }
+
+    private static func sign(_ canonical: String, timestamp: String, scope: String, secret: String, day: String, region: String) -> String {
+        let toSign = ["AWS4-HMAC-SHA256", timestamp, scope, hex(SHA256.hash(data: Data(canonical.utf8)))].joined(separator: "\n")
+        var key = SymmetricKey(data: Data("AWS4\(secret)".utf8))
         for part in [day, region, "s3", "aws4_request"] {
             key = SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data(part.utf8), using: key)))
         }
-        let signature = hex(HMAC<SHA256>.authenticationCode(for: Data(toSign.utf8), using: key))
-        request.setValue("AWS4-HMAC-SHA256 Credential=\(accessKey)/\(scope), SignedHeaders=\(signedHeaders), Signature=\(signature)",
-                         forHTTPHeaderField: "Authorization")
+        return hex(HMAC<SHA256>.authenticationCode(for: Data(toSign.utf8), using: key))
     }
 
     static func hex<D: Sequence>(_ bytes: D) -> String where D.Element == UInt8 {
@@ -515,34 +544,22 @@ struct SFTPClient: RemoteClient {
     func run(_ commands: [String]) async throws -> String {
         let destination = self.destination, port = self.port
         guard Self.isSafeDestination(destination) else { throw RemoteError.badAddress }
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/sftp")
-                var arguments = ["-b", "-", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
-                if port > 0 { arguments += ["-P", String(port)] }
-                // "--" ends the options: the destination is never one.
-                process.arguments = arguments + ["--", destination]
-                let input = Pipe(), output = Pipe(), errors = Pipe()
-                process.standardInput = input
-                process.standardOutput = output
-                process.standardError = errors
-                do { try process.run() } catch { continuation.resume(throwing: error); return }
-                input.fileHandleForWriting.write(Data((commands.joined(separator: "\n") + "\n").utf8))
-                try? input.fileHandleForWriting.close()
-                let out = output.fileHandleForReading.readDataToEndOfFile()
-                let err = errors.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                if process.terminationStatus == 0 {
-                    continuation.resume(returning: String(decoding: out, as: UTF8.self))
-                } else {
-                    let message = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let last = message.split(separator: "\n").last.map(String.init) ?? message
-                    continuation.resume(throwing: RemoteError.sftp(SFTPClient.explain(message.contains("Host key") ? message : last,
-                                                                                      destination: destination)))
-                }
-            }
-        }
+        return try await Task.detached(priority: .userInitiated) {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let batch = directory.appendingPathComponent("batch")
+            try (commands.joined(separator: "\n") + "\n").write(to: batch, atomically: true, encoding: .utf8)
+            var arguments = ["-b", batch.path, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+            if port > 0 { arguments += ["-P", String(port)] }
+            let result = FilesProcess.run("/usr/bin/sftp", arguments + ["--", destination], timeout: 300)
+            if result.timedOut { throw RemoteError.sftp("SFTP transfer timed out.") }
+            if result.succeeded { return result.stdout }
+            let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let last = message.split(separator: "\n").last.map(String.init) ?? message
+            throw RemoteError.sftp(Self.explain(message.contains("Host key") ? message : last, destination: destination))
+        }.value
     }
 
     /// A path as one sftp batch argument. Backslash and quote are escaped;

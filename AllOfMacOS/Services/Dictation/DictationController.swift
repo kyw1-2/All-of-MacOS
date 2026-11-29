@@ -1,0 +1,418 @@
+import AppKit
+import AVFoundation
+import Carbon
+import os
+import Speech
+import SwiftUI
+
+enum DictationSettings {
+    static let shortcutKey = "AOMDictationShortcut"
+    static let languageKey = "AOMDictationLanguage"
+    static let vocabularyKey = "AOMDictationVocabulary"
+    static let cleanupKey = "AOMDictationCleanup"
+    static let appStylesKey = "AOMDictationAppStyles"
+    static let historyKey = "AOMDictationHistory"
+
+    enum Shortcut: String, CaseIterable {
+        case off, hold, function
+        var title: String {
+            switch self {
+            case .off: "Off"
+            case .hold: "Hold ⌃⌥D"
+            case .function: "Press fn twice"
+            }
+        }
+    }
+
+    static var shortcut: Shortcut {
+        UserDefaults.standard.string(forKey: shortcutKey).flatMap(Shortcut.init(rawValue:)) ?? .hold
+    }
+
+    static var systemDictationIsOff: Bool {
+        let prefs = UserDefaults(suiteName: "com.apple.speech.recognition.AppleSpeechRecognition.prefs")
+        // An unknown preference must not claim the system's fn shortcut.
+        if let enabled = prefs?.object(forKey: "DictationIMMasterDictationEnabled") as? Bool { return !enabled }
+        return UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleDictationAutoEnable") as? Bool == false
+    }
+
+    static var locale: Locale {
+        let chosen = UserDefaults.standard.string(forKey: languageKey)
+        if let chosen, chosen != "auto" { return Locale(identifier: chosen) }
+        let koreanKeyboard = InputSources.currentID()?.lowercased().contains("korean") == true
+        return Locale(identifier: koreanKeyboard ? "ko-KR" : "en-US")
+    }
+
+    enum Style: String, CaseIterable, Identifiable {
+        case natural, concise, formal
+        var id: Self { self }
+        var title: String { rawValue.capitalized }
+        var instruction: String {
+            switch self {
+            case .natural: "Keep the speaker’s tone."
+            case .concise: "Use a concise style."
+            case .formal: "Use a formal style."
+            }
+        }
+    }
+
+    static var appStyles: [String: String] {
+        UserDefaults.standard.dictionary(forKey: appStylesKey) as? [String: String] ?? [:]
+    }
+
+    static var vocabulary: [String] {
+        Array((UserDefaults.standard.stringArray(forKey: vocabularyKey) ?? []).prefix(100))
+    }
+}
+
+@MainActor
+final class DictationController: ObservableObject {
+    static let shared = DictationController()
+    @Published private(set) var shortcutStatus = ""
+
+    private var engine: AVAudioEngine?
+    private var session: DictationSpeechSession?
+    private var preparation: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+    private var delivery: Task<Void, Never>?
+    private var app: NSRunningApplication?
+    private var target: TextSelectionElement?
+    private var id: UUID?
+    private var cancelled: OSAllocatedUnfairLock<Bool>?
+    private var latest = ""
+    private var stopping = false
+    private var panel: NSPanel?
+    private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var lastFn: TimeInterval?
+    private var fnHeld = false
+    private var hotkey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private var activationObserver: NSObjectProtocol?
+
+    func refreshShortcut() {
+        unregisterShortcut()
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        switch DictationSettings.shortcut {
+        case .off: shortcutStatus = ""
+        case .function:
+            shortcutStatus = DictationSettings.systemDictationIsOff
+                ? "Double-press fn to start, then press fn to finish."
+                : "Turn off macOS Dictation in Keyboard settings before using fn."
+        case .hold:
+            var specs = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                         EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
+            let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+                guard let event, let context else { return OSStatus(eventNotHandledErr) }
+                var key = EventHotKeyID()
+                guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                        nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
+                      key.signature == 0x414F4D44 else { return OSStatus(eventNotHandledErr) }
+                let controller = Unmanaged<DictationController>.fromOpaque(context).takeUnretainedValue()
+                let pressed = GetEventKind(event) == kEventHotKeyPressed
+                DispatchQueue.main.async {
+                    guard DictationSettings.shortcut == .hold else { return }
+                    if pressed { _ = controller.start() } else { _ = controller.finish() }
+                }
+                return noErr
+            }, specs.count, &specs, Unmanaged.passUnretained(self).toOpaque(), &handler)
+            let id = EventHotKeyID(signature: 0x414F4D44, id: 1)
+            let result = status == noErr ? RegisterEventHotKey(2, UInt32(controlKey | optionKey), id,
+                                                               GetApplicationEventTarget(), 0, &hotkey) : status
+            shortcutStatus = result == noErr ? "Hold ⌃⌥D to speak, then release to insert." : "Couldn’t register ⌃⌥D (\(result))."
+        }
+        refreshMonitors()
+    }
+
+    private func unregisterShortcut() {
+        if let hotkey { UnregisterEventHotKey(hotkey); self.hotkey = nil }
+        if let handler { RemoveEventHandler(handler); self.handler = nil }
+        lastFn = nil
+        fnHeld = false
+    }
+
+    private func refreshMonitors() {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
+        let watchesFn = DictationSettings.shortcut == .function
+        guard watchesFn || id != nil else { return }
+        let mask: NSEvent.EventTypeMask = watchesFn ? [.keyDown, .flagsChanged] : .keyDown
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handle(type: event.type, code: event.keyCode, down: event.modifierFlags.contains(.function),
+                             at: event.timestamp) == true ? nil : event
+            }
+        }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            let type = event.type, code = event.keyCode, down = event.modifierFlags.contains(.function), time = event.timestamp
+            DispatchQueue.main.async { _ = self?.handle(type: type, code: code, down: down, at: time) }
+        }
+    }
+
+    private func handle(type: NSEvent.EventType, code: UInt16, down: Bool, at time: TimeInterval) -> Bool {
+        if type == .keyDown {
+            lastFn = nil
+            if code == 53, id != nil { cancel(); return true }
+        }
+        guard type == .flagsChanged, code == 63,
+              DictationSettings.shortcut == .function, DictationSettings.systemDictationIsOff else { return false }
+        defer { fnHeld = down }
+        guard down, !fnHeld else { return false }
+        if id != nil { return finish() }
+        if let lastFn, time - lastFn <= 0.35 {
+            self.lastFn = nil
+            return start()
+        }
+        lastFn = time
+        return false
+    }
+
+    func authorize() async -> Bool {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
+        let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+        if #available(macOS 26, *), allowed { return true }
+        guard allowed else { return false }
+        return await MeetingRecorder.speechAuthorization()
+    }
+
+    @discardableResult
+    func start() -> Bool {
+        guard id == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview,
+              AutomationGate.isOn, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked,
+              let app = NSWorkspace.shared.frontmostApplication,
+              !TriggerSuppression.shared.isPaused, !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) else { return false }
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+            GestureHUD.shared.show(title: "Dictation", detail: "Allow microphone access in Settings → Dictation first.")
+            return false
+        }
+        let id = UUID()
+        self.id = id
+        cancelled = OSAllocatedUnfairLock(initialState: false)
+        self.app = app
+        latest = ""
+        stopping = false
+        showHUD("Listening…")
+        refreshMonitors()
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.targetIsCurrent == false { self?.cancel() } }
+        }
+        preparation = Task {
+            do {
+                let pid = app.processIdentifier
+                let anchor = await withCheckedContinuation { continuation in
+                    TextSelectionReader.queue.async { continuation.resume(returning: TextSelectionReader.readAnchor(pid: pid)) }
+                }
+                guard self.id == id, !Task.isCancelled else { return }
+                if anchor?.isBlocked == true { cancel(); return }
+                target = anchor?.isTextTarget == true ? anchor?.element : nil
+                let engine = AVAudioEngine()
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                guard format.sampleRate > 0, format.channelCount > 0 else { throw DictationError.noInput }
+                let update: (String, Bool) -> Void = { [weak self] in self?.update($0, final: $1, id: id) }
+                let failed: (Error) -> Void = { [weak self] in self?.failed($0, id: id) }
+                let locale = DictationSettings.locale
+                let vocabulary = DictationSettings.vocabulary
+                let speech: DictationSpeechSession
+                if #available(macOS 26, *),
+                   let analyzer = try? await AnalyzerDictationSpeech.prepare(locale: locale, vocabulary: vocabulary,
+                                                                              update: update, fail: failed) {
+                    speech = analyzer
+                } else {
+                    guard await MeetingRecorder.speechAuthorization() else { throw DictationError.speech }
+                    speech = try LegacyDictationSpeech(locale: locale, vocabulary: vocabulary, update: update, fail: failed)
+                }
+                guard self.id == id, !Task.isCancelled else { speech.cancel(); return }
+                self.session = speech
+                try await speech.start(input: input, format: format)
+                guard self.id == id, !Task.isCancelled else {
+                    input.removeTap(onBus: 0)
+                    speech.cancel()
+                    return
+                }
+                self.engine = engine
+                try engine.start()
+            } catch { failed(error, id: id) }
+        }
+        return true
+    }
+
+    @discardableResult
+    func finish() -> Bool {
+        guard let id, !stopping else { return false }
+        guard engine != nil else { cancel(); return true }
+        stopping = true
+        stopCapture()
+        session?.finish()
+        showHUD(latest.isEmpty ? "Finishing…" : latest)
+        deadline = Task {
+            do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
+            update(latest, final: true, id: id)
+        }
+        return true
+    }
+
+    private var targetIsCurrent: Bool {
+        guard let app, !app.isTerminated, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked else { return false }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+    }
+
+    private func update(_ text: String, final: Bool, id: UUID) {
+        guard self.id == id, delivery == nil else { return }
+        latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard final else { showHUD(latest.isEmpty ? "Listening…" : latest); return }
+        guard let app, let cancelled, targetIsCurrent, !latest.isEmpty else { cancel(); return }
+        deadline?.cancel()
+        stopCapture()
+        let raw = latest
+        let original = target
+        let style = app.bundleIdentifier.flatMap { DictationSettings.appStyles[$0] }.flatMap(DictationSettings.Style.init(rawValue:)) ?? .natural
+        delivery = Task {
+            let text = await Self.cleaned(raw, style: style)
+            guard self.id == id, !Task.isCancelled else { return }
+            guard targetIsCurrent else { cancel(); return }
+            let pid = app.processIdentifier
+            let insertion: Insertion = await withCheckedContinuation { continuation in
+                TextSelectionReader.queue.async {
+                    guard let focused = TextSelectionReader.readAnchor(pid: pid) else {
+                        continuation.resume(returning: original == nil ? .paste : .blocked)
+                        return
+                    }
+                    if cancelled.withLock({ $0 }) || focused.isBlocked || (original != nil && !focused.element.isSame(as: original)) {
+                        continuation.resume(returning: .blocked)
+                    } else if focused.isTextTarget,
+                              TextSelectionReader.insertText(text, in: focused.element) {
+                        continuation.resume(returning: .written)
+                    } else {
+                        continuation.resume(returning: .paste)
+                    }
+                }
+            }
+            guard self.id == id, !Task.isCancelled else { return }
+            guard targetIsCurrent else { cancel(); return }
+            switch insertion {
+            case .written: inserted(text, id: id)
+            case .paste:
+                TextActionPasteboard.paste(text, into: app) { success in
+                    guard self.id == id else { return }
+                    if success { self.inserted(text, id: id) } else { self.cancel() }
+                }
+            case .blocked: cancel()
+            }
+        }
+    }
+
+    private enum Insertion { case written, paste, blocked }
+
+    private func inserted(_ text: String, id: UUID) {
+        guard self.id == id else { return }
+        if UserDefaults.standard.bool(forKey: DictationSettings.historyKey) {
+            Task.detached(priority: .utility) { try? DictationHistory.append(text) }
+        }
+        cancel()
+    }
+
+    private func failed(_ error: Error, id: UUID) {
+        guard self.id == id else { return }
+        if stopping, !latest.isEmpty { update(latest, final: true, id: id); return }
+        cancel()
+        GestureHUD.shared.show(title: "Dictation", detail: error.localizedDescription)
+    }
+
+    private func stopCapture() {
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+    }
+
+    func cancel() {
+        cancelled?.withLock { $0 = true }
+        cancelled = nil
+        id = nil
+        stopCapture()
+        preparation?.cancel()
+        preparation = nil
+        deadline?.cancel()
+        deadline = nil
+        delivery?.cancel()
+        delivery = nil
+        session?.cancel()
+        session = nil
+        app = nil
+        target = nil
+        latest = ""
+        panel?.orderOut(nil)
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        activationObserver = nil
+        refreshMonitors()
+    }
+
+    func stop() {
+        cancel()
+        unregisterShortcut()
+        if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
+    }
+
+    private func showHUD(_ text: String) {
+        let size = CGSize(width: 120, height: 36)
+        let panel: NSPanel
+        if let existing = self.panel {
+            panel = existing
+        } else {
+            panel = AOMHUDWindow.passivePanel(size: size, level: .popUpMenu, position: [], lazy: true)
+            self.panel = panel
+        }
+        if !panel.isVisible {
+            let caret = InputSourceBadge.caretRect()
+            let anchor = caret ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
+            let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil,
+                                                    screens: NSScreen.screens.map(\.visibleFrame))
+            panel.setFrame(frame, display: false)
+        }
+        panel.contentView = NSHostingView(rootView: HStack(spacing: 8) {
+            Image(systemName: "waveform").foregroundStyle(.tint)
+            Text(text).font(.callout).lineLimit(1)
+        }.padding(.horizontal, 9).frame(width: size.width, height: size.height, alignment: .leading)
+            .background(.regularMaterial, in: Capsule()))
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private static func cleaned(_ transcript: String, style: DictationSettings.Style) async -> String {
+        guard UserDefaults.standard.bool(forKey: DictationSettings.cleanupKey) else { return transcript }
+        var answer = ""
+        do {
+            let prompt = "Remove fillers and fix punctuation while keeping the original language, meaning and terminology. \(style.instruction) Return only the edited text."
+            for try await piece in AOMAppleIntelligence.stream(system: prompt, turns: [.init(role: .user, text: transcript)]) {
+                switch piece {
+                case .text(let text): answer += text
+                case .snapshot(let text): answer = text
+                default: break
+                }
+            }
+        } catch { return transcript }
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? transcript : text
+    }
+}
+
+enum DictationHistory {
+    static let directory = URL.applicationSupportDirectory.appendingPathComponent("AllOfMacOS/Dictation")
+    static let lifetime: TimeInterval = 7 * 24 * 60 * 60
+
+    static func prune(now: Date = Date()) {
+        let manager = FileManager.default
+        let entries = (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for entry in entries where entry.pathExtension == "txt" {
+            if let date = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+               now.timeIntervalSince(date) >= lifetime { try? manager.removeItem(at: entry) }
+        }
+    }
+
+    static func append(_ text: String) throws {
+        prune()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try text.write(to: directory.appendingPathComponent(UUID().uuidString).appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+    }
+}

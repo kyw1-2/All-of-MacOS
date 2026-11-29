@@ -1,3 +1,4 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -92,3 +93,4 @@ enum AOMWorkbenchPreviewData {
                 make("Restore a larger window", .trackpadGesture(.fourFingerPinchOut), [TriggerAction(actionType: .maximizeWindow), hud("Maximized")])]
     }
 }
+#endif

@@ -19,6 +19,7 @@ class PresetManager {
         NSClassFromString("XCTestCase") != nil
     }
 
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
     static let previewDirectory: URL? = {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: "--aom-ui-preview"), args.indices.contains(index + 1) else { return nil }
@@ -27,6 +28,10 @@ class PresetManager {
         return directory.path.hasPrefix(temporary) ? directory : nil
     }()
     static let isUIPreview = previewDirectory != nil
+    #else
+    static let previewDirectory: URL? = nil
+    @inline(__always) static var isUIPreview: Bool { false }
+    #endif
     /// `--aom-preview-size 1280x800` sizes the main window of an isolated UI
     /// preview, so screens are compared at fixed sizes without driving the
     /// window through Accessibility.
@@ -195,7 +200,7 @@ class PresetManager {
             "AOMMouseDragThresholdPx", "AOMForcePressEnabled", "AOMForcePressThreshold",
             // How far Force Touch pressure eases off before a stage can fire again.
             PressureStageTracker.hysteresisKey,
-            "AOMHUDEnabled", "AOMReverseMouseWheel", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
+            "AOMHUDEnabled", "AOMReverseMouseWheel", "AOMReverseTouchScroll", "AOMScrollExceptions", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
             // Key remapping and the Hyper key (the remaps AOM owns at runtime are not settings).
             "AOMKeyRemaps", "AOMHyperKeyEnabled", "AOMHyperKeySource", "AOMHyperKeyTapEscape",
             "AOMMissionControlButtons", "AOMMissionControlHotkeys",
@@ -248,6 +253,10 @@ class PresetManager {
             "AOMSystemToolsFavorites",
             AppInputSourcesSettings.enabledKey, AppInputSourcesSettings.rulesKey,
             AppInputSourcesSettings.rememberKey, AppInputSourcesSettings.fallbackKey,
+            DictationSettings.shortcutKey, DictationSettings.languageKey, DictationSettings.vocabularyKey,
+            DictationSettings.cleanupKey, DictationSettings.appStylesKey, ShareUpload.imageFormatKey,
+            SensorHistory.menuKey, SensorHistory.alertsKey, SensorHistory.thresholdKey, SensorHistory.durationKey,
+            HardwareCareModel.fanCurveKey,
             PaletteLinkRouterSettings.storageKey, PaletteQuicklinks.storageKey,
             "AOMPaletteShortcutSheetEnabled", "AOMPaletteShortcutSheetHoldSeconds", "AOMPaletteSwitcherGroupByApp",
             "AOMWorkspaceHidden", "AOMWorkspaceQuickActions"
@@ -288,6 +297,10 @@ class PresetManager {
             "AOMMCPEnabled": "AI tool access is granted on purpose, never by a restore",
             "AOMMCPTools": "AI tool access is granted on purpose, never by a restore",
             "AOMIntelligentClipboardEnabled": "reads clipboard content: turned on on purpose, never by a restore",
+            DictationSettings.historyKey: "stores private transcripts on this Mac after explicit opt-in",
+            ShareUpload.captureDestinationKey: "automatically sends screenshot contents to a remote destination after explicit opt-in",
+            ShareUpload.clipboardEnabledKey: "automatically copies original clipboard images to this Mac after explicit opt-in",
+            SensorHistory.snapshotKey: "live sensor reading on this Mac",
             "AOMIntelligentClipboardReadsScreen": "reads the screen: turned on on purpose, never by a restore",
             "AOMAudioDiagnostics": "diagnostics opt-in",
             "AOMAudioAirPlaySafetyReason": "local AirPlay safety fuse diagnostic; must not reactivate or overwrite another Mac safety state on restore",
