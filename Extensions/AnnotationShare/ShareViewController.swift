@@ -80,7 +80,9 @@ final class ShareViewController: NSViewController {
     }
 
     private func stagingDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AOMSharedImages", isDirectory: true)
+        // 7.27.1: the same folder the app accepts links from (it used to be
+        // derived separately on each side).
+        let directory = AOMSharedImageStaging.directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             if let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,

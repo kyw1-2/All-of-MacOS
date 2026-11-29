@@ -53,7 +53,10 @@ enum AOMCoreAudio {
         guard count > 0 else { return [] }
         let buffer = UnsafeMutablePointer<T>.allocate(capacity: count)
         defer { buffer.deallocate() }
+        // 7.27.1: the size handed back is the buffer's, a whole number of
+        // elements; the reported size could exceed it by a partial element.
+        size = UInt32(count * MemoryLayout<T>.stride)
         guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, buffer) == noErr else { return [] }
-        return Array(UnsafeBufferPointer(start: buffer, count: Int(size) / MemoryLayout<T>.stride))
+        return Array(UnsafeBufferPointer(start: buffer, count: min(count, Int(size) / MemoryLayout<T>.stride)))
     }
 }

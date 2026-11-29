@@ -3,6 +3,20 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum AOMSharedImageStaging {
+    static let extensionBundleID = "com.kyw.allofmacos.annotationshare"
+
+    /// 7.27.1: the one staging folder, shared by the Share extension (which
+    /// writes it) and the app (which opens only files from it). Built from the
+    /// account's real home, which `getpwuid` reports even inside the sandbox
+    /// (where `NSHomeDirectory()` is the container itself), so both sides name
+    /// the same path: the extension's container `Data/tmp`.
+    static var directory: URL {
+        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir.map { String(cString: $0) } }
+            ?? NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory()
+        return URL(fileURLWithPath: home, isDirectory: true)
+            .appendingPathComponent("Library/Containers/\(extensionBundleID)/Data/tmp/AOMSharedImages", isDirectory: true)
+    }
+
     /// Validate image bytes rather than trusting provider filenames. Some valid
     /// providers return an extensionless NSURL even when PNG was requested.
     static func stage(_ item: NSSecureCoding, in directory: URL) throws -> URL? {

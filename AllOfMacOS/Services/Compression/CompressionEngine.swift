@@ -129,7 +129,10 @@ enum CompressionEngine {
         default: return nil
         }
         let row = image.bytesPerRow, width = image.width, height = image.height
-        guard CFDataGetLength(data) >= row * height, let bytes = CFDataGetBytePtr(data) else { return nil }
+        // 7.27.1: a real size and stride, and the last row only needs its
+        // pixels (a provider may stop there, without the row's padding).
+        guard width > 0, height > 0, row >= width * 4,
+              CFDataGetLength(data) >= (height - 1) * row + width * 4, let bytes = CFDataGetBytePtr(data) else { return nil }
         for y in 0..<height {
             let start = bytes + y * row + alphaIndex
             for x in 0..<width where start[x * 4] != 255 { return true }

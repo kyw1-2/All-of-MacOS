@@ -25,11 +25,7 @@ struct AOMSharedImages: Equatable {
     /// 7.27: only files the Share extension staged. The link is public (any
     /// web page or app can open `aom://`), and any absolute path used to be
     /// opened in the editor or pinned on screen without asking.
-    static var stagingDirectory: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Containers/com.kyw.allofmacos.annotationshare/Data/tmp/AOMSharedImages",
-                                    isDirectory: true)
-    }
+    static var stagingDirectory: URL { AOMSharedImageStaging.directory }
 
     /// Pure apart from the file system: a regular file (not a link), named
     /// `<UUID>.<ext>` as staging names them, directly inside `directory`

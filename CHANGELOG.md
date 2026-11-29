@@ -1,3 +1,14 @@
+## [7.27.1] - 2026-11-29 — Share and Quick Look extensions work, clipboard text that looked like a marker
+
+From a review of 7.27.0; each claim checked first (two did not hold up as described). Ledger: `docs/refactor-7.27.md` § 7.27.1.
+
+- **Share › All of MacOS, and Quick Look for annotation projects, are registered again**: the three extensions were built as libraries, which signs them without their sandbox, and macOS ignored them.
+- **Clipboard history**: copying text that starts with "AOMBLOB1:" no longer makes the next launch refuse the whole history; a history set aside as unreadable keeps its images.
+- **Scrolling capture**: horizontal scrolls are matched to the pixel again (the fine pass searched in the wrong direction).
+- **Script actions**: a script that closes its output and keeps running no longer spins a CPU core in the helper.
+- **Recording**: frames are no longer appended to a writer that is not ready or was cancelled.
+- **Smaller fixes**: conditional trigger groups follow their time/power/display conditions without switching apps; a capture cancelled before it began stops at once; gesture statistics are moved to their new file only once it is written; stricter checks for risky regular expressions, the local AI router's Python, the DeepSeek Harness archive and helper processes that never exit.
+
 ## [7.27.0] - 2026-11-29 — Fewer leaks, less main-thread work, safer links, smaller files
 
 From three audits of 7.26.0 (engine files, the whole app, and 176 more files), each claim checked in the code first; about a fifth were not defects and are recorded with the reason. Ledger: `docs/refactor-7.27.md`.

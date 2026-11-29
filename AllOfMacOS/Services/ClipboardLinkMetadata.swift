@@ -354,11 +354,19 @@ final class ClipboardLinkMetadataStore {
         configuration.timeoutIntervalForResource = 15
         configuration.httpMaximumConnectionsPerHost = 2
         configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
+        return URLSession(configuration: configuration, delegate: redirectGuard, delegateQueue: nil)
     }()
+    private nonisolated static let redirectGuard = RedirectGuard()
 
     nonisolated static func fetch(_ request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
-        guard let host = request.url?.host, ClipboardLinkPolicy.resolvesToPublicAddresses(host) else { throw URLError(.cannotConnectToHost) }
+        guard let host = request.url?.host else { throw URLError(.cannotConnectToHost) }
+        // 7.27.1: getaddrinfo blocks; off the cooperative pool it was run on.
+        let isPublic = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: ClipboardLinkPolicy.resolvesToPublicAddresses(host))
+            }
+        }
+        guard isPublic else { throw URLError(.cannotConnectToHost) }
         // 7.27: chunks as they arrive (a delegate), not one await per byte —
         // two million suspensions for a 2 MB image.
         return try await BoundedFetch(limit: limit).run(request, on: session)
@@ -409,6 +417,23 @@ final class ClipboardLinkMetadataStore {
             dataTask.cancel()
             if let continuation, let response = result.1 { continuation.resume(returning: (result.0, response)) }
             else { continuation?.resume(throwing: URLError(.badServerResponse)) }
+        }
+
+        // 7.27.1: answered here as well, so the redirect and login checks do
+        // not depend on URLSession falling back from the task's delegate to
+        // the session's (it does on macOS 27, checked with a 302 to loopback,
+        // but this task delegate would otherwise be one method away from
+        // silently replacing them).
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            ClipboardLinkMetadataStore.redirectGuard.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                                                newRequest: request, completionHandler: completionHandler)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            ClipboardLinkMetadataStore.redirectGuard.urlSession(session, task: task, didReceive: challenge,
+                                                                completionHandler: completionHandler)
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

@@ -315,6 +315,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             GestureHUD.shared.show(title: "Recording Started", detail: "\(Int(globalRect.width)) × \(Int(globalRect.height))")
         } catch {
             for stream in streams { try? await stream.stopCapture() }
+            await drainRenders() // 7.27.1: no append racing the cancel
             writer.cancelWriting(); cameraWriter?.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
             RecordingRecovery.remove(url); clearSession()
             throw error
@@ -500,6 +501,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         Task {
             defer { isStopping = false }
             for stream in activeStreams { try? await stream.stopCapture() }
+            // 7.27.1: frames already on the render queue finish before the
+            // writers are cancelled (they were appended to a cancelled writer).
+            await drainRenders()
             writer?.cancelWriting(); cameraWriter?.cancelWriting()
             if let url {
                 try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
@@ -595,20 +599,26 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
               let destination else { return }
         let canvas = compositedFrame()
         let context = ciContext
-        var camera: (image: CIImage, adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool)?
-        if let image = cameraImage, let cameraWriter, cameraWriter.status == .writing {
+        var camera: (image: CIImage, writer: AVAssetWriter, input: AVAssetWriterInput,
+                     adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool)?
+        if let image = cameraImage, image.extent.width > 0, image.extent.height > 0,
+           let cameraWriter, cameraWriter.status == .writing {
             if !cameraStarted { cameraWriter.startSession(atSourceTime: pts); cameraStarted = true }
-            if cameraInput?.isReadyForMoreMediaData == true, let adaptor = cameraAdaptor, let pool = adaptor.pixelBufferPool {
-                camera = (image, adaptor, pool)
+            if let cameraInput, cameraInput.isReadyForMoreMediaData, let adaptor = cameraAdaptor, let pool = adaptor.pixelBufferPool {
+                camera = (image, cameraWriter, cameraInput, adaptor, pool)
             }
         }
+        guard let videoInput else { return }
         let wantsFirstImage = firstImage == nil && !firstImageRequested
         if wantsFirstImage { firstImageRequested = true }
         lastVideoTime = pts
         rendersInFlight += 1
         renderQueue.async { [weak self] in
             context.render(canvas, to: destination)
-            if let camera {
+            // 7.27.1: readiness and the writer's state are checked again here,
+            // just before the append; up to two frames are queued, and the
+            // first one's append can leave the input not ready for the second.
+            if let camera, camera.writer.status == .writing, camera.input.isReadyForMoreMediaData {
                 var cameraPixel: CVPixelBuffer?
                 if CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, camera.pool, &cameraPixel) == kCVReturnSuccess, let cameraPixel {
                     let image = camera.image
@@ -619,7 +629,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                     _ = camera.adaptor.append(cameraPixel, withPresentationTime: pts)
                 }
             }
-            let appended = adaptor.append(destination, withPresentationTime: pts)
+            let appended = writer.status == .writing && videoInput.isReadyForMoreMediaData
+                && adaptor.append(destination, withPresentationTime: pts)
             let first = appended && wantsFirstImage ? context.createCGImage(canvas, from: canvas.extent) : nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

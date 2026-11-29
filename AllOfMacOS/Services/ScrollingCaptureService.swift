@@ -144,8 +144,11 @@ final class ScrollingCaptureService {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        context.translateBy(x: CGFloat(width), y: 0)
-        context.rotate(by: .pi / 2)
+        // 7.27.1: a quarter turn clockwise, so source column x becomes row x
+        // (top first). The counter-clockwise turn made it row width-1-x, and
+        // the refinement then searched the shift with the wrong sign.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.rotate(by: -.pi / 2)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage()
     }

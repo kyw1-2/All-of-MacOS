@@ -154,11 +154,15 @@ final class ScreenCaptureService {
         // ScreenCaptureKit call that never answered kept the "timeout" waiting
         // forever. The work and the timer are separate tasks now; whichever
         // ends first answers, the other is cancelled and left behind.
-        let once = AOMLocked<CheckedContinuation<T, Error>?>(nil)
+        // 7.27.1: one state for the continuation and a cancel that arrives
+        // first. A task already cancelled runs `onCancel` before the body, when
+        // there was nothing to resume yet; the cancel was lost and the work ran.
+        struct State { var continuation: CheckedContinuation<T, Error>?; var cancelled = false }
+        let state = AOMLocked(State())
         func finish(_ result: Result<T, Error>) {
-            guard let continuation = once.withValue({ value -> CheckedContinuation<T, Error>? in
-                defer { value = nil }
-                return value
+            guard let continuation = state.withValue({ value -> CheckedContinuation<T, Error>? in
+                defer { value.continuation = nil }
+                return value.continuation
             }) else { return }
             continuation.resume(with: result)
         }
@@ -166,7 +170,11 @@ final class ScreenCaptureService {
         let timerTask = AOMLocked<Task<Void, Never>?>(nil)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
-                once.value = continuation
+                let cancelled = state.withValue { value -> Bool in
+                    if !value.cancelled { value.continuation = continuation }
+                    return value.cancelled
+                }
+                if cancelled { continuation.resume(throwing: CancellationError()); return }
                 workTask.value = Task {
                     do { finish(.success(try await work())) } catch { finish(.failure(error)) }
                     timerTask.value?.cancel()
@@ -180,6 +188,7 @@ final class ScreenCaptureService {
                 }
             }
         } onCancel: {
+            state.withValue { $0.cancelled = true }
             finish(.failure(CancellationError()))
             workTask.value?.cancel(); timerTask.value?.cancel()
         }

@@ -30,12 +30,92 @@ enum AOMRegexCache {
     /// `(.+){2,}`).
     /// Presets from elsewhere carry patterns, and one such pattern froze the
     /// matching thread on a 1,000-character title.
+    ///
+    /// 7.27.1: a scan of the group structure instead of one regular
+    /// expression, which skipped nested groups (`((a)+)+`, `(?:(a+))+`) and
+    /// alternation (`(a|aa)+`). A repeated group is risky when anything inside
+    /// it, at any depth, repeats, or when it offers alternatives that overlap
+    /// (one a prefix of another, or empty): `(a|b)+` stays allowed.
     static func isRisky(_ pattern: String) -> Bool {
-        nestedQuantifier?.firstMatch(in: pattern, range: NSRange(pattern.startIndex..., in: pattern)) != nil
+        let chars = Array(pattern.unicodeScalars)
+        // Per open group: where it opens, and whether it holds a repeat (or
+        // overlapping alternatives) at any depth.
+        var stack: [(start: Int, risky: Bool)] = []
+        var index = 0
+        /// The length of a repeat (`+`, `*`, `{n,}`, `{n,m}` with m > 1) at `at`, 0 if none.
+        func repeatLength(at at: Int) -> Int {
+            guard at < chars.count else { return 0 }
+            if chars[at] == "+" || chars[at] == "*" { return 1 }
+            guard chars[at] == "{" else { return 0 }
+            var end = at + 1, body = ""
+            while end < chars.count, chars[end] != "}" { body.unicodeScalars.append(chars[end]); end += 1 }
+            guard end < chars.count else { return 0 }
+            let parts = body.split(separator: ",", omittingEmptySubsequences: false)
+            guard (1...2).contains(parts.count), parts.allSatisfy({ $0.allSatisfy(\.isNumber) }), !parts[0].isEmpty || parts.count == 2 else { return 0 }
+            if parts.count == 1 { return Int(parts[0]).map { $0 > 1 ? end - at + 1 : 0 } ?? 0 }
+            if parts[1].isEmpty { return end - at + 1 }
+            return (Int(parts[1]) ?? 0) > 1 ? end - at + 1 : 0
+        }
+        func markRepeat() { if !stack.isEmpty { stack[stack.count - 1].risky = true } }
+        /// The group's top-level alternatives overlap: one is a prefix of another.
+        func overlappingAlternatives(from start: Int, to end: Int) -> Bool {
+            var body = start + 1
+            if body < end, chars[body] == "?" { body += 2 } // (?:  (?=  (?i …
+            var alternatives: [[Unicode.Scalar]] = [[]], depth = 0, at = body
+            while at < end {
+                let char = chars[at]
+                if char == "\\", at + 1 < end { alternatives[alternatives.count - 1] += [char, chars[at + 1]]; at += 2; continue }
+                if char == "(" { depth += 1 } else if char == ")" { depth -= 1 }
+                if char == "|", depth == 0 { alternatives.append([]) } else { alternatives[alternatives.count - 1].append(char) }
+                at += 1
+            }
+            guard alternatives.count > 1 else { return false }
+            for (i, a) in alternatives.enumerated() {
+                for (j, b) in alternatives.enumerated() where i != j && a.count <= b.count {
+                    if Array(b.prefix(a.count)) == a { return true }
+                }
+            }
+            return false
+        }
+        while index < chars.count {
+            let char = chars[index]
+            switch char {
+            case "\\":
+                index += 2
+                let length = repeatLength(at: index)
+                if length > 0 { markRepeat(); index += length }
+                continue
+            case "[":
+                // A character class is one atom; skip to its closing bracket.
+                var end = index + 1
+                if end < chars.count, chars[end] == "^" { end += 1 }
+                if end < chars.count, chars[end] == "]" { end += 1 }
+                while end < chars.count, chars[end] != "]" { end += chars[end] == "\\" ? 2 : 1 }
+                index = end + 1
+                let length = repeatLength(at: index)
+                if length > 0 { markRepeat(); index += length }
+                continue
+            case "(":
+                stack.append((index, false))
+            case ")":
+                guard let group = stack.popLast() else { break }
+                let inner = group.risky || overlappingAlternatives(from: group.start, to: index)
+                let length = repeatLength(at: index + 1)
+                if length > 0 {
+                    if inner { return true }
+                    markRepeat()
+                    index += length
+                } else if inner {
+                    markRepeat() // the enclosing group holds a repeat too
+                }
+            default:
+                let length = repeatLength(at: index + 1)
+                if length > 0 { markRepeat(); index += length }
+            }
+            index += 1
+        }
+        return false
     }
-
-    private static let nestedQuantifier = try? NSRegularExpression(
-        pattern: #"\((?:[^()\\]|\\.)*(?:[+*]|\{\d*,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d*,\d*\})"#)
 
     /// `regex` for patterns that come from users or presets: a risky one is
     /// refused (nil), as an invalid one is.

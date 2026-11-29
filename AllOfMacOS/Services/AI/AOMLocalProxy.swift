@@ -62,9 +62,25 @@ enum AOMLocalProxy {
     }
 
     /// Pure: its own venv's Python, else the system's.
-    static func launch(folder: URL, isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> (executable: URL, arguments: [String]) {
+    static func launch(folder: URL, isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:),
+                       isTrusted: (String, URL) -> Bool = isTrustedInterpreter) -> (executable: URL, arguments: [String]) {
         let venv = folder.appendingPathComponent(".venv/bin/python")
-        return (isExecutable(venv.path) ? venv : URL(fileURLWithPath: "/usr/bin/python3"), [script])
+        let usesVenv = isExecutable(venv.path) && isTrusted(venv.path, folder)
+        return (usesVenv ? venv : URL(fileURLWithPath: "/usr/bin/python3"), [script])
+    }
+
+    /// 7.27.1: the virtual environment's interpreter runs with AOM's
+    /// permissions too. Its folders must be the user's and writable only by
+    /// them, and what `python` resolves to (a venv links it to a system or
+    /// Homebrew interpreter) owned by the user or root and writable by no one
+    /// else. Otherwise the system interpreter runs the script.
+    static func isTrustedInterpreter(_ path: String, folder: URL) -> Bool {
+        let venv = folder.appendingPathComponent(".venv").path
+        guard isPrivate(venv), isPrivate(venv + "/bin") else { return false }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        var info = stat()
+        guard stat(resolved, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
+        return (info.st_uid == getuid() || info.st_uid == 0) && info.st_mode & (S_IWGRP | S_IWOTH) == 0
     }
 
     /// Pure: the environment without the proxy variables that break its httpx client
@@ -155,6 +171,10 @@ enum AOMLocalProxy {
 
     @MainActor
     private static func start(folder: URL) -> Bool {
+        // 7.27.1: one AOM started before that stopped answering is stopped,
+        // not orphaned when `started` is replaced.
+        if let previous = started, previous.isRunning { AOMProcessRunner.stop(previous) }
+        started = nil
         let (executable, arguments) = launch(folder: folder)
         let process = Process()
         process.executableURL = executable

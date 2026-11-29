@@ -64,21 +64,12 @@ enum AOMProcessRunner {
         process.standardOutput = out
         process.standardError = err
         let collected = Collector(limit: outputLimit)
-        // At end of file a handler removes itself (it would be called again
-        // and again with empty data).
-        out.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil } else { collected.append(chunk, error: false) }
-        }
-        err.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil } else { collected.append(chunk, error: true) }
-        }
+        let outReader = PipeReader(out.fileHandleForReading, into: collected, error: false)
+        let errReader = PipeReader(err.fileHandleForReading, into: collected, error: true)
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
         do { try process.run() } catch {
-            out.fileHandleForReading.readabilityHandler = nil
-            err.fileHandleForReading.readabilityHandler = nil
+            outReader.close(draining: false); errReader.close(draining: false)
             return Result(status: -1, stdout: Data(), stderr: Data(), launchError: error.localizedDescription)
         }
         if let inputPipe, let input {
@@ -91,20 +82,25 @@ enum AOMProcessRunner {
         var cancelled = false
         if let handle, !handle.attach(process) { cancelled = true; stop(process) }
         var timedOut = false
+        var exited = true
         if finished.wait(timeout: .now() + max(0.05, timeout)) == .timedOut {
             timedOut = !(handle?.isCancelled ?? false)
             stop(process)
-            if finished.wait(timeout: .now() + killGrace + 1) == .timedOut { process.waitUntilExit() }
+            // 7.27.1: bounded. `waitUntilExit()` here never returned for a
+            // child stuck in the kernel (uninterruptible), even after SIGKILL.
+            exited = finished.wait(timeout: .now() + killGrace + 1) == .success
         }
         cancelled = cancelled || (handle?.isCancelled ?? false)
-        out.fileHandleForReading.readabilityHandler = nil
-        err.fileHandleForReading.readabilityHandler = nil
+        // The rest of the output reaches the handlers shortly after the exit;
+        // whatever a grandchild still holds open is drained without waiting.
         // Not readDataToEndOfFile: a grandchild that kept the pipe open would
         // hold this call after the child itself had exited.
-        collected.append(out.fileHandleForReading.drainWithoutWaiting(limit: outputLimit), error: false)
-        collected.append(err.fileHandleForReading.drainWithoutWaiting(limit: outputLimit), error: true)
+        let settle = DispatchTime.now() + 0.5
+        _ = outReader.eof.wait(timeout: settle); _ = errReader.eof.wait(timeout: settle)
+        outReader.close(draining: true, limit: outputLimit); errReader.close(draining: true, limit: outputLimit)
         let (stdout, stderr) = collected.data
-        return Result(status: process.terminationStatus, stdout: stdout, stderr: stderr,
+        // terminationStatus raises while the process runs.
+        return Result(status: exited ? process.terminationStatus : -1, stdout: stdout, stderr: stderr,
                       timedOut: timedOut, cancelled: cancelled && !timedOut)
     }
 
@@ -131,6 +127,42 @@ enum AOMProcessRunner {
         process.terminate()
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + killGrace) {
             if process.isRunning, pid > 0 { kill(pid, SIGKILL) }
+        }
+    }
+
+    /// One pipe's reader. 7.27.1: the handler and the final drain take the
+    /// same lock, so they never read the descriptor at once (7.27.0 cleared
+    /// the handler and drained while a handler call could still be reading;
+    /// `availableData` raises on the non-blocking descriptor that left).
+    private final class PipeReader: @unchecked Sendable {
+        private let lock = NSLock()
+        private var closed = false
+        private let handle: FileHandle
+        private let collected: Collector
+        private let error: Bool
+        let eof = DispatchSemaphore(value: 0)
+
+        init(_ handle: FileHandle, into collected: Collector, error: Bool) {
+            self.handle = handle; self.collected = collected; self.error = error
+            handle.readabilityHandler = { [self] handle in
+                lock.lock(); defer { lock.unlock() }
+                guard !closed else { return }
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    // At end of file: removed, or it is called again and again.
+                    handle.readabilityHandler = nil; closed = true; eof.signal()
+                } else {
+                    collected.append(chunk, error: error)
+                }
+            }
+        }
+
+        func close(draining: Bool, limit: Int = AOMProcessRunner.defaultOutputLimit) {
+            lock.lock(); defer { lock.unlock() }
+            guard !closed else { return }
+            closed = true
+            handle.readabilityHandler = nil
+            if draining { collected.append(handle.drainWithoutWaiting(limit: limit), error: error) }
         }
     }
 

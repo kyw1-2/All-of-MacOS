@@ -120,7 +120,10 @@ enum AOMDeepSeekHarness {
                 let path = relative.isEmpty ? name : relative + "/" + name
                 let target = destination.appendingPathComponent(subtree + "/" + path)
                 // 7.27: nothing is written through a link made earlier.
-                guard !AOMPathPolicy.isSymlink(target.deletingLastPathComponent()) else { continue }
+                // 7.27.1: anywhere on the way, not only the last folder — the
+                // parent's real path must still be inside the extracted tree.
+                guard !AOMPathPolicy.isSymlink(target.deletingLastPathComponent()),
+                      AOMPathPolicy.resolvesInside(target.deletingLastPathComponent().path, root: extractedRoot) else { continue }
                 if entry["files"] != nil {
                     try fm.createDirectory(at: target, withIntermediateDirectories: true)
                     try walk(entry, path, depth: level + 1)
@@ -135,6 +138,15 @@ enum AOMDeepSeekHarness {
                     try? fm.createSymbolicLink(atPath: target.path, withDestinationPath: destinationPath)
                 } else if entry["unpacked"] as? Bool == true {
                     let source = unpacked.appendingPathComponent(subtree + "/" + path)
+                    // 7.27.1: unpacked files count toward the same limits, and
+                    // only a regular file is copied (not a link or a folder).
+                    var info = stat()
+                    guard lstat(source.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { continue }
+                    let size = Int(info.st_size)
+                    written += size
+                    guard (0...extractLimits.fileBytes).contains(size), written <= extractLimits.totalBytes else {
+                        throw AOMAIError(message: "The DeepSeek Harness archive is larger than expected.")
+                    }
                     try? fm.removeItem(at: target)
                     try fm.copyItem(at: source, to: target)
                 } else {

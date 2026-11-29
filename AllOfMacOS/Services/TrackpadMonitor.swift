@@ -69,11 +69,21 @@ class TrackpadMonitor {
     /// Held modifiers; injectable so scroll+modifier triggers are testable.
     var modifierFlagsProvider: () -> UInt = { NSEvent.modifierFlags.rawValue }
     private var trackpadScroll = ScrollStepper(step: 40, minInterval: 0.15)
-    private var activationGroups: [ActivationGroup] = [] { didSet { applicableCache = nil } }
+    private var activationGroups: [ActivationGroup] = [] {
+        didSet {
+            applicableCache = nil
+            hasConditionalGroups = activationGroups.contains { $0.isEnabled && !($0.conditions?.isEmpty ?? true) }
+        }
+    }
     /// 7.27: `applicableTriggers` for one front app, modifier state and
     /// automation switch. Each 120 Hz frame computed it three to six times.
     private typealias ApplicableEntry = (id: UUID, gesture: TrackpadGesture, actions: [TriggerAction], appBundleID: String?, suppressClick: Bool, hapticFeedback: Bool, requiredModifiers: UInt?, activationGroupID: UUID?)
-    private struct ApplicableKey: Equatable { let front: String?; let modifiers: UInt; let automation: Bool }
+    /// 7.27.1: `conditionsSecond` — groups with conditions (time, power,
+    /// displays, an app's window) are judged again each second; the key used
+    /// to change only with the front app, so a group stayed on or off after
+    /// its condition flipped.
+    private struct ApplicableKey: Equatable { let front: String?; let modifiers: UInt; let automation: Bool; let conditionsSecond: Int }
+    private var hasConditionalGroups = false
     private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry])?
     // Click suppression via CGEventTap
     private var clickSuppressEventTap: CFMachPort?
@@ -538,7 +548,8 @@ class TrackpadMonitor {
         let automation = AutomationGate.isOn
         let front = frontmostBundleID()
         let modifiers = modifierFlagsProvider()
-        let key = ApplicableKey(front: front, modifiers: modifiers, automation: automation)
+        let key = ApplicableKey(front: front, modifiers: modifiers, automation: automation,
+                                conditionsSecond: hasConditionalGroups ? Int(ProcessInfo.processInfo.systemUptime) : 0)
         if let applicableCache, applicableCache.key == key { return applicableCache.value }
         let value = computeApplicableTriggers(front: front, modifiers: modifiers, automation: automation)
         applicableCache = (key, value)

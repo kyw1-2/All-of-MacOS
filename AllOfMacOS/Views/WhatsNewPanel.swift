@@ -23,6 +23,9 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "square.and.arrow.up", title: "Share and Quick Look Work Again",
+             detail: "Share › All of MacOS (Annotate, Pin to Screen) and Quick Look previews of annotation projects are back; macOS had been ignoring them. Clipboard history also keeps text that starts with \"AOMBLOB1:\" safely.",
+             note: "7.27.1"),
         Item(symbol: "memorychip", title: "Lighter on Memory",
              detail: "Recordings let go of their frames when they finish, clipboard history saves only what changed (images in their own encrypted files), and long scrolling captures and AI record searches use a fraction of the memory.",
              note: "Improved"),

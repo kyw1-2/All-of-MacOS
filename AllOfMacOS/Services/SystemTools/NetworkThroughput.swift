@@ -174,20 +174,11 @@ final class AppTraffic: ObservableObject {
     }
 
     nonisolated static func run() -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
-        process.arguments = ["-P", "-L", "2", "-s", "1", "-J", "bytes_in,bytes_out", "-x"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        // 7.27: a 5 s limit; nettop that never ends no longer holds the reader.
-        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: timer)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        timer.cancel()
-        return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        // 7.27.1: the shared runner (SIGKILL after SIGTERM, bounded output);
+        // the hand-rolled call sent SIGTERM only and read without a limit.
+        let result = AOMProcessRunner.run("/usr/bin/nettop", ["-P", "-L", "2", "-s", "1", "-J", "bytes_in,bytes_out", "-x"],
+                                          timeout: 5, outputLimit: 4 << 20)
+        return result.succeeded ? result.stdoutText : nil
     }
 
     /// Pure: two CSV samples ("name.pid,bytes_in,bytes_out,") split by a

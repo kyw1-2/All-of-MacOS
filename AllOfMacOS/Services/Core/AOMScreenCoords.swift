@@ -6,7 +6,10 @@ import AppKit
 enum AOMScreenCoords {
     private static let lock = NSLock()
     private static var cachedFrames: [NSRect]?
-    private static var observer: NSObjectProtocol?
+    /// 7.27.1: registered once, outside `lock` (it used to be added while
+    /// holding it, and the handler takes the same lock).
+    private static let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { _ in invalidate() }
 
     /// Every screen's frame in AppKit coordinates, the primary first.
     static var screenFrames: [NSRect] {
@@ -16,13 +19,10 @@ enum AOMScreenCoords {
         // Off main, read directly and leave the cache to main (no main.sync,
         // which could deadlock a thread main is waiting for).
         guard Thread.isMainThread else { return NSScreen.screens.map(\.frame) }
+        _ = observer
         let frames = NSScreen.screens.map(\.frame)
         lock.lock()
         cachedFrames = frames
-        if observer == nil {
-            observer = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                              object: nil, queue: nil) { _ in invalidate() }
-        }
         lock.unlock()
         return frames
     }
@@ -52,14 +52,13 @@ enum AOMScreenCoords {
 enum AOMDefaultsGeneration {
     private static let lock = NSLock()
     private static var value: UInt64 = 0
-    private static var observer: NSObjectProtocol?
+    /// 7.27.1: a one-time registration outside `lock`, as above.
+    private static let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in bump() }
 
     static var current: UInt64 {
+        _ = observer
         lock.lock(); defer { lock.unlock() }
-        if observer == nil {
-            observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
-                                                              object: nil, queue: nil) { _ in bump() }
-        }
         return value
     }
 

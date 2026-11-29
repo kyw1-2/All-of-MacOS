@@ -59,18 +59,33 @@ final class Runner: NSObject, ScriptRunnerProtocol {
         // 7.27: woken by the output and by the exit (dispatch sources), not a
         // 10 ms sleep loop (a hundred wake-ups a second for a long script).
         let io = DispatchQueue(label: "com.kyw.allofmacos.scriptrunner.io")
+        // 7.27.1: the exit is watched on its own queue, so a script that
+        // writes without pause can no longer starve it on the reader's queue.
+        let exitQueue = DispatchQueue(label: "com.kyw.allofmacos.scriptrunner.exit")
         var output = Data(); var buffer = [UInt8](repeating: 0, count: 8192)
-        func drain() {
-            while true {
+        var reachedEOF = false
+        /// Reads at most `limit` chunks; true at end of file. Bounded so one
+        /// event cannot run for ever against an endless writer (7.27.0 looped
+        /// until the pipe was empty, and `io.sync` then never returned).
+        func drain(limit: Int) -> Bool {
+            var chunks = 0
+            while chunks < limit {
                 let count = read(fds[0], &buffer, buffer.count)
-                guard count > 0 else { return }
+                if count == 0 { return true }
+                if count < 0 { if errno == EINTR { continue }; return false }
+                chunks += 1
                 if output.count < 65536 { output.append(contentsOf: buffer.prefix(min(count, 65536 - output.count))) }
             }
+            return false
         }
         let exited = DispatchSemaphore(value: 0)
         let reader = DispatchSource.makeReadSource(fileDescriptor: fds[0], queue: io)
-        reader.setEventHandler { drain() }
-        let watcher = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: io)
+        reader.setEventHandler {
+            // A read source stays readable at end of file; 7.27.0 kept being
+            // woken there (a busy loop while a script ran with stdout closed).
+            if drain(limit: 32) { reachedEOF = true; reader.cancel() }
+        }
+        let watcher = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: exitQueue)
         watcher.setEventHandler { exited.signal() }
         reader.resume(); watcher.resume()
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
@@ -88,8 +103,9 @@ final class Runner: NSObject, ScriptRunnerProtocol {
         if !reaped { while waitpid(pid, &status, 0) < 0 && errno == EINTR {} }
         reader.cancel(); watcher.cancel()
         io.sync {}
-        // Whatever is still buffered; no wait for a grandchild holding the pipe.
-        drain()
+        // Whatever is still buffered, in a bounded pass; no wait for a
+        // grandchild holding the pipe open.
+        if !reachedEOF { _ = drain(limit: 64) }
         let code: Int32 = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
         return (code, String(decoding: output, as: UTF8.self), timedOut)
     }

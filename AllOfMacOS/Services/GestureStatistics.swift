@@ -182,11 +182,14 @@ class GestureStatistics: ObservableObject {
         let stored = fromFile ?? defaults.data(forKey: snapshotKey)
         let migrates = fromFile == nil && fileURL != nil && stored != nil
         defer {
-            if migrates {
-                // Written to the file, then dropped from defaults (here, not on
-                // the I/O queue, which a quit waits for).
-                persistSnapshot()
-                defaults.removeObject(forKey: snapshotKey)
+            if migrates, let fileURL, let data = try? JSONEncoder().encode(currentSnapshot) {
+                // 7.27.1: written here, at load (nothing is queued yet), and the
+                // defaults entry dropped only once the file is written. 7.27.0
+                // queued the write and removed the entry straight away, so a
+                // failed write lost the statistics.
+                if (try? AOMAtomicFileStore.write(data, to: fileURL)) != nil {
+                    defaults.removeObject(forKey: snapshotKey)
+                }
             }
         }
         if let data = stored,

@@ -176,3 +176,26 @@ sources and did not match; each item was located by grep.
 | FEAT-03 weather language | kept | the Korean menu-bar labels are 7.11's choice; the settings show both |
 | MEM-12 static dictionaries | not a defect | keyed by targets, HID elements and apps that exist (small, bounded by the devices) |
 | MEM-14 lifetime observers | not a defect | process-lifetime singletons |
+
+## 7.27.1 (review of 7.27.0 at 4d0494a: 6 "blockers", 8 medium)
+
+Each claim was checked before changing anything; measurements were taken
+on this Mac (macOS 27.3) with small probes built from the real source.
+
+| Item | Status | Evidence / what changed |
+|---|---|---|
+| B1 clipboard "AOMBLOB1:" text | done | confirmed: inline text starting with the marker was read as a blob reference and `invalidArchive` locked storage. Index `blobFormat: 2` escapes such payloads with `AOMRAW1:`; a 7.27.0 index (no format) reads marker-looking text as text when it is not a valid reference or its blob is missing; a lost blob drops that one payload, not the history. Quarantine now moves `blobs/` with the index (`blobs.unreadable-<stamp>`), so the next save no longer deletes the backup's payloads. Tests: `AOM7271Tests` index values and a reload of copied marker text |
+| B2 Share extension path | done (different cause) | the claim that a sandboxed process's temporary folder is `/var/folders/…` is wrong: a sandboxed probe printed `~/Library/Containers/<id>/Data/tmp`. The real fault was older: all three extensions were linked as dylibs (`-emit-library`), codesign put no entitlements on them, and pluginkit silently refused them (`pluginkit -m` listed none of AOM's; a probe copy with an executable appex registered at once, the dylib one did not). Extensions now link with `-e _NSExtensionMain`; the build fails if an appex is not an executable with the sandbox entitlement. Both sides use `AOMSharedImageStaging.directory` (built from `getpwuid`'s real home). Not checked yet: the Share menu end to end in Finder and macOS asking to let AOM read the extension's container |
+| B3 XPC ScriptRunner | done | EOF spin confirmed: `exec >/dev/null; sleep 3` used 2.99 s CPU in 3 s (0.00 s after). The `io.sync` hang did not reproduce (an endless writer, also a `setsid` grandchild), but reads are now bounded per event (32 chunks), EOF cancels the source, and the exit is watched on its own queue |
+| B4 redirect guard shadowed | not a defect (hardened) | a probe with a session delegate and a task delegate lacking the redirect method: the session's `willPerformHTTPRedirection` was called and the 302 to loopback stopped. `BoundedFetch` now forwards both callbacks to the guard explicitly; the DNS check runs off the cooperative pool |
+| B5 recording writer | done | readiness and writer status re-checked on the render queue before each append; renders drained before `cancelWriting` on cancel and on a failed start; zero-size camera frames skipped. Kept 2 frames in flight (the queue is serial) |
+| B6 horizontal refinement | done | confirmed by computation and a probe: true shifts 10/90 gave 14/89 with the +90° turn, 10/90 with −90°. Test added |
+| M1 lock around addObserver | done | observers registered once by `static let`, outside the lock |
+| M2 conditional groups cached | done | the cache key gains the current second while any enabled group has conditions |
+| M3 cancel before `withDeadline` | done | one locked state; a cancel that came first answers with `CancellationError` at once. Test added |
+| M4 statistics migration | done | written synchronously at load, the defaults entry dropped only after the write succeeds. Test with an unwritable file |
+| M5 CoreAudio list size | done | the buffer's whole-element size is what is passed |
+| M6 ReDoS check | done | a structural scan: nested repeats at any depth, repeats over overlapping alternatives (`(a|aa)+`, `(|a)+`); `(a|b)+` stays allowed |
+| M7 runner pipe race / D-state | done | handler and final drain serialized per pipe (`PipeReader`); no unbounded `waitUntilExit` (status −1 if the child never exits); nettop runs through the runner |
+| M8 proxy / harness / alpha scan | done | the previous router is stopped before another starts; `.venv` interpreter used only when its folders are private and its target is the user's or root's and not writable by others; harness parents checked by real path, unpacked files counted toward the limits; alpha scan guards size, stride and the last row |
+| SEC-12 hardened runtime | kept | still self-signed without a Team ID; library validation would refuse the bundled WebP libraries. Revisit with Developer ID |

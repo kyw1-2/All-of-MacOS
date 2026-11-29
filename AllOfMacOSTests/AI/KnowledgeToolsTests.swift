@@ -107,7 +107,9 @@ final class AOM721AIToolTests: XCTestCase {
 
     func testLocalProxyLaunchAndHints() {
         let folder = URL(fileURLWithPath: "/tmp/proxy")
-        XCTAssertEqual(AOMLocalProxy.launch(folder: folder) { _ in true }.executable.path, "/tmp/proxy/.venv/bin/python")
+        XCTAssertEqual(AOMLocalProxy.launch(folder: folder, isExecutable: { _ in true }, isTrusted: { _, _ in true }).executable.path, "/tmp/proxy/.venv/bin/python")
+        // 7.27.1: an interpreter that is not the user's own is not run.
+        XCTAssertEqual(AOMLocalProxy.launch(folder: folder, isExecutable: { _ in true }, isTrusted: { _, _ in false }).executable.path, "/usr/bin/python3")
         XCTAssertEqual(AOMLocalProxy.launch(folder: folder) { _ in false }.executable.path, "/usr/bin/python3")
         let env = AOMLocalProxy.environment(["HTTPS_PROXY": "socks5://x", "all_proxy": "x", "PATH": "/bin"])
         XCTAssertEqual(env, ["PATH": "/bin"])

@@ -5,7 +5,7 @@ contents="$1"
 sign_identity="${2:-AOM Dev}"
 preview="$contents/PlugIns/AOMAnnotationPreview.appex/Contents"
 mkdir -p "$preview/MacOS"
-xcrun swiftc -O -emit-library -parse-as-library -application-extension \
+xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationPreview -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationPreview/PreviewViewController.swift" \
   "$root"/AllOfMacOS/Models/Annotation*.swift \
@@ -17,7 +17,7 @@ cp "$root/Extensions/AnnotationPreview/Info.plist" "$preview/Info.plist"
 
 thumbnail="$contents/PlugIns/AOMAnnotationThumbnail.appex/Contents"
 mkdir -p "$thumbnail/MacOS"
-xcrun swiftc -O -emit-library -parse-as-library -application-extension \
+xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationThumbnail -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" \
   "$root"/AllOfMacOS/Models/Annotation*.swift \
@@ -29,7 +29,7 @@ cp "$root/Extensions/AnnotationThumbnail/Info.plist" "$thumbnail/Info.plist"
 
 share="$contents/PlugIns/AOMAnnotationShare.appex/Contents"
 mkdir -p "$share/MacOS"
-xcrun swiftc -O -emit-library -parse-as-library -application-extension \
+xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationShare -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationShare/ShareViewController.swift" \
   "$root/AllOfMacOS/Services/AOMSharedImageStaging.swift" \
@@ -51,4 +51,8 @@ for extension in "$contents"/PlugIns/*.appex; do
     *) continue ;;
   esac
   codesign --force --sign "$sign_identity" --entitlements "$entitlements" "$extension"
+  # 7.27.1: extensions were linked as dylibs, which codesign signs without
+  # entitlements; unsandboxed, the system never registered them.
+  file "$extension/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$extension/Contents/Info.plist")" | grep -q 'Mach-O 64-bit executable'
+  codesign -d --entitlements - "$extension" 2>/dev/null | grep -q 'com.apple.security.app-sandbox'
 done
