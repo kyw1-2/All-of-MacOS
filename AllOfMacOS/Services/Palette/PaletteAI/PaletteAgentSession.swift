@@ -106,9 +106,29 @@ final class PaletteAgentSession {
         }
     }
 
+    /// 7.27: a turn that shows no output for this long ends the session
+    /// (it stayed busy forever behind a hung network call or MCP server).
+    static let silentTurnLimit: TimeInterval = 120
+    private var watchdog: DispatchWorkItem?
+
+    private func armWatchdog() {
+        watchdog?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isBusy else { return }
+                self.stop()
+                self.onExit?(-1, "Claude Code sent nothing for \(Int(Self.silentTurnLimit)) seconds and was stopped. Ask again to start a new session.")
+            }
+        }
+        watchdog = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.silentTurnLimit, execute: item)
+    }
+
     private func deliver(_ events: [PaletteAIEvent]) {
+        if isBusy { armWatchdog() }
         if events.contains(where: { if case .done = $0 { return true }; if case .failure = $0 { return true }; return false }) {
             isBusy = false
+            watchdog?.cancel(); watchdog = nil
             armIdleTimer()
         }
         onEvents?(events)
@@ -118,10 +138,12 @@ final class PaletteAgentSession {
         guard let input, process?.isRunning == true else { onExit?(-1, "Claude Code isn't running"); return }
         isBusy = true
         idleTimer?.invalidate()
+        armWatchdog()
         do { try input.write(contentsOf: Self.inputLine(text)) } catch { onExit?(-1, error.localizedDescription) }
     }
 
     func stop() {
+        watchdog?.cancel(); watchdog = nil
         idleTimer?.invalidate()
         idleTimer = nil
         isBusy = false

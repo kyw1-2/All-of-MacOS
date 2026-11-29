@@ -13,12 +13,14 @@ enum TextCaptureSelection {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("selection.png")
-        return try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            process.arguments = ["-i", "-x", "-t", "png", output.path]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-i", "-x", "-t", "png", output.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        // 7.27: a cancelled task ends the interactive selection too (its
+        // crosshair stayed on screen until the user pressed Esc).
+        return try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { process in
                 guard process.terminationStatus == 0,
                       FileManager.default.fileExists(atPath: output.path) else {
@@ -35,6 +37,8 @@ enum TextCaptureSelection {
             }
             do { try process.run() }
             catch { continuation.resume(throwing: error) }
+        } } onCancel: {
+            if process.isRunning { process.terminate() }
         }
     }
 }

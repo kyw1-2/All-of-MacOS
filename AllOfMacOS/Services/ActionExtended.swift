@@ -61,7 +61,14 @@ enum ExtendedActions {
             _ = SyntheticInput.modifier(name, down: false, held: heldModifiers)
         }
     }
-    private static var sounds: [NSSound] = []
+    fileprivate static var sounds: [NSSound] = []
+
+    private final class SoundRelease: NSObject, NSSoundDelegate {
+        static let shared = SoundRelease()
+        func sound(_ sound: NSSound, didFinishPlaying flag: Bool) {
+            DispatchQueue.main.async { ExtendedActions.sounds.removeAll { $0 === sound } }
+        }
+    }
     private static let synthesizer = AVSpeechSynthesizer()
 
     private static func log(_ message: String, error: Bool = true) {
@@ -458,6 +465,8 @@ enum ExtendedActions {
         onMain {
             guard let sound = NSSound(contentsOf: url, byReference: true) else { log("Cannot play this file"); completion(false); return }
             sound.volume = Float((p.levelPercent ?? 100) / 100)
+            // 7.27: a finished sound is let go at once (they were kept, up to 8).
+            sound.delegate = SoundRelease.shared
             sounds.append(sound)
             if sounds.count > 8 { sounds.removeFirst(sounds.count - 8) }
             completion(sound.play())
