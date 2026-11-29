@@ -18,8 +18,8 @@ final class ScrollingCaptureSession: ObservableObject {
     private var border: NSPanel?
     private var finished = false
     private var cancelled = false
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
+    /// 7.27: removed with the session (EventMonitorBag), not only in dismiss().
+    private let monitors = EventMonitorBag()
     private var axis: ScrollingCaptureService.Direction?
 
     init(area: CGRect, direction: ScrollingCaptureService.Direction, maxFrames: Int) {
@@ -130,10 +130,10 @@ final class ScrollingCaptureSession: ObservableObject {
         border.contentView = NSHostingView(rootView: Rectangle().stroke(Color.accentColor, lineWidth: 2).padding(1))
         border.orderFrontRegardless()
         self.border = border
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitors.addGlobal(.keyDown) { [weak self] event in
             if event.keyCode == 53 { self?.cancel() }
         }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitors.addLocal(.keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             switch event.keyCode {
             case 53: self.cancel(); return nil
@@ -145,9 +145,7 @@ final class ScrollingCaptureSession: ObservableObject {
     }
 
     private func dismiss() {
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        globalMonitor = nil; localMonitor = nil
+        monitors.removeAll()
         panel?.orderOut(nil); border?.orderOut(nil)
         panel = nil; border = nil
     }

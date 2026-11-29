@@ -237,15 +237,8 @@ final class TimeTracker: ObservableObject {
 
     /// The front window's title, through Accessibility (no screen recording).
     nonisolated static func windowTitle(pid: pid_t) -> String? {
-        guard AXIsProcessTrusted() else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.1)
-        var window: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        var title: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success,
-              let text = title as? String, !text.isEmpty else { return nil }
+        guard AXIsProcessTrusted(), let window = AOMAX.focusedWindow(pid: pid),
+              let text = AOMAX.string(window, kAXTitleAttribute), !text.isEmpty else { return nil }
         return String(text.prefix(200))
     }
 
@@ -280,8 +273,7 @@ final class TimeTracker: ObservableObject {
         if prunes { lastPrune = Date() }
         let work = {
             do {
-                try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-                try JSONEncoder().encode(segments).write(to: url, options: .atomic)
+                try AOMAtomicFileStore.write(JSONEncoder().encode(segments), to: url)
             } catch {
                 GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
             }

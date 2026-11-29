@@ -20,16 +20,13 @@ enum AudioOutputSelection {
 final class AudioOutputService {
     static let shared = AudioOutputService()
     private var busy = false
+    // 7.27: through AOMCoreAudio.
     static func address(_ selector: AudioObjectPropertySelector,
                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        AOMCoreAudio.address(selector, scope: scope)
     }
     static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
-        var address = address(selector); var value: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout.size(ofValue: value))
-        let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) }
-        guard status == noErr, let value else { return "" }
-        return value.takeRetainedValue() as String
+        AOMCoreAudio.string(object, selector)
     }
     private static let deviceCacheLock = NSLock()
     private nonisolated(unsafe) static var deviceSnapshot: [AudioOutputDevice] = []
@@ -545,13 +542,7 @@ extension AudioOutputService {
     }
 
     private static func readInputDevices() -> [AudioOutputDevice] {
-        var property = address(kAudioHardwarePropertyDevices)
-        var size: UInt32 = 0
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &property, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var devs = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        let status = devs.withUnsafeMutableBytes { AudioObjectGetPropertyData(system, &property, 0, nil, &size, $0.baseAddress!) }
-        guard status == noErr else { return [] }
+        let devs: [AudioDeviceID] = AOMCoreAudio.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices)
         return devs.compactMap { id in
             var input = address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
             var bytes: UInt32 = 0

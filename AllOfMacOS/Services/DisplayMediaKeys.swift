@@ -20,8 +20,9 @@ final class DisplayMediaKeys: NSObject {
     private var listener: AudioObjectPropertyListenerBlock?
     private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    /// 7.27: a ManagedEventTap (disable, invalidate and source removal in one place).
+    private var managedTap: ManagedEventTap?
+    private var tap: CFMachPort? { managedTap?.port }
     private var pressed = Set<Int>()
     private var osd: NSXPCConnection?
 
@@ -98,10 +99,8 @@ final class DisplayMediaKeys: NSObject {
     }
 
     private func removeTap() {
-        if let tap { CFMachPortInvalidate(tap) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil
-        source = nil
+        managedTap?.invalidate()
+        managedTap = nil
         pressed.removeAll()
     }
 
@@ -109,8 +108,8 @@ final class DisplayMediaKeys: NSObject {
         guard enabled, !displays.isEmpty, AXIsProcessTrusted() else { removeTap(); return }
         guard tap == nil else { return }
         let mask = CGEventMask(1) << NSEvent.EventType.systemDefined.rawValue
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap,
-                options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, _ in
+        managedTap = ManagedEventTap(location: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                     mask: mask, callback: { _, type, event, _ in
             MainActor.assumeIsolated {
                 let keys = DisplayMediaKeys.shared
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -120,18 +119,7 @@ final class DisplayMediaKeys: NSObject {
                           key.subtype.rawValue == 8, keys.handle(key) { return nil }
                 return Unmanaged.passUnretained(event)
             }
-        }, userInfo: nil) else { return }
-        // 7.27: a tap whose run-loop source cannot be made is invalidated, not
-        // kept enabled with nothing reading it.
-        guard let made = CFMachPortCreateRunLoopSource(nil, port, 0) else {
-            CGEvent.tapEnable(tap: port, enable: false)
-            CFMachPortInvalidate(port)
-            return
-        }
-        tap = port
-        source = made
-        CFRunLoopAddSource(CFRunLoopGetMain(), made, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        })
     }
 
     private func handle(_ event: NSEvent) -> Bool {

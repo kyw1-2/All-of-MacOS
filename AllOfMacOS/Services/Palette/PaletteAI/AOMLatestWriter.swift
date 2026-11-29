@@ -28,10 +28,7 @@ final class AOMLatestWriter: @unchecked Sendable {
             do {
                 let data = try encode()
                 // 7.27: chats quote clipboard, window and screen text: 0700 / 0600.
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                        attributes: [.posixPermissions: 0o700])
-                try data.write(to: url, options: .atomic)
-                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                try AOMAtomicFileStore.write(data, to: url)
             } catch {
                 NSLog("[AOM] Couldn't save %@: %@", url.lastPathComponent, error.localizedDescription)
             }
