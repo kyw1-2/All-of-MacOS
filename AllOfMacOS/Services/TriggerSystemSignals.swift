@@ -340,7 +340,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var distributedTokens: [NSObjectProtocol] = []
     private var inputSourceToken: UUID?
     private var defaultsToken: NSObjectProtocol?
-    private var batterySource: CFRunLoopSource?
+    private var batterySource: UUID? // 7.27: AOMPowerSourceMonitor token (weak, no unretained pointer)
     private var wifiDelegate: WiFiDelegate?
     private final class USBContext {
         weak var provider: LiveSystemSignalProvider?
@@ -413,11 +413,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         if let defaultsToken { NotificationCenter.default.removeObserver(defaultsToken); self.defaultsToken = nil }
         // 7.27: invalidated as well, so the C callback (which holds an
         // unretained pointer to this provider) can never fire again.
-        if let batterySource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), batterySource, .commonModes)
-            CFRunLoopSourceInvalidate(batterySource)
-            self.batterySource = nil
-        }
+        AOMPowerSourceMonitor.shared.remove(batterySource)
+        batterySource = nil
         if let wifiDelegate { CWWiFiClient.shared().delegate = nil; try? CWWiFiClient.shared().stopMonitoringAllEvents(); _ = wifiDelegate; self.wifiDelegate = nil }
         for (port, iterators) in usbPorts { iterators.forEach { IOObjectRelease($0) }; IONotificationPortDestroy(port) }
         // 7.27: callbacks the port already queued on main still dereference
@@ -446,7 +443,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         if Thread.isMainThread { stop(); return }
         // Off main, only what can be torn down from any thread now; the USB
         // port runs on main, so it goes there (its contexts' provider is weak).
-        if let batterySource { CFRunLoopSourceInvalidate(batterySource) }
+        AOMPowerSourceMonitor.shared.remove(batterySource)
         let ports = usbPorts, contexts = usbContexts
         if !ports.isEmpty {
             DispatchQueue.main.async {
@@ -514,16 +511,11 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     }
 
     private func observeBattery() {
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        guard let created = IOPSNotificationCreateRunLoopSource({ ctx in
-            guard let ctx else { return }
-            let provider = Unmanaged<LiveSystemSignalProvider>.fromOpaque(ctx).takeUnretainedValue()
-            if let percent = LiveSystemSignalProvider.batteryPercent() { provider.send(.battery(percent: percent)) }
-        }, context) else { return }
-        let source = created.takeRetainedValue()
-        // 7.27: common modes, so a change during menu tracking is not missed.
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        batterySource = source
+        // 7.27: the shared power monitor, with a weak reference (the old C
+        // callback held an unretained pointer to this provider).
+        batterySource = AOMPowerSourceMonitor.shared.add { [weak self] in
+            if let percent = LiveSystemSignalProvider.batteryPercent() { self?.send(.battery(percent: percent)) }
+        }
         if let percent = Self.batteryPercent() { send(.battery(percent: percent)) } // baseline
     }
 

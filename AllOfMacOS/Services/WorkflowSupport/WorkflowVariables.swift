@@ -10,12 +10,23 @@ enum WorkflowVariables {
     private static let lock = NSLock()
     private static let defaults = TriggerSuppression.defaultsForCurrentProcess(tag: "Variables")
     private static let key = "AOMWorkflowVariables"
-    /// Read through to the defaults every time (3.4.0 audit): a copy cached at
-    /// launch outlived Restore Backup, and the next write (a script result,
-    /// Set Variable) put the old variables back over the restored ones.
+    /// Never a copy cached at launch (3.4.0 audit): it outlived Restore Backup,
+    /// and the next write put the old variables back over the restored ones.
+    /// 7.27: read from defaults once per change of the defaults (each
+    /// lookup decoded the whole dictionary), written through.
+    private static var cached: (generation: UInt64, value: [String: String])?
     private static var values: [String: String] {
-        get { defaults.dictionary(forKey: key) as? [String: String] ?? [:] }
-        set { defaults.set(newValue, forKey: key) }
+        get {
+            let generation = AOMDefaultsGeneration.current
+            if let cached, cached.generation == generation { return cached.value }
+            let value = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+            cached = (generation, value)
+            return value
+        }
+        set {
+            defaults.set(newValue, forKey: key)
+            cached = (AOMDefaultsGeneration.current, newValue)
+        }
     }
     static let changed = Notification.Name("AOMWorkflowVariablesChanged")
 

@@ -157,7 +157,7 @@ final class KeepAwakeRules {
     static let batteryFloors = [10, 20, 30, 50]
 
     private var observers: [NSObjectProtocol] = []
-    private var powerSource: CFRunLoopSource?
+    private var powerSource: UUID? // 7.27: AOMPowerSourceMonitor token
 
     var whileExternalDisplay: Bool {
         get { UserDefaults.standard.bool(forKey: Self.externalDisplayKey) }
@@ -200,15 +200,13 @@ final class KeepAwakeRules {
             forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
             })
-        let context = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
-        if let source = IOPSNotificationCreateRunLoopSource({ _ in
-            // Power changes re-check the display rule too (Codex D01): after a
-            // low-battery stop, plugging in brings an external display's
-            // session back without waiting for a display event.
-            DispatchQueue.main.async { MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() } }
-        }, context)?.takeRetainedValue() {
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
-            powerSource = source
+        // Power changes re-check the display rule too (Codex D01): after a
+        // low-battery stop, plugging in brings an external display's
+        // session back without waiting for a display event.
+        if powerSource == nil {
+            powerSource = AOMPowerSourceMonitor.shared.add {
+                MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
+            }
         }
         evaluateDisplays()
     }

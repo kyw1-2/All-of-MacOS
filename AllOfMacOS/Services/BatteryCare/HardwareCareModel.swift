@@ -55,7 +55,7 @@ final class HardwareCareModel: ObservableObject {
     /// sample the battery even with no battery view open (the 8 s sampler
     /// runs only while one is). Before, closing the window left Top Up's
     /// limit off for good and a Discharge cycling at its target.
-    private var powerSource: CFRunLoopSource?
+    private var powerSource: UUID?
     private var backgroundTimer: Timer?
 
     func appear() {
@@ -336,22 +336,14 @@ final class HardwareCareModel: ObservableObject {
         let needed = Self.needsBackgroundWatch(topUpRestore: topUpRestore, dischargeTarget: dischargeTarget,
                                                terminating: terminating)
         if needed, powerSource == nil {
-            let context = Unmanaged.passUnretained(self).toOpaque()
-            if let source = IOPSNotificationCreateRunLoopSource({ context in
-                guard let context else { return }
-                let model = Unmanaged<HardwareCareModel>.fromOpaque(context).takeUnretainedValue()
-                DispatchQueue.main.async { model.sampleNow() }
-            }, context)?.takeRetainedValue() {
-                powerSource = source
-                CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            }
+            powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.sampleNow() } // 7.27: shared
             let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.sampleNow() }
             timer.tolerance = 10
             backgroundTimer = timer
             RunLoop.main.add(timer, forMode: .common)
             sampleNow()
         } else if !needed, powerSource != nil || backgroundTimer != nil {
-            if let source = powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+            AOMPowerSourceMonitor.shared.remove(powerSource)
             powerSource = nil
             backgroundTimer?.invalidate(); backgroundTimer = nil
         }

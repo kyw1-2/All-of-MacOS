@@ -184,7 +184,7 @@ final class SystemTriggerMonitor {
     func unregisterAll() {
         provider.stop()
         hoverGeneration = UUID(); hover.reset(); tracker.reset(); lastFileFire.removeAll()
-        if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .defaultMode); self.powerSource = nil }
+        AOMPowerSourceMonitor.shared.remove(powerSource); powerSource = nil
         timer?.invalidate(); timer = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
@@ -300,15 +300,8 @@ final class SystemTriggerMonitor {
 
         let needsPower = entries.contains { if case .powerSourceChanged = $0.kind { return true }; return false }
         if needsPower {
-            let source = IOPSNotificationCreateRunLoopSource({ context in
-                guard let context else { return }
-                Unmanaged<SystemTriggerMonitor>.fromOpaque(context).takeUnretainedValue().powerSourceChanged()
-            }, Unmanaged.passUnretained(self).toOpaque())
-            if let source {
-                let runLoopSource = source.takeRetainedValue()
-                CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .defaultMode)
-                powerSource = runLoopSource
-            }
+            // 7.27: the shared monitor (common modes; this one used the default mode).
+            powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.powerSourceChanged() }
         }
 
         let needsWorkspace = entries.contains {
@@ -329,7 +322,7 @@ final class SystemTriggerMonitor {
         }
     }
 
-    private var powerSource: CFRunLoopSource?
+    private var powerSource: UUID?
 
     private func powerSourceChanged() {
         let onAC = SystemTriggerMonitor.isOnACPower()

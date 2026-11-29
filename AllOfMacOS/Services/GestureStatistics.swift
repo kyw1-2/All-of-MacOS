@@ -42,8 +42,16 @@ class GestureStatistics: ObservableObject {
         var detectionOnlyCounts: Bool? = nil
     }
 
-    init(defaults: UserDefaults?) {
+    /// 7.27: the shared statistics live in their own file (2,048 events
+    /// rewrote the whole defaults plist through cfprefsd on every save).
+    /// Other defaults suites (tests) keep using defaults.
+    private let fileURL: URL?
+
+    init(defaults: UserDefaults?, fileURL: URL? = nil) {
         self.defaults = defaults
+        self.fileURL = fileURL ?? (defaults === UserDefaults.standard
+            ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("AllOfMacOS/gesture-stats-v2.json") : nil)
         load()
     }
 
@@ -135,11 +143,12 @@ class GestureStatistics: ObservableObject {
         guard let defaults else { return }
         let snapshot = currentSnapshot
         let key = snapshotKey
+        let file = fileURL
         let generation = writeGeneration.next()
         let latest = writeGeneration
         ioQueue.async {
-            guard latest.isCurrent(generation) else { return }
-            if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: key) }
+            guard latest.isCurrent(generation), let data = try? JSONEncoder().encode(snapshot) else { return }
+            if let file { try? AOMAtomicFileStore.write(data, to: file) } else { defaults.set(data, forKey: key) }
         }
     }
 
@@ -154,12 +163,32 @@ class GestureStatistics: ObservableObject {
         scheduledSave = nil
         guard let defaults else { return }
         _ = writeGeneration.next()
-        if let data = try? JSONEncoder().encode(currentSnapshot) { defaults.set(data, forKey: snapshotKey) }
+        guard let data = try? JSONEncoder().encode(currentSnapshot) else { return }
+        if let fileURL {
+            // 7.27: a file write posts no notification, so waiting for the
+            // queue cannot deadlock here; it also means an older write still
+            // queued can never land after this one.
+            ioQueue.sync { try? AOMAtomicFileStore.write(data, to: fileURL) }
+        } else {
+            defaults.set(data, forKey: snapshotKey)
+        }
     }
 
     private func load() {
         guard let defaults else { return }
-        if let data = defaults.data(forKey: snapshotKey),
+        // The file first; an older version's defaults entry once, then removed.
+        let fromFile = fileURL.flatMap { try? Data(contentsOf: $0) }
+        let stored = fromFile ?? defaults.data(forKey: snapshotKey)
+        let migrates = fromFile == nil && fileURL != nil && stored != nil
+        defer {
+            if migrates {
+                // Written to the file, then dropped from defaults (here, not on
+                // the I/O queue, which a quit waits for).
+                persistSnapshot()
+                defaults.removeObject(forKey: snapshotKey)
+            }
+        }
+        if let data = stored,
            let saved = try? JSONDecoder().decode(Snapshot.self, from: data) {
             totalGestures = saved.total
             totalFired = saved.fired
