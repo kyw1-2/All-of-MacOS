@@ -363,8 +363,21 @@ final class DictationController: ObservableObject {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
     }
 
+    /// 7.27: one hosting view for the whole dictation, updated through this
+    /// model. Partial results arrive 10–30 times a second and each one used
+    /// to build a new SwiftUI hierarchy.
+    private let hud = DictationHUDModel()
+
+    /// 7.27: the capsule grows with the text (it was 120 pt, cutting it at
+    /// about 12 characters), up to 340 pt.
+    nonisolated static func hudWidth(for text: String) -> CGFloat {
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        return min(340, max(120, ceil(textWidth) + 18 + 16 + 8))
+    }
+
     private func showHUD(_ text: String) {
-        let size = CGSize(width: 120, height: 36)
+        let size = CGSize(width: Self.hudWidth(for: text), height: 36)
         let panel: NSPanel
         if let existing = self.panel {
             panel = existing
@@ -372,18 +385,24 @@ final class DictationController: ObservableObject {
             panel = AOMHUDWindow.passivePanel(size: size, level: .popUpMenu, position: [], lazy: true)
             self.panel = panel
         }
+        hud.text = text
+        hud.width = size.width
+        if panel.contentView as? NSHostingView<DictationHUDView> == nil {
+            panel.contentView = NSHostingView(rootView: DictationHUDView(model: hud))
+        }
         if !panel.isVisible {
             let caret = InputSourceBadge.caretRect()
             let anchor = caret ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
             let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil,
                                                     screens: NSScreen.screens.map(\.visibleFrame))
             panel.setFrame(frame, display: false)
+        } else if abs(panel.frame.width - size.width) > 0.5 {
+            var frame = panel.frame
+            frame.size.width = size.width
+            if let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(frame) })?.visibleFrame,
+               frame.maxX > screen.maxX { frame.origin.x = max(screen.minX, screen.maxX - frame.width) }
+            panel.setFrame(frame, display: true)
         }
-        panel.contentView = NSHostingView(rootView: HStack(spacing: 8) {
-            Image(systemName: "waveform").foregroundStyle(.tint)
-            Text(text).font(.callout).lineLimit(1)
-        }.padding(.horizontal, 9).frame(width: size.width, height: size.height, alignment: .leading)
-            .background(.regularMaterial, in: Capsule()))
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -402,6 +421,23 @@ final class DictationController: ObservableObject {
         } catch { return transcript }
         let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? transcript : text
+    }
+}
+
+final class DictationHUDModel: ObservableObject {
+    @Published var text = ""
+    @Published var width: CGFloat = 120
+}
+
+struct DictationHUDView: View {
+    @ObservedObject var model: DictationHUDModel
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "waveform").foregroundStyle(.tint)
+            Text(model.text).font(.callout).lineLimit(1).truncationMode(.head)
+        }
+        .padding(.horizontal, 9).frame(width: model.width, height: 36, alignment: .leading)
+        .background(.regularMaterial, in: Capsule())
     }
 }
 

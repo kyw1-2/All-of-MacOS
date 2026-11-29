@@ -35,6 +35,11 @@ final class CaptureCoordinator {
     /// two selection overlays fighting over the same click is unrecoverable.
     private var isCapturing = false
     private var selectionOverlay: SelectionOverlayController?
+    /// 7.27: what the last selection chose, kept so the overlay itself (and
+    /// its frozen full-resolution screen images) is released as soon as the
+    /// choice is made; it used to stay until the next capture.
+    private var lastSelectionMode: IntegratedCaptureMode?
+    private var lastSelectionWindowID: CGWindowID?
     private var overlayControllers: [QuickAccessOverlayController] = []
     private var recentlyClosed: [CaptureHistoryEntry] = []
 
@@ -183,9 +188,12 @@ final class CaptureCoordinator {
             let choice: (CGRect, IntegratedCaptureMode, CGWindowID?)? = await withCheckedContinuation { continuation in
                 let overlay = SelectionOverlayController(integrated: true) { [weak self] rect in
                     guard let rect, let overlay = self?.selectionOverlay else {
+                        self?.selectionOverlay = nil
                         continuation.resume(returning: nil); return
                     }
-                    continuation.resume(returning: (rect, overlay.selectedMode, overlay.selectedWindowID))
+                    let choice = (rect, overlay.selectedMode, overlay.selectedWindowID)
+                    self?.selectionOverlay = nil
+                    continuation.resume(returning: choice)
                 }
                 self.selectionOverlay = overlay
                 overlay.present()
@@ -232,8 +240,8 @@ final class CaptureCoordinator {
         run(kind: .area, afterCaptureOverride: afterCaptureOverride, completion: completion) { [weak self] in
             guard let self else { return nil }
             guard let rect = await self.presentSelection() else { return nil }
-            if self.selectionOverlay?.selectedMode == .window,
-               let id = self.selectionOverlay?.selectedWindowID {
+            if self.lastSelectionMode == .window,
+               let id = self.lastSelectionWindowID {
                 let windows = try await ScreenCaptureService.shared.capturableWindows()
                 guard let window = windows.first(where: { $0.windowID == id }) else {
                     throw CaptureError.noWindowFound
@@ -309,8 +317,8 @@ final class CaptureCoordinator {
         run(kind: .window) { [weak self] in
             guard let self else { return nil }
             guard let rect = await self.presentSelection(startInWindowMode: true) else { return nil }
-            if self.selectionOverlay?.selectedMode == .window,
-               let id = self.selectionOverlay?.selectedWindowID {
+            if self.lastSelectionMode == .window,
+               let id = self.lastSelectionWindowID {
                 let windows = try await ScreenCaptureService.shared.capturableWindows()
                 guard let window = windows.first(where: { $0.windowID == id }) else {
                     throw CaptureError.noWindowFound
@@ -716,7 +724,10 @@ final class CaptureCoordinator {
 
     private func presentSelection(startInWindowMode: Bool = false) async -> CGRect? {
         await withCheckedContinuation { continuation in
-            let controller = SelectionOverlayController(startInWindowMode: startInWindowMode) { rect in
+            let controller = SelectionOverlayController(startInWindowMode: startInWindowMode) { [weak self] rect in
+                self?.lastSelectionMode = self?.selectionOverlay?.selectedMode
+                self?.lastSelectionWindowID = self?.selectionOverlay?.selectedWindowID
+                self?.selectionOverlay = nil
                 continuation.resume(returning: rect)
             }
             selectionOverlay = controller

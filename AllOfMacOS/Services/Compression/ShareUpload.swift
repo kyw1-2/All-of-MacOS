@@ -184,10 +184,18 @@ final class ClipboardImageOptimizer {
             }
             let replacement = NSPasteboardItem()
             replacement.setData(result.data, forType: .init(result.type.identifier))
-            let previous = PasteboardSnapshot.capture(pasteboard)
+            // 7.27: the original is already in hand (`data`), so it is not
+            // snapshotted again (a second copy of up to 80 MB); and the history
+            // skips this write, so it does not keep the image twice.
+            let releaseHistory = ClipboardStore.shared.beginInternalSuppression()
+            defer { releaseHistory() }
             pasteboard.clearContents()
             guard pasteboard.writeObjects([replacement]) else {
-                previous.restore(to: pasteboard)
+                let original = NSPasteboardItem()
+                original.setData(data, forType: type)
+                pasteboard.clearContents()
+                pasteboard.writeObjects([original])
+                lastChange = pasteboard.changeCount
                 return
             }
             lastChange = pasteboard.changeCount

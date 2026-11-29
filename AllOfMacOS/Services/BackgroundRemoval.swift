@@ -22,6 +22,8 @@ enum BackgroundRemoval {
         }
     }
 
+    private static let context = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+
     static func removingBackgroundSync(_ image: CGImage) throws -> CGImage {
         let request = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -30,8 +32,9 @@ enum BackgroundRemoval {
         let buffer = try observation.generateMaskedImage(ofInstances: observation.allInstances, from: handler,
                                                          croppedToInstancesExtent: false)
         let ciImage = CIImage(cvPixelBuffer: buffer)
-        let context = CIContext(options: [.useSoftwareRenderer: false])
-        guard let output = context.createCGImage(ciImage, from: ciImage.extent,
+        // 7.27: one shared context (thread-safe); a new one per image built
+        // its Metal pipeline again each time.
+        guard let output = Self.context.createCGImage(ciImage, from: ciImage.extent,
                                                  format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
             throw Failure.noSubject
         }
