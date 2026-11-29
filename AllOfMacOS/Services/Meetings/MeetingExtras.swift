@@ -88,29 +88,58 @@ enum MeetingVoices {
 
     /// Median F0 (Hz) of the voiced 40 ms frames, nil when nothing voiced.
     static func pitch(_ samples: [Float], sampleRate: Double) -> Double? {
-        let frame = Int(sampleRate * 0.04)
-        guard frame > 0, samples.count >= frame else { return nil }
-        let minLag = Int(sampleRate / 400), maxLag = min(frame - 1, Int(sampleRate / 70))
-        guard minLag < maxLag else { return nil }
-        var pitches: [Double] = []
-        var start = 0
-        while start + frame <= samples.count {
-            let window = Array(samples[start..<(start + frame)])
-            var rms: Float = 0
-            vDSP_rmsqv(window, 1, &rms, vDSP_Length(frame))
-            if rms > 0.01 {
-                var best = 0, bestValue: Float = 0, energy: Float = 0
-                vDSP_dotpr(window, 1, window, 1, &energy, vDSP_Length(frame))
-                for lag in minLag...maxLag {
-                    var value: Float = 0
-                    window.withUnsafeBufferPointer { buffer in
-                        vDSP_dotpr(buffer.baseAddress!, 1, buffer.baseAddress! + lag, 1, &value, vDSP_Length(frame - lag))
+        // 7.27: autocorrelation at about 8 kHz. At 48 kHz every 40 ms frame
+        // took ~580 dot products of ~1,900 samples; decimating by d cuts both
+        // the lags and their length by d (≈36× less work at 48 kHz). The
+        // peak is then refined between lags, so accuracy stays sub-sample.
+        guard sampleRate > 0 else { return nil }
+        let factor = max(1, Int(sampleRate / 8_000))
+        let rate = sampleRate / Double(factor)
+        var signal = samples
+        if factor > 1 {
+            let count = samples.count / factor
+            signal = [Float](repeating: 0, count: count)
+            samples.withUnsafeBufferPointer { source in
+                signal.withUnsafeMutableBufferPointer { target in
+                    for index in 0..<count {
+                        var sum: Float = 0
+                        vDSP_sve(source.baseAddress! + index * factor, 1, &sum, vDSP_Length(factor))
+                        target[index] = sum / Float(factor)
                     }
-                    if value > bestValue { bestValue = value; best = lag }
                 }
-                if best > 0, energy > 0, bestValue / energy > 0.3 { pitches.append(sampleRate / Double(best)) }
             }
-            start += frame
+        }
+        let frame = Int(rate * 0.04)
+        guard frame > 0, signal.count >= frame else { return nil }
+        let minLag = Int(rate / 400), maxLag = min(frame - 2, Int(rate / 70))
+        guard minLag >= 1, minLag < maxLag else { return nil }
+        var pitches: [Double] = []
+        signal.withUnsafeBufferPointer { buffer in
+            var start = 0
+            var values = [Float](repeating: 0, count: maxLag + 2)
+            while start + frame <= buffer.count {
+                let window = buffer.baseAddress! + start
+                var rms: Float = 0
+                vDSP_rmsqv(window, 1, &rms, vDSP_Length(frame))
+                if rms > 0.01 {
+                    var best = 0, bestValue: Float = 0, energy: Float = 0
+                    vDSP_dotpr(window, 1, window, 1, &energy, vDSP_Length(frame))
+                    for lag in (minLag - 1)...(maxLag + 1) {
+                        var value: Float = 0
+                        vDSP_dotpr(window, 1, window + lag, 1, &value, vDSP_Length(frame - lag))
+                        values[lag] = value
+                        if lag >= minLag, lag <= maxLag, value > bestValue { bestValue = value; best = lag }
+                    }
+                    if best > 0, energy > 0, bestValue / energy > 0.3 {
+                        // Parabolic interpolation through the peak and its neighbours.
+                        let a = Double(values[best - 1]), b = Double(values[best]), c = Double(values[best + 1])
+                        let denominator = a - 2 * b + c
+                        let shift = denominator != 0 ? max(-0.5, min(0.5, 0.5 * (a - c) / denominator)) : 0
+                        pitches.append(rate / (Double(best) + shift))
+                    }
+                }
+                start += frame
+            }
         }
         guard !pitches.isEmpty else { return nil }
         let sorted = pitches.sorted()

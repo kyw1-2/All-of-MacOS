@@ -107,6 +107,20 @@ final class MeetingRecorder: NSObject, ObservableObject {
 
     private var engine: AVAudioEngine?
     private var micFile: AVAudioFile?
+    private let micWriteQueue = DispatchQueue(label: "com.kyw.allofmacos.meeting.mic", qos: .userInitiated)
+
+    /// A copy of a tap buffer (the engine reuses the one it hands out).
+    nonisolated static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return nil }
+        copy.frameLength = buffer.frameLength
+        let source = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: buffer.audioBufferList))
+        let target = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        for (from, to) in zip(source, target) {
+            guard let data = from.mData, let destination = to.mData else { continue }
+            memcpy(destination, data, Int(min(from.mDataByteSize, to.mDataByteSize)))
+        }
+        return copy
+    }
     private var others: MeetingSystemAudioWriter?
     private var current: MeetingRecording?
 
@@ -162,7 +176,13 @@ final class MeetingRecorder: NSObject, ObservableObject {
                 guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure.noMicrophone }
                 let file = try AVAudioFile(forWriting: folder.appendingPathComponent("microphone.caf"), settings: format.settings,
                                            commonFormat: .pcmFormatFloat32, interleaved: false)
-                input.installTap(onBus: 0, bufferSize: 4_096, format: format) { buffer, _ in try? file.write(from: buffer) }
+                // 7.27: the tap only copies; the disk write runs on its own
+                // queue, so a slow disk cannot hold up the audio thread.
+                let writes = micWriteQueue
+                input.installTap(onBus: 0, bufferSize: 4_096, format: format) { buffer, _ in
+                    guard let copy = Self.copy(buffer) else { return }
+                    writes.async { try? file.write(from: copy) }
+                }
                 engine.prepare()
                 try engine.start()
                 self.engine = engine
@@ -204,8 +224,12 @@ final class MeetingRecorder: NSObject, ObservableObject {
         current = recording
         save(recording)
         phase = .transcribing
+        let writes = micWriteQueue
         Task { @MainActor in
             await writer?.stop()
+            // Every queued microphone buffer is on disk (and the file, whose
+            // last reference the queue held, closed) before it is read.
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in writes.async { done.resume() } }
             await finish(recording)
         }
     }
@@ -295,21 +319,57 @@ final class MeetingRecorder: NSObject, ObservableObject {
                                    : "\(lines.count) transcript lines\(recording.summarized ? " and a summary" : "")")
     }
 
+    /// Characters the on-device model is given at a time.
+    static let summaryChunk = 5_000
+    /// About four hours of talk; a longer transcript's summary says where it stops.
+    static let summaryChunkLimit = 48
+
+    /// 7.27: the whole transcript in 5,000-character parts, each summarised,
+    /// then the summaries summarised in groups until one is left. Only the
+    /// first 15,000 characters (about 15 minutes) were read before, silently.
     private static func summarize(_ transcript: String) async -> String? {
-        // The on-device model's context is small: the first ~5,000 characters
-        // of each third, summarised, then the parts combined.
-        let parts = stride(from: 0, to: transcript.count, by: 5_000).prefix(3).map { start -> String in
-            let begin = transcript.index(transcript.startIndex, offsetBy: start)
-            let end = transcript.index(begin, offsetBy: min(5_000, transcript.distance(from: begin, to: transcript.endIndex)))
-            return String(transcript[begin..<end])
-        }
-        var summaries: [String] = []
+        let all = chunks(transcript, size: summaryChunk)
+        let parts = Array(all.prefix(summaryChunkLimit))
+        var level: [String] = []
         for part in parts {
             guard let text = await ask(MeetingTranscript.summaryPrompt(part)) else { return nil }
-            summaries.append(text)
+            level.append(text)
         }
-        if summaries.count == 1 { return summaries.first }
-        return await ask(MeetingTranscript.summaryPrompt(summaries.joined(separator: "\n\n")))
+        while level.count > 1 {
+            var next: [String] = []
+            var group: [String] = []
+            for summary in level {
+                if !group.isEmpty, (group + [summary]).joined(separator: "\n\n").count > summaryChunk {
+                    guard let text = await ask(MeetingTranscript.summaryPrompt(group.joined(separator: "\n\n"))) else { return nil }
+                    next.append(text); group = []
+                }
+                group.append(summary)
+            }
+            if !group.isEmpty {
+                guard let text = await ask(MeetingTranscript.summaryPrompt(group.joined(separator: "\n\n"))) else { return nil }
+                next.append(text)
+            }
+            // A level that does not shrink (summaries longer than a chunk) ends here.
+            if next.count >= level.count { level = [next.joined(separator: "\n\n")]; break }
+            level = next
+        }
+        guard var summary = level.first else { return nil }
+        if all.count > parts.count {
+            summary += "\n\n(Summary of the first \(parts.count * summaryChunk / 1_000)k characters; the transcript continues.)"
+        }
+        return summary
+    }
+
+    /// Pure: `text` cut into pieces of at most `size` characters.
+    nonisolated static func chunks(_ text: String, size: Int) -> [String] {
+        var result: [String] = []
+        var start = text.startIndex
+        while start < text.endIndex {
+            let end = text.index(start, offsetBy: size, limitedBy: text.endIndex) ?? text.endIndex
+            result.append(String(text[start..<end]))
+            start = end
+        }
+        return result
     }
 
     private static func ask(_ prompt: String) async -> String? {

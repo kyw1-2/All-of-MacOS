@@ -200,25 +200,18 @@ enum FolderRulePatterns {
         case "day": return String(format: "%02d", parts.day ?? 0)
         case "kind": return context.info.primaryKind?.folderName ?? "Other"
         case "date":
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.calendar = context.calendar
-            formatter.timeZone = context.calendar.timeZone
+            // 7.27: a cached formatter per format, not one per token.
             let format = token.argument?.trimmingCharacters(in: .whitespaces) ?? ""
-            formatter.dateFormat = format.isEmpty ? "yyyy-MM-dd" : format
-            return formatter.string(from: context.date)
+            return AOMFormatters.date(format.isEmpty ? "yyyy-MM-dd" : format, timeZone: context.calendar.timeZone,
+                                      calendar: context.calendar).string(from: context.date)
         case "after":
             guard let label = token.argument, let text = context.info.pdf?.readText else { return nil }
             return FolderRulePDFText.value(after: label, in: text)
         case "pdfdate":
             guard let text = context.info.pdf?.readText, let date = FolderRulePDFText.singleDate(in: text) else { return nil }
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.calendar = context.calendar
-            formatter.timeZone = context.calendar.timeZone
             let format = token.argument?.trimmingCharacters(in: .whitespaces) ?? ""
-            formatter.dateFormat = format.isEmpty ? "yyyy-MM-dd" : format
-            return formatter.string(from: date)
+            return AOMFormatters.date(format.isEmpty ? "yyyy-MM-dd" : format, timeZone: context.calendar.timeZone,
+                                      calendar: context.calendar).string(from: date)
         case "counter":
             let width = token.argument.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }.map { min(9, max(1, $0)) } ?? 1
             let digits = String(max(0, context.counter))

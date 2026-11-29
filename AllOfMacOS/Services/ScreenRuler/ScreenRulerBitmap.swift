@@ -24,10 +24,23 @@ struct ScreenRulerBitmap: @unchecked Sendable {
     // @unchecked: `CGColorSpace` is immutable and thread-safe; the pixels are a value.
     let width: Int
     let height: Int
-    let pixels: [UInt8]
+    /// 7.27: `Data`, so the overlay's still image is made from these bytes
+    /// (`makeImage`) instead of the session holding the capture as well — on
+    /// two 5K/6K displays that was 240–440 MB twice over.
+    let pixels: Data
     let colorSpace: CGColorSpace
 
     enum Axis { case horizontal, vertical }
+
+    /// The pixels as an image, sharing their storage (no copy).
+    func makeImage() -> CGImage? {
+        guard let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: colorSpace,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+                                                | CGBitmapInfo.byteOrder32Big.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
 
     /// Wraps existing RGBA bytes (`width * height * 4`, top row first).
     init?(width: Int, height: Int, rgba: [UInt8], colorSpace: CGColorSpace? = nil) {
@@ -35,7 +48,7 @@ struct ScreenRulerBitmap: @unchecked Sendable {
               let space = colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         self.width = width
         self.height = height
-        self.pixels = rgba
+        self.pixels = Data(rgba)
         self.colorSpace = space
     }
 
@@ -48,7 +61,7 @@ struct ScreenRulerBitmap: @unchecked Sendable {
         let srgb = CGColorSpace(name: CGColorSpace.sRGB)
         let source = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? srgb
         guard let space = source else { return nil }
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        var bytes = Data(count: width * height * 4)
         let drawn: Bool = bytes.withUnsafeMutableBytes { raw in
             func draw(in space: CGColorSpace) -> Bool {
                 guard let context = CGContext(data: raw.baseAddress, width: width, height: height,

@@ -553,11 +553,18 @@ enum TextRecognitionEngine {
         var hints: [(region: CGRect, text: String)] = []
         if useLiveText {
             let disputes = TextRecognitionFusion.disputedRegions(passes, liveTextLines: liveLines)
-            for region in disputes {
-                if let crop = TextCaptureImageTools.crop(working, to: region),
-                   let reread = await liveTextTranscript(crop, locales: priority), !reread.isEmpty {
-                    hints.append((region, reread))
+            // 7.27: the (up to six) re-reads run side by side, kept in order.
+            let rereads = await withTaskGroup(of: (Int, String?).self) { group -> [Int: String] in
+                for (index, region) in disputes.enumerated() {
+                    guard let crop = TextCaptureImageTools.crop(working, to: region) else { continue }
+                    group.addTask { (index, await liveTextTranscript(crop, locales: priority)) }
                 }
+                var found: [Int: String] = [:]
+                for await (index, text) in group { if let text, !text.isEmpty { found[index] = text } }
+                return found
+            }
+            for (index, region) in disputes.enumerated() {
+                if let reread = rereads[index] { hints.append((region, reread)) }
             }
         }
         if ProcessInfo.processInfo.environment["AOM_OCR_DEBUG"] != nil {
@@ -874,7 +881,6 @@ enum TextRecognitionEngine {
 // MARK: - Image tools
 
 enum TextCaptureImageTools {
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     /// High-quality resample; capped at 40 MP so a huge capture cannot balloon.
     static func upscale(_ image: CGImage, by factor: CGFloat) -> CGImage? {
@@ -902,10 +908,22 @@ enum TextCaptureImageTools {
         return cropped.height < 48 ? (upscale(cropped, by: 2) ?? cropped) : cropped
     }
 
+    /// 7.27: inverted on the CPU in one pass; a GPU context was kept alive
+    /// for the app's lifetime just for this.
     static func invert(_ image: CGImage) -> CGImage? {
-        let input = CIImage(cgImage: image)
-        let output = input.applyingFilter("CIColorInvert")
-        return ciContext.createCGImage(output, from: input.extent)
+        let width = image.width, height = image.height
+        guard width > 0, height > 0, Int64(width) * Int64(height) <= 40_000_000,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+              let data = context.data else { return nil }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let words = data.bindMemory(to: UInt32.self, capacity: width * height)
+        // RGBX: every colour byte becomes 255 − value (the padding byte too, harmlessly).
+        for index in 0..<(width * height) { words[index] = ~words[index] }
+        return context.makeImage()
     }
 
     /// Mean luminance (0 dark … 1 light) from a 32×32 grey thumbnail.

@@ -150,7 +150,11 @@ enum StorageMap {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey,
                                       .linkCountKey, .volumeIdentifierKey]
         let rootVolume = (try? root.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
-        var seenLinks = Set<String>()
+        // 7.27: (device, inode) pairs, not "dev:ino" strings (no allocation
+        // per hard link), and the key set built once, not once per item.
+        struct InodeKey: Hashable { let device: dev_t; let inode: ino_t }
+        var seenLinks = Set<InodeKey>()
+        let keySet = Set(keys)
         var skipped = 0
         var counter = Progress()
         var lastReport = Date.distantPast
@@ -180,7 +184,7 @@ enum StorageMap {
             // In name order, so which path of a hard link counts is the same every time.
             for (number, item) in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
                 if cancelled || (number % 512 == 511 && isCancelled()) { cancelled = true; break }
-                guard let values = try? item.resourceValues(forKeys: Set(keys)) else { unreadableHere += 1; continue }
+                guard let values = try? item.resourceValues(forKeys: keySet) else { unreadableHere += 1; continue }
                 counter.items += 1
                 let allocated = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
                 if values.isSymbolicLink == true {
@@ -189,13 +193,15 @@ enum StorageMap {
                     if let volume = values.volumeIdentifier as? NSObject, let rootVolume, !volume.isEqual(rootVolume) {
                         found.add(StorageNode(name: item.lastPathComponent, url: item, kind: .otherVolume))
                     } else {
-                        found.add(read(item, name: item.lastPathComponent))
+                        // 7.27: a pool per subfolder, so its URLs and resource
+                        // values are freed as the walk goes, not at its end.
+                        found.add(autoreleasepool { read(item, name: item.lastPathComponent) })
                     }
                 } else {
                     var size = allocated
                     if (values.linkCount ?? 1) > 1 {
                         var status = stat()
-                        if lstat(item.path, &status) == 0, !seenLinks.insert("\(status.st_dev):\(status.st_ino)").inserted {
+                        if lstat(item.path, &status) == 0, !seenLinks.insert(InodeKey(device: status.st_dev, inode: status.st_ino)).inserted {
                             size = 0
                             skipped += 1
                         }

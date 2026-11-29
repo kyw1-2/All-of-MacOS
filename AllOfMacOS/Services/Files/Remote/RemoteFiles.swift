@@ -253,11 +253,8 @@ enum WebDAVParser {
     }
 
     static func httpDate(_ string: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "GMT")
-        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-        return formatter.date(from: string)
+        // 7.27: one cached formatter, not one per listed file.
+        AOMFormatters.rfc1123.date(from: string)
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {
@@ -431,11 +428,7 @@ enum S3Signer {
     }
 
     private static func timestamp(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        return formatter.string(from: date)
+        AOMFormatters.date("yyyyMMdd'T'HHmmss'Z'", timeZone: TimeZone(identifier: "UTC")!).string(from: date)
     }
 
     private static func sign(_ canonical: String, timestamp: String, scope: String, secret: String, day: String, region: String) -> String {
@@ -459,8 +452,7 @@ enum S3ListParser {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         parser.parse()
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso = AOMFormatters.iso8601Fractional
         var items = delegate.prefixes.map { prefix -> RemoteItem in
             let path = "/" + (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
             return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: true, size: 0, modified: nil)
@@ -468,7 +460,7 @@ enum S3ListParser {
         items += delegate.objects.filter { !$0.key.hasSuffix("/") }.map { object in
             let path = "/" + object.key
             return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: false,
-                              size: object.size, modified: iso.date(from: object.modified) ?? ISO8601DateFormatter().date(from: object.modified))
+                              size: object.size, modified: iso.date(from: object.modified) ?? AOMFormatters.iso8601.date(from: object.modified))
         }
         return (items, delegate.truncated ? delegate.next : nil)
     }
@@ -617,15 +609,12 @@ enum SFTPListParser {
 
     /// "Nov 28 12:00" (this year, or last year if that is in the future) or "Nov 28 2025".
     static func date(month: String, day: String, yearOrTime: String, now: Date) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        // 7.27: cached formatters (an SFTP listing parsed one per line).
         if yearOrTime.contains(":") {
             let year = Calendar.current.component(.year, from: now)
-            formatter.dateFormat = "MMM d yyyy HH:mm"
-            guard let date = formatter.date(from: "\(month) \(day) \(year) \(yearOrTime)") else { return nil }
+            guard let date = AOMFormatters.date("MMM d yyyy HH:mm").date(from: "\(month) \(day) \(year) \(yearOrTime)") else { return nil }
             return date > now.addingTimeInterval(86_400) ? Calendar.current.date(byAdding: .year, value: -1, to: date) : date
         }
-        formatter.dateFormat = "MMM d yyyy"
-        return formatter.date(from: "\(month) \(day) \(yearOrTime)")
+        return AOMFormatters.date("MMM d yyyy").date(from: "\(month) \(day) \(yearOrTime)")
     }
 }

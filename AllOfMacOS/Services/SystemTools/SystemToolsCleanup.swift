@@ -221,10 +221,15 @@ enum CleanupTools {
                                                               options: [.skipsHiddenFiles, .skipsPackageDescendants],
                                                               errorHandler: { _, _ in true }) else { return [] }
         var found: [CleanupCandidate] = []
-        while let url = enumerator.nextObject() as? URL {
-            if isCancelled() { break }
-            if url.standardizedFileURL.path == skipped { enumerator.skipDescendants(); continue }
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+        // 7.27: the key set once, and a pool per item, so a walk over a
+        // whole disk frees its URLs and resource values as it goes.
+        let keySet = Set(keys)
+        var finished = false
+        while !finished { autoreleasepool {
+            guard let url = enumerator.nextObject() as? URL else { finished = true; return }
+            if isCancelled() { finished = true; return }
+            if url.standardizedFileURL.path == skipped { enumerator.skipDescendants(); return }
+            guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true else { return }
             let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
             if size >= minimumBytes {
                 found.append(CleanupCandidate(url: url, size: size, note: url.deletingLastPathComponent().path
@@ -233,7 +238,7 @@ enum CleanupTools {
                 // while scanning, not every big file of the disk.
                 if found.count >= limit * 2 { found = Array(found.sorted(by: largestFirst).prefix(limit)) }
             }
-        }
+        } }
         return Array(found.sorted(by: largestFirst).prefix(limit))
     }
 

@@ -83,13 +83,18 @@ enum FileTools {
                                                               options: [.skipsHiddenFiles, .skipsPackageDescendants],
                                                               errorHandler: { _, _ in true }) else { return [] }
         var files: [SizedFile] = []
-        while let url = enumerator.nextObject() as? URL {
-            if isCancelled() { break }
-            if url.standardizedFileURL.path == library { enumerator.skipDescendants(); continue }
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
-                  let size = values.fileSize, Int64(size) >= minimumBytes else { continue }
+        // 7.27: the key set once, and a pool per item, so a walk over a
+        // whole disk frees its URLs and resource values as it goes.
+        let keySet = Set(keys)
+        var finished = false
+        while !finished { autoreleasepool {
+            guard let url = enumerator.nextObject() as? URL else { finished = true; return }
+            if isCancelled() { finished = true; return }
+            if url.standardizedFileURL.path == library { enumerator.skipDescendants(); return }
+            guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true,
+                  let size = values.fileSize, Int64(size) >= minimumBytes else { return }
             files.append(SizedFile(url: url, size: Int64(size), created: values.creationDate))
-        }
+        } }
         return files
     }
 
@@ -337,13 +342,18 @@ enum FileTools {
         // path arithmetic (and no /private symlink surprises) is needed.
         var top = ""
         var files: [(relativePath: String, size: Int64)] = []
-        while let url = enumerator.nextObject() as? URL {
-            if isCancelled() { break }
+        // 7.27: the key set once, and a pool per item, so a walk over a
+        // whole disk frees its URLs and resource values as it goes.
+        let keySet = Set(keys)
+        var finished = false
+        while !finished { autoreleasepool {
+            guard let url = enumerator.nextObject() as? URL else { finished = true; return }
+            if isCancelled() { finished = true; return }
             if enumerator.level == 1 { top = url.lastPathComponent }
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true else { return }
             let relative = enumerator.level == 1 ? top : top + "/" + url.lastPathComponent
             files.append((relative, Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)))
-        }
+        } }
         return aggregateSizes(files)
     }
 

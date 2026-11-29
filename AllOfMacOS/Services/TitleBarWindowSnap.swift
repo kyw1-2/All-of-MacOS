@@ -372,7 +372,12 @@ final class TitleBarWindowSnap {
 
     /// Read on the multitouch thread, written on main. A stale bool for one
     /// frame is harmless.
-    private nonisolated(unsafe) var active = false
+    /// 7.27: behind a lock (it was a plain cross-thread variable).
+    private let activeFlag = AOMLocked(false)
+    private var active: Bool {
+        get { activeFlag.value }
+        set { activeFlag.value = newValue }
+    }
     private let recognizer = TitleBarSnapRecognizer()
 
     @MainActor private var target: WindowManager.Target?
@@ -646,11 +651,19 @@ final class TitleBarWindowSnap {
 
     /// Bumped on main by `abandonGesture`, read on the multitouch thread
     /// (like `active`, a stale value for one frame is harmless).
-    private nonisolated(unsafe) var cancelRequests = 0
+    private let cancelRequestCount = AOMLocked(0)
+    private var cancelRequests: Int {
+        get { cancelRequestCount.value }
+        set { cancelRequestCount.value = newValue }
+    }
     /// Multitouch-thread only.
     private nonisolated(unsafe) var handledCancelRequests = 0
     /// Bumped on main by `beginChain`, read on the multitouch thread, like `cancelRequests`.
-    private nonisolated(unsafe) var rearmRequests = 0
+    private let rearmRequestCount = AOMLocked(0)
+    private var rearmRequests: Int {
+        get { rearmRequestCount.value }
+        set { rearmRequestCount.value = newValue }
+    }
     /// Multitouch-thread only.
     private nonisolated(unsafe) var handledRearmRequests = 0
 
@@ -985,7 +998,7 @@ final class TitleBarWindowSnap {
         GestureLog.shared.logFromAnyThread("Title-bar gesture cancelled: Esc", level: .detect)
         cancel()
         // The recognizer drops the rest of the touch, as after a watchdog cancel.
-        cancelRequests &+= 1
+        cancelRequestCount.withValue { $0 &+= 1 }
         GestureHUD.shared.show(title: "Cancelled")
         return true
     }
@@ -997,7 +1010,7 @@ final class TitleBarWindowSnap {
         cancelPending()
         lastTap = nil
         cancel()
-        cancelRequests &+= 1
+        cancelRequestCount.withValue { $0 &+= 1 }
         // N333-05, N333-06: nor does a tab detach in flight, or what follows a commit still landing.
         detachRequest &+= 1
         landingGeneration &+= 1
@@ -1616,7 +1629,7 @@ final class TitleBarWindowSnap {
         chainTarget = chained
         touchSpent = false
         if touchLive {
-            rearmRequests &+= 1
+            rearmRequestCount.withValue { $0 &+= 1 }
             Self.ownsTouch = true
         }
         let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
@@ -2312,23 +2325,38 @@ final class TitleBarWindowSnap {
         let screens = WindowManager.shared.screens()
         let frames = screens.map(\.frame)
         let areas = screens.map { Self.snapArea($0.visible) }
-        var moves: [Resnap] = []
-        let deadline = ProcessInfo.processInfo.systemUptime + 1
-        for key in keys.sorted() {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { break }
-            guard let place = history.entries[key]?.place, let target = snapTargets[key],
-                  mayWriteBackground(target),
-                  !Self.isMinimizedOrFullscreen(target),
-                  let current = Self.boundedFrame(of: target),
-                  let frame = SwishSnap.resnapFrame(place: place, current: current, screens: frames, areas: areas,
-                                                    margin: margin),
-                  let index = WindowGeometry.screenIndex(for: frame, screens: frames) else { continue }
-            let anchor = margin > 0 ? areas[index].insetBy(dx: margin, dy: margin) : areas[index]
-            moves.append(Resnap(key: key, target: target, frame: frame, anchor: anchor))
+        let margin = self.margin
+        // 7.27: the windows' frames are read (Accessibility IPC, up to a
+        // second for many windows) on a utility queue, not the main thread;
+        // the moves are applied back on main.
+        let candidates = keys.sorted().compactMap { key -> (String, SwishSnap.Place, WindowManager.Target)? in
+            guard let place = history.entries[key]?.place, let target = snapTargets[key], mayWriteBackground(target) else { return nil }
+            return (key, place, target)
         }
-        guard !moves.isEmpty else { return }
-        GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
-        applyResnaps(moves[...])
+        guard !candidates.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var moves: [Resnap] = []
+            let deadline = ProcessInfo.processInfo.systemUptime + 1
+            for (key, place, target) in candidates {
+                guard ProcessInfo.processInfo.systemUptime < deadline else { break }
+                guard !Self.isMinimizedOrFullscreen(target),
+                      let current = Self.boundedFrame(of: target),
+                      let frame = SwishSnap.resnapFrame(place: place, current: current, screens: frames, areas: areas,
+                                                        margin: margin),
+                      let index = WindowGeometry.screenIndex(for: frame, screens: frames) else { continue }
+                let anchor = margin > 0 ? areas[index].insetBy(dx: margin, dy: margin) : areas[index]
+                moves.append(Resnap(key: key, target: target, frame: frame, anchor: anchor))
+            }
+            guard !moves.isEmpty else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let service = TitleBarWindowSnap.shared
+                    guard service.resnapAllowedNow else { return }
+                    GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
+                    service.applyResnaps(moves[...])
+                }
+            }
+        }
     }
 
     /// One window at a time, each once the last has landed; right before each

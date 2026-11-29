@@ -245,8 +245,10 @@ enum PDFTools {
             throw Failure.notWritten(output.lastPathComponent)
         }
         var pages = 0
-        for url in images {
-            guard let image = loadImage(url) else { continue }
+        // 7.27: one autorelease pool per image, so decoded bitmaps go page by
+        // page instead of piling up until the whole PDF is written.
+        for url in images { autoreleasepool {
+            guard let image = loadImage(url) else { return }
             let pixel = CGSize(width: image.cgImage.width, height: image.cgImage.height)
             let upright = image.orientation.swapsSides ? CGSize(width: pixel.height, height: pixel.width) : pixel
             // Points at the image's own resolution (72 dpi when it has none).
@@ -269,7 +271,7 @@ enum PDFTools {
             draw(image, in: target, context: context)
             context.endPage()
             pages += 1
-        }
+        } }
         context.closePDF()
         guard pages > 0 else {
             try? FileManager.default.removeItem(at: output)
@@ -340,16 +342,19 @@ enum PDFTools {
         var outputs: [URL] = []
         for index in 0..<source.pageCount {
             if isCancelled() { break }
-            guard let page = source.page(at: index), let image = render(page, dpi: dpi) else { continue }
-            let output = freeURL(in: folder, base: "\(base) - Page \(index + 1)", ext: format.ext)
-            guard let destination = CGImageDestinationCreateWithURL(output as CFURL, format.type.identifier as CFString, 1, nil) else {
-                throw Failure.notWritten(output.lastPathComponent)
+            // 7.27: each rendered page (up to 100 MP) is released before the next.
+            try autoreleasepool {
+                guard let page = source.page(at: index), let image = render(page, dpi: dpi) else { return }
+                let output = freeURL(in: folder, base: "\(base) - Page \(index + 1)", ext: format.ext)
+                guard let destination = CGImageDestinationCreateWithURL(output as CFURL, format.type.identifier as CFString, 1, nil) else {
+                    throw Failure.notWritten(output.lastPathComponent)
+                }
+                let properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi,
+                                                   kCGImageDestinationLossyCompressionQuality: 0.9]
+                CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+                guard CGImageDestinationFinalize(destination) else { throw Failure.notWritten(output.lastPathComponent) }
+                outputs.append(output)
             }
-            let properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi,
-                                               kCGImageDestinationLossyCompressionQuality: 0.9]
-            CGImageDestinationAddImage(destination, image, properties as CFDictionary)
-            guard CGImageDestinationFinalize(destination) else { throw Failure.notWritten(output.lastPathComponent) }
-            outputs.append(output)
         }
         return outputs
     }
@@ -362,7 +367,9 @@ enum PDFTools {
         let upright = rotation == 90 || rotation == 270 ? CGSize(width: box.height, height: box.width) : box.size
         let scale = CGFloat(dpi) / 72
         let width = max(1, Int((upright.width * scale).rounded())), height = max(1, Int((upright.height * scale).rounded()))
-        guard width * height <= 400_000_000,
+        // 7.27: 100 MP at most (400 MB of pixels was a single 1.6 GB bitmap),
+        // multiplied in 64 bits so a huge page size cannot overflow.
+        guard Int64(width) * Int64(height) <= 100_000_000,
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }

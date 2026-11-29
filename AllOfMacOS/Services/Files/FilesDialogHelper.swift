@@ -102,11 +102,21 @@ final class FilesDialogHelper {
         TriggerSuppression.shared.$pause
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { _ in MainActor.assumeIsolated { FilesDialogHelper.shared.apply() } }
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
+            .store(in: &cancellables)
+        // 7.27: only the two things apply() reads from settings: Files' own
+        // settings and the automation switch. Every unrelated preference
+        // write in AOM used to re-run apply().
+        settings.didChange
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
-            .sink { _ in MainActor.assumeIsolated { FilesDialogHelper.shared.apply() } }
+            .map { _ in AutomationGate.allows(.system) }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
             .store(in: &cancellables)
         tracker.setEnabled(true)
         if let front = NSWorkspace.shared.frontmostApplication { frontmostChanged(front) }
@@ -308,7 +318,7 @@ final class FilesDialogHelper {
             switch result {
             case .success:
                 self.show(.done("Went to \(name)"))
-                self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: [])
+                self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: self.rawRecents?.newest ?? [])
             case .failure(let failure):
                 self.show(.failed("Couldn't go to “\(name)” because \(failure.reason)"))
             }
@@ -354,7 +364,7 @@ final class FilesDialogHelper {
             }
             let result = await Task.detached(priority: .userInitiated) { FilesFinder.windowFolders() }.value
             self.applyFinder(result)
-            self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: [])
+            self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: self.rawRecents?.newest ?? [])
         }
     }
 

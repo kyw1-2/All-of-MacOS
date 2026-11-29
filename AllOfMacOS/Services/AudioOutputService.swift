@@ -38,6 +38,7 @@ final class AudioOutputService {
     static func invalidateDeviceCache() {
         deviceCacheLock.lock(); defer { deviceCacheLock.unlock() }
         deviceSnapshotAt = -.infinity
+        inputSnapshotAt = -.infinity
     }
 
     static func devices() -> [AudioOutputDevice] {
@@ -195,6 +196,11 @@ final class AudioOutputService {
     private var volumeRequests: [VolumeRequest] = []
     func adjustVolume(percentagePoints: Double, completion: @escaping (Bool) -> Void) {
         guard percentagePoints.isFinite, abs(percentagePoints) <= 100 else { completion(false); return }
+        // 7.27: the request queue is main-thread state; actions may call from elsewhere.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.adjustVolume(percentagePoints: percentagePoints, completion: completion) }
+            return
+        }
         volumeRequests.append(VolumeRequest(value: percentagePoints, absolute: false,
                                             device: Self.currentDeviceID(), completion: completion))
         if !changingVolume { changingVolume = true; applyNextVolumeChange() }
@@ -337,7 +343,17 @@ final class AudioOutputService {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension"), NSWorkspace.shared.open(url) else {
             completion(false, "Could not open Sound settings"); return
         }
+        // 7.27: the Settings tree (up to 1,500 nodes) is walked on a utility
+        // queue, four times a second, not on the main thread; the result
+        // and the window handling go back to main.
+        let walk = Self.settingsRouteQueue
+        var finished = false
         func finish(_ success: Bool, _ message: String) {
+            guard !finished else { return }
+            finished = true
+            DispatchQueue.main.async { finishOnMain(success, message) }
+        }
+        func finishOnMain(_ success: Bool, _ message: String) {
             if success {
                 // Only close the Sound window opened by this operation. Never
                 // quit a Settings app that was already running for the user.
@@ -388,10 +404,11 @@ final class AudioOutputService {
                     }
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: poll)
+            walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: poll)
+        walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
     }
+    private static let settingsRouteQueue = DispatchQueue(label: "com.kyw.allofmacos.audio.settings-route", qos: .userInitiated)
 }
 
 // MARK: - Absolute volume and microphone mute (1.1.4)
@@ -408,6 +425,17 @@ extension AudioOutputService {
     /// `adjustVolume`, so unmute-on-increase and read-back verification apply.
     func setVolume(percent: Double, completion: @escaping (Bool) -> Void) {
         guard percent.isFinite, (0...100).contains(percent) else { completion(false); return }
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.setVolume(percent: percent, completion: completion) }
+            return
+        }
+        // 7.27: a slider drag sends many absolute values; one still waiting
+        // (not the one being applied) is replaced by the newest, and its
+        // caller is told now, instead of each being stepped and verified.
+        if volumeRequests.count >= 2, let waiting = volumeRequests.last, waiting.absolute {
+            volumeRequests.removeLast()
+            waiting.completion(true)
+        }
         volumeRequests.append(VolumeRequest(value: percent, absolute: true,
                                             device: Self.currentDeviceID(), completion: completion))
         if !changingVolume { changingVolume = true; applyNextVolumeChange() }
@@ -495,7 +523,28 @@ extension AudioOutputService {
 
     // MARK: - Input Device Discovery & Control
 
+    /// 7.27: cached like `devices()` (and cleared with it on a HAL device
+    /// change); each call enumerated every device's streams.
+    private nonisolated(unsafe) static var inputSnapshot: [AudioOutputDevice] = []
+    private nonisolated(unsafe) static var inputSnapshotAt: TimeInterval = -.infinity
+
     static func inputDevices() -> [AudioOutputDevice] {
+        let now = ProcessInfo.processInfo.systemUptime
+        deviceCacheLock.lock()
+        if now - inputSnapshotAt < 0.5 {
+            let result = inputSnapshot
+            deviceCacheLock.unlock()
+            return result
+        }
+        deviceCacheLock.unlock()
+        let result = readInputDevices()
+        deviceCacheLock.lock()
+        inputSnapshot = result; inputSnapshotAt = now
+        deviceCacheLock.unlock()
+        return result
+    }
+
+    private static func readInputDevices() -> [AudioOutputDevice] {
         var property = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         let system = AudioObjectID(kAudioObjectSystemObject)

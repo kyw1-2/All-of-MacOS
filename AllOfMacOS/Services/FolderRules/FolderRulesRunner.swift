@@ -423,6 +423,10 @@ final class FolderRulesRunner: @unchecked Sendable {
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
             guard !rules.isEmpty else { continue }
+            // 7.27: each signature once per pass (it JSON-encodes the
+            // conditions; the loop below asked for it per file and rule).
+            let signatures = Dictionary(rules.map { ($0.id, $0.conditionSignature) }, uniquingKeysWith: { a, _ in a })
+            func signature(_ rule: FolderRule) -> String { signatures[rule.id] ?? rule.conditionSignature }
             let listing = FolderRuleFileReader.list(folder.url, includeSubfolders: rules.contains(where: \.includeSubfolders))
             let entries: [(url: URL, depth: Int)]
             switch listing {
@@ -454,13 +458,17 @@ final class FolderRulesRunner: @unchecked Sendable {
                     }
                     continue
                 }
-                Self.attachPDF(&info, rules: rules)
+                // 7.27: the first page (and OCR) is read only when a rule that
+                // reads it matches on everything else. When none does, the
+                // text cannot change any rule's verdict (matchesApartFromPDF
+                // assumes the PDF conditions pass), so reading it was wasted.
+                Self.attachPDF(&info, rules: rules.filter { $0.readsPDFText && FolderRuleMatcher.matchesApartFromPDF($0, info, now: now) })
                 for rule in rules {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
                     // 7.12 (NEW-2): a PDF the rule can't decide is recorded for
                     // review and given to no later rule in this pass.
                     if let reason = Self.reviewReason(rule, info, now: now) {
-                        if !memory.isSettled(key, signature: rule.conditionSignature), reviewed[key] != (info.dateModified ?? .distantPast) {
+                        if !memory.isSettled(key, signature: signature(rule)), reviewed[key] != (info.dateModified ?? .distantPast) {
                             if reviewed.count > 2_000 { reviewed.removeAll() }
                             reviewed[key] = info.dateModified ?? .distantPast
                             output.runs.append(Self.reviewRecord(rule, info: info, folder: folder, reason: reason))
@@ -472,7 +480,7 @@ final class FolderRulesRunner: @unchecked Sendable {
                         continue
                     }
                     memory.touch(key, now: now)
-                    if memory.isSettled(key, signature: rule.conditionSignature) { continue }
+                    if memory.isSettled(key, signature: signature(rule)) { continue }
                     if input.pending.contains(key) { break }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info))

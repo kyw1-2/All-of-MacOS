@@ -77,6 +77,9 @@ enum ScreenRulerCapture {
         }
         guard let bitmap = ScreenRulerBitmap(image: image) else { throw ScreenRulerError.unreadableCapture }
         let geometry = ScreenRulerDisplay(id: display.displayID, frame: display.frame, scale: scale)
-        return ScreenRulerFrame(snapshot: ScreenRulerSnapshot(display: geometry, bitmap: bitmap), image: image)
+        // 7.27: the image shown is drawn from the bitmap's own bytes; the
+        // capture itself is released here.
+        return ScreenRulerFrame(snapshot: ScreenRulerSnapshot(display: geometry, bitmap: bitmap),
+                                image: bitmap.makeImage() ?? image)
     }
 }
