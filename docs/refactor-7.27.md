@@ -14,7 +14,7 @@ sources and did not match; each item was located by grep.
 | MEM-01.4 captureTasks unbounded | done | keyed, self-removing (`track`) |
 | MEM-01.5 pendingLayouts copies | not a defect | `[[String: Data]]` is copy-on-write; no bytes are duplicated |
 | MEM-01.6 deinit | done | pause timer, indexing/loading/capture tasks |
-| MEM-01.1/.2 blob store, history-v3 | open | storage-format migration (encrypted archive) |
+| MEM-01.1/.2 blob store, history-v3 | done (part) | history-v3: index + content-addressed encrypted blobs (>16 KB), only new blobs written, unreferenced collected, v2/v1 migrated, hashes verified on load. Payloads stay resident in memory (34 call sites read `items` synchronously): lazy loading open |
 | MEM-02 recording session memory | done | firstImage, events, sidecar flag, per-session CIContext, bar key monitor |
 | MEM-03 AI search 150 MB copy | done | 2 MB line-aligned chunks, autorelease per file |
 | MEM-04 LiveSystemSignalProvider UAF | done | deinit, source invalidate, USB contexts outlive queued callbacks, common modes |
@@ -53,9 +53,9 @@ sources and did not match; each item was located by grep.
 | BUG-11.3 audio output races | done (part) | request queue pinned to main; NSAppleScript alert-volume calls: open |
 | BUG-11.4 deleted variables, BT proxy | done (part) | deletions emit ""; Bluetooth target proxy: open |
 | BUG-11.5 RecordingFocus | done | `AOMProcessRunner` |
-| 4-A core modules | done (part) | `Core/`: AOMProcessRunner, AOMPathPolicy, AOMPrivacyDefaults, AOMScreenCoords (+AOMDefaultsGeneration), AOMFormatters, AOMLocked. AOMAX, AOMEventHooks, AOMSyntheticEvents, AOMCoreAudio, AOMAtomicFileStore: open |
-| 4-B god files | open | |
-| 4-C views out of Services | open | |
+| 4-A core modules | done | `Core/`: AOMProcessRunner, AOMPathPolicy, AOMPrivacyDefaults, AOMScreenCoords (+AOMDefaultsGeneration), AOMFormatters, AOMLocked, AOMAX, AOMEventHooks (EventMonitorBag, ManagedEventTap), AOMSyntheticEvents, AOMCoreAudio, AOMAtomicFileStore, AOMCodeSignature, AOMKeyWindowState. Adoption is partial: 99 raw AX reads and most taps still use their own code |
+| 4-B god files | done (part) | 19 files split one type per file (e.g. AppAudioEngine 2,332→1,765, AirPlayOutputRenderer 1,577→678, WindowManager 1,226→742, PaletteAI 1,088→16, ClipboardMCP 969→22). The primary classes themselves (their extensions share private state) are not split; TitleBarWindowSnap had nothing separable |
+| 4-C views out of Services | done | 34 views from 17 files into `Views/<domain>/<File>+Views.swift` |
 
 ## Part 2 (363 files)
 
@@ -70,7 +70,7 @@ sources and did not match; each item was located by grep.
 | MEM-07 other caches | done (part) | FocusAppCatalog icons bounded; bookmark loader, ActionFlowState, DisplayControl gamma, approvals PDF text: open |
 | MEM-08 observers/deinit | done (part) | menu-bar icon observer no longer duplicated; PointerScroll and HyperKey observers: not a defect (installed once, guarded); Mic/Focus/Backup deinit: open |
 | MEM-09 dlopen/IOHID | done (part) | lock screen, WebP, PowerUI once; PointerAcceleration open/close: open |
-| MEM-10 finished objects | done (part) | macro events cleared; NSSound delegate, WindowManager prune: open |
+| MEM-10 finished objects | done | macro events cleared; finished NSSounds released; WindowManager history: not a defect (capped at 50) |
 | MEM-11 pools | done | PDF pages-as-images (and no TIFF round trip), backup SHA-256 |
 | MEM-12 SCShareableContent TTL | not a defect | the display cache is cleared on every display change; 300 s kept |
 | PERF-01.1 secure-input poll | kept by design | off-secure ticks only call IsSecureEventInputEnabled (shortcuts are built only while it is on); a slower idle poll would delay hotkeys in a just-focused password field |
@@ -99,7 +99,7 @@ sources and did not match; each item was located by grep.
 | FIX-16 screen-lock probe | done | InputSourceBadge uses ScreenLock |
 | DEDUP-01 runners | done | Files, FolderRules, SystemTools, Palette, AI shell, MacMagic, RecordingFocus |
 | DEDUP-02…12 | open (part) | formatters, synthetic tag, unique-name, in-progress extensions done |
-| MOD-01…07 | open | |
+| MOD-01…07 | done (part) | see 4-B/4-C; AppDelegate/ActionExecutor/KeyboardMonitor protocol-based handler registries and Local Swift Packages: open (they need public API across modules and a redesign of the singletons) |
 
 ## Part 3 (176 files)
 
@@ -166,4 +166,6 @@ sources and did not match; each item was located by grep.
 | FEAT-09 relaunch | done | 30 s bound, `--` |
 | FEAT-10 activation snapshot | done | window list kept once wanted |
 | FEAT-02 motion blur angle | done | |
-| other FEAT, MEM-12, MEM-14 | open | |
+| FEAT-07 agent watchdog | done | 120 s without output ends the turn |
+| FEAT-08 screencapture cancel | done | |
+| other FEAT (01, 03, 04, 06), MEM-12, MEM-14 | open | |
