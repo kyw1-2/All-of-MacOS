@@ -93,21 +93,32 @@ final class ShareCompressionTests: XCTestCase {
             let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                                   bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            for y in stride(from: 0, to: height, by: 40) {
-                context.setFillColor(CGColor(red: Double(y % 255) / 255, green: 0.4, blue: 0.7, alpha: 1))
-                context.fill(CGRect(x: 0, y: y, width: width, height: 40))
+            // A gradient with light noise, like a photo or a screenshot of
+            // one: flat fills would already be tiny as PNG.
+            let row = context.bytesPerRow
+            let bytes = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: row * height)
+            var seed: UInt32 = 0x9E3779B9
+            for y in 0..<height {
+                for x in 0..<width {
+                    seed = seed &* 1_664_525 &+ 1_013_904_223
+                    let noise = Int(seed >> 28), i = y * row + x * 4
+                    bytes[i] = UInt8((x * 255 / width + noise) & 0xFF)
+                    bytes[i + 1] = UInt8((y * 255 / height + noise) & 0xFF)
+                    bytes[i + 2] = UInt8((128 + noise) & 0xFF)
+                    bytes[i + 3] = 255
+                }
             }
             if clearCorner { context.clear(CGRect(x: 0, y: 0, width: 20, height: 20)) }
             let image = try XCTUnwrap(context.makeImage())
             return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         }
         // An opaque RGBA screenshot, as macOS writes them.
-        let opaque = try png(width: 3000, height: 2000, clearCorner: false)
+        let opaque = try png(width: 1200, height: 800, clearCorner: false)
         let jpeg = try await CompressionEngine.clipboardImage(opaque)
         XCTAssertEqual(jpeg.type, .jpeg)
         XCTAssertLessThan(jpeg.data.count, opaque.count)
         // A transparent corner keeps PNG so the alpha survives.
-        let clear = try png(width: 3000, height: 2000, clearCorner: true)
+        let clear = try png(width: 1200, height: 800, clearCorner: true)
         if let result = try? await CompressionEngine.clipboardImage(clear) {
             XCTAssertEqual(result.type, .png)
         }
