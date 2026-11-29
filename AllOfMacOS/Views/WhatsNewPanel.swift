@@ -23,21 +23,24 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
-        Item(symbol: "square.and.arrow.up", title: "Share and Quick Look Work Again",
-             detail: "Share › All of MacOS (Annotate, Pin to Screen) and Quick Look previews of annotation projects are back; macOS had been ignoring them. Clipboard history also keeps text that starts with \"AOMBLOB1:\" safely.",
-             note: "7.27.1"),
-        Item(symbol: "memorychip", title: "Lighter on Memory",
-             detail: "Recordings let go of their frames when they finish, clipboard history saves only what changed (images in their own encrypted files), and long scrolling captures and AI record searches use a fraction of the memory.",
+        Item(symbol: "circle.lefthalf.filled", title: "Dim Behind the Front Window",
+             detail: "Everything but the window you're working in gets darker, on every display, and clicks still pass through. System Tools › Display, or Settings › General › Dim behind the front window.",
+             note: "New"),
+        Item(symbol: "pencil.tip", title: "Draw on Screen While Presenting",
+             detail: "A pen over anything, in a screen share too, a spotlight around the pointer or a yellow ring that follows it. 1–5 change colour, W turns on a whiteboard, Esc ends. In the launcher, or give each a shortcut.",
+             note: "New"),
+        Item(symbol: "note.text", title: "Scratchpad at the Screen Edge",
+             detail: "Notes that slide in at the right edge and take typing without switching apps. A line ending in = shows its answer, and a note dragged to Finder becomes a Markdown file.",
+             note: "New"),
+        Item(symbol: "lock.shield", title: "2FA Codes",
+             detail: "Two-factor codes kept in your keychain, shown after Touch ID. Scan a QR code on screen to add one; a code you copy is hidden from clipboard history and cleared after 30 seconds. Type \"2fa\" and the account in the launcher.",
+             note: "New"),
+        Item(symbol: "link", title: "Linked Items and Connections",
+             detail: "Link a PDF, a mail and a web page to each other and open one from another. See which app talks to which address, with Quit and an alert for new ones. Bluetooth batteries, a microphone that stays put, and a month with world clocks in the menu bar panel.",
+             note: "New"),
+        Item(symbol: "personalhotspot", title: "Hotspot Saver Keeps Apps Closed",
+             detail: "Apps you listed stay closed while you're on the hotspot, even when something opens them. The shortcut sheet you open from the launcher now runs the menu item you click.",
              note: "Improved"),
-        Item(symbol: "speedometer", title: "Smoother While Busy",
-             detail: "Screen recording, Time Tracking, pinned windows and title-bar re-snapping do their heavy work off the main thread, so menus, gestures and shortcuts stay responsive.",
-             note: "Improved"),
-        Item(symbol: "lock.shield", title: "Safer Links and Clipboard",
-             detail: "Apple Passwords is left out of clipboard history, shared-image links open only images you shared, link previews never reach your own network, and Flatten Redactions also clears its undo history.",
-             note: "Fixed"),
-        Item(symbol: "wrench.and.screwdriver", title: "Many Fixes",
-             detail: "Esc cancels shortcut recording, one-letter Korean searches work in Ask AI, meeting summaries cover the whole meeting, and Quick Entry understands 밤 12시 and refuses dates like 2월 31일.",
-             note: "Fixed"),
     ]
 
     /// Pure decision: show for an update, never for a first install or a re-launch.

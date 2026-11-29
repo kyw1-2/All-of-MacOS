@@ -75,7 +75,7 @@ final class BluetoothBatteries: ObservableObject {
         guard !reading, !PresetManager.isRunningTests else { return }
         reading = true
         Task.detached(priority: .utility) {
-            let result = AOMProcessRunner.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"],
+            let result = await AOMProcessRunner.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"],
                                               timeout: 20, outputLimit: 4 << 20)
             let parsed = result.succeeded ? Self.parse(result.stdout) : []
             await MainActor.run {

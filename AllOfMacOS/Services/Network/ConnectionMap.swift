@@ -91,7 +91,7 @@ final class ConnectionMap: ObservableObject {
         guard !reading, !PresetManager.isRunningTests else { return }
         reading = true
         Task.detached(priority: .utility) {
-            let result = AOMProcessRunner.run("/usr/bin/nettop", ["-L", "1", "-n", "-x", "-J", "state"],
+            let result = await AOMProcessRunner.run("/usr/bin/nettop", ["-L", "1", "-n", "-x", "-J", "state"],
                                               timeout: 5, outputLimit: 8 << 20)
             let parsed = result.succeeded ? Self.parse(result.stdoutText) : nil
             await MainActor.run {
