@@ -228,14 +228,35 @@ final class MicrophonePin {
         enforce()
     }
 
-    private func enforce() {
-        guard let pinned = pinnedUID, let current = AudioOutputService.defaultInputDeviceID() else { return }
-        let uid = AOMCoreAudio.string(current, kAudioDevicePropertyDeviceUID)
-        let transport: UInt32 = AOMCoreAudio.get(current, kAudioDevicePropertyTransportType) ?? 0
+    private var throttle = MicrophonePinThrottle()
+
+    /// Whether the pin is about to move the input away from `device` (MicMute
+    /// skips its "muted too" notice for it, 7.28.1).
+    func willRestore(from device: AudioDeviceID) -> Bool {
+        guard let pinned = pinnedUID else { return false }
+        return decision(for: device, pinned: pinned)
+    }
+
+    private func decision(for device: AudioDeviceID, pinned: String) -> Bool {
+        let uid = AOMCoreAudio.string(device, kAudioDevicePropertyDeviceUID)
+        let transport: UInt32 = AOMCoreAudio.get(device, kAudioDevicePropertyTransportType) ?? 0
         let available = AudioOutputService.inputDevices().contains { $0.uid == pinned }
-        guard Self.shouldRestore(currentUID: uid, currentTransport: transport, pinnedUID: pinned, pinnedAvailable: available) else { return }
-        if AudioOutputService.selectInput(uid: pinned) {
-            let name = AudioOutputService.inputDevices().first { $0.uid == pinned }?.name ?? "your microphone"
+        return Self.shouldRestore(currentUID: uid, currentTransport: transport, pinnedUID: pinned, pinnedAvailable: available)
+            && throttle.allows(now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func enforce() {
+        guard let pinned = pinnedUID, let current = AudioOutputService.defaultInputDeviceID(),
+              decision(for: current, pinned: pinned) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard AudioOutputService.selectInput(uid: pinned) else { return }
+        let name = AudioOutputService.inputDevices().first { $0.uid == pinned }?.name ?? "your microphone"
+        // 7.28.1 (check 6): macOS choosing the headset again and again would
+        // turn this into a tug of war; after three in 20 s it rests a minute.
+        if throttle.record(now: now) {
+            GestureHUD.shared.show(title: "Microphone not kept", detail: "macOS keeps choosing the headset; trying again in a minute",
+                                   icon: "mic.slash")
+        } else {
             GestureHUD.shared.show(title: "Microphone kept", detail: "Input back on \(name)", icon: "mic")
         }
     }
@@ -245,5 +266,26 @@ final class MicrophonePin {
     nonisolated static func shouldRestore(currentUID: String, currentTransport: UInt32, pinnedUID: String, pinnedAvailable: Bool) -> Bool {
         guard pinnedAvailable, currentUID != pinnedUID else { return false }
         return currentTransport == kAudioDeviceTransportTypeBluetooth || currentTransport == kAudioDeviceTransportTypeBluetoothLE
+    }
+}
+
+/// 7.28.1 (check 6): at most three restores in 20 s, then a minute's rest.
+/// Pure; main thread.
+struct MicrophonePinThrottle: Equatable {
+    static let window: TimeInterval = 20
+    static let limit = 3
+    static let rest: TimeInterval = 60
+    private(set) var restores: [TimeInterval] = []
+    private(set) var restingUntil: TimeInterval = -.infinity
+
+    func allows(now: TimeInterval) -> Bool { now >= restingUntil }
+
+    /// Records one restore; true when it was the one that starts a rest.
+    mutating func record(now: TimeInterval) -> Bool {
+        restores = restores.filter { now - $0 < Self.window } + [now]
+        guard restores.count >= Self.limit else { return false }
+        restores.removeAll()
+        restingUntil = now + Self.rest
+        return true
     }
 }

@@ -48,6 +48,20 @@ final class WindowDimmer {
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { WindowDimmer.shared.rebuild() }
             },
+            // 7.28.1 (check 7): no window-list reads while the Mac or its
+            // displays sleep; one fresh read on wake.
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { WindowDimmer.shared.paused = true }
+            },
+            center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { WindowDimmer.shared.paused = true }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { WindowDimmer.shared.resume() }
+            },
+            center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { WindowDimmer.shared.resume() }
+            },
         ]
         rebuild()
         let timer = Timer(timeInterval: Self.interval, repeats: true) { _ in
@@ -62,6 +76,7 @@ final class WindowDimmer {
         timer?.invalidate(); timer = nil
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
+        paused = false
         overlays.forEach { $0.orderOut(nil) }
         overlays.removeAll()
         lastHole = nil
@@ -102,8 +117,16 @@ final class WindowDimmer {
         return window
     }
 
+    /// Set while the Mac or its displays sleep (7.28.1).
+    private var paused = false
+
+    private func resume() {
+        paused = false
+        update(force: true)
+    }
+
     private func update(force: Bool) {
-        guard isEnabled else { return }
+        guard isEnabled, !paused else { return }
         guard let app = NSWorkspace.shared.frontmostApplication,
               !(app.bundleIdentifier.map(excluded.contains) ?? false) else { hideAll(); return }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []

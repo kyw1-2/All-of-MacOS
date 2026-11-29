@@ -44,7 +44,28 @@ final class AudioVolumeOverdrive {
         dryLeft = .allocate(capacity: chunk); dryLeft.initialize(repeating: 0, count: chunk)
         dryRight = .allocate(capacity: chunk); dryRight.initialize(repeating: 0, count: chunk)
     }
-    deinit { dryLeft.deallocate(); dryRight.deallocate() }
+    deinit {
+        AudioRealtimeMemory.unwire(regions: regions, wired: wired)
+        dryLeft.deallocate(); dryRight.deallocate()
+    }
+
+    /// 7.28.1: wired with a direct stream's mixer (control thread).
+    private var wired: [Bool] = []
+    private var regions: [(UnsafeMutableRawPointer, Int)] {
+        [(UnsafeMutableRawPointer(dryLeft), chunk * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(dryRight), chunk * MemoryLayout<Float>.stride)]
+    }
+
+    func wireBuffers() {
+        guard wired.isEmpty else { return }
+        wired = AudioRealtimeMemory.wire(regions: regions)
+        limiter.wireBuffers()
+    }
+
+    /// 7.28.1 (audio check 3): frames the output lags while Overdrive is
+    /// engaged or fading (its limiter's lookahead); 0 when it passes audio
+    /// through untouched. Render thread.
+    var latencyFrames: Int { engagement > 0 ? limiter.latencyFrames : 0 }
 
     var isActive: Bool { engagement > 0 || current != 1 }
 

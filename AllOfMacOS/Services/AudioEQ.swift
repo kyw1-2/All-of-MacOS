@@ -232,7 +232,27 @@ final class AudioEQProcessor {
         }
     }
 
-    deinit { coefficients.deallocate(); state.deallocate() }
+    deinit {
+        AudioRealtimeMemory.unwire(regions: regions, wired: wired)
+        coefficients.deallocate(); state.deallocate()
+    }
+
+    /// 7.28.1 (audio check 1): coefficients and state wired while the
+    /// processor belongs to a direct stream's mixer. Control thread only;
+    /// unwired in deinit, which `MixerBox` keeps off the render thread.
+    private var wired: [Bool] = []
+    private var regions: [(UnsafeMutableRawPointer, Int)] {
+        let sections = max(1, sectionCount)
+        return [(UnsafeMutableRawPointer(coefficients), sections * 5 * MemoryLayout<Float>.stride),
+                (UnsafeMutableRawPointer(state), sections * 4 * MemoryLayout<Float>.stride)]
+    }
+
+    func wireBuffers() {
+        guard wired.isEmpty else { return }
+        wired = AudioRealtimeMemory.wire(regions: regions)
+    }
+
+    var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
 
     func reset() { for i in 0..<(max(1, sectionCount) * 4) { state[i] = 0 } }
 

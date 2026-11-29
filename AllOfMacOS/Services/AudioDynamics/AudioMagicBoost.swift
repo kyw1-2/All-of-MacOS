@@ -59,7 +59,22 @@ final class AudioMagicBoost {
             row[3] = preset.dry; row[4] = preset.makeup
         }
     }
-    deinit { delay.deallocate(); table.deallocate() }
+    deinit {
+        AudioRealtimeMemory.unwire(regions: regions, wired: wired)
+        delay.deallocate(); table.deallocate()
+    }
+
+    /// 7.28.1: wired with a direct stream's mixer (control thread).
+    private var wired: [Bool] = []
+    private var regions: [(UnsafeMutableRawPointer, Int)] {
+        [(UnsafeMutableRawPointer(delay), Self.lookaheadFrames * 2 * MemoryLayout<Float>.stride),
+         (UnsafeMutableRawPointer(table), presetCount * Self.fields * MemoryLayout<Float>.stride)]
+    }
+
+    func wireBuffers() {
+        guard wired.isEmpty else { return }
+        wired = AudioRealtimeMemory.wire(regions: regions)
+    }
 
     /// Control thread: the tuning to use from the next block on.
     func setPreset(index: Int) {

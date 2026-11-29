@@ -586,7 +586,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             // audio from before the gap; it is emptied, and the fade-in waits
             // until the new audio leaves it (and Magic Boost's, when on).
             limiter.reset()
-            fade.restart(holdFrames: limiter.latencyFrames + mixer.boostLatencyFrames)
+            fade.restart(holdFrames: limiter.latencyFrames + mixer.chainLatencyFrames)
         }
         if stopRequested.load() != 0 { fade.stop() }
         guard frames <= Self.capacity, !fade.finished else {
@@ -676,7 +676,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             secondsPerTick: secondsPerTick, bufferFrames: bufferFrames.load(), configuredIOFrames: ioFrames,
             oversizedCycles: oversizedCycles.load(), sampleRate: sampleRate,
             peak: Float(bitPattern: UInt32(truncatingIfNeeded: peakBits.load())), wired: wired.left && wired.right,
-            dspWired: mixer.buffersWired && limiter.buffersWired,
+            dspWired: mixer.buffersWired && limiter.buffersWired && mixer.eqWired,
             lateEntries: lateEntries.load(), slowCycles: slowCycles.load(), inputShortCycles: inputShortCycles.load(),
             inputMissingCycles: inputMissingCycles.load(), gapsLateEntry: gapsLateEntry.load(), gapsInputShort: gapsInputShort.load(),
             gapsClockJump: gapsClockJump.load(), entryBins: entryBins.map { $0.load() }, entryMaxTicks: entryMaxTicks.load()).json

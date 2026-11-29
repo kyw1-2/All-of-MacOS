@@ -113,4 +113,45 @@ final class AOM728AudioTests: XCTestCase {
         XCTAssertFalse(guardian.isHeld)
         XCTAssertEqual(ended, 1)
     }
+
+    // MARK: 7.28.1 checks
+
+    func testChainLatencyIsZeroUnlessBoostOrOverdriveDelays() {
+        let mixer = MixerBox(gain: 1, muted: false, sampleRate: 48_000)
+        XCTAssertEqual(mixer.boostLatencyFrames, 0, "Magic Boost off adds no hold")
+        XCTAssertEqual(mixer.chainLatencyFrames, 0)
+        let overdrive = AudioVolumeOverdrive(sampleRate: 48_000, chunk: MixerBox.chunk)
+        XCTAssertEqual(overdrive.latencyFrames, 0, "untouched audio isn't delayed")
+        let left = UnsafeMutablePointer<Float>.allocate(capacity: 128), right = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+        defer { left.deallocate(); right.deallocate() }
+        left.initialize(repeating: 0.1, count: 128); right.initialize(repeating: 0.1, count: 128)
+        overdrive.process(left: left, right: right, frames: 128, multiplier: 2)
+        XCTAssertGreaterThan(overdrive.latencyFrames, 0, "engaged Overdrive delays by its limiter's lookahead")
+    }
+
+    func testEffectsWireWithTheMixerAndUnwireWhenItGoes() {
+        let before = AudioRealtimeMemory.wiredBytes
+        do {
+            let mixer = MixerBox(gain: 1, muted: false, eq: AudioEQ(gains: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), sampleRate: 48_000)
+            mixer.wireBuffers()
+            // A curve set afterwards is wired as it is made.
+            mixer.setEffects(app: AudioEQ(gains: [0, 3, 0, 0, 0, 0, 0, 0, 0, 0]), master: AudioEQ(), appBoost: 1)
+            XCTAssertGreaterThan(AudioRealtimeMemory.wiredBytes, before)
+        }
+        XCTAssertEqual(AudioRealtimeMemory.wiredBytes, before)
+    }
+
+    func testMicrophonePinRestsAfterThreeRestoresIn20Seconds() {
+        var throttle = MicrophonePinThrottle()
+        XCTAssertTrue(throttle.allows(now: 0))
+        XCTAssertFalse(throttle.record(now: 0))
+        XCTAssertFalse(throttle.record(now: 5))
+        XCTAssertTrue(throttle.record(now: 10), "the third in 20 s starts a rest")
+        XCTAssertFalse(throttle.allows(now: 30))
+        XCTAssertTrue(throttle.allows(now: 70))
+        var spaced = MicrophonePinThrottle()
+        XCTAssertFalse(spaced.record(now: 0))
+        XCTAssertFalse(spaced.record(now: 25))
+        XCTAssertFalse(spaced.record(now: 50), "restores 25 s apart never rest")
+    }
 }

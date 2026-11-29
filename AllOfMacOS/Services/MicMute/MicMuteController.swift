@@ -406,8 +406,16 @@ final class MicMuteController: ObservableObject {
         listenToDevice(device)
         deviceName = hardware.deviceName()
         canMute = hardware.canMute()
-        guard device != nil else { updateIndicator(); return }
-        perform(machine.deviceChanged(newDeviceMuted: hardware.isMuted()))
+        guard let device else { updateIndicator(); return }
+        let effect = machine.deviceChanged(newDeviceMuted: hardware.isMuted())
+        // 7.28.1 (check 6): a headset the microphone pin is about to switch
+        // away from is still muted, but without a HUD of its own (the pin
+        // shows one), so connecting AirPods shows one notice, not two.
+        if case .apply(let muted, .deviceChanged) = effect, MicrophonePin.shared.willRestore(from: device) {
+            if hardware.setMuted(muted) { isMuted = muted; isTalking = machine.talking; updateIndicator() }
+            return
+        }
+        perform(effect)
     }
 
     // MARK: - Menu bar indicator

@@ -45,12 +45,18 @@ final class MixerBox {
     var renderDeviceGain: Float = 1
     var appEQ: AudioEQProcessor
     var masterEQ: AudioEQProcessor
+    /// Unretained views of `appEQ`/`masterEQ`, updated with them (7.28.1).
+    private var renderApp: Unmanaged<AudioEQProcessor>
+    private var renderMaster: Unmanaged<AudioEQProcessor>
     /// The rate the chain runs at: the shared renderer's for queued
     /// sessions, the aggregate's nominal rate on the AirPlay direct path.
     let sampleRate: Double
     let boostProcessor: AudioMagicBoost
     /// 7.28: frames Magic Boost delays the signal by while it is on (IO thread).
     var boostLatencyFrames: Int { boostProcessor.isActive ? boostProcessor.latencyFrames : 0 }
+    /// 7.28.1: everything after the tap that delays the signal now: Magic
+    /// Boost while active, Overdrive's limiter while engaged (IO thread).
+    var chainLatencyFrames: Int { boostLatencyFrames + overdriveProcessor.latencyFrames }
     /// 3.3.3 (S06): the app's Magic Boost preset (an index into
     /// `AudioBoostPreset.all`); the processor takes it up lock-free.
     var boostPreset: Int {
@@ -131,6 +137,7 @@ final class MixerBox {
         let app = AudioEQProcessor(eq), master = AudioEQProcessor(AudioEQ(sampleRate: eq.sampleRate))
         desiredAppEQ = app; appEQ = app
         desiredMasterEQ = master; masterEQ = master
+        renderApp = Unmanaged.passUnretained(app); renderMaster = Unmanaged.passUnretained(master)
         let headroom = AudioEQ.headroomGain(app: eq, master: master.eq)
         desiredEQHeadroom = headroom; renderEQHeadroom = headroom
         left = .allocate(capacity: Self.chunk); left.initialize(repeating: 0, count: Self.chunk)
@@ -152,7 +159,19 @@ final class MixerBox {
     func wireBuffers() {
         guard wired.isEmpty else { return }
         wired = buffers.map { AudioRealtimeMemory.wire($0, count: Self.chunk) }
+        // 7.28.1 (audio check 1): the effects' own memory too, and every EQ
+        // made from now on (`setEffects`).
+        boostProcessor.wireBuffers()
+        overdriveProcessor.wireBuffers()
+        lock.lock()
+        wantsWiredEQ = true
+        for processor in [appEQ, masterEQ, desiredAppEQ, desiredMasterEQ] { processor.wireBuffers() }
+        lock.unlock()
     }
+
+    /// The EQ processors of a wired box are wired as they are made.
+    private var wantsWiredEQ = false
+    var eqWired: Bool { lock.lock(); defer { lock.unlock() }; return appEQ.buffersWired && masterEQ.buffersWired }
 
     var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
 
@@ -173,6 +192,7 @@ final class MixerBox {
             // if only one EQ changed. Never process the same filter twice.
             desiredAppEQ = AudioEQProcessor(app)
             desiredMasterEQ = AudioEQProcessor(master)
+            if wantsWiredEQ { desiredAppEQ.wireBuffers(); desiredMasterEQ.wireBuffers() }
         }
         desiredBoost = appBoost > 0
         // Free what the render thread retired (this thread, under the lock
@@ -219,6 +239,7 @@ final class MixerBox {
                 if retiredMasterEQ == nil, masterEQ !== desiredMasterEQ { retiredMasterEQ = masterEQ }
             }
             appEQ = desiredAppEQ; masterEQ = desiredMasterEQ
+            renderApp = Unmanaged.passUnretained(appEQ); renderMaster = Unmanaged.passUnretained(masterEQ)
         }
         let target = renderMuted ? 0 : renderGain * renderDeviceGain
         if !hasRendered { gainRamp = AudioGainRamp(target); hasRendered = true }
@@ -243,10 +264,18 @@ final class MixerBox {
         if renderEQHeadroom != 1 {
             for frame in 0..<frames { left[frame] *= renderEQHeadroom; right[frame] *= renderEQHeadroom }
         }
-        appEQ.process(left, frames: frames, channel: 0)
-        appEQ.process(right, frames: frames, channel: 1)
-        masterEQ.process(left, frames: frames, channel: 0)
-        masterEQ.process(right, frames: frames, channel: 1)
+        // 7.28.1 (audio review P0-4c): no retain/release of the processors
+        // on the IO thread; `renderApp`/`renderMaster` always name the
+        // processors `appEQ`/`masterEQ` keep alive.
+        let left = self.left, right = self.right
+        renderApp._withUnsafeGuaranteedRef { eq in
+            eq.process(left, frames: frames, channel: 0)
+            eq.process(right, frames: frames, channel: 1)
+        }
+        renderMaster._withUnsafeGuaranteedRef { eq in
+            eq.process(left, frames: frames, channel: 0)
+            eq.process(right, frames: frames, channel: 1)
+        }
         guard transition else { return }
         for frame in 0..<frames where eqTransitionRemaining > 0 {
             let blend = Float(481 - eqTransitionRemaining) / 480
