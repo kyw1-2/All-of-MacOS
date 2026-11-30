@@ -154,6 +154,7 @@ final class DesignSpecV2Tests: XCTestCase {
         let components = try source("AOMComponents.swift")
         XCTAssertTrue(components.contains("headline(font: AOMFont.focus)"))
         let tokens = try source("AOMTokens.swift")
-        XCTAssertTrue(tokens.contains("static let focus = Font.title.weight(.semibold)"))
+        XCTAssertTrue(tokens.contains("static let focus = Font.system(.title, design: .rounded).weight(.semibold)"),
+                      "7.32: the focal line is Title in SF Pro Rounded")
     }
 }

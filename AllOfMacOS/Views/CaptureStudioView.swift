@@ -889,7 +889,7 @@ private struct CaptureCard: View {
     private var details: String {
         let kind = entry.kind.displayName == entry.displayName ? nil : entry.kind.displayName
         return [entry.displayName, kind, pixelSizeText, entry.isPinned ? "Kept in history" : nil]
-            .compactMap { $0 }.joined(separator: " · ")
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     private func badge(_ title: String, _ symbol: String, _ tint: Color) -> some View {

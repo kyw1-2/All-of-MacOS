@@ -994,7 +994,7 @@ struct ModernGesturesWorkspace: View {
         if all > steps { parts[1] += " (\(all) in all)" }
         parts.append(trigger.isEnabled ? "On" : "Off")
         if trigger.isFavorite { parts.append("Pinned") }
-        return parts.joined(separator: " · ")
+        return AOMMeta.phrase(parts)
     }
 
     /// Where this automation works. Changing it moves the list's scope along,

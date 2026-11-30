@@ -243,6 +243,17 @@ final class SystemStatusMonitor: ObservableObject {
         var address: SystemStatus.InterfaceAddress?
         /// The Wi-Fi network name; nil without Location permission or Wi-Fi.
         var wifiSSID: String?
+        /// 7.32 (killer report 5.4, System Tools as an instrument): the last
+        /// minute of CPU readings, oldest first, for the header's sparkline.
+        var cpuHistory: [Double] = []
+    }
+
+    /// Readings kept for the sparkline: 30 samples at 2 s.
+    static let cpuHistoryLength = 30
+
+    /// Pure: `history` with `value` appended, at most `limit` long.
+    nonisolated static func appending(_ value: Double, to history: [Double], limit: Int = cpuHistoryLength) -> [Double] {
+        Array((history + [value]).suffix(limit))
     }
 
     @Published private(set) var snapshot = Snapshot()
@@ -320,9 +331,11 @@ final class SystemStatusMonitor: ObservableObject {
                 return
             }
             var next = reading.snapshot
+            next.cpuHistory = self.snapshot.cpuHistory
             if let ticks = reading.ticks {
-                if let lastTicks = self.lastTicks {
-                    next.cpuPercent = SystemStatus.cpuUsage(from: lastTicks, to: ticks) ?? next.cpuPercent
+                if let lastTicks = self.lastTicks, let usage = SystemStatus.cpuUsage(from: lastTicks, to: ticks) {
+                    next.cpuPercent = usage
+                    next.cpuHistory = Self.appending(usage, to: next.cpuHistory)
                 }
                 self.lastTicks = ticks
             }

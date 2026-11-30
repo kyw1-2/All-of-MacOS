@@ -168,7 +168,7 @@ struct AudioWorkspaceView: View {
         if service.allAppsBoostEnabled { parts.append("Magic Boost") }
         if service.eqEnabled { parts.append("EQ \(service.eqPreset)") }
         if service.airPlayProcessingActive { parts.append("HomePod effects") }
-        return parts.joined(separator: " · ")
+        return AOMMeta.phrase(parts)
     }
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {

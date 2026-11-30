@@ -132,7 +132,7 @@ struct ClipboardStudioView: View {
             let minutes = max(1, Int((Double(store.pauseRemainingSeconds) / 60).rounded(.up)))
             parts.append("resumes in \(minutes) min")
         }
-        return parts.joined(separator: " · ")
+        return AOMMeta.phrase(parts)
     }
 
     /// d.9: whether history is being saved, what it holds, and the same

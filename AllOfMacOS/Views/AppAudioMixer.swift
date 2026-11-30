@@ -770,7 +770,7 @@ private struct AppAudioMixerView: View {
         if service.allAppsBoostEnabled { on.append("Magic Boost") }
         if service.eqEnabled { on.append("EQ \(service.eqPreset)") }
         if service.airPlayProcessingActive { on.append("HomePod") }
-        return on.isEmpty ? "None on" : on.joined(separator: " · ")
+        return on.isEmpty ? "None on" : AOMMeta.phrase(on)
     }
 
     // MARK: Applications (SoundSource: favourites, then what played recently)

@@ -23,6 +23,15 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "chart.xyaxis.line", title: "Your Week on Workspace",
+             detail: "Automation, Capture and Clipboard draw the last 7 days as a small line, and figures across AOM use rounded numerals.",
+             note: "New"),
+        Item(symbol: "gauge.with.dots.needle.50percent", title: "System Tools Gauges",
+             detail: "Processor, memory and startup disk as rings, with the processor's last minute as a line.",
+             note: "New"),
+        Item(symbol: "text.viewfinder", title: "Edit Screen-Text Triggers",
+             detail: "A saved \"text appears on screen\" trigger opens with its own text, interval and area, ready to change.",
+             note: "Fixed"),
         Item(symbol: "macwindow", title: "Rebuilt Tool Windows",
              detail: "Archives, Convert Media, Compare Files and 2FA Codes share one layout with one large line about what you're working on. Compare opens at the first change.",
              note: "New"),

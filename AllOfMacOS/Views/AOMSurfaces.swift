@@ -26,8 +26,10 @@ enum AOMTheme {
     static let text = AOMColor.text
     static let textSecondary = AOMColor.textSecondary
     static let textTertiary = AOMColor.textTertiary
-    /// Row and section separators.
-    static let divider = AOMColor.hairline
+    /// Row and section separators. 7.32 (Linear 2026 "structure should be
+    /// felt, not seen"; Oracle design-overhaul-20261024): half the system
+    /// separator, full strength with Increase Contrast (`AOMDivider`).
+    static let divider = AOMColor.hairline.opacity(0.5)
 
     // MARK: Roles
 
@@ -226,6 +228,7 @@ extension View {
 /// the line through and added a brighter band (with square ends past the
 /// rounded corners) at the top of every pane.
 struct AOMDivider: View {
+    @Environment(\.colorSchemeContrast) private var dividerContrast
     var axis: Axis = .horizontal
     @Environment(\.displayScale) private var scale
     @Environment(\.aomInSectionCard) private var inSectionCard
@@ -240,15 +243,15 @@ struct AOMDivider: View {
                 // scrolls, so this reads once per layout, not per frame.
                 GeometryReader { proxy in
                     if !AOMSectionCardSpace.isAtTop(proxy.frame(in: .named(AOMSectionCardSpace.space))) {
-                        Rectangle().fill(AOMTheme.divider)
+                        Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider)
                     }
                 }
                 .frame(height: line)
             } else {
-                Rectangle().fill(AOMTheme.divider).frame(height: line)
+                Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider).frame(height: line)
             }
         } else {
-            Rectangle().fill(AOMTheme.divider).frame(width: line)
+            Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider).frame(width: line)
         }
     }
 }

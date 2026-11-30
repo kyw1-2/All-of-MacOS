@@ -1,3 +1,15 @@
+## [7.32.0] - 2026-11-30 — More character: rounded figures, a week on every tile, System Tools as an instrument; buried features finished
+
+From every AOM design spec on the Oracle server (about 40 read) and 157 sources on well-known Mac apps and on what makes an interface look generated. Ledgers: `docs/design-7.32.md`, `docs/design-7.31.md`.
+
+- **A voice of its own**: page headlines and every figure are set in SF Pro Rounded (the system's own second design, as in Reminders and Fitness).
+- **Workspace shows your week**: Automation, Capture and Clipboard draw the last 7 days as a small line in their colour, from your real history.
+- **System Tools reads like an instrument**: processor, memory and startup disk as rings, and the processor's last minute as a line, above the figures. Memory follows macOS's own pressure colour.
+- **Plain phrases instead of dotted strings**: "15 items, 2 pinboards, and 10 pinned".
+- **Quieter lines**: dividers between rows are half as strong (full strength with Increase Contrast).
+- **Finished from earlier plans**: a saved "text appears on screen" trigger opens with its own text, interval and area and can be changed in place; the menu bar panel's "Search in the launcher" carries what you typed; AOM's icon shows ⏳ and a count when clipboard items expire within the hour; `aom://link?id=…` links open Linked Items for that item (Copy Link on each item); Linked Items uses the tool-window layout.
+- **Lighter while idle**: typing no longer looks up the front app on every key while the Korean/English typing fix is off; with nothing playing, the audio check runs every 20 s instead of 6; the clipboard classifier no longer re-reads whole items to check its cache; image text recognition and the screen-text trigger do their heavy work off the main thread.
+
 ## [7.30.0] - 2026-11-30 — Calmer colour, a clear focus on every screen, rebuilt tool windows
 
 From an outside design review of 7.29.1, measured in the code first (one claim was half wrong). Ledger: `docs/design-7.30.md`.

@@ -674,6 +674,9 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     var unit: String?
     let status: String
     var statusTone: AOMTone?
+    /// 7.32: the last 7 days, oldest first (runs, captures, copies), drawn as
+    /// a line in the tool's hue beside the figure.
+    var history: [Int]?
     var active = true
     var running = false
     let open: () -> Void
@@ -686,6 +689,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     @State private var hovering = false
 
     init(_ module: AOMModule, metric: String, unit: String? = nil, status: String, statusTone: AOMTone? = nil,
+         history: [Int]? = nil,
          active: Bool = true, running: Bool = false, menuButton: Bool = false, open: @escaping () -> Void,
          @ViewBuilder control: () -> Control, @ViewBuilder menu: () -> MenuItems) {
         self.module = module
@@ -693,6 +697,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
         self.unit = unit
         self.status = status
         self.statusTone = statusTone
+        self.history = history
         self.active = active
         self.running = running
         self.open = open
@@ -736,10 +741,16 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 // 7.30: a zero count draws nothing either — the status line
                 // under the name already says "No captures yet"; a figure
                 // earns its place when it has something to report.
+                if let history {
+                    AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
+                        .frame(width: 64, height: 22)
+                        .allowsHitTesting(false)
+                        .help("\(AOMDailyCounts.total(history)) in the last 7 days")
+                }
                 if !metric.isEmpty, metric != "0" {
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x0_5 + 1) {
                         Text(metric)
-                            .font(AOMFont.bodyEmphasis.monospacedDigit())
+                            .font(AOMFont.metric)
                             .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
                             .contentTransition(.numericText())
                         if let unit {

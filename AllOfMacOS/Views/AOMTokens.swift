@@ -182,7 +182,7 @@ enum AOMSize {
 /// brightness, emphasis is medium or semibold, never bold. Nothing in a
 /// sentence is below 11 pt.
 enum AOMFont {
-    static let workspaceTitle = Font.title.weight(.semibold)
+    static let workspaceTitle = Font.system(.title, design: .rounded).weight(.semibold)
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Body (13) semibold: compact status sentences.
@@ -212,13 +212,17 @@ enum AOMFont {
     static let mono = Font.callout.monospaced()
     /// Body (13) medium: live values in rows; any changing number also gets
     /// `.monospacedDigit()`.
-    static let metric = Font.body.weight(.medium).monospacedDigit()
+    // 7.32 (design-7.32 §1, a type opinion): figures and the page's focal
+    // line are set in SF Pro Rounded — the system's own second design, as in
+    // Reminders' list titles and Fitness — so numbers read as AOM's voice and
+    // the body stays SF Pro. Weight, not bold, carries the hierarchy.
+    static let metric = Font.system(.body, design: .rounded).weight(.medium).monospacedDigit()
     /// Title 2 (17) medium: tile counts and summary figures (Workspace, Insights).
-    static let metricLarge = Font.title2.weight(.medium).monospacedDigit()
+    static let metricLarge = Font.system(.title2, design: .rounded).weight(.medium).monospacedDigit()
 
     /// Title (22) medium, monospaced digits: the one live figure of a page
     /// (a Focus timer, files tidied today). Never a sentence.
-    static let display = Font.title.weight(.medium).monospacedDigit()
+    static let display = Font.system(.title, design: .rounded).weight(.medium).monospacedDigit()
     /// Time stamps in live logs and history rows.
     static let timestamp = Font.subheadline.monospacedDigit()
     /// Token (pill) labels in token fields and condition values.
@@ -229,9 +233,11 @@ enum AOMFont {
     static let monoNumber = Font.system(size: 15, weight: .medium, design: .monospaced)
     /// 7.30 (design spec v2, hierarchy): the one large element of a page or
     /// tool window — its object, number or state — at Title (22 pt).
-    static let focus = Font.title.weight(.semibold)
+    static let focus = Font.system(.title, design: .rounded).weight(.semibold)
     /// The focal number in digits that must not jump (a count, a size).
-    static let focusNumber = Font.title.weight(.semibold).monospacedDigit()
+    static let focusNumber = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
+    /// The value inside a ring gauge.
+    static let gaugeValue = Font.system(.callout, design: .rounded).weight(.semibold).monospacedDigit()
     /// A one-time code, read aloud digit by digit: 28 pt monospaced.
     static let focusCode = Font.system(size: 28, weight: .semibold, design: .monospaced)
 }
@@ -751,11 +757,13 @@ enum AOMPageArchetype: String, CaseIterable {
 extension AOMMainTab {
     var archetype: AOMPageArchetype {
         switch self {
-        case .home, .tools, .insights: .board
+        // 7.32: System Tools reads as an instrument (gauges first), Clipboard
+        // as a board of cards (Oracle 1.1.2-paste-cleanshot-uiux, killer §5.3).
+        case .home, .insights, .clipboard: .board
         case .capture, .menuBar: .studio
-        case .audio, .focus: .instrument
+        case .audio, .focus, .tools: .instrument
         case .gestures, .folderRules, .textActions: .flow
-        case .snapping, .clipboard, .files: .form
+        case .snapping, .files: .form
         }
     }
 

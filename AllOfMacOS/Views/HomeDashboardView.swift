@@ -736,8 +736,9 @@ struct AOMHomeView: View {
             AOMModuleTile(.automation,
                           metric: "\(triggers.count)", unit: Self.plural(triggers.count, "automation"),
                           status: globalPaused ? "Paused" : (triggers.isEmpty ? "Create one to start"
-                              : "\(enabled) on" + (latest.map { " · last run \(AOMRelativeTime.string($0).lowercased())" } ?? "")),
+                              : "\(enabled) on" + (latest.map { ", last ran \(AOMRelativeTime.string($0).lowercased())" } ?? "")),
                           statusTone: globalPaused ? .neutral : nil,
+                          history: AOMDailyCounts.counts(GestureStatistics.shared.events.lazy.filter(\.fired).map(\.timestamp)),
                           active: !globalPaused && enabled > 0,
                           open: { appState.selectedMainTab = .gestures }) {
                 if triggers.isEmpty {
@@ -755,7 +756,7 @@ struct AOMHomeView: View {
             let parts = [drag ? "Drag to snap" : nil, titleBarSnapOn ? "title-bar swipes" : nil].compactMap { $0 }
             AOMModuleTile(.tiling,
                           metric: "\(zones)", unit: Self.plural(zones, "snap area"),
-                          status: globalPaused ? "Paused" : (parts.isEmpty ? "Off — windows move freely" : parts.joined(separator: " · ") + " on"),
+                          status: globalPaused ? "Paused" : (parts.isEmpty ? "Off — windows move freely" : ListFormatter.localizedString(byJoining: parts) + " on"),
                           statusTone: globalPaused ? .neutral : nil,
                           active: !globalPaused && (drag || titleBarSnapOn),
                           open: { appState.selectedMainTab = .snapping }) {
@@ -780,6 +781,7 @@ struct AOMHomeView: View {
                                  : (history.entries.first.map { "Last: \($0.kind.displayName) · \(AOMRelativeTime.string($0.capturedAt).lowercased())" }
                                     ?? "No captures yet")),
                           statusTone: recording.isRecording ? .recording : (needsSetup ? .warning : nil),
+                          history: AOMDailyCounts.counts(history.entries.lazy.map(\.capturedAt)),
                           active: !needsSetup,
                           running: recording.isRecording,
                           menuButton: true,
@@ -818,9 +820,10 @@ struct AOMHomeView: View {
                           metric: clipboard.isLoading && count == 0 ? "…" : count.formatted(),
                           unit: clipboard.isLoading && count == 0 ? "unlocking history" : Self.plural(count, "item"),
                           status: globalPaused ? "Paused with AOM"
-                              : (clipboard.paused ? (clipboard.pauseRemainingSeconds > 0 ? "Paused · resumes soon" : "Paused")
-                                 : "Saving history" + (pinnedCount > 0 ? " · \(pinnedCount) pinned" : "")),
+                              : (clipboard.paused ? (clipboard.pauseRemainingSeconds > 0 ? "Paused, resumes soon" : "Paused")
+                                 : "Saving history" + (pinnedCount > 0 ? ", \(pinnedCount) pinned" : "")),
                           statusTone: saving ? nil : .neutral,
+                          history: AOMDailyCounts.counts(clipboard.entries.lazy.map(\.createdAt)),
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
@@ -842,7 +845,7 @@ struct AOMHomeView: View {
                           metric: "\(custom)",
                           unit: custom == 1 ? "app setting" : "app settings",
                           status: !audio.isSupported ? "Needs macOS 14.2 or later"
-                              : (audio.soundEnabled ? (detail.isEmpty ? "Per-app volume and effects" : detail.joined(separator: " · "))
+                              : (audio.soundEnabled ? (detail.isEmpty ? "Per-app volume and effects" : ListFormatter.localizedString(byJoining: detail))
                                  : "Apps play directly"),
                           statusTone: audio.soundEnabled ? nil : .neutral,
                           active: audio.soundEnabled,
@@ -1396,7 +1399,7 @@ enum WorkspaceHeroState: Equatable {
     func detail(now: Date = Date()) -> String {
         switch self {
         case .running(let on, let total, let automations, let last):
-            let counts = "\(on) of \(total) modules on · \(automations) automation\(automations == 1 ? "" : "s") on"
+            let counts = "\(on) of \(total) modules and \(automations) automation\(automations == 1 ? "" : "s") on"
             return last.map { "\(counts) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? counts
         case .paused(let detail):
             return detail ?? "Gestures, shortcuts and snapping are off until you resume."
@@ -2126,7 +2129,7 @@ private struct WorkspaceSystemCard: View {
                 if let battery = system.battery {
                     WorkspaceGaugeRow(symbol: battery.isCharging ? "battery.100percent.bolt" : "battery.75percent",
                                       title: "Battery",
-                                      value: "\(battery.percent)%" + (battery.isCharging ? " · Charging" : (battery.onPower ? " · Power adapter" : "")),
+                                      value: "\(battery.percent)%" + (battery.isCharging ? ", charging" : (battery.onPower ? ", on power" : "")),
                                       fraction: Double(battery.percent) / 100,
                                       tone: !battery.onPower && battery.percent <= 15 ? .warning : .success)
                 } else if !system.hasBattery {

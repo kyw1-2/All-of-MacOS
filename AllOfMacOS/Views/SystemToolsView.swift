@@ -72,6 +72,9 @@ struct SystemToolsView: View {
             if showsStrip {
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     AOMSectionTitle("This Mac")
+                    // 7.32 (killer report §5.4): the page reads as an instrument —
+                    // gauges and the last minute of the processor — before the figures.
+                    SystemInstrumentHeader(monitor: status)
                     SystemStatusStrip(monitor: status,
                                       openBattery: { selectedGroup = .power },
                                       openFreeUpSpace: { model.showStartupDisk = true },
