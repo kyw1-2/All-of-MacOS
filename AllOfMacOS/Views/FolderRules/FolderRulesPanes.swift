@@ -186,7 +186,7 @@ struct FolderRulesActivityView: View {
                           active: engine.config.isEnabled, identity: false) {
                 if !engine.activity.isEmpty {
                     Button("Clear") { model.clearActivity(undoManager: undoManager) }
-                        .help("Clears the activity list; files stay where they are, and Undo brings the list back")
+                        .help("Clear the list; files stay put and Undo restores it")
                 }
             }
             if engine.activity.isEmpty {

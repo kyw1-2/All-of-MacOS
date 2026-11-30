@@ -137,7 +137,7 @@ struct BatteryCareSection: View {
                         }
                     } label: { Label("Discharge…", systemImage: "arrow.down.circle") }
                     .fixedSize()
-                    .help("Cut the adapter so the Mac runs on its battery down to a level (needs the hardware helper)")
+                    .help("Run on battery down to a level (needs the hardware helper)")
                     .disabled(model.busy || !model.helperReady)
                 }
                 Spacer()

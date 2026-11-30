@@ -211,9 +211,9 @@ struct AOMMenuBarPanel: View {
         .onAppear { model.refresh(); battery.refreshBattery() }
         .onChange(of: model.hasActiveSessions) { _, _ in DispatchQueue.main.async { actions.resized() } }
         .onChange(of: clipboard.entries.isEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
-        .onReceive(Timer.publish(every: 5, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in
-            if model.hasActiveSessions { model.refresh() }
-        }
+        // 7.30: only while something counts down or records (the timer used
+        // to wake every 5 s with the panel open, and was rebuilt per redraw).
+        .aomEvery(5, while: model.hasActiveSessions) { model.refresh() }
     }
 
     /// 7.28: the battery row and, when turned on, the month and world clocks (Dato).

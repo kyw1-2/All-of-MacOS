@@ -45,9 +45,7 @@ struct PermissionsSettingsView: View {
             .aomSettingsSheetContent()
         }
         .onAppear(perform: refresh)
-        .onReceive(Timer.publish(every: 5, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in
-            refresh()
-        }
+        .aomEvery(5) { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refresh()
         }

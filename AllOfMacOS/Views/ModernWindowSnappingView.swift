@@ -360,14 +360,14 @@ struct ModernWindowSnappingView: View {
                     .pickerStyle(.menu)
                 }
                 .help(Self.motionPauseHelp)
-                AOMSettingRow("Swipe down on a free window", indent: true) {
+                AOMSettingRow("Swipe down on a free window", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.") {
                     Picker("Swipe down on a free window", selection: $trackpadSnapDownAction) {
                         Text("Minimize (Swish)").tag(SwishSnap.DownAction.minimize.rawValue)
                         Text("Center").tag(SwishSnap.DownAction.center.rawValue)
                     }
                     .pickerStyle(.menu)
                 }
-                .help("A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.")
+                .help("Choose what a swipe down does to a window that isn't snapped")
             }
             .dependentSetting(on: trackpadSnapOn)
             // Swish's cancel: rest the fingers without moving. Shared by the
@@ -401,7 +401,7 @@ struct ModernWindowSnappingView: View {
         // Every row needs Swipe to snap; Title-bar snap's footer says so.
         AOMSection("Gestures", help: gesturesHelp) {
             Group {
-                AOMSettingRow("Double tap") {
+                AOMSettingRow("Double tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
                     Picker("Double tap", selection: $trackpadSnapDoubleTap) {
                         Text("Unsnap or Center").tag(SwishSnap.DoubleTap.restoreOrCenter.rawValue)
                         Text("Center").tag(SwishSnap.DoubleTap.center.rawValue)
@@ -409,21 +409,21 @@ struct ModernWindowSnappingView: View {
                     }
                     .pickerStyle(.menu)
                 }
-                .help("Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.")
-                AOMSettingRow("Pinch gestures") {
+                .help("Choose what a two-finger double tap on a title bar does")
+                AOMSettingRow("Pinch gestures", help: "Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.") {
                     Toggle("Pinch to close, quit or go full screen", isOn: $trackpadSnapPinch)
                 }
-                .help("Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.")
-                AOMSettingRow("Tap and hold gestures") {
+                .help("Choose what pinching on a title bar does")
+                AOMSettingRow("Tap and hold gestures", help: "Rest two fingers on a title bar for half a second, then swipe: up for full screen, down to minimize (also in full screen), left or right to move the window to the next Space.") {
                     Toggle("Tap and hold, then swipe", isOn: $trackpadSnapHold)
                 }
-                .help("Rest two fingers on a title bar for half a second, then swipe: up for full screen, down to minimize (also in full screen), left or right to move the window to the next Space.")
+                .help("Rest two fingers on a title bar, then swipe")
                 AOMToggleRow("Tab gestures", isOn: $trackpadSnapTabs)
                     .help(Self.tabsHelp)
-                AOMSettingRow("Modifier gestures") {
+                AOMSettingRow("Modifier gestures", help: "⌥ Option: swipe sideways to move the window a Space, down to close it (rest first, or swipe down twice, to quit the app). ⌥ or ⇧ Shift double tap hides the app or the other apps. ⌘ Command: swipe to move the window to the display in that direction.") {
                     Toggle("Modifier gestures", isOn: $trackpadSnapModifiers)
                 }
-                .help("⌥ Option: swipe sideways to move the window a Space, down to close it (rest first, or swipe down twice, to quit the app). ⌥ or ⇧ Shift double tap hides the app or the other apps. ⌘ Command: swipe to move the window to the display in that direction.")
+                .help("What ⌥ Option and ⌘ Command change in title-bar gestures")
             }
             .dependentSetting(on: trackpadSnapOn)
         }
@@ -442,7 +442,7 @@ struct ModernWindowSnappingView: View {
         // stays readable and Title-bar snap's footer says why.
         AOMSection("Grid & layout", help: gridHelp) {
             Group {
-                AOMSettingRow("Grid") {
+                AOMSettingRow("Grid", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
                     Picker("Grid", selection: trackpadSnapGrid) {
                         Text("2 × 2 · halves, quarters, no thirds").tag(SwishSnap.Grid.twoByTwo.rawValue)
                         Text("3 × 2 · thirds, sixths").tag(SwishSnap.Grid.threeByTwo.rawValue)
@@ -450,11 +450,11 @@ struct ModernWindowSnappingView: View {
                     }
                     .pickerStyle(.menu)
                 }
-                .help("2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.")
+                .help("Choose the grid a swipe snaps windows to")
                 AOMSettingRow("Almost maximize") {
                     Toggle("Almost maximize", isOn: $trackpadSnapAlmost)
                 }
-                .help("Swipe up to fill almost the whole screen, leaving a small gap all round; swipe up again to maximize.")
+                .help("Swipe up to fill the screen with a small gap; again to maximize")
                 AOMSettingRow("Margin") {
                     pointSlider(value: $trackpadSnapMargin, range: TitleBarWindowSnap.marginRange, step: 1, label: "Margin")
                 }
@@ -463,7 +463,7 @@ struct ModernWindowSnappingView: View {
                     pointSlider(value: $stageManagerOffset, range: TitleBarWindowSnap.stageManagerOffsetRange, step: 10,
                                 label: "Stage Manager offset")
                 }
-                .help("While Stage Manager is on, snapped windows leave this much room on the left for its strip of recent apps.")
+                .help("Room left for Stage Manager's strip of recent apps")
                 nativeTilingRows
             }
             .dependentSetting(on: trackpadSnapOn)
@@ -565,14 +565,14 @@ struct ModernWindowSnappingView: View {
                           help: "Two fingers on a Dock icon: tap and hold to activate the app, swipe sideways through its windows, down to minimize, up to unminimize (⇧ all), double tap to hide (⇧ the others), pinch out for ⌘N. With Tap to click on, a two-finger tap is also a right-click, so the Dock menu may open.") {
                 Toggle("Dock gestures", isOn: $dockGestures)
             }
-            .help("Two fingers on a Dock icon: tap and hold to activate the app, swipe sideways through its windows, down to minimize, up to unminimize (⇧ all), double tap to hide (⇧ the others), pinch out for ⌘N. With Tap to click on, a two-finger tap is also a right-click, so the Dock menu may open.")
+            .help("Control windows with two fingers on a Dock icon")
             // Dock pinch twice and the app's menu, under their switch.
             SwishDockMenuBarExtraRows.DockRows()
             AOMSettingRow("Menu-bar gestures",
                           help: "Two fingers on the menu bar: tap and hold, then swipe for the previous or next app, or lift for the window switcher; double tap to unsnap (⇧ every display); swipe down to minimize all, up to bring them back (twice or ⇧ every display); ⌘ swipe moves snapped windows to the next display.") {
                 Toggle("Menu-bar gestures", isOn: $menuBarGestures)
             }
-            .help("Two fingers on the menu bar: tap and hold, then swipe for the previous or next app, or lift for the window switcher; double tap to unsnap (⇧ every display); swipe down to minimize all, up to bring them back (twice or ⇧ every display); ⌘ swipe moves snapped windows to the next display.")
+            .help("Switch and arrange apps with two fingers on the menu bar")
             // Scroll to top and the tap-hold-scroll switcher under
             // their switch, then Mission Control gestures.
             SwishDockMenuBarExtraRows()
@@ -591,7 +591,7 @@ struct ModernWindowSnappingView: View {
                     AOMSettingRow("Show preview") {
                         Toggle("Show the snap preview while swiping", isOn: $trackpadSnapPreview)
                     }
-                    .help("The translucent frame for a snap and the name of any other action, while your fingers are down")
+                    .help("Show the snap frame and action name while fingers are down")
                     AOMToggleRow("Gesture tooltip", indent: true, isOn: $trackpadSnapTooltip)
                         .help(Self.tooltipHelp)
                         .dependentSetting(on: trackpadSnapPreview, within: trackpadSnapOn)
@@ -603,7 +603,7 @@ struct ModernWindowSnappingView: View {
                         }
                         .pickerStyle(.menu)
                     }
-                    .help("How quickly the preview appears, moves and fades. Off shows and hides it at once; Reduce Motion always keeps it from sliding.")
+                    .help("How fast the preview moves; Off shows it at once")
                     AOMSettingRow("Bring window forward") {
                         Toggle("Bring window forward after snapping", isOn: $trackpadSnapActivate)
                     }
@@ -613,12 +613,12 @@ struct ModernWindowSnappingView: View {
                     AOMSettingRow("Drag to unsnap") {
                         Toggle("Drag to unsnap", isOn: $trackpadSnapDragUnsnap)
                     }
-                    .help("Drag a window AOM snapped by its title bar and it gets back its size from before the snap, under the pointer.")
+                    .help("Restore a snapped window's size when you drag it away")
                     AOMSettingRow("Resize neighbours together") {
                         Toggle("Resize neighbours together", isOn: $trackpadSnapResizeAdjacent)
                     }
-                    .help("Resize a snapped window along an edge it shares with another snapped window, and when you let go that window follows the edge.")
-                    AOMSettingRow("Re-snap after display changes", detail: "After the external display timeout") {
+                    .help("Move the neighbouring snapped window along a shared edge")
+                    AOMSettingRow("Re-snap after display changes", detail: "After the external display timeout", help: "When a display is connected, disconnected or rearranged, windows still where AOM snapped them take their place again on the display they end up on. AOM first waits the external display timeout (1.5 s by default) for the displays to settle.") {
                         HStack(spacing: AOMSpace.x2) {
                             Picker("External display timeout", selection: resnapDelaySelection) {
                                 ForEach(Self.resnapDelayPresets, id: \.value) { preset in
@@ -632,11 +632,11 @@ struct ModernWindowSnappingView: View {
                             }
                             .pickerStyle(.menu)
                             .disabled(!trackpadSnapResnap)
-                            .help("External display timeout: how long to wait for the displays to settle before re-snapping windows")
+                            .help("Wait for displays to settle before re-snapping windows")
                             Toggle("Re-snap after display changes", isOn: $trackpadSnapResnap)
                         }
                     }
-                    .help("When a display is connected, disconnected or rearranged, windows still where AOM snapped them take their place again on the display they end up on. AOM first waits the external display timeout (1.5 s by default) for the displays to settle.")
+                    .help("Re-snap windows after displays change")
                 }
                 .dependentSetting(on: trackpadSnapOn)
             }

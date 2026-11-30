@@ -1036,7 +1036,7 @@ struct ModernGesturesWorkspace: View {
         .pickerStyle(.menu)
         .fixedSize()
         .accessibilityLabel("Applies to")
-        .help("Where this automation runs. App-specific automations override groups; groups override Every app.")
+        .help("Where this automation runs; app rules beat groups, groups beat all")
     }
 
     /// When: the input as one row in an opaque card; Edit Input opens the
@@ -1409,7 +1409,7 @@ struct ModernGesturesWorkspace: View {
             Label("Record Steps", systemImage: "record.circle")
         }
         .buttonStyle(AOMSoftButtonStyle())
-        .help("Do it once and AOM writes the steps: clicks, keys, typing and app switches. Esc stops.")
+        .help("Record clicks, keys, typing and app switches; Esc stops")
     }
 
     private func recordSteps(for id: AutomationEditorID) {

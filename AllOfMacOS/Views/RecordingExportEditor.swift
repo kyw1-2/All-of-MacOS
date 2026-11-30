@@ -488,7 +488,7 @@ struct RecordingExportEditor: View {
                             .foregroundStyle(AOMColor.text)
                     }
                     .buttonStyle(.plain)
-                    .help("Load this keyframe, change its time/focus/zoom and Add Keyframe to move or replace it")
+                    .help("Load this keyframe to edit it, then Add Keyframe to replace it")
                     Spacer()
                     Button(role: .destructive) {
                         previousZoomKeyframes = zoomKeyframes

@@ -162,17 +162,14 @@ struct FileCompareView: View {
 
     /// Both sides from one panel (⌘-click the second file).
     private func pickBoth() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.message = "Choose two files to compare."
-        guard panel.runModal() == .OK, let first = panel.urls.first else { return }
+        guard let urls = AOMFileToolsLauncher.pick("Choose two files to compare.", contentTypes: [], multiple: true),
+              let first = urls.first else { return }
         model.left = first
-        if panel.urls.count > 1 { model.right = panel.urls[1]; model.compare() }
+        if urls.count > 1 { model.right = urls[1]; model.compare() }
     }
 
     private func pick(_ set: @escaping (URL) -> Void) {
-        let panel = NSOpenPanel()
-        if panel.runModal() == .OK, let picked = panel.url { set(picked) }
+        if let picked = AOMFileToolsLauncher.pick("Choose a file to compare.", contentTypes: [])?.first { set(picked) }
     }
 
     // MARK: Text

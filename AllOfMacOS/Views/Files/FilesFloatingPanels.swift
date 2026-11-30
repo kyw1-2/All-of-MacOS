@@ -200,13 +200,6 @@ struct FilesPathInfo: Equatable {
 /// A file or folder icon from the Finder, cached by path.
 @MainActor
 enum FilesIcons {
-    private static var cache: [String: NSImage] = [:]
-
-    static func icon(_ path: String) -> NSImage {
-        if let cached = cache[path] { return cached }
-        let image = NSWorkspace.shared.icon(forFile: path)
-        if cache.count > 400 { cache.removeAll() }
-        cache[path] = image
-        return image
-    }
+    /// 7.30: the shared `AOMIconCache` (evicts one at a time, and under memory pressure).
+    static func icon(_ path: String) -> NSImage { AOMIconCache.file(path) }
 }

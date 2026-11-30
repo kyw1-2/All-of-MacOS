@@ -178,10 +178,8 @@ struct MediaConvertView: View {
     }
 
     private func addFiles() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.movie, .audio, .image]
-        if panel.runModal() == .OK { model.add(panel.urls) }
+        if let urls = AOMFileToolsLauncher.pick("Choose videos, sounds or images.", contentTypes: [.movie, .audio, .image],
+                                                multiple: true) { model.add(urls) }
     }
 }
 

@@ -43,18 +43,6 @@ struct AutomationListHeader: View {
             .padding(.bottom, AOMSpace.x2)
     }
 
-    /// An app's icon, 16 pt, cached by bundle identifier.
-    @MainActor private static var iconCache: [String: NSImage] = [:]
-    @MainActor static func appIcon(_ bundleID: String?) -> NSImage? {
-        guard let bundleID, !bundleID.isEmpty else { return nil }
-        if let cached = iconCache[bundleID] { return cached }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        image.size = NSSize(width: 16, height: 16)
-        iconCache[bundleID] = image
-        return image
-    }
-
     // MARK: Input bar
 
     /// The input kinds as one segmented track (macOS segmented controls,

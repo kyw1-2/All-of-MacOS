@@ -16,7 +16,6 @@ struct MenuBarSetupGuide: View {
     @State private var axTrusted = AXIsProcessTrusted()
     @State private var screenGranted = MenuBarItemImager.hasPermission
     @State private var dontShow = true
-    private let tick = Timer.publish(every: 1, tolerance: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,7 +59,7 @@ struct MenuBarSetupGuide: View {
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
         .frame(width: 640, height: 540)
-        .onReceive(tick) { _ in
+        .aomEvery(1) {
             axTrusted = AXIsProcessTrusted()
             screenGranted = MenuBarItemImager.hasPermission
         }
@@ -194,7 +193,6 @@ struct MenuBarSetupGuide: View {
 /// shown icons and the clock — the picture the How-to steps point at.
 struct MenuBarSetupIllustration: View {
     @State private var expanded = false
-    private let timer = Timer.publish(every: 1.6, tolerance: 0.3, on: .main, in: .common).autoconnect()
 
     var body: some View {
         HStack(spacing: 12) {
@@ -226,7 +224,8 @@ struct MenuBarSetupIllustration: View {
                                  startPoint: .leading, endPoint: .trailing)))
         // 7.30: the demo loops, so Reduce Motion stops its movement.
         .animation(AOMMotion.systemReduceMotion ? nil : AOMMotion.panelCurve, value: expanded)
-        .onReceive(timer) { _ in expanded.toggle() }
+        // 7.30: the demo loops only without Reduce Motion (Primer: stop motion that runs on).
+        .aomEvery(1.6, while: !AOMMotion.systemReduceMotion) { expanded.toggle() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("A menu bar: clicking the chevron shows the hidden icons to its left")
     }

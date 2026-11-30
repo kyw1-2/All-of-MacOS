@@ -153,12 +153,12 @@ struct PDFCompareView: View {
                 Toggle(isOn: $model.sync.linked) { Label("Link Pages", systemImage: "link") }
                     .toggleStyle(.button)
                     .keyboardShortcut("l", modifiers: .command)
-                    .help("Linked: turning a page on one side shows the same page number on the other (⌘L)")
+                    .help("Turn both sides to the same page number (⌘L)")
                 Button { model.swap() } label: { Label("Swap Sides", systemImage: "arrow.left.arrow.right") }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                 if let offset = model.sync.offsetLabel {
                     Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
-                        .help("Linking keeps the distance the pages had when you turned it on; turn Link Pages off and on to set it again")
+                        .help("Keep the page offset from when Link Pages was turned on")
                 }
                 if let (verdict, linked) = model.textVerdict, verdict != .noText {
                     let pages = linked ? "the linked pages" : "the two pages on screen"

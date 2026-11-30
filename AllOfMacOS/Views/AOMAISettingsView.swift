@@ -34,7 +34,7 @@ struct AOMAISettingsView: View {
                         } label: {
                             if importing { ProgressView().controlSize(.small) } else { Text("Import from Shell…") }
                         }
-                        .help("Reads ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY (and OpenAI's base URL and model) from your login shell into the Keychain")
+                        .help("Copy the API keys your login shell exports into the Keychain")
                         .disabled(importing)
                     }
                     if let importResult {

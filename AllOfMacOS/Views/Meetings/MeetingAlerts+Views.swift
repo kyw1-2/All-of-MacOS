@@ -33,7 +33,7 @@ struct MeetingAlertView: View {
                     }
                     if let record {
                         Button(join == nil ? "Record" : "Join and Record", action: record).controlSize(.large)
-                            .help("Records your microphone and the call's sound, then writes a transcript on this Mac")
+                            .help("Record the mic and the call, then transcribe on this Mac")
                     }
                     Button("Remind in 1 Minute", action: snooze).controlSize(.large)
                     Button("Dismiss", action: dismiss).keyboardShortcut(.cancelAction).controlSize(.large)

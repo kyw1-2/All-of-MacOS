@@ -96,7 +96,7 @@ struct AudioUnitEffectCard: View {
             .accessibilityLabel("Audio Unit effect for every output")
             Button("Edit…") { AudioUnitEffectEditor.shared.show() }
                 .disabled(selection.isEmpty)
-                .help("Open the effect's controls; the settings apply to every output when the window closes")
+                .help("Open the effect's controls; changes apply when the window closes")
         }
     }
 }

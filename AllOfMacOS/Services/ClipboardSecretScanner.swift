@@ -142,7 +142,8 @@ enum ClipboardSecretScanner {
                 // 7.29: a text payload kept in its blob is read back to be
                 // checked; images and other binary blobs are left closed.
                 if ClipboardBlobVault.parse(raw) != nil, !Self.isTextual(type) { continue }
-                guard let data = ClipboardBlobVault.shared.resolve(raw) else { continue }
+                // One pass over the history: read through, don't fill the paste cache (7.30).
+                guard let data = ClipboardBlobVault.shared.resolve(raw, caching: false) else { continue }
                 for form in decodedRepresentation(type: type, data: data) { add(form) }
             }
         }

@@ -99,6 +99,19 @@ final class DesignSpecV2Tests: XCTestCase {
             }
         }
         XCTAssertEqual(longFootnotes, [])
+        // Tooltips (HIG Offering help: "limit tooltip content to a maximum of
+        // 60 to 75 characters"); longer explanations go behind ⓘ.
+        let tooltip = try NSRegularExpression(pattern: #"\.help\("((?:[^"\\]|\\.)*)"\)"#)
+        var longTooltips: [String] = []
+        let tips = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
+        for case let url as URL in tips where url.pathExtension == "swift" {
+            let text = try String(contentsOf: url, encoding: .utf8) as NSString
+            for match in tooltip.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                let visible = Self.visibleText(text.substring(with: match.range(at: 1)))
+                if visible.count > 75 { longTooltips.append("\(url.lastPathComponent): \(visible.prefix(50))") }
+            }
+        }
+        XCTAssertEqual(longTooltips, [])
     }
 
     func testToolWindowsUseTheScaffoldAndTokens() throws {

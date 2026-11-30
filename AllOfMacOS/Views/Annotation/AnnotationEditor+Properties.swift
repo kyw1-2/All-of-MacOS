@@ -211,7 +211,7 @@ extension AnnotationEditorView {
             Text(current?.displayName ?? "Custom Style").frame(minWidth: 70)
         }
         .menuStyle(.borderlessButton).fixedSize()
-        .help("Text style presets (Classic, Plain, Outline, Shadow, Label, Light Label, Pill, Speech Bubble)")
+        .help("Apply a text style preset")
         .accessibilityLabel("Text style")
     }
 

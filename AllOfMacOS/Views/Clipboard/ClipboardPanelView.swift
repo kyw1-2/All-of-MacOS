@@ -314,7 +314,7 @@ struct ClipboardPanelView: View {
                         .frame(width: min(AOMFeatureSize.shelfSearchField.upperBound,
                                           max(AOMFeatureSize.shelfSearchField.lowerBound, geometry.size.width * 0.28)))
                         .accessibilityIdentifier("PasteStyleClipboardSearch")
-                        .help("Search titles, text, apps and image text. Use quotes for phrases, -word to exclude, from:Safari, board:Work, type:image, after:2026-01-01.")
+                        .help("Search text, apps and image text; quotes, -word, from:, board:, type:")
                         .onSubmit {
                             state.rememberSearch()
                             searchFocused = false

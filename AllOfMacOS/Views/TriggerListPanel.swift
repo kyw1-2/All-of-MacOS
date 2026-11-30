@@ -772,7 +772,8 @@ struct AddTriggerSheet: View {
                 .textFieldStyle(.roundedBorder)
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Placeholders", isOn: $typedPlaceholders)
-                    .help("Read {clipboard}, {date}, {time}, {cursor}, {arg:name}, {choice:name|A|B} and {optional:name} … {/optional} in the text; {{ and }} type braces")
+                    .help("Placeholders: {clipboard}, {date}, {time}, {cursor}, {arg:…}, {choice:…}")
+                AOMInfoButton("Read {clipboard}, {date}, {time}, {cursor}, {arg:name}, {choice:name|A|B} and {optional:name} … {/optional} in the text; {{ and }} type braces", topic: "placeholders")
                 Menu("Insert") {
                     ForEach([("Clipboard text", "{clipboard}"), ("Today (2026-11-21)", "{date}"), ("Date, your format", "{date:yyyy.MM.dd}"),
                              ("Time (14:05)", "{time}"), ("Cursor here", "{cursor}"), ("Ask for a field", "{arg:name}")], id: \.1) { title, token in
@@ -800,7 +801,7 @@ struct AddTriggerSheet: View {
             if typedPlaceholders {
                 // 7.22: fields are asked in a small panel at the text cursor.
                 Toggle("Ask fields at the text cursor", isOn: $snippetFormAtCaret)
-                    .help("On: a panel opens where you typed, without leaving the app. Off: the launcher asks, one field at a time. Applies to every snippet.")
+                    .help("On: fill fields in a panel where you typed. Off: the launcher asks")
                     .onChange(of: snippetFormAtCaret) { _, on in SnippetCaretForm.isEnabled = on }
             }
             // 7.3: the snippet test — the same renderer as the expansion, nothing typed anywhere.

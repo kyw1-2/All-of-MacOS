@@ -92,7 +92,7 @@ struct MenuBarLayoutEditor: View {
             if !MenuBarItemImager.hasPermission && !model.isSample {
                 Button("Show Real Icons…") { _ = CGRequestScreenCaptureAccess() }
                     .controlSize(.small)
-                    .help("Allow Screen Recording so AOM can draw each icon as it looks in the menu bar")
+                    .help("Allow Screen Recording to draw each icon as it looks")
             }
             presetMenu
             Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
@@ -242,7 +242,7 @@ struct MenuBarLayoutEditor: View {
                 Label("New Menu Bar Items", systemImage: "sparkles").font(.system(size: 11, weight: .semibold))
                     .padding(6).background(Capsule().fill(AOMColor.accent)).foregroundStyle(.white)
             }
-            .help("Apps that show a menu bar icon for the first time go to this section. Drag the pill to another section.")
+            .help("New menu bar icons land here; drag the pill to change that")
             .accessibilityLabel("New Menu Bar Items go to this section")
     }
 

@@ -78,7 +78,7 @@ struct ClipboardIntelligenceSettingsView: View {
                             Toggle("Automation", isOn: Binding(get: { tool.automationAccess == true },
                                 set: { mcp.setAutomationAccess($0, for: tool.id) }))
                         }
-                        .help("Allow this client to configure named triggers, run their actions and manage floating menus. This can run scripts and control other apps.")
+                        .help("Let this client manage triggers and menus; it can run scripts")
                         Button("Disconnect…") { pendingDisconnect = tool }
                     }
                 }

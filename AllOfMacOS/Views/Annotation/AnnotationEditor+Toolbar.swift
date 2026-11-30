@@ -184,7 +184,7 @@ extension AnnotationEditorView {
             Button("Delete Selected") { deleteSelection() }.disabled(selectedID == nil).keyboardShortcut(.delete, modifiers: [])
             Button("Flatten Redactions into Image") { flattenRedactions() }
                 .disabled(!document.objects.contains { $0.kind.isRedaction })
-                .help("Burns redactions into the pixels so even a saved project no longer contains the original")
+                .help("Burn redactions into the pixels, even in saved projects")
             Divider()
             Button("Zoom In") { zoomIn() }.keyboardShortcut("=", modifiers: .command)
             Button("Zoom Out") { zoomOut() }.keyboardShortcut("-", modifiers: .command)
@@ -498,7 +498,7 @@ extension AnnotationEditorView {
                         ForEach(AnnotationTextBackground.allCases) { Label($0.displayName, systemImage: $0.symbol).tag($0) }
                     }
                     .pickerStyle(.menu)
-                    .help("Text background: a box or speech bubble in the main colour (More Tool Options sets its own colour)")
+                    .help("Put a box or speech bubble behind the text")
                     .accessibilityLabel("Text background")
                 }
                 AOMSettingRow("Outline") {

@@ -73,12 +73,21 @@ final class AOMCancelFlag: @unchecked Sendable {
 @MainActor
 enum AOMFileToolsLauncher {
     static func pick(_ message: String, types: [String], multiple: Bool = false, directories: Bool = false) -> [URL]? {
+        pick(message, contentTypes: types.compactMap { UTType(filenameExtension: $0) }, multiple: multiple,
+             files: !directories, folders: directories)
+    }
+
+    /// 7.30 (modularization): the one open panel the file tools use — files,
+    /// folders or both, by content type. Archives, Convert Media and Compare
+    /// Files built their own.
+    static func pick(_ message: String, contentTypes: [UTType], multiple: Bool = false,
+                     files: Bool = true, folders: Bool = false) -> [URL]? {
         let panel = NSOpenPanel()
         panel.message = message
         panel.allowsMultipleSelection = multiple
-        panel.canChooseDirectories = directories
-        panel.canChooseFiles = !directories
-        if !types.isEmpty { panel.allowedContentTypes = types.compactMap { UTType(filenameExtension: $0) } }
+        panel.canChooseDirectories = folders
+        panel.canChooseFiles = files
+        if !contentTypes.isEmpty { panel.allowedContentTypes = contentTypes }
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }
         return panel.urls

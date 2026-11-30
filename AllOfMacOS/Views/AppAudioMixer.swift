@@ -740,7 +740,7 @@ private struct AppAudioMixerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Output effects")
             .accessibilityValue(showsOutputEffects ? "Expanded" : "Collapsed")
-            .help("HomePod / AirPlay effects, Magic Boost, equalizer, Headphone EQ and an Audio Unit effect for the output")
+            .help("HomePod and AirPlay effects, EQ and an Audio Unit for this output")
             if showsOutputEffects {
                 Divider()
                 AirPlayProcessingControls(service: service)
@@ -871,7 +871,7 @@ struct MasterBoostControls: View {
                 .controlSize(.small)
                 .tint(AOMTheme.indigo)
                 .accessibilityLabel("Magic Boost for the output")
-                .help("Richer, fuller sound: quiet passages are raised while loud audio is kept from overdriving")
+                .help("Raise quiet passages without overdriving loud ones")
                 Text(service.allAppsBoostEnabled
                      ? "Listening ahead on each output to lift quiet passages without distortion."
                      : "Lifts quiet passages on every output without overdriving loud audio.")

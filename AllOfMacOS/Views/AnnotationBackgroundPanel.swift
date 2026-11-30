@@ -288,7 +288,7 @@ struct AnnotationBackgroundPanel: View {
             Toggle("Auto-balance", isOn: Binding(get: { background.autoBalance },
                                                   set: { on in change { $0.autoBalance = on } }))
                 .toggleStyle(.switch).controlSize(.small)
-                .help("Centres the screenshot's visible content by treating uniform borders as padding")
+                .help("Center the content, treating uniform borders as padding")
         }
     }
 

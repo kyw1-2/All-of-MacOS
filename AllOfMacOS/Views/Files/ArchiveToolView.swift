@@ -168,11 +168,7 @@ struct ArchiveToolView: View {
 
     private var openBar: some View {
         Group {
-            Button("Choose…") {
-                let panel = NSOpenPanel()
-                panel.allowsMultipleSelection = false
-                if panel.runModal() == .OK, let url = panel.url { model.open(url) }
-            }
+            Button("Choose…") { chooseArchive() }
             Spacer(minLength: AOMSpace.x2)
             Button("Extract Selected…") { model.extract(selectedOnly: true) }
                 .disabled(model.selection.isEmpty || model.busy)
@@ -213,10 +209,7 @@ struct ArchiveToolView: View {
             } empty: {
                 AOMEmptyState("No archive open", systemImage: "archivebox",
                               message: "7z, RAR, tar and protected ZIP open here.") {
-                    Button("Choose Archive…") {
-                        let panel = NSOpenPanel()
-                        if panel.runModal() == .OK, let url = panel.url { model.open(url) }
-                    }
+                    Button("Choose Archive…") { chooseArchive() }
                 }
             }
         }
@@ -283,11 +276,14 @@ struct ArchiveToolView: View {
         }
     }
 
+    private func chooseArchive() {
+        if let url = AOMFileToolsLauncher.pick("Choose an archive to open.", contentTypes: [])?.first { model.open(url) }
+    }
+
     private func addSources() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = true
-        if panel.runModal() == .OK { model.sources += panel.urls.filter { !model.sources.contains($0) } }
+        guard let urls = AOMFileToolsLauncher.pick("Choose files and folders to pack.", contentTypes: [], multiple: true,
+                                                   files: true, folders: true) else { return }
+        model.sources += urls.filter { !model.sources.contains($0) }
     }
 }
 

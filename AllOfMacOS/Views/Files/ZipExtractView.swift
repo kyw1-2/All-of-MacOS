@@ -285,7 +285,7 @@ struct ZipExtractView: View {
             }
             HStack(spacing: AOMSpace.x3) {
                 Toggle("Keep the archive's folders", isOn: $model.keepFolders)
-                    .help("On: report.pdf in Contracts/2026 comes out in Contracts/2026. Off: every file goes straight into the folder you choose.")
+                    .help("Keep the archive's folders, or put every file in one folder")
                 Spacer()
                 if model.extracting {
                     ProgressView(value: Double(model.written), total: Double(max(1, model.pickedSize ?? 1)))

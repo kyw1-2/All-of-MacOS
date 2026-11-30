@@ -16,7 +16,7 @@ struct FolderRulesRuleEditor: View {
             AOMPage(maxWidth: AOMSize.readableWidth) {
                 AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), active: savedEnabled(rule), identity: false) {
                     Button("Preview", action: showPreview)
-                        .help("Shows which items the rule would act on now, without changing anything (⌥⌘I)")
+                        .help("Show what the rule would act on now, changing nothing (⌥⌘I)")
                     Toggle("Rule", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -506,8 +506,9 @@ struct FolderRuleActionValue: View {
                 FolderRulesTokenMenu(tokens: ["{name}", "{ext}", "{date:yyyy-MM-dd}", "{counter}", "{counter:3}", "{kind}", "{after:공급자}", "{pdfdate}"]) {
                     action.pattern += $0
                 }
+                AOMInfoButton("Without {ext} the file keeps its extension. {counter} counts up each time the rule renames a file. For PDFs, {after:공급자} is the text after “공급자” on its line and {pdfdate} the one date on the first page — a PDF without them waits for review.", topic: "name placeholders")
             }
-            .help("Without {ext} the file keeps its extension. {counter} counts up each time the rule renames a file. For PDFs, {after:공급자} is the text after “공급자” on its line and {pdfdate} the one date on the first page — a PDF without them waits for review.")
+            .help("Name placeholders: {ext}, {counter}, {after:…}, {pdfdate}")
         case .addTags:
             AOMTokenField(tokens: $action.tags, placeholder: "Add a tag")
         case .setColorLabel:

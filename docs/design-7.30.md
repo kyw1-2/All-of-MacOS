@@ -91,3 +91,31 @@ Density and data: [17] Setproduct, Data table UI 2026 · [18] UX Pickle, Data-he
 Writing and help: [42] Morningstar, UI writing · [43] Elastic UI, Help content · [44] Apollo, UX writing style guide · [45] Momentum, Content guidelines · [46] Intuit, Tooltips · [47] UX Content, writing checklist · [48] Sistema, UI copy patterns
 Motion: [49] Open Designer, Motion that feels right (after Emil Kowalski) · [50] NN/g, Animation duration · [51] Chrome, Motion guidance · [52] Colorado DCS, Motion tokens · [53] GitHub Primer, Motion and animation · [54] Saglitz, Animation craft
 Overviews and dashboards: [55] Art of Styleframe, Smart home UI · [56] Developex, Smart home dashboards · [57] Michael Dishmon, Dashboards operators read · [58] itcroc, Ambra · [59] Erfi, Glanceable dashboards · [60] Rutg3r, Room-based dashboard
+
+## 6. Tooltips, memory, efficiency and modularization (2026-11-30)
+
+**Tooltips**: the 49 `.help` strings over 75 characters (HIG Offering help: 60–75) are one short, verb-first line
+each. Where the long text carried real information it moved behind ⓘ: seven Window Tiling rows (`AOMSettingRow`
+`help:`), Folder Rules' name placeholders and the snippet placeholders. `DesignSpecV2Tests` now fails on any tooltip
+over 75 characters.
+
+**Measured first** (installed 7.29.2 after 10 h 53 min, clipboard history loaded):
+- `leaks`: 714,028 allocations, 116.9 MB; **1 leak of 32 bytes**. No retain-cycle leaks to fix.
+- `footprint`: 182 MB now, 269 MB peak; Malloc Small 128 MB dirty. A second heap 3 minutes later differed by 77 KB.
+- `heap`: the largest class was `__DataStorage._bytes`, 27.4 MB in 1,611 buffers (17 KB average, above the 16 KB
+  lazy threshold): decrypted clipboard blobs held by `ClipboardBlobVault`'s 24 MB cache, which the secret scan fills
+  in one pass over the history and nothing emptied.
+
+**Scanned** (patterns over all 800 files): block observers (15 unretained; all on singletons, registered once),
+event monitors (every add has a removal and `[weak self]`), repeating timers (all call singletons), task loops
+(page tasks through `aomVisibleTask`), dictionary caches (22; most bounded by real sets or already LRU).
+
+| Fix | Why |
+|---|---|
+| `ClipboardBlobVault.resolve(_:caching:)`; the secret scan reads through. The cache empties after 90 s idle and on memory pressure (`DispatchSourceMemoryPressure`) | the 27 MB above |
+| `aomEvery(_:while:perform:)` (one `.task(id:)`) replaces five `Timer.publish(…).autoconnect()`s built in `body` or per view value | a new run-loop timer per redraw; the menu bar panel woke every 5 s while open although its comment said "only while something counts down"; the setup guide's demo looped under Reduce Motion |
+| `AOMIconCache` (`NSCache`, 400 icons, 200 thumbnails) behind `FilesIcons` and `FilesThumbnails` | two dictionaries that dropped everything at once when full and never under memory pressure |
+| `AOMFileToolsLauncher.pick(_:contentTypes:multiple:files:folders:)`; Archives, Convert Media and Compare Files use it | seven hand-built `NSOpenPanel`s |
+| `AutomationListHeader.appIcon` removed | no caller |
+
+Tests: `AOM730MemoryTests` (read-through leaves the cache empty, paste still fills it; icons shared).

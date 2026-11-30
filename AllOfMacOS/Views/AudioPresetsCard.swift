@@ -200,7 +200,7 @@ struct HeadphoneEQCard: View {
 
     private var importButton: some View {
         Button("Import AutoEQ File…") { importFile() }
-            .help("Choose a ParametricEQ.txt from AutoEQ; it is fitted to AOM's 10-band EQ and used for this output")
+            .help("Fit an AutoEQ ParametricEQ.txt to this output's 10-band EQ")
     }
 
     private var deleteButton: some View {

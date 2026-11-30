@@ -591,7 +591,7 @@ struct WindowLayoutsEditor: View {
                     Spacer()
                     Button("Undo Last Placement") { manager.undoLastPlacement { _ in } }
                         .disabled(manager.historyCount == 0 || manager.layoutBusy)
-                        .help("Put windows back where they were before the last placement. Undo lasts until AOM quits.")
+                        .help("Put windows back where they were; Undo lasts until AOM quits")
                 }
             }
             .padding(AOMSpace.x4)

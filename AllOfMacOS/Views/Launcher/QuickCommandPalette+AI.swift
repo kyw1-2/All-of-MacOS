@@ -130,7 +130,7 @@ extension QuickCommandPalette {
             if ai.heldTurns > 0 {
                 Button("Include \(ai.heldTurns) Earlier Turn\(ai.heldTurns == 1 ? "" : "s")") { ai.includeEarlierTurns() }
                     .controlSize(.small)
-                    .help("They stay on this Mac since you switched to \(ai.model.provider.title); this sends them with the next question")
+                    .help("Kept on this Mac since you switched to \(ai.model.provider.title); sends them next")
             }
             Button("Choose Records…") { push(.aiRecords) }
                 .controlSize(.small)

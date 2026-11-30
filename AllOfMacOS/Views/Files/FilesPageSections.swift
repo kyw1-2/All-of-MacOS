@@ -501,19 +501,17 @@ struct FilesThumbnail: View {
 
 @MainActor
 enum FilesThumbnails {
-    private static var cache: [String: NSImage] = [:]
     static let imageTypes: Set<String> = ["png", "jpg", "jpeg", "heic", "gif", "tiff", "tif", "webp", "pdf", "mov", "mp4"]
 
     static func thumbnail(for url: URL, size: CGFloat, scale: CGFloat) async -> NSImage? {
         guard imageTypes.contains(url.pathExtension.lowercased()) else { return nil }
         let key = "\(url.path)#\(Int(size))"
-        if let cached = cache[key] { return cached }
+        if let cached = AOMIconCache.thumbnail(forKey: key) { return cached }
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
                                                    scale: max(1, scale), representationTypes: .thumbnail)
         guard let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else { return nil }
         let image = representation.nsImage
-        if cache.count > 200 { cache.removeAll() }
-        cache[key] = image
+        AOMIconCache.setThumbnail(image, forKey: key)
         return image
     }
 }

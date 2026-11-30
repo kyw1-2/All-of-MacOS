@@ -123,10 +123,10 @@ struct PointerOptionsRow: View {
             Toggle("Enable UGREEN side wheel (2B89:0912)", isOn: $thumbWheel)
             Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
                 .disabled(!thumbWheel)
-                .help("When disabled, use the original horizontal-scroll fallback instead. Vertical wheel and trackpad scrolling are unchanged.")
+                .help("Off uses the original horizontal-scroll fallback")
             Toggle("Reverse UGREEN side-wheel direction", isOn: $thumbWheelReversed)
                 .disabled(!thumbWheel)
-                .help("Reverse the UGREEN side wheel for volume or horizontal scrolling without reversing the main wheel.")
+                .help("Reverse the side wheel without reversing the main wheel")
             Text("Wheel changes require Accessibility permission.")
                 .font(.caption).foregroundStyle(.secondary)
         }

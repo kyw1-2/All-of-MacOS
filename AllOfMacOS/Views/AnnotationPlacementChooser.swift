@@ -55,7 +55,7 @@ struct AnnotationPlacementChooser: View {
                         Label("Add as Layer", systemImage: "photo.on.rectangle")
                     }
                     .keyboardShortcut("l", modifiers: [])
-                    .help("Add the image on top as a layer you can move, resize (⇧ keeps the ratio) and rotate (L)")
+                    .help("Add the image as a layer you can move, resize and rotate")
                 }
                 Spacer()
                 Button("Cancel") { choose(nil) }.keyboardShortcut(.cancelAction)

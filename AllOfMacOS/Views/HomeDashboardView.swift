@@ -287,7 +287,7 @@ struct AOMHomeView: View {
                   systemImage: "magnifyingglass")
         }
         .controlSize(.small)
-        .help("Kill Apps, Uninstall App, Sound Devices, System Commands and every AOM command")
+        .help("Open the launcher: Kill Apps, Uninstall, Sound Devices and more")
     }
 
     private func runningCard(_ rows: [RunningRow]) -> some View {
@@ -762,7 +762,7 @@ struct AOMHomeView: View {
                 Toggle("Drag to Snap", isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                                      set: { appState.setSnappingEnabled($0) }))
                     .disabled(globalPaused)
-                    .help("Drag to Snap: place windows by dragging them to an edge, corner or snap area")
+                    .help("Place windows by dragging them to an edge, corner or snap area")
             } menu: {
                 if !globalPaused {
                     Button(drag ? "Turn Off Drag to Snap" : "Turn On Drag to Snap") { appState.setSnappingEnabled(!drag) }

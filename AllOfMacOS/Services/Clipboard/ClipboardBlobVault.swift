@@ -21,6 +21,19 @@ final class ClipboardBlobVault: @unchecked Sendable {
     private var cache: [String: Data] = [:]
     private var order: [String] = []
     private var cachedBytes = 0
+    /// 7.30 (memory pass): the cache empties after `idleSeconds` without use
+    /// and whenever macOS reports memory pressure. Measured on 7.29.2 after
+    /// 11 h: 27 MB of `Data` resident, the cache full from one secret scan.
+    static let idleSeconds: Double = 90
+    private var useGeneration = 0
+    private var pressureSource: DispatchSourceMemoryPressure?
+
+    init() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
+        source.setEventHandler { [weak self] in self?.clearCache() }
+        source.resume()
+        pressureSource = source
+    }
 
     // MARK: References (pure)
 
@@ -57,12 +70,16 @@ final class ClipboardBlobVault: @unchecked Sendable {
     /// The payload behind `data`: the bytes themselves when they aren't a
     /// reference, the decrypted blob when they are, nil when that blob is
     /// gone or no longer matches its hash.
-    func resolve(_ data: Data) -> Data? {
+    /// `caching: false` for one-pass reads over many entries (the secret
+    /// scan, search): they read through without filling the cache that
+    /// paste and preview reuse.
+    func resolve(_ data: Data, caching: Bool = true) -> Data? {
         guard let (name, _) = Self.parse(data) else { return data }
         lock.lock()
         if let hit = cache[name] {
             order.removeAll { $0 == name }; order.append(name)
             lock.unlock()
+            scheduleIdleClear()
             return hit
         }
         let location = locations[name]
@@ -73,8 +90,18 @@ final class ClipboardBlobVault: @unchecked Sendable {
         guard let stored = try? Data(contentsOf: location.file, options: .mappedIfSafe),
               let payload = try? (location.encrypted ? ClipboardArchiveEncryption.decrypt(stored) : stored),
               payload.sha256Hex == name else { return nil }
-        remember(name, payload)
+        if caching { remember(name, payload) }
         return payload
+    }
+
+    /// Clears the cache once it has gone `idleSeconds` without a hit or a fill.
+    private func scheduleIdleClear() {
+        lock.lock(); useGeneration += 1; let generation = useGeneration; lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.idleSeconds) { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); let idle = self.useGeneration == generation; self.lock.unlock()
+            if idle { self.clearCache() }
+        }
     }
 
     private func remember(_ name: String, _ payload: Data) {
@@ -86,6 +113,8 @@ final class ClipboardBlobVault: @unchecked Sendable {
             order.removeFirst()
             cachedBytes -= cache.removeValue(forKey: oldest)?.count ?? 0
         }
+        // `scheduleIdleClear` takes the lock itself.
+        DispatchQueue.global(qos: .utility).async { [weak self] in self?.scheduleIdleClear() }
     }
 
     /// Bytes decrypted and kept now (tests, diagnostics).
