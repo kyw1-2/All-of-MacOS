@@ -185,8 +185,9 @@ struct AOMAppIcon: View {
         let onSelection = prominence == .increased
         switch shownStyle {
         case .glyph:
+            // 7.30: at the sidebar's text size (Finder), not filling the frame.
             Image(systemName: identity.symbol)
-                .font(.system(size: (size * 0.78).rounded(), weight: .medium))
+                .font(.system(size: (size * 0.65).rounded(), weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(onSelection ? Color.white : hue)
                 .frame(width: size, height: size)

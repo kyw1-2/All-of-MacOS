@@ -175,20 +175,31 @@ struct FileCompareView: View {
                 }
                 .frame(height: AOMSize.rowSingle)
                 AOMDivider()
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
-                            HStack(spacing: 0) {
-                                cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
-                                AOMDivider(axis: .vertical)
-                                cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
+                                HStack(spacing: 0) {
+                                    cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
+                                    AOMDivider(axis: .vertical)
+                                    cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
+                                }
+                                .id(index)
                             }
                         }
+                        .font(AOMFont.mono)
                     }
-                    .font(AOMFont.mono)
+                    // 7.30: open at the first change, with a few lines above it.
+                    .onAppear { scrollToFirstChange(proxy) }
+                    .onChange(of: model.rows) { _, _ in scrollToFirstChange(proxy) }
                 }
             }
         }
+    }
+
+    private func scrollToFirstChange(_ proxy: ScrollViewProxy) {
+        guard let first = model.rows.firstIndex(where: \.changed) else { return }
+        DispatchQueue.main.async { proxy.scrollTo(max(0, first - 3), anchor: .top) }
     }
 
     private func columnTitle(_ name: String) -> some View {
