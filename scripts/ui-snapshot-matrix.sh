@@ -50,7 +50,8 @@ shot() { # name, extra args...
   rm -rf "$pdir" "$sdir"
 }
 
-for mode in light dark; do
+# 7.32: SNAPSHOT_MODES picks the appearances (the workflow runs one per runner).
+for mode in ${SNAPSHOT_MODES:-light dark}; do
   defaults write "$DOMAIN" AOMAppearance "$mode"
   for size in $SIZES; do
     for tab in $TABS; do

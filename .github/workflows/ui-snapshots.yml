@@ -21,6 +21,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[snapshots]')
     runs-on: xcode-27
     timeout-minutes: 60
+    # 7.32: light and dark render on two runners at once (about half the wall
+    # time of one runner drawing all 80 windows in turn).
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [light, dark]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,11 +49,12 @@ jobs:
         env:
           SNAPSHOT_SIZES: ${{ inputs.sizes || '980x600 1320x860' }}
           SNAPSHOT_TABS: ${{ inputs.tabs || '1 2 3 4 5 6 7 8 9 10 11 12 13' }}
+          SNAPSHOT_MODES: ${{ matrix.mode }}
         run: |
           BIN="$(swift build --show-bin-path)/AllOfMacOS"
           bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS"
       - uses: actions/upload-artifact@v4
         with:
-          name: aom-ui-snapshots
+          name: aom-ui-snapshots-${{ matrix.mode }}
           path: ${{ runner.temp }}/aom-snapshots
           retention-days: 14

@@ -1,0 +1,67 @@
+name: AOM code health
+
+# 7.32: what makes builds slow and what code nobody calls, measured on CI
+# (never on the MacBook). Runs on a push to a feat/** branch whose head commit
+# message contains [health]. Two jobs in parallel, each uploads a report:
+# - compile-timing: a clean debug build that warns for every function body or
+#   expression taking 150 ms or more to type-check (release builds use
+#   whole-module optimization, which type-checks the module in one process, so
+#   these add up linearly there);
+# - dead-code: Periphery's scan of declarations no code reaches.
+on:
+  push:
+    branches: ['feat/**']
+
+permissions:
+  contents: read
+
+jobs:
+  compile-timing:
+    if: contains(github.event.head_commit.message, '[health]')
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean debug build with type-check timing
+        run: |
+          sysctl -n hw.ncpu
+          swift build -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/timing" \
+            -Xswiftc -Xfrontend -Xswiftc -warn-long-function-bodies=150 \
+            -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=150 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -5
+      - name: Slowest functions and expressions
+        run: |
+          grep -E "warning: (instance method|global function|getter|initializer|static method|closure|expression|setter|.*) took [0-9]+ms to type-check" "$RUNNER_TEMP/build.log" \
+            | sed -E 's#^.*/All-of-MacOS/##' | sort -u \
+            | awk '{ match($0, /took [0-9]+ms/); ms = substr($0, RSTART + 5, RLENGTH - 7); print ms "\t" $0 }' \
+            | sort -rn > compile-timing.txt || true
+          wc -l compile-timing.txt
+          head -80 compile-timing.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aom-compile-timing
+          path: compile-timing.txt
+          retention-days: 14
+
+  dead-code:
+    if: contains(github.event.head_commit.message, '[health]')
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Periphery
+        run: brew install peripheryapp/periphery/periphery || brew install periphery
+      - name: Scan
+        run: |
+          periphery version || true
+          periphery scan --targets AllOfMacOS --retain-objc-accessible --retain-codable-properties \
+            --format csv --relative-results > periphery.csv 2> periphery.err || true
+          tail -20 periphery.err || true
+          wc -l periphery.csv
+          head -60 periphery.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aom-dead-code
+          path: |
+            periphery.csv
+            periphery.err
+          retention-days: 14
