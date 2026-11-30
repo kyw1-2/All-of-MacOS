@@ -212,7 +212,7 @@ struct AutomationListRow: View, Equatable {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(trigger.displayName)
         .accessibilityValue("\(enabled ? "On" : "Off"), \(detail)")
-        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
     }
 }
 

@@ -131,8 +131,11 @@ struct AudioEQ: Equatable {
         let filters = [(app, app.sections), (master, master.sections)]
         let nyquist = min(app.sampleRate, master.sampleRate) / 2
         let low = min(10, nyquist / 100)
-        let frequencies = [0, nyquist] + bandFrequencies.filter { $0 < nyquist } +
-            (0...512).map { low * pow(nyquist / low, Double($0) / 512) }
+        // 7.32: built step by step (the one-expression form took 1 s to type-check).
+        var frequencies: [Double] = [0, nyquist]
+        frequencies += bandFrequencies.filter { $0 < nyquist }
+        let ratio: Double = nyquist / low
+        for step in 0...512 { frequencies.append(low * pow(ratio, Double(step) / 512.0)) }
         var maximum: Double = 1
         for frequency in frequencies {
             var magnitude: Double = 1

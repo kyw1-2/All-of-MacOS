@@ -257,7 +257,7 @@ extension AnnotationEditorView {
                 .buttonStyle(.plain)
                 .help(color.displayName)
                 .accessibilityLabel(color.displayName)
-                .accessibilityAddTraits(style.customColorHex == nil && style.color == color ? .isSelected : [])
+                .accessibilityAddTraits(.aomSelected(style.customColorHex == nil && style.color == color))
             }
             Button { colorPopover.toggle() } label: {
                 ZStack {
@@ -571,7 +571,7 @@ extension AnnotationEditorView {
         }.buttonStyle(.plain).help(help)
             // VoiceOver reads the name, not the shortcut glyphs of the tooltip.
             .accessibilityLabel(Self.spokenLabel(help))
-            .accessibilityAddTraits(active ? .isSelected : [])
+            .accessibilityAddTraits(.aomSelected(active))
     }
 
     /// "Copy to Clipboard (⇧⌘C)" → "Copy to Clipboard".
@@ -672,7 +672,7 @@ extension AnnotationEditorView {
         .buttonStyle(.plain)
         .help(item.help)
         .accessibilityLabel(item.title)
-        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(active))
     }
 
     var footer: some View {

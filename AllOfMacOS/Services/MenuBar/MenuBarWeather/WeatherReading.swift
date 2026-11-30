@@ -36,8 +36,10 @@ extension WeatherReading {
     /// (km/h with °C, mph with °F, as Open-Meteo is asked).
     func converted(to target: MenuBarWeather.Unit) -> WeatherReading {
         guard unit != target else { return self }
-        let degrees: (Double) -> Double = target == .fahrenheit ? { $0 * 9 / 5 + 32 } : { ($0 - 32) * 5 / 9 }
-        let speed: (Double) -> Double = target == .fahrenheit ? { $0 / 1.609344 } : { $0 * 1.609344 }
+        // 7.32: typed functions, not a ternary of literal closures (4.9 s to type-check on CI).
+        let toFahrenheit: Bool = target == .fahrenheit
+        func degrees(_ value: Double) -> Double { toFahrenheit ? value * 9.0 / 5.0 + 32.0 : (value - 32.0) * 5.0 / 9.0 }
+        func speed(_ value: Double) -> Double { toFahrenheit ? value / 1.609344 : value * 1.609344 }
         var out = self
         out.temperature = degrees(temperature)
         out.feelsLike = feelsLike.map(degrees)

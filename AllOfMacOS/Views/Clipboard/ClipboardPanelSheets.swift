@@ -47,7 +47,7 @@ struct ClipboardEditorSheet: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(name) Pinboard")
-                        .accessibilityAddTraits(newBoardColor == name ? .isSelected : [])
+                        .accessibilityAddTraits(.aomSelected(newBoardColor == name))
                     }
                 }
             }

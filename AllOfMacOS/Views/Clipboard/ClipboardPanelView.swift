@@ -488,7 +488,7 @@ struct ClipboardPanelView: View {
         .accessibilityLabel(name)
         .aomDropTarget(dropTargetTab == (id?.uuidString ?? "history"), radius: (AOMIcon.hitArea + AOMSpace.x0_5) / 2)
         .accessibilityIdentifier("PasteStylePinboard_\(id?.uuidString ?? "clipboard-history")")
-        .accessibilityAddTraits(state.board == id ? [.isSelected] : [])
+        .accessibilityAddTraits(.aomSelected(state.board == id))
         .onDrag {
             let provider = NSItemProvider()
             if let id { provider.registerDataRepresentation(forTypeIdentifier: PasteClipboardDrag.boardType, visibility: .ownProcess) { done in done(Data(id.uuidString.utf8), nil); return nil } }

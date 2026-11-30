@@ -276,7 +276,7 @@ private struct ClipboardRichTextEditor: View {
                 .background(active ? AOMColor.accent.opacity(0.13) : .clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(active ? [.isSelected] : [])
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(.aomSelected(active))
     }
     private func cancel() {
         if model.hasChanges { discardRequested = true } else { dismiss() }

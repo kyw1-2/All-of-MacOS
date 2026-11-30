@@ -566,7 +566,7 @@ private struct WindowSwitcherView: View {
                             .onHover { inside in hovered = inside ? item.id : (hovered == item.id ? nil : hovered) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(accessibilityLabel(item))
-                            .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+                            .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
                             .accessibilityAction { controller.selectAndConfirm(id: item.id) }
                             .id(item.id)
                     }

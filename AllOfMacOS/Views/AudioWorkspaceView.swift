@@ -959,7 +959,7 @@ private struct ApplicationAudioRow: View {
             // Clicking a row (or a control on it) makes it the inspected app.
             .simultaneousGesture(TapGesture().onEnded { if inspectorShown { onSelect() } })
             .contextMenu { contextMenu }
-            .accessibilityAddTraits(inspectorShown && isSelected ? .isSelected : [])
+            .accessibilityAddTraits(.aomSelected(inspectorShown && isSelected))
 
             if expanded && !inspectorShown { ApplicationAudioEffects(app: app) }
         }

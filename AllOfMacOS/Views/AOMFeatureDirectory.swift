@@ -168,7 +168,7 @@ struct AOMFeatureDirectory: View {
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityAddTraits(group == value ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityAddTraits(.aomSelected(group == value))
     }
 }
 

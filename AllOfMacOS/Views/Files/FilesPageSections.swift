@@ -47,7 +47,7 @@ struct FilesFavoriteRow: View {
             }
             .buttonStyle(.plain)
             .help(path)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAddTraits(.aomSelected(selected))
             if !exists { AOMStatusPill("Missing", tone: .warning) }
             if let shortcut {
                 Text(shortcut)
@@ -467,7 +467,7 @@ struct FilesRecentRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(file.name)
         .accessibilityValue(detail)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction(.default, select)
         .accessibilityAction(named: "Open", open)
         .accessibilityAction(named: "Quick Look", quickLook)

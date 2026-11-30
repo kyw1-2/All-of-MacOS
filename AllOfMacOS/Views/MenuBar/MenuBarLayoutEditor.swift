@@ -298,11 +298,14 @@ struct MenuBarLayoutEditor: View {
     private func icon(_ entry: MenuBarLayoutItem) -> some View {
         let lit = hovered == entry.id
         let sibling = !lit && MenuBarNativeHiding.isAvailable && hoveredApp == entry.item.ownerBundleID
+        // 7.32: typed values before the chain (the body took 4.4 s to type-check).
+        let fill: Color = lit ? laneInk.opacity(0.16) : (sibling ? laneInk.opacity(0.08) : Color.clear)
+        let helpText: String = "\(entry.item.displayName) — \(entry.item.ownerName)"
+            + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
         return MenuBarItemPicture(entry: entry, height: 22, ink: laneInk)
             .padding(.horizontal, 6)
             .frame(height: 32)
-            .background(lit ? laneInk.opacity(0.16) : (sibling ? laneInk.opacity(0.08) : .clear),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .opacity(entry.lockedReason == nil ? 1 : 0.5)
             .overlay {
                 if selectedID == entry.id {
@@ -316,7 +319,7 @@ struct MenuBarLayoutEditor: View {
                 hovered = inside ? entry.id : (hovered == entry.id ? nil : hovered)
                 hoveredApp = inside ? entry.item.ownerBundleID : (hovered == nil ? nil : hoveredApp)
             }
-            .help("\(entry.item.displayName) — \(entry.item.ownerName)" + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section"))
+            .help(helpText)
             .modifier(DraggableUnlessLocked(id: entry.id, locked: entry.lockedReason != nil, preview: { MenuBarItemPicture(entry: entry, height: 22, ink: laneInk) }))
             .contextMenu { MenuBarItemMenu(entry: entry, rename: { renaming = entry.id }) }
             .popover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .bottom) {
@@ -324,7 +327,7 @@ struct MenuBarLayoutEditor: View {
             }
             .accessibilityElement()
             .accessibilityLabel("\(entry.item.displayName), \(entry.section.title)")
-            .accessibilityAddTraits(selectedID == entry.id ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAddTraits(.aomSelected(selectedID == entry.id, base: .isButton))
             .accessibilityAction { selectedID = entry.id }
     }
 }

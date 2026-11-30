@@ -989,7 +989,7 @@ struct FilesShelfView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(item.name)
         .accessibilityValue(exists ? (selected ? "Selected" : "") : "Not found")
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction(named: "Quick Look") { model.selection = [item.id]; controller.quickLook() }
         .accessibilityAction(named: "Remove from Shelf") { controller.remove([item.id]) }
     }

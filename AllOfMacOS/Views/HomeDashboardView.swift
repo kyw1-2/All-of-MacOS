@@ -1807,7 +1807,7 @@ private struct WorkspaceQuickAction: View {
         .help(help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title))
         .accessibilityLabel(title)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")
-        .accessibilityAddTraits(live ? .updatesFrequently : [])
+        .accessibilityAddTraits(.aomIf(live, .updatesFrequently))
     }
 
     /// 5.0: the action's mark in its module's hue (Raycast's quick

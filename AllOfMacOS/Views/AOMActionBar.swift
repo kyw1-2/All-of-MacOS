@@ -440,7 +440,7 @@ struct AOMActionPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(isSelected))
         .onHover { inside in
             hovered = inside ? action.id : (hovered == action.id ? nil : hovered)
         }

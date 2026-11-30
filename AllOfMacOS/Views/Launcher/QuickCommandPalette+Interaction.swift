@@ -459,7 +459,7 @@ extension QuickCommandPalette {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show \(Self.filterTitle(kind))")
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityAddTraits(.aomSelected(on))
             }
             Spacer(minLength: 0)
             Text("⇥ next filter").font(.system(size: 11)).foregroundStyle(AOMCraftColor.inkTertiary)

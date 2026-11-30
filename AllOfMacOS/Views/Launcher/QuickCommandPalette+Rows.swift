@@ -245,7 +245,7 @@ extension QuickCommandPalette {
         .accessibilityLabel(accessibilityLabel(item))
         .accessibilityValue(item.checked.map { $0 ? "ticked" : "not ticked" } ?? "")
         .accessibilityHint(item.primary.title)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
     func accessibilityLabel(_ item: PaletteItem) -> String {
@@ -461,7 +461,7 @@ extension QuickCommandPalette {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, AOMSpace.x1 + 2)
-                .accessibilityAddTraits(isCurrent ? [.isSelected, .isButton] : .isButton)
+                .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
             }
             .padding(.bottom, AOMSpace.x0_5)
         }

@@ -85,6 +85,6 @@ struct MenuBarStripView: View {
         .contentShape(shape)
         .accessibilityElement()
         .accessibilityLabel(entry.item.displayName)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 }

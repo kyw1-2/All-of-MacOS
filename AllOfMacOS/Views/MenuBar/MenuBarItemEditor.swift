@@ -67,7 +67,7 @@ struct MenuBarItemAliasEditor: View {
                     .buttonStyle(.plain)
                     .help(choice)
                     .accessibilityLabel(choice)
-                    .accessibilityAddTraits(symbol == choice ? .isSelected : [])
+                    .accessibilityAddTraits(.aomSelected(symbol == choice))
                 }
             }
             AOMFootnote("Used in AOM's views; the menu bar keeps the app's own", detail: "Shown in the Shelf, Strip, launcher and AOM's menu. The real menu bar keeps the app's own picture.")

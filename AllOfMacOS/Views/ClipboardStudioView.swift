@@ -788,7 +788,7 @@ struct ClipboardStudioView: View {
             .onTapGesture {
                 if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
             }
-            .accessibilityAddTraits(target.selected == entry.id ? .isSelected : [])
+            .accessibilityAddTraits(.aomSelected(target.selected == entry.id))
             .accessibilityAction(named: Text("Select Item")) {
                 if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
             }
@@ -938,7 +938,7 @@ struct ClipboardStudioView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
         .help(title)
     }
 
@@ -1006,7 +1006,7 @@ struct ClipboardStudioView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(colorName.capitalized)
-                        .accessibilityAddTraits(newBoardColor == colorName ? .isSelected : [])
+                        .accessibilityAddTraits(.aomSelected(newBoardColor == colorName))
                     }
                 }
             }

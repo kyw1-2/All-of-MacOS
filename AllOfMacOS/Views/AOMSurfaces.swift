@@ -644,7 +644,7 @@ private struct AOMStatCell: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, item.value, item.unit, item.detail].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(navigates ? .isButton : [])
+        .accessibilityAddTraits(.aomIf(navigates, .isButton))
     }
 }
 

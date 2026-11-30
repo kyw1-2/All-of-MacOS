@@ -43,7 +43,7 @@ struct ActionCardView: View {
                     .accessibilityHidden(true)
             }
         }
-        .accessibilityAddTraits(isInspected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(isInspected))
         .padding(.leading, CGFloat(depth) * AOMSpace.x5)
         .opacity(action.isEnabled ? 1 : 0.55)
         .animation(AOMMotion.panel, value: isExpanded)

@@ -1358,7 +1358,7 @@ private struct SelectionRatioList: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 }
 
@@ -1385,7 +1385,7 @@ private struct ToolbarIconButton: View {
         .help(help)
         .accessibilityLabel(label)
         .accessibilityHint(help)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 }
 

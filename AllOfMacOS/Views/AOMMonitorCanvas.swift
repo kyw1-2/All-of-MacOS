@@ -170,7 +170,7 @@ struct AOMMonitorCanvas: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(monitor.name)
         .accessibilityValue("\(Int(monitor.frame.width)) by \(Int(monitor.frame.height)) points\(monitor.isMain ? ", main display" : "")")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
         .accessibilityAction { select(monitor.id) }
     }
 

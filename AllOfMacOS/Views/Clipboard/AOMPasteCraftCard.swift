@@ -92,7 +92,7 @@ struct AOMPasteCraftCard: View {
             )
         )
         .shadow(color: .black.opacity(isSelected ? 0.18 : 0.10), radius: isSelected ? 10 : 5, y: 3)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(isSelected))
     }
 
     @ViewBuilder

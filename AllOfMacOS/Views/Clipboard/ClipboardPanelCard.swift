@@ -281,7 +281,7 @@ struct ClipboardCardView: View, Equatable {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(concealed ? "Hidden secret item, \(entry.sourceName ?? "Unknown app")"
                             : "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityAddTraits(.aomSelected(isSelected))
         .accessibilityIdentifier("PasteStyleClipCard_\(entry.id.uuidString)")
     }
 

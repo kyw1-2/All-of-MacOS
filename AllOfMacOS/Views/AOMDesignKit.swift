@@ -354,7 +354,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
         .aomAnimation(.quick, value: hovering)
         .aomAnimation(.quick, value: selected)
         .accessibilityLabel(item.count.map { "\(item.title), \($0)" } ?? item.title)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 }
 

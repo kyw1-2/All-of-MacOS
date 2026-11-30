@@ -219,7 +219,7 @@ struct MenuBarPaneNavigation: View {
                 .focused($focusedTab, equals: tab)
                 .onHover { hovered = $0 ? tab : (hovered == tab ? nil : hovered) }
                 .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityAddTraits(.aomSelected(selected))
             }
         }
         .padding(AOMSpace.x1)

@@ -217,7 +217,7 @@ struct AddTriggerSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.rawValue)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityAddTraits(.aomSelected(selected))
             }
             Spacer(minLength: 0)
         }

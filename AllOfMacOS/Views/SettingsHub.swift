@@ -446,7 +446,7 @@ struct AccentColorRow: View {
                     .buttonStyle(.plain)
                     .help(choice.rawValue.capitalized)
                     .accessibilityLabel(choice.rawValue.capitalized)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityAddTraits(.aomSelected(selected))
                 }
             }
         }

@@ -252,7 +252,7 @@ struct AOMFilterChip: View {
         .aomAnimation(.quick, value: hovering)
         .aomAnimation(.quick, value: selected)
         .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 }
 

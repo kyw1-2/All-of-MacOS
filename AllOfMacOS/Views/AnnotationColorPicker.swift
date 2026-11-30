@@ -247,7 +247,7 @@ struct AnnotationColorPickerView: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 
     private func componentField(_ title: String, value: Binding<Int>, range: ClosedRange<Int>,

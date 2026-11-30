@@ -104,184 +104,17 @@ private struct GesturePreviewContent: View {
 
     @ViewBuilder
     private var gestureAnimation: some View {
-        switch gesture {
-        // Swipes
-        case .twoFingerSwipeUp:
-            SwipeAnimation(fingerCount: 2, direction: .up, animating: animating)
-        case .twoFingerSwipeDown:
-            SwipeAnimation(fingerCount: 2, direction: .down, animating: animating)
-        case .twoFingerSwipeLeft:
-            SwipeAnimation(fingerCount: 2, direction: .left, animating: animating)
-        case .twoFingerSwipeRight:
-            SwipeAnimation(fingerCount: 2, direction: .right, animating: animating)
-        case .threeFingerSwipeUp:
-            SwipeAnimation(fingerCount: 3, direction: .up, animating: animating)
-        case .threeFingerSwipeDown:
-            SwipeAnimation(fingerCount: 3, direction: .down, animating: animating)
-        case .threeFingerSwipeLeft:
-            SwipeAnimation(fingerCount: 3, direction: .left, animating: animating)
-        case .threeFingerSwipeRight:
-            SwipeAnimation(fingerCount: 3, direction: .right, animating: animating)
-        case .fourFingerSwipeUp:
-            SwipeAnimation(fingerCount: 4, direction: .up, animating: animating)
-        case .fourFingerSwipeDown:
-            SwipeAnimation(fingerCount: 4, direction: .down, animating: animating)
-        case .fourFingerSwipeLeft:
-            SwipeAnimation(fingerCount: 4, direction: .left, animating: animating)
-        case .fourFingerSwipeRight:
-            SwipeAnimation(fingerCount: 4, direction: .right, animating: animating)
-        case .fiveFingerSwipeUp:
-            SwipeAnimation(fingerCount: 5, direction: .up, animating: animating)
-        case .fiveFingerSwipeDown:
-            SwipeAnimation(fingerCount: 5, direction: .down, animating: animating)
-        case .fiveFingerSwipeLeft:
-            SwipeAnimation(fingerCount: 5, direction: .left, animating: animating)
-        case .fiveFingerSwipeRight:
-            SwipeAnimation(fingerCount: 5, direction: .right, animating: animating)
-
-        // Positional one-finger taps reuse the click zone artwork.
-        case .oneFingerTapTopLeft: PositionClickAnimation(position: .topLeft, animating: animating)
-        case .oneFingerTapTopRight: PositionClickAnimation(position: .topRight, animating: animating)
-        case .oneFingerTapTopMiddle: PositionClickAnimation(position: .middleTop, animating: animating)
-        case .oneFingerTapBottomLeft: PositionClickAnimation(position: .bottomLeft, animating: animating)
-        case .oneFingerTapBottomRight: PositionClickAnimation(position: .bottomRight, animating: animating)
-        case .oneFingerTapBottomMiddle: PositionClickAnimation(position: .middleBottom, animating: animating)
-        case .oneFingerTapLeftSideMiddle: PositionClickAnimation(position: .middleTop, animating: animating)
-        case .oneFingerTapRightSideMiddle: PositionClickAnimation(position: .middleTop, animating: animating)
-        case .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge:
-            SwipeAnimation(fingerCount: 1, direction: gesture == .oneFingerSwipeUpOnLeftEdge ? .up : .down, animating: animating)
-        case .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge:
-            SwipeAnimation(fingerCount: 1, direction: gesture == .oneFingerSwipeUpOnRightEdge ? .up : .down, animating: animating)
-        case .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge:
-            SwipeAnimation(fingerCount: 1, direction: gesture == .oneFingerSwipeRightOnTopEdge ? .right : .left, animating: animating)
-        case .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge:
-            SwipeAnimation(fingerCount: 1, direction: gesture == .oneFingerSwipeRightOnBottomEdge ? .right : .left, animating: animating)
-
-        // Taps
-        case .oneFingerTap:
-            TapAnimation(fingerCount: 1, animating: animating)
-        case .oneFingerDoubleTap:
-            DoubleTapAnimation(fingerCount: 1, animating: animating)
-        case .twoFingerTap:
-            TapAnimation(fingerCount: 2, animating: animating)
-        case .twoFingerDoubleTap:
-            DoubleTapAnimation(fingerCount: 2, animating: animating)
-        case .threeFingerTap:
-            TapAnimation(fingerCount: 3, animating: animating)
-        case .threeFingerDoubleTap:
-            DoubleTapAnimation(fingerCount: 3, animating: animating)
-        case .fourFingerTap:
-            TapAnimation(fingerCount: 4, animating: animating)
-        case .fourFingerDoubleTap:
-            DoubleTapAnimation(fingerCount: 4, animating: animating)
-        case .fiveFingerTap:
-            TapAnimation(fingerCount: 5, animating: animating)
-
-        // Clicks
-        case .twoFingerClick:
-            TapAnimation(fingerCount: 2, animating: animating, isClick: true)
-        case .threeFingerClick:
-            TapAnimation(fingerCount: 3, animating: animating, isClick: true)
-        case .fourFingerClick:
-            TapAnimation(fingerCount: 4, animating: animating, isClick: true)
-        case .fiveFingerClick:
-            TapAnimation(fingerCount: 5, animating: animating, isClick: true)
-
-        // Pinch
-        case .twoFingerPinchIn, .threeFingerPinchIn, .fourFingerPinchIn, .fiveFingerPinchIn:
-            PinchAnimation(fingerCount: pinchFingerCount, pinchIn: true, animating: animating)
-        case .twoFingerPinchOut, .threeFingerPinchOut, .fourFingerPinchOut, .fiveFingerPinchOut:
-            PinchAnimation(fingerCount: pinchFingerCount, pinchIn: false, animating: animating)
-
-        // Rotate
-        case .twoFingerRotateLeft, .threeFingerRotateLeft, .fourFingerRotateLeft, .fiveFingerRotateLeft:
-            RotateAnimation(fingerCount: rotateFingerCount, clockwise: false, animating: animating)
-        case .twoFingerRotateRight, .threeFingerRotateRight, .fourFingerRotateRight, .fiveFingerRotateRight:
-            RotateAnimation(fingerCount: rotateFingerCount, clockwise: true, animating: animating)
-
-        // TipTap
-        case .tipTapLeft:
-            TipTapAnimation(direction: .left, animating: animating)
-        case .tipTapRight:
-            TipTapAnimation(direction: .right, animating: animating)
-        case .tipTapMiddle:
-            TipTapAnimation(direction: .middle, animating: animating)
-
-        // Circle
-        case .circleClockwise:
-            CircleAnimation(clockwise: true, animating: animating)
-        case .circleCounterClockwise:
-            CircleAnimation(clockwise: false, animating: animating)
-
-        // Drawings
-        case .drawTriangle:
-            TriangleDrawAnimation(animating: animating)
-
-        // Edge sliders
-        case .leftEdgeSlideUp:
-            EdgeDragAnimation(edge: .left, direction: .up, animating: animating)
-        case .leftEdgeSlideDown:
-            EdgeDragAnimation(edge: .left, direction: .down, animating: animating)
-        case .rightEdgeSlideUp:
-            EdgeDragAnimation(edge: .right, direction: .up, animating: animating)
-        case .rightEdgeSlideDown:
-            EdgeDragAnimation(edge: .right, direction: .down, animating: animating)
-
-        // Corner/Position clicks
-        case .cornerClickTopLeft:
-            PositionClickAnimation(position: .topLeft, animating: animating)
-        case .cornerClickTopRight:
-            PositionClickAnimation(position: .topRight, animating: animating)
-        case .cornerClickBottomLeft:
-            PositionClickAnimation(position: .bottomLeft, animating: animating)
-        case .cornerClickBottomRight:
-            PositionClickAnimation(position: .bottomRight, animating: animating)
-        case .middleClickTop:
-            PositionClickAnimation(position: .middleTop, animating: animating)
-        case .middleClickBottom:
-            PositionClickAnimation(position: .middleBottom, animating: animating)
-
-        // Force Touch: same positions as the plain clicks, drawn as a press.
-        case .forceClick:
-            PositionClickAnimation(position: .middleTop, animating: animating)
-        case .forceClickTwoFinger:
-            PositionClickAnimation(position: .middleBottom, animating: animating)
-        case .forceClickThreeFinger:
-            PositionClickAnimation(position: .middleBottom, animating: animating)
-        case .cornerForceClickTopLeft:
-            PositionClickAnimation(position: .topLeft, animating: animating)
-        case .cornerForceClickTopRight:
-            PositionClickAnimation(position: .topRight, animating: animating)
-        case .cornerForceClickBottomLeft:
-            PositionClickAnimation(position: .bottomLeft, animating: animating)
-        case .cornerForceClickBottomRight:
-            PositionClickAnimation(position: .bottomRight, animating: animating)
-
-        // Touch Start / Long Touch / Release: the resting-finger artwork with the right finger count.
-        case .oneFingerTouchStart, .twoFingerTouchStart, .threeFingerTouchStart, .fourFingerTouchStart, .fiveFingerTouchStart:
-            TapAnimation(fingerCount: gesture.touchHoldFingerCount ?? 1, animating: animating)
-        case .oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch:
-            TapAnimation(fingerCount: gesture.touchHoldFingerCount ?? 1, animating: animating, isClick: true)
-        case .releaseLastFingerAfter1: TapAnimation(fingerCount: 1, animating: animating)
-        case .releaseLastFingerAfter2: TapAnimation(fingerCount: 2, animating: animating)
-        case .releaseLastFingerAfter3: TapAnimation(fingerCount: 3, animating: animating)
-        case .releaseLastFingerAfter4: TapAnimation(fingerCount: 4, animating: animating)
-        case .releaseLastFingerAfter5: TapAnimation(fingerCount: 5, animating: animating)
-        case .releaseLastFingerRegardless: TapAnimation(fingerCount: 1, animating: animating)
-        // Two-finger edge swipes move inward from the named side.
-        case .twoFingerSwipeFromLeftEdge: SwipeAnimation(fingerCount: 2, direction: .right, animating: animating)
-        case .twoFingerSwipeFromRightEdge: SwipeAnimation(fingerCount: 2, direction: .left, animating: animating)
-        case .twoFingerSwipeFromTopEdge: SwipeAnimation(fingerCount: 2, direction: .down, animating: animating)
-        case .twoFingerSwipeFromBottomEdge: SwipeAnimation(fingerCount: 2, direction: .up, animating: animating)
-        case .threeFingerTapTop, .threeFingerTapBottom: TapAnimation(fingerCount: 3, animating: animating)
-        case .scrollUp: SwipeAnimation(fingerCount: 2, direction: .up, animating: animating)
-        case .scrollDown: SwipeAnimation(fingerCount: 2, direction: .down, animating: animating)
-
-        // Press-drag
-        case .twoFingerPressDragLeft:
-            SwipeAnimation(fingerCount: 2, direction: .left, animating: animating)
-        case .twoFingerPressDragRight:
-            SwipeAnimation(fingerCount: 2, direction: .right, animating: animating)
+        switch GesturePreviewKind.of(gesture) {
+        case .swipe(let fingers, let direction): SwipeAnimation(fingerCount: fingers, direction: direction, animating: animating)
+        case .position(let position): PositionClickAnimation(position: position, animating: animating)
+        case .tap(let fingers, let click): TapAnimation(fingerCount: fingers, animating: animating, isClick: click)
+        case .doubleTap(let fingers): DoubleTapAnimation(fingerCount: fingers, animating: animating)
+        case .pinch(let inward): PinchAnimation(fingerCount: pinchFingerCount, pinchIn: inward, animating: animating)
+        case .rotate(let clockwise): RotateAnimation(fingerCount: rotateFingerCount, clockwise: clockwise, animating: animating)
+        case .tipTap(let direction): TipTapAnimation(direction: direction, animating: animating)
+        case .circle(let clockwise): CircleAnimation(clockwise: clockwise, animating: animating)
+        case .triangle: TriangleDrawAnimation(animating: animating)
+        case .edgeDrag(let edge, let direction): EdgeDragAnimation(edge: edge, direction: direction, animating: animating)
         }
     }
 }
@@ -839,4 +672,82 @@ struct PositionClickAnimation: View {
     }
 
     private var zoneH: CGFloat { 30 }
+}
+
+/// 7.32: the ten drawings of the gesture preview (`GesturePreviewKind.of`).
+enum GesturePreviewKind: Equatable {
+    case swipe(Int, SwipeAnimation.SwipeDir)
+    case position(PositionClickAnimation.Position)
+    case tap(Int, click: Bool)
+    case doubleTap(Int)
+    case pinch(inward: Bool)
+    case rotate(clockwise: Bool)
+    case tipTap(TipTapAnimation.TipTapDir)
+    case circle(clockwise: Bool)
+    case triangle
+    case edgeDrag(EdgeDragAnimation.Edge, EdgeDragAnimation.Direction)
+}
+
+extension GesturePreviewKind {
+    /// 7.32 (code health): what draws each gesture, as data. The view switches
+    /// over ten drawings; the hundred-case ViewBuilder took 1.4 s to type-check.
+    static func of(_ gesture: TrackpadGesture) -> GesturePreviewKind {
+        switch gesture {
+        case .twoFingerSwipeUp, .twoFingerSwipeFromBottomEdge, .scrollUp: return .swipe(2, .up)
+        case .twoFingerSwipeDown, .twoFingerSwipeFromTopEdge, .scrollDown: return .swipe(2, .down)
+        case .twoFingerSwipeLeft, .twoFingerSwipeFromRightEdge, .twoFingerPressDragLeft: return .swipe(2, .left)
+        case .twoFingerSwipeRight, .twoFingerSwipeFromLeftEdge, .twoFingerPressDragRight: return .swipe(2, .right)
+        case .threeFingerSwipeUp: return .swipe(3, .up)
+        case .threeFingerSwipeDown: return .swipe(3, .down)
+        case .threeFingerSwipeLeft: return .swipe(3, .left)
+        case .threeFingerSwipeRight: return .swipe(3, .right)
+        case .fourFingerSwipeUp: return .swipe(4, .up)
+        case .fourFingerSwipeDown: return .swipe(4, .down)
+        case .fourFingerSwipeLeft: return .swipe(4, .left)
+        case .fourFingerSwipeRight: return .swipe(4, .right)
+        case .fiveFingerSwipeUp: return .swipe(5, .up)
+        case .fiveFingerSwipeDown: return .swipe(5, .down)
+        case .fiveFingerSwipeLeft: return .swipe(5, .left)
+        case .fiveFingerSwipeRight: return .swipe(5, .right)
+        case .oneFingerTapTopLeft, .cornerClickTopLeft, .cornerForceClickTopLeft: return .position(.topLeft)
+        case .oneFingerTapTopRight, .cornerClickTopRight, .cornerForceClickTopRight: return .position(.topRight)
+        case .oneFingerTapTopMiddle, .oneFingerTapLeftSideMiddle, .oneFingerTapRightSideMiddle, .middleClickTop, .forceClick: return .position(.middleTop)
+        case .oneFingerTapBottomLeft, .cornerClickBottomLeft, .cornerForceClickBottomLeft: return .position(.bottomLeft)
+        case .oneFingerTapBottomRight, .cornerClickBottomRight, .cornerForceClickBottomRight: return .position(.bottomRight)
+        case .oneFingerTapBottomMiddle, .middleClickBottom, .forceClickTwoFinger, .forceClickThreeFinger: return .position(.middleBottom)
+        case .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeUpOnRightEdge: return .swipe(1, .up)
+        case .oneFingerSwipeDownOnLeftEdge, .oneFingerSwipeDownOnRightEdge: return .swipe(1, .down)
+        case .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeLeftOnBottomEdge: return .swipe(1, .left)
+        case .oneFingerSwipeRightOnTopEdge, .oneFingerSwipeRightOnBottomEdge: return .swipe(1, .right)
+        case .oneFingerTap, .releaseLastFingerAfter1, .releaseLastFingerRegardless: return .tap(1, click: false)
+        case .oneFingerDoubleTap: return .doubleTap(1)
+        case .twoFingerTap, .releaseLastFingerAfter2: return .tap(2, click: false)
+        case .twoFingerDoubleTap: return .doubleTap(2)
+        case .threeFingerTap, .releaseLastFingerAfter3, .threeFingerTapTop, .threeFingerTapBottom: return .tap(3, click: false)
+        case .threeFingerDoubleTap: return .doubleTap(3)
+        case .fourFingerTap, .releaseLastFingerAfter4: return .tap(4, click: false)
+        case .fourFingerDoubleTap: return .doubleTap(4)
+        case .fiveFingerTap, .releaseLastFingerAfter5: return .tap(5, click: false)
+        case .twoFingerClick: return .tap(2, click: true)
+        case .threeFingerClick: return .tap(3, click: true)
+        case .fourFingerClick: return .tap(4, click: true)
+        case .fiveFingerClick: return .tap(5, click: true)
+        case .twoFingerPinchIn, .threeFingerPinchIn, .fourFingerPinchIn, .fiveFingerPinchIn: return .pinch(inward: true)
+        case .twoFingerPinchOut, .threeFingerPinchOut, .fourFingerPinchOut, .fiveFingerPinchOut: return .pinch(inward: false)
+        case .twoFingerRotateLeft, .threeFingerRotateLeft, .fourFingerRotateLeft, .fiveFingerRotateLeft: return .rotate(clockwise: false)
+        case .twoFingerRotateRight, .threeFingerRotateRight, .fourFingerRotateRight, .fiveFingerRotateRight: return .rotate(clockwise: true)
+        case .tipTapLeft: return .tipTap(.left)
+        case .tipTapRight: return .tipTap(.right)
+        case .tipTapMiddle: return .tipTap(.middle)
+        case .circleClockwise: return .circle(clockwise: true)
+        case .circleCounterClockwise: return .circle(clockwise: false)
+        case .drawTriangle: return .triangle
+        case .leftEdgeSlideUp: return .edgeDrag(.left, .up)
+        case .leftEdgeSlideDown: return .edgeDrag(.left, .down)
+        case .rightEdgeSlideUp: return .edgeDrag(.right, .up)
+        case .rightEdgeSlideDown: return .edgeDrag(.right, .down)
+        case .oneFingerTouchStart, .twoFingerTouchStart, .threeFingerTouchStart, .fourFingerTouchStart, .fiveFingerTouchStart: return .tap(gesture.touchHoldFingerCount ?? 1, click: false)
+        case .oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch: return .tap(gesture.touchHoldFingerCount ?? 1, click: true)
+        }
+    }
 }

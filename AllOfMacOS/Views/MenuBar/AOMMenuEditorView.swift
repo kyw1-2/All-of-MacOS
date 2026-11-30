@@ -301,7 +301,7 @@ struct AOMMenuEditorView: View {
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .onTapGesture { selection = entry.id }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
     private var panelOrder: some View {

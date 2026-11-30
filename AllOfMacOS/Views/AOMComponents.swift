@@ -741,7 +741,8 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 // 7.30: a zero count draws nothing either — the status line
                 // under the name already says "No captures yet"; a figure
                 // earns its place when it has something to report.
-                if let history {
+                // A quiet week draws nothing: a flat grey line read as a stray divider (7.32 snapshot review).
+                if let history, history.contains(where: { $0 > 0 }) {
                     AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
                         .frame(width: 64, height: 22)
                         .allowsHitTesting(false)

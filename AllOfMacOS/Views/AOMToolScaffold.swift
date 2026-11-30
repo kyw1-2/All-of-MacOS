@@ -157,7 +157,8 @@ struct AOMSourceWell: View {
             // 7.30.0 review: a well on the surface with a hairline, not the
             // default bezel (which read as an oversized push button).
             .background(AOMColor.surface, in: shape)
-            .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: contrast == .increased ? 1 : 0.5) }
+            .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
+                                          lineWidth: contrast == .increased ? CGFloat(1) : CGFloat(0.5)) }
             .contentShape(shape)
         }
         .buttonStyle(.plain)

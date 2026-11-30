@@ -308,7 +308,7 @@ struct AnnotationBackgroundPanel: View {
                                 .buttonStyle(.plain)
                                 .help(Self.alignmentNames[cell])
                                 .accessibilityLabel("Align \(Self.alignmentNames[cell])")
-                                .accessibilityAddTraits(background.alignment == cell ? .isSelected : [])
+                                .accessibilityAddTraits(.aomSelected(background.alignment == cell))
                             }
                         }
                     }
@@ -372,7 +372,7 @@ struct AnnotationBackgroundPanel: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 
     private func swatches(selection: AnnotationColor?, choose: @escaping (AnnotationColor) -> Void) -> some View {
@@ -389,7 +389,7 @@ struct AnnotationBackgroundPanel: View {
                 .buttonStyle(.plain)
                 .help(choice.displayName)
                 .accessibilityLabel(choice.displayName)
-                .accessibilityAddTraits(selection == choice ? .isSelected : [])
+                .accessibilityAddTraits(.aomSelected(selection == choice))
             }
         }
     }

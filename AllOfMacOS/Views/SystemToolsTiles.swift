@@ -184,7 +184,7 @@ struct SystemToggleTile: View {
         .accessibilityLabel(info.title)
         .accessibilityValue(stateLine)
         .accessibilityHint(info.help)
-        .accessibilityAddTraits(state != nil ? .isToggle : [])
+        .accessibilityAddTraits(.aomIf(state != nil, .isToggle))
         .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
     }
 }

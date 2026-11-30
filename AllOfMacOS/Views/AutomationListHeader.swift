@@ -93,7 +93,7 @@ struct AutomationListHeader: View {
                 .help("\(choice.title) · \(choice.count)")
                 .accessibilityLabel(choice.title)
                 .accessibilityValue("\(choice.count) automations")
-                .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+                .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             }
         }
         .padding(2)

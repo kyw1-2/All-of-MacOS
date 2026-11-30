@@ -244,7 +244,7 @@ struct CustomSnapZonesEditor: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(zone.name), \(zone.isEnabled ? "on" : "off")")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 
     private func zoneDetail(_ selected: Binding<CustomSnapZone>) -> some View {

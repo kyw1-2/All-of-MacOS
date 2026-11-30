@@ -53,7 +53,9 @@ jobs:
       - name: Scan
         run: |
           periphery version || true
-          periphery scan --targets AllOfMacOS --retain-objc-accessible --retain-codable-properties \
+          periphery scan --help | head -80 || true
+          # Periphery 3 detects the Swift package itself (no --targets).
+          periphery scan --retain-objc-accessible --retain-codable-properties \
             --format csv --relative-results > periphery.csv 2> periphery.err || true
           tail -20 periphery.err || true
           wc -l periphery.csv

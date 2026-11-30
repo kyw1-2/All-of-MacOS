@@ -651,7 +651,7 @@ struct CaptureStudioView: View {
             Button("Delete", role: .destructive) { remove(entry) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
     private func card(_ entry: CaptureHistoryEntry) -> some View {
@@ -861,7 +861,7 @@ private struct CaptureCard: View {
         .contextMenu { menuItems }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.displayName), \(entry.kind.displayName), \(pixelSizeText)\(entry.isPinned ? ", kept in history" : "")")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityAddTraits(.aomSelected(isSelected))
         .accessibilityAction(named: "Copy", onCopy)
         .accessibilityAction(named: isVideo ? "Edit Recording" : "Edit", onEdit)
         .accessibilityAction(named: "Preview", onPreview)

@@ -212,7 +212,7 @@ struct ScratchpadView: View {
                         Button("Delete", role: .destructive) { store.remove(note.id) }
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(note.id == store.selection ? .isSelected : [])
+                    .accessibilityAddTraits(.aomSelected(note.id == store.selection))
                 }
             }
             .padding(6)
