@@ -67,11 +67,8 @@ final class AOM7310Tests: XCTestCase {
         XCTAssertTrue(TypingAutoFix.isEnabledForTap)
     }
 
-    func testAnIdleAudioEngineSweepsOnlyAsABackstop() {
-        XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: false), 20)
-        XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: true), 15)
-        XCTAssertEqual(AppAudioEngine.sweepInterval(hasSessions: true, playing: false), 6)
-    }
+    // The idle audio backstop (20 s) is checked in AOM63Tests, which already
+    // carries AppAudioEngine's macOS 14.2 availability.
 
     func testOnePassImageReadsDoNotFillThePasteCache() {
         ClipboardBlobVault.shared.clearCache()
