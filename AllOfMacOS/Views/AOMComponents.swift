@@ -733,7 +733,10 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 // The figure ends where the control slot begins, so figures
                 // are trailing-aligned down a column; an empty metric (a
                 // switch already says on or off) draws nothing.
-                if !metric.isEmpty {
+                // 7.30: a zero count draws nothing either — the status line
+                // under the name already says "No captures yet"; a figure
+                // earns its place when it has something to report.
+                if !metric.isEmpty, metric != "0" {
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x0_5 + 1) {
                         Text(metric)
                             .font(AOMFont.bodyEmphasis.monospacedDigit())

@@ -435,9 +435,9 @@ struct AOMWorkspaceBackground: View {
                 ZStack {
                     VisualEffectBackground(material: (AOMTranslucency.Level(rawValue: levelName) ?? .balanced).material,
                                            blendingMode: .behindWindow, state: .followsWindowActiveState)
-                    RadialGradient(colors: [AOMColor.accent.opacity(colorScheme == .dark ? 0.16 : 0.09), .clear],
-                                   center: .topTrailing, startRadius: 24, endRadius: 620)
-                    // 7.30: no brand light on the chrome (the gradient is the app icon's).
+                    // 7.30: no accent or brand light on the chrome — Linear's 2024
+                    // redesign took the blue out of its chrome for a neutral,
+                    // timeless look; the desktop shows through the material alone.
                 }
             } else {
                 AOMColor.canvas

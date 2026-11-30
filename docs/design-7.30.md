@@ -59,3 +59,35 @@ the CI snapshots.
 | 3 | An empty status line still draws its divider | Confirmed (2FA, a new Convert window) | `showsStatus`: drawn only while there is something to say |
 | 4 | `AOMFont.heroTitle` and `isBrand` are dead | Confirmed (0 and test-only) | both removed, and the brand pair `AOMBrand.start/end/gradient` with them; Settings' AI row takes the accent |
 | 5 | The footnote's 60-character line isn't enforced; the brand rule exempted `AOMIdentity.swift` | Confirmed | `DesignSpecV2Tests` checks every `AOMFootnote` line and no longer exempts any file |
+
+## 5. Reference pass (65 sources, read with Exa, 2026-11-30)
+
+### What changed, and which sources it rests on
+
+| Change | Sources (numbers below) |
+|---|---|
+| Sidebar glyphs in the **system accent** instead of grey (white on the selected row; tertiary when the tool is off) | HIG Sidebars ("by default, sidebar icons use your app's accent color… make sure your sidebar icons display the color people choose") [4][7]; Finder/Mail convention [3][8] |
+| **No accent or brand light** on the window chrome; the material alone | Linear 2024 took the blue out of its chrome "for a more neutral and timeless appearance" [9][12][16]; Linear 2026 "warmer gray… less saturated" [10]; colour reserved for meaning [36][38][40] |
+| Workspace: **zero counts draw nothing** ("0 captures today", "0 items"); the status line already says it | "Information should earn its place on the overview" [60]; "show fewer metrics by default" [18][20]; "labels are a last resort" [33][35][38]; one answer first [57][59] |
+| Workspace: "Nothing running" keeps its line; the **permanent explanation became the tooltip** | HIG Offering help: help directly related to the task, easy to avoid [41]; helper text only when it adds information [44][46]; "don't add copy just because you have the space" [42] |
+| `AOMFootnote` no longer repeats its whole detail as a tooltip (up to 523 characters) | HIG: tooltips "60 to 75 characters", begin with a verb [41]; one sentence [44]; header 60 / body 130 [46]; under 40 words [43] |
+| Source wells lose the hover fill (the chevron still brightens) | Native Mac controls don't highlight on hover [32]; toolbar controls show their border on hover only [8] |
+| **Empty states offer the next step**: 2FA "No match" → Clear Search, "No accounts" → Scan QR Code; Compare → Choose Two Files… | Filtered empty states name the filter and offer to clear it; always include an action [44][48]; headline explains, body gives the path [42] |
+| **Launcher opens without a transition** (was a 0.22 s fade and 6 pt slide on every open) | HIG Motion: "avoid adding motion to UI interactions that occur frequently" [64]; "the more often people see something, the less it should move… a command menu opened all day gets no animation" [49][54]; Raycast opens instantly [30][32] |
+| Arrow-key scrolling in Automation no longer animates; Automation's input picker, the Menu Bar setup guide's pages and its looping demo go through `AOMMotion` (Reduce Motion respected; the loop stops under it) | Keyboard-triggered and repeated actions get no motion [54]; reduced motion keeps cross-fades, drops movement [49][51]; loops over 5 s need a stop [53]; 100–300 ms budgets [50] |
+
+### Considered, not changed
+
+- **Density modes (26/34/48)**: the sources tie modes to a demonstrated need of data-heavy surfaces and count their QA cost [21]; settings and onboarding stay comfortable [21][24]; AOM's lists already use 26/30/38/42 rows. No user-facing density setting added.
+- **A smaller type ramp**: hierarchy through weight and colour before size [33][35][38][39]; make differences obvious or zero [36][39]. AOM's 22/13/11 steps already do this; 12 pt Callout stays (System Settings' own secondary size) [62].
+- **49 tooltips over 75 characters** (most in Window Tiling's gesture rows, up to 415): they need a copy pass per row (short verb-first tooltip, detail in ⓘ) [41]. Open.
+
+### Sources
+
+Apple: [1] HIG Lists and tables · [2] HIG Toolbars · [3] WWDC21 "SwiftUI on the Mac: Build the fundamentals" · [4] HIG Sidebars · [5] HIG Layout (.md) · [7] HIG Sidebars (.md) · [8] WWDC20 "Adopt the new look of macOS" · [41] HIG Offering help (.md) · [61] HIG Color (.md) · [62] HIG Typography (.md) · [63] HIG Lists and tables (.md) · [64] HIG Motion (.md) · [65] HIG Writing (.md)
+Product teams: [9] Linear, How we redesigned the Linear UI (part II) · [10] Linear, A calmer interface for a product in motion (2026) · [11] Linear changelog 2024-03-20 · [12] Karri Saarinen, redesign part II · [13] Karri Saarinen, A design reset · [14] frontenddesignbasics, Linear case · [15] linearprincipals, ui-ux-craft · [16] Medium, "Your colour palette is not a design system" · [28] Raycast, A fresh look and feel · [29] BuiltUX, Raycast command bar teardown · [30] Raycast, The New Raycast · [32] Raycast, Technical deep dive · [26] Blake Crosley, Raycast UI · [25] Medium, An ode to Things 3 · [27] SummonOS, premium menu bar apps (Stats, Ice, iStat Menus, CleanShot, Things) · [31] Daniel Schmier, Small details that make apps feel finished · [6] Saglitz, macOS app design guide
+Hierarchy and colour: [33] Saglitz, Refactoring UI summary · [34] Refactoring UI sample (PDF) · [35] AllthingsPM, Refactoring UI · [36] Thekkel, Visual design foundations · [37] TYPENORM, Visual hierarchy · [38] ui-skills, refactoring-ui · [39] HandsOnLab, Visual language and composition · [40] NN/g, Visual hierarchy in UX
+Density and data: [17] Setproduct, Data table UI 2026 · [18] UX Pickle, Data-heavy UIs · [19] BuiltUX, Enterprise data tables · [20] ExodeUI, Information density · [21] Scale Composer, Density modes · [22] Kadal UI, Density · [23] Lattice Grid, Density · [24] Substrate UI, Density system
+Writing and help: [42] Morningstar, UI writing · [43] Elastic UI, Help content · [44] Apollo, UX writing style guide · [45] Momentum, Content guidelines · [46] Intuit, Tooltips · [47] UX Content, writing checklist · [48] Sistema, UI copy patterns
+Motion: [49] Open Designer, Motion that feels right (after Emil Kowalski) · [50] NN/g, Animation duration · [51] Chrome, Motion guidance · [52] Colorado DCS, Motion tokens · [53] GitHub Primer, Motion and animation · [54] Saglitz, Animation craft
+Overviews and dashboards: [55] Art of Styleframe, Smart home UI · [56] Developex, Smart home dashboards · [57] Michael Dishmon, Dashboards operators read · [58] itcroc, Ambra · [59] Erfi, Glanceable dashboards · [60] Rutg3r, Room-based dashboard

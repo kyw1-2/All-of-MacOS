@@ -93,7 +93,13 @@ struct TwoFactorView: View {
                     } empty: {
                         AOMEmptyState(vault.accounts.isEmpty ? "No accounts yet" : "No match",
                                       systemImage: vault.accounts.isEmpty ? "qrcode.viewfinder" : "magnifyingglass",
-                                      message: vault.accounts.isEmpty ? "Scan a QR code or paste a link below." : "Nothing matches “\(filter)”.")
+                                      message: vault.accounts.isEmpty ? "Scan a QR code or paste a link below." : "No account matches “\(filter)”.") {
+                            if vault.accounts.isEmpty {
+                                Button("Scan QR Code") { scan() }.disabled(scanning)
+                            } else {
+                                Button("Clear Search") { filter = "" }
+                            }
+                        }
                     }
                     AOMSectionCard("Add an account") {
                         HStack(spacing: AOMSpace.x2) {

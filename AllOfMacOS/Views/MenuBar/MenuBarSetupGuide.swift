@@ -47,9 +47,9 @@ struct MenuBarSetupGuide: View {
                     Button("Skip") { finish(enable: false) }.buttonStyle(.borderless)
                 }
                 Spacer()
-                if page > 0 { Button("Back") { withAnimation(.easeOut(duration: 0.18)) { page -= 1 } } }
+                if page > 0 { Button("Back") { withAnimation(AOMMotion.standard) { page -= 1 } } }
                 if page < 2 {
-                    Button("Next") { withAnimation(.easeOut(duration: 0.18)) { page += 1 } }
+                    Button("Next") { withAnimation(AOMMotion.standard) { page += 1 } }
                         .keyboardShortcut(.defaultAction)
                 } else {
                     Button(modules.isOn(.menuBarHider) ? "Done" : "Start Hiding") { finish(enable: true) }
@@ -224,7 +224,8 @@ struct MenuBarSetupIllustration: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.38, blue: 0.68), Color(red: 0.12, green: 0.30, blue: 0.56)],
                                  startPoint: .leading, endPoint: .trailing)))
-        .animation(.easeInOut(duration: 0.35), value: expanded)
+        // 7.30: the demo loops, so Reduce Motion stops its movement.
+        .animation(AOMMotion.systemReduceMotion ? nil : AOMMotion.panelCurve, value: expanded)
         .onReceive(timer) { _ in expanded.toggle() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("A menu bar: clicking the chevron shows the hidden icons to its left")

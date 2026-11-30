@@ -156,7 +156,7 @@ struct AOMSourceWell: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // 7.30.0 review: a well on the surface with a hairline, not the
             // default bezel (which read as an oversized push button).
-            .background(hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
+            .background(AOMColor.surface, in: shape)
             .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: contrast == .increased ? 1 : 0.5) }
             .contentShape(shape)
         }
@@ -185,6 +185,7 @@ struct AOMFootnote: View {
             Text(text)
             AOMInfoButton(detail, textStyle: AOMFont.caption)
         }
-        .help(detail)
+        // No `.help(detail)`: HIG tooltips stay within 60–75 characters; the
+        // detail is the ⓘ popover's.
     }
 }

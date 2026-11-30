@@ -651,7 +651,7 @@ struct ModernGesturesWorkspace: View {
                     if let trigger = current.first(where: { $0.id == id }), let group = Self.deviceGroup(for: trigger) {
                         expandedDeviceGroups.insert(group)
                     }
-                    DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: nil) } }
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: nil) } // arrow keys: no motion (7.30)
                 }
             }
         }

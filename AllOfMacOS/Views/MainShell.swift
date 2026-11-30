@@ -374,8 +374,8 @@ struct AOMSidebar: View, Equatable {
             // 5.0: the tool's identity mark (System Settings, Loop), so a
             // destination is found by colour and shape before its name.
             // 7.14: solid squircles, as System Settings, Bartender 7 and Ice draw them.
-            // 7.30 (design spec v2): neutral glyphs, Finder-style; the hue
-            // is the page header's.
+            // 7.30 (design spec v2, HIG Sidebars): glyphs in the system accent,
+            // as Finder and Mail draw them; the tool's hue is its page header's.
             AOMAppIcon(tab, size: AOMIcon.sidebarMark,
                        active: tab == .gestures ? engineOn : true, style: .glyph)
         }

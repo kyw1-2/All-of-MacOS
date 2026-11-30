@@ -74,9 +74,10 @@ extension QuickCommandPalette {
         .aomAnimation(.quick, value: showsActions)
         .onAppear {
             appear()
-            withAnimation(PresetManager.isUIPreview ? nil : Self.reducesMotion ? .linear(duration: 0.1) : .smooth(duration: 0.22)) {
-                appeared = true
-            }
+            // 7.30: the launcher opens many times a day, so it appears at
+            // once (HIG Motion: no motion on frequent interactions; Raycast
+            // opens without a transition).
+            appeared = true
         }
         // Every source of rows; hover and arrow keys reuse the cached list.
         .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }

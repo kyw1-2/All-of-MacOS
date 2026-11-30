@@ -67,7 +67,7 @@ struct AutomationListHeader: View {
             ForEach(inputs) { choice in
                 let selected = choice.category == input
                 Button {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { input = choice.category }
+                    withAnimation(AOMMotion.resolve(AOMMotion.quickCurve, reduceMotion: reduceMotion)) { input = choice.category }
                 } label: {
                     HStack(spacing: AOMSpace.x1) {
                         Image(systemName: choice.symbol)

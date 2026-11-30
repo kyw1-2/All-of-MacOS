@@ -154,7 +154,10 @@ struct AOMAppIcon: View {
 
     private var hue: Color {
         guard active else { return AOMColor.textTertiary }
-        guard colored else { return AOMColor.textSecondary }
+        // 7.30 (HIG Sidebars: "by default, sidebar icons use your app's
+        // accent color" and follow the one people choose): a glyph mark —
+        // the sidebar's — takes the system accent; other neutral marks grey.
+        guard colored else { return style == .glyph ? AOMColor.accent : AOMColor.textSecondary }
         return identity.color
     }
 

@@ -116,7 +116,9 @@ struct FileCompareView: View {
             case .none:
                 AOMSectionCard("Differences", fillsHeight: true) {
                     AOMEmptyState("Choose two files", systemImage: "rectangle.split.2x1",
-                                  message: "Two texts or two images.")
+                                  message: "Two texts or two images.") {
+                        Button("Choose Two Files…") { pickBoth() }
+                    }
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
             case .unsupported(let message):
@@ -156,6 +158,16 @@ struct FileCompareView: View {
         case .image: return showDifference ? "showing only what differs" : nil
         default: return nil
         }
+    }
+
+    /// Both sides from one panel (⌘-click the second file).
+    private func pickBoth() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose two files to compare."
+        guard panel.runModal() == .OK, let first = panel.urls.first else { return }
+        model.left = first
+        if panel.urls.count > 1 { model.right = panel.urls[1]; model.compare() }
     }
 
     private func pick(_ set: @escaping (URL) -> Void) {

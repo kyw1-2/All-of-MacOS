@@ -267,12 +267,12 @@ struct AOMHomeView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "checkmark.circle").foregroundStyle(AOMColor.success).accessibilityHidden(true)
                 Text("Nothing running").font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.text)
-                Text("Recording, Keep Awake, focus sessions and a muted mic appear here.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 launcherButton
             }
             .padding(.horizontal, AOMSpace.rowInset)
+            // 7.30: the explanation was a permanent caption; it's the line's tooltip now.
+            .help("Recording, Keep Awake, focus sessions and a muted mic appear here")
             .accessibilityElement(children: .contain)
         } else {
             runningCard(rows)
