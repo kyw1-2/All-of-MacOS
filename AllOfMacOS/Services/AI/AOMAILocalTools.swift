@@ -668,8 +668,6 @@ enum AOMAILocalTools {
                                summary: "Listed \(tilde(full, home: home))")
     }
 
-    static func findFiles(_ name: String, home: URL) -> AOMAIToolResult { findFiles(name, in: [home], home: home) }
-
     /// 7.3 (Codex 7.2.3 report, B20): mdfind's output is read line by line
     /// while it runs and every path is dated as it arrives, keeping the 40
     /// newest — 7.2.3 collected all of it and dated only the first 5,000, so

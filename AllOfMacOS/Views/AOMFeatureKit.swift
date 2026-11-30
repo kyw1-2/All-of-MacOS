@@ -17,9 +17,6 @@ import SwiftUI
 enum AOMFeatureSize {
     /// Filter and scope chips: one small control plus its 1 pt edge, 22 pt.
     static let chip: CGFloat = 22
-    /// `AOMCardEmptyRow`: the glyph frame, the rows' symbol column, so the
-    /// message starts on the row label line.
-    static let emptyRowGlyph: CGFloat = AOMIcon.row
     /// Pinboard and filter dots inside chips.
     static let chipDot: CGFloat = 8
     /// App icons inside chips.

@@ -45,16 +45,6 @@ struct SwishGridCell: Hashable, CustomStringConvertible {
     /// The whole area (maximize).
     static let full = SwishGridCell(columns: 1, rows: 1, column: 0, row: 0)
 
-    /// A cell of the 3 × 2 grid: a sixth, or two sixths side by side.
-    static func sixth(_ column: Int, _ row: Int, columnSpan: Int = 1) -> SwishGridCell {
-        SwishGridCell(columns: 3, rows: 2, column: column, row: row, columnSpan: columnSpan)
-    }
-
-    /// A cell of the 3 × 3 grid: a ninth, two-ninths or four-ninths.
-    static func ninth(_ column: Int, _ row: Int, columnSpan: Int = 1, rowSpan: Int = 1) -> SwishGridCell {
-        SwishGridCell(columns: 3, rows: 3, column: column, row: row, columnSpan: columnSpan, rowSpan: rowSpan)
-    }
-
     var description: String { "\(columns)×\(rows)@(\(column),\(row))+\(columnSpan)×\(rowSpan)" }
 
     /// The region in a unit square, origin at the top left.

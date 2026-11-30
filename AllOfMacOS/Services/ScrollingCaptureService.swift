@@ -193,24 +193,6 @@ final class ScrollingCaptureService {
     }
 
 
-    nonisolated static func appendHorizontal(_ next: CGImage, to current: CGImage,
-                                             shift: Int) -> CGImage? {
-        guard shift > 0, shift < next.width, current.height == next.height else { return nil }
-        let width = current.width + shift
-        let height = current.height
-        guard width <= 16384, height <= 16384,
-              Int64(width) * Int64(height) <= 100_000_000,
-              let context = CGContext(data: nil, width: width, height: height,
-                                      bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        context.draw(current, in: CGRect(x: 0, y: 0, width: current.width, height: height))
-        guard let band = next.cropping(to: CGRect(x: next.width - shift,
-                                                   y: 0, width: shift, height: height)) else { return nil }
-        context.draw(band, in: CGRect(x: current.width, y: 0, width: shift, height: height))
-        return context.makeImage()
-    }
-
     /// Appends the non-overlapping part of `next` below `current`.
     nonisolated static func append(_ next: CGImage, to current: CGImage, shift: Int) -> CGImage? {
         // 7.27: the band comes from `next`, so the shift is checked against its

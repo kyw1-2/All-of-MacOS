@@ -529,12 +529,6 @@ final class ClipboardPasteLog {
         }
     }
 
-    private func barrier() async {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume() }
-        }
-    }
-
     private func onQueue<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: work()) }

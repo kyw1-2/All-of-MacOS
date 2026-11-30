@@ -411,13 +411,6 @@ final class ClipboardPanelController {
         store.defersBackgroundUpdates = false
     }
 
-    /// Copy-only entry point used by explicit copy actions.
-    @discardableResult
-    static func copyEntry(_ entryID: UUID, from store: ClipboardStore,
-                          plainText: Bool = false) throws -> Bool {
-        try store.write(entryIDs: [entryID], plainText: plainText)
-    }
-
     private func slideDownAndHide(completion: @escaping () -> Void = {}) {
         guard let panel, panel.isVisible, !slidingOut else {
             if !slidingOut { hideImmediately() }

@@ -16,10 +16,6 @@ enum AOMAX {
 
     static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? { cast(attribute(element, name)) }
 
-    static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
-        (attribute(element, name) as? [AnyObject])?.compactMap { cast($0) } ?? []
-    }
-
     static func point(_ element: AXUIElement, _ name: String = kAXPositionAttribute) -> CGPoint? {
         value(attribute(element, name), .cgPoint, CGPoint.zero)
     }

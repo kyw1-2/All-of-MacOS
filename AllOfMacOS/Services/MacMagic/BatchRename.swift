@@ -41,11 +41,6 @@ enum BatchRename {
         .init(id: "dashes", title: "Spaces to Dashes", find: " ", replace: "-")
     ]
 
-    /// Pure: the new name for one file.
-    static func newBaseName(_ name: String, find: String, template: String, number: Int, date: Date) -> String {
-        newBaseName(name, find: find, template: template, number: number, dateText: { dateString(date) })
-    }
-
     /// With text to find, the tokens are filled in the replacement only:
     /// braces already in the file's name ("report-{n}.txt") stay as they
     /// are, and a name without the text is left alone (7.3, Codex probe).

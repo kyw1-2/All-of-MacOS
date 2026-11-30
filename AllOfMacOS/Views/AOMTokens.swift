@@ -44,8 +44,6 @@ enum AOMSpace {
     static let x5: CGFloat = 20
     /// Gap between bezel-less icon buttons; one regular control high.
     static let x6: CGFloat = 24
-    /// 7.23: a drop zone's inner margin.
-    static let x7: CGFloat = 28
     /// Top of an empty state or first-run block.
     static let x8: CGFloat = 32
     /// 7.23: a drop zone's least height (the uninstaller, AppCleaner-style).
@@ -82,7 +80,6 @@ enum AOMSpace {
 // MARK: - Layout sizes
 
 enum AOMSize {
-    static let directoryTileMin: CGFloat = 220
     static let workspaceModeWidth: CGFloat = 240
     /// Global sidebar, wide enough for task groups and the search label.
     static let sidebarMin: CGFloat = 220
@@ -182,7 +179,6 @@ enum AOMSize {
 /// brightness, emphasis is medium or semibold, never bold. Nothing in a
 /// sentence is below 11 pt.
 enum AOMFont {
-    static let workspaceTitle = Font.system(.title, design: .rounded).weight(.semibold)
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Body (13) semibold: compact status sentences.
@@ -610,14 +606,8 @@ enum AOMIcon {
     static let identityRow: CGFloat = 20
     /// Sidebar rows: the glyph alone in the tool's hue (Things).
     static let sidebarGlyph: CGFloat = 18
-    /// The action bar at the bottom of a page.
-    static let identityBar: CGFloat = 18
     /// Explore cards and Workspace module tiles.
     static let identityCard: CGFloat = 30
-    /// A page's identity header.
-    static let identityHeader: CGFloat = 32
-    /// Empty states and the Workspace banner.
-    static let identityHero: CGFloat = 44
     /// 7.14: a page's hero mark (System Settings 26, Stats, Bartender 7 panes).
     /// 7.22 (report §5.3.4): 28 (was 36) — identity colour as a mark, not a slide title.
     static let heroMark: CGFloat = 28
@@ -699,7 +689,6 @@ enum AOMTranslucency {
     }
 
     static var pageAlphaLight: CGFloat { level.page.light }
-    static var pageAlphaDark: CGFloat { level.page.dark }
 
     /// The user's switch, before the accessibility settings.
     static var userOn: Bool { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? defaultOn }

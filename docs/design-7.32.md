@@ -78,7 +78,11 @@ Changes:
   `GesturePreviewKind.of`, 110 gestures → 55 entries, −91 lines). Measured again: the type-check time over the
   threshold fell from 52.6 s to 32.0 s (−39 %), and 35.8 s on a second run of the same code (−32 %). Runner speed
   varies: a third run of the same code measured 11.6 s, so compare runs side by side, not across days.
-- **Dead code**: all 2,565 private functions are called in their own files (earlier passes removed the rest); the
-  module-wide scan is Periphery's job (its own build ran past 50 min; it now scans our index store).
+- **Dead code**: all 2,565 private functions are called in their own files (earlier passes removed the rest).
+  Periphery 3.8 on our indexed debug build (tests excluded) reports 510 items: 160 assign-only properties (kept: some
+  exist to hold an object, such as the single-instance lease), 32 unused parameters (kept), and 318 unused
+  declarations. 125 unused functions are named in tests (helpers kept for their tests, left for a separate pass); 10
+  unused initializers were kept (their labels appear in tests or the hardware helper). Removed: 29 functions and 10
+  static values that nothing in the app, the tests or the helper names — 226 lines in 29 files.
 
 Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (about 172k lines of code).

@@ -15,7 +15,6 @@ final class PresenterOverlay {
     /// 7.29: Spotlight darkens displays without the pointer too (default off).
     static let dimOthersKey = "AOMPresenterSpotlightDimsOthers"
     static let colors: [NSColor] = [.systemRed, .systemYellow, .systemGreen, .systemBlue, .white]
-    static let colorNames = ["red", "yellow", "green", "blue", "white"]
 
     enum Pointer: String, CaseIterable {
         case none, spotlight, highlight

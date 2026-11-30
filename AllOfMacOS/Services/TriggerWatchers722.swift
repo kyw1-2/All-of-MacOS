@@ -67,9 +67,6 @@ final class MicrophoneActivityWatcher {
         return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) == noErr && running != 0
     }
 
-    /// Whether the default microphone is in use right now (no listener).
-    static var isMicrophoneInUse: Bool { defaultInputDevice().map(isRunning) ?? false }
-
     private func attachToDefault() {
         guard let next = Self.defaultInputDevice() else { detach(); return }
         if next != device {

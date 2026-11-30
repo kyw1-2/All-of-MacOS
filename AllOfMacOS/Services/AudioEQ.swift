@@ -155,20 +155,6 @@ struct AudioEQ: Equatable {
         return maximum > 1.0001 ? Float(1 / (maximum * 1.01)) : 1
     }
 
-    /// One biquad over a deinterleaved run. Pure: state comes in and goes out.
-    static func runBiquad(_ c: Coefficients, input: [Float], state: (Float, Float)) -> ([Float], (Float, Float)) {
-        var x1 = state.0, x2 = state.1
-        var y1: Float = 0, y2: Float = 0
-        var output = [Float](repeating: 0, count: input.count)
-        for index in input.indices {
-            let x0 = input[index]
-            let y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
-            output[index] = y0
-            x2 = x1; x1 = x0; y2 = y1; y1 = y0
-        }
-        return (output, (x1, x2))
-    }
-
     /// Whole EQ over a mono run — the unit-test surface (allocates freely).
     /// Zero-dB bands are skipped entirely: they are identities, and running
     /// them anyway costs float rounding for no effect.

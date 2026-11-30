@@ -150,12 +150,6 @@ enum ClipboardSecretScanner {
         return forms
     }
 
-    /// Representations that hold pixels only. Their recognised text is
-    /// scanned instead of their bytes.
-    static func isBinaryImageType(_ type: String) -> Bool {
-        imageTypes.contains(type)
-    }
-
     private static let imageTypes: Set<String> = [
         NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
         "public.jpeg", "public.heic", "public.heif", "org.webmproject.webp", "com.compuserve.gif",
