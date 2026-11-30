@@ -53,3 +53,31 @@ Kept from 7.30: the neutral chrome, the system-accent sidebar, the tool-window s
 4. Live previews of choices in Settings (Appearance as small previews; Docktor, settings teardowns).
 5. The remaining middle-dot strings in rows and the launcher (row details, where they are the platform's meta form).
 6. Motion event table enforcement (`withAnimation` count) and density tiers (open since 7.30).
+
+## 4. Build time and code size (2026-11-30)
+
+Measured on GitHub's runners before changing anything:
+
+| What | Minutes |
+|---|---|
+| Tests with a warm cache (build + 862 tests) | 4.6–7.7 of a 5.5–8 min job |
+| `tests.yml -f package=true` (adds the release build and DMG) | +21.4 |
+| Release workflow: tests ∥ signed release build | 5.4 ∥ 17.4 (16.8 of it `swift build -c release`) |
+| UI snapshots (80 windows, one runner) | ~25 |
+| Waiting for a runner while snapshots and tests overlap | up to 25 |
+
+Changes:
+- **Process**: checks run without `package=true`; the release build happens once, in the release workflow (about
+  21 min saved per check).
+- **Snapshots**: one runner per appearance (`ui-snapshots.yml` matrix; artifacts `aom-ui-snapshots-light/-dark`).
+- **`code-health.yml`** (on `[health]`): a clean debug build that lists every function or expression taking ≥ 150 ms
+  to type-check, and a Periphery scan of our own indexed build.
+- **Type-check hotspots** (the whole-module release build type-checks in one process, so they add up there): 46
+  `cond ? [.isSelected, .isButton] : .isButton` traits → `AccessibilityTraits.aomSelected/aomIf`; weather unit
+  conversion 4.9 s, the menu bar editor's icon 4.4 s, EQ headroom 1.0 s, the gesture preview 1.4 s (now data:
+  `GesturePreviewKind.of`, 110 gestures → 55 entries, −91 lines). Measured again: the time over the threshold fell
+  from 105.1 s to 64.0 s (−39 %).
+- **Dead code**: all 2,565 private functions are called in their own files (earlier passes removed the rest); the
+  module-wide scan is Periphery's job (its own build ran past 50 min; it now scans our index store).
+
+Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (about 172k lines of code).
