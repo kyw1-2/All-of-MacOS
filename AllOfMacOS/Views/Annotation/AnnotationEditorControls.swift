@@ -295,11 +295,11 @@ struct AnnotationResizeDialog: View {
                 }
 
             Toggle("Flatten Annotations", isOn: $flattenAnnotations)
-            Text("This action will flatten all annotations, making them uneditable.")
+            AOMFootnote("Annotations become part of the picture", detail: "This action will flatten all annotations, making them uneditable.")
                 .font(AOMFont.caption).foregroundStyle(.secondary)
 
             if !dimensionsValid {
-                Text("Dimensions must be 1–16,384 pixels and at most 100 million pixels total.")
+                AOMFootnote("1–16,384 px per side, 100 MP at most", detail: "Dimensions must be 1–16,384 pixels and at most 100 million pixels total.")
                     .font(AOMFont.caption).foregroundStyle(.red)
             }
             HStack {

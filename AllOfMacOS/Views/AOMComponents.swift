@@ -192,7 +192,8 @@ struct AOMPageHeader<Trailing: View>: View {
 
     private var headerText: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            headline(font: AOMFont.heroTitle)
+            // 7.30 (design spec v2, hierarchy): the page's one large element.
+            headline(font: AOMFont.focus)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
                 Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -659,7 +660,7 @@ struct AOMModuleBadge: View {
     }
 
     var body: some View {
-        let pageColor = pageTab.map { $0.identity.isBrand ? AOMBrand.start : $0.identity.color }
+        let pageColor = pageTab.map { $0.identity.color }
         AOMAppIcon(AOMIdentity(symbol: symbol, color: color ?? pageColor ?? AOMBrand.graphite),
                    size: size, active: active)
     }
@@ -932,7 +933,7 @@ struct AOMNotice<Actions: View>: View {
         // 6.1: a card, not a coloured box — the tone lives in the glyph's
         // tinted plate and a hairline in the tone (Linear's inline banners).
         HStack(alignment: .center, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-            AOMAppIcon(AOMIdentity(symbol: semantic.symbol, color: semantic.color), size: 26)
+            AOMAppIcon(AOMIdentity(symbol: semantic.symbol, color: semantic.color), size: 26, colored: true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1108,7 +1109,7 @@ struct AOMHeroBand<Content: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
             // 7.18: the tool's own colour stays (identity, 7.14); off dims it.
-            AOMAppIcon(identity, size: AOMIcon.heroMark, active: true, style: .solid)
+            AOMAppIcon(identity, size: AOMIcon.heroMark, active: true, style: .solid, colored: true)
                 .opacity(active ? 1 : 0.6)
             content
         }

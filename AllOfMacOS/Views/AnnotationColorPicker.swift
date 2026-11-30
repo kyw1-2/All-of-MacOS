@@ -81,7 +81,7 @@ struct AnnotationColorPickerView: View {
                     .accessibilityLabel("Add to My Colors")
                 }
                 if library.myColors.isEmpty {
-                    Text("Click + to save the current colour. Right-click a saved colour to update or remove it.")
+                    AOMFootnote("+ saves the current colour", detail: "Click + to save the current colour. Right-click a saved colour to update or remove it.")
                         .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

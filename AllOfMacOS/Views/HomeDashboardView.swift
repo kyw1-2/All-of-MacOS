@@ -1816,7 +1816,7 @@ private struct WorkspaceQuickAction: View {
                 ProgressView().controlSize(.small)
             } else {
                 AOMAppIcon(AOMIdentity(symbol: symbol, color: live ? AOMColor.recording : tint),
-                           size: 28, active: active)
+                           size: 28, active: active, colored: live)
                     .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
             }
         }

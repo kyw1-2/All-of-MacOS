@@ -1199,7 +1199,7 @@ struct AOMHUDContent: View {
             // 5.0: the HUD wears a mark like Swish's live tooltips — the
             // state's colour on a squircle, readable over any wallpaper.
             AOMAppIcon(AOMIdentity(symbol: symbol, color: tone?.color ?? AOMColor.accent),
-                       size: AOMIcon.hudGlyph + AOMSpace.x2)
+                       size: AOMIcon.hudGlyph + AOMSpace.x2, colored: true)
             Text(title)
                 .font(AOMFont.headline)
                 .foregroundStyle(AOMColor.text)

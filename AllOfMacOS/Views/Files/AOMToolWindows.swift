@@ -121,6 +121,15 @@ enum AOMFileToolsLauncher {
         let urls = parts[1].split(separator: "|").map { URL(fileURLWithPath: String($0)) }
         switch parts[0] {
         case "zip": openZip(urls.first)
+        // 7.30: the four tool windows of the design pass, with sample files.
+        case "archives": archives(urls.first)
+        case "convert": convertMedia(urls)
+        case "compare": compareFiles(urls)
+        case "twofactor":
+            AOMToolWindows.shared.show("twofactor-preview", title: "2FA Codes", size: NSSize(width: 520, height: 580),
+                                       minSize: NSSize(width: 440, height: 420), autosave: "AOMTwoFactorPreview") {
+                TwoFactorView(vault: TwoFactorVault.previewSample())
+            }
         case "pdfs": comparePDFs(urls)
         case "folders": compareFolders(urls)
         case "storageMap":

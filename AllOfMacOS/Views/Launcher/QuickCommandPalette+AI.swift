@@ -306,7 +306,7 @@ extension QuickCommandPalette {
                                 primary: PaletteAction(title: "Continue Chat", symbol: "arrow.uturn.forward", effect: .stay) {
                                     ai.load(record)
                                 })
-            row.identity = AOMIdentity(symbol: "bubble.left.and.text.bubble.right", color: AOMBrand.start)
+            row.identity = AOMIdentity(symbol: "bubble.left.and.text.bubble.right", color: AOMColor.accent)
             items.append(row)
         }
         var models = screenRow("ai.models", "Choose Model…", "\(ai.model.title) · \(ai.model.provider.title)", icon: "cpu",

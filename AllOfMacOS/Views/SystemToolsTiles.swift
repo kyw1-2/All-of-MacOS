@@ -501,7 +501,7 @@ struct ProcessReviewSheet: View {
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             .frame(minHeight: 160)
             HStack {
-                Text("Quit asks the process to stop (SIGTERM). Processes of other users can't be stopped from here.")
+                AOMFootnote("Quit sends SIGTERM; other users' processes stay", detail: "Quit asks the process to stop (SIGTERM). Processes of other users can't be stopped from here.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 Spacer()
                 Button("Done", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())

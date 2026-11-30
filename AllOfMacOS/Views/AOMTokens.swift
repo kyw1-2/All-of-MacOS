@@ -229,6 +229,13 @@ enum AOMFont {
     static let entry = Font.title3
     /// 7.23 (DeepSeek design reference §4): calculator answers, right-aligned figures.
     static let monoNumber = Font.system(size: 15, weight: .medium, design: .monospaced)
+    /// 7.30 (design spec v2, hierarchy): the one large element of a page or
+    /// tool window — its object, number or state — at Title (22 pt).
+    static let focus = Font.title.weight(.semibold)
+    /// The focal number in digits that must not jump (a count, a size).
+    static let focusNumber = Font.title.weight(.semibold).monospacedDigit()
+    /// A one-time code, read aloud digit by digit: 28 pt monospaced.
+    static let focusCode = Font.system(size: 28, weight: .semibold, design: .monospaced)
 }
 
 // MARK: - Corner radii (continuous corners everywhere)

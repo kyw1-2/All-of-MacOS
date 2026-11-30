@@ -34,7 +34,7 @@ struct BackupSheet: View {
                 .frame(minHeight: 180)
             }
             HStack {
-                Text("Mirror moves deleted files to .aom-safetynet on the destination for 7 days. Backing up protected folders needs Full Disk Access.")
+                AOMFootnote("Mirror keeps deleted files for 7 days", detail: "Mirror moves deleted files to .aom-safetynet on the destination for 7 days. Backing up protected folders needs Full Disk Access.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)

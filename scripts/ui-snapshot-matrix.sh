@@ -10,6 +10,17 @@ mkdir -p "$OUT"
 DOMAIN=AllOfMacOS
 defaults write "$DOMAIN" AOMHasSeenTutorial -bool true
 
+# 7.30: sample files for the tool windows (Archives, Convert Media, Compare Files).
+SAMPLES="$(mktemp -d "${TMPDIR:-/tmp}/AOMSamples-XXXX")"
+mkdir -p "$SAMPLES/프로젝트/docs" "$SAMPLES/프로젝트/images"
+for i in $(seq 1 18); do printf 'line %s\n' "$i" > "$SAMPLES/프로젝트/docs/노트-$i.txt"; done
+cp /System/Library/Sounds/Glass.aiff "$SAMPLES/프로젝트/images/" 2>/dev/null || true
+(cd "$SAMPLES" && /usr/bin/tar -cJf sample.tar.xz 프로젝트)
+seq 1 160 | sed 's/^/let value = /' > "$SAMPLES/before.swift"
+seq 1 160 | sed 's/^/let value = /; 40s/.*/let value = 40 \/\/ changed/; 80,82d; 120a\
+let added = true' > "$SAMPLES/after.swift"
+for s in Glass Ping Submarine; do cp "/System/Library/Sounds/$s.aiff" "$SAMPLES/" 2>/dev/null || true; done
+
 shot() { # name, extra args...
   local name="$1"; shift
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
@@ -50,6 +61,10 @@ for mode in light dark; do
   shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
   shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
   shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
+  shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
+  shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
+  shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
+  shot "tool-twofactor-${mode}" --aom-preview-file-tool "twofactor:sample" --aom-preview-activate
 done
 defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true
 ls "$OUT" | wc -l

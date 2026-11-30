@@ -121,7 +121,7 @@ extension QuickCommandPalette {
                 return nil
             }
         case .sendTo(let payload)?:
-            return RouteHeader(symbol: "paperplane.fill", tint: AOMBrand.start, title: "Send “\(payload.title.prefix(60))”",
+            return RouteHeader(symbol: "paperplane.fill", tint: AOMColor.accent, title: "Send “\(payload.title.prefix(60))”",
                                detail: String(payload.text.prefix(220)).replacingOccurrences(of: "\n", with: " "))
         case .hotkey(_, let title)?:
             return RouteHeader(symbol: "keyboard", tint: AOMColor.accent, title: "Press the New Hotkey for “\(title)”",

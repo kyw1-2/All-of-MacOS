@@ -93,74 +93,142 @@ struct FileCompareView: View {
     @State private var showDifference = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                pick("Left", url: model.left) { model.left = $0 }
-                pick("Right", url: model.right) { model.right = $0 }
-                Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
-                Button("Compare") { model.compare() }.disabled(model.left == nil || model.right == nil || model.busy)
-            }
-            if !model.summary.isEmpty { Text(model.summary).font(.callout).foregroundStyle(.secondary) }
+        AOMToolScaffold(focus: focus, detail: focusDetail, focusFont: AOMFont.focusNumber,
+                        help: "Text files are compared line by line, images pixel by pixel. Two PDFs open Compare PDFs.",
+                        helpTopic: "Compare Files") {
+            AOMSourceWell(role: "Left", url: model.left) { pick { model.left = $0 } }
+                .frame(maxWidth: 280)
+            Button {
+                (model.left, model.right) = (model.right, model.left)
+                if model.left != nil, model.right != nil { model.compare() }
+            } label: { Image(systemName: "arrow.left.arrow.right") }
+                .help("Swap the two files")
+                .disabled(model.left == nil && model.right == nil)
+            AOMSourceWell(role: "Right", url: model.right) { pick { model.right = $0 } }
+                .frame(maxWidth: 280)
+            Spacer(minLength: AOMSpace.x2)
+            Button("Compare") { model.compare() }
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.left == nil || model.right == nil || model.busy)
+        } content: {
             switch model.content {
             case .none:
-                Text("Choose two text files or two images. Two PDFs open Compare PDFs.").foregroundStyle(.secondary)
-                Spacer()
+                AOMSectionCard("Differences", fillsHeight: true) {
+                    AOMEmptyState("Choose two files", systemImage: "rectangle.split.2x1",
+                                  message: "Two texts or two images.")
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                }
             case .unsupported(let message):
-                Text(message).foregroundStyle(.orange)
-                Spacer()
+                AOMNotice(.warning, "Can't compare these", detail: message)
+                Spacer(minLength: 0)
             case .text:
-                textView
+                textCard
             case .image:
-                imageView
+                imageCard
             }
+        } status: {
+            if model.busy { ProgressView().controlSize(.small); Text("Comparing…") }
+            else if let left = model.left, let right = model.right, model.content != FileCompareModel.Content.none {
+                Text("\(left.lastPathComponent) → \(right.lastPathComponent)").truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
         }
-        .padding(16)
-        .frame(minWidth: 760, minHeight: 480, alignment: .topLeading)
+        .frame(minWidth: 760, minHeight: 480)
     }
 
-    private func pick(_ title: String, url: URL?, set: @escaping (URL) -> Void) -> some View {
-        Button(url?.lastPathComponent ?? "\(title)…") {
-            let panel = NSOpenPanel()
-            if panel.runModal() == .OK, let picked = panel.url { set(picked) }
+    // MARK: Focus
+
+    private var removed: Int { model.rows.filter { $0.changed && $0.left != nil }.count }
+    private var added: Int { model.rows.filter { $0.changed && $0.right != nil }.count }
+
+    private var focus: String? {
+        switch model.content {
+        case .text: return removed + added == 0 ? "Identical" : "−\(removed.formatted())  +\(added.formatted())"
+        case .image: return model.summary.isEmpty ? nil : model.summary.replacingOccurrences(of: " of the picture", with: "")
+        default: return nil
         }
-        .help(url?.path ?? "Choose the \(title.lowercased()) file")
     }
 
-    private var textView: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
-                    HStack(alignment: .top, spacing: 8) {
-                        cell(row.left, tint: row.changed ? (row.left == nil ? .clear : .red) : .clear)
-                        cell(row.right, tint: row.changed ? (row.right == nil ? .clear : .green) : .clear)
+    private var focusDetail: String? {
+        switch model.content {
+        case .text: return removed + added == 0 ? "line for line" : "lines removed and added, of \(model.rows.count.formatted())"
+        case .image: return showDifference ? "showing only what differs" : nil
+        default: return nil
+        }
+    }
+
+    private func pick(_ set: @escaping (URL) -> Void) {
+        let panel = NSOpenPanel()
+        if panel.runModal() == .OK, let picked = panel.url { set(picked) }
+    }
+
+    // MARK: Text
+
+    private var textCard: some View {
+        AOMSectionCard("Lines", fillsHeight: true, contentPadding: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    columnTitle(model.left?.lastPathComponent ?? "Left")
+                    AOMDivider(axis: .vertical)
+                    columnTitle(model.right?.lastPathComponent ?? "Right")
+                }
+                .frame(height: AOMSize.rowSingle)
+                AOMDivider()
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
+                            HStack(spacing: 0) {
+                                cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
+                                AOMDivider(axis: .vertical)
+                                cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
+                            }
+                        }
                     }
+                    .font(AOMFont.mono)
                 }
             }
-            .font(.system(.caption, design: .monospaced))
         }
     }
 
-    private func cell(_ text: String?, tint: Color) -> some View {
-        Text(text ?? " ")
+    private func columnTitle(_ name: String) -> some View {
+        Text(name).font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary)
+            .lineLimit(1).truncationMode(.middle)
+            .padding(.horizontal, AOMSpace.x2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .background(tint.opacity(0.15))
+    }
+
+    private func cell(_ text: String?, tint: Color?) -> some View {
+        Text(text ?? " ")
+            .foregroundStyle(text == nil ? AOMColor.textTertiary : AOMColor.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x0_5)
+            .background(tint.map { $0.opacity(0.12) } ?? Color.clear)
             .textSelection(.enabled)
     }
 
-    private var imageView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Show only what differs", isOn: $showDifference)
-            if !showDifference {
-                HStack {
-                    Text("Left").font(.caption)
-                    Slider(value: $overlay, in: 0...1).frame(maxWidth: 320)
-                        .accessibilityLabel("Blend between the left and the right image")
-                    Text("Right").font(.caption)
-                }
+    // MARK: Images
+
+    private var imageCard: some View {
+        AOMSectionCard("Pictures", fillsHeight: true, accessory: {
+            Picker("View", selection: $showDifference) {
+                Text("Blend").tag(false)
+                Text("Difference").tag(true)
             }
-            GeometryReader { _ in
+            .aomSegmented()
+            .labelsHidden()
+            .fixedSize()
+        }, content: {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                if !showDifference {
+                    HStack(spacing: AOMSpace.x2) {
+                        Text("Left").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Slider(value: $overlay, in: 0...1).frame(maxWidth: 320)
+                            .accessibilityLabel("Blend between the left and the right image")
+                        Text("Right").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    }
+                }
                 ZStack {
                     if showDifference, let difference = model.differenceImage {
                         Image(decorative: difference, scale: 1).resizable().scaledToFit()
@@ -171,7 +239,7 @@ struct FileCompareView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
+        })
     }
 }
 

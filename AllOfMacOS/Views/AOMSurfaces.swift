@@ -437,8 +437,7 @@ struct AOMWorkspaceBackground: View {
                                            blendingMode: .behindWindow, state: .followsWindowActiveState)
                     RadialGradient(colors: [AOMColor.accent.opacity(colorScheme == .dark ? 0.16 : 0.09), .clear],
                                    center: .topTrailing, startRadius: 24, endRadius: 620)
-                    RadialGradient(colors: [AOMBrand.start.opacity(colorScheme == .dark ? 0.10 : 0.05), .clear],
-                                   center: .bottomLeading, startRadius: 24, endRadius: 520)
+                    // 7.30: no brand light on the chrome (the gradient is the app icon's).
                 }
             } else {
                 AOMColor.canvas
@@ -669,20 +668,14 @@ struct AOMEmptyState<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: AOMSpace.x2) {
-            if let pageTab {
-                // 5.0: the empty page shows whose page it is, in its hue.
-                // 7.14: the solid squircle of the page's hero band, lifted.
-                let hue = pageTab.identity.isBrand ? AOMBrand.start : pageTab.identity.color
-                AOMAppIcon(AOMIdentity(symbol: systemImage, color: hue), size: AOMIcon.identityHero, style: .solid)
-                    .padding(.bottom, AOMSpace.x1)
-            } else {
-                Image(systemName: systemImage)
-                    .font(.system(size: AOMIcon.empty, weight: .regular))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(height: AOMIcon.empty)
-                    .accessibilityHidden(true)
-            }
+            // 7.30 (design spec v2, colour): the page's hue stays in its
+            // header; an empty state is a neutral glyph.
+            Image(systemName: systemImage)
+                .font(.system(size: AOMIcon.empty, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(AOMColor.textSecondary)
+                .frame(height: AOMIcon.empty)
+                .accessibilityHidden(true)
             VStack(spacing: AOMSpace.x1) {
                 Text(title)
                     .font(pageTab == nil ? AOMFont.bodyEmphasis : AOMFont.title)

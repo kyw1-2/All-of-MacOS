@@ -1293,7 +1293,7 @@ private struct EqualizerSheet: View {
                 Button("Done", action: onDone).keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             AudioEqualizerControls(gains: gains, enabled: enabled, onChange: onBand)
-            Text("Boosted bands lower the overall level first so loud passages stay clean; Magic Boost restores loudness.")
+            AOMFootnote("Boosts lower the level first to stay clean", detail: "Boosted bands lower the overall level first so loud passages stay clean; Magic Boost restores loudness.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding(AOMSpace.x4)

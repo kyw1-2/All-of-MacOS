@@ -63,7 +63,9 @@ extension AOMMainTab {
     /// The destination's fixed identity (symbol + hue).
     var identity: AOMIdentity {
         switch self {
-        case .home: return AOMIdentity(symbol: "square.grid.2x2.fill", color: AOMBrand.start, isBrand: true)
+        // 7.30 (design spec v2, colour): the brand gradient stays on the app
+        // icon; Workspace is the neutral home of the other tools.
+        case .home: return AOMIdentity(symbol: "square.grid.2x2.fill", color: AOMBrand.graphite)
         case .gestures: return AOMIdentity(symbol: "bolt.fill", color: AOMModule.automation.hue)
         case .snapping: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
         case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)
@@ -145,32 +147,43 @@ struct AOMAppIcon: View {
     var size: CGFloat = AOMIcon.identityRow
     var active = true
     var style: AOMMarkStyle = .tinted
+    /// 7.30 (design spec v2, colour): a mark carries its hue only where the
+    /// hue is information — the page's own header (`AOMHeroBand`) and status
+    /// (notices, live recording, tones). Lists, the sidebar, the palette and
+    /// Settings rows draw it neutral, so a screen has at most the accent and
+    /// a status colour.
+    var colored = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.backgroundProminence) private var prominence
 
     init(_ identity: AOMIdentity, size: CGFloat = AOMIcon.identityRow, active: Bool = true,
-         style: AOMMarkStyle = .tinted) {
+         style: AOMMarkStyle = .tinted, colored: Bool = false) {
         self.identity = identity
         self.size = size
         self.active = active
         self.style = style
+        self.colored = colored
     }
 
     init(_ tab: AOMMainTab, size: CGFloat = AOMIcon.identityRow, active: Bool = true,
-         style: AOMMarkStyle = .tinted) {
-        self.init(tab.identity, size: size, active: active, style: style)
+         style: AOMMarkStyle = .tinted, colored: Bool = false) {
+        self.init(tab.identity, size: size, active: active, style: style, colored: colored)
     }
 
     private var hue: Color {
         guard active else { return AOMColor.textTertiary }
+        guard colored else { return AOMColor.textSecondary }
         return identity.isBrand ? AOMBrand.start : identity.color
     }
+
+    /// A neutral mark is never a white glyph on grey: it's the quiet plate.
+    private var shownStyle: AOMMarkStyle { !colored && style == .solid ? .tinted : style }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: (size * 0.28).rounded(), style: .continuous)
         let onSelection = prominence == .increased
-        switch style {
+        switch shownStyle {
         case .glyph:
             Image(systemName: identity.symbol)
                 .font(.system(size: (size * 0.78).rounded(), weight: .medium))
@@ -184,7 +197,8 @@ struct AOMAppIcon: View {
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(onSelection ? Color.white : hue)
                 .frame(width: size, height: size)
-                .background(onSelection ? Color.white.opacity(0.2) : hue.opacity(scheme == .dark ? 0.2 : 0.12), in: shape)
+                .background(onSelection ? Color.white.opacity(0.2)
+                                : (colored ? hue.opacity(scheme == .dark ? 0.2 : 0.12) : AOMColor.track), in: shape)
                 .overlay {
                     if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
                 }

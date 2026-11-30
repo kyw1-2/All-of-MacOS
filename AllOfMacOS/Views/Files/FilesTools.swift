@@ -646,7 +646,7 @@ struct BatchRenameSheet: View {
                         .fixedSize()
                 }
             }
-            Text("{name} the old name · {n} 1, 2, 3 · {nn} 01, 02 · {date} today. Extensions stay.")
+            AOMFootnote("{name} {n} {nn} {date} · extensions stay", detail: "{name} the old name · {n} 1, 2, 3 · {nn} 01, 02 · {date} today. Extensions stay.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             List(rows) { row in
                 HStack(spacing: AOMSpace.x2) {

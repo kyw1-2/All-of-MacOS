@@ -71,61 +71,117 @@ struct MediaConvertView: View {
     @ObservedObject var model: MediaConvertModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button("Add Files…") {
-                    let panel = NSOpenPanel()
-                    panel.allowsMultipleSelection = true
-                    panel.allowedContentTypes = [.movie, .audio, .image]
-                    if panel.runModal() == .OK { model.add(panel.urls) }
-                }
-                Button("Clear") { model.jobs = [] }.disabled(model.jobs.isEmpty || model.running)
-                Spacer()
-                if model.kind == nil, !model.jobs.isEmpty {
-                    Text("Add only videos, only sounds or only images at a time.").font(.caption).foregroundStyle(.orange)
-                }
+        AOMToolScaffold(focus: focus, detail: focusDetail,
+                        help: "Copies go next to the originals, which stay as they are. GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.",
+                        helpTopic: "Convert Media") {
+            Button("Add…") { addFiles() }
+            Button("Clear") { model.jobs = [] }.disabled(model.jobs.isEmpty || model.running)
+            Spacer(minLength: AOMSpace.x2)
+            Picker("Convert to", selection: $model.presetID) {
+                ForEach(model.presets) { Text($0.title).tag($0.id) }
             }
-            List(model.jobs) { job in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(job.source.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        if let output = job.output {
-                            Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([output]) }.controlSize(.small)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(model.presets.isEmpty || model.running)
+            if model.running {
+                Button("Stop") { model.stop() }
+            } else {
+                Button("Convert") { model.start() }
+                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.presets.isEmpty || pending == 0)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                if model.kind == nil, !model.jobs.isEmpty {
+                    AOMNotice(.warning, "One kind at a time", detail: "Videos, sounds and images have different formats.") {
+                        Button("Clear") { model.jobs = [] }
+                    }
+                }
+                AOMToolListCard("Files", detail: model.jobs.isEmpty ? nil : "\(model.jobs.count)", isEmpty: model.jobs.isEmpty) {
+                    List(model.jobs) { job in row(job) }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                } empty: {
+                    AOMEmptyState("No files yet", systemImage: "arrow.triangle.2.circlepath",
+                                  message: "Drop videos, sounds or images here.") {
+                        Button("Add Files…") { addFiles() }
+                    }
+                }
+                .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+                    for provider in providers {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            if let url { DispatchQueue.main.async { model.add([url]) } }
                         }
                     }
-                    if model.running || job.output != nil { ProgressView(value: job.progress).controlSize(.small) }
-                    if let result = job.result {
-                        Text(result).font(.caption).foregroundStyle(job.failed ? Color.orange : Color.secondary).lineLimit(2)
-                    }
+                    return true
                 }
             }
-            .listStyle(.inset)
-            .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-                for provider in providers {
-                    _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                        if let url { DispatchQueue.main.async { model.add([url]) } }
-                    }
-                }
-                return true
-            }
-            HStack {
-                Picker("Convert to", selection: $model.presetID) {
-                    ForEach(model.presets) { Text($0.title).tag($0.id) }
-                }
-                .frame(maxWidth: 320)
-                .disabled(model.presets.isEmpty)
-                Spacer()
-                if model.running { Button("Stop") { model.stop() } }
-                Button("Convert") { model.start() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.presets.isEmpty || model.running || model.jobs.isEmpty)
-            }
-            Text("Copies go next to the originals, which stay as they are. GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.")
-                .font(.caption).foregroundStyle(.secondary)
+        } status: {
+            if model.running { ProgressView().controlSize(.small) }
+            Text(statusText)
+            Spacer(minLength: 0)
         }
-        .padding(16)
-        .frame(minWidth: 520, minHeight: 420, alignment: .topLeading)
+        .frame(minWidth: 560, minHeight: 440)
+    }
+
+    private var done: Int { model.jobs.filter { $0.output != nil }.count }
+    private var failed: Int { model.jobs.filter(\.failed).count }
+    private var pending: Int { model.jobs.filter { $0.output == nil && !$0.failed }.count }
+
+    private var focus: String? {
+        guard !model.jobs.isEmpty else { return nil }
+        let noun: String
+        switch model.kind {
+        case .video: noun = "video"
+        case .audio: noun = "sound"
+        case .image: noun = "image"
+        case .none: noun = "file"
+        }
+        return "\(model.jobs.count) \(noun)\(model.jobs.count == 1 ? "" : "s")"
+    }
+
+    private var focusDetail: String? {
+        model.presets.first(where: { $0.id == model.presetID }).map { "to \($0.title)" }
+    }
+
+    private var statusText: String {
+        if model.jobs.isEmpty { return "" }
+        var parts = ["\(done) of \(model.jobs.count) converted"]
+        if failed > 0 { parts.append("\(failed) failed") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func row(_ job: MediaConvertModel.Job) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: job.failed ? "exclamationmark.triangle.fill" : (job.output != nil ? "checkmark.circle.fill" : "doc"))
+                    .foregroundStyle(job.failed ? AOMColor.warning : (job.output != nil ? AOMColor.success : AOMColor.textSecondary))
+                    .frame(width: AOMIcon.row)
+                Text(job.source.lastPathComponent).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: AOMSpace.x2)
+                if let output = job.output {
+                    Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([output]) }.controlSize(.small)
+                }
+            }
+            if model.running, job.output == nil, !job.failed {
+                ProgressView(value: job.progress).controlSize(.small).padding(.leading, AOMIcon.row + AOMSpace.x2)
+            }
+            if let result = job.result {
+                Text(result).font(AOMFont.callout)
+                    .foregroundStyle(job.failed ? AOMColor.warningText : AOMColor.textSecondary)
+                    .lineLimit(1).truncationMode(.middle).help(result)
+                    .padding(.leading, AOMIcon.row + AOMSpace.x2)
+            }
+        }
+        .padding(.vertical, AOMSpace.x1)
+    }
+
+    private func addFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.movie, .audio, .image]
+        if panel.runModal() == .OK { model.add(panel.urls) }
     }
 }
 
@@ -134,8 +190,8 @@ extension AOMFileToolsLauncher {
     static func convertMedia(_ urls: [URL] = []) {
         let model = MediaConvertModel()
         model.add(urls)
-        AOMToolWindows.shared.show("convert:" + UUID().uuidString, title: "Convert Media", size: NSSize(width: 620, height: 520),
-                                   minSize: NSSize(width: 520, height: 420), autosave: "AOMConvertWindow") {
+        AOMToolWindows.shared.show("convert:" + UUID().uuidString, title: "Convert Media", size: NSSize(width: 680, height: 560),
+                                   minSize: NSSize(width: 560, height: 440), autosave: "AOMConvertWindow") {
             MediaConvertView(model: model)
         }
     }

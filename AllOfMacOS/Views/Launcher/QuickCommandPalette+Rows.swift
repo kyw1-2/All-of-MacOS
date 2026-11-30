@@ -294,7 +294,7 @@ extension QuickCommandPalette {
         case "kill", "uninstall", "review": return AOMModule.systemTools.hue
         case "sound": return AOMModule.audio.hue
         case "cliphistory": return AOMModule.clipboard.hue
-        case "ai": return AOMBrand.start
+        case "ai": return AOMColor.accent
         case "awake": return AOMModule.focus.hue
         case "battery": return AOMColor.success
         // 7.2
@@ -303,7 +303,7 @@ extension QuickCommandPalette {
         case "snippet", "snippets": return AOMModule.textActions.hue
         case "event", "schedule": return AOMColor.danger
         case "contact", "contacts": return AOMModule.tiling.hue
-        case "send": return AOMBrand.start
+        case "send": return AOMColor.accent
         case "script", "scripts": return AOMBrand.graphite
         case "confirm": return id == "confirm.accept" ? AOMColor.danger : AOMBrand.graphite
         default: return nil
@@ -314,7 +314,7 @@ extension QuickCommandPalette {
     /// system-wide rows.
     static func sectionColor(_ section: Section) -> Color {
         switch section {
-        case .commands: return AOMBrand.start
+        case .commands: return AOMColor.accent
         case .automations: return AOMModule.automation.hue
         case .clipboard: return AOMModule.clipboard.hue
         case .captures: return AOMModule.capture.hue

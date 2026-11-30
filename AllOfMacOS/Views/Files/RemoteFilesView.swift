@@ -371,7 +371,7 @@ struct RemoteFilesView: View {
                 Text("Failed after 3 tries: " + model.failures.prefix(4).joined(separator: "; "))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText).lineLimit(4)
             }
-            Text("Two-way remembers the last sync, so a file deleted on one side is deleted on the other; local deletions go to the Trash.")
+            AOMFootnote("Two-way repeats deletions; local ones go to the Trash", detail: "Two-way remembers the last sync, so a file deleted on one side is deleted on the other; local deletions go to the Trash.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
     }
@@ -403,7 +403,7 @@ private struct RemoteConnectionEditor: View {
                 case .sftp:
                     TextField("Host", text: $connection.address, prompt: Text("user@host or a ~/.ssh/config name"))
                     TextField("Port", value: $connection.port, format: .number, prompt: Text("22"))
-                    Text("SFTP signs in with your SSH keys or ssh-agent; it can't use a password.")
+                    AOMFootnote("SFTP uses your SSH keys or ssh-agent", detail: "SFTP signs in with your SSH keys or ssh-agent; it can't use a password.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 }
                 TextField("Start in", text: $connection.rootPath)

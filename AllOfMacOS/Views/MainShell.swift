@@ -374,8 +374,10 @@ struct AOMSidebar: View, Equatable {
             // 5.0: the tool's identity mark (System Settings, Loop), so a
             // destination is found by colour and shape before its name.
             // 7.14: solid squircles, as System Settings, Bartender 7 and Ice draw them.
+            // 7.30 (design spec v2): neutral glyphs, Finder-style; the hue
+            // is the page header's.
             AOMAppIcon(tab, size: AOMIcon.sidebarMark,
-                       active: tab == .gestures ? engineOn : true, style: .solid)
+                       active: tab == .gestures ? engineOn : true, style: .glyph)
         }
         .tag(tab)
         .help(tab.shortcutKey.map { "\(tab.title) — ⌘\($0.character)" } ?? tab.title)

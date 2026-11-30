@@ -70,7 +70,7 @@ struct MenuBarItemAliasEditor: View {
                     .accessibilityAddTraits(symbol == choice ? .isSelected : [])
                 }
             }
-            Text("Shown in the Shelf, Strip, launcher and AOM's menu. The real menu bar keeps the app's own picture.")
+            AOMFootnote("Used in AOM's views; the menu bar keeps the app's own", detail: "Shown in the Shelf, Strip, launcher and AOM's menu. The real menu bar keeps the app's own picture.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

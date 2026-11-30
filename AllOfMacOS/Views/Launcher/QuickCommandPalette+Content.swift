@@ -636,7 +636,7 @@ extension QuickCommandPalette {
                                 AOMLauncherController.shared.reveal()
                                 pop(); push(.ai); query = text
                             })
-        ask.identity = AOMIdentity(symbol: "sparkles", color: AOMBrand.start)
+        ask.identity = AOMIdentity(symbol: "sparkles", color: AOMColor.accent)
         items.append(ask)
         for command in PaletteAICommand.all where command.needsSelection {
             guard let prompt = PaletteAICommand.fill(command.template, selection: text, clipboard: text) else { continue }

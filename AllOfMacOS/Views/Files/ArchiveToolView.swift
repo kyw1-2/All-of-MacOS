@@ -118,73 +118,151 @@ struct ArchiveToolView: View {
     @State private var tab = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: $tab) {
+        AOMToolScaffold(focus: focus, detail: focusDetail,
+                        help: tab == 0
+                            ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links, are left out and named."
+                            : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
+                        helpTopic: "Archives") {
+            Picker("Mode", selection: $tab) {
                 Text("Open").tag(0)
                 Text("Create").tag(1)
             }
             .aomSegmented()
             .labelsHidden()
-            if tab == 0 { openPane } else { createPane }
-            HStack {
-                if model.busy { ProgressView().controlSize(.small); Button("Stop") { model.stop() } }
-                if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            .fixedSize()
+            if tab == 0 { openBar } else { createBar }
+        } content: {
+            if tab == 0 { openContent } else { createContent }
+        } status: {
+            if model.busy {
+                ProgressView().controlSize(.small)
+                Button("Stop") { model.stop() }.controlSize(.small)
             }
+            if let message = model.message { Text(message).truncationMode(.middle).help(message) }
+            Spacer(minLength: 0)
         }
-        .padding(16)
-        .frame(minWidth: 520, minHeight: 420, alignment: .topLeading)
+        .frame(minWidth: 560, minHeight: 440)
     }
 
-    private var openPane: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button("Choose Archive…") {
-                    let panel = NSOpenPanel()
-                    panel.allowsMultipleSelection = false
-                    if panel.runModal() == .OK, let url = panel.url { model.open(url) }
-                }
-                if let archive = model.archive { Text(archive.lastPathComponent).lineLimit(1).truncationMode(.middle) }
+    // MARK: Focus
+
+    private var files: [AOMArchive.Entry] { model.entries.filter { !$0.isDirectory } }
+
+    private var focus: String? {
+        if tab == 0 { return model.archive?.lastPathComponent }
+        return model.sources.isEmpty ? nil : "\(model.sources.count) item\(model.sources.count == 1 ? "" : "s")"
+    }
+
+    private var focusDetail: String? {
+        if tab == 0 {
+            guard model.archive != nil, !model.entries.isEmpty else { return nil }
+            let size = ByteCountFormatter.string(fromByteCount: files.reduce(0) { $0 + max(0, $1.size) }, countStyle: .file)
+            let locked = model.entries.contains(where: \.encrypted) ? " · protected" : ""
+            return "\(files.count.formatted()) files · \(size)\(locked)"
+        }
+        guard !model.sources.isEmpty else { return nil }
+        return "into \(model.format.title)" + (model.newPassword.isEmpty ? "" : " · AES-256")
+    }
+
+    // MARK: Open
+
+    private var openBar: some View {
+        Group {
+            Button("Choose…") {
+                let panel = NSOpenPanel()
+                panel.allowsMultipleSelection = false
+                if panel.runModal() == .OK, let url = panel.url { model.open(url) }
             }
+            Spacer(minLength: AOMSpace.x2)
+            Button("Extract Selected…") { model.extract(selectedOnly: true) }
+                .disabled(model.selection.isEmpty || model.busy)
+            Button("Extract All…") { model.extract(selectedOnly: false) }
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .disabled(model.archive == nil || model.busy)
+        }
+    }
+
+    private var openContent: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if model.needsPassword || !model.password.isEmpty {
-                HStack {
-                    SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
-                    Button("Use Password") { model.load() }
+                AOMNotice(.info, "This archive is protected") {
+                    SecureField("Password", text: $model.password)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 200)
+                        .onSubmit { model.load() }
+                    Button("Unlock") { model.load() }
                 }
             }
-            List(model.entries, selection: $model.selection) { entry in
-                HStack {
-                    Image(systemName: entry.isDirectory ? "folder" : (entry.encrypted ? "lock.doc" : "doc"))
-                        .foregroundStyle(.secondary)
-                    Text(entry.path).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if !entry.isDirectory { Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            AOMToolListCard("Contents", detail: model.entries.isEmpty ? nil : model.entries.count.formatted(), isEmpty: model.entries.isEmpty) {
+                List(model.entries, selection: $model.selection) { entry in
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: entry.isDirectory ? "folder" : (entry.encrypted ? "lock.doc" : "doc"))
+                            .foregroundStyle(AOMColor.textSecondary)
+                            .frame(width: AOMIcon.row)
+                        Text(entry.path).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: AOMSpace.x2)
+                        if !entry.isDirectory {
+                            Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                                .font(AOMFont.metric).foregroundStyle(AOMColor.textSecondary)
+                        }
+                    }
+                    .frame(minHeight: AOMSize.rowStandard)
                 }
-            }
-            .listStyle(.inset)
-            HStack {
-                Button("Extract All…") { model.extract(selectedOnly: false) }.disabled(model.archive == nil || model.busy)
-                Button("Extract Selected…") { model.extract(selectedOnly: true) }.disabled(model.selection.isEmpty || model.busy)
-                Spacer()
-                Text("Links and paths that would leave the folder aren't extracted.").font(.caption).foregroundStyle(.secondary)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            } empty: {
+                AOMEmptyState("No archive open", systemImage: "archivebox",
+                              message: "7z, RAR, tar and protected ZIP open here.") {
+                    Button("Choose Archive…") {
+                        let panel = NSOpenPanel()
+                        if panel.runModal() == .OK, let url = panel.url { model.open(url) }
+                    }
+                }
             }
         }
     }
 
-    private var createPane: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button("Add Files or Folders…") {
-                    let panel = NSOpenPanel()
-                    panel.allowsMultipleSelection = true
-                    panel.canChooseDirectories = true
-                    if panel.runModal() == .OK { model.sources += panel.urls.filter { !model.sources.contains($0) } }
+    // MARK: Create
+
+    private var createBar: some View {
+        Group {
+            Button("Add…") { addSources() }
+            Button("Clear") { model.sources = [] }.disabled(model.sources.isEmpty)
+            Spacer(minLength: AOMSpace.x2)
+            Picker("Format", selection: $model.format) {
+                ForEach(AOMArchive.Format.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            Button("Create…") { model.create() }
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .disabled(model.sources.isEmpty || model.busy)
+        }
+    }
+
+    private var createContent: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            AOMToolListCard("Items", isEmpty: model.sources.isEmpty) {
+                List(model.sources, id: \.self) { url in
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: url.hasDirectoryPath ? "folder" : "doc")
+                            .foregroundStyle(AOMColor.textSecondary).frame(width: AOMIcon.row)
+                        Text(url.lastPathComponent).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: AOMSpace.x2)
+                        Text(url.deletingLastPathComponent().lastPathComponent)
+                            .font(AOMFont.callout).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    }
+                    .frame(minHeight: AOMSize.rowStandard)
+                    .contextMenu { Button("Remove") { model.sources.removeAll { $0 == url } } }
                 }
-                Button("Clear") { model.sources = [] }.disabled(model.sources.isEmpty)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            } empty: {
+                AOMEmptyState("Nothing to pack yet", systemImage: "tray.and.arrow.down",
+                              message: "Drop files and folders here.") {
+                    Button("Add Files or Folders…") { addSources() }
+                }
             }
-            List(model.sources, id: \.self) { url in
-                Label(url.lastPathComponent, systemImage: url.hasDirectoryPath ? "folder" : "doc")
-            }
-            .listStyle(.inset)
             .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
                 for provider in providers {
                     _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -193,15 +271,23 @@ struct ArchiveToolView: View {
                 }
                 return true
             }
-            Picker("Format", selection: $model.format) {
-                ForEach(AOMArchive.Format.allCases) { Text($0.title).tag($0) }
+            HStack(spacing: AOMSpace.x2) {
+                Text("Password").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                SecureField(model.format.supportsPassword ? "Optional" : "Not for \(model.format.title)", text: $model.newPassword)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                    .disabled(!model.format.supportsPassword)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: 240)
-            SecureField(model.format.supportsPassword ? "Password (optional, AES-256)" : "No password for \(model.format.title)", text: $model.newPassword)
-                .textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                .disabled(!model.format.supportsPassword)
-            Button("Create Archive…") { model.create() }.disabled(model.sources.isEmpty || model.busy)
+            .padding(.horizontal, AOMSpace.rowInset)
         }
+    }
+
+    private func addSources() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        if panel.runModal() == .OK { model.sources += panel.urls.filter { !model.sources.contains($0) } }
     }
 }
 
@@ -209,8 +295,8 @@ extension AOMFileToolsLauncher {
     /// 7.29: the Archives window, optionally opening one archive.
     static func archives(_ url: URL? = nil) {
         let model = ArchiveToolModel()
-        AOMToolWindows.shared.show("archives:" + UUID().uuidString, title: "Archives", size: NSSize(width: 620, height: 520),
-                                   minSize: NSSize(width: 520, height: 420), autosave: "AOMArchivesWindow") {
+        AOMToolWindows.shared.show("archives:" + UUID().uuidString, title: "Archives", size: NSSize(width: 680, height: 560),
+                                   minSize: NSSize(width: 560, height: 440), autosave: "AOMArchivesWindow") {
             ArchiveToolView(model: model)
         }
         if let url { model.open(url) }

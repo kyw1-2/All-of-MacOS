@@ -125,6 +125,26 @@ final class TwoFactorVault: ObservableObject {
     /// Secrets held in memory (tests).
     var cachedSecretCount: Int { secrets.count }
 
+    /// UI previews only (`--aom-preview-file-tool twofactor:sample`): sample
+    /// accounts held in memory, never in the keychain or on disk.
+    static func previewSample() -> TwoFactorVault {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-2fa-preview-\(UUID().uuidString)", isDirectory: true)
+        let vault = TwoFactorVault(fileURL: folder.appendingPathComponent("accounts.json"))
+        guard PresetManager.isUIPreview || PresetManager.isRunningTests else { return vault }
+        let samples: [(String, String, String)] = [("GitHub", "kyw@example.com", "JBSWY3DPEHPK3PXP"),
+                                                   ("Google", "kyw@example.com", "GEZDGNBVGY3TQOJQ"),
+                                                   ("Apple Developer", "Team 7X2K", "MFRGGZDFMZTWQ2LK"),
+                                                   ("토스", "010-****-1234", "KRSXG5CTMVRXEZLU")]
+        for (issuer, name, secret) in samples {
+            let account = Account(id: UUID(), issuer: issuer, name: name, algorithm: .sha1, digits: 6, period: 30, added: Date())
+            vault.accounts.append(account)
+            vault.secrets[account.id] = TOTP.base32Decode(secret)
+        }
+        vault.accounts.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        vault.unlockedUntil = Date().addingTimeInterval(unlockLifetime)
+        return vault
+    }
+
     // MARK: Codes
 
     private func secret(for account: Account) -> Data? {

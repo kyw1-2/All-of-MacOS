@@ -425,7 +425,7 @@ struct AnnotationEditorView: View {
         .sheet(isPresented: $showingSmartHighlight) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Highlight Matching Text").font(AOMFont.headline)
-                Text("Finds text in this screenshot locally with Apple's Vision OCR and adds editable highlights.")
+                AOMFootnote("Finds text on this Mac and highlights it", detail: "Finds text in this screenshot locally with Apple's Vision OCR and adds editable highlights.")
                     .font(AOMFont.caption).foregroundStyle(.secondary)
                 TextField("Words to highlight", text: $smartHighlightQuery)
                     .textFieldStyle(.roundedBorder)

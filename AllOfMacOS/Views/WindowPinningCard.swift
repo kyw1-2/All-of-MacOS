@@ -106,7 +106,7 @@ private struct WindowPinningOptionsView: View {
                     Picker("Activate pinned window", selection: $service.options.activation) {
                         ForEach(WindowPinningOptions.Activation.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    Text("Click modes preserve keyboard focus when the pointer passes over a pin. Activate the window first, then interact with it.")
+                    AOMFootnote("Activate a pinned window before typing into it", detail: "Click modes preserve keyboard focus when the pointer passes over a pin. Activate the window first, then interact with it.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     Toggle("Duck overlapping pins while using a pinned window", isOn: $service.options.duckOverlappingWindows)
                 }
@@ -142,7 +142,7 @@ private struct WindowPinningOptionsView: View {
                     }
                 }
                 Section("Permissions") {
-                    Text("Live window pinning uses Screen Recording and Accessibility. Captured frames stay in memory and are not saved.")
+                    AOMFootnote("Uses Screen Recording; frames stay in memory", detail: "Live window pinning uses Screen Recording and Accessibility. Captured frames stay in memory and are not saved.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     HStack {
                         Button("Accessibility…") { openPrivacy("Accessibility") }

@@ -42,7 +42,7 @@ struct WeatherCityPicker: View {
                 .accessibilityLabel("Use \(city.label)")
             }
             .overlay { if searching { ProgressView() } else if results.isEmpty { Text(problem == nil ? "Search for your city" : "").foregroundStyle(AOMColor.textSecondary) } }
-            Text("No location permission is used: only the name you type goes to Open-Meteo, and then the chosen city's coordinates.")
+            AOMFootnote("No location access: only the city name is sent", detail: "No location permission is used: only the name you type goes to Open-Meteo, and then the chosen city's coordinates.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(AOMSpace.x4)

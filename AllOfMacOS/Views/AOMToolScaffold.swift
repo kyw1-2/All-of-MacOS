@@ -1,0 +1,169 @@
+import SwiftUI
+
+/// 7.30 (design spec v2, "tool windows"): the layout every tool window shares,
+/// so Archives, Convert Media, Compare Files and 2FA Codes read as one app
+/// with the Files tools instead of four plain forms:
+///
+/// - a **bar** on the canvas: the sources and the one primary action;
+/// - one **focal line** at Title (22 pt): the object or the number the window
+///   is about, with a Callout detail beside it and help behind ⓘ;
+/// - the **work** in a section card;
+/// - a **status line** at the bottom (progress, the last result).
+///
+/// Spacing comes from `AOMSpace`, type from `AOMFont`; there are no caption
+/// sentences in the chrome (help is the ⓘ popover).
+struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
+    var focus: String?
+    var focusDetail: String?
+    var focusFont: Font = AOMFont.focus
+    var help: String?
+    var helpTopic: String?
+    @ViewBuilder var bar: Bar
+    @ViewBuilder var content: Content
+    @ViewBuilder var status: Status
+
+    init(focus: String? = nil, detail: String? = nil, focusFont: Font = AOMFont.focus,
+         help: String? = nil, helpTopic: String? = nil,
+         @ViewBuilder bar: () -> Bar,
+         @ViewBuilder content: () -> Content,
+         @ViewBuilder status: () -> Status = { EmptyView() }) {
+        self.focus = focus
+        self.focusDetail = detail
+        self.focusFont = focusFont
+        self.help = help
+        self.helpTopic = helpTopic
+        self.bar = bar()
+        self.content = content()
+        self.status = status()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: AOMSpace.x2) { bar }
+                .controlSize(.regular)
+                .padding(.horizontal, AOMSpace.x4)
+                .padding(.vertical, AOMSpace.x3)
+            AOMDivider()
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                if focus != nil || help != nil {
+                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                        if let focus {
+                            Text(focus).font(focusFont).foregroundStyle(AOMColor.text)
+                                .lineLimit(1).truncationMode(.middle)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        if let focusDetail, !focusDetail.isEmpty {
+                            Text(focusDetail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                        }
+                        Spacer(minLength: AOMSpace.x2)
+                        if let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
+                    }
+                }
+                content
+            }
+            .padding(AOMSpace.x4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            AOMToolStatusLine { status }
+        }
+        .background(AOMColor.canvas)
+    }
+}
+
+/// The bottom line of a tool window: Callout, secondary, one row high. Empty
+/// when there is nothing to report, so the window doesn't jump.
+struct AOMToolStatusLine<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AOMDivider()
+            HStack(spacing: AOMSpace.x2) { content }
+                .font(AOMFont.callout)
+                .foregroundStyle(AOMColor.textSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, AOMSpace.x4)
+                .frame(maxWidth: .infinity, minHeight: AOMSize.actionBarHeight, alignment: .leading)
+        }
+    }
+}
+
+/// A list in a tool window: the rows on the card surface, hairlines between
+/// them, an empty state inside the card when there is nothing yet.
+struct AOMToolListCard<Content: View, Empty: View>: View {
+    let title: String
+    var detail: String?
+    var isEmpty: Bool
+    @ViewBuilder var content: Content
+    @ViewBuilder var empty: Empty
+
+    init(_ title: String, detail: String? = nil, isEmpty: Bool,
+         @ViewBuilder content: () -> Content, @ViewBuilder empty: () -> Empty) {
+        self.title = title
+        self.detail = detail
+        self.isEmpty = isEmpty
+        self.content = content()
+        self.empty = empty()
+    }
+
+    var body: some View {
+        AOMSectionCard(title, fillsHeight: true, detail: detail, contentPadding: 0) {
+            if isEmpty {
+                empty.frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// A file or folder chosen as a tool's source: its icon, the role word over
+/// the name. One button, so the whole well picks again.
+struct AOMSourceWell: View {
+    let role: String
+    let url: URL?
+    var symbol = "doc"
+    var placeholder = "Choose…"
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: url == nil ? symbol : (url!.hasDirectoryPath ? "folder" : symbol))
+                    .font(AOMFont.body)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .frame(width: AOMIcon.row)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
+                    Text(url?.lastPathComponent ?? placeholder)
+                        .font(AOMFont.body)
+                        .foregroundStyle(url == nil ? AOMColor.textSecondary : AOMColor.text)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .help(url?.path ?? "Choose the \(role.lowercased())")
+    }
+}
+
+/// 7.30 (design spec v2, copy): a short note in the chrome, at most 60
+/// characters, with the full explanation behind ⓘ. Replaces caption
+/// sentences that read like documentation.
+struct AOMFootnote: View {
+    let text: String
+    let detail: String
+
+    init(_ text: String, detail: String) {
+        self.text = text
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+            Text(text)
+            AOMInfoButton(detail, textStyle: AOMFont.caption)
+        }
+        .help(detail)
+    }
+}

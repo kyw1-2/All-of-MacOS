@@ -160,7 +160,7 @@ struct BatteryCareSection: View {
                     Button("Restart Helper") { model.restartHelper() }.controlSize(.small)
                 }.font(AOMFont.caption)
             }
-            Text("macOS 27 firmware no longer lets apps pause charging below 80% (Apple locked those controls), so limits and Hold use macOS's own charge limit, which stays after AOM quits. Discharge cuts the adapter through the helper; it ends at the target, on sleep or if AOM quits.")
+            AOMFootnote("macOS 27 limits charge control below 80%", detail: "macOS 27 firmware no longer lets apps pause charging below 80% (Apple locked those controls), so limits and Hold use macOS's own charge limit, which stays after AOM quits. Discharge cuts the adapter through the helper; it ends at the target, on sleep or if AOM quits.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }

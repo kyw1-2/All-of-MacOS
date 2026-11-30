@@ -67,13 +67,13 @@ struct AOMAISettingsView: View {
                         }
                         .pickerStyle(.radioGroup)
                         .onChange(of: recordsMode) { _, value in AOMAIRecordsMode.current = value }
-                        Text("Write @wiki, @memories, @docs (@mac is all three), @claude, @codex, @chats, @shell, @ssh, @files (a folder you choose, or @~/path) or @clip in a question, or press ⌘⇧M in Ask AI to choose them on the Records screen (there ⌘⇧M adds the last question's records again). A question without one reads nothing. What it reads goes to the model you chose; the line under each answer says where it went and what was read. Private keys, keychains and credential files are never opened, and tokens and passwords in results are hidden.")
+                        AOMFootnote("Mention sources with @ in a question", detail: "Write @wiki, @memories, @docs (@mac is all three), @claude, @codex, @chats, @shell, @ssh, @files (a folder you choose, or @~/path) or @clip in a question, or press ⌘⇧M in Ask AI to choose them on the Records screen (there ⌘⇧M adds the last question's records again). A question without one reads nothing. What it reads goes to the model you chose; the line under each answer says where it went and what was read. Private keys, keychains and credential files are never opened, and tokens and passwords in results are hidden.")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Toggle(isOn: $onDeviceReadsMac) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("On-device models may read @mac without a mention")
-                                Text("Only a local Ollama model on 127.0.0.1. The Local Proxy forwards to other services (its Haiku route goes to DeepSeek), so it always counts as outside this Mac.")
+                                AOMFootnote("Only a local Ollama model counts as on-device", detail: "Only a local Ollama model on 127.0.0.1. The Local Proxy forwards to other services (its Haiku route goes to DeepSeek), so it always counts as outside this Mac.")
                                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -85,7 +85,7 @@ struct AOMAISettingsView: View {
                     .padding(AOMSpace.x3)
                     .aomContentCard(radius: AOMCraftRadius.card, padding: 0)
                 }
-                Text("Agents (Claude Code, Codex) use your own subscription through their CLI and stay read-only in the launcher; ⌘J continues the conversation in Terminal, where they can edit and run with your permission. AOM never reads their sign-in.")
+                AOMFootnote("Agents use your own subscription, read-only here", detail: "Agents (Claude Code, Codex) use your own subscription through their CLI and stay read-only in the launcher; ⌘J continues the conversation in Terminal, where they can edit and run with your permission. AOM never reads their sign-in.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
