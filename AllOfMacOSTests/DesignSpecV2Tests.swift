@@ -9,7 +9,7 @@ final class DesignSpecV2Tests: XCTestCase {
 
     /// The tool windows rebuilt on `AOMToolScaffold` in 7.30.
     static let toolWindows = ["Files/ArchiveToolView.swift", "Files/MediaConvertView.swift",
-                              "Files/FileCompareView.swift", "Vault/TwoFactorView.swift"]
+                              "Files/FileCompareView.swift", "Vault/TwoFactorView.swift", "Links/LinkedItemsView.swift"]
 
     private func source(_ path: String) throws -> String {
         let text = try String(contentsOf: Self.views.appendingPathComponent(path), encoding: .utf8)

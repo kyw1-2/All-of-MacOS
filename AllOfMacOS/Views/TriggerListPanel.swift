@@ -743,8 +743,7 @@ struct AddTriggerSheet: View {
             case "micOn": return .systemEvent(.microphoneInUse(active: true))
             case "micOff": return .systemEvent(.microphoneInUse(active: false))
             case "screenText":
-                if screenTextArea == .display { return .systemEvent(.screenTextAppears(text: eventFilter, intervalSeconds: screenTextInterval)) }
-                return .systemEvent(.screenTextAppearsIn(text: eventFilter, intervalSeconds: screenTextInterval, area: screenTextArea))
+                return .systemEvent(.screenText(eventFilter, interval: screenTextInterval, area: screenTextArea))
             case "power": return .systemEvent(.powerSourceChanged(ac: powerOnAC))
             case "lock": return .systemEvent(.screenLocked)
             case "unlock": return .systemEvent(.screenUnlocked)

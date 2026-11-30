@@ -22,6 +22,9 @@ struct QuickCommandPalette: View {
     var initialRoute: PaletteRoute? = nil
     /// 7.2: a launcher hotkey's row to run as soon as the rows are built.
     var runItem: PaletteHotkey? = nil
+    /// 7.31 (7.24 §3): text the launcher opens with — the menu bar panel's
+    /// "Search “q” in the launcher" row hands its query over.
+    var initialQuery: String? = nil
     @EnvironmentObject var appState: AppState
     @ObservedObject var clipboardStore = ClipboardStore.shared
     @ObservedObject var captureHistory = CaptureHistory.shared

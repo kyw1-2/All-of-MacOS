@@ -244,7 +244,10 @@ enum KeyboardLayoutFixer {
 @MainActor
 final class TypingAutoFix {
     static let shared = TypingAutoFix()
-    static let defaultsKey = "AOMTypingAutoFix"
+    nonisolated static let defaultsKey = "AOMTypingAutoFix"
+    /// 7.31 (efficiency audit #1): read from the keyboard tap before any other
+    /// work, so typing costs nothing while the opt-in fix is off.
+    nonisolated static var isEnabledForTap: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
     static var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: defaultsKey) }
         set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }

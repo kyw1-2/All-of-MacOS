@@ -96,6 +96,13 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     func show() { show(initialRoute: nil) }
 
+    /// The launcher with `query` already typed (a fresh screen, never the kept one).
+    func show(query: String) {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { show(); return }
+        show(initialRoute: nil, initialQuery: text)
+    }
+
     /// 7.2: a launcher hotkey (⌘K › Set Hotkey…). An app opens at once; any
     /// other row is found by a launcher that stays invisible unless the row
     /// opens a screen (or can't be found), so a command runs without a flash.
@@ -124,7 +131,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func show(initialRoute: PaletteRoute?, runItem: PaletteHotkey? = nil) {
+    private func show(initialRoute: PaletteRoute?, runItem: PaletteHotkey? = nil, initialQuery: String? = nil) {
         guard !isVisible, let appState = AppDelegate.current?.appState ?? AppState.current else { return }
         // 7.0: one floating surface at a time — the shelf, the menu bar
         // panel, the switcher or the drop shelf goes before the launcher comes.
@@ -145,7 +152,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         teardown?.cancel()
         teardown = nil
         if Self.reusesKept(now: ProcessInfo.processInfo.systemUptime, keptUntil: keptUntil, hasContent: panel.contentView != nil,
-                           startFresh: startFresh, initialRoute: initialRoute != nil, hotkey: runItem != nil) {
+                           startFresh: startFresh, initialRoute: initialRoute != nil || initialQuery != nil, hotkey: runItem != nil) {
             // The screen as it was left (7.11).
             if PresetManager.isUIPreview { NSLog("AOM launcher: shown again as it was") }
             panel.contentView?.frame = NSRect(origin: .zero, size: panelSize)
@@ -168,7 +175,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let presented = Binding<Bool>(get: { [weak self] in self?.isVisible ?? false },
                                       set: { [weak self] open in if !open { self?.dismiss(restoringFocus: true) } })
         let root = AOMLauncherThemedRoot(appAccent: appState.accentColorChoice.color) {
-            QuickCommandPalette(isPresented: presented, host: .launcher, initialRoute: initialRoute, runItem: runItem)
+            QuickCommandPalette(isPresented: presented, host: .launcher, initialRoute: initialRoute, runItem: runItem,
+                                initialQuery: initialQuery)
                 .environmentObject(appState)
         }
         let hosting = NSHostingView(rootView: root)

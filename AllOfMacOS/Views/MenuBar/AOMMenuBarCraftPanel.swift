@@ -102,7 +102,8 @@ struct AOMMenuBarCraftPanel: View {
     var search: (String) -> [SearchResult] = { _ in [] }
 
     let onToggleMaster: () -> Void
-    let onOpenLauncher: () -> Void
+    /// The launcher, opened with this text typed ("" for an empty launcher).
+    let onOpenLauncher: (String) -> Void
     let onOpenMainWindow: () -> Void
     let onOpenSettings: () -> Void
     let onShowClassicMenu: () -> Void
@@ -230,7 +231,7 @@ struct AOMMenuBarCraftPanel: View {
                     return .handled
                 }
                 .accessibilityLabel("Search the panel")
-            Button(action: onOpenLauncher) {
+            Button { onOpenLauncher("") } label: {
                 HStack(spacing: 4) {
                     Text("Launcher").font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
                     if let launcherShortcutText { AOMCraftKeycap(text: launcherShortcutText) }
@@ -263,7 +264,7 @@ struct AOMMenuBarCraftPanel: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 if list.isEmpty {
-                    Button(action: onOpenLauncher) {
+                    Button { onOpenLauncher(query) } label: {
                         row(symbol: "magnifyingglass", title: "Search “\(query)” in the launcher", subtitle: "Apps, files, AI and more")
                     }
                     .buttonStyle(.plain)

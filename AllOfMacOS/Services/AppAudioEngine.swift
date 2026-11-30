@@ -306,8 +306,13 @@ final class AppAudioEngine {
     /// 15 s. Measured before: a 64 ms gather (122 ms apply) every 2 s while
     /// a HomePod played, each a few hundred reads queued in coreaudiod
     /// beside the IO it runs for us.
+    ///
+    /// 7.31 (efficiency audit #3): with no session at all the sweep is a pure
+    /// backstop — the process-list and per-process "running output" listeners
+    /// start a sync the moment anything plays — so it runs every 20 s, not 6.
     static func sweepInterval(hasSessions: Bool, playing: Bool = true) -> TimeInterval {
-        hasSessions && playing ? 15 : 6
+        guard hasSessions else { return 20 }
+        return playing ? 15 : 6
     }
 
     /// How often a playing session's capture and output are checked.

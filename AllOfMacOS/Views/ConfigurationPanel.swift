@@ -318,6 +318,19 @@ struct TriggerConfigView: View {
                 }
             }
 
+            // 7.31 (7.23 §3): a screen-text trigger opened again shows its own
+            // text, interval and area, and edits them (the editor used to have
+            // no section for it, so a region trigger looked like the default).
+            if part != .options, case .systemEvent(let kind) = trigger.input, let parts = kind.screenTextParts {
+                ConfigSection("Text on screen", systemImage: "text.viewfinder",
+                              help: "Read on this Mac with on-device text recognition, only while the screen changes. Needs Screen Recording permission.",
+                              rows: true, expanded: true) {
+                    ScreenTextTriggerRows(text: parts.text, interval: parts.interval, area: parts.area) { text, interval, area in
+                        update { $0.input = .systemEvent(.screenText(text, interval: interval, area: area)) }
+                    }
+                }
+            }
+
             // Gesture animation preview
             if part != .options, case .trackpadGesture(let gesture) = trigger.input {
                 GesturePreviewView(gesture: gesture)
@@ -1017,5 +1030,64 @@ struct SoundOutputConfig: View {
             }
         }
         .onAppear { devices = AudioOutputService.devices() }
+    }
+}
+
+/// 7.31: a saved screen-text trigger's settings — the text, how often it is
+/// read and where — written back as they change.
+struct ScreenTextTriggerRows: View {
+    let save: (String, Int, ScreenTextArea) -> Void
+    @State private var text: String
+    @State private var interval: Int
+    @State private var area: ScreenTextArea
+
+    init(text: String, interval: Int, area: ScreenTextArea, save: @escaping (String, Int, ScreenTextArea) -> Void) {
+        self.save = save
+        _text = State(initialValue: text)
+        _interval = State(initialValue: interval)
+        _area = State(initialValue: area)
+    }
+
+    private var areaChoice: Int {
+        switch area { case .display: 0; case .frontWindow: 1; case .region: 2 }
+    }
+
+    var body: some View {
+        AOMSettingRow("Text") {
+            TextField("Text to look for", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: AOMEditorSize.rowField)
+                .onSubmit { save(text, interval, area) }
+        }
+        AOMSettingRow("Check every") {
+            AOMRowStepper("Check every", value: $interval, in: SystemTriggerKind.screenTextIntervalRange, display: "\(interval) s")
+        }
+        AOMSettingRow("Where", detail: area.rect.map { "Region \(Int($0.width))×\(Int($0.height)) at \(Int($0.minX)), \(Int($0.minY))" },
+                      help: "A smaller area is read faster and can't match text elsewhere on the screen.") {
+            HStack(spacing: AOMSpace.x2) {
+                Picker("Where", selection: Binding(get: { areaChoice }, set: { choice in
+                    switch choice {
+                    case 0: area = .display
+                    case 1: area = .frontWindow
+                    default: pickRegion()
+                    }
+                })) {
+                    Text("Whole screen").tag(0); Text("Front window").tag(1); Text("Region").tag(2)
+                }
+                .labelsHidden().pickerStyle(.menu).fixedSize()
+                if case .region = area { Button("Pick Again…") { pickRegion() } }
+            }
+        }
+        .onChange(of: interval) { _, _ in save(text, interval, area) }
+        .onChange(of: area) { _, _ in save(text, interval, area) }
+        .onDisappear { save(text, interval, area) }
+    }
+
+    private func pickRegion() {
+        Task { @MainActor in
+            if let rect = await CaptureCoordinator.shared.pickRegion() {
+                area = .region(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+            }
+        }
     }
 }

@@ -18,7 +18,8 @@ struct AOMMenuBarPanelActions {
     var quit: () -> Void
     var close: () -> Void
     /// 6.5: the launcher bar at the top of the panel.
-    var openLauncher: () -> Void = { MainActor.assumeIsolated { AOMLauncherController.shared.show() } }
+    /// 7.31: with the panel's search text, when there is one.
+    var openLauncher: (String) -> Void = { query in MainActor.assumeIsolated { AOMLauncherController.shared.show(query: query) } }
     /// 6.8: the panel's height changed (a session row came or went).
     var resized: () -> Void = {}
 }
@@ -182,9 +183,9 @@ struct AOMMenuBarPanel: View {
             ],
             search: { AOMMenuBarPanelSearch.results(for: $0, close: actions.close) },
             onToggleMaster: model.toggleEngine,
-            onOpenLauncher: {
+            onOpenLauncher: { query in
                 actions.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { actions.openLauncher() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { actions.openLauncher(query) }
             },
             onOpenMainWindow: { actions.close(); actions.openWindow() },
             onOpenSettings: { actions.close(); actions.openSettings() },

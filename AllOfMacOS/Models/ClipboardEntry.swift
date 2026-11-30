@@ -80,12 +80,15 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
         return title
     }
 
-    var imageData: Data? {
+    var imageData: Data? { imageData(caching: true) }
+
+    /// `caching: false` for one-pass work over many items (the OCR backlog, 7.31).
+    func imageData(caching: Bool) -> Data? {
         for item in items {
             for type in [NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
                          "public.jpeg", "public.heic", "org.webmproject.webp", "com.compuserve.gif"] {
                 // 7.29: a payload kept in its blob is read back here.
-                if let data = item[type] { return ClipboardBlobVault.shared.resolve(data) }
+                if let data = item[type] { return ClipboardBlobVault.shared.resolve(data, caching: caching) }
             }
         }
         return nil

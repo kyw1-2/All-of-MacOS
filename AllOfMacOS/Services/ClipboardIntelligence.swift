@@ -701,7 +701,7 @@ final class ClipboardIntelligence {
     }
 
     func itemClass(_ entry: ClipboardEntry) -> ClipboardItemClass {
-        let digest = Self.digest(entry)
+        let digest = Self.verdictKey(entry)
         if let cached = classCache[entry.id], cached.digest == digest { return cached.value }
         let value = ClipboardItemClassifier.classify(entry)
         classCache[entry.id] = (digest, value)
@@ -709,31 +709,21 @@ final class ClipboardIntelligence {
         return value
     }
 
-    /// Identity of everything the classifier and the secret scanner read:
-    /// kind, title, text, recognised image text and every textual
-    /// representation, hashed in full (audit 2026-10-29, PA-04). The old
-    /// fingerprint of the length, first 512 and last 256 characters let a
-    /// same-length edit in the middle keep a stale "not a secret" verdict.
-    /// SipHash runs at about 1 GB/s; image bytes are read by neither check,
-    /// so only their sizes are mixed in.
-    nonisolated static func digest(_ entry: ClipboardEntry) -> Int {
+    /// 7.31 (efficiency audit #4): the cache key `itemClass` checks on every
+    /// card render and every 60 s trim. The body text and the payloads change
+    /// only through edits that set a new `contentRevision` (ClipboardStore's
+    /// edit and image replacement), so the revision stands for them; the
+    /// title, the kind and the recognised image text change without one
+    /// (renames, OCR), so they are hashed as before. (PA-04, 2026-10-29: a
+    /// fingerprint of length and ends let a same-length edit keep a stale
+    /// "not a secret"; an edit now always changes the revision.)
+    nonisolated static func verdictKey(_ entry: ClipboardEntry) -> Int {
         var hasher = Hasher()
+        hasher.combine(entry.contentVersion)
         hasher.combine(entry.kind)
         combine(entry.title, into: &hasher)
-        combine(entry.text, into: &hasher)
         combine(entry.recognizedText, into: &hasher)
         hasher.combine(entry.items.count)
-        for item in entry.items {
-            hasher.combine(item.count)
-            for type in item.keys.sorted() {
-                guard let data = item[type] else { continue }
-                combine(type, into: &hasher)
-                hasher.combine(data.count)
-                if !ClipboardSecretScanner.isBinaryImageType(type) {
-                    data.withUnsafeBytes { hasher.combine(bytes: $0) }
-                }
-            }
-        }
         return hasher.finalize()
     }
 
@@ -886,7 +876,7 @@ final class ClipboardIntelligence {
             let context = reader(pid, bundleID, appName, isolated)
             var fresh: [UUID: (digest: Int, value: ClipboardItemClass)] = [:]
             let classes: (ClipboardEntry) -> ClipboardItemClass = { entry in
-                let digest = Self.digest(entry)
+                let digest = Self.verdictKey(entry)
                 if let cached = cache[entry.id], cached.digest == digest { return cached.value }
                 let value = ClipboardItemClassifier.classify(entry)
                 fresh[entry.id] = (digest, value)
@@ -999,7 +989,7 @@ final class ClipboardIntelligence {
         // thread so the paste and the shelf animation never wait for it.
         Self.suggestionQueue.async {
             let classified: [(ClipboardEntry, Int, ClipboardItemClass)] = entries.map { entry in
-                let digest = Self.digest(entry)
+                let digest = Self.verdictKey(entry)
                 if let cached = cache[entry.id], cached.digest == digest { return (entry, digest, cached.value) }
                 return (entry, digest, ClipboardItemClassifier.classify(entry))
             }
@@ -1114,7 +1104,7 @@ final class ClipboardIntelligence {
                     guard let text = entry.text,
                           let answer = try? await session.respond(to: text, generating: ItemClassAnswer.self),
                           let value = ClipboardItemClass(rawValue: answer.content.category.rawValue) else { continue }
-                    self?.classCache[entry.id] = (Self.digest(entry), value)
+                    self?.classCache[entry.id] = (Self.verdictKey(entry), value)
                 }
             }
         }

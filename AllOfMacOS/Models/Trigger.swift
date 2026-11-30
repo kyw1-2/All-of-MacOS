@@ -146,6 +146,22 @@ enum SystemTriggerKind: Codable, Hashable {
 
     static let defaultHoverDwellMs = 300
     static let screenTextIntervalRange = 2...60
+
+    /// 7.31: the one encoding of a screen-text trigger (the add sheet and the
+    /// editor share it): the whole display keeps the 7.22 case.
+    static func screenText(_ text: String, interval: Int, area: ScreenTextArea) -> SystemTriggerKind {
+        area == .display ? .screenTextAppears(text: text, intervalSeconds: interval)
+                         : .screenTextAppearsIn(text: text, intervalSeconds: interval, area: area)
+    }
+
+    /// The text, interval and area of a screen-text trigger; nil for other kinds.
+    var screenTextParts: (text: String, interval: Int, area: ScreenTextArea)? {
+        switch self {
+        case .screenTextAppears(let text, let interval): return (text, interval, .display)
+        case .screenTextAppearsIn(let text, let interval, let area): return (text, interval, area)
+        default: return nil
+        }
+    }
     static let defaultEdgeDistancePx = 4
 
     var displayName: String {

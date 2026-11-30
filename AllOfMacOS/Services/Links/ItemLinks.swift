@@ -128,6 +128,21 @@ final class ItemLinks: ObservableObject {
         }
     }
 
+    /// 7.31 (7.28 §6a): the link a note or a document can hold to come back
+    /// to an item and what it is linked to — `aom://link?id=<uuid>`.
+    nonisolated static func deepLink(for id: UUID) -> String { "aom://link?id=\(id.uuidString)" }
+
+    /// Opens the Linked Items window for one saved item (from its deep link).
+    func showRelated(to id: UUID) {
+        guard let item = item(id), let url = URL(string: item.url) else {
+            GestureHUD.shared.show(title: "Link not found", detail: "That item isn't in Linked Items any more.", icon: "link")
+            return
+        }
+        related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
+        relatedTitle = item.title
+        AOMFileToolsLauncher.linkedItems()
+    }
+
     /// Opens the Linked Items window for the item in front.
     func showRelatedToCurrentItem() {
         Task {

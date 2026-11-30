@@ -263,6 +263,7 @@ extension QuickCommandPalette {
         // One battery read per launcher open (its rows are found from the root search).
         HardwareCareModel.shared.refreshBattery()
         if let initialRoute, navigation.isRoot { push(initialRoute) }
+        if let initialQuery, !initialQuery.isEmpty, navigation.isRoot { query = initialQuery }
         session.begin()
         recentFiles.start()
         appear72()

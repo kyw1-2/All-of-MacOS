@@ -182,7 +182,9 @@ final class ScreenTextWatcher {
         Task { @MainActor [weak self] in
             defer { self?.busy = false }
             guard let capture = try? await ScreenCaptureService.shared.captureArea(bounds, showsCursor: false, pixelSnap: true) else { return }
-            let thumbnail = Self.thumbnail(capture.image)
+            // 7.31 (efficiency audit #8): the full-display downsample runs off the main thread.
+            let image = capture.image
+            let thumbnail = await Task.detached(priority: .utility) { Self.thumbnail(image) }.value
             guard let self else { return }
             if self.watch.hasBaseline, thumbnail == self.lastThumbnail { return }
             self.lastThumbnail = thumbnail
@@ -217,7 +219,7 @@ final class ScreenTextWatcher {
 
     /// 32×18 8-bit grey pixels; equal arrays mean nothing visible changed
     /// enough to re-read the screen.
-    static func thumbnail(_ image: CGImage) -> [UInt8] {
+    nonisolated static func thumbnail(_ image: CGImage) -> [UInt8] {
         let width = 32, height = 18
         var pixels = [UInt8](repeating: 0, count: width * height)
         pixels.withUnsafeMutableBytes { buffer in

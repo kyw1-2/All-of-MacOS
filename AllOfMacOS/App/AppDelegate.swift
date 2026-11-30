@@ -16,6 +16,8 @@ enum AOMCaptureDeepLink: Equatable {
     case openClipboard
     /// aom://open-launcher toggles the ⌘K launcher panel (a deck key, Raycast).
     case openLauncher
+    /// 7.31 (7.28 §6a, Hookmark): `aom://link?id=<uuid>` — what a linked item is linked to.
+    case openLinkedItem(UUID)
     case openFreeUpSpace
     /// 7.28: aom://present-draw, aom://present-spotlight and aom://scratchpad toggle those (a deck key).
     case presentDraw, presentSpotlight, scratchpad
@@ -69,6 +71,9 @@ enum AOMCaptureDeepLink: Equatable {
         case "open-clipboard" where exact(): return .openClipboard
         case "audio-reconnect" where exact(): return .reconnectAudio
         case "open-launcher" where exact(): return .openLauncher
+        case "link" where exact(["id"]):
+            guard let id = params["id"].flatMap(UUID.init(uuidString:)) else { return nil }
+            return .openLinkedItem(id)
         case "open-free-up-space" where exact(): return .openFreeUpSpace
         case "present-draw" where exact(): return .presentDraw
         case "present-spotlight" where exact(): return .presentSpotlight
@@ -118,6 +123,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private weak var mainWindow: NSWindow?
     private var menuBarObserver: NSKeyValueObservation?
     private var suppressionObserver: AnyCancellable?
+    /// 7.31 (7.23 §3): clipboard items about to expire, counted on AOM's icon.
+    private var expiryObserver: AnyCancellable?
+    private var expiryTimer: Timer?
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
 
@@ -183,6 +191,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         suppressionObserver = TriggerSuppression.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateStatusIcon() }
+        // Copies, pastes and removals change the count; a timer runs only
+        // while some item carries an expiry (the hour window moves on its own).
+        expiryObserver = ClipboardStore.shared.$entries
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] entries in
+                MainActor.assumeIsolated {
+                    self?.updateStatusIcon()
+                    self?.scheduleExpiryRefresh(hasExpiring: entries.contains { $0.expiresAt != nil || $0.pastesOnce })
+                }
+            }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-clipboard-preview") {
             Task { @MainActor in
@@ -459,6 +477,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .openClipboard: ClipboardPanelController.shared.toggle()
         case .reconnectAudio: AudioRecovery.reconnect()
         case .openLauncher: AOMLauncherController.shared.toggle()
+        case .openLinkedItem(let id): ItemLinks.shared.showRelated(to: id)
         case .presentDraw: PresenterOverlay.shared.toggleDrawing()
         case .presentSpotlight: PresenterOverlay.shared.togglePointer(.spotlight)
         case .scratchpad: ScratchpadController.shared.toggle()
@@ -1116,9 +1135,34 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active))
         // 7.24: the weather inside AOM's icon when combined (Settings › Menu Bar › Weather).
         let combined = MainActor.assumeIsolated { MenuBarWeather.shared.combinedText }
+        // 7.31 (7.23 §3): items that expire within the hour, as "⏳ 2" beside the icon.
+        let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
+        let title = Self.statusTitle(weather: combined, expiring: expiring)
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        button.imagePosition = combined == nil ? .imageOnly : .imageLeading
-        button.title = combined.map { " " + $0 } ?? ""
+        button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        button.title = title
+        button.toolTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+    }
+
+    /// Pure: what follows AOM's icon — the combined weather, then the
+    /// number of clipboard items about to expire.
+    nonisolated static func statusTitle(weather: String?, expiring: Int) -> String {
+        var parts: [String] = []
+        if let weather, !weather.isEmpty { parts.append(weather) }
+        if expiring > 0 { parts.append("⏳\(expiring)") }
+        return parts.isEmpty ? "" : " " + parts.joined(separator: "  ")
+    }
+
+    /// Re-reads the count every 5 minutes while any item can expire.
+    @MainActor private func scheduleExpiryRefresh(hasExpiring: Bool) {
+        guard hasExpiring else { expiryTimer?.invalidate(); expiryTimer = nil; return }
+        guard expiryTimer == nil else { return }
+        let timer = Timer(timeInterval: 300, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateStatusIcon() }
+        }
+        timer.tolerance = 30
+        RunLoop.main.add(timer, forMode: .common)
+        expiryTimer = timer
     }
 
     @objc private func showClipboard() { MainActor.assumeIsolated { ClipboardPanelController.shared.show() } }

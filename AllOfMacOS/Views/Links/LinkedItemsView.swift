@@ -7,60 +7,81 @@ struct LinkedItemsView: View {
     @State private var showAll = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: $showAll) {
+        // 7.31: on the tool-window layout (7.30) — it was the last 7.28 window
+        // drawn with literal padding and system fonts.
+        AOMToolScaffold(focus: showAll ? "\(links.library.links.count) link\(links.library.links.count == 1 ? "" : "s")"
+                                       : (links.relatedTitle.isEmpty ? nil : links.relatedTitle),
+                        detail: showAll ? nil : (links.related.isEmpty ? nil : "\(links.related.count) linked"),
+                        help: "Link Current Item marks what's in front; run it on a second item to link the two both ways. Files are found again after a move. Copy Link gives an aom://link address that opens this list from a note.",
+                        helpTopic: "Linked Items", showsStatus: false) {
+            Picker("Show", selection: $showAll) {
                 Text("This Item").tag(false)
-                Text("All Links (\(links.library.links.count))").tag(true)
+                Text("All Links").tag(true)
             }
             .aomSegmented()
             .labelsHidden()
+            .fixedSize()
+            Spacer(minLength: AOMSpace.x2)
+            Button("Link Current Item") { links.linkCurrentItem() }
+                .help("Mark the item in front, then link it to the next one")
+        } content: {
             if showAll { allLinks } else { current }
-            Text("Link Current Item marks what's in front; run it on a second item to link the two both ways. Files are found again after a move.")
-                .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(16)
-        .frame(minWidth: 440, minHeight: 320, alignment: .topLeading)
+        .frame(minWidth: 460, minHeight: 340)
     }
 
     private var current: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(links.relatedTitle.isEmpty ? "No item read yet" : links.relatedTitle).font(.headline).lineLimit(2)
-            if links.related.isEmpty {
-                Text("Nothing is linked to this item yet.").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                List(links.related) { item in row(item) }.listStyle(.inset)
-            }
+        AOMToolListCard("Linked to", isEmpty: links.related.isEmpty) {
+            List(links.related) { item in row(item) }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+        } empty: {
+            AOMEmptyState(links.relatedTitle.isEmpty ? "No item read yet" : "Nothing linked yet", systemImage: "link",
+                          message: "Run Link Current Item on two items to link them.")
         }
     }
 
     private var allLinks: some View {
-        List {
-            ForEach(Array(links.library.links.enumerated()), id: \.offset) { _, link in
-                if let a = links.item(link.a), let b = links.item(link.b) {
-                    HStack(spacing: 8) {
-                        Button(a.title) { links.open(a) }.buttonStyle(.link).lineLimit(1)
-                        Image(systemName: "arrow.left.arrow.right").font(.caption).foregroundStyle(.secondary)
-                        Button(b.title) { links.open(b) }.buttonStyle(.link).lineLimit(1)
-                        Spacer()
-                        Button { links.unlink(link.a, link.b) } label: { Image(systemName: "link.badge.minus") }
-                            .buttonStyle(.borderless).help("Remove this link").accessibilityLabel("Remove link")
+        AOMToolListCard("All links", isEmpty: links.library.links.isEmpty) {
+            List {
+                ForEach(Array(links.library.links.enumerated()), id: \.offset) { _, link in
+                    if let a = links.item(link.a), let b = links.item(link.b) {
+                        HStack(spacing: AOMSpace.x2) {
+                            Button(a.title) { links.open(a) }.buttonStyle(.link).lineLimit(1)
+                            Image(systemName: "arrow.left.arrow.right").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Button(b.title) { links.open(b) }.buttonStyle(.link).lineLimit(1)
+                            Spacer(minLength: AOMSpace.x2)
+                            Button { links.unlink(link.a, link.b) } label: { Image(systemName: "link.badge.minus") }
+                                .buttonStyle(.borderless).help("Remove this link").accessibilityLabel("Remove link")
+                        }
+                        .frame(minHeight: AOMSize.rowStandard)
                     }
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        } empty: {
+            AOMEmptyState("No links yet", systemImage: "link", message: "Link Current Item links two items both ways.")
         }
-        .listStyle(.inset)
     }
 
     private func row(_ item: ItemLinks.Item) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: Self.symbol(item)).frame(width: 18).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.callout.weight(.medium)).lineLimit(1)
-                Text(Self.detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: Self.symbol(item)).frame(width: AOMIcon.row).foregroundStyle(AOMColor.textSecondary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.title).font(AOMFont.bodyEmphasis).lineLimit(1)
+                Text(Self.detail(item)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
             }
-            Spacer()
+            Spacer(minLength: AOMSpace.x2)
             Button("Open") { links.open(item) }.controlSize(.small)
+        }
+        .frame(minHeight: AOMSize.listRowDouble)
+        .contextMenu {
+            Button("Open") { links.open(item) }
+            Button("Copy Link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ItemLinks.deepLink(for: item.id), forType: .string)
+            }
         }
     }
 

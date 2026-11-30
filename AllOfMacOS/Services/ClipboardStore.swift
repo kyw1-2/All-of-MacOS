@@ -1292,9 +1292,12 @@ final class ClipboardStore: ObservableObject {
             indexingImages = true
             defer { indexingImages = false; indexingTask = nil }
             while !Task.isCancelled,
-                  let entry = entries.first(where: { $0.kind == .image && $0.recognizedImageDigest == nil && !attemptedImages.contains($0.id) }),
-                  let data = entry.imageData {
+                  let entry = entries.first(where: { $0.kind == .image && $0.recognizedImageDigest == nil && !attemptedImages.contains($0.id) }) {
                 attemptedImages.insert(entry.id)
+                // 7.31 (efficiency audit #5): the blob is read and decrypted off
+                // the main thread, and read through — a backlog of images no
+                // longer fills the paste cache.
+                guard let data = await Task.detached(priority: .utility, operation: { entry.imageData(caching: false) }).value else { continue }
                 // The Capture Text engine (multi-script, CJK-aware) indexes
                 // image text, so searching Korean/Japanese/Chinese finds it.
                 // Line boxes are kept too, for highlights and region reads.

@@ -487,8 +487,10 @@ class KeyboardMonitor: ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated { ClipboardStore.shared.pollSoon() } }
         }
         // 7.23: the opt-in Korean/English typing fix watches plain typing only.
-        if isDown, let text, !text.isEmpty, modifiers.isDisjoint(with: [.command, .control, .option, .function]),
-           !IsSecureEventInputEnabled() {
+        // 7.31: its switch is read first — off (the default), a keystroke no
+        // longer asks for the front app and hops to the main thread.
+        if isDown, TypingAutoFix.isEnabledForTap, let text, !text.isEmpty,
+           modifiers.isDisjoint(with: [.command, .control, .option, .function]), !IsSecureEventInputEnabled() {
             let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
             if bundleID != Bundle.main.bundleIdentifier, AutomationGate.isOn, ActionExecutor.activeTextTypingSessions == 0 {
                 DispatchQueue.main.async { MainActor.assumeIsolated { TypingAutoFix.shared.observe(text, bundleID: bundleID) } }
