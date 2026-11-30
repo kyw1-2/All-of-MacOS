@@ -923,7 +923,7 @@ private struct ApplicationAudioRow: View {
                 // 7.32 (Audio Hijack's on-face meters, SoundSource 6): the
                 // app's live level runs inside its own volume track.
                 .overlay {
-                    if app.tapped && !app.muted || PresetManager.isUIPreview && app.isPlaying {
+                    if (app.tapped || PresetManager.isUIPreview && app.isPlaying) && !app.muted {
                         AppAudioOnFaceMeter(pid: app.pid, volume: Double(gain) * Double(app.overdrive),
                                             previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
                     }
