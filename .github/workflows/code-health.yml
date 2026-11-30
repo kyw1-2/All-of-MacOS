@@ -55,7 +55,7 @@ jobs:
           periphery version || true
           # Periphery's own build ran past 50 min (7.32); index our parallel
           # debug build instead and scan that store.
-          swift build -j "$(sysctl -n hw.ncpu)" 2>&1 | tail -3
+          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store 2>&1 | tail -3
           # SwiftPM keeps an index store beside every debug build.
           STORE="$(find .build -type d -path '*/index/store' | head -1)"
           echo "index store: $STORE"
