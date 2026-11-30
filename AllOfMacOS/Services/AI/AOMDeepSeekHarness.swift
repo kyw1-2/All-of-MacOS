@@ -14,18 +14,26 @@ import Foundation
 /// (about 107 MB, 9,800 files). It runs read-only (DSH_PERMISSION_MODE) in
 /// the home folder, with the user's own DeepSeek Harness sign-in (~/.dsh).
 enum AOMDeepSeekHarness {
-    static let bundleID = "com.deepseek.dsh-desktop"
+    static let bundleID = "com.deepseek.dsh"
 
     static var appURL: URL? {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) { return url }
         let fallback = URL(fileURLWithPath: "/Applications/DeepSeek Harness.app")
-        return FileManager.default.fileExists(atPath: fallback.path) ? fallback : nil
+        if FileManager.default.fileExists(atPath: fallback.path) { return fallback }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.deepseek.dsh-desktop")
     }
 
     static var isInstalled: Bool { executable != nil }
 
-    /// The app's Electron binary (runs Node with ELECTRON_RUN_AS_NODE).
+    /// Newer releases ship a standalone CLI; older releases need Electron's Node mode.
+    static var bundledCLI: URL? {
+        guard let app = appURL else { return nil }
+        let cli = app.appendingPathComponent("Contents/Resources/runtime/cli/bin/dsh")
+        return FileManager.default.isExecutableFile(atPath: cli.path) ? cli : nil
+    }
+
     static var executable: URL? {
+        if let cli = bundledCLI { return cli }
         guard let app = appURL else { return nil }
         let binary = app.appendingPathComponent("Contents/MacOS/DeepSeek Harness")
         return FileManager.default.isExecutableFile(atPath: binary.path) ? binary : nil
@@ -46,6 +54,43 @@ enum AOMDeepSeekHarness {
         runtime.appendingPathComponent("dsh/node_modules/@deepseek-ai/dsh/lib/bin.js")
     }
 
+    static func proxyPatch(in runtime: URL) -> URL {
+        runtime.appendingPathComponent("aom-local-proxy.patch.yml")
+    }
+
+    /// Use the user's loopback OpenAI-compatible proxy without sending its key to a remote host.
+    static func proxyBaseURL(_ environment: [String: String]) -> String {
+        for name in ["AOM_DSH_PROXY_BASE_URL", "DEEPSEEK_BASE_URL"] {
+            guard let value = environment[name], let url = URLComponents(string: value),
+                  url.scheme == "http", ["127.0.0.1", "localhost", "::1"].contains(url.host ?? ""),
+                  url.path == "/v1", url.user == nil, url.password == nil,
+                  url.query == nil, url.fragment == nil else { continue }
+            return value
+        }
+        return "http://127.0.0.1:11435/v1"
+    }
+
+    static func proxyPatchText(baseURL: String) -> String {
+        """
+        - id: llm-pi-ai
+          config:
+            providers:
+              aom-local-proxy:
+                apiKeyEnv: AOM_DSH_PROXY_KEY
+                api: openai-completions
+                baseURL: \(baseURL)
+                compat:
+                  supportsDeveloperRole: false
+                  maxTokensField: max_tokens
+                models:
+                  - id: deepseek-flash
+        - id: agent-default-model
+          config:
+            provider: aom-local-proxy
+            model: deepseek-flash
+        """
+    }
+
     /// Pure: the arguments of one read-only headless turn.
     static func arguments(script: URL, prompt: String, session: String?) -> [String] {
         var args = [script.path, "--profile", "headless", "--json"]
@@ -53,10 +98,25 @@ enum AOMDeepSeekHarness {
         return args + ["--", prompt]
     }
 
+    static func arguments(prompt: String, session: String?) -> [String] {
+        guard bundledCLI != nil else {
+            return arguments(script: binScript(in: runtimeFolder()), prompt: prompt, session: session)
+        }
+        var args = ["--profile", "headless", "--patch", proxyPatch(in: runtimeFolder()).path,
+                    "--json", "--permission-mode", "read-only"]
+        if let session { args += ["--session-id", session] }
+        return args + ["--", prompt]
+    }
+
     /// Pure: the agent's environment — Node mode, the read-only sandbox.
     static func environment(_ base: [String: String]) -> [String: String] {
         var environment = base
-        environment["ELECTRON_RUN_AS_NODE"] = "1"
+        if bundledCLI != nil {
+            environment.removeValue(forKey: "ELECTRON_RUN_AS_NODE")
+            environment["AOM_DSH_PROXY_KEY"] = "local-proxy"
+        } else {
+            environment["ELECTRON_RUN_AS_NODE"] = "1"
+        }
         environment["DSH_PERMISSION_MODE"] = "read-only"
         return environment
     }
@@ -72,6 +132,19 @@ enum AOMDeepSeekHarness {
         guard let app = appURL else { throw AOMAIError(message: "DeepSeek Harness isn't installed (looked for \(bundleID)).") }
         let folder = runtimeFolder()
         let marker = folder.appendingPathComponent(".complete")
+        if bundledCLI != nil {
+            guard AOMCodeSignature.isValid(app) else {
+                throw AOMAIError(message: "DeepSeek Harness's signature isn't valid; reinstall it.")
+            }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let baseURL = proxyBaseURL(ProcessInfo.processInfo.environment)
+            try proxyPatchText(baseURL: baseURL).write(to: proxyPatch(in: folder), atomically: true, encoding: .utf8)
+            try Data().write(to: marker)
+            // 7.30: the Electron runtime earlier releases needed (134 MB here
+            // for 0.1.0-rc.22) is no longer read once the app has its own CLI.
+            pruneVersions(in: cacheRoot, keeping: folder.lastPathComponent)
+            return folder
+        }
         if FileManager.default.fileExists(atPath: marker.path) { return folder }
         // 7.27: code is copied out of a signed, unmodified app only.
         guard AOMCodeSignature.isValid(app) else {
@@ -83,11 +156,16 @@ enum AOMDeepSeekHarness {
         try extract(asar: resources.appendingPathComponent("app.asar"), unpacked: resources.appendingPathComponent("app.asar.unpacked"),
                     subtree: "dsh", into: folder)
         try Data().write(to: marker)
-        for old in (try? FileManager.default.contentsOfDirectory(at: cacheRoot, includingPropertiesForKeys: nil)) ?? []
-        where old.lastPathComponent != folder.lastPathComponent {
+        pruneVersions(in: cacheRoot, keeping: folder.lastPathComponent)
+        return folder
+    }
+
+    /// Removes the runtime folders of other Harness versions from AOM's own cache.
+    static func pruneVersions(in root: URL, keeping current: String) {
+        for old in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        where old.lastPathComponent != current {
             try? FileManager.default.removeItem(at: old)
         }
-        return folder
     }
 
     /// Writes one subtree of an Electron asar archive (header: a pickled

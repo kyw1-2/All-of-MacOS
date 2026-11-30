@@ -32,9 +32,38 @@ final class AOM722Tests: XCTestCase {
         XCTAssertEqual(AOMDeepSeekHarness.arguments(script: script, prompt: "hi", session: "s1").suffix(4),
                        ["--session-id", "s1", "--", "hi"])
         let env = AOMDeepSeekHarness.environment(["PATH": "/bin"])
-        XCTAssertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+        if AOMDeepSeekHarness.bundledCLI != nil {
+            XCTAssertNil(env["ELECTRON_RUN_AS_NODE"])
+            XCTAssertEqual(env["AOM_DSH_PROXY_KEY"], "local-proxy")
+            let args = AOMDeepSeekHarness.arguments(prompt: "--help me", session: "s1")
+            XCTAssertEqual(args.prefix(2), ["--profile", "headless"])
+            XCTAssertTrue(args.contains("--permission-mode"))
+            XCTAssertEqual(args.suffix(4), ["--session-id", "s1", "--", "--help me"])
+        } else {
+            XCTAssertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+        }
         XCTAssertEqual(env["DSH_PERMISSION_MODE"], "read-only")
         XCTAssertTrue(AOMDeepSeekHarness.binScript(in: URL(fileURLWithPath: "/c")).path.hasSuffix("@deepseek-ai/dsh/lib/bin.js"))
+    }
+
+    func testDeepSeekHarnessKeepsOnlyTheCurrentRuntime() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aom-dsh-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["0.1.0-rc.22", "0.2.2-rc.5"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        AOMDeepSeekHarness.pruneVersions(in: root, keeping: "0.2.2-rc.5")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["0.2.2-rc.5"])
+    }
+
+    func testDeepSeekHarnessProxyPatchOnlyUsesLoopback() {
+        XCTAssertEqual(AOMDeepSeekHarness.proxyBaseURL(["DEEPSEEK_BASE_URL": "http://127.0.0.1:11435/v1"]),
+                       "http://127.0.0.1:11435/v1")
+        XCTAssertEqual(AOMDeepSeekHarness.proxyBaseURL(["DEEPSEEK_BASE_URL": "https://outside.example/v1"]),
+                       "http://127.0.0.1:11435/v1")
+        let patch = AOMDeepSeekHarness.proxyPatchText(baseURL: "http://127.0.0.1:11435/v1")
+        XCTAssertTrue(patch.contains("api: openai-completions"))
+        XCTAssertTrue(patch.contains("provider: aom-local-proxy"))
     }
 
     func testDeepSeekHarnessEvents() {

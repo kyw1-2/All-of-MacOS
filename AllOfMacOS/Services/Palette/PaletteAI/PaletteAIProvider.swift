@@ -62,8 +62,7 @@ enum PaletteAIProvider: String, CaseIterable, Identifiable {
             if model != "default" { args += ["--model", model] }
             return args + ["--", prompt]
         case .dsh:
-            return AOMDeepSeekHarness.arguments(script: AOMDeepSeekHarness.binScript(in: AOMDeepSeekHarness.runtimeFolder()),
-                                                prompt: prompt, session: session)
+            return AOMDeepSeekHarness.arguments(prompt: prompt, session: session)
         }
     }
 
