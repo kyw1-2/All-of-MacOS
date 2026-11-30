@@ -462,6 +462,15 @@ class AppState: ObservableObject {
         updateTrigger(updated); selectedAction = copy
     }
 
+    func moveAction(in trigger: Trigger, action: TriggerAction, offset: Int) {
+        var updated = latest(trigger)
+        _ = ActionTree.edit(&updated.actions, id: action.id) { list, i in
+            let destination = i + offset
+            if list.indices.contains(destination) { list.swapAt(i, destination) }
+        }
+        updateTrigger(updated)
+    }
+
     // MARK: - Monitor Registration
 
     func toggleGlobalEnabled() {

@@ -241,6 +241,11 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         return (shown, query.isEmpty ? hiddenRows : [])
     }
 
+    func moveFavorite(from source: IndexSet, to destination: Int) {
+        favorites.move(fromOffsets: source, toOffset: destination)
+        UserDefaults.standard.set(favorites, forKey: "AOMAudioFavorites")
+    }
+
     /// Recently played within 60 s, still playing, or carrying settings.
     func isActive(_ app: AppAudioState, now: Date = Date()) -> Bool {
         if app.isPlaying || app.tapped && app.peakLevel > 0 { return true }

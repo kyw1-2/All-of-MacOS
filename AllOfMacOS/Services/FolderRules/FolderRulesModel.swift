@@ -391,6 +391,12 @@ struct FolderRuleCondition: Codable, Equatable, Identifiable {
     static func size(_ comparison: FolderRuleComparison, _ amount: Double, _ unit: FolderRuleSizeUnit) -> FolderRuleCondition {
         FolderRuleCondition(attribute: .size, comparison: comparison, amount: amount, sizeUnit: unit)
     }
+    static func downloadedFrom(_ hosts: [String], _ comparison: FolderRuleComparison = .contains) -> FolderRuleCondition {
+        FolderRuleCondition(attribute: .downloadedFrom, comparison: comparison, values: hosts)
+    }
+    static func tags(_ comparison: FolderRuleComparison, _ tags: [String]) -> FolderRuleCondition {
+        FolderRuleCondition(attribute: .tags, comparison: comparison, values: tags)
+    }
 
     /// Values without blanks; extensions without the dot and lower-cased.
     var cleanValues: [String] {

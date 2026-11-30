@@ -116,6 +116,10 @@ struct ScreenRulerDisplay: Equatable {
                width: CGFloat(rect.width) / scale, height: CGFloat(rect.height) / scale)
     }
 
+    func globalRect(_ rect: ScreenRulerPixelRect) -> CGRect {
+        localRect(rect).offsetBy(dx: frame.minX, dy: frame.minY)
+    }
+
     /// The nearest point on this display (a drag keeps to the display it started on).
     func clamped(_ global: CGPoint) -> CGPoint {
         let inset = 0.5 / scale

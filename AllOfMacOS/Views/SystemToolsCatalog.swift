@@ -201,6 +201,8 @@ enum SystemToolCatalog {
     /// The tools the page shows: everything whose requirement is met.
     static var available: [SystemToolInfo] { all.filter(\.isAvailable) }
 
+    static func availableTools(in group: SystemToolGroup) -> [SystemToolInfo] { available.filter { $0.group == group } }
+
     static let byID: [SystemToolID: SystemToolInfo] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
     static let all: [SystemToolInfo] = [

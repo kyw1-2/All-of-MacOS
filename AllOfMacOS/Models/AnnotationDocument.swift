@@ -106,6 +106,11 @@ struct AnnotationDocument {
         objects.removeAll { $0.id == id }
     }
 
+    mutating func removeAllObjects() {
+        beginChange()
+        objects.removeAll()
+    }
+
     mutating func setCrop(_ rect: CGRect?) {
         beginChange()
         cropRect = rect

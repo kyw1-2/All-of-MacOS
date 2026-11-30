@@ -289,6 +289,21 @@ enum FileTools {
         let files: Int
     }
 
+    /// Adds file sizes up per top-level entry of the scanned folder. Paths
+    /// are relative to it ("Movies/a.mov" counts towards "Movies"); a file at
+    /// the top level is its own entry. Largest first.
+    static func aggregateSizes(_ files: [(relativePath: String, size: Int64)]) -> [FolderSize] {
+        var totals: [String: (size: Int64, files: Int)] = [:]
+        for file in files {
+            guard let top = file.relativePath.split(separator: "/", omittingEmptySubsequences: true).first else { continue }
+            let key = String(top)
+            totals[key, default: (0, 0)].size += file.size
+            totals[key, default: (0, 0)].files += 1
+        }
+        return totals.map { FolderSize(name: $0.key, size: $0.value.size, files: $0.value.files) }
+            .sorted { $0.size != $1.size ? $0.size > $1.size : $0.name < $1.name }
+    }
+
     /// Allocated sizes under `root` per top-level item, packages included
     /// (an .app counts with its contents), hidden items included because
     /// they take space too.

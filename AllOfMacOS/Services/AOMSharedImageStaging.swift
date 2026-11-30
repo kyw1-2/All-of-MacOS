@@ -41,4 +41,14 @@ enum AOMSharedImageStaging {
         return target
     }
 
+    private static func validatedExtension(_ source: CGImageSource) -> String? {
+        guard let raw = CGImageSourceGetType(source), let type = UTType(raw as String), type.conforms(to: .image),
+              let ext = type.preferredFilenameExtension,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 32768, height <= 32768,
+              Int64(width) * Int64(height) <= 100_000_000 else { return nil }
+        return ext
+    }
 }

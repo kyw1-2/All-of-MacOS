@@ -49,6 +49,18 @@ enum ClickHintsLabels {
         make(count: count, alphabet: alphabet.characters(forCount: count))
     }
 
+    /// Gives the labels (shortest first) to targets in rank order, so the
+    /// most likely target gets the shortest, most comfortable label.
+    /// `ranked` lists target indices, most likely first; the result is
+    /// indexed by target.
+    static func assign(_ labels: [String], toRanked ranked: [Int], targetCount: Int) -> [String?] {
+        var result = [String?](repeating: nil, count: targetCount)
+        for (label, index) in zip(labels, ranked) where result.indices.contains(index) {
+            result[index] = label
+        }
+        return result
+    }
+
     /// All strings of `length` over `characters` in alphabet order.
     private static func strings(length: Int, characters: [Character], limit: Int) -> [String] {
         var current = [""]

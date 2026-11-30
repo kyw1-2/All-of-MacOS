@@ -436,6 +436,12 @@ enum TriggerListQuery {
         if !token.isEmpty { result.append(token) }
         return result
     }
+    static func scopeLabel(_ trigger: Trigger, preset: Preset) -> String {
+        if let id = trigger.activationGroupID {
+            return preset.activationGroups.first { $0.id == id }?.name ?? "Missing group"
+        }
+        return preset.appTargets.first { $0.bundleID == trigger.appBundleID }?.name ?? trigger.appBundleID ?? "All Apps"
+    }
     static func matches(_ trigger: Trigger, query: String, preset: Preset) -> Bool {
         let actions = ActionTree.rows(trigger.actions).flatMap { [$0.action.displayName, $0.action.actionType.rawValue] }.joined(separator: " ")
         let scope = scopeLabel(trigger, preset: preset)

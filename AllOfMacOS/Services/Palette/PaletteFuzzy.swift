@@ -112,6 +112,13 @@ enum PaletteFuzzy {
         return score(prepared, Candidate(candidate))
     }
 
+    /// The best of several fields (an app name and a window title, a menu
+    /// item's title and its path); each field's penalty lowers it.
+    static func bestScore(_ query: String, fields: [(String, Int)]) -> Int? {
+        guard let prepared = Query(query) else { return nil }
+        return bestScore(prepared, fields: fields)
+    }
+
     static func bestScore(_ query: Query, fields: [(String, Int)]) -> Int? {
         var best: Int?
         for (field, penalty) in fields {
@@ -238,6 +245,12 @@ enum PaletteFuzzy {
                                              0x3146, 0x3147, 0x3148, 0x3149, 0x314A, 0x314B, 0x314C, 0x314D, 0x314E]
 
     static func isConsonantJamo(_ value: UInt32) -> Bool { (0x3131...0x314E).contains(value) }
+
+    /// ㄱ … ㅎ (Hangul Compatibility Jamo consonants).
+    static func isConsonantJamo(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1 else { return false }
+        return isConsonantJamo(scalar.value)
+    }
 
     static func initialConsonant(_ value: UInt32) -> UInt32? {
         guard (0xAC00...0xD7A3).contains(value) else { return nil }

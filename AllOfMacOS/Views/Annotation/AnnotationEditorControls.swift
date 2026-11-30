@@ -348,6 +348,18 @@ enum AnnotationSmartTextMatcher {
         }.prefix(100).map { $0 }
     }
 
+    /// Every case- and accent-insensitive occurrence of `needle`, boxed by
+    /// `box(range)` (Vision's per-range box, or the whole line as a fallback).
+    static func wordBoxes(of needle: String, in text: String, box: (Range<String.Index>) -> CGRect) -> [CGRect] {
+        var boxes: [CGRect] = []
+        var start = text.startIndex
+        while start < text.endIndex,
+              let range = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex) {
+            boxes.append(box(range))
+            start = range.upperBound
+        }
+        return boxes
+    }
 }
 
 /// Comparable snapshot of everything the user can change in the editor.

@@ -82,7 +82,11 @@ Changes:
   Periphery 3.8 on our indexed debug build (tests excluded) reports 510 items: 160 assign-only properties (kept: some
   exist to hold an object, such as the single-instance lease), 32 unused parameters (kept), and 318 unused
   declarations. 125 unused functions are named in tests (helpers kept for their tests, left for a separate pass); 10
-  unused initializers were kept (their labels appear in tests or the hardware helper). Removed: 29 functions and 10
-  static values that nothing in the app, the tests or the helper names — 226 lines in 29 files.
+  unused initializers were kept (their labels appear in tests or the hardware helper). A first removal of 29
+  functions and 10 static values failed to compile on CI: 27 of them have live call sites Periphery's index missed
+  (`validatedExtension`, `scopeLabel`, `ClipboardIntelligence`'s `barrier`, `runBiquad`, …). They were restored, and
+  only declarations whose names no longer appear anywhere in the app or the tests were kept removed: 12 (unused
+  tokens, `isBinaryImageType` left over from 7.31's classifier key, `appendHorizontal`, `colorNames`,
+  `isMicrophoneInUse`, `emptyRowGlyph`). Periphery's list is a lead, not a verdict, with this toolchain.
 
 Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (about 172k lines of code).
