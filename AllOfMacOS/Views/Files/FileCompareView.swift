@@ -73,8 +73,12 @@ final class FileCompareModel: ObservableObject {
                   let b = String(data: try Data(contentsOf: right), encoding: .utf8) else {
                 throw TextFailure(message: "These aren't UTF-8 text files or images.")
             }
-            guard let lines = TextDiff.diff(TextDiff.lines(a), TextDiff.lines(b), deadline: Date().addingTimeInterval(5)) else {
-                throw TextFailure(message: "The files differ too much to compare line by line in time.")
+            let oldLines = TextDiff.lines(a), newLines = TextDiff.lines(b)
+            guard max(oldLines.count, newLines.count) <= TextDiff.lineLimit else {
+                throw TextFailure(message: "Files over a million lines aren't compared line by line.")
+            }
+            guard let lines = TextDiff.diff(oldLines, newLines, deadline: Date().addingTimeInterval(5)) else {
+                throw TextFailure(message: "The files differ too much to compare line by line.")
             }
             let counts = TextDiff.counts(lines)
             let summary = counts.added == 0 && counts.removed == 0 ? "The texts are the same." : "\(counts.removed) lines removed, \(counts.added) added"

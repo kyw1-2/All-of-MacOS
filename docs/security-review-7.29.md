@@ -84,3 +84,25 @@ written through it, B2 no self entry, S3 stop and cut-off file removed for all t
 on the startup volume (important 114.5 GB, plain 105.0 GB). `workflowProblems` on the six workflows: 0; on the
 ecf4c95 copies of `release.yml` and `ui-snapshots.yml`: exactly C1, C2, C3. B1: a 4000 × 3000 JPEG with orientation
 6 comes out 3000 × 4000. The pinned `import-codesign-certs` commit is what `v7` and `v7.2.0` name today.
+
+## 5. Outside review of 7.29.1 (7.29.2)
+
+A second reading of the 7.29.1 tree (D1–D10 and R1–R4 re-checked; D6 confirmed as not a defect) named four more
+problems. Each was reproduced on macOS 27 before the fix, with a scratchpad harness built from the real
+`AOMArchive.swift`, `AOMQuarantine.swift`, `AOMPathPolicy.swift` and `FileDiff.swift` against the system libarchive.
+
+| # | Claim | Measured before | Fix | After |
+|---|---|---|---|---|
+| P1 | Compare Files' Myers trace copies the whole frontier every step | 20,000 + 20,000 different lines: **911 MB** peak after the 5 s budget (the reviewer's port: 2.3 GB) | `TextDiff.diff` drops the shared start and end, keeps 2d + 3 positions per step and stops at 8 M positions (64 MB, d ≤ 2,827); files over 1 M lines aren't compared | 83 MB peak, refused in 0.03 s; 3,000 random pairs rebuild both sides with the same edit count as before; 50 k lines with two edits in 0.01 s |
+| P2 | `create` cut `base.path.count + 1` characters | `/Users` under `/` became `sers` | `relativePath(of:under:)` by path components | `Users`; a sibling sharing a prefix (`/ab` under `/a`) refused |
+| P3 | tar hard links come out as empty files (inference) | **Partly wrong**: a bsdtar hard link has file type 0, so 7.29.1 left it out ("links and special files") rather than writing it empty. **cpio (newc) did lose data**: it puts the data on the last name, so `orig.txt` came out 0 bytes | A link without data becomes a copy of the file it names when that file was unpacked here (else it's named in "left out"); a link carrying the data also refills the empty earlier name | tar, tgz and cpio: both names hold the text |
+| P4a | `list` stopped at 100,000 silently | — | `listing(_:limit:)` says `truncated`; the window says it shows the first 100,000 and Extract All still unpacks every entry | 3 of 5 → truncated; 6 of 6 → not |
+| P4b | one entry `open()` failing stopped the whole extraction | a 307-character name threw `write` and nothing after it was unpacked | the entry is left out with `strerror` ("File name too long"); a write error mid-file still stops, removing the partial file | the next file is unpacked |
+| P4c | a protected ZIP came out 0644 | `locked.zip` 0644 under umask 022 | `chmod 0600` right after libarchive opens it; protected entries unpack 0600 | 0600 / 0600; plain archives keep 0644 |
+
+Found while checking P4b: **a repeated entry name under `/private/tmp` (or `/private/var`) was skipped as "outside
+the folder"**. Once the first copy existed, `standardizedFileURL` turned `/private/tmp/…` into `/tmp/…`, which no
+longer started with the root's path. `safeRelativePath` already refuses `..` and absolute paths, so the target is
+now compared unstandardized; the second copy is `a 2.txt`.
+
+The 7.29.1 harness (S1–S3, B2, O7) passes unchanged on the new code. Tests: `AllOfMacOSTests/AOM7292Tests.swift`.

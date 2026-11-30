@@ -23,6 +23,12 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "rectangle.split.2x1", title: "Lighter Compare Files",
+             detail: "Large files that differ throughout no longer take up to a gigabyte of memory, and a small edit in a long file shows at once.",
+             note: "Fixed"),
+        Item(symbol: "link", title: "Hard Links in Archives",
+             detail: "A file stored twice in a tar or cpio archive keeps its contents under both names, and one unwritable file no longer stops the rest.",
+             note: "Fixed"),
         Item(symbol: "lock.shield", title: "Safer Archives",
              detail: "Unpacked files keep their download mark so Gatekeeper still checks them, links in the folder are never followed and a huge archive stops before the disk fills.",
              note: "Fixed"),

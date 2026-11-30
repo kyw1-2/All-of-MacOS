@@ -1,3 +1,14 @@
+## [7.29.2] - 2026-11-30 — Compare Files on big files, hard links in archives
+
+From an outside review of 7.29.1; every point reproduced on this Mac before the fix. Ledger: `docs/security-review-7.29.md` § 5.
+
+- **Compare Files stays light on large files that differ throughout**: it used to climb near a gigabyte of memory before giving up; it now stops at 64 MB and says the files differ too much. Shared beginnings and endings cost nothing, so a small edit in a long file is instant.
+- **Archives keep hard-linked files**: a file stored twice in a tar or cpio archive comes out with its contents under both names (cpio left one empty, tar left one out).
+- **One file that can't be written no longer stops the rest** (a name too long for the disk, for example); it's listed with the reason.
+- **Password-protected archives** you make, and the files unpacked from them, are readable by you alone.
+- **Archives with more than 100,000 entries** say the list shows only the first ones.
+- **Smaller fixes**: making an archive of a folder at the top of the disk keeps its full name; extracting the same name twice into a folder under /private no longer skips the second copy.
+
 ## [7.29.1] - 2026-11-30 — Safer archives, upright converted photos, a locked-down release workflow
 
 From a security review of the 7.29.0 tree (eleven fixes, applied as reviewed and checked on this Mac before CI). Ledger: `docs/security-review-7.29.md`.

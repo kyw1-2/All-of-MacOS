@@ -34,14 +34,18 @@ final class ArchiveToolModel: ObservableObject {
         busy = true
         let password = self.password
         Task.detached(priority: .userInitiated) {
-            let result = Result { try AOMArchive.list(archive, passphrase: password) }
+            let result = Result { try AOMArchive.listing(archive, passphrase: password) }
             await MainActor.run {
                 self.busy = false
                 switch result {
-                case .success(let entries):
+                case .success(let listing):
+                    let entries = listing.entries
                     self.entries = entries
                     self.needsPassword = entries.contains(where: \.encrypted) && password.isEmpty
-                    self.message = "\(entries.filter { !$0.isDirectory }.count) files"
+                    let files = entries.filter { !$0.isDirectory }.count
+                    self.message = listing.truncated
+                        ? "Showing the first \(entries.count.formatted()) entries (\(files.formatted()) files); Extract All still unpacks every one."
+                        : "\(files) files"
                 case .failure(let error):
                     self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
                     self.message = error.localizedDescription

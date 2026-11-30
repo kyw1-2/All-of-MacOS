@@ -19,9 +19,34 @@ enum TextDiff {
         var changed: Bool { left != right }
     }
 
-    /// The edit script turning `old` into `new`; nil when the budget ran out
-    /// (the files differ too much to show line by line in time).
-    static func diff(_ old: [String], _ new: [String], deadline: Date = .distantFuture) -> [Line]? {
+    /// Memory the search may keep, in saved positions (8 bytes each): 64 MB.
+    /// 7.29.2: the trace used to copy the whole frontier for every edit step,
+    /// so two large files that differ throughout grew it by gigabytes inside
+    /// the time budget (measured 2.3 GB at d = 3,840 for 20,000-line files).
+    static let tracePositions = 8_000_000
+    /// Longer files aren't compared line by line (an 8 MB file of short
+    /// lines is millions of rows).
+    static let lineLimit = 1_000_000
+
+    /// The edit script turning `old` into `new`; nil when the files differ
+    /// too much to show line by line within the time or memory budget.
+    static func diff(_ old: [String], _ new: [String], deadline: Date = .distantFuture,
+                     tracePositions: Int = tracePositions) -> [Line]? {
+        guard old.count <= lineLimit, new.count <= lineLimit else { return nil }
+        // Lines both share at the start and the end cost nothing to keep.
+        var prefix = 0
+        while prefix < old.count, prefix < new.count, old[prefix] == new[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < old.count - prefix, suffix < new.count - prefix,
+              old[old.count - 1 - suffix] == new[new.count - 1 - suffix] { suffix += 1 }
+        let head = old[..<prefix].map(Line.same)
+        let tail = old[(old.count - suffix)...].map(Line.same)
+        let a = Array(old[prefix..<(old.count - suffix)]), b = Array(new[prefix..<(new.count - suffix)])
+        guard let middle = middleDiff(a, b, deadline: deadline, tracePositions: tracePositions) else { return nil }
+        return head + middle + tail
+    }
+
+    private static func middleDiff(_ old: [String], _ new: [String], deadline: Date, tracePositions: Int) -> [Line]? {
         let n = old.count, m = new.count
         if n == 0 { return new.map(Line.added) }
         if m == 0 { return old.map(Line.removed) }
@@ -29,15 +54,18 @@ enum TextDiff {
         var ids: [String: Int] = [:]
         let a = old.map { line -> Int in if let id = ids[line] { return id }; let id = ids.count; ids[line] = id; return id }
         let b = new.map { line -> Int in if let id = ids[line] { return id }; let id = ids.count; ids[line] = id; return id }
-        let max = n + m
-        var v = [Int](repeating: 0, count: 2 * max + 2)
+        // Step d saves 2d + 3 positions, so d steps keep about d² of them.
+        let limit = Swift.min(n + m, Int(Double(Swift.max(tracePositions, 9)).squareRoot()) - 1)
+        let offset = limit + 1
+        var v = [Int](repeating: 0, count: 2 * offset + 1)
+        // trace[d] = v[k] for k in -(d+1)...(d+1), before step d.
         var trace: [[Int]] = []
         var found = false
-        outer: for d in 0...max {
+        outer: for d in 0...limit {
             if d % 64 == 0, Date() > deadline { return nil }
-            trace.append(v)
+            trace.append(Array(v[(offset - d - 1)...(offset + d + 1)]))
             for k in stride(from: -d, through: d, by: 2) {
-                let index = k + max
+                let index = k + offset
                 var x = (k == -d || (k != d && v[index - 1] < v[index + 1])) ? v[index + 1] : v[index - 1] + 1
                 var y = x - k
                 while x < n, y < m, a[x] == b[y] { x += 1; y += 1 }
@@ -51,10 +79,10 @@ enum TextDiff {
         var script: [Line] = []
         for d in stride(from: trace.count - 1, through: 0, by: -1) {
             let saved = trace[d]
+            func at(_ k: Int) -> Int { saved[k + d + 1] }
             let k = x - y
-            let index = k + max
-            let previousK = (k == -d || (k != d && saved[index - 1] < saved[index + 1])) ? k + 1 : k - 1
-            let previousX = saved[previousK + max]
+            let previousK = (k == -d || (k != d && at(k - 1) < at(k + 1))) ? k + 1 : k - 1
+            let previousX = at(previousK)
             let previousY = previousX - previousK
             while x > previousX, y > previousY { script.append(.same(old[x - 1])); x -= 1; y -= 1 }
             if d > 0 {
