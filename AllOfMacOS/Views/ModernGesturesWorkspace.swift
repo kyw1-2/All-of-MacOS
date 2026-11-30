@@ -1371,6 +1371,10 @@ struct ModernGesturesWorkspace: View {
         memory.showsInput.wrappedValue = true
         memory.showsOptions.wrappedValue = true
         if let first = ActionTree.rows(trigger.actions).first { memory.expandedSteps.wrappedValue = [first.id] }
+        // 7.32: `--aom-preview-step-inspector` also inspects that step, so the
+        // three-pane layout (D12: list | When→Then | step) shows in snapshots.
+        if ProcessInfo.processInfo.arguments.contains("--aom-preview-step-inspector"),
+           let first = ActionTree.rows(trigger.actions).first { memory.inspectedStep.wrappedValue = first.id }
     }
 
     private func seedPreviewAutomations() {

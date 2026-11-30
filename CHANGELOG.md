@@ -1,3 +1,8 @@
+## [7.32.1] - 2026-12-01 — Live levels in the volume tracks
+
+- **Audio shows each app's sound in its own volume track**: a thin line along the slider, as long as the app is loud right now, green while it plays and red near clipping (as Audio Hijack and SoundSource draw it). It replaces the separate meter under the app's name.
+- **Smaller app**: 12 declarations nothing used anymore are gone, and slow-to-compile code was rewritten (no change in behaviour).
+
 ## [7.32.0] - 2026-11-30 — More character: rounded figures, a week on every tile, System Tools as an instrument; buried features finished
 
 From every AOM design spec on the Oracle server (about 40 read) and 157 sources on well-known Mac apps and on what makes an interface look generated. Ledgers: `docs/design-7.32.md`, `docs/design-7.31.md`.

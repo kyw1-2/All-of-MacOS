@@ -62,6 +62,9 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
   shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
   shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
+  # 7.32: Automation's three panes (list | When→Then | step inspector) with a step inspected.
+  shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \
+    --aom-preview-sample-data --aom-preview-editor-open --aom-preview-step-inspector
   shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
   shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate

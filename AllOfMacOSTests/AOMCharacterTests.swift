@@ -58,6 +58,13 @@ final class AOMCharacterTests: XCTestCase {
         XCTAssertEqual(AOMMainTab.audio.archetype, .instrument)
     }
 
+    func testTheOnFaceMeterRunsAlongTheFilledTrack() {
+        XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: 0.5), 60)
+        XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: 1.4), 120, "never past the fill")
+        XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: -0.2), 0)
+        XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 0, level: 0.8), 0, "a silent track draws nothing")
+    }
+
     func testMemoryGaugeTakesThePressureColourNotTheFill() {
         let hue = Color.blue
         XCTAssertEqual(SystemInstrumentHeader.memoryTint(1, hue: hue), hue)

@@ -920,6 +920,14 @@ private struct ApplicationAudioRow: View {
                 // Volume Overdrive in amber up to 400 %.
                 AOMOverdriveSlider(value: Binding(get: { Double(gain) * Double(app.overdrive) }, set: { setCombinedVolume($0) }),
                                    isMuted: app.muted)
+                // 7.32 (Audio Hijack's on-face meters, SoundSource 6): the
+                // app's live level runs inside its own volume track.
+                .overlay {
+                    if app.tapped && !app.muted || PresetManager.isUIPreview && app.isPlaying {
+                        AppAudioOnFaceMeter(pid: app.pid, volume: Double(gain) * Double(app.overdrive),
+                                            previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
+                    }
+                }
                 .frame(height: 18)
                 .frame(minWidth: AudioRowMetrics.sliderMinWidth, maxWidth: AudioRowMetrics.sliderMaxWidth)
                 .disabled(app.bundleID.isEmpty)
@@ -975,9 +983,7 @@ private struct ApplicationAudioRow: View {
     /// its status. While App Audio is off the page header already says so,
     /// so only an error is shown then.
     @ViewBuilder private var detailLine: some View {
-        if app.tapped {
-            AppAudioLevelMeter(pid: app.pid)
-        } else if let error = app.error {
+        if let error = app.error {
             Text(error)
                 .font(AOMFont.caption)
                 .foregroundStyle(AOMColor.warningText)
@@ -1042,6 +1048,43 @@ private struct ApplicationAudioRow: View {
         } else {
             DeviceGlyph(symbol: "app.dashed")
         }
+    }
+}
+
+// MARK: - On-face meter
+
+/// 7.32: an app's live level drawn inside its volume track — a thin bar along
+/// the filled part, as long as the level is loud (Audio Hijack 4's on-face
+/// meters; SoundSource 6). Green while live, red near clipping; the only
+/// bright colour in the row. Only this view follows the 10 Hz meter updates.
+struct AppAudioOnFaceMeter: View {
+    let pid: pid_t
+    /// 0…4, as the slider shows it.
+    let volume: Double
+    /// UI previews: a fixed level for a playing sample app.
+    var previewLevel: Double?
+    @ObservedObject private var meters = AppAudioMixerService.shared.meters
+
+    var body: some View {
+        let level = previewLevel ?? Double(meters.levels[pid] ?? 0)
+        GeometryReader { geometry in
+            let filled = geometry.size.width * AOMVolumeScale.position(for: volume)
+            let width = AppAudioOnFaceMeter.barWidth(filled: filled, level: level)
+            if width > 0.5 {
+                Capsule()
+                    .fill(level >= 0.92 ? AOMColor.danger : AOMColor.success)
+                    .frame(width: width, height: 2)
+                    .frame(maxHeight: .infinity, alignment: .center)
+                    .opacity(0.9)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Pure: the bar's length — the filled track scaled by the level (0…1).
+    static func barWidth(filled: CGFloat, level: Double) -> CGFloat {
+        max(0, filled * CGFloat(min(max(level, 0), 1)))
     }
 }
 

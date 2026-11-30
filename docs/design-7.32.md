@@ -46,8 +46,12 @@ Kept from 7.30: the neutral chrome, the system-accent sidebar, the tool-window s
 
 ## 3. Not done in 7.32 (next passes, in order)
 
-1. Audio as a SoundSource-style ControlBoard with on-face level meters (needs per-app levels from the taps).
-2. Automation's three panes with numbered step badges (Oracle `design-7.17-workbench2.md` D12).
+1. ~~Audio as a SoundSource-style ControlBoard with on-face level meters~~ — done in 7.32.1 (§5). The per-app levels
+   already existed (the taps publish a peak through an atomic; the page meters at 10 Hz while visible), and so did
+   timed mute (30 s / 1 min / 2 min, in each row's menu).
+2. ~~Automation's three panes~~ — already in the code since 7.17 (D12: list | When→Then | step inspector with width
+   thresholds and hysteresis); the third pane opens on an explicit step selection, which the snapshots never made.
+   7.32.1 adds `--aom-preview-step-inspector` and an `automation-inspector-*` snapshot.
 3. Fewer decorative row icons on settings pages (NN/g, Linear 2026): needs a per-page call, since some icons carry
    meaning (Text Actions' list shows the bar's own icons).
 4. Live previews of choices in Settings (Appearance as small previews; Docktor, settings teardowns).
@@ -90,3 +94,14 @@ Changes:
   `isMicrophoneInUse`, `emptyRowGlyph`). Periphery's list is a lead, not a verdict, with this toolchain.
 
 Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (about 172k lines of code).
+
+## 5. 7.32.1 — on-face audio meters
+
+- **Each app's live level runs inside its own volume track** (`AppAudioOnFaceMeter`): a 2 pt bar along the filled part
+  of the track, as long as the level; green while live, red from −0.7 dBFS (0.92); hidden while the app is muted. It
+  replaces the separate segmented meter under the app's name on the Audio page (the menu bar mixer keeps it). Only
+  the meter view follows the 10 Hz updates. Sources: Audio Hijack 4's on-face meters and "bright colour only for
+  live" (Rogue Amoeba, *The Design of Audio Hijack 4*), SoundSource 6 (*Design stories*), Oracle `design-6.0-calm.md`
+  (peak meters in the fixed-column mixer).
+- The ledger's "next passes" list had drifted again: Automation's three panes and Audio's timed mute were already
+  built. Checked in code before building anything.
