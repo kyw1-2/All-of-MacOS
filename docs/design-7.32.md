@@ -75,8 +75,9 @@ Changes:
 - **Type-check hotspots** (the whole-module release build type-checks in one process, so they add up there): 46
   `cond ? [.isSelected, .isButton] : .isButton` traits → `AccessibilityTraits.aomSelected/aomIf`; weather unit
   conversion 4.9 s, the menu bar editor's icon 4.4 s, EQ headroom 1.0 s, the gesture preview 1.4 s (now data:
-  `GesturePreviewKind.of`, 110 gestures → 55 entries, −91 lines). Measured again: the time over the threshold fell
-  from 105.1 s to 64.0 s (−39 %).
+  `GesturePreviewKind.of`, 110 gestures → 55 entries, −91 lines). Measured again: the type-check time over the
+  threshold fell from 52.6 s to 32.0 s (−39 %), and 35.8 s on a second run of the same code (−32 %). Runner speed
+  varies: a third run of the same code measured 11.6 s, so compare runs side by side, not across days.
 - **Dead code**: all 2,565 private functions are called in their own files (earlier passes removed the rest); the
   module-wide scan is Periphery's job (its own build ran past 50 min; it now scans our index store).
 
