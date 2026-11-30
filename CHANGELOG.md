@@ -1,3 +1,13 @@
+## [7.30.0] - 2026-11-30 — Calmer colour, a clear focus on every screen, rebuilt tool windows
+
+From an outside design review of 7.29.1, measured in the code first (one claim was half wrong). Ledger: `docs/design-7.30.md`.
+
+- **Archives, Convert Media, Compare Files and 2FA Codes are rebuilt** on one layout: the files and the main button at the top, one large line saying what the window is about (the archive and its size, "3 sounds → M4A", "−4 +2" lines, the top 2FA code in large digits), the list in a card, progress at the bottom. Help sits behind ⓘ.
+- **Compare Files opens at the first change**; **2FA Codes** copies the top code with Return.
+- **Every page leads with one large line**: page headers are bigger (22 pt), Workspace included.
+- **Calmer colour**: tool colours appear in each tool's page header and in status only. The sidebar, launcher, Settings and lists use neutral symbols, and the indigo-to-pink brand gradient is gone from the window and the launcher.
+- **Shorter notes**: 26 long explanations under settings became one short line with the full text behind ⓘ.
+
 ## [7.29.2] - 2026-11-30 — Compare Files on big files, hard links in archives
 
 From an outside review of 7.29.1; every point reproduced on this Mac before the fix. Ledger: `docs/security-review-7.29.md` § 5.

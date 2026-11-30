@@ -23,6 +23,12 @@ enum WhatsNew {
     /// Highlights of the current version, bundled so the panel works offline.
     /// Items that alter defaults people already use say so with a note.
     static let items: [Item] = [
+        Item(symbol: "macwindow", title: "Rebuilt Tool Windows",
+             detail: "Archives, Convert Media, Compare Files and 2FA Codes share one layout with one large line about what you're working on. Compare opens at the first change.",
+             note: "New"),
+        Item(symbol: "paintpalette", title: "Calmer Colour",
+             detail: "Tool colours stay in each page's header and in status; the sidebar and lists use neutral symbols, and page headers are larger.",
+             note: "Changed"),
         Item(symbol: "rectangle.split.2x1", title: "Lighter Compare Files",
              detail: "Large files that differ throughout no longer take up to a gigabyte of memory, and a small edit in a long file shows at once.",
              note: "Fixed"),
