@@ -87,6 +87,18 @@ final class DesignSpecV2Tests: XCTestCase {
         }
         XCTAssertEqual(found, [])
         XCTAssertEqual(Self.visibleText(#"\((a as NSString).b) → \(c)"#), "X → X")
+        // The short line of every footnote keeps to the same limit.
+        let footnote = try NSRegularExpression(pattern: #"AOMFootnote\("((?:[^"\\]|\\.)*)""#)
+        var longFootnotes: [String] = []
+        let walker = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            let text = try String(contentsOf: url, encoding: .utf8) as NSString
+            for match in footnote.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                let visible = Self.visibleText(text.substring(with: match.range(at: 1)))
+                if visible.count > 60 { longFootnotes.append("\(url.lastPathComponent): \(visible)") }
+            }
+        }
+        XCTAssertEqual(longFootnotes, [])
     }
 
     func testToolWindowsUseTheScaffoldAndTokens() throws {
@@ -116,7 +128,8 @@ final class DesignSpecV2Tests: XCTestCase {
         for case let url as URL in enumerator where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
-            if name != "AOMIdentity.swift", !matches(#"AOMBrand\.(start|end|gradient)\b"#, in: text).isEmpty { brand.append(name) }
+            // 7.30.0 review: no file is exempt (the pair is no longer a token).
+            if !matches(#"AOMBrand\.(start|end|gradient)\b|isBrand"#, in: text).isEmpty { brand.append(name) }
             if !colouredAllowed.contains(name), !matches(#"colored:\s*true"#, in: text).isEmpty { colored.append(name) }
         }
         XCTAssertEqual(brand, [], "brand colours outside the identity file")

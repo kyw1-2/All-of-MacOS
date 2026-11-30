@@ -10,8 +10,6 @@ final class StudioIdentityTests: XCTestCase {
     func testEveryDestinationHasADistinctMark() {
         let identities = AOMMainTab.allCases.map(\.identity)
         XCTAssertEqual(Set(identities.map(\.symbol)).count, AOMMainTab.allCases.count, "symbols must be unique")
-        // 7.30 (design spec v2): the brand gradient is the app icon's; no page wears it.
-        XCTAssertEqual(AOMMainTab.allCases.filter { $0.identity.isBrand }, [])
         for tab in AOMMainTab.allCases {
             XCTAssertNotNil(NSImage(systemSymbolName: tab.identity.symbol, accessibilityDescription: nil),
                             "\(tab) uses a missing SF Symbol \(tab.identity.symbol)")
@@ -23,7 +21,7 @@ final class StudioIdentityTests: XCTestCase {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = NSAppearance(named: name)!
             var seen: [String] = []
-            for tab in AOMMainTab.allCases where !tab.identity.isBrand {
+            for tab in AOMMainTab.allCases {
                 var key = ""
                 appearance.performAsCurrentDrawingAppearance {
                     let color = NSColor(tab.identity.color).usingColorSpace(.sRGB)!

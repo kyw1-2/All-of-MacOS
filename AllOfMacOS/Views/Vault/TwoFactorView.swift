@@ -69,7 +69,7 @@ struct TwoFactorView: View {
                             },
                             focusFont: AOMFont.focusCode,
                             help: "Return copies the top code; any code copies with a click. Copied codes leave the clipboard after 30 seconds.",
-                            helpTopic: "2FA Codes") {
+                            helpTopic: "2FA Codes", showsStatus: (status ?? vault.message) != nil) {
                 TextField("Find an account", text: $filter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 240)

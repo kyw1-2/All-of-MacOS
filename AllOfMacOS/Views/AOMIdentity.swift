@@ -18,21 +18,10 @@ import SwiftUI
 struct AOMIdentity: Equatable {
     let symbol: String
     let color: Color
-    /// The Workspace mark: a two-hue brand gradient instead of one hue.
-    var isBrand = false
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.symbol == rhs.symbol && lhs.isBrand == rhs.isBrand && lhs.color == rhs.color
-    }
-
-    /// The fill of the squircle.
-    var fill: AnyShapeStyle {
-        if isBrand {
-            return AnyShapeStyle(LinearGradient(colors: [AOMBrand.start, AOMBrand.end],
-                                                startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        return AnyShapeStyle(color.gradient)
-    }
+    /// The fill of the squircle. (7.30: the two-hue brand gradient Workspace
+    /// wore is the app icon's alone; every mark is one hue.)
+    var fill: AnyShapeStyle { AnyShapeStyle(color.gradient) }
 
     /// Neutral identity for Settings categories and anything without a tool.
     static func neutral(_ symbol: String) -> AOMIdentity {
@@ -40,23 +29,15 @@ struct AOMIdentity: Equatable {
     }
 }
 
-/// Brand colours: the Workspace mark, the sidebar header and the Workspace
-/// banner. Indigo into magenta, the two ends of the module palette.
+/// Neutral identity colours. 7.30 (design spec v2): the indigo-to-magenta
+/// brand pair (#544EE3 → #D93F96) is the app icon's only and no longer a token.
 enum AOMBrand {
-    static let start = Color.aomDynamic(light: NSColor(srgbRed: 0.329, green: 0.306, blue: 0.890, alpha: 1),   // #544EE3
-                                        dark: NSColor(srgbRed: 0.420, green: 0.396, blue: 0.957, alpha: 1))    // #6B65F4
-    static let end = Color.aomDynamic(light: NSColor(srgbRed: 0.851, green: 0.247, blue: 0.588, alpha: 1),     // #D93F96
-                                      dark: NSColor(srgbRed: 0.918, green: 0.329, blue: 0.659, alpha: 1))      // #EA54A8
     /// System Settings' "General" grey: Settings, neutral rows.
     static let graphite = Color.aomDynamic(light: NSColor(srgbRed: 0.482, green: 0.494, blue: 0.529, alpha: 1), // #7B7E87
                                            dark: NSColor(srgbRed: 0.427, green: 0.439, blue: 0.475, alpha: 1))  // #6D7079
     /// Insights: a slate blue that sits apart from Files' system blue.
     static let slate = Color.aomDynamic(light: NSColor(srgbRed: 0.333, green: 0.408, blue: 0.565, alpha: 1),   // #556890
                                         dark: NSColor(srgbRed: 0.408, green: 0.490, blue: 0.659, alpha: 1))    // #687DA8
-
-    static var gradient: LinearGradient {
-        LinearGradient(colors: [start, end], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
 }
 
 extension AOMMainTab {
@@ -116,7 +97,7 @@ extension SettingsCategory {
         case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)
         case .clipboard: return AOMIdentity(symbol: "doc.on.clipboard.fill", color: AOMModule.clipboard.hue)
         case .automation: return AOMIdentity(symbol: "hand.draw.fill", color: AOMModule.automation.hue)
-        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMBrand.start)
+        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMColor.accent)
         case .shortcuts: return AOMIdentity(symbol: "command", color: AOMModule.audio.hue)
         case .permissions: return AOMIdentity(symbol: "hand.raised.fill", color: AOMModule.files.hue)
         case .data: return AOMIdentity(symbol: "externaldrive.fill", color: AOMModule.folderRules.hue)
@@ -174,7 +155,7 @@ struct AOMAppIcon: View {
     private var hue: Color {
         guard active else { return AOMColor.textTertiary }
         guard colored else { return AOMColor.textSecondary }
-        return identity.isBrand ? AOMBrand.start : identity.color
+        return identity.color
     }
 
     /// A neutral mark is never a white glyph on grey: it's the quiet plate.

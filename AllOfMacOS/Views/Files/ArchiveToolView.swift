@@ -122,7 +122,7 @@ struct ArchiveToolView: View {
                         help: tab == 0
                             ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links, are left out and named."
                             : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
-                        helpTopic: "Archives") {
+                        helpTopic: "Archives", showsStatus: model.busy || model.message != nil) {
             Picker("Mode", selection: $tab) {
                 Text("Open").tag(0)
                 Text("Create").tag(1)

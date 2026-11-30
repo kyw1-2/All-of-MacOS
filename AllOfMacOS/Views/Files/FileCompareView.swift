@@ -95,7 +95,7 @@ struct FileCompareView: View {
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail, focusFont: AOMFont.focusNumber,
                         help: "Text files are compared line by line, images pixel by pixel. Two PDFs open Compare PDFs.",
-                        helpTopic: "Compare Files") {
+                        helpTopic: "Compare Files", showsStatus: model.busy || model.content != FileCompareModel.Content.none) {
             AOMSourceWell(role: "Left", url: model.left) { pick { model.left = $0 } }
                 .frame(maxWidth: 280)
             Button {
@@ -175,20 +175,25 @@ struct FileCompareView: View {
                 }
                 .frame(height: AOMSize.rowSingle)
                 AOMDivider()
+                // 7.30.0 review: a List draws only the rows on screen and can
+                // scroll to row 90,000 (a LazyVStack hadn't made it yet), and
+                // rows go by index (no copy of every row per update).
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
-                                HStack(spacing: 0) {
-                                    cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
-                                    AOMDivider(axis: .vertical)
-                                    cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
-                                }
-                                .id(index)
-                            }
+                    List(model.rows.indices, id: \.self) { index in
+                        let row = model.rows[index]
+                        HStack(spacing: 0) {
+                            cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
+                            AOMDivider(axis: .vertical)
+                            cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
                         }
                         .font(AOMFont.mono)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .id(index)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 1)
                     // 7.30: open at the first change, with a few lines above it.
                     .onAppear { scrollToFirstChange(proxy) }
                     .onChange(of: model.rows) { _, _ in scrollToFirstChange(proxy) }

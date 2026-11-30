@@ -183,8 +183,6 @@ enum AOMSize {
 /// sentence is below 11 pt.
 enum AOMFont {
     static let workspaceTitle = Font.title.weight(.semibold)
-    /// 7.14: the title in a page's hero band.
-    static let heroTitle = Font.system(size: 18, weight: .semibold)
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Body (13) semibold: compact status sentences.

@@ -18,12 +18,15 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     var focusFont: Font = AOMFont.focus
     var help: String?
     var helpTopic: String?
+    /// The status line is drawn only while it has something to say (an
+    /// empty line under a divider read as unfinished).
+    var showsStatus = true
     @ViewBuilder var bar: Bar
     @ViewBuilder var content: Content
     @ViewBuilder var status: Status
 
     init(focus: String? = nil, detail: String? = nil, focusFont: Font = AOMFont.focus,
-         help: String? = nil, helpTopic: String? = nil,
+         help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true,
          @ViewBuilder bar: () -> Bar,
          @ViewBuilder content: () -> Content,
          @ViewBuilder status: () -> Status = { EmptyView() }) {
@@ -32,6 +35,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
         self.focusFont = focusFont
         self.help = help
         self.helpTopic = helpTopic
+        self.showsStatus = showsStatus
         self.bar = bar()
         self.content = content()
         self.status = status()
@@ -63,7 +67,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
             }
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            AOMToolStatusLine { status }
+            if showsStatus { AOMToolStatusLine { status } }
         }
         .background(AOMColor.canvas)
     }
@@ -124,8 +128,11 @@ struct AOMSourceWell: View {
     var symbol = "doc"
     var placeholder = "Choose…"
     let choose: () -> Void
+    @State private var hovering = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         Button(action: choose) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: url == nil ? symbol : (url!.hasDirectoryPath ? "folder" : symbol))
@@ -140,9 +147,23 @@ struct AOMSourceWell: View {
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(AOMFont.badge)
+                    .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
             }
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 7.30.0 review: a well on the surface with a hairline, not the
+            // default bezel (which read as an oversized push button).
+            .background(hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
+            .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: contrast == .increased ? 1 : 0.5) }
+            .contentShape(shape)
         }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .aomAnimation(.quick, value: hovering)
+        .accessibilityLabel("\(role): \(url?.lastPathComponent ?? placeholder)")
         .help(url?.path ?? "Choose the \(role.lowercased())")
     }
 }

@@ -73,7 +73,7 @@ struct MediaConvertView: View {
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
                         help: "Copies go next to the originals, which stay as they are. GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.",
-                        helpTopic: "Convert Media") {
+                        helpTopic: "Convert Media", showsStatus: !model.jobs.isEmpty) {
             Button("Add…") { addFiles() }
             Button("Clear") { model.jobs = [] }.disabled(model.jobs.isEmpty || model.running)
             Spacer(minLength: AOMSpace.x2)

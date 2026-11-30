@@ -46,3 +46,16 @@ was measured again on 720262e before changing anything.
 - **Motion (one spring, interruptible, no content fades)**: not audited.
 - **"No card inside a List"** as a test: a regex can't see nesting reliably; left to the snapshot review.
 - **Screenshot review (8 points)**: the CI snapshots of this branch are the first input.
+
+## 4. Code review of 919cf1c/ffad65d (before release)
+
+An outside code-only review (no build) found no rule violations and five points; each checked against the code and
+the CI snapshots.
+
+| # | Point | Checked | Fix |
+|---|---|---|---|
+| 1 | `AOMSourceWell` has the default bezel | **Confirmed** in the snapshots: in dark mode the two wells were grey push buttons | `.plain`, surface fill, hairline, hover, a ⌃⌄ glyph, one accessibility label |
+| 2 | Compare's `LazyVStack` may not scroll to a change thousands of rows down; `Array(enumerated())` copies every row per update | Copy confirmed; the far scroll unverified | a `List` by index (rows made on demand, `scrollTo` reaches any row) |
+| 3 | An empty status line still draws its divider | Confirmed (2FA, a new Convert window) | `showsStatus`: drawn only while there is something to say |
+| 4 | `AOMFont.heroTitle` and `isBrand` are dead | Confirmed (0 and test-only) | both removed, and the brand pair `AOMBrand.start/end/gradient` with them; Settings' AI row takes the accent |
+| 5 | The footnote's 60-character line isn't enforced; the brand rule exempted `AOMIdentity.swift` | Confirmed | `DesignSpecV2Tests` checks every `AOMFootnote` line and no longer exempts any file |
