@@ -8,6 +8,8 @@ From an outside design review of 7.29.1, measured in the code first (one claim w
 - **Calmer colour**: tool colours appear in each tool's page header and in status only. The sidebar, launcher, Settings and lists use neutral symbols, and the indigo-to-pink brand gradient is gone from the window and the launcher.
 - **Shorter notes**: 26 long explanations under settings became one short line with the full text behind ⓘ.
 - **Native touches, from a pass over 65 design references** (Apple's guidelines, Linear, Raycast and others; listed in `docs/design-7.30.md`): sidebar symbols take your system accent colour, the window no longer carries a blue glow, Workspace hides zero counts, empty lists offer the next step (Clear Search, Scan QR Code, Choose Two Files…), and the launcher appears at once instead of fading in. Reduce Motion now also covers the Menu Bar setup guide and Automation's input picker.
+- **Short tooltips**: 49 long hover texts are one short line each; the full explanations for Window Tiling's gestures and the placeholder lists sit behind ⓘ.
+- **Lighter in memory**: the clipboard's decrypted-payload cache no longer fills up during the secret check and empties after 90 seconds idle or when macOS is short of memory; file icons and thumbnails share one cache macOS can trim; the menu bar panel no longer wakes every 5 seconds while open with nothing counting down.
 
 ## [7.29.2] - 2026-11-30 — Compare Files on big files, hard links in archives
 
