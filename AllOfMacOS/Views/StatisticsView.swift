@@ -196,9 +196,11 @@ struct StatisticsView: View {
         } else {
             title = "\(figures.fired.formatted()) automation\(figures.fired == 1 ? "" : "s") ran \(scope)"
         }
-        var context = ["Counting since \(stats.sessionStart.formatted(date: .abbreviated, time: .omitted))"]
-        if figures.detected > 0 { context.append("\(figures.matchRate) of inputs ran an automation") }
-        return AOMPageHeader(title, subtitle: AOMMeta.phrase(context),
+        // One sentence, not two facts joined by "and" (7.32.3).
+        let since = stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
+        let subtitle = figures.detected > 0 ? "\(figures.matchRate) of inputs ran an automation, counting since \(since)"
+                                            : "Counting since \(since)"
+        return AOMPageHeader(title, subtitle: subtitle,
                              help: "Insights counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
     }
 

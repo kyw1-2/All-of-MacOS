@@ -408,7 +408,8 @@ struct CaptureStudioView: View {
             ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
                 Button(action: tool.action) {
                     HStack(spacing: AOMSpace.x1) {
-                        Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMModule.capture.hue : tool.tint)
+                        // 7.32.3: controls never take a module hue; only Record keeps its red.
+                        Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
                         if titles {
                             Text(tool.title).font(AOMFont.callout.weight(.medium)).lineLimit(1).fixedSize()
                         }

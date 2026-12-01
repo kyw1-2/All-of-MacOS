@@ -83,10 +83,13 @@ class AppState: ObservableObject {
     }
     var effectiveSnapZones: [CustomSnapZone] { activeSnapProfile?.zones ?? currentPreset.customSnapZones }
     var snapStatus: String {
-        if !globalEnabled { return "Paused — AOM is off" }
-        if !currentPreset.snappingEnabled { return "Off — layouts saved, not listening" }
-        if effectiveSnapZones.allSatisfy({ !$0.isEnabled }) { return "On — no layouts enabled" }
-        return snapMonitoring ? "Listening · \(effectiveSnapZones.filter(\.isEnabled).count) active layouts" : "Not listening — check Accessibility"
+        // 7.32.3 (design systems for agents: no "Word — fragment" labels or
+        // middle-dot meta strings): each state is one plain phrase.
+        if !globalEnabled { return "Paused while AOM is off" }
+        if !currentPreset.snappingEnabled { return "Off, with your layouts saved" }
+        if effectiveSnapZones.allSatisfy({ !$0.isEnabled }) { return "On, but no layout is enabled" }
+        let active = effectiveSnapZones.filter(\.isEnabled).count
+        return snapMonitoring ? "Listening with \(active) active layout\(active == 1 ? "" : "s")" : "Not listening until Accessibility is allowed"
     }
     private let presetManager = PresetManager()
     let keyboardMonitor = KeyboardMonitor()

@@ -30,7 +30,7 @@ struct TimeReportView: View {
         let categories = TimeReport.byCategory(segments, categories: tracker.categories)
         let projects = TimeReport.byProject(segments, projects: tracker.projects)
         AOMPage {
-            AOMPageHeader(enabled ? (total > 0 ? "\(TimeReport.duration(total)) tracked" : "Tracking — nothing yet")
+            AOMPageHeader(enabled ? (total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet")
                                   : "Time tracking is off",
                           subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",

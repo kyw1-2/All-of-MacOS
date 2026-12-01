@@ -140,7 +140,7 @@ struct CustomSnapZonesEditor: View {
                 AOMFootnote("Drag a window into an area to resize it; Esc cancels", detail: "Drag a window by its title bar into a highlighted area and let go to resize it; Esc cancels.")
                     .font(AOMFont.caption)
                     .foregroundStyle(AOMColor.textSecondary)
-                Text("Editing \(profileName) · Running now: \(appState.snapStatus)")
+                Text("Editing \(profileName). \(appState.snapStatus).")
                     .font(AOMFont.caption)
                     .foregroundStyle(AOMColor.textSecondary)
                     .lineLimit(1)

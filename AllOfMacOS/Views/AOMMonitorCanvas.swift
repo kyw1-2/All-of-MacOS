@@ -174,21 +174,30 @@ struct AOMMonitorCanvas: View {
         .accessibilityAction { select(monitor.id) }
     }
 
+    /// "1024 × 677 pt (menu bar 31, Dock 60)": what the menu bar and the Dock
+    /// take, in parentheses rather than a middle-dot string.
+    static func usable(_ monitor: AOMMonitorInfo, reserved: (top: CGFloat, bottom: CGFloat, leading: CGFloat, trailing: CGFloat)) -> String {
+        var taken: [String] = []
+        if reserved.top > 0 { taken.append("menu bar \(Int(reserved.top))") }
+        if reserved.bottom + reserved.leading + reserved.trailing > 0 {
+            taken.append("Dock \(Int(max(reserved.bottom, reserved.leading, reserved.trailing)))")
+        }
+        let size = "\(Int(monitor.visibleFrame.width)) × \(Int(monitor.visibleFrame.height)) pt"
+        return taken.isEmpty ? size : "\(size) (\(taken.joined(separator: ", ")))"
+    }
+
     private func details(_ monitor: AOMMonitorInfo) -> some View {
         let reserved = AOMMonitorCanvasGeometry.reserved(frame: monitor.frame, visible: monitor.visibleFrame)
         let enabled = zones.filter(\.isEnabled).count
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(alignment: .firstTextBaseline) {
-                Text(monitor.name + (monitor.isMain ? " · Main" : ""))
+                Text(monitor.isMain ? "\(monitor.name), main display" : monitor.name)
                     .font(AOMFont.headline)
                 Spacer(minLength: AOMSpace.x2)
                 Button("Edit Snap Zones…") { onEditZones(monitor.id) }.controlSize(.small)
             }
             AOMInspectorRow("Display", text: "\(Int(monitor.frame.width)) × \(Int(monitor.frame.height)) pt")
-            AOMInspectorRow("Usable", text: "\(Int(monitor.visibleFrame.width)) × \(Int(monitor.visibleFrame.height)) pt"
-                            + (reserved.top > 0 ? " · menu bar \(Int(reserved.top))" : "")
-                            + (reserved.bottom + reserved.leading + reserved.trailing > 0
-                               ? " · Dock \(Int(max(reserved.bottom, reserved.leading, reserved.trailing)))" : ""))
+            AOMInspectorRow("Usable", text: Self.usable(monitor, reserved: reserved))
             AOMInspectorRow("Zones", text: enabled == 0 ? "None on" : "\(enabled) on, drawn in the usable area")
         }
     }

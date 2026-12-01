@@ -1155,7 +1155,7 @@ struct MixerAppRow: View {
         } else if app.isPlaying {
             Label("Playing", systemImage: "waveform").font(AOMFont.caption).foregroundStyle(AOMColor.successText)
         } else if app.pid <= 0 {
-            Text("Not open · settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Not open, settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         } else if service.isActive(app) {
             Capsule().strokeBorder(AOMColor.textTertiary, lineWidth: 1)
                 .frame(width: AppAudioLevelMeter.maxWidth, height: 5)

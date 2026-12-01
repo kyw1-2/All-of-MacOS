@@ -894,12 +894,12 @@ struct ClipboardStudioView: View {
     private var pinboardsBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: AOMSpace.x2) {
-                filterChip("All Items · \(store.entries.count)", symbol: "tray.full", selected: search.board == nil) {
+                filterChip("All Items", count: store.entries.count, symbol: "tray.full", selected: search.board == nil) {
                     search.board = nil
                 }
                 ForEach(store.boards) { board in
                     let count = boardCounts[board.id] ?? 0
-                    filterChip("\(board.name) · \(count)", symbol: "pin", selected: search.board == board.id) {
+                    filterChip(board.name, count: count, symbol: "pin", selected: search.board == board.id) {
                         search.board = search.board == board.id ? nil : board.id
                     }
                     .contextMenu {
@@ -923,23 +923,32 @@ struct ClipboardStudioView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func filterChip(_ title: String, symbol: String, selected: Bool, iconOnly: Bool = false,
+    /// 7.32.3: the count sits beside the name in the tertiary colour, as in
+    /// the scope bars elsewhere ("All 12"), not as "Name · 12"; the selected
+    /// chip is marked by its plate, so its text stays the label colour.
+    private func filterChip(_ title: String, count: Int? = nil, symbol: String, selected: Bool, iconOnly: Bool = false,
                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(ClipboardChipLabelStyle(iconOnly: iconOnly))
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(selected ? AOMColor.accent : AOMColor.textSecondary)
-                .padding(.horizontal, AOMSpace.x2)
-                .frame(height: AOMFeatureSize.chip)
-                .background(selected ? AOMColor.surface : (iconOnly ? Color.clear : AOMColor.track),
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control))
-                .contentShape(Rectangle())
+        let spoken = count.map { "\(title), \($0)" } ?? title
+        return Button(action: action) {
+            HStack(spacing: AOMSpace.x1) {
+                Label(title, systemImage: symbol)
+                    .labelStyle(ClipboardChipLabelStyle(iconOnly: iconOnly))
+                if let count, !iconOnly {
+                    Text("\(count)").monospacedDigit().foregroundStyle(AOMColor.textTertiary)
+                }
+            }
+            .font(AOMFont.callout.weight(.medium))
+            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(height: AOMFeatureSize.chip)
+            .background(selected ? AOMColor.surface : (iconOnly ? Color.clear : AOMColor.track),
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(spoken)
         .accessibilityAddTraits(.aomSelected(selected))
-        .help(title)
+        .help(spoken)
     }
 
     // MARK: - New Board and New Text sheets

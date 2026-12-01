@@ -551,9 +551,7 @@ struct ModernGesturesWorkspace: View {
         let names = Set(rows.map(\.input.displayName))
         let ranToday = AutomationRunsToday.count(GestureStatistics.shared.events, since: start, names: names)
         return HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            Text("\(on) of \(rows.count) on")
-            Text("·").foregroundStyle(AOMColor.textTertiary)
-            Text(ranToday == 1 ? "1 run today" : "\(ranToday) runs today")
+            Text("\(on) of \(rows.count) on, \(ranToday == 1 ? "1 run" : "\(ranToday) runs") today")
             Spacer(minLength: 0)
         }
         .font(AOMFont.caption.monospacedDigit())

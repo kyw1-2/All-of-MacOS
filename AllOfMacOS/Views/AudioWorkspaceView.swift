@@ -161,7 +161,7 @@ struct AudioWorkspaceView: View {
     /// One line, in the Workspace tile's words.
     private var subtitle: String {
         guard service.isSupported else { return "Per-app audio needs macOS 14.2 or newer" }
-        guard service.soundEnabled else { return "Apps play directly · settings kept" }
+        guard service.soundEnabled else { return "Apps play directly with your settings kept" }
         var parts: [String] = []
         let playing = service.apps.filter(\.isPlaying).count
         parts.append(playing == 1 ? "1 app playing" : "\(playing) apps playing")

@@ -91,7 +91,7 @@ struct FolderRulesPage: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 if FolderRulesPageSamples.enabled {
-                    AOMPageHeader("3 Sample Rules", subtitle: "Preview data · no files are watched", identity: false)
+                    AOMPageHeader("3 Sample Rules", subtitle: "Sample data, so no files are watched", identity: false)
                 } else {
                     FolderRulesHeader(engine: engine)
                     FolderRulesNotices(model: model, engine: engine)

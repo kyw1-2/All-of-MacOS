@@ -250,7 +250,13 @@ struct ModernWindowSnappingView: View {
         let on = drag || trackpadSnapOn
         let paused = !appState.globalEnabled
         let title = paused ? "Window Tiling is paused" : (on ? "Window Tiling is on" : "Window Tiling is off")
-        let subtitle = "Drag to Snap \(drag ? "on" : "off") · Title-bar snap \(trackpadSnapOn ? "on" : "off")"
+        let subtitle: String
+        switch (drag, trackpadSnapOn) {
+        case (true, true): subtitle = "Drag to Snap and title-bar snap are on"
+        case (false, false): subtitle = "Drag to Snap and title-bar snap are off"
+        case (true, false): subtitle = "Drag to Snap is on, title-bar snap is off"
+        case (false, true): subtitle = "Title-bar snap is on, Drag to Snap is off"
+        }
         return AOMPageHeader(title, subtitle: subtitle,
                              status: headerStatus(paused: paused, drag: drag),
                              help: "Drag a window to a screen edge, corner or snap zone to fill that part of the screen, or swipe two fingers on its title bar. Tile the front window moves the front window right away.",

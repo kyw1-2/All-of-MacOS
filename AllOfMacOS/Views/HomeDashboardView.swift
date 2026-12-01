@@ -756,7 +756,7 @@ struct AOMHomeView: View {
             let parts = [drag ? "Drag to snap" : nil, titleBarSnapOn ? "title-bar swipes" : nil].compactMap { $0 }
             AOMModuleTile(.tiling,
                           metric: "\(zones)", unit: Self.plural(zones, "snap area"),
-                          status: globalPaused ? "Paused" : (parts.isEmpty ? "Off — windows move freely" : ListFormatter.localizedString(byJoining: parts) + " on"),
+                          status: globalPaused ? "Paused" : (parts.isEmpty ? "Windows move freely" : ListFormatter.localizedString(byJoining: parts) + " on"),
                           statusTone: globalPaused ? .neutral : nil,
                           active: !globalPaused && (drag || titleBarSnapOn),
                           open: { appState.selectedMainTab = .snapping }) {
