@@ -82,6 +82,26 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }
 
+    /// docs/AOM-7.33-Redesign-Spec-KO.md §04 and §06: Capture opens on the
+    /// selected capture (a stage and a filmstrip, the grid in Library) and
+    /// Audio on a master line over a bank of channel strips (rows on request
+    /// or when fewer than three strips fit).
+    func testCaptureAndAudioHaveTheirOwnStructures() throws {
+        let views = Self.root.appendingPathComponent("Views")
+        func read(_ name: String) throws -> String { try String(contentsOf: views.appendingPathComponent(name), encoding: .utf8) }
+        let capture = try read("CaptureStudioView.swift")
+        XCTAssertTrue(capture.contains("@AppStorage(\"AOMCaptureStudio\") private var studioView = true"))
+        XCTAssertTrue(capture.contains("CaptureStage(entry: entry"))
+        XCTAssertTrue(capture.contains("CaptureFilmstrip(entries: entries"))
+        let audio = try read("AudioWorkspaceView.swift")
+        XCTAssertTrue(audio.contains("channelBank(lists.favorites + lists.active + lists.other)"))
+        XCTAssertTrue(audio.contains("AudioChannelFader("))
+        // The fader shares the row slider's scale: 100 % sits 60 % up the track.
+        XCTAssertEqual(AOMVolumeScale.position(for: 1), 0.6, accuracy: 0.0001)
+        XCTAssertEqual(AOMVolumeScale.volume(for: 0.6), 1)
+        XCTAssertEqual(AOMVolumeScale.volume(for: 1), 4, accuracy: 0.0001)
+    }
+
     /// One name per role: the 3.x alias layers and the craft copies are gone.
     func testOneTokenNamePerRole() throws {
         let views = Self.root.appendingPathComponent("Views")

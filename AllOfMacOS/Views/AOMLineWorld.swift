@@ -212,18 +212,21 @@ struct AOMLauncherField: View {
 /// on a dark plate that reads its live state at a glance. The plate keeps
 /// its dark ground in both appearances, like the display of a device.
 struct AOMDisplayPlate<Content: View>: View {
+    /// One line (a master strip) instead of stacked figures.
+    var compact = false
     let content: Content
     @Environment(\.colorScheme) private var scheme
 
-    init(@ViewBuilder content: () -> Content) {
+    init(compact: Bool = false, @ViewBuilder content: () -> Content) {
+        self.compact = compact
         self.content = content()
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        HStack(alignment: .bottom, spacing: AOMSpace.x5) { content }
-            .padding(.horizontal, AOMSpace.x5)
-            .padding(.vertical, AOMSpace.x4)
+        HStack(alignment: compact ? .firstTextBaseline : .bottom, spacing: AOMSpace.x5) { content }
+            .padding(.horizontal, compact ? AOMSpace.x4 : AOMSpace.x5)
+            .padding(.vertical, compact ? AOMSpace.x2 + AOMSpace.x0_5 : AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Self.ground(dark: scheme == .dark), in: shape)
             .overlay(shape.strokeBorder(Color.white.opacity(scheme == .dark ? 0.08 : 0), lineWidth: 1))
@@ -269,8 +272,37 @@ struct AOMPlateFigure: View {
     }
 }
 
-/// Audio's plate: where the sound goes, how loud, what is playing and
-/// whether AOM is processing it. Read every 2 s while the page is on screen.
+/// One reading on a master strip: the label, then its value, on one line.
+struct AOMPlateReading: View {
+    let label: String
+    let value: String
+    var live: Color?
+    var emphasized = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            if let live {
+                Circle().fill(live).frame(width: AOMIcon.dot, height: AOMIcon.dot)
+                    .shadow(color: live.opacity(0.8), radius: 3)
+                    .accessibilityHidden(true)
+            }
+            Text(label)
+                .font(AOMFont.caption)
+                .foregroundStyle(Color.white.opacity(0.68))
+            Text(value)
+                .font(emphasized ? AOMFont.headline : AOMFont.metric)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .contentTransition(.numericText())
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Audio's master line (7.34, spec §06): where the sound goes, how loud,
+/// what is playing and whether AOM processes it, on one dark strip above
+/// the channels. Read every 2 s while the page is on screen.
 struct AudioConsolePlate: View {
     @ObservedObject var service: AppAudioMixerService
 
@@ -279,13 +311,15 @@ struct AudioConsolePlate: View {
             let output = Self.outputName() ?? "No output"
             let volume = AudioOutputService.currentVolume().map { "\(Int(($0 * 100).rounded()))%" } ?? "—"
             let playing = service.apps.filter(\.isPlaying)
-            AOMDisplayPlate {
-                AOMPlateFigure(value: output, label: "Output", large: true)
-                AOMPlateFigure(value: volume, label: "Output volume")
-                AOMPlateFigure(value: "\(playing.count)", label: playing.count == 1 ? "App playing" : "Apps playing",
-                               live: playing.isEmpty ? nil : AOMColor.success)
-                AOMPlateFigure(value: service.soundEnabled ? "On" : "Off", label: "App audio",
-                               live: service.soundEnabled ? AOMModule.audio.hue : nil)
+            AOMDisplayPlate(compact: true) {
+                AOMPlateReading(label: "Output", value: output, emphasized: true)
+                    .layoutPriority(1)
+                Spacer(minLength: AOMSpace.x2)
+                AOMPlateReading(label: "Volume", value: volume)
+                AOMPlateReading(label: "Playing", value: "\(playing.count)",
+                                live: playing.isEmpty ? nil : AOMColor.success)
+                AOMPlateReading(label: "App audio", value: service.soundEnabled ? "On" : "Off",
+                                live: service.soundEnabled ? AOMModule.audio.hue : nil)
             }
         }
     }

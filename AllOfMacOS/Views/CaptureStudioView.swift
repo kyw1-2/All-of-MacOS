@@ -29,6 +29,14 @@ struct CaptureStudioView: View {
     @AppStorage("AOMCaptureInspector") private var showsInspector = true
     @State private var inspectorFits = false
     @State private var selectedFileBytes: Int64?
+    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §04, CleanShot X): Studio puts
+    /// the selected capture on a dark mat with the others in a strip under
+    /// it; Library is the grid and list it replaced as the first view.
+    @AppStorage("AOMCaptureStudio") private var studioView = true
+    /// The stage's full-size pixels, tied to the capture they belong to, so a
+    /// late load for an earlier selection is dropped.
+    @State private var stageImage: CaptureStageImage?
+    @State private var stageFileMissing = false
 
     enum CaptureFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -86,7 +94,7 @@ struct CaptureStudioView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            library
+            pageContent
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .task { CapturePreviewSamples.seedIfRequested(into: history) }
 #endif
@@ -109,8 +117,23 @@ struct CaptureStudioView: View {
         // D05: a search or filter that hides the selected capture leaves
         // nothing selected; Return, Space, ⌫ and ⌘C then do nothing.
         .onChange(of: filteredEntries.map(\.id)) { _, ids in
-            let next = AOMStableSelection.reconcile(selectedEntryID, visible: ids, autoSelectFirst: false)
+            // Studio always shows a capture; Library may show none selected.
+            let next = AOMStableSelection.reconcile(selectedEntryID, visible: ids, autoSelectFirst: studioView)
             if next != selectedEntryID { selectedEntryID = next }
+        }
+        .onChange(of: studioView) { _, studio in
+            if studio, selectedEntry == nil { selectedEntryID = filteredEntries.first?.id }
+        }
+        .task(id: studioView ? stageEntry?.id : nil) {
+            // Full-size pixels for the stage, decoded off the main thread
+            // (CaptureHistoryEntry.loadImage) and dropped if the selection
+            // moved on before they arrived.
+            guard studioView, let entry = stageEntry else { stageImage = nil; stageFileMissing = false; return }
+            stageFileMissing = entry.fileURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
+            let id = entry.id
+            let pixels = await entry.loadImage()
+            guard !Task.isCancelled, stageEntry?.id == id else { return }
+            stageImage = CaptureStageImage(id: id, image: pixels)
         }
         .task(id: selectedEntry?.fileURL) {
             // The file's size for the inspector, read off the main thread once per selection.
@@ -143,6 +166,106 @@ struct CaptureStudioView: View {
             Text("Recent captures are removed from history. Screenshot and video files saved in Finder are not deleted.")
         }
         .aomToast(toast)
+    }
+
+    // MARK: - Studio (7.34)
+
+    @ViewBuilder
+    private var pageContent: some View {
+        if studioView && !history.entries.isEmpty { studio } else { library }
+    }
+
+    /// The capture on the stage: the selected one, else the first shown.
+    private var stageEntry: CaptureHistoryEntry? { selectedEntry ?? filteredEntries.first }
+
+    /// The selected capture fills the page on a dark mat (at least 45 % of
+    /// the page body at 980 × 600), with Edit and Copy beside it and the other
+    /// captures in a strip below: arrows choose, Return edits, Space previews.
+    private var studio: some View {
+        let entries = filteredEntries
+        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            header
+            if recordingService.isRecording {
+                activeRecordingBanner
+            }
+            captureToolbar
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Capture tools")
+            if let entry = stageEntry {
+                CaptureStage(entry: entry,
+                             image: stageImage?.id == entry.id ? stageImage?.image : nil,
+                             fileMissing: stageFileMissing,
+                             onEdit: { CapturePreviewActions.edit(entry) },
+                             onCopy: { copy(entry) },
+                             onShowFolder: entry.fileURL.map { url -> () -> Void in
+                                 { _ = NSWorkspace.shared.open(url.deletingLastPathComponent()) }
+                             },
+                             menu: AnyView(stageMenu(entry)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                emptyGallery
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack(spacing: AOMSpace.x3) {
+                    AOMScopeBar(items: CaptureFilter.allCases.map { filter in
+                        AOMScopeItem(id: filter, title: filter.rawValue, count: count(filter))
+                    }, selection: $selectedFilter, accessibilityLabel: "Show")
+                    Spacer(minLength: AOMSpace.x2)
+                    viewSwitch
+                }
+                if !entries.isEmpty {
+                    CaptureFilmstrip(entries: entries, selectedID: stageEntry?.id,
+                                     onSelect: { entry in
+                                         selectedEntryID = entry.id
+                                         galleryFocused = true
+                                     },
+                                     onEdit: { CapturePreviewActions.edit($0) })
+                        .frame(height: CaptureFilmstrip.height)
+                }
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.top, AOMSpace.pageTop)
+        .padding(.bottom, AOMSpace.x3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .aomLineBand(.capture)
+        .background(AOMPageTint())
+        .focusable()
+        .focusEffectDisabled()
+        .focused($galleryFocused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c"],
+                    phases: .down) { press in
+            handleKey(press, entries: entries)
+        }
+    }
+
+    /// Studio or Library, in the row above the captures.
+    private var viewSwitch: some View {
+        Picker("View", selection: $studioView) {
+            Text("Studio").tag(true)
+            Text("Library").tag(false)
+        }
+        .aomSegmented()
+        .labelsHidden()
+        .fixedSize()
+        .help("Studio: one capture large. Library: all captures")
+    }
+
+    @ViewBuilder
+    private func stageMenu(_ entry: CaptureHistoryEntry) -> some View {
+        Button("Preview") { QuickAccessExpandedPreview.shared.open(entry: entry) }
+        if let url = entry.fileURL {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        Button("Pin to Screen") {
+            PinnedScreenshotController.shared.pin(entry: entry, url: entry.fileURL)
+            toast.show("Pinned to the screen")
+        }
+        Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
+        Divider()
+        Button("Delete", role: .destructive) { remove(entry) }
     }
 
     // MARK: - Inspector (D20)
@@ -470,6 +593,7 @@ struct CaptureStudioView: View {
             .labelsHidden()
             .fixedSize()
             .help("Thumbnail size")
+            viewSwitch
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: AOMSize.rowSingle)
@@ -528,6 +652,7 @@ struct CaptureStudioView: View {
     private var showsList: Bool { density == 3 }
 
     private var columnCount: Int {
+        guard !studioView || history.entries.isEmpty else { return 1 }
         guard galleryWidth > 0, !showsList else { return 1 }
         return max(1, Int((galleryWidth + AOMSpace.tileGap) / (gridMinimum + AOMSpace.tileGap)))
     }
@@ -980,4 +1105,185 @@ struct ModuleSettingsSheet<Content: View>: View {
 private enum ModuleSettingsSheetMetrics {
     static let minHeight: CGFloat = 560
     static let idealHeight: CGFloat = 620
+}
+
+// MARK: - Studio subviews (7.34)
+
+/// The stage's full-size pixels and the capture they were decoded for.
+struct CaptureStageImage {
+    let id: UUID
+    let image: CGImage
+}
+
+/// The selected capture on a dark neutral mat at its own aspect ratio (a
+/// tall scrolling capture fits whole), its name and size under it with Edit
+/// and Copy beside them. Double-click edits.
+private struct CaptureStage: View {
+    let entry: CaptureHistoryEntry
+    let image: CGImage?
+    let fileMissing: Bool
+    let onEdit: () -> Void
+    let onCopy: () -> Void
+    let onShowFolder: (() -> Void)?
+    let menu: AnyView
+
+    /// The darkroom mat: dark and neutral in both appearances, so colours in
+    /// the capture read true.
+    static let mat = Color.aomDynamic(light: NSColor(srgbRed: 0.165, green: 0.165, blue: 0.176, alpha: 1),
+                                      dark: NSColor(srgbRed: 0.078, green: 0.078, blue: 0.086, alpha: 1))
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            ZStack {
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(Self.mat)
+                picture
+                    .padding(AOMSpace.x5)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                if entry.kind == .videoRecording {
+                    Image(systemName: "play.circle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .shadow(color: .black.opacity(0.4), radius: 4)
+                        .accessibilityHidden(true)
+                }
+                if fileMissing {
+                    VStack {
+                        Spacer()
+                        missingNotice.padding(AOMSpace.x3)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, perform: onEdit)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(entry.displayName), \(entry.kind.displayName)")
+            .accessibilityAddTraits(.isImage)
+            .accessibilityAction(named: Text("Edit"), onEdit)
+            caption
+        }
+    }
+
+    private var aspect: CGFloat? {
+        entry.pixelWidth > 0 && entry.pixelHeight > 0 ? CGFloat(entry.pixelWidth) / CGFloat(entry.pixelHeight) : nil
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let image {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(aspect, contentMode: .fit)
+        } else {
+            // The cached thumbnail until the full-size pixels arrive.
+            Image(nsImage: entry.thumbnail)
+                .resizable()
+                .interpolation(.medium)
+                .aspectRatio(aspect, contentMode: .fit)
+        }
+    }
+
+    private var caption: some View {
+        HStack(alignment: .center, spacing: AOMSpace.x2) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(entry.displayName)
+                    .font(AOMFont.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("\(entry.kind.displayName), \(entry.pixelWidth) × \(entry.pixelHeight), \(AOMRelativeTime.string(entry.capturedAt).lowercased())")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            Button("Copy", action: onCopy)
+                .help("Copy the capture")
+            Button("Edit", action: onEdit)
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .help("Edit the capture (Return)")
+            Menu { menu } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More actions")
+        }
+    }
+
+    private var missingNotice: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Label("The saved file was moved or deleted", systemImage: "exclamationmark.triangle")
+                .font(AOMFont.callout.weight(.medium))
+                .foregroundStyle(.white)
+            if let onShowFolder {
+                Button("Show Folder", action: onShowFolder)
+            }
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
+        .background(Color.black.opacity(0.55), in: Capsule())
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The other captures as one row of frames under the stage; the selected
+/// one is outlined in the accent and kept in view.
+private struct CaptureFilmstrip: View {
+    static let height: CGFloat = 88
+    static let frameWidth: CGFloat = 108
+    static let frameHeight: CGFloat = 64
+
+    let entries: [CaptureHistoryEntry]
+    let selectedID: UUID?
+    let onSelect: (CaptureHistoryEntry) -> Void
+    let onEdit: (CaptureHistoryEntry) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
+                    ForEach(entries) { entry in
+                        frame(entry).id(entry.id)
+                    }
+                }
+                .padding(AOMSpace.x0_5)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: selectedID) { _, id in
+                guard let id else { return }
+                withAnimation(AOMMotion.quick) { proxy.scrollTo(id, anchor: .center) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Captures")
+    }
+
+    private func frame(_ entry: CaptureHistoryEntry) -> some View {
+        let selected = entry.id == selectedID
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Image(nsImage: entry.thumbnail)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: Self.frameWidth, height: Self.frameHeight)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(selected ? AOMColor.accent : AOMColor.hairline, lineWidth: selected ? 2 : 0.5))
+            Text(entry.displayName)
+                .font(AOMFont.caption)
+                .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+                .lineLimit(1)
+                .frame(width: Self.frameWidth, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { onEdit(entry) }
+        .onTapGesture { onSelect(entry) }
+        .help(entry.displayName)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.displayName)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+        .accessibilityAction { onSelect(entry) }
+    }
 }

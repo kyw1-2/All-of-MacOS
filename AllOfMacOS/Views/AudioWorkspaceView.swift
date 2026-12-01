@@ -22,6 +22,15 @@ struct AudioWorkspaceView: View {
     @AppStorage("AOMAudioInspector") private var showsInspector = true
     @State private var inspectorFits = false
     @State private var selectedBundleID: String?
+    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §06, SoundSource): the apps as
+    /// a bank of vertical channel strips; Rows is the table it replaced, and
+    /// the bank falls back to it when fewer than three strips fit.
+    @AppStorage("AOMAudioChannels") private var prefersChannels = true
+    @State private var mixerWidth: CGFloat = 0
+
+    private var showsChannels: Bool {
+        prefersChannels && (mixerWidth == 0 || mixerWidth >= AudioChannelStrip.minimumBankWidth)
+    }
 
     private var inspectorShown: Bool { showsInspector && inspectorFits && service.isSupported }
 
@@ -40,13 +49,14 @@ struct AudioWorkspaceView: View {
         HStack(spacing: 0) {
             AOMPage {
                 header
-                // 7.34 (DESIGN.md, instrument pages): the live state first.
+                // 7.34 (DESIGN.md, instrument pages): the live state first, as
+                // one master line, then the apps' channels.
                 AudioConsolePlate(service: service)
                 notices
+                applicationsCard
                 devicesCard
                 // The microphone mute section sits under the input device it
                 // mutes (drawn by its module).
-                applicationsCard
                 MicMuteSection()
                 // Output-wide effects follow the devices (and the output
                 // equalizer inside them), before the per-app list.
@@ -257,6 +267,14 @@ struct AudioWorkspaceView: View {
         return AOMSectionCard("Applications", symbol: "square.grid.2x2", detail: total > 0 ? "\(total)" : nil, contentPadding: 0,
                               accessory: {
             HStack(spacing: AOMSpace.x2) {
+                Picker("Mixer", selection: $prefersChannels) {
+                    Text("Channels").tag(true)
+                    Text("Rows").tag(false)
+                }
+                .aomSegmented()
+                .labelsHidden()
+                .fixedSize()
+                .help("Channels: a strip per app. Rows: a table")
                 Toggle("Show All Apps", isOn: $service.showAllApps)
                     .toggleStyle(.checkbox)
                     .font(AOMFont.callout)
@@ -278,17 +296,53 @@ struct AudioWorkspaceView: View {
                                    message: "No app is playing audio. Apps appear here while they play and for a minute afterwards.",
                                    actionTitle: "Show All Running Apps") { service.showAllApps = true }
                 }
+            } else if showsChannels {
+                channelBank(lists.favorites + lists.active + lists.other)
             } else {
                 VStack(spacing: 0) {
                     // 7.19 (D17): the mixer reads as a table — every column
                     // is titled once, above rows that share its widths.
                     AudioMixerHeader(inspectorShown: inspectorShown)
                     AOMRowDivider()
+                    Color.clear.frame(height: 0)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear
+                                    .onAppear { mixerWidth = proxy.size.width }
+                                    .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
+                            }
+                        }
                     section("Favorites", lists.favorites)
                     section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active)
                     section("Other running apps", lists.other)
                     section("Hidden", service.hiddenListed(matching: searchText))
                 }
+            }
+        }
+    }
+
+    /// The channel bank: one strip per app, side by side, scrolling sideways
+    /// when there are more than fit. Only the strips on screen exist, so only
+    /// their meters update.
+    private func channelBank(_ apps: [AppAudioState]) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: 0) {
+                ForEach(apps, id: \.bundleID) { app in
+                    AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
+                                      onSelect: { selectedBundleID = app.bundleID })
+                    if app.bundleID != apps.last?.bundleID {
+                        AOMDivider(axis: .vertical)
+                    }
+                }
+            }
+            .padding(.horizontal, AOMSpace.x2)
+        }
+        .scrollIndicators(.automatic)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { mixerWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
             }
         }
     }
@@ -1344,5 +1398,175 @@ private struct EqualizerSheet: View {
         }
         .padding(AOMSpace.x4)
         .frame(minWidth: Self.width, idealWidth: Self.width)
+    }
+}
+
+// MARK: - Channel strips (7.34)
+
+/// One app as a mixer channel: its name and where its sound goes, a vertical
+/// fader on AOM's volume scale (the lower 60 % up to 100 %, the rest
+/// Overdrive to 400 %, with the 100 % line at the same height on every
+/// strip), its live peak beside the track, the figure, and Mute.
+private struct AudioChannelStrip: View {
+    static let width: CGFloat = 112
+    static let faderHeight: CGFloat = 168
+    /// Three strips and their dividers, the least the bank is shown at.
+    static let minimumBankWidth: CGFloat = width * 3 + AOMSpace.x2 * 2
+
+    @ObservedObject private var service = AppAudioMixerService.shared
+    let app: AppAudioState
+    let isSelected: Bool
+    let onSelect: () -> Void
+    @State private var volume: Double
+
+    init(app: AppAudioState, isSelected: Bool, onSelect: @escaping () -> Void) {
+        self.app = app
+        self.isSelected = isSelected
+        self.onSelect = onSelect
+        _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
+    }
+
+    private var combined: Double { Double(min(max(app.gain, 0), 1)) * Double(app.overdrive) }
+
+    /// Where the sound goes, or why it can't.
+    private var routing: String {
+        if let error = app.error { return error }
+        return service.soundEnabled ? app.processingStatus : "System output"
+    }
+
+    var body: some View {
+        VStack(spacing: AOMSpace.x2) {
+            VStack(spacing: AOMSpace.x0_5) {
+                if let icon = AppMetadataCache.shared.icon(for: app.bundleID) {
+                    Image(nsImage: icon).resizable().frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
+                        .accessibilityHidden(true)
+                }
+                Text(app.name)
+                    .font(AOMFont.headline)
+                    .lineLimit(1)
+                Text(routing)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(app.error == nil ? AOMColor.textSecondary : AOMColor.warningText)
+                    .lineLimit(1)
+                    .help(routing)
+            }
+            AudioChannelFader(volume: Binding(get: { volume }, set: { newValue in
+                                  volume = newValue
+                                  _ = service.setVolume(newValue, bundleID: app.bundleID)
+                              }),
+                              muted: app.muted, pid: app.pid,
+                              metered: (app.tapped || PresetManager.isUIPreview && app.isPlaying) && !app.muted,
+                              previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil,
+                              name: app.name)
+                .frame(height: Self.faderHeight)
+                .disabled(app.bundleID.isEmpty)
+            Text(app.muted ? "Muted" : "\(Int((volume * 100).rounded()))%")
+                .font(AOMFont.metricLarge)
+                .foregroundStyle(app.muted ? AOMColor.textSecondary : (volume > 1.0001 ? AOMColor.warningText : AOMColor.text))
+                .contentTransition(.numericText())
+            Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
+                .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+        }
+        .padding(.vertical, AOMSpace.x3)
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(width: Self.width)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.accent.opacity(0.10))
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { onSelect() })
+        .onChange(of: app.gain) { _, _ in volume = combined }
+        .onChange(of: app.overdrive) { _, _ in volume = combined }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(app.name)
+        .accessibilityAddTraits(.aomSelected(isSelected))
+    }
+}
+
+/// A vertical fader that follows the pointer (drag anywhere on the strip's
+/// track), with the 100 % line, the fill in the accent (amber beyond 100 %),
+/// and VoiceOver's adjustable action in 5 % steps.
+private struct AudioChannelFader: View {
+    @Binding var volume: Double
+    let muted: Bool
+    let pid: pid_t
+    let metered: Bool
+    let previewLevel: Double?
+    let name: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var fill: Color {
+        muted ? AOMColor.textTertiary : (volume > 1.0001 ? AOMColor.warning : AOMColor.accent)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let height = proxy.size.height
+            let position = CGFloat(AOMVolumeScale.position(for: volume))
+            ZStack(alignment: .top) {
+                Capsule().fill(AOMColor.track).frame(width: 6, height: height)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Capsule().fill(fill).frame(width: 6, height: max(0, height * position))
+                }
+                .frame(height: height)
+                // 100 %: 60 % up the track, on every strip.
+                Rectangle()
+                    .fill(AOMColor.textSecondary.opacity(0.6))
+                    .frame(width: 24, height: 1)
+                    .offset(y: height * 0.4)
+                if metered {
+                    AudioChannelMeter(pid: pid, previewLevel: previewLevel, height: height)
+                        .offset(x: 12)
+                }
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.black.opacity(0.2), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                    .frame(width: 28, height: 12)
+                    .offset(y: min(max(0, height * (1 - position) - 6), max(0, height - 12)))
+            }
+            .frame(width: proxy.size.width, height: height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                guard isEnabled, height > 0 else { return }
+                volume = AOMVolumeScale.volume(for: Double(1 - drag.location.y / height))
+            })
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Volume for \(name)")
+        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: volume = AOMVolumeScale.clamped(volume + 0.05)
+            case .decrement: volume = AOMVolumeScale.clamped(volume - 0.05)
+            @unknown default: break
+            }
+        }
+    }
+}
+
+/// A channel's live peak as a thin bar beside its fader track: the signal,
+/// not the volume setting; green, red near clipping.
+private struct AudioChannelMeter: View {
+    let pid: pid_t
+    let previewLevel: Double?
+    let height: CGFloat
+    @ObservedObject private var meters = AppAudioMixerService.shared.meters
+
+    var body: some View {
+        let level = CGFloat(min(max(previewLevel ?? Double(meters.levels[pid] ?? 0), 0), 1))
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Capsule()
+                .fill(level >= 0.92 ? AOMColor.danger : AOMColor.success)
+                .frame(width: 3, height: height * level)
+        }
+        .frame(width: 3, height: height)
+        .opacity(0.9)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
