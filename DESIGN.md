@@ -27,7 +27,7 @@ floating chrome. A grey screen with one accent colour is not restraint; it is th
 | Ground | `AOMColor.canvas`, cards `AOMColor.surface` | pages and grouped content |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
-| Display plate | `AOMDisplayPlate` ground (dark in both appearances) | an instrument page's live figures |
+| Display plate | `AOMDisplayPlate` ground (dark in both appearances) | an instrument page's master line (Audio's output control) |
 
 Controls never take a line colour; the shell (marks, band, rail, stations) and data do.
 
@@ -56,10 +56,10 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you, what runs, the tools |
+| Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions, then the tools |
 | Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu |
-| Studio | Capture, Menu Bar | the tool's modes as a strip of buttons over the work (CleanShot, Bartender) |
-| Instrument | Audio, Focus, System Tools | the live state first: Audio's display plate (output, volume, apps playing, app audio), System Tools' gauges, Focus's timer |
+| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point) with a filmstrip under it, the Library one click away (CleanShot). Menu Bar: its modes as a strip of buttons over the work (Bartender) |
+| Instrument | Audio, Focus, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource), System Tools' gauges, Focus's timer |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool) |
 | Form | Window Tiling, Files, Settings | grouped rows, as System Settings |
 
@@ -68,7 +68,8 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 `AllOfMacOSTests/DesignSystemRulesTests.swift`, `DesignSpecV2Tests.swift`, `DesignTokenHygieneTests.swift`:
 
 - every page has a line and shows its mark; the sidebar draws solid coloured marks; `AOMPage` draws the band,
-  rail and stations; Audio opens on its plate; Workspace on the launcher field;
+  rail and stations; Audio opens on its master line, then its channels; Workspace on the launcher field, with
+  recent work before the tools; Capture's stage fits without upscaling and pans within the capture;
 - no 10 pt secondary sentences; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
 - page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);

@@ -5,6 +5,14 @@ the cause in the work itself: 7.30–7.33 tightened rules (tokens, bold, caption
 and the rules themselves (neutral marks, never bold, one card template) kept every page grey and alike. This pass
 replaces the visual world and gives the main pages different structures. The rulebook is now `DESIGN.md`.
 
+```text
+무엇을: 규칙 다듬기 대신 화면 구조를 바꿨다 — 도구별 노선 색, Workspace·Capture·Clipboard·Audio·Automation 본문 교체.
+왜: 7.30–7.33은 같은 회색 카드 배치에 규칙만 더해 화면이 거의 그대로였다(외부 리뷰).
+결과: 16개 화면 중 구현 4(Workspace, Capture, Clipboard, Audio) / 부분 1(Automation) / 미착수 11.
+남은 것: Menu Bar 지도, Activity 타임라인, Focus, Automation 분기 편집기, 실기기 창 확인(§8).
+증거: CI 테스트·스냅샷 82장(run 46652386019), 7.33.0 대비 전후 쌍 10장, 클립보드 사고 기록(§9).
+```
+
 ## 1. Why 7.30–7.33 changed so little (checked)
 
 - **The rules were the problem.** `docs/design-7.32.md` §1 already listed it: every page was a grey canvas, white
@@ -48,22 +56,68 @@ default without the category's polish, not restraint".
 |---|---|---|
 | Sidebar | accent-tinted outline glyphs | solid squircle marks in each tool's line colour (System Settings) |
 | Every standard page | grey canvas, 22 pt rounded semibold status line | the line's 4 pt rule and tinted band on top, the line mark beside a **26 pt bold** title, titled sections as stations on a rail in the margin |
-| Workspace | status line, then cards | the hub: every line's colour in its rule and rail, and a full-width launcher field first (Raycast, Linear) |
+| Workspace | status line, then cards | the hub: every line's colour in its rule and rail, a full-width launcher field first (Raycast, Linear), then recent activity (⅔) beside quick actions (⅓) before the tools; the rail keeps Today and This Mac |
 | Clipboard | list + detail (Mail) | a board of cards by default whose headers wear the source app's colour (Paste); list + detail in the View menu |
-| Audio | header, then the devices card | a dark display plate first: output device, output volume, apps playing (green light), app audio on/off |
+| Audio | header, then the devices card | a dark master line that sets the output device, mute and volume in place, with apps playing (green light) and a Devices fold (Magic Boost, equalizer, balance, HomePod effects, input); right under it a channel strip per app with fader, level and Mute (SoundSource); Rows when fewer than three strips fit |
+| Capture | a gallery of cards | the selected capture on a dark mat: Fit or 100 % (a click zooms to that point, drag pans), its name, size, Copy and Edit; a filmstrip of the others (←/→, Return edits, drag a frame into the Finder); the Library one click away (CleanShot) |
 | Automation | rows with a "trigger → action · when" string | rows that read as flows: an input chip, an arrow, an action chip, then where and when |
 
 Retired rules and the reasons are in `DESIGN.md` (never bold; neutral sidebar; the mark only on Workspace).
 
 ## 5. Evidence
 
-Before: CI snapshots of 7.33.0 (run 46634764177). After: CI snapshots of this branch. Side-by-side pairs for
-Workspace, Clipboard, Audio, Automation, Capture, System Tools and Text Actions are attached to the release report.
+Before: CI snapshots of 7.33.0 (run 46634764177). After: run 46652386019 (`a0efd72`, 82 PNGs). Side-by-side pairs
+at 980×600, light and dark, for Workspace, Automation, Capture, Clipboard and Audio went with the release report.
+The CI display is 1024×768, so the "1320×860" set is clamped to 1024×674; wide layouts (Workspace's ⅔ + ⅓ row from
+760 pt of content) are checked in the real window.
 
-## 6. Not done (next passes)
+## 6. Not done
 
-- Studio pages (Capture, Menu Bar) keep their 7.33 structures under the new world; Menu Bar's large menu bar
-  replica (Bartender, Ice) is the next structural change.
-- Activity as a timeline (Timing), Focus around the running session (Session), Window Tiling as a placement
-  simulator (Moom).
-- The launcher and the menu bar panel keep their own craft surfaces.
+The screen-by-screen status and what each needs next is §8 (one place, not two).
+
+## 7. Review follow-up (2026-12-01, evening)
+
+An outside review of the first 7.34 build (Clipboard judged the strongest page) asked for:
+
+| Finding | Done |
+|---|---|
+| Capture: Studio's arrow keys read `entries[0]` when a search shows no capture | `handleKey` ignores keys when nothing is listed (test) |
+| Capture: the filmstrip had no Finder drag export (the Library's cards do) | frames use `CaptureItemActions.dragProvider`; single and double click without the double-tap delay |
+| Capture: Fit ↔ actual pixels 100 %, click a point to zoom there, drag to pan | `CaptureStageCanvas` + pure `CaptureStageGeometry` (fit never upscales; pan stays inside the capture; tests) and a Fit/100% control beside Copy and Edit |
+| Audio: the plate repeated the devices card and pushed the channels to 2 visible | the plate is the output control (device, mute, volume); Devices folds the rest; the channels follow at once; fader 140 pt so the strips' Mute shows at 980×600 |
+| Workspace: the first screen was still suggestions and tools | recent activity and quick actions come before the tools |
+
+Acceptance asked for Audio: "open the window and, without scrolling, lower Safari and mute Zoom". Checked on the CI
+snapshot set at the window's smallest size (see §5); the real-window check on the MacBook follows the install.
+
+## 8. The sixteen screens (spec §7 hand-over format)
+
+`docs/AOM-7.33-Redesign-Spec-KO.md` counts the redesign done only when all sixteen pass. Status after 7.34.0:
+
+| # | Screen | Body replaced → blocks moved | First action → result | Narrow, keyboard, exceptions | Verdict |
+|---|---|---|---|---|---|
+| 01 | Workspace | status + tool cards → launcher field, attention, running, recent activity ⅔ + quick actions ⅓, then tools; rail Today / This Mac | type in the launcher field; reopen a recent item | stacked under 760 pt; launcher ⌘-shortcut | implemented; real-window check pending |
+| 02 | Automation | rows with a "trigger → action" string → flow chips (input → action, then where and when) | edit a rule from its row | — | partial: the spec's branch editor is not built |
+| 03 | Window Tiling | — | — | — | not started (line colour only) |
+| 04 | Capture | gallery grid → selected capture on a mat + filmstrip; the grid is the Library | ←/→ then Return edits; drag a frame out; click to 100 % | stage + filmstrip at 980×600; missing file notice with Show Folder; empty search ignores keys | implemented |
+| 05 | Clipboard | list + detail → board of cards with the source app's colour; list in the View menu | pick a card, paste | shelf shows "Pinboards locked" while the Keychain waits | implemented |
+| 06 | Audio | header + devices card → master control line, Devices fold, channel strips | drag an app's fader; Mute | Rows under three strips' width; output mute and volume on the line | implemented; real-window check pending |
+| 07 | System Tools | — | — | — | not started (7.32 gauges kept) |
+| 08 | Activity | — | — | — | not started |
+| 09 | Folder Rules | — | — | — | not started |
+| 10 | Text Actions | — | — | — | not started |
+| 11 | Files | — | — | — | not started |
+| 12 | Focus | — | — | — | not started |
+| 13 | Menu Bar | — | — | — | not started (next structural change) |
+| 14 | Settings | — | — | — | not started |
+| 15 | Launcher | — | — | — | not started |
+| 16 | Menu Bar Panel | — | — | — | not started |
+
+## 9. Incident: clipboard pinboards unloaded after updates
+
+Self-signed builds have no Team ID, so the Keychain treats each build as a new app and asks again before AOM can
+read the clipboard history's key. Installed while the Mac was in dark wake, the prompt could not be shown
+(`-25337`), AOM's minute of retries ran out, and the history with its pinboards stayed unloaded for the whole run
+(nothing on disk changed; copies made in unapproved runs were held in memory only). 7.34.0 asks again on wake,
+screen unlock, session switch and when the clipboard opens, and the shelf says "Pinboards locked". Full record: the
+wiki's `02-Operations/Incident-Ledger.md`, 2026-12-01.
