@@ -73,7 +73,7 @@ struct AOMMenuShelfView: View {
                 Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
             Divider()
-            Text("Third-party icons stay in their original macOS positions. AOM does not forcibly move them.")
+            Text("Other apps’ icons stay where macOS placed them")
                 .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)

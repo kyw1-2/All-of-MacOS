@@ -16,7 +16,7 @@ struct SensorsView: View {
                     }
                 }
             } else {
-                Text("Temperature, power and fan readings appear when supported by this Mac.")
+                Text("Temperature, power and fan readings, where this Mac has them")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             if hardware.sample.fanCount ?? 0 > 0 {

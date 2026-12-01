@@ -66,7 +66,7 @@ struct MeetingRecordOfferView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Record “\(title)”?").font(AOMFont.section).lineLimit(1)
-                Text("Your microphone turned on during this meeting. The transcript stays on this Mac.")
+                Text("Mic on during this meeting. Transcripts stay on this Mac.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
             }
             VStack(spacing: 4) {

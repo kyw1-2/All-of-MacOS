@@ -297,7 +297,7 @@ struct RemoteFilesView: View {
                 Button { askingFolder = true } label: { Image(systemName: "folder.badge.plus") }.accessibilityLabel("New folder")
                 Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
             }
-            Text("Drop image, PDF, or short video files here to compress and copy links.")
+            Text("Drop images, PDFs or short videos to compress and copy links")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 .padding(8)
                 .frame(maxWidth: .infinity)

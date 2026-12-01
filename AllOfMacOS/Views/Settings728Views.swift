@@ -36,7 +36,7 @@ struct WindowDimSettingsView: View {
                 excluded.append(id)
                 WindowDimmer.shared.excluded = excluded
             }
-            Text("Full-screen apps are never dimmed. Clicks pass through the dimmed area.")
+            Text("Never dims full-screen apps; clicks pass through the dim")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
@@ -69,7 +69,7 @@ struct PresenterSettingsView: View {
                 Button("Spotlight") { PresenterOverlay.shared.togglePointer(.spotlight) }
                 Button("Highlight Pointer") { PresenterOverlay.shared.togglePointer(.highlight) }
             }
-            Text("While drawing: 1–5 colour, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
+            AOMFootnote("Keys while drawing: 1–5 colour, Z undo, Esc ends", detail: "While drawing: 1–5 colour, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
@@ -88,7 +88,7 @@ struct ScratchpadSettingsView: View {
                 Button("Show Scratchpad") { ScratchpadController.shared.show() }
                 Text("\(ScratchpadStore.shared.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
-            Text("A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.")
+            AOMFootnote("A line ending in = shows its answer", detail: "A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
@@ -108,7 +108,7 @@ struct ConnectionAlertsSettingsView: View {
                 Button("2FA Codes…") { AOMFileToolsLauncher.twoFactorCodes() }
                 Button("Linked Items…") { AOMFileToolsLauncher.linkedItems() }
             }
-            Text("Checked every 10 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
+            AOMFootnote("Checked every 10 s; AOM shows the app and offers Quit", detail: "Checked every 10 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()

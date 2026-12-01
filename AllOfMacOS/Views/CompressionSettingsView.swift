@@ -8,7 +8,7 @@ struct CompressionSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Compress large clipboard images", isOn: $optimizeClipboard)
             if optimizeClipboard {
-                Text("Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.")
+                AOMFootnote("Copies stay JPEG or PNG; originals are kept for 7 days", detail: "Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             Picker("Image format for compressed files", selection: $format) {

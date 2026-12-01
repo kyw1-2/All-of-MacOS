@@ -69,7 +69,7 @@ struct ConnectionsView: View {
                 }
             }
             .listStyle(.inset)
-            Text("Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
+            AOMFootnote("Updated every 3 s; AOM can show and quit, not block", detail: "Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding(14)
@@ -130,7 +130,7 @@ struct BluetoothBatteriesView: View {
                 Text("Off (macOS decides)").tag("")
                 ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
             }
-            Text("When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
+            AOMFootnote("Keeps the Mac’s microphone when a headset takes over", detail: "When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding(16)

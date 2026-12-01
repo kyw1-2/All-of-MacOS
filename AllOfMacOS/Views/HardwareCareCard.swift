@@ -42,7 +42,7 @@ struct HardwareCareCard: View {
                         }.frame(maxWidth: 240).disabled(model.busy)
                     }
                 }
-                Text("Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
+                AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 HStack {
                     Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)

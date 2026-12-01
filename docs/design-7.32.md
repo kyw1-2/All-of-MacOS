@@ -137,6 +137,9 @@ Type rules AOMFont states, now held (visible, small):
   Settings, System Tools, diagnostics, the scratchpad and the menu bar shelf → `AOMFont.caption` (11 pt), with
   `AOMColor.textSecondary`, and the orange warnings in text → `AOMColor.warningText` (4.5:1).
 - `DesignSystemRulesTests` checks both rules over every view source, and that the removed aliases stay removed.
+- The 10 pt sentences had also escaped the 60-character caption rule (design spec v2), which only reads
+  `AOMFont.caption`: 14 of them ran 70–232 characters. Each is now one short line; nine keep their full text
+  behind ⓘ (`AOMFootnote`), five were simply shortened.
 
 Left for a later pass (visible changes that need a snapshot review): Settings' `HubRowShell` rows onto
 `AOMSettingRow` (dividers and spacing differ); the launcher's `AOMCraftKeycap` onto `AOMKeycap` (its ink is tuned

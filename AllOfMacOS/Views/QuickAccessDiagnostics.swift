@@ -126,7 +126,7 @@ private struct QuickAccessDiagnosticsView: View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Native file drag — isolated test")
                 .font(AOMFont.title)
-            Text("Drag the sample on the left into the box on the right. No data is sent to another app or network.")
+            Text("Drag the sample into the box; nothing leaves this Mac")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
 
             HStack(alignment: .center, spacing: 22) {
@@ -193,7 +193,7 @@ private struct QuickAccessDiagnosticsView: View {
                         .foregroundStyle(status.tint)
                 }
             }
-            Text("For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
+            AOMFootnote("To test other apps, attach to a draft and don’t send it", detail: "For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
                 .font(AOMFont.caption)
                 .foregroundStyle(.secondary)
         }
