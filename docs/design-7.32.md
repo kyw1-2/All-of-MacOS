@@ -106,6 +106,34 @@ Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (ab
 - The ledger's "next passes" list had drifted again: Automation's three panes and Audio's timed mute were already
   built. Checked in code before building anything.
 
+## 6. 7.32.2 — why the release build went from 17 to 28 minutes
+
+The signed release's `swift build -c release` took 902 s for 7.29.2 and 1,499 s for 7.32.1 on the same runner image
+(xcode-27-arm64 20261123.0387.2, three cores). Measured on CI, with the compiler's statistics
+(`.github/workflows/release-timing.yml`, `[reltiming]`):
+
+| Run | What | Compiler wall time | SIL optimisation |
+|---|---|---|---|
+| 46556446219 | 7.29.2's base and four later commits, side by side | 1,476–1,760 s | 758–788 s in every build |
+| 46561555428 | HEAD, base | **660 s** | 327 s |
+| 46561555428 | HEAD, the same build again | 1,823 s | 786 s |
+
+- **Not a code regression**: 7.29.2's own code compiles as slowly as 7.32.1's on today's runners, and the same
+  commit took 660 s on one runner and 1,823 s on another in the same run. GitHub's hosted runners vary by about 2.5×;
+  the 902 s release ran on a fast one. `release.yml` now prints the runner's CPU model and memory.
+- **Where the time goes**: SIL optimisation is half of every build. `-sil-print-pass-time` (pass runs of 2 ms or more:
+  24,581 runs, 373 s) shows no hot spot to fix: the 300 costliest functions add up to 81 s, and whole-module passes
+  (dead-function elimination 69 s, loadable-address lowering 35 s, ownership lowering 18 s, stack protection 16 s)
+  grow with the module's size. The largest single entry, 7.7 s on the four-element `fingertips` table, is a
+  module-wide analysis billed to the first function that asked for it.
+- **Flags**: SwiftPM already passes `-num-threads 3` for code generation. `-gline-tables-only` does not apply (its
+  build system adds its own `-g` after `-Xswiftc` flags; binary and dSYM unchanged), and dsymutil takes 5–12 s anyway.
+- **Changed**: `build-and-sign.sh` builds the helper tools (ScriptRunner XPC, hardware helper, WebP codec, the three
+  annotation extensions) in the background during the app's compile — about 100 s that ran after it.
+- **The remaining lever** is structural: one 172k-line module is optimised on one core. Splitting it into a few
+  modules would let SwiftPM optimise them in parallel; that is a project of its own (every cross-module use needs
+  `public`/`package` access), not a release fix.
+
 ## 7. 7.32.2 — design-system audit, applied
 
 A read-only audit of the token families, raw values and duplicate components (17 families, about 300 members;

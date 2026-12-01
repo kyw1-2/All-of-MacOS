@@ -2,12 +2,18 @@ name: AOM release-build timing
 
 # 7.32.2 investigation (docs/design-7.32.md §6). The release compile went from
 # 902 s (7.29.2's release) to about 1,500 s, but the same five commits rebuilt
-# side by side (run 46556446219) all took 1,475–1,760 s of compiler time: the
-# runners got slower, the code did not. SIL optimisation (about 780 s, one
-# thread) is half of every build.
+# side by side (run 46556446219) all took 1,475–1,760 s of compiler time, and
+# HEAD took 660 s on one runner and 1,823 s on another in the same run
+# (46561555428): the runners' speed varies, the code did not regress.
 #
-# This compares compile settings on HEAD side by side and names the functions
-# and passes the SIL optimiser spends the most time on:
+# Kept as a diagnostic, on a feat/** push whose head commit message contains
+# [reltiming]:
+# - base: what release.yml builds, with the compiler's phase statistics;
+# - passtime: -sil-print-pass-time for every SIL pass that ran 2 ms or longer
+#   on one function, summed per function and per pass.
+# (-gline-tables-only was tried and does not apply: SwiftPM's build system
+# puts its own -g after -Xswiftc flags; -num-threads is already on.)
+on:
 # - base / base2: what release.yml builds today (two copies show the noise);
 # - lines: debug info as line tables only (-gline-tables-only), still enough
 #   to symbolicate a crash report with files and lines;
@@ -29,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, base2, lines, passtime]
+        variant: [base, passtime]
     steps:
       - uses: actions/checkout@v4
       - name: Release build
@@ -39,7 +45,6 @@ jobs:
           N="$(sysctl -n hw.ncpu)"
           EXTRA=()
           case "$VARIANT" in
-            lines) EXTRA=(-Xswiftc -gline-tables-only) ;;
             passtime) EXTRA=(-Xswiftc -Xllvm -Xswiftc -sil-print-pass-time -Xswiftc -Xllvm -Xswiftc -sil-min-pass-time=2) ;;
           esac
           echo "cpus: $N ($(sysctl -n machdep.cpu.brand_string 2>/dev/null), $(( $(sysctl -n hw.memsize) / 1073741824 )) GB), variant: $VARIANT, extra: ${EXTRA[*]:-none}"
