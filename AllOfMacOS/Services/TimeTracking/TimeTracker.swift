@@ -215,16 +215,21 @@ final class TimeTracker: ObservableObject {
             record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle)
             return
         }
+        let generation = self.generation
         Self.ioQueue.async {
             let title = Self.windowTitle(pid: pid)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false) }
+                MainActor.assumeIsolated {
+                    TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false, generation: generation)
+                }
             }
         }
     }
 
-    private func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool) {
+    private func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool, generation: Int? = nil) {
         guard Self.dayKey(now) == ledgerDay else { return } // the day turned while the title was read
+        // 7.35 (P1-13): a title read before Erase belongs to the erased records.
+        if let generation, generation != self.generation { return }
         ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: idle)
         today = ledger.kept
         samplesSinceSave += 1
@@ -299,11 +304,28 @@ final class TimeTracker: ObservableObject {
         return all
     }
 
-    /// Deletes everything recorded.
-    func eraseAll() {
-        try? FileManager.default.removeItem(at: Self.directory)
+    /// Bumped by Erase; a window title read before it is dropped (P1-13).
+    private var generation = 0
+
+    /// Deletes everything recorded. 7.35 (P1-13): on the I/O queue, after
+    /// every save already queued (it is serial), so none can bring an erased
+    /// day back; a deletion that fails says so instead of looking done.
+    @discardableResult
+    func eraseAll() -> String? {
+        generation &+= 1
+        samplesSinceSave = 0
         ledger = TimeLedger()
         today = []
+        var failure: String?
+        let directory = Self.directory
+        Self.ioQueue.sync {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return }
+            do { try FileManager.default.removeItem(at: directory) } catch { failure = error.localizedDescription }
+        }
+        if let failure {
+            GestureHUD.shared.show(title: "Time Records Not Fully Erased", detail: "Some records are still on this Mac: \(failure)")
+        }
+        return failure
     }
 
     nonisolated private static func prune(keepingDays days: Int) {

@@ -181,10 +181,33 @@ final class FolderRulesStore: Sendable {
         try write(Self.encoder().encode(activity), to: activityURL)
     }
 
-    func loadMemory() -> FolderRuleMemory {
-        guard let data = try? Data(contentsOf: stateURL),
-              let memory = try? Self.decoder().decode(FolderRuleMemory.self, from: data) else { return FolderRuleMemory() }
-        return memory
+    func loadMemory() -> FolderRuleMemory { loadMemoryReport().memory }
+
+    /// 7.35 (P1-04): the handled-items memory and, when it couldn't be read,
+    /// why — an empty memory would let every rule act again on files it
+    /// already handled. A missing file is a first run, not a problem.
+    struct LoadedMemory {
+        var memory: FolderRuleMemory
+        var problem: String?
+    }
+
+    func loadMemoryReport() -> LoadedMemory {
+        let files = FileManager.default
+        guard files.fileExists(atPath: stateURL.path) else { return LoadedMemory(memory: FolderRuleMemory()) }
+        let data: Data
+        do { data = try Data(contentsOf: stateURL) } catch {
+            return LoadedMemory(memory: FolderRuleMemory(),
+                                problem: "Folder Rules can't read which files it already handled (state.json), so automatic runs wait until it can.")
+        }
+        do {
+            return LoadedMemory(memory: try Self.decoder().decode(FolderRuleMemory.self, from: data))
+        } catch {
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let copy = directory.appendingPathComponent("state.damaged-\(stamp).json")
+            try? files.copyItem(at: stateURL, to: copy)
+            return LoadedMemory(memory: FolderRuleMemory(),
+                                problem: "The list of files Folder Rules already handled is damaged (kept as \(copy.lastPathComponent)), so automatic runs wait.")
+        }
     }
 
     func save(memory: FolderRuleMemory) throws {

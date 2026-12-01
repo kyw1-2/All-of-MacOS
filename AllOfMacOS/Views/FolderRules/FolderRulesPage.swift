@@ -253,6 +253,15 @@ struct FolderRulesNotices: View {
                 .help("What rules do with files whose content is only in iCloud or a file provider")
             }
         }
+        // 7.35 (P1-04): automatic runs wait while the handled-files memory
+        // isn't whole; the person retries or starts a new one.
+        if let problem = engine.memoryProblem {
+            AOMNotice(.warning, "Automatic runs are waiting", detail: problem) {
+                Button("Try Again") { engine.retryMemory() }
+                Button("Start a New List…") { engine.startNewMemory() }
+                    .help("Rules may act again on files they handled before")
+            }
+        }
         if let blocked = engine.savesBlocked {
             AOMNotice(.error, "Folder Rules can’t save", detail: blocked) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([FolderRulesStore().configURL]) }

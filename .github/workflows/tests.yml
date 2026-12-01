@@ -21,15 +21,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # 7.35 (P1-09): what a push changed decides the work, by path, never by its
+  # commit title: product → the signed release runs the suite and signs;
+  # tests only → this suite; documentation and the like → neither.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      kind: ${{ steps.kind.outputs.kind }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The classification holds for the four kinds of change
+        run: |
+          set -euo pipefail
+          check() { got="$(printf '%s\n' "$2" | bash scripts/ci-change-kind.sh -)"; test "$got" = "$1" || { echo "$2 → $got, expected $1"; exit 1; }; }
+          check product "AOMMenuBarNative/Sources/MenuBarNative.swift"
+          check product "scripts/aomctl.py"
+          check tests "AllOfMacOSTests/AOM735Tests.swift"
+          check other "docs/design-7.35.md"
+      - id: kind
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "kind=$(bash scripts/ci-change-kind.sh '${{ github.event.before }}' '${{ github.sha }}')" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=product" >> "$GITHUB_OUTPUT"
+          fi
+
   test-and-package:
     # After trusted signing is enabled, main pushes that change the app use the
     # signed workflow instead (it runs the suite before it publishes). 7.3
     # (7.2.1 audit B21): a main push that changes only the tests matched
-    # neither workflow, so it ran no tests at all; this job now runs for it.
+    # neither workflow, so it ran no tests at all; this job runs for it — now
+    # decided by the changed paths (7.35, P1-09), not the commit title.
     # PRs and explicit CI requests stay ad-hoc and never receive signing secrets.
+    needs: changes
     if: >-
       github.event_name != 'push' || vars.AOM_SIGNING_READY != 'true' ||
-      (startsWith(github.event.head_commit.message, 'test') || contains(github.event.head_commit.message, '[tests]'))
+      needs.changes.outputs.kind == 'tests'
     runs-on: ${{ startsWith(github.ref, 'refs/heads/release/') && 'macos-14' || 'xcode-27' }}
     timeout-minutes: 55
     steps:

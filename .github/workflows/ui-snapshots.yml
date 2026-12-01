@@ -53,7 +53,9 @@ jobs:
         run: |
           BIN="$(swift build --show-bin-path)/AllOfMacOS"
           bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS"
+      # The pictures go up even when a check above failed, so it can be seen.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: aom-ui-snapshots-${{ matrix.mode }}
           path: ${{ runner.temp }}/aom-snapshots

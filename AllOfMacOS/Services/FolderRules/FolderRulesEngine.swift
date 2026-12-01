@@ -44,6 +44,10 @@ final class FolderRulesEngine: ObservableObject {
     @Published private(set) var setAside: URL?
     /// Why rules.json must not be written this session (see `loadConfig`).
     @Published private(set) var savesBlocked: String?
+    /// 7.35 (P1-04): why automatic runs wait — the handled-items memory
+    /// couldn't be read or written, so running could act twice on a file.
+    /// Runs the person starts themselves still go.
+    @Published private(set) var memoryProblem: String?
     /// Rules or entries the load skipped or turned off.
     private(set) var loadLosses = 0
     /// The disk image a manual install is working on.
@@ -93,7 +97,9 @@ final class FolderRulesEngine: ObservableObject {
         savesBlocked = loaded.savesBlocked
         loadLosses = loaded.config.decodeLosses
         activity = FolderRulesStore.trimmed(store.loadActivity(), now: environment.now())
-        runner = FolderRulesRunner(environment: environment, memory: store.loadMemory())
+        let memory = store.loadMemoryReport()
+        runner = FolderRulesRunner(environment: environment, memory: memory.memory)
+        memoryProblem = memory.problem
         if !loaded.existed, loaded.savesBlocked == nil { saveConfig(immediately: true) }
         refreshStatus()
     }
@@ -212,6 +218,14 @@ final class FolderRulesEngine: ObservableObject {
         // 7.3: a module switched off runs no pass (a timer or a late event included).
         guard moduleOn, config.isEnabled, !activeRules.isEmpty else { return }
         guard gateIsOpen() else { deferredWhilePaused = true; refreshStatus(); return }
+        // 7.35 (P1-04): no automatic pass while the memory isn't whole; a
+        // memory that was merely unreadable is tried again first.
+        guard memoryProblem == nil else {
+            // A memory that clears on reading again schedules the pass itself.
+            retryMemory(quietly: true)
+            refreshStatus()
+            return
+        }
         guard !passRunning else {
             rerunRequested = true
             rerunFolders = Self.merge(rerunFolders, folders)
@@ -229,7 +243,7 @@ final class FolderRulesEngine: ObservableObject {
         let store = self.store
         runner.queue.async { [weak self] in
             let output = runner.pass(input)
-            try? store.save(memory: runner.memory)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.finishPass(output) }
             }
@@ -349,7 +363,7 @@ final class FolderRulesEngine: ObservableObject {
         refreshStatus()
         runner.queue.async { [weak self] in
             let output = runner.runApproved(approval.requests, config: config)
-            try? store.save(memory: runner.memory)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.finishPass(output, wasPass: false) } }
         }
     }
@@ -386,7 +400,7 @@ final class FolderRulesEngine: ObservableObject {
         refreshStatus()
         runner.queue.async { [weak self] in
             let output = runner.runApproved(requests, config: config)
-            try? store.save(memory: runner.memory)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -415,7 +429,7 @@ final class FolderRulesEngine: ObservableObject {
         let store = self.store
         runner.queue.async {
             runner.markSkipped(approval.requests, config: config)
-            try? store.save(memory: runner.memory)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }
         let now = runner.environment.now()
         let names = approval.requests.map(\.info.name)
@@ -596,7 +610,7 @@ final class FolderRulesEngine: ObservableObject {
         let store = self.store
         runner.queue.async {
             runner.forget(rule: id)
-            try? store.save(memory: runner.memory)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }
     }
 
@@ -698,7 +712,59 @@ final class FolderRulesEngine: ObservableObject {
         refreshStatus()
     }
 
-// MARK: Saving
+    // MARK: Saving
+
+    /// 7.35 (P1-04): writes the handled-items memory (on the runner's queue);
+    /// a failure stops automatic runs until it is written.
+    nonisolated static func saveMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore,
+                                       report: @escaping @MainActor (String) -> Void) {
+        do {
+            try store.save(memory: runner.memory)
+        } catch {
+            let text = "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
+            DispatchQueue.main.async { MainActor.assumeIsolated { report(text) } }
+        }
+    }
+
+    /// Reads the memory again; when the file reads, the runner takes it (on
+    /// its queue, after any run in progress), the problem clears and a pass
+    /// is scheduled.
+    func retryMemory(quietly: Bool = false) {
+        let loaded = store.loadMemoryReport()
+        guard loaded.problem == nil else {
+            if !quietly { message = FolderRulesMessage(text: loaded.problem ?? "", tone: .danger) }
+            return
+        }
+        adopt(loaded.memory, save: false)
+    }
+
+    /// The person's choice: start a new memory (the damaged one stays as a
+    /// copy); rules may then act again on files they handled before.
+    func startNewMemory() {
+        adopt(FolderRuleMemory(), save: true)
+    }
+
+    private func adopt(_ memory: FolderRuleMemory, save: Bool) {
+        let runner = self.runner
+        let store = self.store
+        runner.queue.async { [weak self] in
+            runner.adopt(memory)
+            var failure: String?
+            if save {
+                do { try store.save(memory: memory) } catch {
+                    failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
+                }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.memoryProblem = failure
+                    self.refreshStatus()
+                    if failure == nil { self.schedulePass(nil, after: 0) }
+                }
+            }
+        }
+    }
 
     private func saveConfig(immediately: Bool = false) {
         configSave?.cancel()
@@ -759,6 +825,7 @@ final class FolderRulesEngine: ObservableObject {
             return "Turned off “\(rule.name)”: possible loop"
         }
         if let savesBlocked { return savesBlocked }
+        if let memoryProblem { return memoryProblem }
         if let setAside {
             return loadLosses > 0 ? "\(loadLosses) damaged \(loadLosses == 1 ? "entry was" : "entries were") skipped; the original was kept as \(setAside.lastPathComponent)"
                 : "rules.json couldn't be read and was kept as \(setAside.lastPathComponent)"

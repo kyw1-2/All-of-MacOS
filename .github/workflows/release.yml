@@ -8,6 +8,9 @@ on:
       - "XPC/**"
       - "HardwareHelper/**"
       - "Extensions/**"
+      # 7.35 (P1-09): the native menu bar module and the bundled CLI are product too.
+      - "AOMMenuBarNative/**"
+      - "scripts/aomctl.py"
       - "scripts/bundle-webp.sh"
       - "scripts/bundle-annotation-preview.sh"
       - "Package.swift"
@@ -68,6 +71,8 @@ jobs:
       version: ${{ steps.package.outputs.version }}
       build: ${{ steps.package.outputs.build }}
       sha256: ${{ steps.package.outputs.sha256 }}
+      arch: ${{ steps.package.outputs.arch }}
+      minos: ${{ steps.package.outputs.minos }}
     steps:
       - name: Checkout trusted main
         uses: actions/checkout@v4
@@ -159,6 +164,28 @@ jobs:
           [[ "$version" != "1.0.1" ]] || exit 2
           short="${GITHUB_SHA:0:12}"
           tag="aom-v${version}-b${build}-g${short}"
+          # 7.35 (P1-10): what this build runs on, read from every Mach-O in
+          # the bundle (app, XPC, helpers, extensions, dylibs), not assumed.
+          report="$PWD/build/releases/architectures.txt"
+          mkdir -p build/releases
+          : > "$report"
+          total=0; with_arm=0; with_x86=0
+          while IFS= read -r -d '' file; do
+            file -b "$file" | grep -q 'Mach-O' || continue
+            archs="$(lipo -archs "$file" 2>/dev/null || echo unknown)"
+            minimum="$(vtool -show-build "$file" 2>/dev/null | awk '/minos/{print $2; exit}')"
+            echo "${file#"$app/"}: $archs (macOS ${minimum:-?})" >> "$report"
+            total=$((total + 1))
+            [[ " $archs " == *" arm64 "* ]] && with_arm=$((with_arm + 1))
+            [[ " $archs " == *" x86_64 "* ]] && with_x86=$((with_x86 + 1))
+          done < <(find "$app" -type f -print0)
+          if [ "$total" -gt 0 ] && [ "$with_arm" -eq "$total" ] && [ "$with_x86" -eq "$total" ]; then arch="Apple silicon and Intel (universal)"
+          elif [ "$total" -gt 0 ] && [ "$with_arm" -eq "$total" ]; then arch="Apple silicon only (arm64)"
+          else arch="mixed ($with_arm of $total binaries arm64, $with_x86 x86_64)"; fi
+          minos="$(vtool -show-build "$app/Contents/MacOS/AllOfMacOS" | awk '/minos/{print $2; exit}')"
+          cat "$report"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+          echo "minos=${minos:-unknown}" >> "$GITHUB_OUTPUT"
           mkdir -p build/releases
           dmg="$PWD/build/releases/All-of-MacOS-${version}-b${build}-g${short}-AOM-Dev.dmg"
           # hdiutil create fails intermittently on hosted runners (exit 1 with
@@ -200,6 +227,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: aom-architectures
+          path: build/releases/architectures.txt
+          retention-days: 90
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: aom-dsym
           path: ${{ steps.package.outputs.dsym_path }}
           retention-days: 90
@@ -220,6 +254,10 @@ jobs:
         with:
           name: aom-dsym
           path: dsym
+      - uses: actions/download-artifact@v4
+        with:
+          name: aom-architectures
+          path: arch
       - name: Check the DMG digest
         env:
           SHA256: ${{ needs.signed-release.outputs.sha256 }}
@@ -237,6 +275,8 @@ jobs:
           VERSION: ${{ needs.signed-release.outputs.version }}
           BUILD: ${{ needs.signed-release.outputs.build }}
           SHA256: ${{ needs.signed-release.outputs.sha256 }}
+          ARCH: ${{ needs.signed-release.outputs.arch }}
+          MINOS: ${{ needs.signed-release.outputs.minos }}
         shell: bash
         run: |
           set -euo pipefail
@@ -255,6 +295,14 @@ jobs:
           - Self-signed: not Apple Developer ID signed or notarized.
           - Gatekeeper may require manual approval; no separate .sha256 asset is needed.
           - Debug symbols: $(basename "$DSYM") (for symbolicating crash reports).
+          - Runs on: $ARCH, macOS $MINOS or later (read from every binary in the app; list below).
+
+          <details><summary>Architectures of each binary</summary>
+
+          \`\`\`
+          $(cat arch/architectures.txt)
+          \`\`\`
+          </details>
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$DMG")" >/dev/null; then

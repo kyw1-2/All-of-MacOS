@@ -19,6 +19,9 @@ final class CaptureDragFiles {
     private struct Key: Hashable { let id: UUID; let revision: Int }
     private var ready: [Key: URL] = [:]
     private var pending: Set<Key> = []
+    /// 7.35 (P1-06): captures removed from the history; a write still in
+    /// flight for one of them is thrown away when it finishes.
+    private var removedIDs: Set<UUID> = []
     let directory: URL
     private let writeFile: (CaptureResult, URL) async throws -> URL
 
@@ -45,11 +48,18 @@ final class CaptureDragFiles {
     func purge<S: Sequence>(_ ids: S) where S.Element == UUID {
         let removed = Set(ids)
         guard !removed.isEmpty else { return }
-        for (key, file) in ready where removed.contains(key.id) {
-            try? FileManager.default.removeItem(at: file.deletingLastPathComponent().deletingLastPathComponent())
-            ready[key] = nil
-        }
+        removedIDs.formUnion(removed)
+        for (key, _) in ready where removed.contains(key.id) { ready[key] = nil }
+        // The capture's whole folder, ready or still being written.
+        for id in removed { try? FileManager.default.removeItem(at: folder(for: id)) }
     }
+
+    private func folder(for id: UUID) -> URL {
+        directory.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Whether a drag file exists on disk for the capture (tests).
+    func hasFiles(for id: UUID) -> Bool { FileManager.default.fileExists(atPath: folder(for: id).path) }
 
     /// A ready drag file for the entry's current pixels, if one exists.
     func readyFile(for entry: CaptureHistoryEntry) -> URL? {
@@ -60,7 +70,7 @@ final class CaptureDragFiles {
 
     /// Starts writing a drag file in the background; idempotent per revision.
     func prefetch(_ entry: CaptureHistoryEntry) {
-        guard Self.needsDragFile(entry) else { return }
+        guard Self.needsDragFile(entry), !removedIDs.contains(entry.id) else { return }
         let key = Key(id: entry.id, revision: entry.imageRevision)
         guard readyFile(for: entry) == nil, !pending.contains(key) else { return }
         pending.insert(key)
@@ -76,6 +86,12 @@ final class CaptureDragFiles {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let url = try await writeFile(result, folder)
+                // 7.35 (P1-06): the capture was removed while this was
+                // written; nothing of it stays behind.
+                guard !removedIDs.contains(key.id) else {
+                    try? FileManager.default.removeItem(at: self.folder(for: key.id))
+                    return
+                }
                 // Encoding suspends this actor. A newer revision may already
                 // be ready when an older write completes; never evict it.
                 guard entry.imageRevision == key.revision else {

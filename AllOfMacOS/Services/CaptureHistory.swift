@@ -394,7 +394,36 @@ final class CaptureHistory: ObservableObject {
 
     private func load() {
         captureHistoryIOQueue.sync {}
-        guard let data = try? Data(contentsOf: manifestURL) else { return }
+        let data: Data
+        do { data = try Data(contentsOf: manifestURL) } catch {
+            // 7.35 (P1-05): an index that exists but can't be read right now
+            // (a disk or permission hiccup) is not an empty history: writes
+            // wait, and each save first tries to read it again and merge.
+            if FileManager.default.fileExists(atPath: manifestURL.path) {
+                manifestWritesBlocked = true
+                manifestUnreadable = true
+                GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
+            }
+            return
+        }
+        load(from: data)
+    }
+
+    /// 7.35 (P1-05): reads the index that couldn't be read at launch; the
+    /// captures made since are kept, after the older ones are back.
+    func retryUnreadableIndex() {
+        guard manifestUnreadable, let data = try? Data(contentsOf: manifestURL) else { return }
+        let newer = entries
+        entries = []
+        manifestUnreadable = false
+        manifestWritesBlocked = false
+        load(from: data)
+        let older = Set(entries.map(\.id))
+        entries = (newer.filter { !older.contains($0.id) } + entries).sorted { $0.capturedAt > $1.capturedAt }
+        persistIndex()
+    }
+
+    private func load(from data: Data) {
         guard let records = try? JSONDecoder().decode([Record].self, from: data) else {
             // 3.3.1 archive hardening: an unreadable manifest used to load as an
             // empty history, and the next capture overwrote it — every earlier
@@ -488,6 +517,10 @@ final class CaptureHistory: ObservableObject {
     /// Set when an unreadable manifest could not be preserved: the history
     /// stays usable in memory but never overwrites the original file.
     private var manifestWritesBlocked = false
+    /// 7.35 (P1-05): the index exists but couldn't be read yet.
+    private var manifestUnreadable = false
+    /// The last index write's outcome (diagnostics), nil until one ran.
+    @Published private(set) var lastIndexWrite: (date: Date, error: String?)?
 
     /// A rehydration runs off whatever thread first needs the pixels, so hop
     /// back to the main actor before re-applying the budget.
@@ -499,6 +532,7 @@ final class CaptureHistory: ObservableObject {
     }
 
     private func persistIndex() {
+        if manifestUnreadable { retryUnreadableIndex(); return }
         guard !manifestWritesBlocked else { return }
         let records: [Record] = entries.map { entry in
             Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
@@ -508,12 +542,18 @@ final class CaptureHistory: ObservableObject {
                    isPinned: entry.isPinned)
         }
         let directory = directory, manifestURL = manifestURL
-        captureHistoryIOQueue.async {
+        captureHistoryIOQueue.async { [weak self] in
             let kept = records.filter {
                 FileManager.default.fileExists(atPath: Self.imageURL(for: $0.id, in: directory).path)
             }
-            guard let data = try? JSONEncoder().encode(kept) else { return }
-            try? data.write(to: manifestURL, options: .atomic)
+            // 7.35 (P1-05): the write's outcome is kept for diagnostics, not dropped.
+            var failure: String?
+            do { try JSONEncoder().encode(kept).write(to: manifestURL, options: .atomic) } catch {
+                failure = error.localizedDescription
+                GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be saved (\(error.localizedDescription)).", level: .error)
+            }
+            let done = Date()
+            Task { @MainActor in self?.lastIndexWrite = (done, failure) }
         }
     }
 

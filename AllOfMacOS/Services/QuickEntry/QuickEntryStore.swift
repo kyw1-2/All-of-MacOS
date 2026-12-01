@@ -14,7 +14,9 @@ final class QuickEntryStore {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .note: "Note"
+            // 7.35 (P2-07): a note is kept in Clipboard history, not Notes;
+            // the choice says so before anything is typed.
+            case .note: "Clipboard Note"
             case .reminder: "Reminder"
             case .event: "Event"
             }

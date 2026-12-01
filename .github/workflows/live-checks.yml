@@ -1,0 +1,55 @@
+name: AOM live checks
+
+# 7.35 (P2-05): the checks that need a real Mac, on request. The read-only
+# System Tools readers run first; the reversible switches (Keep Awake, the
+# sleep timer, Awake While App Runs) only when asked. The summary names the
+# runner's macOS, architecture and model, and what a hosted runner can't
+# check (the hardware helper, XPC under the release signature, Ulanzi
+# devices, real audio): those stay unverified until checked on a Mac.
+on:
+  workflow_dispatch:
+    inputs:
+      reversible:
+        description: 'Also run the reversible switches (Keep Awake, sleep timer)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: This runner
+        run: |
+          {
+            echo "## Live checks"
+            echo ""
+            echo "- macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m), $(sysctl -n hw.model)"
+            echo "- Not verifiable on a hosted runner: hardware helper, XPC under the release signature, Ulanzi devices, real audio devices"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Read-only System Tools checks
+        env:
+          AOM_LIVE_SYSTEM_TESTS: "1"
+        run: |
+          set -o pipefail
+          swift test -j "$(sysctl -n hw.ncpu)" --filter SystemToolsLiveTests \
+            --skip 'testKeepAwakeStartsAndStops|testSleepTimerAndAppAwakeAreReversible' 2>&1 | tee read-only.log | tail -25
+          grep -E "Executed [0-9]+ tests" read-only.log | tail -1 | sed 's/^/- Read-only: /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Reversible switches
+        if: inputs.reversible
+        env:
+          AOM_LIVE_SYSTEM_TESTS: "1"
+        run: |
+          set -o pipefail
+          swift test -j "$(sysctl -n hw.ncpu)" --filter 'SystemToolsLiveTests/(testKeepAwakeStartsAndStops|testSleepTimerAndAppAwakeAreReversible)' 2>&1 | tee reversible.log | tail -15
+          grep -E "Executed [0-9]+ tests" reversible.log | tail -1 | sed 's/^/- Reversible: /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aom-live-checks
+          path: "*.log"
+          retention-days: 30

@@ -3,6 +3,14 @@ import LocalAuthentication
 import ScreenCaptureKit
 import Vision
 
+/// Where the vault keeps secrets (the login keychain; a fake in tests).
+protocol TwoFactorSecretStore {
+    func read(_ account: String) -> (OSStatus, Data?)
+    func set(_ data: Data?, account: String, label: String) -> OSStatus
+}
+
+extension AOMKeychain: TwoFactorSecretStore {}
+
 /// 7.28 (DeepSeek roadmap-16 §2.5, Step Two): two-factor codes kept on this
 /// Mac. The secrets live in the login keychain (this device only, never in a
 /// backup); the file in Application Support holds only names and settings.
@@ -33,12 +41,22 @@ final class TwoFactorVault: ObservableObject {
     @Published private(set) var unlockedUntil: Date?
     @Published var message: String?
 
+    /// 7.35 (P1-01): whether the account list on disk could be read. A list
+    /// that exists but can't be read is never written over from an empty one.
+    enum StorageState: Equatable { case ok, unreadable(String), setAside }
+    @Published private(set) var storageState: StorageState = .ok
+
     private var secrets: [UUID: Data] = [:]
     private let fileURL: URL
+    private let keychain: TwoFactorSecretStore
+    private let writeFile: (Data, URL) throws -> Void
 
-    init(fileURL: URL? = nil) {
+    init(fileURL: URL? = nil, keychain: TwoFactorSecretStore = TwoFactorVault.keychain,
+         writeFile: @escaping (Data, URL) throws -> Void = { try AOMAtomicFileStore.write($0, to: $1) }) {
         self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AllOfMacOS/TwoFactor/accounts.json")
+        self.keychain = keychain
+        self.writeFile = writeFile
         load()
     }
 
@@ -60,17 +78,33 @@ final class TwoFactorVault: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        let data: Data
+        do { data = try Data(contentsOf: fileURL) } catch {
+            storageState = .unreadable(error.localizedDescription)
+            message = "The two-factor account list couldn't be read, so nothing is saved over it until it can be: \(error.localizedDescription)"
+            return
+        }
         if let decoded = try? Self.decoder().decode([Account].self, from: data) {
             accounts = decoded
         } else {
-            AOMAtomicFileStore.quarantine(fileURL)
+            // A damaged list is kept under another name; the secrets stay in
+            // the keychain.
+            _ = AOMAtomicFileStore.quarantine(fileURL)
+            storageState = .setAside
         }
     }
 
-    private func save() {
-        guard let data = try? Self.encoder().encode(accounts) else { return }
-        try? AOMAtomicFileStore.write(data, to: fileURL)
+    enum StorageError: LocalizedError {
+        case unreadable
+        var errorDescription: String? { "The account list on this Mac couldn't be read, so it isn't written over." }
+    }
+
+    /// 7.35 (P1-01): throws instead of dropping the error; callers undo
+    /// their change when it fails.
+    private func save() throws {
+        if case .unreadable = storageState { throw StorageError.unreadable }
+        try writeFile(Self.encoder().encode(accounts), fileURL)
     }
 
     // MARK: Lock
@@ -149,7 +183,7 @@ final class TwoFactorVault: ObservableObject {
 
     private func secret(for account: Account) -> Data? {
         if let cached = secrets[account.id] { return cached }
-        let (status, data) = Self.keychain.read(account.id.uuidString)
+        let (status, data) = keychain.read(account.id.uuidString)
         guard status == errSecSuccess, let data else { return nil }
         secrets[account.id] = data
         return data
@@ -175,12 +209,13 @@ final class TwoFactorVault: ObservableObject {
     // MARK: Adding and removing
 
     enum AddError: LocalizedError, Equatable {
-        case notALink, duplicate, keychain(OSStatus)
+        case notALink, duplicate, keychain(OSStatus), storage(String)
         var errorDescription: String? {
             switch self {
             case .notALink: return "That isn't an otpauth://totp link or a base32 secret."
             case .duplicate: return "That account is already in the list."
             case .keychain(let status): return "The keychain refused the secret (\(status))."
+            case .storage(let why): return "The account wasn't saved: \(why) Nothing was added."
             }
         }
     }
@@ -200,28 +235,58 @@ final class TwoFactorVault: ObservableObject {
         if accounts.contains(where: { $0.issuer == parsed.issuer && $0.name == parsed.account }) { throw AddError.duplicate }
         let account = Account(id: UUID(), issuer: parsed.issuer, name: parsed.account, algorithm: parsed.algorithm,
                               digits: parsed.digits, period: parsed.period, added: Date())
-        let status = Self.keychain.set(parsed.secret, account: account.id.uuidString,
-                                       label: "All of MacOS 2FA: \(account.title)")
+        if case .unreadable(let why) = storageState { throw AddError.storage(why) }
+        let status = keychain.set(parsed.secret, account: account.id.uuidString,
+                                  label: "All of MacOS 2FA: \(account.title)")
         guard status == errSecSuccess else { throw AddError.keychain(status) }
         accounts.append(account)
         accounts.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         secrets[account.id] = parsed.secret
-        save()
+        do {
+            try save()
+        } catch {
+            // 7.35 (P1-01): the list didn't keep it, so neither does the keychain.
+            accounts.removeAll { $0.id == account.id }
+            secrets[account.id] = nil
+            _ = keychain.set(nil, account: account.id.uuidString, label: "")
+            throw AddError.storage(error.localizedDescription)
+        }
         return account
     }
 
-    func remove(_ account: Account) {
-        _ = Self.keychain.set(nil, account: account.id.uuidString, label: "")
+    /// 7.35 (P1-01): the list is saved first; only then does the secret
+    /// leave the keychain. A list that can't be saved keeps the account.
+    @discardableResult
+    func remove(_ account: Account) -> Bool {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return false }
+        let removed = accounts.remove(at: index)
+        do { try save() } catch {
+            accounts.insert(removed, at: index)
+            message = "\(account.title) wasn't removed: \(error.localizedDescription)"
+            return false
+        }
         secrets[account.id] = nil
-        accounts.removeAll { $0.id == account.id }
-        save()
+        let status = keychain.set(nil, account: account.id.uuidString, label: "")
+        if status != errSecSuccess {
+            message = "\(account.title) was removed; its secret couldn't be deleted from the keychain (\(status))."
+        }
+        return true
     }
 
-    func rename(_ account: Account, issuer: String, name: String) {
-        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+    @discardableResult
+    func rename(_ account: Account, issuer: String, name: String) -> Bool {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return false }
+        let before = accounts[index]
         accounts[index].issuer = issuer
         accounts[index].name = name
-        save()
+        do {
+            try save()
+            return true
+        } catch {
+            accounts[index] = before
+            message = "\(account.title) wasn't renamed: \(error.localizedDescription)"
+            return false
+        }
     }
 
     /// Reads every QR code on the display under the pointer (AOM's own

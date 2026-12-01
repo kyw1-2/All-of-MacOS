@@ -1,0 +1,80 @@
+name: AOM page benchmark
+
+# 7.35 (P1-12): AOM's page benchmark (--aom-preview-bench) run several times
+# on one runner — first visits and revisits per page, window reopening, and
+# the idle CPU and memory — summed up as medians, the 90th percentile and the
+# sample count, with the runner named. No thresholds yet: they are set from
+# the spread these runs show. Runs on request, or on a feat/** push whose head
+# commit contains [perf].
+on:
+  push:
+    branches: ['feat/**']
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Benchmark runs'
+        default: '3'
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[perf]')
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore source modification times
+        run: bash scripts/ci-restore-mtimes.sh
+      - name: Cache the debug build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Build debug binary
+        run: swift build -j "$(sysctl -n hw.ncpu)"
+      - name: Run the benchmark
+        env:
+          RUNS: ${{ inputs.runs || '3' }}
+        run: |
+          set -u
+          BIN="$(swift build --show-bin-path)/AllOfMacOS"
+          OUT="$RUNNER_TEMP/aom-bench"; mkdir -p "$OUT"
+          defaults write AllOfMacOS AOMHasSeenTutorial -bool true
+          runner="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown), $(sysctl -n hw.ncpu) cores"
+          echo "RUNNER_LABEL=$runner" >> "$GITHUB_ENV"
+          run_one() { # output file, extra args
+            local file="$1"; shift
+            local dir; dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMBench-XXXX")"
+            "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-bench "$file" "$@" >/dev/null 2>&1 &
+            local pid=$!
+            for _ in $(seq 1 180); do sleep 1; [ -s "$file" ] && break; kill -0 "$pid" 2>/dev/null || break; done
+            kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
+            rm -rf "$dir"
+          }
+          for i in $(seq 1 "$RUNS"); do run_one "$OUT/bench-$i.json"; run_one "$OUT/reopen-$i.json" --aom-preview-bench-reopen; done
+          # Idle: the preview with sample data, 30 one-second samples of CPU % and RSS (KB).
+          dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMIdle-XXXX")"
+          "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate >/dev/null 2>&1 &
+          pid=$!; sleep 15
+          for _ in $(seq 1 30); do ps -o %cpu=,rss= -p "$pid" >> "$OUT/idle.txt" || true; sleep 1; done
+          kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
+          ls -la "$OUT"
+      - name: Summarise
+        run: |
+          OUT="$RUNNER_TEMP/aom-bench"
+          python3 scripts/summarize-bench.py "$OUT/summary.md" "$OUT/summary.json" "$RUNNER_LABEL" \
+            "$OUT"/bench-*.json --reopen "$OUT"/reopen-*.json --idle "$OUT/idle.txt"
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aom-page-bench
+          path: ${{ runner.temp }}/aom-bench
+          retention-days: 30

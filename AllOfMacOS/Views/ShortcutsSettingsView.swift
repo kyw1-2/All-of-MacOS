@@ -284,7 +284,7 @@ struct QuickEntryShortcutSettings: View {
 
     var body: some View {
         AOMSection("Quick Entry", detail: choice.displayString) {
-            HubRowShell(icon: "square.and.pencil", tint: .orange, title: "Write a note, reminder or event from any app",
+            HubRowShell(icon: "square.and.pencil", tint: .orange, title: "Write a clipboard note, reminder or event from any app",
                         subtitle: status == .off ? "Off: open it from ⌘K › Quick Entry." : "A small field over the app you're in; ⌘↩ saves, esc closes.") {
                 Picker("", selection: $choice) {
                     ForEach(QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }

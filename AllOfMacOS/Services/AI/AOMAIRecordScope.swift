@@ -24,13 +24,16 @@ enum AOMAIEgress: Equatable {
     /// haiku route goes to DeepSeek): treated as external.
     case loopbackProxy(host: String)
     case external(host: String)
-    /// A CLI agent with its own read-only access.
-    case agent
+    /// A CLI agent (Claude Code, Codex, DeepSeek Harness). 7.35 (P1-02): it
+    /// reads this Mac with its own read-only access, and the question — with
+    /// what it reads — goes to the agent's model, which isn't on this Mac.
+    /// `processor` is where that usually is; the agent's own settings decide.
+    case agent(processor: String)
 
     var leavesMac: Bool {
         switch self {
-        case .onDevice, .agent: return false
-        case .loopbackProxy, .external: return true
+        case .onDevice: return false
+        case .loopbackProxy, .external, .agent: return true
         }
     }
 
@@ -40,7 +43,7 @@ enum AOMAIEgress: Equatable {
         case .onDevice: return "On this Mac"
         case .loopbackProxy: return "Local Proxy · forwards outside this Mac"
         case .external(let host): return "Sent to \(host.isEmpty ? provider.title : host)"
-        case .agent: return "\(provider.title) · its own read-only access"
+        case .agent(let processor): return "\(provider.title) · reads with its own access · answered by \(processor)"
         }
     }
 
@@ -50,7 +53,7 @@ enum AOMAIEgress: Equatable {
         case .onDevice: return "On device"
         case .loopbackProxy: return "Via local proxy (external)"
         case .external(let host): return host
-        case .agent: return "Agent"
+        case .agent(let processor): return "Agent → \(processor)"
         }
     }
 }
@@ -64,7 +67,9 @@ extension AOMAIProvider {
         let loopback = ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
         switch self {
         case .apple: return .onDevice
-        case .claudeCode, .codex, .deepSeekHarness: return .agent
+        case .claudeCode: return .agent(processor: "Anthropic, unless Claude Code is set otherwise")
+        case .codex: return .agent(processor: "OpenAI, unless Codex is set otherwise")
+        case .deepSeekHarness: return .agent(processor: "DeepSeek, unless the harness is set otherwise")
         case .localProxy: return loopback ? .loopbackProxy(host: host) : .external(host: host)
         case .ollama:
             let cloud = model.lowercased().hasSuffix("-cloud") || model.lowercased().contains(":cloud")
@@ -413,6 +418,10 @@ enum AOMAIRecordsMode: String, CaseIterable, Identifiable {
 struct AOMAIReceipt: Equatable, Codable {
     var destination: String
     var leavesMac: Bool
+    /// 7.35 (P1-02): receipts saved before 7.35 said a CLI agent's question
+    /// stayed on this Mac; it went to the agent's model. Read safely: such a
+    /// receipt shows as having left.
+    var mayHaveLeftMac: Bool { leavesMac || destination.contains("its own read-only access") }
     var allowed: String
     /// "LLM Wiki · 2 searches", "~/Projects/x.md".
     var used: [String] = []

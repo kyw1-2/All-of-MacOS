@@ -22,6 +22,9 @@ struct TutorialOverlayView: View {
     @Binding var isPresented: Bool
     @State private var page = 0
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
+    /// 7.35 (P2-06): a permission whose System Settings pane didn't open,
+    /// with the way there by hand (as Settings › Permissions shows it).
+    @State private var couldNotOpen: AOMPermission?
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
 
     private static let pageCount = 3
@@ -140,6 +143,10 @@ struct TutorialOverlayView: View {
                     permissionRow(permission, first: index == 0)
                 }
             }
+            if let couldNotOpen {
+                AOMNotice(.warning, "System Settings didn't open",
+                          detail: "Open System Settings › Privacy & Security › \(couldNotOpen.title) and turn on All of MacOS, or skip this for now. AOM checks again when you come back.")
+            }
         }
     }
 
@@ -150,7 +157,7 @@ struct TutorialOverlayView: View {
                 AOMStatusPill("Allowed", tone: .success, symbol: "checkmark.circle.fill")
             } else {
                 // The one verb for opening a permission's pane, as on Workspace.
-                Button("Allow…") { _ = permission.openSettings() }
+                Button("Allow…") { couldNotOpen = permission.openSettings() ? nil : permission }
                     .help("Opens System Settings › Privacy & Security › \(permission.title)")
                     .accessibilityLabel("Allow \(permission.title) in System Settings")
             }

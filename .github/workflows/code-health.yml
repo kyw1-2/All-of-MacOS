@@ -59,16 +59,33 @@ jobs:
           # SwiftPM keeps an index store beside every debug build.
           STORE="$(find .build -type d -path '*/index/store' | head -1)"
           echo "index store: $STORE"
+          # 7.35 (P2-04): a failed analysis is not "nothing unused". The
+          # status file names the tool version, the index store, and whether
+          # the scan finished (with its finding count) or failed (with its
+          # exit code); a failure fails this job.
+          version="$(periphery version 2>/dev/null || echo unknown)"
+          set +e
           periphery scan --skip-build --index-store-path "$STORE" --exclude-tests \
             --retain-objc-accessible --retain-codable-properties \
-            --format csv --relative-results > periphery.csv 2> periphery.err || true
+            --format csv --relative-results > periphery.csv 2> periphery.err
+          code=$?
+          set -e
           tail -20 periphery.err || true
-          wc -l periphery.csv
+          if [ "$code" -ne 0 ] || [ -z "$STORE" ]; then
+            printf 'analysis: failed (exit %s)\ntool: periphery %s\nindex store: %s\n' "$code" "$version" "${STORE:-none}" > periphery-status.txt
+            cat periphery-status.txt
+            exit 1
+          fi
+          findings=$(( $(wc -l < periphery.csv) > 0 ? $(wc -l < periphery.csv) - 1 : 0 ))
+          printf 'analysis: complete\nfindings: %s\ntool: periphery %s\nindex store: %s\nretained: Objective-C accessible, Codable properties (check dynamic calls before removing)\n' \
+            "$findings" "$version" "$STORE" > periphery-status.txt
+          cat periphery-status.txt
           head -60 periphery.csv
       - uses: actions/upload-artifact@v4
         with:
           name: aom-dead-code
           path: |
+            periphery-status.txt
             periphery.csv
             periphery.err
           retention-days: 14

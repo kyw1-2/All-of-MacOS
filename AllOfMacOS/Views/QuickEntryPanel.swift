@@ -108,7 +108,7 @@ struct QuickEntryView: View {
 
     private var placeholder: String {
         switch controller.destination {
-        case .note: "Write it down…"
+        case .note: "A note kept in Clipboard history…"
         case .reminder: "Remind me to… (내일 9시 약 먹기)"
         case .event: "Event and when (금요일 3시 회의, lunch tomorrow 12pm)"
         }

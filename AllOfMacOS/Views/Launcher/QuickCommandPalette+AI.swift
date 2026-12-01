@@ -158,7 +158,7 @@ extension QuickCommandPalette {
         case .onDevice: destination = "Stays on this Mac"
         case .loopbackProxy: destination = "Leaves this Mac via the Local Proxy"
         case .external(let host): destination = "Sent to \(host)"
-        case .agent: destination = "\(ai.model.provider.title) reads with its own access"
+        case .agent(let processor): destination = "\(ai.model.provider.title) reads with its own access, answered by \(processor)"
         }
         var subtitle = effective.isEmpty && !scope.attachesAnything
             ? "\(destination) · type @wiki @mac @files @clip @window @screen, or ↩"

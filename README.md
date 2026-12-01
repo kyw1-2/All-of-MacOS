@@ -4,7 +4,7 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/kyw1-2/All-of-MacOS?label=release)](https://github.com/kyw1-2/All-of-MacOS/releases)
 ![Platform](https://img.shields.io/badge/macOS-14%2B-blue)
-![Architecture](https://img.shields.io/badge/SwiftUI%20%2B%20AppKit-Apple%20Silicon%20%26%20Intel-orange)
+![Architecture](https://img.shields.io/badge/SwiftUI%20%2B%20AppKit-Apple%20Silicon-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ![All of MacOS Workspace](docs/images/workspace.png)
@@ -45,7 +45,7 @@
 - **Command Launcher (`⌥Space` / `⌘K`) & Ask AI (`⇥`)**:
   - **Search & Utilities**: Launch apps, Spotlight file search (`in:`, `kind:`, `modified:`), saved searches, folder browsing, browser tabs (Safari, Chrome, Arc, Edge, Brave, Vivaldi), arithmetic/unit/hex/currency calculator (`12 * 11`, `20% of 150`, `10 km in mi`), Emoji & Symbol pickers (`:fire`, `arrow`, `won`), Dynamic Snippets, **Kill Apps / Kill Process**, App Uninstaller, Shortcut Conflict Finder, Calendar availability (**Copy Free Times**), and **13 Launcher Themes** with adjustable opacity and Frosted/Glass material.
   - **Ask AI (`⇥`)**: Streams responses from **Apple Intelligence**, **Anthropic**, **OpenAI**, **DeepSeek**, **Ollama**, **Local Proxy**, **Claude Code CLI**, **Codex CLI**, or **DeepSeek Harness**, with explicit opt-in context attachments (`@window`, `@screen`, `@clip`, `@wiki`, `@chats`, `@shell`, `@ssh`, `@files` / `@~/path`).
-- **Quick Entry (`⌃⌥N`)**: Non-activating floating capture box for Notes, Reminders, and Calendar Events that parses Korean and English time expressions (e.g., `"내일 3시 회의"`, `"lunch friday 12pm"`). `⌘↩` saves and keeps the panel ready for the next item without stealing focus.
+- **Quick Entry (`⌃⌥N`)**: Non-activating floating capture box for clipboard notes (kept in Clipboard history, not the Notes app), Reminders, and Calendar Events that parses Korean and English time expressions (e.g., `"내일 3시 회의"`, `"lunch friday 12pm"`). `⌘↩` saves and keeps the panel ready for the next item without stealing focus.
 
 | Floating Launcher (`⌥Space` / `⌘K`) | Menu Bar Pocket Panel |
 | :---: | :---: |
@@ -255,6 +255,9 @@ All of MacOS can expose a local stdio MCP server (`AllOfMacOS --mcp`) over an au
 ## Build, Test & Distribution
 
 - **Requirements**: macOS 14+, Xcode / Swift toolchain, `webp` (`brew install webp` for packaging).
+- **Runs on**: Apple silicon. Release builds are arm64 only; each release's notes list the architecture and minimum macOS read from every binary in it. Intel isn't tested.
+- **Development entry**: the Swift package (`Package.swift`; open it in Xcode to edit). It builds the app with the native menu bar module; `build-and-sign.sh` adds the XPC helper, the hardware helper, WebP and the extensions. The XcodeGen spec (`project.yml`) was retired in 7.36: it built neither the native module nor the extensions.
+- **CI**: `tests.yml` (the suite, run for test-only changes and on request), `release.yml` (suite and signed release for product changes), `ui-snapshots.yml` (`[snapshots]`), `perf-bench.yml` (`[perf]`), `code-health.yml` (`[health]`), `design-board.yml`, `live-checks.yml` (on request, real-Mac readers).
 - **App Identifier**: `com.kyw.allofmacos` · **XPC Helper**: `com.kyw.allofmacos.ScriptRunner`
 - **Build & Self-Sign**:
   ```bash

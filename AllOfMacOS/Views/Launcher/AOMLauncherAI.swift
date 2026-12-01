@@ -637,7 +637,7 @@ struct AOMAIReceiptLine: View {
     var body: some View {
         Button { expanded.toggle() } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Image(systemName: receipt.leavesMac ? "arrow.up.forward.circle" : "lock.circle")
+                Image(systemName: receipt.mayHaveLeftMac ? "arrow.up.forward.circle" : "lock.circle")
                     .accessibilityHidden(true)
                 Text(expanded ? receipt.line : short)
                     .lineLimit(expanded ? nil : 1)
