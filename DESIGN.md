@@ -1,0 +1,98 @@
+# AOM design — Line colours (since 7.34)
+
+The durable visual decisions for All of MacOS. Read this before changing any UI; agents load it through
+`AGENTS.md`. Ledgers with the reasoning behind each pass live in `docs/design-7.*.md`; this file is the
+current rulebook. Where an older ledger disagrees, this file wins.
+
+## The world
+
+**Thesis.** AOM is a dozen Mac utilities in one place. Like a transit network, every tool owns a line colour, and
+the colour is how you find your way: it starts on the tool's mark in the sidebar and runs into its page — the
+page's top band, its title mark, and its sections as stations on the line. Workspace is the hub where every line
+meets.
+
+**Scene.** Mac power users at a desk, in daylight and in the evening, opening the main window to check or set up
+something and leaving again. The app follows the system appearance; both are first-class.
+
+**What the world lends** (Impeccable, Operate mode): type, palette, density and one signature move. Navigation,
+toolbars and controls stay the system's: the sidebar keeps its material, controls are native, glass is only for
+floating chrome. A grey screen with one accent colour is not restraint; it is the category default.
+
+## Palette
+
+| Role | Token | Use |
+|---|---|---|
+| Line colours | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` | the tool's sidebar mark, page band and rule, title mark, stations and rail, the tool's own data series |
+| Hub | `AOMLine.colors(for: .home)` (every line) | Workspace's rule and rail |
+| Ground | `AOMColor.canvas`, cards `AOMColor.surface` | pages and grouped content |
+| Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
+| Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
+| Display plate | `AOMDisplayPlate` ground (dark in both appearances) | an instrument page's live figures |
+
+Controls never take a line colour; the shell (marks, band, rail, stations) and data do.
+
+## Type
+
+- System fonts. SF Pro for text, SF Pro Rounded for figures (`AOMFont.metric`, `metricLarge`, `focusNumber`,
+  `gaugeValue`).
+- A page's title: `AOMFont.pageDisplay` (Large Title, 26 pt, bold), once per page, beside its line mark.
+- Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
+- Text styles, not fixed sizes: a `.system(size:)` that equals a macOS text style is written as that style.
+- Nothing in a sentence is below 11 pt (`AOMFont.caption`).
+
+## The signature move: the line
+
+- `AOMLineBand`: a 4 pt rule in the line's colour across the top of the page and a tint of it fading into the
+  canvas behind the title (the hub's rule is every line side by side).
+- `AOMStation` and `AOMLineRail`: a titled `AOMSection` at the content column's leading edge is a station (a ring
+  in the line colour), and a rail in the margin joins the stations from the first one down. Sections laid side by
+  side draw no station in the gutter.
+- Standard pages get all of it from `AOMPage`; pages with their own scroll view call `aomLineColumn(_:)` on the
+  content column and `aomLineBand(_:)` behind the full-width frame (Workspace does).
+
+## Page structures (archetypes)
+
+Pages share the world, not a template. `AOMMainTab.archetype` names each page's structure.
+
+| Archetype | Pages | Structure |
+|---|---|---|
+| Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you, what runs, the tools |
+| Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu |
+| Studio | Capture, Menu Bar | the tool's modes as a strip of buttons over the work (CleanShot, Bartender) |
+| Instrument | Audio, Focus, System Tools | the live state first: Audio's display plate (output, volume, apps playing, app audio), System Tools' gauges, Focus's timer |
+| Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool) |
+| Form | Window Tiling, Files, Settings | grouped rows, as System Settings |
+
+## Rules the tests hold
+
+`AllOfMacOSTests/DesignSystemRulesTests.swift`, `DesignSpecV2Tests.swift`, `DesignTokenHygieneTests.swift`:
+
+- every page has a line and shows its mark; the sidebar draws solid coloured marks; `AOMPage` draws the band,
+  rail and stations; Audio opens on its plate; Workspace on the launcher field;
+- no 10 pt secondary sentences; fixed sizes that equal a text style use the style;
+- no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
+- page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);
+- captions ≤ 60 characters (longer help goes behind ⓘ, `AOMFootnote`); one token name per role;
+- module hue only in the allow-listed files (shell, headers, status).
+
+## Retired rules (and why)
+
+- **"Never bold"** (7.30–7.33): it flattened every page into one weight. A page title is bold at Large Title size,
+  as Music and the App Store set theirs, and macOS sets sheet titles bold.
+- **Neutral sidebar glyphs** (7.30): the sidebar was the one place the tools' colours could guide the eye. System
+  Settings draws its panes as coloured marks; AOM's line colours start there.
+- **The mark only on Workspace** (7.23): every page shows its line's mark beside its title, as a station sign shows
+  its line.
+
+## Accessibility floor
+
+Contrast 4.5:1 for text (`*Text` status colours on small text), Increase Contrast variants for custom surfaces,
+Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons, decorative marks
+hidden. The band tint weakens under Increase Contrast.
+
+## How a change is checked
+
+CI only (never build on the MacBook): `gh workflow run tests.yml --ref <branch>` for the suite, and
+`gh workflow run ui-snapshots.yml --ref <branch>` for 82 light and dark screenshots of every page, the launcher,
+the menu bar panel and the tool windows. Compare them side by side with the previous release's set before
+calling a design change done.

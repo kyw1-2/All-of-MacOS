@@ -169,12 +169,12 @@ enum AOMSize {
 /// so optical sizing, tracking and the system text-size settings apply.
 /// Content is 13 pt and metadata 11–12 pt; hierarchy comes from weight,
 /// size and brightness. 7.34 (DESIGN.md): a page's title is bold at Large
-/// Title size (`display`), as Music and the App Store set theirs; rows and
+/// Title size (`pageDisplay`), as Music and the App Store set theirs; rows and
 /// sentences stay regular, medium or semibold. Nothing in a sentence is below
 /// 11 pt (`DesignSystemRulesTests`).
 enum AOMFont {
-    /// Large Title (26) bold: a page's title, once per page.
-    static let display = Font.largeTitle.weight(.bold)
+    /// Large Title (26) bold: a page's title, once per page (7.34).
+    static let pageDisplay = Font.largeTitle.weight(.bold)
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.

@@ -155,8 +155,8 @@ final class DesignSpecV2Tests: XCTestCase {
     /// Large Title).
     func testThePageHeaderCarriesTheFocalSize() throws {
         let components = try source("AOMComponents.swift")
-        XCTAssertTrue(components.contains("headline(font: AOMFont.display)"))
-        XCTAssertTrue(try source("AOMTokens.swift").contains("static let display = Font.largeTitle.weight(.bold)"))
+        XCTAssertTrue(components.contains("headline(font: AOMFont.pageDisplay)"))
+        XCTAssertTrue(try source("AOMTokens.swift").contains("static let pageDisplay = Font.largeTitle.weight(.bold)"))
         let tokens = try source("AOMTokens.swift")
         XCTAssertTrue(tokens.contains("static let focus = Font.system(.title, design: .rounded).weight(.semibold)"),
                       "7.32: the focal line is Title in SF Pro Rounded")

@@ -53,7 +53,7 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertEqual(Self.typeProblems(#"Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)"#), [],
                        "a glyph may be small")
         XCTAssertEqual(Self.typeProblems(#"Text("Save").font(AOMFont.title)"#), [])
-        XCTAssertEqual(Self.typeProblems(#"Text("Clipboard").font(AOMFont.display)"#), [], "7.34: a bold page title is the rule")
+        XCTAssertEqual(Self.typeProblems(#"Text("Clipboard").font(AOMFont.pageDisplay)"#), [], "7.34: a bold page title is the rule")
     }
 
     // MARK: 7.34 — Line colours (DESIGN.md)

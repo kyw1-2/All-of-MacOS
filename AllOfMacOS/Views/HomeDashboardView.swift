@@ -1276,7 +1276,7 @@ private struct WorkspaceBanner<Trailing: View>: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(spacing: AOMSpace.x2) {
                     Text(state.isRunning ? "Ready to work" : state.sentence)
-                        .font(AOMFont.display)
+                        .font(AOMFont.pageDisplay)
                         .foregroundStyle(AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)

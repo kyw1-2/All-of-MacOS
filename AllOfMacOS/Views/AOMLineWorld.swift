@@ -212,8 +212,12 @@ struct AOMLauncherField: View {
 /// on a dark plate that reads its live state at a glance. The plate keeps
 /// its dark ground in both appearances, like the display of a device.
 struct AOMDisplayPlate<Content: View>: View {
-    @ViewBuilder var content: Content
+    let content: Content
     @Environment(\.colorScheme) private var scheme
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)

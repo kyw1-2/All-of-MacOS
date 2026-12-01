@@ -198,7 +198,7 @@ struct AOMPageHeader<Trailing: View>: View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             // 7.30 (design spec v2, hierarchy): the page's one large element.
             // 7.34: set bold at Large Title size (DESIGN.md, type).
-            headline(font: AOMFont.display)
+            headline(font: AOMFont.pageDisplay)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
                 Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
