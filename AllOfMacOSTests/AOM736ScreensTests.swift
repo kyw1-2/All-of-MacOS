@@ -124,6 +124,21 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertLessThan(guardLine.lowerBound, killProcess.lowerBound, "the marked-text check comes first, on every screen")
     }
 
+    // MARK: §16 Menu Bar Panel
+
+    func testPanelTilesTellReadyRunningAndPermissionApart() {
+        let snap = [AOMPanelTileState.snap(engineOn: true, trusted: false, on: true),
+                    AOMPanelTileState.snap(engineOn: false, trusted: true, on: true),
+                    AOMPanelTileState.snap(engineOn: true, trusted: true, on: true)]
+        XCTAssertEqual(snap, ["Needs Accessibility", "AOM paused", "On"])
+        let clip = [AOMPanelTileState.clipboard(on: true, loading: true, locked: false, expiring: 0),
+                    AOMPanelTileState.clipboard(on: true, loading: false, locked: false, expiring: 0),
+                    AOMPanelTileState.clipboard(on: true, loading: true, locked: true, expiring: 0),
+                    AOMPanelTileState.clipboard(on: true, loading: false, locked: false, expiring: 2)]
+        XCTAssertEqual(clip, ["Getting ready", "Saving copies", "Locked, allow the key", "2 expire in 1 h"])
+        XCTAssertEqual(Set(clip).count, clip.count, "each state in its own words")
+    }
+
     // MARK: Capture (Codex Capture P1)
 
     func testTheStageZoomsAndPansFromTheKeyboard() {

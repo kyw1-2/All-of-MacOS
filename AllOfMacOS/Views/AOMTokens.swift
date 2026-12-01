@@ -234,8 +234,8 @@ enum AOMFont {
 
 /// 7.36 (UX-10): one line of metadata — at most three parts, so at most two
 /// middle dots ("PDF · 2 MB · Yesterday"). A list or a sentence reads with
-/// commas and words instead.
-enum AOMMeta {
+/// commas and words instead (`AOMMeta.phrase`, 7.32).
+extension AOMMeta {
     static let separator = " · "
     static let maxParts = 3
 

@@ -1,3 +1,22 @@
+## [7.36.0] - 2026-12-02 — Every screen with its own structure, and stores that keep their data when a read or write fails
+
+The rest of the redesign (docs/AOM-7.33-Redesign-Spec-KO.md, all 16 screens) and of the 7.35 review. Ledger: `docs/design-7.36.md`.
+
+- **Focus is the session**: the time left large in the middle, the phase in words and a symbol (so focus, break and waiting differ without colour), Start or Pause, Skip and Stop in one place, and today's sessions along a time band that leaves unrecorded time empty. Session settings fold away.
+- **Automation's If/Else is editable**: a step's menu moves it to Else (or Then) or out of the If, each step says which branch it's in, and Add to Then… adds inside the branch.
+- **Window Tiling opens on your display**: the map with Drag to Snap and whether it's applied, your zone sets as chips, starter cards, then the quick zones; gestures, keys and advanced settings fold away.
+- **System Tools opens on a live meter**: processor, memory and disk over the last minutes, above the status strip.
+- **Folder Rules reads each rule as a sentence** ("When the name ends with .pdf and …, move it to …") with what it would do to the files there, before the editor.
+- **Text Actions opens on its preview stage**, with a note when Text Actions is off; **Files** puts the shelf and favourites first and offers **Relink…** for a favourite whose folder moved.
+- **Settings shows the window it sets**: General opens on System, Light and Dark samples — sidebar, selected row in your highlight colour, the glass level — that follow Reduce Transparency and Increase Contrast as the real window does. Search results name their place ("General › Appearance"), and Back to Results (or Esc) returns to the search you opened a setting from; Settings reopens where you left it.
+- **The launcher starts small**: an empty launcher is a short window of recent rows (searches, the meeting about to start, clips, captures, files); typing opens it to the results with the selected row's summary beside them. The footer says what Return does ("Open Safari"), the keys at the right. Return while composing Korean only commits the text. Upcoming events show only within the hour; My Schedule keeps the rest.
+- **The menu bar panel** lists modules in one column with their state; pinned actions aren't repeated.
+- **Capture from the keyboard**: = or ⌘0 for actual size, − or ⌘9 to fit, arrows look around at 100 %, Esc fits again; after a delete the keyboard stays on the next capture (or the empty state's button).
+- **Workspace groups repeats**: five runs of one automation are one line, "5 times", with each time on request.
+- **Calmer text**: metadata lines keep to three parts; lists read with commas; every font size follows the system text styles; status text and the page line stay readable with Increase Contrast; an audio route error shows its whole reason without the pointer; the clipboard's lock notice can be retried from VoiceOver.
+- **Fixed: data kept through failed reads and writes** — 2FA accounts change with their keychain items or not at all and an unreadable list is never written over; Folder Rules holds automatic runs when its memory of handled files can't be read or written (manual runs go on); Capture's index is never replaced by an empty one; recordings cut off by a crash are found even when the old journal can't be read; time tracking's Erase runs after queued saves; a drag file for a removed capture is dropped; the share extension cleans up after a failure.
+- **Fixed: an agent's question in Ask AI is said to leave the Mac** (it goes to the agent's model); first run shows the manual path when System Settings won't open; Quick Entry's note says it goes to Clipboard history.
+
 ## [7.35.0] - 2026-12-02 — The menu bar as a map, a clipboard lock that says what to do, one settings row
 
 - **Menu Bar opens on a map of your menu bar**: every icon in its real order across the full width — the app's menus, Always Hidden, the divider, Hidden, ❮ and Shown — with each section bracketed and counted underneath, then the three sections to drag between. Select an icon to see where it sits ("3 of 9 in Shown") and move it there; icons macOS won't move offer the Setup Guide and ⌘-drag instead of a move that can't succeed. General, Item Settings, Bar, Hotkeys, Advanced, Weather and AOM Menu open from a Settings menu, with ‹ Menu Bar Layout (⌘[) to return. VoiceOver names two identical icons by section and place.

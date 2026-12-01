@@ -363,7 +363,7 @@ struct AOMMenuBarCraftPanel: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(tile.subtitle)
-                        .font(Font.caption)
+                        .font(AOMFont.caption)
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)

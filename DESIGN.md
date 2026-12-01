@@ -56,12 +56,18 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions, then the tools |
-| Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu |
-| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point) with a filmstrip under it, the Library one click away (CleanShot). Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
-| Instrument | Audio, Focus, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource), System Tools' gauges, Focus's timer |
-| Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool) |
-| Form | Window Tiling, Files, Settings | grouped rows, as System Settings |
+| Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions (repeated runs are one line with a count and their times), then the tools |
+| Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu. Activity opens on its chart and the event log under it; picking an hour (or ←/→ on the chart) narrows the log, Esc returns; totals fold away |
+| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
+| Instrument | Audio, Focus, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource); Focus's session in front — the time left large, the phase in words and a symbol, the controls in one place — over today's band, which leaves unrecorded time empty (Timing); System Tools' live meter (processor, memory, disk) over the status strip |
+| Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; a folder rule reads as a sentence with its results before the editor (Hazel); Text Actions opens on the preview stage |
+| Form | Window Tiling, Files, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets and starter cards (advanced settings folded); Files' shelf and favourites (Relink… for a missing one); Settings' appearance samples in General, result groups named by their path ("General › Appearance") and Back to Results (Esc) |
+
+Two windows outside the main one follow the same rules. The launcher (⌥Space) opens small on recent rows —
+searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
+selected row's summary beside them; the footer says the verb and its target, the keys at the right; Return while
+composing Korean only commits the text. The menu bar panel is the running session, the output and the pinned
+actions, then one column of modules with their state.
 
 ## Rules the tests hold
 
@@ -73,6 +79,8 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 - no 10 pt secondary sentences; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
 - page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);
+- a dotted metadata line has three parts at most (`AOMMeta`, `aomMetaLine()`); lists and sentences use commas;
+- no numeric `.system(size:)`: every size is a text style, and the few above Large Title live in `AOMDisplaySize`;
 - captions ≤ 60 characters (longer help goes behind ⓘ, `AOMFootnote`); one token name per role;
 - module hue only in the allow-listed files (shell, headers, status).
 
@@ -87,9 +95,10 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 
 ## Accessibility floor
 
-Contrast 4.5:1 for text (`*Text` status colours on small text), Increase Contrast variants for custom surfaces,
-Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons, decorative marks
-hidden. The band tint weakens under Increase Contrast.
+Contrast 4.5:1 for text (`*Text` status colours on small text; `blueText` for blue numbers), Increase Contrast
+variants for custom surfaces — the `*Text` colours darken further so they hold 4.5:1 on that mode's stronger tone
+washes — Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons,
+decorative marks hidden. Under Increase Contrast the band tint weakens and the rail doubles in strength.
 
 ## Rows
 

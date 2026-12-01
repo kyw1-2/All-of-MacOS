@@ -40,6 +40,11 @@ final class AOMMenuBarPanelModel: ObservableObject {
     /// 7.11: whole minutes left on a timed Keep Awake (nil: off or until turned off).
     @Published var keepAwakeMinutesLeft: Int?
     @Published var clipboardExpiring = 0
+    /// 7.36 (spec §16): what a tile can't do yet — Accessibility not allowed,
+    /// the clipboard history still loading or waiting for its key.
+    @Published var accessibilityTrusted = true
+    @Published var clipboardLoading = false
+    @Published var clipboardLocked = false
     /// 7.24 (SoundSource): the output, its volume and the outputs to pick.
     @Published var outputName = "Output"
     @Published var outputUID: String?
@@ -63,6 +68,9 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.clipboardOn, !ClipboardStore.shared.paused)
         // 7.23 (the 7.22 open item): items set to expire within the hour.
         set(\.clipboardExpiring, ClipboardStore.shared.expiringSoonCount(within: 3_600))
+        set(\.accessibilityTrusted, AXIsProcessTrusted())
+        set(\.clipboardLoading, ClipboardStore.shared.isLoading)
+        set(\.clipboardLocked, ClipboardStore.shared.storageStatus == .transientFailure)
         if #available(macOS 14.2, *) { set(\.appAudio, AppAudioEngine.shared.isEnabled) }
         let awake = KeepAwakeService.shared
         set(\.keepAwake, awake.isActive)
@@ -322,13 +330,18 @@ struct AOMMenuBarPanel: View {
             // 7.11 (spec §3): Capture is a menu only — opening it captures nothing.
             .init(id: "capture", title: "Capture", subtitle: "Area · Window · Screen", symbol: "camera.viewfinder",
                   tint: AOMModule.capture.hue, isOn: false, onToggle: nil, menu: AOMFeatureMenus.capture()),
-            .init(id: "snap", title: "Drag to Snap", subtitle: !model.engineOn ? "AOM paused" : model.snapping ? "On" : "Off",
-                  symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue, isOn: model.snapping && model.engineOn,
-                  onToggle: { if model.engineOn { model.toggleSnapping() } }),
+            .init(id: "snap", title: "Drag to Snap",
+                  subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping),
+                  symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue,
+                  isOn: model.snapping && model.engineOn && model.accessibilityTrusted,
+                  onToggle: {
+                      // Without Accessibility the switch opens where it is allowed.
+                      if !model.accessibilityTrusted { _ = AOMPermission.accessibility.openSettings() }
+                      else if model.engineOn { model.toggleSnapping() }
+                  }),
             .init(id: "clip", title: "Clipboard",
-                  subtitle: !model.clipboardOn ? "Paused"
-                    : model.clipboardExpiring > 0 ? "\(model.clipboardExpiring) expire in 1 h"
-                    : "Saving copies",
+                  subtitle: AOMPanelTileState.clipboard(on: model.clipboardOn, loading: model.clipboardLoading,
+                                                        locked: model.clipboardLocked, expiring: model.clipboardExpiring),
                   symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue, isOn: model.clipboardOn, onToggle: model.toggleClipboard,
                   menu: AOMFeatureMenus.clipboard()),
         ]
@@ -384,3 +397,20 @@ struct AOMMenuBarPanel: View {
 
 }
 
+/// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §16): a panel tile says which of
+/// three things holds it — getting ready, running, or waiting for a
+/// permission — in different words, never one shared "Off".
+enum AOMPanelTileState {
+    static func snap(engineOn: Bool, trusted: Bool, on: Bool) -> String {
+        if !trusted { return "Needs Accessibility" }
+        if !engineOn { return "AOM paused" }
+        return on ? "On" : "Off"
+    }
+
+    static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int) -> String {
+        if locked { return "Locked, allow the key" }
+        if loading { return "Getting ready" }
+        if !on { return "Paused" }
+        return expiring > 0 ? "\(expiring) expire in 1 h" : "Saving copies"
+    }
+}
