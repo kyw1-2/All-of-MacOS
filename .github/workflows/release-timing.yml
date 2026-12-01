@@ -1,0 +1,62 @@
+name: AOM release-build timing
+
+# 7.32.1 investigation: the release compile grew from 902 s (7.29.2) to
+# 1,499 s (7.32.1). Builds the release configuration of several commits side by
+# side, with the compiler's statistics (-stats-output-dir), so the commit and
+# the phase (type checking, SIL optimisation, LLVM) that grew can be named.
+# Runs on a feat/** push whose head commit message contains [reltiming].
+on:
+  push:
+    branches: ['feat/**']
+
+permissions:
+  contents: read
+
+jobs:
+  release-build:
+    if: contains(github.event.head_commit.message, '[reltiming]')
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: [720262e38a65, 919cf1c, d7c1a34, 3f4329d, HEAD]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Release build with compiler statistics
+        env:
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          git checkout --quiet "$COMMIT"
+          git log --oneline -1
+          sysctl -n hw.ncpu
+          mkdir -p "$RUNNER_TEMP/stats"
+          start=$(date +%s)
+          swift build -c release -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/build" \
+            -Xswiftc -stats-output-dir -Xswiftc "$RUNNER_TEMP/stats" 2>&1 | grep -E "Build complete|error:" || true
+          echo "wall seconds: $(( $(date +%s) - start ))"
+      - name: Phase summary
+        run: |
+          python3 - "$RUNNER_TEMP/stats" <<'PY' | tee phases.txt
+          import json, os, sys, collections
+          totals = collections.Counter()
+          for name in os.listdir(sys.argv[1]):
+              if not name.endswith('.json'):
+                  continue
+              try:
+                  data = json.load(open(os.path.join(sys.argv[1], name)))
+              except Exception:
+                  continue
+              for key, value in data.items():
+                  if key.startswith('time.') and key.endswith('.wall') and isinstance(value, (int, float)):
+                      totals[key] += value
+          for key, value in totals.most_common(25):
+              print(f"{value:10.1f}  {key}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-timing-${{ strategy.job-index }}
+          path: phases.txt
+          retention-days: 14
