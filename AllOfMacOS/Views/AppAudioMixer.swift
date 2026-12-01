@@ -1151,7 +1151,9 @@ struct MixerAppRow: View {
         if app.tapped {
             AppAudioLevelMeter(pid: app.pid)
         } else if let error = app.error {
-            Text(error).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1).help(error)
+            // 7.36 (Codex Audio P1): the whole reason, without the pointer.
+            Text(error).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true).help(error)
         } else if app.isPlaying {
             Label("Playing", systemImage: "waveform").font(AOMFont.caption).foregroundStyle(AOMColor.successText)
         } else if app.pid <= 0 {
@@ -1395,7 +1397,7 @@ struct AirPlayProcessingControls: View {
             if !service.soundEnabled {
                 Text("Audio processing off — settings saved")
             } else if service.airPlayPreparing {
-                Label("Connecting — current audio continues", systemImage: "airplay.audio")
+                Label("Connecting; the current audio continues", systemImage: "airplay.audio")
             } else if service.airPlayProcessingActive {
                 Label(service.stableAirPlayDynamics && usesQueuedAirPlay
                       ? "App volume and EQ → HomePod; output-wide Magic Boost bypassed for stability"

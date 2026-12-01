@@ -13,6 +13,8 @@ struct FocusPage: View {
     @ObservedObject private var activity = FocusModule.environment.activity
     @StateObject private var toast = AOMToastModel()
     @Environment(\.undoManager) private var undoManager
+    /// 7.36 (spec §12): breaks, focus rules, reminders and app lists fold here.
+    @AppStorage("AOMFocusShowsSessionSettings") private var showsSettings = false
 
     init() {}
 
@@ -27,9 +29,15 @@ struct FocusPage: View {
 
     private var page: some View {
         AOMPage {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                FocusSessionHeader(session: session, ticker: session.ticker, settings: settings)
-                FocusLengthPicker(session: session, settings: settings)
+            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §12, UX-07): the session
+            // is the page — the time left in the middle, today's sessions on
+            // a band under it; what configures a session folds below.
+            FocusStage(session: session, ticker: session.ticker, settings: settings)
+            FocusTodayBand(log: session.log)
+            if session.log.entries.isEmpty && session.timer.run == nil {
+                Text("Pick a length and Start; finished sessions show here.")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textSecondary)
             }
             // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
             ForEach([session.log.problem, lists.problem, activity.problem].compactMap { $0 }, id: \.file) { problem in
@@ -37,21 +45,25 @@ struct FocusPage: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }
             }
-            FocusColumns {
-                FocusTodaySection(stats: session.stats)
-            } trailing: {
-                FocusBreaksSection(settings: settings)
+            FocusTodaySection(stats: session.stats)
+            DisclosureGroup(isExpanded: $showsSettings) {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    FocusColumns {
+                        FocusBreaksSection(settings: settings)
+                    } trailing: {
+                        FocusRemindersSection(settings: settings)
+                    }
+                    FocusDuringSection(settings: settings, lists: lists, session: session, removeDistraction: removeDistraction)
+                        .id("focus.during")
+                    FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)
+                        .id("focus.idle")
+                    FocusMemorySection(idle: idle, settings: settings, activity: activity)
+                        .id("focus.memory")
+                }
+                .padding(.top, AOMSpace.x2)
+            } label: {
+                Text("Session Settings").font(AOMFont.section).foregroundStyle(AOMColor.text)
             }
-            FocusColumns {
-                FocusDuringSection(settings: settings, lists: lists, session: session, removeDistraction: removeDistraction)
-            } trailing: {
-                FocusRemindersSection(settings: settings)
-            }
-            .id("focus.during")
-            FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)
-                .id("focus.idle")
-            FocusMemorySection(idle: idle, settings: settings, activity: activity)
-                .id("focus.memory")
             AOMLogSection("Activity", entries: activity.items.map(\.logEntry), limit: 6, emptySymbol: "list.bullet.rectangle",
                           emptyMessage: "No Focus activity yet.",
                           clear: { activity.clear() })

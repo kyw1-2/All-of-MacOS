@@ -80,7 +80,7 @@ struct AOMAutomationRow: View, Equatable {
         if !does.isEmpty { parts.append(does) }
         if let scope, !scope.isEmpty { parts.append(scope) }
         if let ran = Self.lastRunText(lastRun) { parts.append(ran) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.aomMetaLine()
     }
 
     var body: some View {
@@ -156,7 +156,7 @@ struct AutomationListRow: View, Equatable {
         var parts = [trigger.aomRowDetail]
         if let scope, !scope.isEmpty { parts.append(scope) }
         if let ran = AOMAutomationRow.lastRunText(lastRun) { parts.append(ran) }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        return parts.filter { !$0.isEmpty }.aomMetaLine()
     }
 
     var body: some View {
@@ -169,7 +169,7 @@ struct AutomationListRow: View, Equatable {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                     if trigger.isFavorite {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(AOMModule.automation.hue)
                             .accessibilityLabel("Pinned")
                     }

@@ -50,6 +50,17 @@ struct SystemToolsView: View {
             } else {
                 AOMPageHeader("Maintenance and quick fixes", help: "Search for a task or star a tool to keep it at the top.")
             }
+            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §07): one large
+            // instrument first — the processor's last minute, the memory or
+            // the disk, chosen above it — with the summary strip under it;
+            // searching gives the page to the tools.
+            if showsStrip {
+                SystemMetricPanel(monitor: status)
+                SystemStatusStrip(monitor: status,
+                                  openBattery: { selectedGroup = .power },
+                                  openFreeUpSpace: { model.showStartupDisk = true },
+                                  openNetworkInfo: { model.showNetworkInfo = true })
+            }
             HStack {
                 // 6.1: categories as view tabs (Linear, iStat Menus' module
                 // bar) instead of a pop-up, so every group is one click away.
@@ -67,18 +78,6 @@ struct SystemToolsView: View {
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     AOMSectionTitle("Favorites")
                     grid(pinned)
-                }
-            }
-            if showsStrip {
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("This Mac")
-                    // 7.32 (killer report §5.4): the page reads as an instrument —
-                    // gauges and the last minute of the processor — before the figures.
-                    SystemInstrumentHeader(monitor: status)
-                    SystemStatusStrip(monitor: status,
-                                      openBattery: { selectedGroup = .power },
-                                      openFreeUpSpace: { model.showStartupDisk = true },
-                                      openNetworkInfo: { model.showNetworkInfo = true })
                 }
             }
             if shown.isEmpty && pinned.isEmpty {

@@ -23,6 +23,13 @@ struct CaptureStudioView: View {
     @State private var showingSettingsSheet = false
     @State private var showingClearConfirmation = false
     @FocusState private var galleryFocused: Bool
+    /// 7.36 (Codex Capture P1): the stage's zoom and pan, kept here so the
+    /// keyboard reaches them — = or ⌘0 actual size, − or ⌘9 Fit, the arrows
+    /// look around at 100 %, Esc goes back to Fit.
+    @State private var stageActualSize = false
+    @State private var stagePan: CGSize = .zero
+    /// After the last capture shown is deleted, the empty state's action.
+    @FocusState private var emptyActionFocused: Bool
     @StateObject private var toast = AOMToastModel()
     /// D19/D20: the library on the left, the selected capture's properties
     /// and commands in a trailing inspector when the page has room.
@@ -200,7 +207,8 @@ struct CaptureStudioView: View {
                              onShowFolder: entry.fileURL.map { url -> () -> Void in
                                  { _ = NSWorkspace.shared.open(url.deletingLastPathComponent()) }
                              },
-                             menu: AnyView(stageMenu(entry)))
+                             menu: AnyView(stageMenu(entry)),
+                             actualSize: $stageActualSize, pan: $stagePan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 emptyGallery
@@ -235,7 +243,8 @@ struct CaptureStudioView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
-        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c"],
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c",
+                           "=", "+", "-", "0", "9", .escape],
                     phases: .down) { press in
             handleKey(press, entries: entries)
         }
@@ -708,6 +717,8 @@ struct CaptureStudioView: View {
             AOMEmptyState("No Results", systemImage: "magnifyingglass",
                           message: "No capture matches “\(query)”.") {
                 Button("Clear Search") { query = "" }
+                    .focusable()
+                    .focused($emptyActionFocused)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if history.entries.isEmpty || selectedFilter == .all {
@@ -715,6 +726,8 @@ struct CaptureStudioView: View {
                           message: "Screenshots and recordings you take appear here, ready to annotate, pin, copy or reopen.") {
                 Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
                     .buttonStyle(AOMPrimaryButtonStyle())
+                    .focusable()
+                    .focused($emptyActionFocused)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else {
@@ -723,6 +736,8 @@ struct CaptureStudioView: View {
                             ? "Keep a capture from its menu and it stays here past the history limits."
                             : "Captures of this kind appear here.") {
                 Button("Show All") { selectedFilter = .all }
+                    .focusable()
+                    .focused($emptyActionFocused)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         }
@@ -832,6 +847,14 @@ struct CaptureStudioView: View {
             selectedEntryID = next?.id
         }
         withAnimation(AOMMotion.standard) { history.remove(entry) }
+        // 7.36: the keyboard stays with the captures — on the neighbour now
+        // selected, or on the empty state's action once none is left.
+        if CaptureStageKeys.focusAfterDelete(remaining: entries.filter { $0.id != entry.id }.count) == .emptyAction {
+            galleryFocused = false
+            DispatchQueue.main.async { emptyActionFocused = true }
+        } else {
+            galleryFocused = true
+        }
         toast.show(entry.fileURL == nil ? "Removed “\(entry.displayName)” from history"
                                         : "Removed from history; the file stays in the Finder")
     }
@@ -843,6 +866,17 @@ struct CaptureStudioView: View {
         let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
         let index = entries.firstIndex { $0.id == selectedEntryID }
         let selected = index.map { entries[$0] }
+        // 7.36: the stage's zoom from the keyboard (Studio only).
+        if studioView, let zoom = CaptureStageKeys.zoom(for: press.characters, key: press.key, modifiers: modifiers,
+                                                       actualSize: stageActualSize) {
+            withAnimation(AOMMotion.standard) { stageActualSize = zoom }
+            if !zoom { stagePan = .zero }
+            return .handled
+        }
+        if studioView, stageActualSize, let delta = CaptureStageKeys.pan(for: press.key, modifiers: modifiers) {
+            stagePan = CGSize(width: stagePan.width + delta.width, height: stagePan.height + delta.height)
+            return .handled
+        }
         switch press.key {
         case .leftArrow, .rightArrow, .upArrow, .downArrow:
             guard modifiers.isEmpty else { return .ignored }
@@ -1130,8 +1164,10 @@ private struct CaptureStage: View {
     let onShowFolder: (() -> Void)?
     let menu: AnyView
     /// Fit (the whole capture on the mat) or actual size (100 %: one
-    /// capture pixel per screen pixel), set by clicking or by the control.
-    @State private var actualSize = false
+    /// capture pixel per screen pixel), set by clicking, the control or keys.
+    @Binding var actualSize: Bool
+    /// How far an actual-size capture is moved; the canvas keeps it in bounds.
+    @Binding var pan: CGSize
 
     /// The darkroom mat: dark and neutral in both appearances, so colours in
     /// the capture read true.
@@ -1142,7 +1178,7 @@ private struct CaptureStage: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ZStack {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(Self.mat)
-                CaptureStageCanvas(entry: entry, actualSize: $actualSize, onEdit: onEdit) { picture }
+                CaptureStageCanvas(entry: entry, actualSize: $actualSize, pan: $pan, onEdit: onEdit) { picture }
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 if entry.kind == .videoRecording {
                     Image(systemName: "play.circle.fill")
@@ -1208,7 +1244,7 @@ private struct CaptureStage: View {
             .aomSegmented()
             .labelsHidden()
             .fixedSize()
-            .help("Fit the capture, or show it at actual size")
+            .help("Fit (−) the capture, or show it at actual size (=)")
             Button("Copy", action: onCopy)
                 .help("Copy the capture")
             Button("Edit", action: onEdit)
@@ -1311,9 +1347,9 @@ private struct CaptureFilmstrip: View {
 private struct CaptureStageCanvas<Picture: View>: View {
     let entry: CaptureHistoryEntry
     @Binding var actualSize: Bool
+    @Binding var pan: CGSize
     let onEdit: () -> Void
     @ViewBuilder let picture: () -> Picture
-    @State private var pan: CGSize = .zero
     @State private var panStart: CGSize?
 
     /// The capture's size in points: its pixels at its own scale.
@@ -1349,6 +1385,11 @@ private struct CaptureStageCanvas<Picture: View>: View {
             }
             .frame(width: mat.width, height: mat.height)
             .contentShape(Rectangle())
+            // Keys move the pan by steps; it never leaves the capture's edges.
+            .onChange(of: pan) { _, value in
+                let inBounds = CaptureStageGeometry.clamped(value, content: contentSize, mat: mat)
+                if inBounds != value { pan = inBounds }
+            }
             .onTapGesture(coordinateSpace: .local) { location in
                 if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit(); return }
                 if actualSize {
@@ -1362,6 +1403,42 @@ private struct CaptureStageCanvas<Picture: View>: View {
         .onChange(of: actualSize) { _, on in if !on { pan = .zero } }
         .onChange(of: entry.id) { _, _ in pan = .zero }
     }
+}
+
+/// 7.36 (Codex Capture P1): the stage's keys, pure for tests.
+enum CaptureStageKeys {
+    enum Focus: Equatable { case captures, emptyAction }
+
+    /// Points an arrow moves an actual-size capture; ⇧ moves four times as far.
+    static let panStep: CGFloat = 64
+
+    /// The zoom a key asks for, or nil when it isn't a zoom key: = (or +)
+    /// and ⌘0 actual size, − and ⌘9 Fit, Esc back to Fit while at 100 %.
+    static func zoom(for characters: String, key: KeyEquivalent, modifiers: EventModifiers, actualSize: Bool) -> Bool? {
+        if key == .escape { return actualSize && modifiers.isEmpty ? false : nil }
+        switch (characters, modifiers) {
+        case ("=", []), ("+", []), ("+", .shift), ("=", .command), ("0", .command): return true
+        case ("-", []), ("-", .command), ("9", .command): return false
+        default: return nil
+        }
+    }
+
+    /// How far an arrow moves the capture at 100 % (the picture moves the
+    /// other way: → shows more of the right side).
+    static func pan(for key: KeyEquivalent, modifiers: EventModifiers) -> CGSize? {
+        guard modifiers.isEmpty || modifiers == .shift else { return nil }
+        let step = modifiers == .shift ? panStep * 4 : panStep
+        switch key {
+        case .leftArrow: return CGSize(width: step, height: 0)
+        case .rightArrow: return CGSize(width: -step, height: 0)
+        case .upArrow: return CGSize(width: 0, height: step)
+        case .downArrow: return CGSize(width: 0, height: -step)
+        default: return nil
+        }
+    }
+
+    /// Where the keyboard goes after a delete.
+    static func focusAfterDelete(remaining: Int) -> Focus { remaining > 0 ? .captures : .emptyAction }
 }
 
 /// The stage's pure geometry (7.34), kept apart from the view for tests.

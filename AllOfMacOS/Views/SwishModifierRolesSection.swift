@@ -57,10 +57,10 @@ struct SwishModifierRolesSection: View {
     private static let sectionHelp = "Each role is one modifier key: hold it while you swipe, pinch or double tap on a title bar (with Modifier gestures on) to change what the gesture does. Two roles can't share a key. Restore Modifiers puts back fn, ⌥, ⌘, ⇧ and ⌃."
     private static let superAnywhereHelp = "Hold the Super key to start window gestures anywhere on a window, not only its title bar."
 
-    /// "Super fn · General ⌥ · Screen ⌘ · Secondary ⇧ · Tertiary ⌃"
+    /// "Super fn, General ⌥, Screen ⌘, Secondary ⇧, Tertiary ⌃"
     private static let standardSummary = Role.allCases
         .map { "\($0.title) \(Roles.standard[$0].symbols)" }
-        .joined(separator: " · ")
+        .joined(separator: ", ")
 
     var body: some View {
         let roles = Roles.load(.standard)

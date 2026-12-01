@@ -73,6 +73,15 @@ struct SettingItem: Identifiable {
     var group: String?
 }
 
+/// 7.36 (§14): a search result group's title is its way there,
+/// "General › Appearance" (the category alone for rows without a group).
+enum SettingsSearchPath {
+    static func title(_ category: SettingsCategory, group: String?) -> String {
+        guard let group, !group.isEmpty else { return category.title }
+        return "\(category.title) › \(group)"
+    }
+}
+
 /// Workbench 2 (D31): where a search result's "Show in <Category>" goes.
 enum SettingsSearchReveal {
     struct Target: Equatable {
@@ -493,7 +502,7 @@ enum SettingsCatalog {
     /// Titles are sentence case like every section title (c.2).
     private static let groups: [String: String] = [
         "launchAtLogin": "Startup", "showMenuBarIcon": "Startup",
-        "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
+        "appearanceSample": "Appearance", "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
         "translucentLevel": "Appearance",
         "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
         "hud": "Feedback", "hudOpacity": "Feedback",
@@ -538,18 +547,20 @@ enum SettingsCatalog {
 
     private static func generalItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
-            item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
-            item("showMenuBarIcon", .general, "Menu bar icon", "Keep quick controls in the menu bar", ["메뉴바", "menubar", "아이콘"], AnyView(HubToggleRow(icon: "menubar.rectangle", tint: .purple, title: "Menu bar icon", subtitle: "", key: "showMenuBarIcon", fallback: true))),
+            // 7.36 (§14): the window in each appearance, chosen by looking.
+            item("appearanceSample", .general, "Appearance samples", "A small window in System, Light and Dark", ["sample", "preview", "견본", "미리보기", "theme", "테마", "다크", "라이트", "dark", "light"], AnyView(AppearanceSampleRow())),
             item("appearance", .general, "Appearance", "Match the system or choose a theme", ["테마", "다크", "라이트", "theme"], AnyView(HubChoiceRow(icon: "circle.lefthalf.filled", tint: .indigo, title: "Appearance", subtitle: "", key: "AOMAppearance", fallback: "system", options: [("System", "system"), ("Light", "light"), ("Dark", "dark")], width: 150))),
             // 6.5: the main window as one glass sheet over the desktop (Raycast).
             item("translucentWindow", .general, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: AOMTranslucency.accessibilityForcesSolid ? "Shown solid now: Reduce Transparency or Increase Contrast is on in Accessibility settings" : "The desktop's colour shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn))),
             // 7.8 (Codex WIN-01): how much of the desktop comes through.
             item("translucentLevel", .general, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle is 7.7's look; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }))),
+            item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
+            item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
+            item("showMenuBarIcon", .general, "Menu bar icon", "Keep quick controls in the menu bar", ["메뉴바", "menubar", "아이콘"], AnyView(HubToggleRow(icon: "menubar.rectangle", tint: .purple, title: "Menu bar icon", subtitle: "", key: "showMenuBarIcon", fallback: true))),
             // 7.8: the launcher's theme (Raycast), opacity and material.
             item("launcherTheme", .general, "Launcher theme", "Colours of the ⌥Space launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme colour lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], AnyView(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: "Liquid Glass needs macOS 26", key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
-            item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
             item("hud", .general, "On-screen HUD", "Show feedback when actions run", ["hud", "오버레이", "알림"], AnyView(HubToggleRow(icon: "rectangle.on.rectangle", tint: .teal, title: "On-screen HUD", subtitle: "Show feedback when actions run", key: AOMDefaultsKey.hudEnabled, fallback: true))),
             item("hudNotch", .general, "HUD at the Notch", "On a display with a notch, the HUD grows out of it", ["notch", "노치", "hud"], AnyView(HubToggleRow(icon: "rectangle.topthird.inset.filled", tint: .teal, title: "HUD at the Notch", subtitle: "On a display with a notch, the HUD grows out of it", key: GestureHUD.atNotchKey, fallback: false))),
             item("hudOpacity", .general, "HUD background", "Background opacity", ["투명도", "opacity"], AnyView(HubSliderRow(icon: "circle.dashed", tint: .teal, title: "HUD background", subtitle: "", key: "AOMHUDBackgroundOpacity", fallback: 0.06, range: 0...0.3, step: 0.01, percent: true))),
@@ -784,6 +795,12 @@ struct SettingsHubView: View {
     /// Bumped on each reveal: the revealed row focuses its control.
     @State private var revealFocusToken = 0
     @AppStorage("AOMAppearance") private var appearance = "system"
+    /// 7.36 (§14): the search a result was opened from, to go back to, and
+    /// the row it was opened at; kept with the pane across closing Settings.
+    @State private var returnQuery: String?
+    @State private var returnRowID: String?
+    @AppStorage("AOMSettingsLastCategory") private var storedCategory = SettingsCategory.general.rawValue
+    @AppStorage("AOMSettingsReturnQuery") private var storedReturnQuery = ""
 
     /// 7.19 (R09): the catalog is built once per window, not on every body —
     /// each row's view observes its own state, so a cached row stays live.
@@ -826,7 +843,13 @@ struct SettingsHubView: View {
 
     private var sidebarSelection: Binding<SettingsCategory?> {
         Binding(get: { isSearching ? nil : category },
-                set: { if let next = $0 { query = ""; category = next } })
+                set: {
+                    guard let next = $0 else { return }
+                    // 7.36 (§14): leaving results for a pane keeps the way back.
+                    if isSearching { setReturn(query.trimmingCharacters(in: .whitespacesAndNewlines), row: nil) }
+                    query = ""
+                    category = next
+                })
     }
 
     /// System Settings arrangement: a system sidebar (Liquid Glass on
@@ -861,6 +884,15 @@ struct SettingsHubView: View {
                 .background(AOMColor.canvas)
                 .navigationTitle(isSearching ? "Search Results" : category.title)
                 .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        if let returnQuery, !isSearching {
+                            Button { backToResults() } label: {
+                                Label("Back to Results", systemImage: "chevron.backward")
+                            }
+                            .help("Back to the results for “\(returnQuery)”")
+                            .accessibilityLabel("Back to the results for \(returnQuery)")
+                        }
+                    }
                     ToolbarItem(placement: .automatic) {
                         if savedFlash {
                             Label("Saved", systemImage: "checkmark.circle.fill")
@@ -875,6 +907,19 @@ struct SettingsHubView: View {
         }
         .searchable(text: $query, placement: .sidebar, prompt: "Search")
         .onAppear { if catalog.isEmpty { catalog = SettingsCatalog.items(sheet: $sheet) } }
+        .onAppear {
+            // 7.36 (§14): Settings opens where it was left, with its way back
+            // to the results. Isolated previews always open on General.
+            guard !PresetManager.isUIPreview else { return }
+            if let last = SettingsCategory(rawValue: storedCategory) { category = last }
+            if !storedReturnQuery.isEmpty { returnQuery = storedReturnQuery }
+        }
+        .onChange(of: category) { _, next in storedCategory = next.rawValue }
+        .onChange(of: query) { _, next in
+            // A new search replaces the one to go back to.
+            if !next.isEmpty, next != returnQuery { setReturn(nil, row: nil) }
+        }
+        .onExitCommand { if returnQuery != nil, !isSearching { backToResults() } }
         .frame(minWidth: SettingsHubMetrics.windowMinWidth, idealWidth: SettingsHubMetrics.windowIdealWidth,
                maxWidth: .infinity, minHeight: SettingsHubMetrics.windowMinHeight,
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
@@ -941,7 +986,11 @@ struct SettingsHubView: View {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     ForEach(visibleSections) { section in
                         if isSearching {
-                            groupView(section.category.title, rows: section.items, revealCategory: section.category)
+                            // 7.36 (§14): each result group names its way there.
+                            ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
+                                groupView(SettingsSearchPath.title(section.category, group: group.title),
+                                          rows: group.rows, revealCategory: section.category)
+                            }
                         } else {
                             ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
                                 groupView(group.title, rows: group.rows)
@@ -966,6 +1015,12 @@ struct SettingsHubView: View {
             // `--aom-preview-scroll-fraction` open a long pane part-way down.
             .defaultScrollAnchor(PreviewScrollAnchor.current)
             .onAppear {
+                // Back in the results: the row they were left at.
+                if isSearching, let row = returnRowID {
+                    returnRowID = nil
+                    DispatchQueue.main.async { proxy.scrollTo(row, anchor: .center) }
+                    return
+                }
                 // A revealed result: scroll its row into the middle.
                 guard !isSearching, let row = revealedRowID else { return }
                 DispatchQueue.main.async { proxy.scrollTo(row, anchor: .center) }
@@ -982,6 +1037,7 @@ struct SettingsHubView: View {
         revealTask?.cancel()
         revealedRowID = target.rowID
         revealFocusToken &+= 1
+        setReturn(query.trimmingCharacters(in: .whitespacesAndNewlines), row: row.id)
         query = ""
         category = target.category
         revealTask = Task {
@@ -989,6 +1045,21 @@ struct SettingsHubView: View {
             guard !Task.isCancelled else { return }
             await MainActor.run { withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { revealedRowID = nil } }
         }
+    }
+
+    /// 7.36 (§14): back to the results a setting was opened from (the
+    /// toolbar's Back to Results or Esc), at the row it was opened at.
+    private func backToResults() {
+        guard let saved = returnQuery, !saved.isEmpty else { return }
+        returnRowID = returnRowID ?? revealedRowID
+        query = saved
+        setReturn(nil, row: returnRowID)
+    }
+
+    private func setReturn(_ text: String?, row: String?) {
+        returnQuery = (text?.isEmpty ?? true) ? nil : text
+        if returnQuery != nil { returnRowID = row }
+        storedReturnQuery = returnQuery ?? ""
     }
 
     /// e.2: the title above the card in the Section style every main-window

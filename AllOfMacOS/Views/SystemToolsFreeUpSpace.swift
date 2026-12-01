@@ -37,7 +37,7 @@ struct FreeUpSpaceSheet: View {
                     } else {
                         VStack(spacing: AOMSpace.x3) {
                             Image(systemName: model.cleanupScan.symbol)
-                                .font(.system(size: 28, weight: .light))
+                                .font(.largeTitle.weight(.light))
                                 .foregroundStyle(AOMColor.textSecondary)
                             Text(model.cleanupScan.title).font(AOMFont.section)
                             Text(model.cleanupScan.help).font(AOMFont.callout)

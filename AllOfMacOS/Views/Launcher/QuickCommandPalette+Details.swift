@@ -144,6 +144,27 @@ extension QuickCommandPalette {
         }
     }
 
+    /// 7.36 (§15): beside a typed root search, what the selected row is and
+    /// what Return, ⌘Return and its own keys do with it.
+    func rootSummary(_ item: PaletteItem) -> AOMLauncherInfo {
+        AOMLauncherInfo(title: item.title, symbol: item.glyph == nil && item.image == nil ? item.icon : nil,
+                        glyph: item.glyph, image: item.image,
+                        fields: Self.summaryFields(kind: item.isSuggestion ? "Suggestion" : sectionTitle(item.section),
+                                                   about: item.subtitle, primary: item.primary.title,
+                                                   secondary: item.secondaries.first?.title, keys: item.shortcut))
+    }
+
+    /// Pure: the summary's facts, the keys last.
+    static func summaryFields(kind: String, about: String, primary: String, secondary: String?,
+                              keys: String?) -> [(String, String)] {
+        var fields: [(String, String)] = [("Kind", kind)]
+        if !about.isEmpty { fields.append(("About", about)) }
+        fields.append(("Return", primary))
+        if let secondary, !secondary.isEmpty { fields.append(("⌘ Return", secondary)) }
+        if let keys, !keys.isEmpty { fields.append(("Shortcut", keys)) }
+        return fields
+    }
+
     func detailInfo(_ item: PaletteItem) -> AOMLauncherInfo? {
         let id = item.id
         if id.hasPrefix("emoji.") {

@@ -491,7 +491,7 @@ struct HomebrewSheet: View {
             parts.append("Not checked yet")
         }
         if let checked = model.checkedAt { parts.append("checked \(AOMRelativeTime.string(checked).lowercased())") }
-        return parts.joined(separator: " · ")
+        return parts.aomMetaLine()
     }
 
     private func tabTitle(_ tab: HomebrewModel.Tab) -> String {
@@ -561,7 +561,7 @@ struct HomebrewSheet: View {
                 TextField("Filter installed packages", text: $installedFilter)
                     .textFieldStyle(.roundedBorder)
                 List(shown) { item in
-                    AOMListRow(item.name, detail: [item.version, item.summary].filter { !$0.isEmpty }.joined(separator: " · "),
+                    AOMListRow(item.name, detail: [item.version, item.summary].filter { !$0.isEmpty }.aomMetaLine(),
                                dimmed: !item.onRequest) {
                         Image(systemName: item.kind == .cask ? "macwindow" : "shippingbox")
                     } trailing: {

@@ -424,7 +424,7 @@ struct AOMMenuEditorView: View {
             Image(systemName: symbol).font(.subheadline).frame(width: 16)
             Text(title).font(.callout).lineLimit(1)
             Spacer(minLength: 0)
-            if let trailing { Image(systemName: trailing).font(.system(size: 9, weight: .semibold)).foregroundStyle(AOMColor.textTertiary) }
+            if let trailing { Image(systemName: trailing).font(.caption2.weight(.semibold)).foregroundStyle(AOMColor.textTertiary) }
         }
         .padding(.vertical, 3).padding(.horizontal, 4)
         .contentShape(Rectangle())
@@ -437,7 +437,7 @@ struct AOMMenuEditorView: View {
             HStack(spacing: 6) {
                 ForEach(commands.prefix(perRow)) { command in
                     VStack(spacing: 4) {
-                        Image(systemName: command.symbol).font(.system(size: 14, weight: .medium))
+                        Image(systemName: command.symbol).font(.title3.weight(.medium))
                         Text(command.title).font(.caption.weight(.medium)).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 7)

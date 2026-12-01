@@ -109,9 +109,9 @@ struct AOMLauncherWindowDetail: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: layoutID.contains("pin") || layoutID.contains("Pin") ? "pin.circle" : "rectangle.stack")
-                    .font(.system(size: 34, weight: .light))
+                    .font(.system(size: AOMDisplaySize.glyph, weight: .light))
                     .foregroundStyle(AOMCraftColor.inkTertiary)
-                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(AOMCraftColor.ink)
+                Text(title).font(.title3.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -170,12 +170,12 @@ struct AOMLauncherInfoDetail: View {
         VStack(alignment: .center, spacing: 12) {
             Group {
                 if let glyph = info.glyph {
-                    Text(glyph).font(.system(size: 96)).frame(height: 120)
+                    Text(glyph).font(.system(size: AOMDisplaySize.emoji)).frame(height: 120)
                 } else if let image = info.image {
                     Image(nsImage: image).resizable().interpolation(.high).frame(width: 84, height: 84)
                 } else if let symbol = info.symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 40, weight: .regular))
+                        .font(.system(size: AOMDisplaySize.glyphLarge, weight: .regular))
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                         .frame(width: 84, height: 84)
                         .background(AOMCraftColor.rowHover, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -192,7 +192,7 @@ struct AOMLauncherInfoDetail: View {
             if let body = info.body, !body.isEmpty {
                 ScrollView {
                     Text(body)
-                        .font(.system(size: 12.5))
+                        .font(.callout)
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

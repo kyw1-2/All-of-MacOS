@@ -300,7 +300,7 @@ struct AnnotationResizeDialog: View {
 
             if !dimensionsValid {
                 AOMFootnote("1–16,384 px per side, 100 MP at most", detail: "Dimensions must be 1–16,384 pixels and at most 100 million pixels total.")
-                    .font(AOMFont.caption).foregroundStyle(.red)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText)
             }
             HStack {
                 Spacer()

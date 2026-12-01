@@ -1191,7 +1191,9 @@ struct AOMHomeView: View {
     fileprivate func recentEvents() -> [WorkspaceActivity] {
         var events: [WorkspaceActivity] = []
         let byInput = Dictionary(triggers.map { ($0.input.displayName, $0) }, uniquingKeysWith: { first, _ in first })
-        for (offset, event) in activity.value.suffix(Self.recentLimit).reversed().enumerated() {
+        // 7.36 (Codex Workspace P2): runs of one automation in a row are
+        // one line with a count, so read further back than the list shows.
+        for (offset, event) in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed().enumerated() {
             let trigger = byInput[event.gesture]
             let title = trigger.map { "Ran “\($0.displayName)”" } ?? "Ran \(event.gesture)"
             var menu: [(String, () -> Void)] = []
@@ -1200,7 +1202,6 @@ struct AOMHomeView: View {
                                             title: title, date: event.timestamp,
                                             open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
                                             menu: menu))
-            if events.count >= Self.recentLimit { break }
         }
         for entry in history.entries.prefix(Self.recentLimit) {
             let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
@@ -1221,8 +1222,11 @@ struct AOMHomeView: View {
                                                    ("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
                                             openLabel: "Copy"))
         }
-        return Array(events.sorted { $0.date > $1.date }.prefix(Self.recentLimit))
+        return Array(WorkspaceActivity.grouped(events.sorted { $0.date > $1.date }).prefix(Self.recentLimit))
     }
+
+    /// How many automation runs per listed line are read for grouping.
+    static let runLookback = 8
 
     private func copy(_ entry: ClipboardEntry) {
         Task {
@@ -1902,27 +1906,75 @@ struct WorkspaceActivity: Identifiable {
     let id: String
     let module: AOMModule
     let title: String
+    /// The latest time, for a grouped line.
     let date: Date
     let open: () -> Void
     var menu: [(String, () -> Void)] = []
     var openLabel = "Open"
+    /// 7.36: every time of a grouped line, newest first (empty: just `date`).
+    var dates: [Date] = []
+
+    var count: Int { max(1, dates.count) }
+
+    /// Pure (Codex Workspace P2): neighbours with the same module and title
+    /// — "Ran “Button 4”" five times in a row — become one line with their
+    /// count and latest time; `events` is newest first.
+    static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity] {
+        var result: [WorkspaceActivity] = []
+        for event in events {
+            if var last = result.last, last.module == event.module, last.title == event.title {
+                last.dates = (last.dates.isEmpty ? [last.date] : last.dates) + (event.dates.isEmpty ? [event.date] : event.dates)
+                result[result.count - 1] = last
+            } else {
+                result.append(event)
+            }
+        }
+        return result
+    }
 }
 
 private struct WorkspaceActivityRow: View {
     let event: WorkspaceActivity
     var showsDivider = true
     @State private var hovering = false
+    /// 7.36: a grouped line lists each of its times on request.
+    @State private var expanded = false
 
     var body: some View {
-        Button(action: event.open) {
+        VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                AOMModuleBadge(event.module, size: AOMIcon.row)
-                Text(event.title)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: AOMSpace.x2)
+                Button(action: event.open) {
+                    HStack(spacing: AOMSpace.x2) {
+                        AOMModuleBadge(event.module, size: AOMIcon.row)
+                        Text(event.title)
+                            .font(AOMFont.body)
+                            .foregroundStyle(AOMColor.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: AOMSpace.x2)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if event.count > 1 {
+                    Button { withAnimation(AOMMotion.quick) { expanded.toggle() } } label: {
+                        HStack(spacing: AOMSpace.x0_5) {
+                            Text("\(event.count) times").monospacedDigit()
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .imageScale(.small)
+                                .accessibilityHidden(true)
+                        }
+                        .font(AOMFont.caption.weight(.medium))
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
+                        .padding(.vertical, AOMSpace.x0_5)
+                        .background(AOMColor.sunken, in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(expanded ? "Hide the times" : "Show each time")
+                    .accessibilityLabel(expanded ? "Hide the \(event.count) times" : "Show the \(event.count) times")
+                }
                 AOMPageTimeline(every: 30) { context in
                     Text(AOMRelativeTime.string(event.date, now: context.date))
                         .font(AOMFont.caption.monospacedDigit())
@@ -1933,10 +1985,23 @@ private struct WorkspaceActivityRow: View {
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .frame(minHeight: AOMSize.rowStandard)
-            .background(hovering ? AOMColor.sunken.opacity(0.6) : .clear)
-            .contentShape(Rectangle())
+            if expanded, event.count > 1 {
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
+                        Text(date.formatted(date: .abbreviated, time: .standard))
+                            .font(AOMFont.caption.monospacedDigit())
+                            .foregroundStyle(AOMColor.textSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, AOMSpace.rowSymbolInset)
+                .padding(.trailing, AOMSpace.rowInset)
+                .padding(.bottom, AOMSpace.x2)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Times: \(event.dates.map { $0.formatted(date: .omitted, time: .standard) }.joined(separator: ", "))")
+            }
         }
-        .buttonStyle(.plain)
+        .background(hovering ? AOMColor.sunken.opacity(0.6) : .clear)
         .onHover { hovering = $0 }
         .overlay(alignment: .top) {
             if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
@@ -1948,7 +2013,10 @@ private struct WorkspaceActivityRow: View {
             }
         }
         .help(event.openLabel == "Open" ? event.title : "\(event.openLabel): \(event.title)")
-        .accessibilityLabel("\(event.title), \(AOMRelativeTime.string(event.date))")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(event.count > 1
+            ? "\(event.title), \(event.count) times, last \(AOMRelativeTime.string(event.date))"
+            : "\(event.title), \(AOMRelativeTime.string(event.date))")
         .accessibilityAction(named: event.openLabel, event.open)
     }
 }

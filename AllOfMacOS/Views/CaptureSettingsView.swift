@@ -488,7 +488,7 @@ struct CaptureSettingsView: View {
         Picker(title, selection: selection) {
             Text("System Default").tag("")
             if !selection.wrappedValue.isEmpty, !devices.contains(where: { $0.id == selection.wrappedValue }) {
-                Text("Disconnected — using default").tag(selection.wrappedValue)
+                Text("Disconnected, using the default").tag(selection.wrappedValue)
             }
             if !devices.isEmpty { Divider() }
             ForEach(devices) { Text($0.name).tag($0.id) }

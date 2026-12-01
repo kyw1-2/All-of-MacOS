@@ -42,9 +42,14 @@ jobs:
           check tests "AllOfMacOSTests/AOM735Tests.swift"
           check other "docs/design-7.35.md"
       - id: kind
+        # Workflow values reach the script through env (7.29 review, C3).
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "kind=$(bash scripts/ci-change-kind.sh '${{ github.event.before }}' '${{ github.sha }}')" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "push" ]; then
+            echo "kind=$(bash scripts/ci-change-kind.sh "$BEFORE" "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
           else
             echo "kind=product" >> "$GITHUB_OUTPUT"
           fi

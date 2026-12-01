@@ -222,13 +222,51 @@ enum AOMFont {
     static let focus = Font.system(.title, design: .rounded).weight(.semibold)
     /// The focal number in digits that must not jump (a count, a size).
     static let focusNumber = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
+    /// 7.36 (spec §12): the time left in the middle of the Focus page.
+    static let focusStage = Font.system(size: AOMDisplaySize.focusStage, weight: .semibold, design: .rounded).monospacedDigit()
     /// The value inside a ring gauge.
     static let gaugeValue = Font.system(.callout, design: .rounded).weight(.semibold).monospacedDigit()
-    /// A one-time code, read aloud digit by digit: 28 pt monospaced.
-    static let focusCode = Font.system(size: 28, weight: .semibold, design: .monospaced)
+    /// A one-time code, read aloud digit by digit: Large Title, monospaced.
+    static let focusCode = Font.system(.largeTitle, design: .monospaced).weight(.semibold)
 }
 
 // MARK: - Corner radii (continuous corners everywhere)
+
+/// 7.36 (UX-10): one line of metadata — at most three parts, so at most two
+/// middle dots ("PDF · 2 MB · Yesterday"). A list or a sentence reads with
+/// commas and words instead.
+enum AOMMeta {
+    static let separator = " · "
+    static let maxParts = 3
+
+    /// Pure: the non-empty `parts`, the first `limit` of them, dotted.
+    static func line(_ parts: [String], limit: Int = maxParts) -> String {
+        parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .prefix(max(1, limit)).joined(separator: separator)
+    }
+}
+
+extension Array where Element == String {
+    /// This metadata as one dotted line of at most three parts (`AOMMeta`).
+    func aomMetaLine(limit: Int = AOMMeta.maxParts) -> String { AOMMeta.line(self, limit: limit) }
+}
+
+/// 7.36 (UX-11): the few sizes above Large Title (26 pt), which have no text
+/// style, named once; every other size in the views is a text style.
+enum AOMDisplaySize {
+    /// A detail's symbol, a large empty-state glyph.
+    static let glyph: CGFloat = 34
+    static let glyphLarge: CGFloat = 40
+    /// The weather card's temperature.
+    static let number: CGFloat = 42
+    /// A meeting alert over the whole screen.
+    static let alertGlyph: CGFloat = 44
+    static let alertTitle: CGFloat = 34
+    /// Focus's countdown.
+    static let focusStage: CGFloat = 56
+    /// An emoji shown large in the launcher.
+    static let emoji: CGFloat = 96
+}
 
 enum AOMRadius {
     /// Keycaps, tiny chips.
@@ -308,10 +346,20 @@ enum AOMColor {
     static let recording = Color(nsColor: .systemRed)
 
     /// Text variants that reach 4.5:1 on white in light mode (#1E7B34, #B25000,
-    /// #C4161C); the system colours already pass in dark mode.
-    static let successText = Color.aomDynamic(light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1), dark: .systemGreen)
-    static let warningText = Color.aomDynamic(light: NSColor(srgbRed: 0.698, green: 0.314, blue: 0, alpha: 1), dark: .systemOrange)
-    static let dangerText = Color.aomDynamic(light: NSColor(srgbRed: 0.769, green: 0.086, blue: 0.110, alpha: 1), dark: .systemRed)
+    /// #C4161C); the system colours already pass in dark mode. 7.36 (UX-12):
+    /// Increase Contrast darkens them further (#145C26, #8A3E00, #A00F14), so
+    /// they keep 4.5:1 on the stronger tone washes that mode draws; in dark
+    /// mode the system colours bring their own high-contrast variants.
+    static let successText = Color.aomDynamic(light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1), dark: .systemGreen,
+                                              highContrastLight: NSColor(srgbRed: 0.078, green: 0.361, blue: 0.149, alpha: 1))
+    static let warningText = Color.aomDynamic(light: NSColor(srgbRed: 0.698, green: 0.314, blue: 0, alpha: 1), dark: .systemOrange,
+                                              highContrastLight: NSColor(srgbRed: 0.541, green: 0.243, blue: 0, alpha: 1))
+    static let dangerText = Color.aomDynamic(light: NSColor(srgbRed: 0.769, green: 0.086, blue: 0.110, alpha: 1), dark: .systemRed,
+                                             highContrastLight: NSColor(srgbRed: 0.627, green: 0.059, blue: 0.078, alpha: 1))
+    /// 7.36 (UX-12): blue text (rain chances) at 4.5:1 — #0058D0 on white,
+    /// #00449F with Increase Contrast; the system blue in dark mode.
+    static let blueText = Color.aomDynamic(light: NSColor(srgbRed: 0, green: 0.345, blue: 0.816, alpha: 1), dark: .systemBlue,
+                                           highContrastLight: NSColor(srgbRed: 0, green: 0.267, blue: 0.624, alpha: 1))
 
     // Interaction layer
     /// Keyboard focus ring for custom focusable views (the system colour).

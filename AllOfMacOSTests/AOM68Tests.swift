@@ -354,7 +354,7 @@ final class AOM611UITests: XCTestCase {
         XCTAssertEqual(ActionConfigView.conditionSummary(p), "Always")
         p.repeatCount = 3
         p.delayAfterMs = 200
-        XCTAssertEqual(ActionConfigView.sequenceSummary(p), "After 200 ms · repeat 3×")
+        XCTAssertEqual(ActionConfigView.sequenceSummary(p), "After 200 ms, repeat 3×", "7.36 (UX-10): a list reads with commas")
         p.onlyAppBundleID = "com.apple.Safari"
         p.powerSource = "ac"
         XCTAssertEqual(ActionConfigView.conditionSummary(p), "2 conditions")

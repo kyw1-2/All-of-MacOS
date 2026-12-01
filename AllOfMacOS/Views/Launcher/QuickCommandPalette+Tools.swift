@@ -102,7 +102,7 @@ extension QuickCommandPalette {
                     })
                     let group = package.kind == .cask ? "Casks" : (package.onRequest ? "Formulae" : "Dependencies")
                     var row = screenRow("brew.installed.\(package.id)", package.name,
-                                        [package.version, package.summary].filter { !$0.isEmpty }.joined(separator: " · "),
+                                        [package.version, package.summary].filter { !$0.isEmpty }.aomMetaLine(),
                                         icon: package.kind == .cask ? "macwindow" : "shippingbox", group: group,
                                         primary: PaletteAction(title: "Copy Name", symbol: "doc.on.doc", effect: .stay) {
                                             copyToClipboard(package.name, announce: package.name); screens.show("Copied \(package.name)")
@@ -122,7 +122,7 @@ extension QuickCommandPalette {
             for service in brew.services ?? [] {
                 let running = service.status.isRunning
                 var row = screenRow("brew.service.\(service.name)", service.name,
-                                    [service.status.title, service.user.map { "as \($0)" }].compactMap { $0 }.joined(separator: " · "),
+                                    [service.status.title, service.user.map { "as \($0)" }].compactMap { $0 }.aomMetaLine(),
                                     icon: running ? "play.circle.fill" : "pause.circle", group: "Services",
                                     primary: PaletteAction(title: running ? "Stop" : "Start", symbol: running ? "stop.circle" : "play.circle",
                                                            effect: .stay) {
@@ -261,7 +261,7 @@ extension QuickCommandPalette {
             let status = vpn.tailscale
             let running = status?.backend == .running
             let detail = [status?.backend.title, status?.ipv4, status?.exitNode.map { "exit node \($0)" }]
-                .compactMap { $0 }.joined(separator: " · ")
+                .compactMap { $0 }.aomMetaLine()
             var row = screenRow("vpn.tailscale", "Tailscale", detail.isEmpty ? (vpn.tailscaleMessage ?? "Reading…") : detail,
                                 icon: running ? "network.badge.shield.half.filled" : "network", group: "Tailscale",
                                 primary: PaletteAction(title: running ? "Disconnect" : "Connect", effect: .stay) { vpn.setTailscale(up: !running) },

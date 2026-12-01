@@ -136,7 +136,7 @@ enum AOMMarkdown {
         var string = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
         for run in string.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            string[run.range].font = .system(size: 12.5, design: .monospaced)
+            string[run.range].font = .system(.callout, design: .monospaced)
             string[run.range].backgroundColor = AOMCraftColor.well
         }
         return string
@@ -372,7 +372,7 @@ struct AOMAIModelMenu: View {
                     .foregroundStyle(AOMCraftColor.ink)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
             }
             .padding(.horizontal, 8)
@@ -486,7 +486,7 @@ struct AOMAITranscriptView: View {
                 HStack(spacing: 6) {
                     AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
                     Text(message.model ?? chat.model.title)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                     if isStreaming(message) {
                         ProgressView().controlSize(.mini)
@@ -515,7 +515,7 @@ struct AOMAITranscriptView: View {
                 }
                 if let notice = message.notice {
                     Label(notice, systemImage: "info.circle")
-                        .font(.system(size: 11.5))
+                        .font(.subheadline)
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                 }
                 if let receipt = message.receipt, !isStreaming(message) || !receipt.used.isEmpty {
@@ -529,7 +529,7 @@ struct AOMAITranscriptView: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
-            .font(.system(size: 12.5))
+            .font(.callout)
             .foregroundStyle(AOMColor.dangerText)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -562,7 +562,7 @@ struct AOMThinkingDots: View {
                 }
             }
             Text(label)
-                .font(.system(size: 12.5))
+                .font(.callout)
                 .foregroundStyle(AOMCraftColor.inkTertiary)
         }
         .accessibilityLabel(label)
@@ -660,7 +660,8 @@ struct AOMAIReceiptLine: View {
         else { parts.append(receipt.used.isEmpty ? "Nothing read" : "Read \(receipt.used.count) source\(receipt.used.count == 1 ? "" : "s")") }
         if let attached = receipt.attached, !attached.isEmpty { parts.append(attached.joined(separator: ", ")) }
         else if receipt.clipboardAttached { parts.append("Clipboard") }
-        if receipt.earlierTurns > 0 { parts.append("+\(receipt.earlierTurns) earlier") }
-        return parts.joined(separator: " · ")
+        // 7.36 (UX-10): earlier turns join what was read, so three parts say all.
+        if receipt.earlierTurns > 0, parts.count > 1 { parts[1] += " and \(receipt.earlierTurns) earlier" }
+        return parts.aomMetaLine()
     }
 }

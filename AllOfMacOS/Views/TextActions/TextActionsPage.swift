@@ -28,6 +28,9 @@ struct TextActionsPage: View {
     @State private var selection: TextActionsPageItem? = Self.initialSelection()
     @State private var sample: TextActionsPreviewSample = .text
     @State private var showsPreview = true
+    /// 7.36: a sample picked on the stage wins over the one that suits the
+    /// selected action, until another item is selected.
+    @State private var sampleChosen = false
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var dragScope = UUID()
     @State private var dropTarget: TextActionID?
@@ -40,19 +43,23 @@ struct TextActionsPage: View {
     }
 
     var body: some View {
-        AOMListDetail(listWidth: $listWidth, showsInspector: previewRequested, narrowInspector: .inDetail,
+        // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §10): the sample sentence
+        // and its floating bar lead the detail, large and always there; the
+        // chosen item's settings open under it. The list keeps the actions,
+        // their order and the excluded apps.
+        AOMListDetail(listWidth: $listWidth, showsInspector: .constant(false), narrowInspector: .inDetail,
                       onArrangementChange: { arrangement = $0 }) {
             AOMListColumn(rows: { list }, footer: { footer })
         } detail: {
             VStack(spacing: 0) {
-                detail
-                if previewRequested.wrappedValue && !arrangement.showsInspectorBeside {
+                if showsPreview {
+                    stage
                     AOMDivider()
-                    previewPane
                 }
+                detail
             }
         } inspector: {
-            previewPane.frame(maxHeight: .infinity, alignment: .top)
+            EmptyView()
         }
         .aomListDetailSelection(selection)
         .aomPage("Text Actions")
@@ -70,6 +77,7 @@ struct TextActionsPage: View {
             }
         }
         .task { previewSetup() }
+        .onChange(of: selection) { _, _ in sampleChosen = false }
     }
 
     private var previewPane: some View {
@@ -77,8 +85,25 @@ struct TextActionsPage: View {
         if let id = selectedAction { previewSettings.setAction(id, isOn: true) }
         return TextActionsPreviewPane(settings: previewSettings, selectedAction: selectedAction,
                                       actionIsOn: selectedAction.map { settings.isOn($0) } ?? true,
-                                      sample: selectedAction.map(TextActionsPreviewSample.best(for:)) ?? sample,
-                                      barSample: $sample)
+                                      sample: sampleChosen ? sample : (selectedAction.map(TextActionsPreviewSample.best(for:)) ?? sample),
+                                      barSample: Binding(get: { sample }, set: { sample = $0; sampleChosen = true }))
+    }
+
+    /// The stage: the preview, centred, with the note that it runs here even
+    /// while Text Actions is off.
+    private var stage: some View {
+        VStack(spacing: AOMSpace.x1) {
+            previewPane
+                .frame(maxWidth: 560)
+            if !settings.isOn {
+                Label("Text Actions is off. This preview runs on this page only.", systemImage: "eye")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textSecondary)
+            }
+        }
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity)
+        .background(AOMColor.sunken.opacity(0.5))
     }
 
     // MARK: List

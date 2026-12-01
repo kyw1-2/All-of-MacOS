@@ -16,16 +16,16 @@ struct MeetingAlertView: View {
         ZStack {
             Color.black.opacity(0.72).ignoresSafeArea()
             VStack(spacing: 14) {
-                Image(systemName: "calendar.badge.clock").font(.system(size: 44, weight: .regular))
+                Image(systemName: "calendar.badge.clock").font(.system(size: AOMDisplaySize.alertGlyph, weight: .regular))
                     .foregroundStyle(.white.opacity(0.9))
                     .accessibilityHidden(true)
-                Text(event.title).font(.system(size: 34, weight: .semibold)).foregroundStyle(.white)
+                Text(event.title).font(.system(size: AOMDisplaySize.alertTitle, weight: .semibold)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).lineLimit(3)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(Self.when(event, now: context.date)).font(.system(size: 18)).foregroundStyle(.white.opacity(0.8))
+                    Text(Self.when(event, now: context.date)).font(.title2).foregroundStyle(.white.opacity(0.8))
                 }
                 if let location = event.location {
-                    Text(location).font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                    Text(location).font(.title3).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 }
                 HStack(spacing: 12) {
                     if let join {

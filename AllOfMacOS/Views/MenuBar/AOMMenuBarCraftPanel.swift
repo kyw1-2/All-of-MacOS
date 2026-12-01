@@ -302,20 +302,87 @@ struct AOMMenuBarCraftPanel: View {
 
     // MARK: Body
 
+    /// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §16): what is running on one
+    /// line first, then the sound output and the pinned actions together, and
+    /// every other tool as one column of its name and real state (the choices
+    /// still slide in under their row, as since 7.24.1).
     private var mainBody: some View {
         VStack(spacing: 10) {
             sessionsOrChips
             if let sound { soundStrip(sound) }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(toggles) { tile in tileView(tile) }
+            if !pinnedActions.isEmpty { quickActionRow }
+            VStack(spacing: 0) {
+                ForEach(Array(toggles.enumerated()), id: \.element.id) { index, tile in
+                    moduleRow(tile)
+                    if index < toggles.count - 1 { Divider().opacity(0.5) }
+                    if openMenu == tile.id, let commands = tile.menu {
+                        tileMenu(tile, commands)
+                            .padding(.vertical, 6)
+                    }
+                }
             }
-            if let id = openMenu, let tile = toggles.first(where: { $0.id == id }), let commands = tile.menu {
-                tileMenu(tile, commands)
-            }
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
-            quickActionRow
         }
+    }
+
+    /// The pinned actions without the ones a tool row already runs.
+    private var pinnedActions: [QuickAction] {
+        let covered = Set(toggles.compactMap { $0.primary?.title })
+        return quickActions.filter { !covered.contains($0.title) }
+    }
+
+    /// A tool as one row: its switch (the badge), its name and its state as
+    /// the tool reports it, and the chevron of its choices.
+    private func moduleRow(_ tile: ToggleTile) -> some View {
+        HStack(spacing: 8) {
+            Button { badgeAction(tile) } label: {
+                ZStack {
+                    Circle()
+                        .fill(tile.isOn ? tile.tint : Color.primary.opacity(0.10))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: tile.symbol)
+                        .font(AOMFont.caption.weight(.semibold))
+                        .foregroundStyle(tile.isOn ? .white : .secondary)
+                }
+                .frame(width: 30, height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(tile.onToggle == nil ? (tile.primary?.title ?? tile.title)
+                  : (tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)"))
+            .accessibilityLabel(tile.onToggle == nil ? (tile.primary?.title ?? tile.title) : "\(tile.title) switch")
+            .accessibilityValue(tile.onToggle == nil ? Text("") : (tile.isOn ? Text("On") : Text("Off")))
+            Button {
+                if tile.menu != nil { toggleMenu(openMenu == tile.id ? nil : tile.id) } else { tile.onToggle?() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(tile.title)
+                        .font(AOMFont.callout.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(tile.subtitle)
+                        .font(Font.caption)
+                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if tile.menu != nil {
+                        Image(systemName: "chevron.down")
+                            .font(Font.caption2.weight(.bold))
+                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .rotationEffect(.degrees(openMenu == tile.id ? 180 : 0))
+                    }
+                }
+                .frame(height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tile.menu != nil ? "\(tile.title) options" : tile.title)
+            .accessibilityValue(Text(tile.subtitle))
+        }
+        .padding(.horizontal, 8)
+        .aomCalmHover(radius: 10)
     }
 
     @ViewBuilder private var sessionsOrChips: some View {
@@ -465,7 +532,7 @@ struct AOMMenuBarCraftPanel: View {
 
     private var quickActionRow: some View {
         HStack(spacing: 8) {
-            ForEach(quickActions.prefix(quickPerRow)) { item in
+            ForEach(pinnedActions.prefix(quickPerRow)) { item in
                 Button(action: item.onRun) {
                     VStack(spacing: 4) {
                         Image(systemName: item.symbol).font(AOMFont.title)
@@ -532,75 +599,6 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     // MARK: Tiles (MBP-3: one rule — the badge acts, the name opens)
-
-    private func tileCircle(_ tile: ToggleTile) -> some View {
-        ZStack {
-            Circle()
-                .fill(tile.isOn ? tile.tint : Color.primary.opacity(0.10))
-                .frame(width: 30, height: 30)
-            Image(systemName: tile.symbol)
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(tile.isOn ? .white : .secondary)
-        }
-        .frame(width: 44, height: 52)
-        .contentShape(Rectangle())
-    }
-
-    private func tileText(_ tile: ToggleTile) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(tile.title)
-                .font(AOMFont.callout.weight(.semibold))
-                .lineLimit(1)
-            Text(tile.subtitle)
-                .font(Font.caption)
-                .foregroundStyle(AOMCraftColor.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.9)
-        }
-    }
-
-    /// The badge flips the tile's switch (or, for a menu-only tile such as
-    /// Capture, opens its choices); the name opens the choices under the
-    /// tiles, sliding in as through 7.23, or flips a plain switch.
-    private func tileView(_ tile: ToggleTile) -> some View {
-        HStack(spacing: 0) {
-            Button { badgeAction(tile) } label: { tileCircle(tile) }
-                .buttonStyle(.plain)
-                .help(tile.onToggle == nil ? (tile.primary?.title ?? tile.title)
-                      : (tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)"))
-                .accessibilityLabel(tile.onToggle == nil ? (tile.primary?.title ?? tile.title) : "\(tile.title) switch")
-                .accessibilityValue(tile.onToggle == nil ? Text("") : (tile.isOn ? Text("On") : Text("Off")))
-            Button {
-                if tile.menu != nil {
-                    toggleMenu(openMenu == tile.id ? nil : tile.id)
-                } else {
-                    tile.onToggle?()
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    tileText(tile)
-                    Spacer(minLength: 0)
-                    if tile.menu != nil {
-                        Image(systemName: "chevron.down")
-                            .font(Font.caption2.weight(.bold))
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
-                            .rotationEffect(.degrees(openMenu == tile.id ? 180 : 0))
-                    }
-                }
-                .padding(.trailing, 10)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tile.menu != nil ? "\(tile.title) options" : tile.title)
-        }
-        .frame(height: 52)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(tile.isOn ? tile.tint.opacity(0.14) : Color.primary.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(openMenu == tile.id ? tile.tint.opacity(0.7) : .clear, lineWidth: 1.5))
-        .aomCalmHover(radius: 12)
-    }
 
     private func badgeAction(_ tile: ToggleTile) {
         if let toggle = tile.onToggle { toggle(); return }

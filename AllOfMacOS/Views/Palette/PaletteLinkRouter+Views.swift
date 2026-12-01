@@ -129,7 +129,7 @@ struct PaletteLinkRouterSettingsView: View {
             let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(resolved, parameters: settings.trackingParameters) : resolved
             let target = PaletteLinkRouter.destination(for: cleaned, settings: settings)
             let profileName = profiles[target.bundleID]?.first { $0.id == target.profile }?.name ?? target.profile
-            testResult = [target.bundleID, profileName, target.url.absoluteString].compactMap { $0 }.joined(separator: " · ")
+            testResult = [target.bundleID, profileName, target.url.absoluteString].compactMap { $0 }.aomMetaLine()
         }
     }
 

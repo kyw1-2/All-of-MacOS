@@ -20,6 +20,9 @@ struct FilesFavoriteRow: View {
     let move: (Int) -> Void
     let insert: ([URL]) -> Bool
     let remove: () -> Void
+    /// 7.36 (Codex review, Files): a missing favorite is found again — the
+    /// person points at where the folder is now; its place and shortcut stay.
+    var relink: (() -> Void)? = nil
     @State private var targeted = false
 
     private var name: String { info.name }
@@ -48,7 +51,14 @@ struct FilesFavoriteRow: View {
             .buttonStyle(.plain)
             .help(path)
             .accessibilityAddTraits(.aomSelected(selected))
-            if !exists { AOMStatusPill("Missing", tone: .warning) }
+            if !exists {
+                AOMStatusPill("Missing", tone: .warning)
+                if let relink {
+                    Button("Relink…", action: relink)
+                        .controlSize(.small)
+                        .help("Choose where this folder is now; it keeps its place and shortcut")
+                }
+            }
             if let shortcut {
                 Text(shortcut)
                     .font(AOMFont.callout.monospacedDigit())
@@ -408,10 +418,18 @@ struct FilesRecentRow: View {
     let quickLook: () -> Void
     let trash: () -> Void
 
+    /// 7.36 (spec §11): where it is, then when — two files of one name in
+    /// different folders read apart.
     private var detail: String {
+        let place = Self.location(file.url)
         let when = AOMRelativeTime.string(file.added)
-        guard let size = file.size else { return file.isFolder ? "\(when) · Folder" : when }
-        return "\(when) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
+        guard let size = file.size else { return file.isFolder ? "\(place) · \(when) · Folder" : "\(place) · \(when)" }
+        return "\(place) · \(when) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
+    }
+
+    /// Pure: the folder a file is in, home as ~.
+    static func location(_ url: URL) -> String {
+        (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
 
     var body: some View {

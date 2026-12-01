@@ -610,19 +610,68 @@ struct ActionParameters: Codable, Hashable {
 
 /// Ordered value tree. Parentage is structural; duplicated groups get fresh IDs recursively.
 enum ActionTree {
+    /// 7.36 (UX-08): which list of an If/Else (or Toggle On/Off) a step is in.
+    enum Branch: Equatable { case then, otherwise }
+
     struct Row: Identifiable {
         let action: TriggerAction
         let depth: Int
         let isElse: Bool
-        init(action: TriggerAction, depth: Int, isElse: Bool = false) {
-            self.action = action; self.depth = depth; self.isElse = isElse
+        /// Set for the steps of a two-list container: Then or Else.
+        let branch: Branch?
+        init(action: TriggerAction, depth: Int, isElse: Bool = false, branch: Branch? = nil) {
+            self.action = action; self.depth = depth; self.isElse = isElse; self.branch = branch
         }
         var id: UUID { action.id }
     }
-    static func rows(_ actions: [TriggerAction], depth: Int = 0, isElse: Bool = false) -> [Row] {
-        actions.flatMap { [Row(action: $0, depth: depth, isElse: isElse)]
-            + rows($0.parameters.children ?? [], depth: depth + 1)
-            + rows($0.parameters.elseChildren ?? [], depth: depth + 1, isElse: true) }
+    static func rows(_ actions: [TriggerAction], depth: Int = 0, isElse: Bool = false, branch: Branch? = nil) -> [Row] {
+        actions.flatMap { action -> [Row] in
+            let twoLists = action.actionType.canContainElseChildren
+            return [Row(action: action, depth: depth, isElse: isElse, branch: branch)]
+                + rows(action.parameters.children ?? [], depth: depth + 1, branch: twoLists ? .then : nil)
+                + rows(action.parameters.elseChildren ?? [], depth: depth + 1, isElse: true, branch: twoLists ? .otherwise : nil)
+        }
+    }
+
+    /// The container a step is in and which of its lists, nil at the top.
+    static func parent(of id: UUID, in actions: [TriggerAction]) -> (container: UUID, branch: Branch)? {
+        for action in actions {
+            if action.parameters.children?.contains(where: { $0.id == id }) == true { return (action.id, .then) }
+            if action.parameters.elseChildren?.contains(where: { $0.id == id }) == true { return (action.id, .otherwise) }
+            if let found = parent(of: id, in: action.parameters.children ?? []) { return found }
+            if let found = parent(of: id, in: action.parameters.elseChildren ?? []) { return found }
+        }
+        return nil
+    }
+
+    /// 7.36 (UX-08): moves a step of an If/Else to the end of its other list
+    /// (Then ↔ Else); nil when it isn't in a two-list container.
+    static func movedToOtherBranch(_ actions: [TriggerAction], step id: UUID) -> [TriggerAction]? {
+        guard let place = parent(of: id, in: actions),
+              let moving = rows(actions).first(where: { $0.id == id })?.action else { return nil }
+        var copy = actions
+        let removed = edit(&copy, id: id) { list, index in list.remove(at: index) }
+        let added = edit(&copy, id: place.container) { list, index in
+            guard list[index].actionType.canContainElseChildren else { return }
+            if place.branch == .then {
+                list[index].parameters.elseChildren = (list[index].parameters.elseChildren ?? []) + [moving]
+            } else {
+                list[index].parameters.children = (list[index].parameters.children ?? []) + [moving]
+            }
+        }
+        guard removed, added, copy != actions,
+              rows(copy).contains(where: { $0.id == id }) else { return nil }
+        return copy
+    }
+
+    /// 7.36 (UX-08): moves a step out of its container, right after it.
+    static func movedOutOfContainer(_ actions: [TriggerAction], step id: UUID) -> [TriggerAction]? {
+        guard let place = parent(of: id, in: actions),
+              let moving = rows(actions).first(where: { $0.id == id })?.action else { return nil }
+        var copy = actions
+        guard edit(&copy, id: id, change: { list, index in list.remove(at: index) }),
+              edit(&copy, id: place.container, change: { list, index in list.insert(moving, at: index + 1) }) else { return nil }
+        return copy
     }
     static func edit(_ actions: inout [TriggerAction], id: UUID, change: (inout [TriggerAction], Int) -> Void) -> Bool {
         if let i = actions.firstIndex(where: { $0.id == id }) { change(&actions, i); return true }

@@ -16,6 +16,8 @@ struct StatisticsView: View {
     @State private var selectedBucket: Date?
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
+    /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
+    @AppStorage("AOMInsightsShowsTotals") private var showsTotals = false
     @StateObject private var toast = AOMToastModel()
     /// 7.25: gestures (the page until now) or where the time went.
     @AppStorage("AOMInsightsMode") private var mode: Mode = .gestures
@@ -147,38 +149,44 @@ struct StatisticsView: View {
             let series = Self.activitySeries(events: stats.events, period: period, now: now)
             AOMPage {
                 header(figures)
-                AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
-                    if periodIsTruncated(now: now) {
-                        AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
-                    }
-                } content: {
-                    overviewStrip(figures, columns: geometry.size.width >= Self.stripSingleRowWidth ? nil : 2)
-                }
-                switch layout {
-                case .threeColumns, .twoColumns:
-                    HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                        // Its own height, top-aligned: an empty list must not
-                        // stretch to the taller column beside it.
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            activitySection(series)
-                            mostUsedSection(figures)
+                // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
+                // axis across the full width first, the events of the chosen
+                // span right under it (Timing); the totals and the most-used
+                // inputs fold below, as the record's captions.
+                activitySection(series)
+                eventLogSection(series, now: now)
+                DisclosureGroup(isExpanded: $showsTotals) {
+                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                        AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
+                            if periodIsTruncated(now: now) {
+                                AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
+                            }
+                        } content: {
+                            overviewStrip(figures, columns: geometry.size.width >= Self.stripSingleRowWidth ? nil : 2)
                         }
-                        .fixedSize(horizontal: false, vertical: true)
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                        switch layout {
+                        case .threeColumns, .twoColumns:
+                            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                                mostUsedSection(figures)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                                    inputsSection
+                                    configurationSection
+                                }
+                                .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
+                            }
+                        case .stacked:
+                            mostUsedSection(figures)
                             inputsSection
                             configurationSection
                         }
-                        .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
                     }
-                case .stacked:
-                    activitySection(series)
-                    mostUsedSection(figures)
-                    inputsSection
-                    configurationSection
+                    .padding(.top, AOMSpace.x2)
+                } label: {
+                    Text("Totals and most-used inputs")
+                        .font(AOMFont.section)
+                        .foregroundStyle(AOMColor.text)
                 }
-                // D30: the events themselves, apart from the figures above,
-                // under the same period (and the chart's selected bar).
-                eventLogSection(series, now: now)
             }
         }
     }
@@ -334,6 +342,23 @@ struct StatisticsView: View {
         }
     }
 
+    /// The span next to the chosen one (from the newest when none is chosen).
+    private func moveSelection(_ step: Int, in series: ActivitySeries) -> KeyPress.Result {
+        guard !series.buckets.isEmpty else { return .ignored }
+        let current = bucket(at: selectedBucket, in: series).flatMap { chosen in series.buckets.firstIndex { $0.id == chosen.id } }
+        let next = Self.step(from: current, by: step, count: series.buckets.count)
+        selectedBucket = series.buckets[next].start
+        return .handled
+    }
+
+    /// Pure: the index `step` away from `current` (the last when nothing is
+    /// chosen), kept inside the axis.
+    nonisolated static func step(from current: Int?, by step: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        guard let current else { return count - 1 }
+        return min(max(current + step, 0), count - 1)
+    }
+
     /// The bucket a chart selection falls in (the selection is a date inside it).
     private func bucket(at date: Date?, in series: ActivitySeries) -> ActivityBucket? {
         guard let date, let start = Calendar.current.dateInterval(of: series.unit, for: date)?.start else { return nil }
@@ -374,6 +399,16 @@ struct StatisticsView: View {
             }
         }
         .chartXSelection(value: $selectedBucket)
+        // 7.36 (spec §08): the keyboard chooses a span too — ←/→ move along
+        // the axis, Esc returns to the whole period.
+        .focusable()
+        .onKeyPress(.leftArrow) { moveSelection(-1, in: series) }
+        .onKeyPress(.rightArrow) { moveSelection(1, in: series) }
+        .onKeyPress(.escape) {
+            guard selectedBucket != nil else { return .ignored }
+            selectedBucket = nil
+            return .handled
+        }
         .chartYScale(domain: 0...top)
         .chartYAxisLabel("Runs", position: .leading)
         .chartYAxis {

@@ -127,7 +127,7 @@ extension QuickCommandPalette {
             // the route keeps that order so Swap Sides really swaps.
             let pair = first.lastCopiedAt <= entry.lastCopiedAt ? (id, entry.id) : (entry.id, id)
             return screenRow("clipcompare.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
-                      [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.joined(separator: " · "),
+                      [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                       icon: entry.kind.symbol, group: "Compare “\(first.title.prefix(40))” with", section: .clipboard,
                       primary: PaletteAction(title: "Compare", symbol: "arrow.left.arrow.right.square", effect: .push(.clipboardDiff(pair.0, pair.1))) {})
         }
@@ -143,7 +143,7 @@ extension QuickCommandPalette {
         // the older one first when the screen opens, either way after Swap Sides.
         let (old, new) = ((one, oneText), (two, twoText))
         let label = { (entry: ClipboardEntry) in
-            [entry.sourceName, entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · ")
+            [entry.sourceName, entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.aomMetaLine()
         }
         let header = "− \(label(old.0))   + \(label(new.0))"
         let swap = PaletteAction(title: "Swap Sides", symbol: "arrow.left.arrow.right", effect: .stay) {

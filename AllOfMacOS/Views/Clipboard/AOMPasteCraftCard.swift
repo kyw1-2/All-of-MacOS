@@ -101,14 +101,14 @@ struct AOMPasteCraftCard: View {
         case .text(let text, let count):
             VStack(alignment: .leading) {
                 Text(text)
-                    .font(.system(size: 12.5))
+                    .font(.callout)
                     .foregroundStyle(.primary)
                     .lineSpacing(2)
                     .lineLimit(7)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text("\(count) characters")
-                    .font(.system(size: 10.5))
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
             }
@@ -130,7 +130,7 @@ struct AOMPasteCraftCard: View {
                     .lineLimit(3)
                 Spacer()
                 Text(urlString)
-                    .font(.system(size: 10.5))
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -148,7 +148,7 @@ struct AOMPasteCraftCard: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     if let ocr, !ocr.isEmpty {
                         Text(ocr)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(.black)
                             .lineLimit(1)
                             .padding(.horizontal, 6)
@@ -173,7 +173,7 @@ struct AOMPasteCraftCard: View {
                 Color(nsColor: nsColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hex.uppercased())
-                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .font(.system(.title3, design: .monospaced).weight(.bold))
                         .foregroundStyle(fg)
                     Text("RGB \(Int(rgb.redComponent * 255)), \(Int(rgb.greenComponent * 255)), \(Int(rgb.blueComponent * 255))")
                         .font(.system(.subheadline, design: .monospaced))
@@ -209,11 +209,11 @@ struct AOMPasteCraftCard: View {
                         .frame(width: 52, height: 52)
                 }
                 Text(names.count == 1 ? names[0] : "\(names.count) files")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(folderPath)
-                    .font(.system(size: 10.5))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.head)

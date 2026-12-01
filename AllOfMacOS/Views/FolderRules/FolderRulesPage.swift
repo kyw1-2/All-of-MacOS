@@ -531,7 +531,7 @@ enum FolderRulesText {
         if preview.inProgress > 0 {
             parts.append("\(preview.inProgress) unfinished \(preview.inProgress == 1 ? "download" : "downloads") left alone")
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// "3 files" or "2 files · 1 failed" for a group of activity lines.

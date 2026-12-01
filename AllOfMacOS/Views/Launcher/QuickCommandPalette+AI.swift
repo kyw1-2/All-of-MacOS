@@ -123,7 +123,7 @@ extension QuickCommandPalette {
                 .foregroundStyle(AOMCraftColor.ink)
                 .lineLimit(1).truncationMode(.middle)
             Text(ai.egress.leavesMac ? "· leaves this Mac" : "· stays on this Mac")
-                .font(.system(size: 11.5))
+                .font(.subheadline)
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -301,7 +301,7 @@ extension QuickCommandPalette {
         for record in AOMAIChatHistory.shared.records.prefix(4) {
             var row = screenRow("aichat.\(record.id.uuidString)", record.title,
                                 [AOMRelativeTime.string(record.date), record.model.flatMap(AOMAIModelRef.init(key:))?.title]
-                                    .compactMap { $0 }.joined(separator: " · "),
+                                    .compactMap { $0 }.aomMetaLine(),
                                 icon: "bubble.left.and.text.bubble.right", group: "Recent chats",
                                 primary: PaletteAction(title: "Continue Chat", symbol: "arrow.uturn.forward", effect: .stay) {
                                     ai.load(record)

@@ -136,7 +136,7 @@ enum PaletteMetrics {
     static let actionPanelWidth: CGFloat = 280
     static let actionBarHeight: CGFloat = 38
     static let launcherSearchHeight: CGFloat = 56
-    static let launcherQueryFont = Font.system(size: 20, weight: .regular)
+    static let launcherQueryFont = Font.title.weight(.regular)
     /// 6.8: Raycast's rounder panel and rows (was 16 and 9).
     static let panelRadius: CGFloat = 26
     static let rowRadius: CGFloat = 12

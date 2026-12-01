@@ -12,6 +12,10 @@ import SwiftUI
 // sidebar, toolbar and controls stay the system's (Impeccable, Operate mode).
 
 enum AOMLine {
+    /// Pure (UX-12): the rail's strength — quiet, or twice as strong with
+    /// Increase Contrast so it still reads against the canvas.
+    static func railOpacity(increasedContrast: Bool) -> Double { increasedContrast ? 0.64 : 0.32 }
+
     /// The coordinate space of a page's content column (`AOMPage`, Workspace).
     static let space = "aomLineColumn"
     /// The rail's centre, measured from the content column's leading edge
@@ -101,6 +105,8 @@ struct AOMLineBand: View {
 struct AOMLineRail: ViewModifier {
     let colors: [Color]
     @State private var firstStation: CGFloat?
+    /// 7.36 (UX-12): with Increase Contrast the rail is drawn twice as strong.
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         content
@@ -112,7 +118,7 @@ struct AOMLineRail: ViewModifier {
                     Rectangle()
                         .fill(LinearGradient(colors: colors.count == 1 ? [colors[0], colors[0]] : colors,
                                              startPoint: .top, endPoint: .bottom))
-                        .opacity(0.32)
+                        .opacity(AOMLine.railOpacity(increasedContrast: contrast == .increased))
                         .frame(width: AOMLine.railWidth)
                         .padding(.top, top + AOMSize.sectionTitleHeight / 2)
                         .offset(x: AOMLine.railX - AOMLine.railWidth / 2)

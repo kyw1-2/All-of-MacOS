@@ -127,7 +127,7 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
         let words = text.split(whereSeparator: \.isWhitespace).count
         let lines = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count
         return [ClipboardPreviewCache.counted(text.count, "character"), ClipboardPreviewCache.counted(words, "word"),
-                ClipboardPreviewCache.counted(lines, "line")].joined(separator: " · ")
+                ClipboardPreviewCache.counted(lines, "line")].aomMetaLine()
     }
     func rtfData() throws -> Data {
         try value.data(from: NSRange(location: 0, length: value.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])

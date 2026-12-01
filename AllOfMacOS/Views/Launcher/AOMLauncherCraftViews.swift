@@ -14,7 +14,7 @@ struct AOMCalculatorSplitCard: View {
         HStack(spacing: 0) {
             VStack(spacing: 4) {
                 Text(expression)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.title.weight(.medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(expressionLabel)
@@ -30,7 +30,7 @@ struct AOMCalculatorSplitCard: View {
 
             VStack(spacing: 4) {
                 Text(answer)
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -136,7 +136,7 @@ struct AOMWindowLayoutMiniPreview: View {
 
             VStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                 if let shortcut {
                     AOMCraftKeycap(text: shortcut)
                 }
@@ -155,6 +155,9 @@ struct AOMWindowLayoutMiniPreview: View {
 struct AOMLauncherFooterBar: View {
     let breadcrumbSymbol: String
     let breadcrumbPath: String
+    /// 7.36 (§15): what Return does, in words, in place of the path; the
+    /// primary button is then its key alone.
+    var subject: (verb: String, target: String)? = nil
     let primaryTitle: String?
     var primaryDestructive = false
     var primaryKeys = "↩"
@@ -169,14 +172,29 @@ struct AOMLauncherFooterBar: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: breadcrumbSymbol)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
-                Text(breadcrumbPath)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
+                if let subject, status == nil {
+                    Text(subject.verb)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(AOMCraftColor.ink)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    if !subject.target.isEmpty {
+                        Text(subject.target)
+                            .font(.callout)
+                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                } else {
+                    Text(breadcrumbPath)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                }
             }
 
             Spacer(minLength: 8)
@@ -189,10 +207,12 @@ struct AOMLauncherFooterBar: View {
             } else if let primaryTitle {
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: 6) {
-                        Text(primaryTitle)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
-                            .lineLimit(1)
+                        if subject == nil || primaryDestructive {
+                            Text(primaryTitle)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
+                                .lineLimit(1)
+                        }
                         if !primaryDestructive || !bindsKeys { AOMCraftKeycap(text: primaryKeys) }
                     }
                     .padding(.horizontal, 8)
@@ -202,7 +222,7 @@ struct AOMLauncherFooterBar: View {
                 .buttonStyle(.plain)
                 .modifier(LauncherDefaultAction(enabled: bindsKeys && !primaryDestructive))
                 .aomCalmHover(radius: 6)
-                .accessibilityLabel("\(primaryTitle), \(primaryKeys)")
+                .accessibilityLabel(subject.map { "\($0.verb) \($0.target), \(primaryKeys)" } ?? "\(primaryTitle), \(primaryKeys)")
             }
 
             if showsActions {

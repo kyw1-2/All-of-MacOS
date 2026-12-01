@@ -205,7 +205,7 @@ struct StorageMapView: View {
         if current.unreadableBelow > 0 { parts.append("\(current.unreadableBelow) folder\(current.unreadableBelow == 1 ? "" : "s") couldn't be read") }
         if current.unreadableItems > 0 { parts.append("\(current.unreadableItems) item\(current.unreadableItems == 1 ? "" : "s") without a readable size (not counted)") }
         parts.append("links and other volumes aren't entered")
-        return Text(parts.joined(separator: " · ")).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(2)
+        return Text(parts.joined(separator: ", ")).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(2)
     }
 }
 

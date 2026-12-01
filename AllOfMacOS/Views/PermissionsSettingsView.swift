@@ -123,6 +123,8 @@ struct PermissionsSettingsView: View {
         .buttonStyle(.plain)
         .help("Open \(permission.title) in macOS System Settings")
         .accessibilityLabel(spoken)
+        // 7.36 (§14): the state is read with its fix, as the row shows them.
+        .accessibilityValue(status.label)
         .accessibilityIdentifier("AOMPermissionOpen_\(permission.rawValue)")
     }
 

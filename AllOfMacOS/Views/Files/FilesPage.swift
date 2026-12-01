@@ -33,6 +33,8 @@ struct FilesPage: View {
     @State private var available: CGFloat = 0
     @State private var illustrationExpanded: Bool?
     @AppStorage("AOMFilesInspector") private var showsInspector = true
+    /// 7.36 (spec §11): the helper, exclusions and disk images fold below the files.
+    @AppStorage("AOMFilesShowsOptions") private var showsOptions = false
     @AppStorage("AOMFilesInspectorWidth") private var inspectorWidth = Double(AOMSize.inspectorIdeal)
     private static let pageMinimum: CGFloat = 440
     private static let inspectorRange = Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
@@ -78,19 +80,28 @@ struct FilesPage: View {
                     Button("Open Settings") { _ = AOMPermission.accessibility.openSettings() }
                 }
             }
-            FilesAdaptiveColumns(minimumColumnWidth: 440) {
-                dialogSection
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    favoritesSection
-                    excludedSection
-                }
-            }
-            FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
-                               selection: currentSelection, onSelect: { selection = $0 })
+            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §11): the drop shelf
+            // itself first, the favorite folders and the newest files (name,
+            // folder, time) under it; the Open and Save helper, exclusions
+            // and disk images fold below.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
+            favoritesSection
+            FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
+                               selection: currentSelection, onSelect: { selection = $0 })
+            DisclosureGroup(isExpanded: $showsOptions) {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    FilesAdaptiveColumns(minimumColumnWidth: 440) {
+                        dialogSection
+                        excludedSection
+                    }
+                    diskImageSection
+                }
+                .padding(.top, AOMSpace.x2)
+            } label: {
+                Text("Open and Save, Exclusions and Disk Images").font(AOMFont.section).foregroundStyle(AOMColor.text)
+            }
             FilesActivitySection(log: FilesActivityLog.shared)
-            diskImageSection
         }
     }
 
@@ -301,6 +312,25 @@ struct FilesPage: View {
 
     // MARK: Favorites
 
+    /// 7.36: points a missing favorite at the folder's new place, in the same
+    /// slot (so its ⌘⌥ number stays).
+    private func relinkFavorite(at index: Int) {
+        guard !FilesPageSamples.enabled, settings.favorites.indices.contains(index) else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Relink"
+        panel.message = "Choose where “\((settings.favorites[index] as NSString).lastPathComponent)” is now."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let old = settings.favorites[index]
+        guard !settings.favorites.contains(url.path) else { toast.show("That folder is already a favorite"); return }
+        settings.favorites[index] = url.path
+        toast.show("Relinked to \((url.path as NSString).abbreviatingWithTildeInPath)", action: {
+            if let current = settings.favorites.firstIndex(of: url.path) { settings.favorites[current] = old }
+        })
+    }
+
     private var favoritesSection: some View {
         AOMSection("Favorites", detail: favorites.isEmpty ? nil : "\(favorites.count)",
                    help: "The dialog panel lists these folders in this order. With the shortcut option on, ⌘⌥1 goes to the first, ⌘⌥2 to the second and so on.") {
@@ -315,7 +345,8 @@ struct FilesPage: View {
                                  selected: currentSelection == .favorite(path), select: { selection = .favorite(path) },
                                  move: { if !FilesPageSamples.enabled { settings.moveFavorite(from: index, to: $0) } },
                                  insert: { folders in insertFavorites(folders, at: index) },
-                                 remove: { removeFavorite(path) })
+                                 remove: { removeFavorite(path) },
+                                 relink: { relinkFavorite(at: index) })
             }
             HStack(spacing: AOMSpace.x2) {
                 Button("Add Folder…") { addFavorite() }

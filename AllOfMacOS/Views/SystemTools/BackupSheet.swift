@@ -71,7 +71,7 @@ struct BackupSheet: View {
                         .progressViewStyle(.linear)
                 } else {
                     Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
-                        .joined(separator: " · ") + (set.lastSummary.map { " — \($0)" } ?? ""))
+                        .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? ""))
                         .font(AOMFont.caption)
                         .foregroundStyle(set.lastFailed ? AOMColor.dangerText : AOMColor.textSecondary)
                         .lineLimit(2)

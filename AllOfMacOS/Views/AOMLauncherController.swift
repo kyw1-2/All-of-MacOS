@@ -274,6 +274,12 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         panel?.invalidateShadow()
     }
 
+    /// 7.36 (§15): after the drawn launcher grows or shrinks inside the
+    /// panel, its shadow is taken again from the new outline.
+    func refreshShadow() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.panel?.invalidateShadow() }
+    }
+
     private func makePanel() -> AOMLauncherPanel {
         let panel = AOMLauncherPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                                      styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],

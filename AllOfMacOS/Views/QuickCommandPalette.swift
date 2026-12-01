@@ -203,6 +203,14 @@ struct QuickCommandPalette: View {
         case bookmarks = "Bookmarks"
         case files = "Files"
         case fallback = "Search with"
+
+        /// 7.36 (§15): the empty launcher leads with what was used lately —
+        /// searches, the event about to start, clips, captures and files —
+        /// then the commands.
+        static let emptyOrder: [Section] = {
+            let lead: [Section] = [.recent, .events, .clipboard, .captures, .recentFiles]
+            return lead + allCases.filter { !lead.contains($0) }
+        }()
     }
 
     /// Pure search and keyboard decisions, split from the view so they are
@@ -270,7 +278,7 @@ struct QuickCommandPalette: View {
                     return item
                 }
                 let rest = ranked.filter { !suggested.contains($0.id) }
-                return suggestions + Section.allCases.flatMap { section in rest.filter { $0.section == section } }
+                return suggestions + Section.emptyOrder.flatMap { section in rest.filter { $0.section == section } }
             }
             // Fuzzy matches (rank 4) are ordered by how well they match:
             // "pms" puts Paste and Match Style before Pick Color from Screen.

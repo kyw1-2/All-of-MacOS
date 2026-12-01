@@ -477,7 +477,7 @@ extension QuickCommandPalette {
         let details = "\(event.title) · \(PaletteSchedule.dayTitle(event.start, now: now)) \(timing)\(event.location.map { " · \($0)" } ?? "")"
         secondaries.append(PaletteAction(title: "Copy Details", symbol: "doc.on.doc") { copyToClipboard(details, announce: event.title) })
         var row = screenRow("event.\(event.id)", event.title,
-                            [timing, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+                            [timing, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine(),
                             icon: event.meetingLink != nil ? "video" : "calendar", group: group, section: section,
                             primary: event.meetingLink.map { link in
                                 PaletteAction(title: "Join Meeting", symbol: "video") { NSWorkspace.shared.open(link) }
@@ -488,12 +488,21 @@ extension QuickCommandPalette {
         return row
     }
 
-    /// The empty launcher: the next two events today (none after they end).
+    /// The empty launcher: an event under way or starting within the hour
+    /// (7.36, §15: only then; My Schedule keeps the whole list).
     func upNextItems(now: Date = Date()) -> [PaletteItem] {
         guard !isSearching, navigation.isRoot, schedule.access == .granted, let events = schedule.events else { return [] }
-        let calendar = Calendar.current
-        return events.filter { !$0.isAllDay && $0.end > now && calendar.isDate($0.start, inSameDayAs: now) }
-            .prefix(2).map { eventRow($0, group: nil, now: now) }
+        return Self.upNext(events, now: now).map { eventRow($0, group: nil, now: now) }
+    }
+
+    /// Pure: at most two timed events today that are on now or start
+    /// within `window`.
+    static func upNext(_ events: [PaletteSchedule.Event], now: Date, window: TimeInterval = 3600,
+                       calendar: Calendar = .current) -> [PaletteSchedule.Event] {
+        Array(events.filter {
+            !$0.isAllDay && $0.end > now && $0.start <= now.addingTimeInterval(window)
+                && calendar.isDate($0.start, inSameDayAs: now)
+        }.prefix(2))
     }
 
     func eventSearchItems() -> [PaletteItem] {
@@ -550,7 +559,7 @@ extension QuickCommandPalette {
         }
         actions.append(PaletteAction(title: "Open in Contacts", symbol: "person.crop.circle") { PaletteContacts.open(person) })
         var row = screenRow("contact.\(person.id)", person.name,
-                            [person.organization, person.emails.first ?? person.phones.first].compactMap { $0 }.joined(separator: " · "),
+                            [person.organization, person.emails.first ?? person.phones.first].compactMap { $0 }.aomMetaLine(),
                             icon: "person.crop.circle.fill", group: group, section: section,
                             primary: actions[0], secondaries: Array(actions.dropFirst()))
         row.sendText = person.emails.first ?? person.phones.first

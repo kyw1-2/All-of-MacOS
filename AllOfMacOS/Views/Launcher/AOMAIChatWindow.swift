@@ -112,7 +112,7 @@ struct AOMAIChatWindowView: View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Ask a follow-up…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.title3)
                 .lineLimit(1...8)
                 .focused($composerFocused)
                 .onSubmit(send)

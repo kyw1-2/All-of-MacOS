@@ -477,7 +477,7 @@ struct ClipboardStudioView: View {
     /// selection.
     private func libraryRow(_ entry: ClipboardEntry) -> some View {
         let detail = [entry.kind.displayName, Self.listSource(entry), AOMRelativeTime.string(entry.lastCopiedAt)]
-            .compactMap { $0 }.joined(separator: " · ")
+            .compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x2) {
             Group {
                 if entry.kind == .color, let hex = entry.text {
@@ -709,7 +709,7 @@ struct ClipboardStudioView: View {
                         .accessibilityAction { beginRename(entry) }
                 }
                 Text([entry.kind.displayName, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
-                        .compactMap { $0 }.joined(separator: " · "))
+                        .compactMap { $0 }.aomMetaLine())
                     .font(AOMFont.callout)
                     .foregroundStyle(AOMColor.textSecondary)
                     .lineLimit(1)
@@ -1454,6 +1454,12 @@ struct ClipboardLockNotice: View {
         .lineLimit(wrap ? nil : 1)
         .fixedSize(horizontal: false, vertical: wrap)
         .accessibilityElement(children: .combine)
+        // 7.36 (Codex Clipboard P1): VoiceOver can try again from the notice.
+        .accessibilityActions {
+            if !store.isLoading {
+                Button("Try Again") { Task { await store.recoverStorage() } }
+            }
+        }
     }
 
     @ViewBuilder private var action: some View {

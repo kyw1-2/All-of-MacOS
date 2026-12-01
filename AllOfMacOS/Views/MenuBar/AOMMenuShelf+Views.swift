@@ -49,7 +49,7 @@ struct AOMMenuShelfView: View {
                                         MenuBarItemGlyph(item: item, size: 20)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(item.displayName).lineLimit(1)
-                                            Text([item.group, item.detail, item.ownerName].compactMap { $0 }.joined(separator: " · ")).font(AOMFont.caption)
+                                            Text([item.group, item.detail, item.ownerName].compactMap { $0 }.aomMetaLine()).font(AOMFont.caption)
                                                 .foregroundStyle(.secondary).lineLimit(1)
                                         }
                                         Spacer()

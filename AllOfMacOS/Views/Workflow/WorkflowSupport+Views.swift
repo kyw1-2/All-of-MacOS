@@ -215,7 +215,7 @@ struct CheatSheetView: View {
                 VStack(spacing: 10) {
                     Spacer()
                     Image(systemName: "hand.tap")
-                        .font(.system(size: 36))
+                        .font(.system(size: AOMDisplaySize.glyph))
                         .foregroundColor(.secondary.opacity(0.6))
                     Text("No configured triggers for \(app)")
                         .font(.callout)
@@ -231,7 +231,7 @@ struct CheatSheetView: View {
                                 // Trigger icon & name
                                 HStack(spacing: 8) {
                                     Image(systemName: triggerIcon(for: trigger))
-                                        .font(.system(size: 14))
+                                        .font(.title3)
                                         .foregroundColor(.accentColor)
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -259,7 +259,7 @@ struct CheatSheetView: View {
                                     ForEach(Array(trigger.actions.filter(\.isEnabled).enumerated()), id: \.offset) { idx, action in
                                         if idx > 0 {
                                             Image(systemName: "chevron.right")
-                                                .font(.system(size: 9))
+                                                .font(.caption2)
                                                 .foregroundColor(.secondary)
                                         }
                                         Text(action.displayName)

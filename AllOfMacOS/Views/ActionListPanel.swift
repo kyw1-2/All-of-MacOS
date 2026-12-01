@@ -22,6 +22,11 @@ struct ActionCardView: View {
     var onCopy: () -> Void = {}
     var onAddInside: () -> Void = {}
     var onAddElse: () -> Void = {}
+    /// 7.36 (UX-08): the list of an If/Else this step is in, and its moves
+    /// to the other list and out of the If.
+    var branch: ActionTree.Branch? = nil
+    var onMoveToOtherBranch: () -> Void = {}
+    var onMoveOut: () -> Void = {}
     /// Workbench 2 (D12): this step's options are open in the step inspector;
     /// the card is outlined in the accent instead of expanding.
     var isInspected = false
@@ -58,7 +63,7 @@ struct ActionCardView: View {
                        size: 26, active: action.isEnabled)
                 .overlay(alignment: .bottomTrailing) {
                     Text("\(index)")
-                        .font(.system(size: 9, weight: .bold).monospacedDigit())
+                        .font(.caption2.weight(.bold).monospacedDigit())
                         .foregroundStyle(AOMColor.textSecondary)
                         .padding(.horizontal, 3)
                         .frame(minWidth: 14, minHeight: 14)
@@ -69,7 +74,11 @@ struct ActionCardView: View {
                 .padding(.trailing, AOMSpace.x0_5)
                 .accessibilityLabel("Step \(index)")
 
-            if isElse {
+            // 7.36 (UX-08): every step of an If says which list it is in.
+            if let branch {
+                AOMStatusPill(branch == .then ? "Then" : "Else", tone: .neutral,
+                              symbol: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
+            } else if isElse {
                 AOMStatusPill("Else", tone: .neutral, symbol: "arrow.triangle.branch")
             }
 
@@ -146,7 +155,7 @@ struct ActionCardView: View {
     @ViewBuilder private var stepMenuItems: some View {
         Button("Change Action…", action: onChangeAction)
         if action.actionType.canContainChildren {
-            Button(action.actionType == .toggleOnOff ? "Add to On…" : "Add Inside…", action: onAddInside)
+            Button(action.actionType == .toggleOnOff ? "Add to On…" : (action.actionType == .ifElse ? "Add to Then…" : "Add Inside…"), action: onAddInside)
         }
         if action.actionType.canContainElseChildren {
             Button(action.actionType == .toggleOnOff ? "Add to Off…" : "Add to Else…", action: onAddElse)
@@ -154,6 +163,10 @@ struct ActionCardView: View {
         Divider()
         Button("Move Up", action: onMoveUp)
         Button("Move Down", action: onMoveDown)
+        if let branch {
+            Button(branch == .then ? "Move to Else" : "Move to Then", action: onMoveToOtherBranch)
+            Button("Move Out of the If", action: onMoveOut)
+        }
         Button("Copy", action: onCopy)
         Button("Duplicate", action: onDuplicate)
         Button(action.isEnabled ? "Disable" : "Enable", action: onToggleEnable)

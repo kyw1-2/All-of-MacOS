@@ -343,14 +343,14 @@ extension QuickCommandPalette {
             }
             badge(item, selected: selected)
             Text(item.title)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(destructive ? AOMColor.dangerText : AOMCraftColor.ink)
                 .lineLimit(1)
                 .layoutPriority(1)
             // Beside a detail pane the row is the title alone (Raycast's List).
             if !showsDetailPane {
                 Text(item.subtitle)
-                    .font(.system(size: 12.5))
+                    .font(.callout)
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -358,12 +358,12 @@ extension QuickCommandPalette {
             Spacer(minLength: AOMSpace.x2)
             if let accessory = item.accessory {
                 Text(accessory)
-                    .font(.system(size: 11.5))
+                    .font(.subheadline)
                     .foregroundStyle(AOMCraftColor.inkTertiary)
                     .lineLimit(1)
             } else if isSearching, navigation.isRoot, item.placement == .ranked, !item.pushes {
                 Text(sectionTitle(item.section))
-                    .font(.system(size: 11.5))
+                    .font(.subheadline)
                     .foregroundStyle(AOMCraftColor.inkTertiary)
                     .lineLimit(1)
             }
@@ -410,9 +410,12 @@ extension QuickCommandPalette {
             ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
         let status: String? = item == nil ? (isSearching ? "No match" : nil)
             : item!.isDimmed ? (item!.id.hasPrefix("kill.") ? "Protected" : "Unavailable") : nil
+        // 7.36 (§15): the verb and what it acts on at the left, the keys at the right.
+        let subject = item.flatMap { $0.isDimmed ? nil : Self.footerSubject(verb: $0.primary.title, target: $0.title) }
         return AOMLauncherFooterBar(
             breadcrumbSymbol: navigation.current?.symbol ?? "command",
             breadcrumbPath: path,
+            subject: subject,
             primaryTitle: item?.primary.title,
             primaryDestructive: item?.primary.isDestructive ?? false,
             status: status,
@@ -422,11 +425,24 @@ extension QuickCommandPalette {
             onActionsPanel: { toggleActions(item) })
     }
 
+    /// Pure: the footer's "Open" and "Safari" — the verb without its "…",
+    /// and the target unless the verb already names it ("Quit Safari").
+    static func footerSubject(verb: String, target: String) -> (verb: String, target: String) {
+        var action = verb.trimmingCharacters(in: .whitespaces)
+        if action.hasSuffix("…") { action.removeLast() }
+        let object = target.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines).first ?? ""
+        guard !action.isEmpty else { return (object, "") }
+        if object.isEmpty || action.localizedCaseInsensitiveContains(object) { return (action, "") }
+        if object.lowercased().hasPrefix(action.lowercased() + " ") { return (object, "") }
+        return (action, object)
+    }
+
     /// Every action of the selected row (⌘K): ↑↓ to move, ↩ to run, esc to close.
     func actionPanel(_ item: PaletteItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(item.title)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x3)
@@ -440,7 +456,7 @@ extension QuickCommandPalette {
                 } label: {
                     HStack(spacing: AOMSpace.x2 + 2) {
                         Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.callout.weight(.medium))
                             .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
                             .frame(width: AOMIcon.row)
                             .accessibilityHidden(true)

@@ -1,0 +1,189 @@
+import SwiftUI
+
+// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §12, UX-07): Focus is the session.
+// The time left sits large in the middle of the page with the phase named in
+// words and a symbol (so focus, break and waiting differ without colour), and
+// the start or the running controls stay in that same place. Under it, today's
+// sessions run along a time band that leaves empty what wasn't recorded. Only
+// this stage follows the second; the band follows the minute.
+
+/// The session in front: phase, time left, progress and its controls.
+struct FocusStage: View {
+    @ObservedObject var session: FocusSessionController
+    let ticker: FocusTicker
+    @ObservedObject var settings: FocusSettingsStore
+    @StateObject private var tick: AOMPageObservation
+
+    init(session: FocusSessionController, ticker: FocusTicker, settings: FocusSettingsStore) {
+        self.session = session
+        self.ticker = ticker
+        self.settings = settings
+        _tick = StateObject(wrappedValue: AOMPageObservation([ticker.aomChanges]))
+    }
+
+    var body: some View {
+        content
+            .aomObserving(tick)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, AOMSpace.x6)
+            .padding(.horizontal, AOMSpace.x4)
+            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+    }
+
+    @ViewBuilder private var content: some View {
+        let now = ticker.now
+        let timer = session.timer
+        let plan = settings.settings.plan
+        VStack(spacing: AOMSpace.x3) {
+            if let run = timer.run {
+                phaseLabel(run.isPaused ? "\(run.phase.title), paused" : run.phase.title,
+                           symbol: run.isPaused ? "pause.circle" : Self.symbol(for: run.phase))
+                Text(FocusDurationFormat.countdown(run.remaining(at: now)))
+                    .font(AOMFont.focusStage)
+                    .foregroundStyle(AOMColor.text)
+                    .contentTransition(.numericText())
+                    .accessibilityLabel("\(FocusDurationFormat.spoken(run.remaining(at: now))) left")
+                ProgressView(value: run.progress(at: now))
+                    .progressViewStyle(.linear)
+                    .tint(AOMModule.focus.hue)
+                    .frame(maxWidth: 320)
+                    .accessibilityHidden(true)
+                let detail = FocusSessionHeader.runningDetail(run: run, timer: timer, now: now)
+                if !detail.isEmpty {
+                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).monospacedDigit()
+                }
+                HStack(spacing: AOMSpace.x2) {
+                    if run.isPaused {
+                        Button { session.resume() } label: { Label("Resume", systemImage: "play.fill") }
+                            .aomPrimaryButton()
+                            .help("Continues the \(run.phase.title.lowercased())")
+                    } else {
+                        Button { session.pause() } label: { Label("Pause", systemImage: "pause.fill") }
+                            .help("Pauses the countdown")
+                    }
+                    Button { session.skip() } label: {
+                        Label(FocusSessionHeader.skipTitle(run: run, plan: timer.plan), systemImage: "forward.end.fill")
+                    }
+                    .help(run.phase == .focus ? "Ends this focus early and starts the break" : "Ends the break and starts the next focus")
+                    Button { session.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+                        .help("Ends the session; focused minutes stay in the log")
+                }
+                .controlSize(.large)
+            } else {
+                phaseLabel("Ready to focus", symbol: "hourglass")
+                Text(FocusDurationFormat.countdown(plan.length(of: .focus)))
+                    .font(AOMFont.focusStage)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .accessibilityLabel("\(plan.focusMinutes) minutes")
+                Text(FocusSessionHeader.idleDetail(plan: plan))
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Button { session.start() } label: { Label("Start Focus", systemImage: "play.fill") }
+                    .aomPrimaryButton()
+                    .controlSize(.large)
+                    .aomShortcut(.return, modifiers: [.command])
+                    .help("Starts a \(plan.focusMinutes) min focus (⌘↩)")
+                FocusLengthPicker(session: session, settings: settings)
+            }
+        }
+    }
+
+    /// The phase in words and a symbol (not colour alone).
+    private func phaseLabel(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(AOMFont.headline)
+            .foregroundStyle(AOMColor.text)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Pure: each phase's own symbol — a timer, a cup, a walk.
+    static func symbol(for phase: FocusPhase) -> String {
+        switch phase {
+        case .focus: return "timer"
+        case .shortBreak: return "cup.and.saucer"
+        case .longBreak: return "figure.walk"
+        }
+    }
+}
+
+/// Today's sessions along a time band: finished ones filled, stopped ones
+/// outlined, and nothing where nothing was recorded.
+struct FocusTodayBand: View {
+    @ObservedObject var log: FocusLogStore
+
+    var body: some View {
+        AOMPageTimeline(every: 60) { context in
+            let now = context.date
+            let today = Self.today(log.entries, now: now)
+            let axis = Self.axis(for: today, now: now)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack {
+                    Text("Today").font(AOMFont.section)
+                    Spacer()
+                    Text(Self.caption(today)).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).monospacedDigit()
+                }
+                GeometryReader { proxy in
+                    let width = proxy.size.width
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(AOMColor.track)
+                        ForEach(today) { entry in
+                            let frame = Self.span(entry, axis: axis, width: width)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(entry.completed ? AOMModule.focus.hue : AOMModule.focus.hue.opacity(0.25))
+                                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .strokeBorder(AOMModule.focus.hue, style: StrokeStyle(lineWidth: 1, dash: entry.completed ? [] : [3, 2])))
+                                .frame(width: max(2, frame.width), height: 18)
+                                .offset(x: frame.minX)
+                                .help("\(entry.start.formatted(date: .omitted, time: .shortened))–\(entry.end.formatted(date: .omitted, time: .shortened))\(entry.completed ? "" : ", stopped early")")
+                        }
+                    }
+                    .frame(height: 18)
+                }
+                .frame(height: 18)
+                HStack {
+                    Text(axis.start.formatted(date: .omitted, time: .shortened))
+                    Spacer()
+                    Text(axis.end.formatted(date: .omitted, time: .shortened))
+                }
+                .font(AOMFont.caption.monospacedDigit())
+                .foregroundStyle(AOMColor.textTertiary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Today's focus: \(Self.caption(today))")
+        }
+    }
+
+    /// Pure: today's sessions (those that ended after midnight), oldest first.
+    static func today(_ entries: [FocusLogEntry], now: Date, calendar: Calendar = .current) -> [FocusLogEntry] {
+        let midnight = calendar.startOfDay(for: now)
+        return entries.filter { $0.end > midnight && $0.start <= now }.sorted { $0.start < $1.start }
+    }
+
+    /// Pure: the band's hours — from the earlier of 8 am and the first session
+    /// (on the hour) to the later of now and the last session (on the hour).
+    static func axis(for entries: [FocusLogEntry], now: Date, calendar: Calendar = .current) -> DateInterval {
+        let midnight = calendar.startOfDay(for: now)
+        let morning = calendar.date(byAdding: .hour, value: 8, to: midnight) ?? midnight
+        let first = entries.first.map { max(midnight, $0.start) } ?? morning
+        let start = calendar.dateInterval(of: .hour, for: min(first, morning, now))?.start ?? midnight
+        let last = max(now, entries.map(\.end).max() ?? now)
+        let end = calendar.dateInterval(of: .hour, for: last)?.end ?? last
+        return DateInterval(start: start, end: max(end, start.addingTimeInterval(3600)))
+    }
+
+    /// Pure: where a session sits on a band `width` wide.
+    static func span(_ entry: FocusLogEntry, axis: DateInterval, width: CGFloat) -> (minX: CGFloat, width: CGFloat) {
+        let total = axis.duration
+        guard total > 0, width > 0 else { return (0, 0) }
+        let from = max(axis.start, entry.start), to = min(axis.end, entry.end)
+        let x = CGFloat(from.timeIntervalSince(axis.start) / total) * width
+        return (x, max(0, CGFloat(to.timeIntervalSince(from) / total) * width))
+    }
+
+    static func caption(_ today: [FocusLogEntry]) -> String {
+        let finished = today.filter(\.completed).count
+        let minutes = Int(today.reduce(0) { $0 + $1.focusedSeconds } / 60)
+        if today.isEmpty { return "No sessions yet" }
+        return "\(finished) finished · \(FocusTodaySection.hours(minutes)) focused"
+    }
+}

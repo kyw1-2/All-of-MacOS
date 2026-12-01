@@ -54,14 +54,14 @@ struct TextActionsPreviewPane: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMSectionTitle("Live Preview") {
                 AOMInfoButton(help, topic: "Live Preview")
-                if selectedAction == nil {
-                    Picker("Sample Text", selection: $barSample) {
-                        ForEach(TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(minWidth: 96)
-                    .layoutPriority(1)
+                // 7.36 (spec §10): the samples (Korean, a link, long JSON …)
+                // are the stage's own picker, whatever is selected.
+                Picker("Sample Text", selection: $barSample) {
+                    ForEach(TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                 }
+                .labelsHidden()
+                .frame(minWidth: 96)
+                .layoutPriority(1)
             }
             TextActionsPreviewBox(settings: settings, sample: sample)
             if let selectedAction, !actionIsOn {

@@ -136,7 +136,7 @@ final class ScreenRulerOverlayController {
         }
         pointerMoved()
         render(.all)
-        showNotice("Drag to measure an area · ⇧ keep · ⌘C copy · Space pt/px · Esc exit", seconds: 4)
+        showNotice("Drag to measure an area. ⇧ keeps, ⌘C copies, Space pt/px, Esc exits.", seconds: 4)
         announce("Screen ruler. Move the pointer to measure, drag to measure an area. Escape exits.")
     }
 

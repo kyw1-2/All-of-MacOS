@@ -181,6 +181,60 @@ final class AOM736Tests: XCTestCase {
         XCTAssertTrue(old.mayHaveLeftMac)
     }
 
+    // MARK: UX-08 — an If/Else step moves between its lists
+
+    func testAStepMovesBetweenThenAndElseAndOutOfTheIf() throws {
+        var branch = TriggerAction(actionType: .ifElse)
+        let first = TriggerAction(actionType: .snapWindowLeft), second = TriggerAction(actionType: .snapWindowRight)
+        let other = TriggerAction(actionType: .wait)
+        branch.parameters.children = [first]
+        branch.parameters.elseChildren = [second, other]
+        let after = TriggerAction(actionType: .wait)
+        let steps = [branch, after]
+        let rows = ActionTree.rows(steps)
+        XCTAssertEqual(rows.first { $0.id == first.id }?.branch, .then)
+        XCTAssertEqual(rows.first { $0.id == second.id }?.branch, .otherwise)
+        XCTAssertNil(rows.first { $0.id == after.id }?.branch)
+        // Else's one step to Then: it joins the end of Then; the rest stays.
+        let moved = try XCTUnwrap(ActionTree.movedToOtherBranch(steps, step: second.id))
+        XCTAssertEqual(moved[0].parameters.children?.map(\.id), [first.id, second.id])
+        XCTAssertEqual(moved[0].parameters.elseChildren?.map(\.id), [other.id])
+        XCTAssertNil(ActionTree.problem(moved), "the moved recipe is still valid")
+        // Out of the If: right after it, at the top level.
+        let out = try XCTUnwrap(ActionTree.movedOutOfContainer(steps, step: other.id))
+        XCTAssertEqual(out.map(\.id), [branch.id, other.id, after.id])
+        XCTAssertNil(ActionTree.movedToOtherBranch(steps, step: after.id), "a top-level step has no other branch")
+    }
+
+    // MARK: UX-06 / UX-07 — the Activity axis and the Focus band
+
+    @MainActor
+    func testTheActivityKeysStayOnTheAxisAndTheFocusBandLeavesGapsEmpty() {
+        XCTAssertEqual(StatisticsView.step(from: nil, by: -1, count: 7), 6, "from the newest span")
+        XCTAssertEqual(StatisticsView.step(from: 0, by: -1, count: 7), 0)
+        XCTAssertEqual(StatisticsView.step(from: 6, by: 1, count: 7), 6)
+        XCTAssertEqual(StatisticsView.step(from: 3, by: 1, count: 7), 4)
+        let calendar = Calendar(identifier: .gregorian)
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 0))!
+        func at(_ hour: Double) -> Date { day.addingTimeInterval(hour * 3600) }
+        let morning = FocusLogEntry(start: at(9), end: at(9.5), plannedMinutes: 25, focusedSeconds: 1500, completed: true)
+        let stopped = FocusLogEntry(start: at(13), end: at(13.25), plannedMinutes: 25, focusedSeconds: 900, completed: false)
+        let yesterday = FocusLogEntry(start: at(-5), end: at(-4.5), plannedMinutes: 25, focusedSeconds: 1500, completed: true)
+        let now = at(15.5)
+        let today = FocusTodayBand.today([yesterday, stopped, morning], now: now, calendar: calendar)
+        XCTAssertEqual(today.map(\.id), [morning.id, stopped.id])
+        let axis = FocusTodayBand.axis(for: today, now: now, calendar: calendar)
+        XCTAssertEqual(axis.start, at(8))
+        XCTAssertEqual(axis.end, at(16))
+        let first = FocusTodayBand.span(morning, axis: axis, width: 800)
+        let second = FocusTodayBand.span(stopped, axis: axis, width: 800)
+        XCTAssertEqual(first.minX, 100, accuracy: 0.001)
+        XCTAssertEqual(first.width, 50, accuracy: 0.001)
+        XCTAssertGreaterThan(second.minX, first.minX + first.width, "the time between them stays empty")
+        XCTAssertEqual(FocusTodayBand.caption(today), "1 finished · 40 min focused")
+        XCTAssertEqual(FocusStage.symbol(for: .shortBreak), "cup.and.saucer", "phases differ without colour")
+    }
+
     // MARK: P2-07 — the note's destination is said before typing
 
     func testQuickEntrySaysANoteGoesToClipboardHistory() throws {

@@ -241,7 +241,7 @@ struct VPNSheet: View {
         if service.kindTitle.caseInsensitiveCompare(service.name) != .orderedSame { parts.append(service.kindTitle) }
         if !service.enabled { parts.append("turned off in Settings") }
         if let backend = tailscaleBehindTunnel(service) { parts.append("Tailscale is \(backend.title.lowercased())") }
-        return parts.joined(separator: " · ")
+        return parts.aomMetaLine()
     }
 
     /// macOS reports Tailscale's tunnel as connected while Tailscale itself
@@ -320,7 +320,7 @@ struct VPNSheet: View {
                 AOMSettingRow("Exit node", detail: status.exitNode ?? (status.exitNodeOptions > 0
                     ? "None · \(status.exitNodeOptions) available in the Tailscale app" : "None")) { EmptyView() }
                 if !status.health.isEmpty {
-                    AOMSettingRow("Health", detail: status.health.joined(separator: " · ")) { EmptyView() }
+                    AOMSettingRow("Health", detail: status.health.joined(separator: ", ")) { EmptyView() }
                 }
             } else {
                 AOMInlineEmpty(symbol: "point.3.filled.connected.trianglepath.dotted",

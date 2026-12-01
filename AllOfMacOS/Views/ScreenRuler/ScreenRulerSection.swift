@@ -57,7 +57,7 @@ struct ScreenRulerSection: View {
 
     private var rulerSection: some View {
         AOMSection("Screen ruler", help: Self.help,
-                   footer: "⇧ keeps a measurement · ⌘C copies it · Space switches pt and px · arrow keys move one pixel · Esc or right-click ends") {
+                   footer: "⇧ keeps a measurement, ⌘C copies it, Space switches pt and px, the arrow keys move one pixel, and Esc or a right-click ends.") {
             if !permissionGranted {
                 AOMNotice(.warning, "Screen Recording is off",
                           detail: "The ruler reads the screen to find edges.") {

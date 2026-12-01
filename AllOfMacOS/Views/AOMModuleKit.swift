@@ -842,7 +842,7 @@ struct AOMStatusHeader<Actions: View>: View {
                     .animation(reduceMotion ? nil : .linear(duration: 0.9), value: progress)
                 VStack(spacing: 0) {
                     Text(figure)
-                        .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit())
                         .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
                         .contentTransition(reduceMotion ? .opacity : .numericText())
                         .lineLimit(1)

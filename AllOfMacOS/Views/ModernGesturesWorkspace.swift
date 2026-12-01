@@ -1292,6 +1292,9 @@ struct ModernGesturesWorkspace: View {
             onCopy: { step { _, action in ActionClipboard.copied = action } },
             onAddInside: { browse(parent: row.id) },
             onAddElse: { browse(parent: row.id, alternate: true) },
+            branch: row.branch,
+            onMoveToOtherBranch: { reorderSteps(in: id) { ActionTree.movedToOtherBranch($0, step: row.id) } },
+            onMoveOut: { reorderSteps(in: id) { ActionTree.movedOutOfContainer($0, step: row.id) } },
             isInspected: inspected
         )
         .disabled(explicitSelection != id)

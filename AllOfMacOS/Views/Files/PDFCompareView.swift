@@ -216,7 +216,7 @@ private struct PDFComparePane: View {
                     AOMNotice(.error, "Can't Read This PDF", detail: problem).padding(AOMSpace.x4)
                 } else if pane.locked {
                     VStack(spacing: AOMSpace.x3) {
-                        Image(systemName: "lock.doc").font(.system(size: 30, weight: .light)).foregroundStyle(AOMColor.textSecondary)
+                        Image(systemName: "lock.doc").font(.largeTitle.weight(.light)).foregroundStyle(AOMColor.textSecondary)
                         Text("This PDF needs its password").font(AOMFont.section)
                         HStack {
                             SecureField("Password", text: $password).frame(width: 200)

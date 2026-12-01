@@ -149,7 +149,7 @@ struct MediaConvertView: View {
         if model.jobs.isEmpty { return "" }
         var parts = ["\(done) of \(model.jobs.count) converted"]
         if failed > 0 { parts.append("\(failed) failed") }
-        return parts.joined(separator: " · ")
+        return parts.aomMetaLine()
     }
 
     private func row(_ job: MediaConvertModel.Job) -> some View {

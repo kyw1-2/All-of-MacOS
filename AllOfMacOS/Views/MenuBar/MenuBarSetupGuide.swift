@@ -77,7 +77,7 @@ struct MenuBarSetupGuide: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Menu Bar Setup").font(AOMFont.focus)
-            Text("With AOM you can set up your menu bar items to be:").font(.system(size: 14))
+            Text("With AOM you can set up your menu bar items to be:").font(.title3)
             VStack(spacing: 10) {
                 sectionRow(.shown, icons: ["message.fill", "cloud.fill", "key.fill"],
                            text: "Always in your menu bar.")
@@ -87,7 +87,7 @@ struct MenuBarSetupGuide: View {
                            text: "Out of sight until you ⌥-click ❮ or choose Show All.")
             }
             Text("You can also choose where new menu bar items go, and save layouts as presets.")
-                .font(.system(size: 12.5)).foregroundStyle(AOMColor.textSecondary)
+                .font(.callout).foregroundStyle(AOMColor.textSecondary)
         }
     }
 
@@ -119,7 +119,7 @@ struct MenuBarSetupGuide: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Allow AOM to control menu bar items").font(AOMFont.focus)
             Text("AOM needs your permission to manage menu bar items. Follow these steps to authorize it:")
-                .font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
+                .font(.body).fixedSize(horizontal: false, vertical: true)
             permissionCard(title: "Accessibility Permissions:", required: true,
                            detail: "AOM requires Accessibility access on your Mac so that it can show and hide your menu bar items and click them for you.",
                            granted: axTrusted, grantedText: "AOM has the required Accessibility Permissions",
@@ -136,7 +136,7 @@ struct MenuBarSetupGuide: View {
                 }
             }
             Text("If a switch is off, turn on All of MacOS in the list. If it is missing, click + and choose All of MacOS in Applications.")
-                .font(.system(size: 11.5)).foregroundStyle(AOMColor.textTertiary).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(AOMColor.textTertiary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -147,7 +147,7 @@ struct MenuBarSetupGuide: View {
                 .font(.title)
                 .foregroundStyle(granted ? AOMColor.successText : (required ? AOMColor.warningText : AOMColor.textTertiary))
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(title).font(.body.weight(.semibold))
                 Text(detail).font(.callout).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
                 if granted {
                     Text(grantedText).font(.callout.weight(.medium)).foregroundStyle(AOMColor.successText)
@@ -183,8 +183,8 @@ struct MenuBarSetupGuide: View {
 
     private func step(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(AOMColor.accent).frame(width: 20)
-            Text(text).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: symbol).font(.title3).foregroundStyle(AOMColor.accent).frame(width: 20)
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

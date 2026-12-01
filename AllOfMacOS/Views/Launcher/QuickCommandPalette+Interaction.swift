@@ -365,7 +365,7 @@ extension QuickCommandPalette {
 
     func emojiRow(_ emoji: PaletteEmoji, group: String?) -> PaletteItem {
         var row = screenRow("emoji.\(emoji.glyph)", emoji.displayName,
-                            [emoji.otherName, emoji.codePoints].compactMap { $0 }.joined(separator: " · "), icon: "face.smiling", group: group,
+                            [emoji.otherName, emoji.codePoints].compactMap { $0 }.aomMetaLine(), icon: "face.smiling", group: group,
                             section: .emoji,
                             primary: PaletteAction(title: "Type Emoji", symbol: "keyboard") {
                                 PaletteRecentEmoji.record(emoji.glyph)
@@ -448,7 +448,7 @@ extension QuickCommandPalette {
                     isFieldFocused = true
                 } label: {
                     HStack(spacing: 4) {
-                        if let kind { Image(systemName: kind.symbol).font(.system(size: 10.5, weight: .semibold)) }
+                        if let kind { Image(systemName: kind.symbol).font(.caption2.weight(.semibold)) }
                         Text(Self.filterTitle(kind)).font(.callout.weight(on ? .semibold : .regular))
                     }
                     .foregroundStyle(on ? AOMColor.accent : AOMCraftColor.inkSecondary)

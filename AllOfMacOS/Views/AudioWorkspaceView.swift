@@ -1091,10 +1091,12 @@ private struct ApplicationAudioRow: View {
     /// so only an error is shown then.
     @ViewBuilder private var detailLine: some View {
         if let error = app.error {
+            // 7.36 (Codex Audio P1): the whole reason, without the pointer.
             Text(error)
                 .font(AOMFont.caption)
                 .foregroundStyle(AOMColor.warningText)
-                .lineLimit(1)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
                 .help(error)
         } else if service.soundEnabled {
             Text(app.processingStatus)
@@ -1277,7 +1279,7 @@ private struct ApplicationAudioEffects: View {
                     set: { service.setOutputRoute(uid: $0.isEmpty ? nil : $0, bundleID: app.bundleID) })) {
                     Text("System Default").tag("")
                     if let uid = app.outputDeviceUID, !availableOutputs.contains(where: { $0.uid == uid }) {
-                        Text("Disconnected — using default").tag(uid)
+                        Text("Disconnected, using the default").tag(uid)
                     }
                     ForEach(availableOutputs) { Text($0.name).tag($0.uid) }
                 }

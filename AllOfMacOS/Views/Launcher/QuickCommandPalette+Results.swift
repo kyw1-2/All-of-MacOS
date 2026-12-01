@@ -69,10 +69,10 @@ extension QuickCommandPalette {
         let quittable = entries.filter { !$0.isProtected }.count
         return entries.map { entry in
             let image = entry.kind == .process ? nil : entry.path.flatMap(Self.bundlePath).map { session.icon(forPath: $0) }
-            let origin = [entry.kind.label, entry.owner.map { entry.kind == .process ? "from \($0)" : $0 }]
-                .compactMap { $0 }.joined(separator: " · ")
+            // 7.36 (UX-10): "Helper of Safari", "Process from Xcode" — one part.
+            let origin = entry.owner.map { "\(entry.kind.label) \(entry.kind == .process ? "from" : "of") \($0)" } ?? entry.kind.label
             let place = entry.kind == .process ? entry.path.map { ($0 as NSString).abbreviatingWithTildeInPath } : nil
-            let subtitle = ["PID \(entry.pid)", origin, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            let subtitle = ["PID \(entry.pid)", origin, place].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine()
             if entry.isProtected {
                 return screenRow(entry.id, entry.name, subtitle + " · keeps your session running",
                                  icon: "lock", group: "Not ended from here", primary: PaletteAction(title: "Protected") {},
@@ -124,7 +124,7 @@ extension QuickCommandPalette {
             }
             let state = PaletteKillApps.quitState(askedAt: screens.quitting[entry.pid], now: now)
             var accessory = [PaletteKillApps.memoryDescription(entry.memory), entry.isHidden ? "Hidden" : nil]
-                .compactMap { $0 }.joined(separator: " · ")
+                .compactMap { $0 }.aomMetaLine()
             switch state {
             case .quitting: accessory = "Quitting…"
             case .stillRunning: accessory = "Still running · ⌘K to force quit"
@@ -396,7 +396,7 @@ extension QuickCommandPalette {
                                                  effect: .push(.clipboardCompare(entry.id))) {})
             }
             var item = screenRow("cliphistory.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
-                           [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.joined(separator: " · "),
+                           [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
                            primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {
                                guard copyEntry(entry.id, plainText: false), canPaste, let target else { return }
@@ -557,7 +557,7 @@ extension QuickCommandPalette {
     private func menuBarItemRows() -> [PaletteItem] {
         guard let items = screens.menuBarItems else { return [] }
         return items.map { item in
-            var row = screenRow(item.id, item.title, [item.appName, item.detail].compactMap { $0 }.joined(separator: " · "), icon: "menubar.rectangle",
+            var row = screenRow(item.id, item.title, [item.appName, item.detail].compactMap { $0 }.aomMetaLine(), icon: "menubar.rectangle",
                                 group: item.x > 0 ? "Menu bar, right to left" : "Not placed on screen",
                                 primary: PaletteAction(title: "Open Its Menu", symbol: "cursorarrow.click") {
                                     if !PaletteMenuBarItems.press(item) {

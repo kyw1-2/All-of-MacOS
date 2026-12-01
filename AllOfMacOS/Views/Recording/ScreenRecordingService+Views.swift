@@ -32,7 +32,7 @@ struct ScreenRecordingBarView: View {
                     .animation(AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)), value: isPulsing)
                 Text(service.isPaused ? "PAUSED" : "REC")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AOMColor.dangerText)
             }
             .onAppear { isPulsing = true }
 

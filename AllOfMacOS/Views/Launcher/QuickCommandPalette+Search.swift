@@ -613,7 +613,7 @@ extension QuickCommandPalette {
         clipboardStore.entries.prefix(20).map { entry in
             var item = PaletteItem(
                 id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),
-                subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.joined(separator: " · "),
+                subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                 icon: entry.kind.symbol, section: .clipboard,
                 primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {
                     close(); copyEntry(entry.id, plainText: false)
@@ -846,7 +846,7 @@ extension QuickCommandPalette {
     private func bookmarkItems() -> [PaletteItem] {
         var items = PaletteBookmarkSearch.results(session.bookmarks, query: trimmed, limit: 8).map { bookmark in
             let place = [bookmark.url.host, bookmark.folderPath.isEmpty ? nil : bookmark.folderPath].compactMap { $0 }
-                .joined(separator: " · ")
+                .aomMetaLine()
             return PaletteItem(id: "bookmark.\(bookmark.id)", title: bookmark.title, subtitle: place, icon: "bookmark",
                                section: .bookmarks,
                                primary: PaletteAction(title: "Open in \(bookmark.browser.name)", symbol: "arrow.up.forward.app") {

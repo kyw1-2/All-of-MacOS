@@ -240,7 +240,7 @@ struct FolderCompareView: View {
                 footer(comparison)
             } else if !model.comparing {
                 VStack(spacing: AOMSpace.x3) {
-                    Image(systemName: "folder.badge.questionmark").font(.system(size: 30, weight: .light)).foregroundStyle(AOMColor.textSecondary)
+                    Image(systemName: "folder.badge.questionmark").font(.largeTitle.weight(.light)).foregroundStyle(AOMColor.textSecondary)
                     Text("Pick two folders, such as a work folder and its copy on an external drive.").foregroundStyle(AOMColor.textSecondary)
                     AOMFootnote("Only what's missing is copied; nothing is replaced", detail: "Files of the same size are compared byte by byte. Only what's missing is copied; nothing is replaced.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
@@ -300,7 +300,7 @@ struct FolderCompareView: View {
         FolderCompare.Status.allCases.compactMap { status in
             let count = comparison.count(status)
             return count == 0 ? nil : "\(count) \(status.title.lowercased())"
-        }.joined(separator: " · ")
+        }.joined(separator: ", ")
     }
 
     private func describe(_ side: FolderCompare.Side?) -> String {

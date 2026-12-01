@@ -464,7 +464,7 @@ struct MenuBarItemSettingsList: View {
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             Text("Sets what AOM should do with each app's menu bar items. When searching for menu bar items you can give an icon its own name.")
-                .font(.system(size: 11.5)).foregroundStyle(AOMColor.textSecondary)
+                .font(.subheadline).foregroundStyle(AOMColor.textSecondary)
             let apps = filtered
             VStack(spacing: 0) {
                 ForEach(Array(apps.enumerated()), id: \.element.bundle) { index, app in
@@ -538,7 +538,7 @@ struct MenuBarItemSettingsList: View {
             }
             .frame(width: 40, height: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.item.displayName).font(.system(size: 12.5)).lineLimit(1)
+                Text(entry.item.displayName).font(.callout).lineLimit(1)
                 Text("Text search name: " + (AOMMenuBarAliasStore.shared.alias(for: entry.item.stableKey)?.name ?? "—"))
                     .font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
             }

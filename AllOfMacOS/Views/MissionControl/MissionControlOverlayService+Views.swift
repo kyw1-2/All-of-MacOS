@@ -18,7 +18,7 @@ struct MissionControlTileOverlay: View {
                 Color.clear.contentShape(Rectangle()).allowsHitTesting(false)
                 Button { onClose() } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 20))
+                        .font(.title)
                         .foregroundStyle(.white, .black.opacity(0.55))
                         .shadow(radius: 3)
                 }

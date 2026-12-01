@@ -16,6 +16,8 @@ struct ModernWindowSnappingView: View {
     @State private var hoveredLayout: CustomSnapZone.Layout?
     @StateObject private var toast = AOMToastModel()
     @State private var selectedDisplayID: Int?
+    /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
+    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
     @State private var zoneEdit: ZoneEdit?
 
     private struct ZoneEdit: Identifiable {
@@ -130,9 +132,16 @@ struct ModernWindowSnappingView: View {
                 // controls) of all eleven sections each time it opens.
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     header
-                    // D21: the real displays and the active zones first.
+                    // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §03): the map
+                    // of the real displays takes over half the editing area,
+                    // with its toolbar — on or off, applied or not, the
+                    // display chosen, Edit Zones — and the zone sets as a
+                    // strip under it.
+                    mapToolbar
                     AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
-                                     onEditZones: { editZones(for: $0) })
+                                     onEditZones: { editZones(for: $0) },
+                                     height: Self.mapHeight(for: geometry.size.height))
+                    zoneSetStrip
                     // 7.24: no zones yet — three starter sets instead of an empty screen.
                     if appState.effectiveSnapZones.filter(\.isEnabled).isEmpty, appState.activeSnapProfile == nil {
                         SnapZoneStarterCards()
@@ -141,21 +150,13 @@ struct ModernWindowSnappingView: View {
                     if wide {
                         HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                             LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                titleBarSection
-                                gesturesSection
-                                SwishModifierRolesSection(snapOn: trackpadSnapOn)
-                                gridSection
-                                keyboardSection
-                                dockSection
-                                advancedSection
-                                readinessSection
+                                dragSection
+                                zonesSection
                             }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                dragSection
                                 gallerySection(compact: true)
                                 WindowPinningCard()
-                                zonesSection
                             }
                             // Grows a little on wide windows so rows wrap less;
                             // never below 320 pt, so the layout gallery's
@@ -167,14 +168,21 @@ struct ModernWindowSnappingView: View {
                         gallerySection(compact: false)
                         WindowPinningCard()
                         zonesSection
-                        titleBarSection
-                        gesturesSection
-                        SwishModifierRolesSection(snapOn: trackpadSnapOn)
-                        gridSection
-                        keyboardSection
-                        dockSection
-                        advancedSection
-                        readinessSection
+                    }
+                    DisclosureGroup(isExpanded: $showsMore) {
+                        LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                            titleBarSection
+                            gesturesSection
+                            SwishModifierRolesSection(snapOn: trackpadSnapOn)
+                            gridSection
+                            keyboardSection
+                            dockSection
+                            advancedSection
+                            readinessSection
+                        }
+                        .padding(.top, AOMSpace.x2)
+                    } label: {
+                        Text("Gestures, Keys and Advanced").font(AOMFont.section).foregroundStyle(AOMColor.text)
                     }
                 }
                 .padding(.horizontal, AOMSpace.pageMargin)
@@ -245,6 +253,64 @@ struct ModernWindowSnappingView: View {
     /// The status sentence and which mode is on, once. The two switches are
     /// the first rows of Drag to Snap and Title-bar snap, so the header
     /// carries no control of its own.
+    /// Pure: the map's height, over half of what the window leaves below the
+    /// header, never under 240 pt.
+    static func mapHeight(for windowHeight: CGFloat) -> CGFloat {
+        max(240, (windowHeight - 180) * 0.55)
+    }
+
+    /// The map's toolbar: turning Drag to Snap on, whether it is applied, the
+    /// display chosen, and its zones' editor.
+    private var mapToolbar: some View {
+        let on = appState.currentPreset.snappingEnabled
+        let zonesOn = appState.effectiveSnapZones.filter(\.isEnabled).count
+        let screens = AOMMonitorCanvas.readScreens()
+        let chosen = screens.first { $0.id == selectedDisplayID } ?? screens.first(where: \.isMain)
+        return HStack(spacing: AOMSpace.x3) {
+            Toggle("Drag to Snap", isOn: Binding(get: { on }, set: { appState.setSnappingEnabled($0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            AOMStatusPill(on && appState.globalEnabled ? "Applied" : "Not applied",
+                          tone: on && appState.globalEnabled ? .success : .neutral,
+                          symbol: on && appState.globalEnabled ? "checkmark.circle.fill" : "pause.circle")
+            Text(chosen.map { "\($0.name), \(zonesOn) zone\(zonesOn == 1 ? "" : "s") on" } ?? "No display")
+                .font(AOMFont.callout)
+                .foregroundStyle(AOMColor.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: AOMSpace.x2)
+            Button("Edit Zones…") { editZones(for: selectedDisplayID ?? chosen?.id) }
+                .help("Draw the zones of the display chosen on the map")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Map toolbar")
+    }
+
+    /// The zone sets as a strip under the map; the current one is marked.
+    private var zoneSetStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AOMSpace.x2) {
+                ForEach(CustomSnapZone.Collection.allCases) { collection in
+                    let current = currentCollection == collection
+                    Button { applyCollection(collection) } label: {
+                        Label("\(collection.rawValue) · \(collection.layouts.count)", systemImage: current ? "checkmark.circle.fill" : "square.grid.2x2")
+                            .font(AOMFont.callout)
+                            .padding(.horizontal, AOMSpace.x3)
+                            .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
+                            .background(current ? AOMColor.accent.opacity(0.14) : AOMColor.surface,
+                                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                                .strokeBorder(current ? AOMColor.accent : AOMColor.hairline, lineWidth: current ? 1.5 : 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.aomSelected(current, base: .isButton))
+                    .help("Use the \(collection.rawValue) zones")
+                }
+            }
+            .padding(.vertical, AOMSpace.x0_5)
+        }
+    }
+
     private var header: some View {
         let drag = appState.currentPreset.snappingEnabled
         let on = drag || trackpadSnapOn

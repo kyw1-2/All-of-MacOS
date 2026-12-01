@@ -10,6 +10,9 @@ struct FolderRulesRuleEditor: View {
     @ObservedObject var model: FolderRulesPageModel
     @ObservedObject var engine: FolderRulesEngine
     var showPreview: () -> Void = {}
+    /// 7.36 (spec §09): the conditions, actions and options open under Edit
+    /// Rule; a rule that can't run yet keeps them open.
+    @AppStorage("AOMFolderRulesEditorOpen") private var editorOpen = false
 
     var body: some View {
         if let rule = model.draft {
@@ -41,9 +44,21 @@ struct FolderRulesRuleEditor: View {
                 if !rule.problems.isEmpty {
                     AOMNotice(.warning, "This rule can't run yet", detail: rule.problems.joined(separator: " "))
                 }
-                conditions(rule)
-                actions(rule)
-                options(rule)
+                // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §09): the rule as one
+                // sentence, then what it would do now — each item and its
+                // expected result side by side — and the forms under Edit Rule.
+                FolderRuleSentence(rule: rule)
+                FolderRulesResultTable(model: model)
+                DisclosureGroup(isExpanded: Binding(get: { editorOpen || !rule.problems.isEmpty }, set: { editorOpen = $0 })) {
+                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                        conditions(rule)
+                        actions(rule)
+                        options(rule)
+                    }
+                    .padding(.top, AOMSpace.x2)
+                } label: {
+                    Text("Edit Rule").font(AOMFont.section).foregroundStyle(AOMColor.text)
+                }
             }
         }
     }
@@ -351,8 +366,11 @@ struct FolderRulesPreviewRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var stateText: (text: String, tone: AOMTone)? {
-        switch item.state {
+    private var stateText: (text: String, tone: AOMTone)? { Self.stateText(item.state) }
+
+    /// Pure: what an item's state says beside it (nil: it will run).
+    static func stateText(_ state: FolderRulePreviewItem.State) -> (text: String, tone: AOMTone)? {
+        switch state {
         case .willRun: return nil
         case .waiting: return ("Still changing", .neutral)
         case .handled: return ("Already handled", .neutral)
@@ -558,7 +576,7 @@ struct FolderRuleActionValue: View {
         if image.maxDimension > 0 { parts.append("up to \(image.maxDimension) px") }
         parts.append("\(Int((image.clampedQuality * 100).rounded()))%")
         if image.stripLocation { parts.append("no location") }
-        return parts.joined(separator: " · ")
+        return parts.aomMetaLine()
     }
 
     private var automations: [Trigger] {
@@ -775,5 +793,108 @@ struct FolderRulesTokenMenu: View {
         .fixedSize()
         .help("Insert a token")
         .accessibilityLabel("Insert a token")
+    }
+}
+
+// MARK: - The rule at a glance (7.36, spec §09)
+
+/// "When the kind is Image and the name contains “Screenshot” → Move to …":
+/// the whole rule in one line, conditions joined as the rule joins them.
+struct FolderRuleSentence: View {
+    let rule: FolderRule
+
+    var body: some View {
+        Text(Self.text(rule))
+            .font(AOMFont.headline)
+            .foregroundStyle(AOMColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .accessibilityLabel("Rule: \(Self.text(rule))")
+    }
+
+    /// Pure: the sentence.
+    static func text(_ rule: FolderRule) -> String {
+        let conditions = rule.conditions.map(FolderRulesText.sentence)
+        let when: String
+        switch rule.match {
+        case _ where conditions.isEmpty: when = "Every item"
+        case .all: when = "When " + conditions.joined(separator: " and ")
+        case .any: when = "When " + conditions.joined(separator: " or ")
+        case .none: when = "When none of these: " + conditions.joined(separator: "; ")
+        }
+        let then = rule.actions.isEmpty ? "nothing yet" : rule.actions.map(\.kind.title).joined(separator: ", then ")
+        return "\(when) → \(then)"
+    }
+}
+
+/// The dry run as a table: each item, and what the rule would do with it.
+/// Preview only reads the folder; a rule changed since says the table needs
+/// recalculating instead of looking current.
+struct FolderRulesResultTable: View {
+    @ObservedObject var model: FolderRulesPageModel
+
+    var body: some View {
+        AOMSection("What it would do now", detail: model.preview.map(FolderRulesText.previewSummary)) {
+            Button(model.preview == nil ? "Preview" : "Preview Again") { model.refreshPreview() }
+                .help("Looks at the folder and changes nothing on disk")
+                .disabled(model.previewLoading)
+        } content: {
+            if model.isPreviewStale {
+                AOMNotice(.info, "The rule changed since this preview", detail: "Preview again to recalculate it.")
+                    .padding(AOMSpace.x2)
+            }
+            if let preview = model.preview {
+                if let problem = preview.folderState.problem {
+                    AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
+                } else if preview.items.isEmpty {
+                    AOMInlineEmpty(symbol: "checkmark.circle", message: "No item in the folder matches right now.")
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        table(Array(preview.items.prefix(20)))
+                        VStack(spacing: 0) {
+                            ForEach(Array(preview.items.prefix(20).enumerated()), id: \.element.id) { index, item in
+                                FolderRulesPreviewRow(item: item, showsDivider: index > 0)
+                            }
+                        }
+                    }
+                }
+            } else if model.previewLoading {
+                AOMInlineEmpty(symbol: "hourglass", message: "Looking at the folder…")
+            } else {
+                AOMInlineEmpty(symbol: "eye", message: "Preview shows what the rule would do. It changes nothing.")
+            }
+        }
+    }
+
+    private func table(_ items: [FolderRulePreviewItem]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: AOMSpace.x4, verticalSpacing: AOMSpace.x2) {
+            GridRow {
+                Text("Original item").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                Text("Expected result").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            }
+            ForEach(items) { item in
+                GridRow(alignment: .top) {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.info.url.path))
+                            .resizable().frame(width: AOMIcon.row, height: AOMIcon.row)
+                            .accessibilityHidden(true)
+                        Text(item.info.name).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                    }
+                    .frame(minWidth: 200, alignment: .leading)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        if let state = FolderRulesPreviewRow.stateText(item.state) {
+                            AOMStatusPill(state.text, tone: state.tone)
+                        }
+                        ForEach(Array(item.steps.enumerated()), id: \.offset) { _, step in
+                            Text(step).font(AOMFont.callout).foregroundStyle(AOMColor.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(minWidth: 220, alignment: .leading)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(AOMSpace.cardPadding)
     }
 }

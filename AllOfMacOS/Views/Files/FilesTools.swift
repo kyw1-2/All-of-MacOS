@@ -646,7 +646,7 @@ struct BatchRenameSheet: View {
                         .fixedSize()
                 }
             }
-            AOMFootnote("{name} {n} {nn} {date} · extensions stay", detail: "{name} the old name · {n} 1, 2, 3 · {nn} 01, 02 · {date} today. Extensions stay.")
+            AOMFootnote("{name} {n} {nn} {date}; extensions stay", detail: "{name} is the old name, {n} counts 1, 2, 3, {nn} counts 01, 02 and {date} is today. Extensions stay.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             List(rows) { row in
                 HStack(spacing: AOMSpace.x2) {
@@ -733,7 +733,7 @@ struct PDFComparisonSheet: View {
                 let saving = PDFComparison.saving(original: comparison.originalSize, compressed: option.size)
                 HStack(alignment: .top, spacing: AOMSpace.x3) {
                     Image(systemName: option.mode == .keepText ? "doc.text" : "photo.on.rectangle")
-                        .font(.system(size: 18)).foregroundStyle(AOMColor.textSecondary).frame(width: 24)
+                        .font(.title2).foregroundStyle(AOMColor.textSecondary).frame(width: 24)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         HStack(spacing: AOMSpace.x1) {

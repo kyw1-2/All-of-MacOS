@@ -33,7 +33,7 @@ struct MenuBarItemAliasEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: symbol.isEmpty ? (item.identity?.symbol ?? "app") : symbol)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.title.weight(.medium))
                     .frame(width: 36, height: 36)
                     .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {

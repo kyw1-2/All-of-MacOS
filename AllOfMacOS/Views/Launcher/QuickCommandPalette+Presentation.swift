@@ -12,6 +12,9 @@ extension QuickCommandPalette {
             ?? items.first
         let size = host == .launcher ? AOMLauncherController.shared.panelSize
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
+        // 7.36 (§15): the empty launcher is a small window of recent rows;
+        // typing opens it to the results and the selected row's summary.
+        let shownHeight = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight)
         let header = routeHeader
         ZStack {
             if host == .window {
@@ -22,7 +25,7 @@ extension QuickCommandPalette {
             }
 
             paletteContents(items: items, selected: selected, header: header)
-            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: shownHeight)
             .overlay(alignment: .bottomTrailing) {
                 if showsActions, let selected {
                     actionPanel(selected)
@@ -38,6 +41,8 @@ extension QuickCommandPalette {
             // Fade and settle by 6 pt; content never scales (7.0 craft rules).
             .offset(y: appeared || Self.reducesMotion ? 0 : -6)
             .opacity(appeared ? 1 : 0)
+            // The panel keeps its size; below a small launcher it is clear.
+            .frame(width: size.width, height: size.height, alignment: .top)
             .background(alignment: .topLeading) {
                 // ⌘K inside the palette opens the Actions panel (Raycast).
                 Button("Actions") { toggleActions(selected) }
@@ -72,6 +77,10 @@ extension QuickCommandPalette {
             commandFlagsChanged(flags)
         }))
         .aomAnimation(.quick, value: showsActions)
+        .onChange(of: isCompact) { _, _ in
+            // The shadow follows the launcher's new outline.
+            if host == .launcher { AOMLauncherController.shared.refreshShadow() }
+        }
         .onAppear {
             appear()
             // 7.30: the launcher opens many times a day, so it appears at
@@ -146,12 +155,12 @@ extension QuickCommandPalette {
         .onKeyPress(.upArrow) { moveSelection(-1, in: items, selected: selected); return .handled }
         .onKeyPress(.downArrow) { moveSelection(1, in: items, selected: selected); return .handled }
         .onKeyPress(.return, phases: .down) { press in
-            // 7.11 (spec §1): on Kill Process a Return that commits Korean
-            // input, or a held key repeating, never ends the selected row.
-            if navigation.current == .killProcess {
-                if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
-                if NSApp.currentEvent?.isARepeat == true { return .handled }
-            }
+            // 7.36 (§15): a Return that commits Korean (or any marked) input
+            // only commits it, on every screen — never the selected row too.
+            if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+            // 7.11 (spec §1): on Kill Process a held key repeating never
+            // ends the selected row.
+            if navigation.current == .killProcess, NSApp.currentEvent?.isARepeat == true { return .handled }
             // On Ask AI a typed line is a question, not a row choice.
             if navigation.current == .ai, !trimmed.isEmpty, !press.modifiers.contains(.command) {
                 askAI(trimmed)
@@ -185,10 +194,32 @@ extension QuickCommandPalette {
         "\(chat.messages.count)|\(chat.isRunning)|\(chat.lastAnswer == nil)|\(chat.model.key)|\(chat.chatID)|\(chat.pendingScope.summary)|\(chat.historyStart)|\(chat.recentFolders.count)"
     }
 
-    /// 7.0: screens whose rows have something to show beside them.
+    /// 7.0: screens whose rows have something to show beside them. 7.36
+    /// (§15): the typed root search too — the results and, beside them,
+    /// what the selected row is and what Return does with it. Under 600 pt
+    /// the summary folds away and the rows keep their second line.
     var showsDetailPane: Bool {
         host == .launcher && AOMLauncherController.shared.panelSize.width >= 600
-            && (navigation.current == .clipboard || navigation.current == .windowLayouts || showsInfoDetail)
+            && (navigation.current == .clipboard || navigation.current == .windowLayouts || showsInfoDetail
+                || showsRootSummary)
+    }
+
+    /// A calculator answer keeps the whole width.
+    var showsRootSummary: Bool {
+        navigation.isRoot && isSearching && results.first?.section != .calculator
+    }
+
+    /// 7.36 (§15): the empty root of the launcher panel, actions closed.
+    var isCompact: Bool {
+        host == .launcher && navigation.isRoot && !isSearching && !showsActions
+    }
+
+    /// Pure: the launcher's drawn height — the search field, six and a half
+    /// rows (the half says there is more) and the footer while compact.
+    static func shownHeight(full: CGFloat, compact: Bool, rowHeight: CGFloat) -> CGFloat {
+        guard compact else { return full }
+        let small = PaletteMetrics.launcherSearchHeight + rowHeight * 6.5 + PaletteMetrics.actionBarHeight
+        return min(full, small.rounded())
     }
 
     @ViewBuilder
@@ -253,6 +284,8 @@ extension QuickCommandPalette {
             AOMLauncherWindowDetail(layoutID: item.id, title: item.title, shortcut: item.shortcut)
         } else if let info = item.flatMap(detailInfo) {
             AOMLauncherInfoDetail(info: info)
+        } else if navigation.isRoot, let item {
+            AOMLauncherInfoDetail(info: rootSummary(item))
         } else {
             Color.clear
         }
@@ -446,7 +479,7 @@ extension QuickCommandPalette {
                     Image(nsImage: image).resizable().interpolation(.high).frame(width: 40, height: 40)
                 } else {
                     Image(systemName: header.symbol)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.title2.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(header.tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

@@ -84,7 +84,7 @@ struct FocusSessionHeader: View {
         case .shortBreak, .longBreak:
             parts.append("Then \(plan.focusMinutes) min focus\(plan.autoStartsNextSession ? "" : " when you start it")")
         }
-        return parts.joined(separator: " · ")
+        return parts.aomMetaLine()
     }
 
     static func idleDetail(plan: FocusPlan) -> String {

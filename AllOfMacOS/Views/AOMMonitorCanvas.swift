@@ -65,8 +65,10 @@ struct AOMMonitorCanvas: View {
     let zones: [CustomSnapZone]
     @Binding var selectedID: Int?
     var onEditZones: (Int) -> Void
+    /// 7.36 (spec §03): Window Tiling gives the map over half its height.
+    var height: CGFloat = AOMMonitorCanvas.canvasHeight
     @State private var monitors: [AOMMonitorInfo] = []
-    private static let canvasHeight: CGFloat = 180
+    static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
         NSScreen.screens.enumerated().compactMap { index, screen in
@@ -113,7 +115,7 @@ struct AOMMonitorCanvas: View {
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 }
-                .frame(height: Self.canvasHeight)
+                .frame(height: height)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Display arrangement")
                 if let monitor = selected {

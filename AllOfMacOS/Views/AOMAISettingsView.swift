@@ -215,7 +215,7 @@ private struct AOMAIProviderSettingsRow: View {
             if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
             let models = AOMAIConfig.models(for: provider)
             if !models.isEmpty {
-                Text(models.prefix(8).map(\.title).joined(separator: " · ") + (models.count > 8 ? " …" : ""))
+                Text(models.prefix(8).map(\.title).joined(separator: ", ") + (models.count > 8 ? " …" : ""))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(2)
             }
         }

@@ -469,7 +469,8 @@ struct ActionConfigView: View {
         if let count = p.repeatCount, count > 1 { parts.append("repeat \(count)×") }
         if p.continueOnFailure == true { parts.append("continues on failure") }
         if p.useCurrentWindow == true { parts.append("current window") }
-        return parts.isEmpty ? "Default" : parts.joined(separator: " · ").prefix(1).uppercased() + parts.joined(separator: " · ").dropFirst()
+        let sentence = parts.joined(separator: ", ")
+        return parts.isEmpty ? "Default" : sentence.prefix(1).uppercased() + sentence.dropFirst()
     }
 
     /// Pure: what the folded conditions say ("Always", "2 conditions").
