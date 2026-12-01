@@ -75,7 +75,7 @@ struct ActionCardView: View {
 
             // The name; its parameter value rides at the trailing edge.
             Text(action.displayName)
-                .font(AOMFont.bodyEmphasis)
+                .font(AOMFont.headline)
                 .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textSecondary)
                 .lineLimit(1)
                 .layoutPriority(1)

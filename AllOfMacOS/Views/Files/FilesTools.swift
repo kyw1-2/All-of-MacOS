@@ -737,7 +737,7 @@ struct PDFComparisonSheet: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         HStack(spacing: AOMSpace.x1) {
-                            Text(option.mode.title).font(AOMFont.bodyEmphasis)
+                            Text(option.mode.title).font(AOMFont.headline)
                             if option.id == best { AOMStatusPill("Suggested", tone: .success) }
                         }
                         Text(option.mode.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)

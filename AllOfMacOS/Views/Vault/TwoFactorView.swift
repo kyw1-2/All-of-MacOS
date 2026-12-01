@@ -122,7 +122,7 @@ struct TwoFactorView: View {
         let ending = remaining <= 5
         return HStack(spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(account.title).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text).lineLimit(1)
+                Text(account.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
                 if !account.subtitle.isEmpty {
                     Text(account.subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                 }

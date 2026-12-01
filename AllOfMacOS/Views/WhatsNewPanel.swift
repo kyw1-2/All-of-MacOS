@@ -184,7 +184,7 @@ private struct WhatsNewView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("What's New")
-                        .font(AOMFont.heroSentence)
+                        .font(AOMFont.pageStatus)
                         .foregroundStyle(AOMColor.text)
                     Text("All of MacOS \(version)")
                         .font(AOMFont.callout)

@@ -37,7 +37,7 @@ struct WindowDimSettingsView: View {
                 WindowDimmer.shared.excluded = excluded
             }
             Text("Full-screen apps are never dimmed. Clicks pass through the dimmed area.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
         .onChange(of: intensity) { _, _ in WindowDimmer.shared.intensityChanged() }
@@ -70,7 +70,7 @@ struct PresenterSettingsView: View {
                 Button("Highlight Pointer") { PresenterOverlay.shared.togglePointer(.highlight) }
             }
             Text("While drawing: 1–5 colour, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
     }
@@ -86,10 +86,10 @@ struct ScratchpadSettingsView: View {
             Toggle("Keep open when another app is used", isOn: $keepOpen)
             HStack {
                 Button("Show Scratchpad") { ScratchpadController.shared.show() }
-                Text("\(ScratchpadStore.shared.notes.count) notes").font(.caption).foregroundStyle(.secondary)
+                Text("\(ScratchpadStore.shared.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             Text("A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
         .onChange(of: edge) { _, _ in ScratchpadController.shared.refreshEdgeTrigger() }
@@ -109,7 +109,7 @@ struct ConnectionAlertsSettingsView: View {
                 Button("Linked Items…") { AOMFileToolsLauncher.linkedItems() }
             }
             Text("Checked every 10 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
     }

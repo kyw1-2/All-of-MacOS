@@ -106,7 +106,7 @@ struct DrawingPatternComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a starter shape, or draw your own")
-                .font(.headline)
+                .font(AOMFont.section)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 9) {
                     ForEach(DrawingPatternLibrary.templates) { template in
@@ -131,7 +131,7 @@ struct DrawingPatternComposer: View {
             }.frame(height: 106)
             HStack {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
-                    .font(.headline)
+                    .font(AOMFont.section)
                 Spacer()
                 Text("\(samples.count)/3 saved").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
@@ -168,7 +168,7 @@ struct DrawingPatternComposer: View {
             }
             .frame(height: 195)
             if let testFeedback { Text(testFeedback).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-            if let warning { Text(warning).font(.caption).foregroundStyle(.orange) }
+            if let warning { Text(warning).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             HStack(spacing: 10) {
                 ForEach(Array(samples.enumerated()), id: \.offset) { i, sample in
                     DrawingStrokePreview(sample: sample)
@@ -188,15 +188,15 @@ struct DrawingPatternComposer: View {
                 .textFieldStyle(.roundedBorder)
             HStack {
                 Text("Required recognition certainty")
-                    .font(.caption)
+                    .font(AOMFont.caption)
                 Slider(value: $certainty, in: 0.5...0.9, step: 0.05)
                 Text("\(Int(certainty * 100))%")
                     .font(.caption.monospacedDigit()).frame(width: 35)
             }
             Toggle("Drawing direction does not matter", isOn: $ignoreDirection)
-                .font(.caption)
+                .font(AOMFont.caption)
             Label("Perform on trackpad: hold ⌃ Control + ⌥ Option, drag the pointer with one finger, then release.", systemImage: "hand.draw")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
     }
 }
@@ -213,7 +213,7 @@ struct DrawingSamplesConfiguration: View {
                     DrawingStrokePreview(sample: first).frame(width: AOMSize.rowDetail * 2 - AOMSpace.x2, height: AOMSize.rowDetail + AOMSpace.x6)
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(trigger.input.displayName).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text)
+                    Text(trigger.input.displayName).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Text("\(trigger.drawingSamples.count) variations · \(Int(trigger.drawingCertainty*100))% certainty")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     if trigger.drawingIgnoreDirection {

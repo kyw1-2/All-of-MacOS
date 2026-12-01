@@ -655,7 +655,7 @@ struct AOMTokenPill: View {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .imageScale(.small)
-                        .font(AOMFont.token.weight(.semibold))
+                        .font(AOMFont.callout.weight(.semibold))
                         .opacity(hoveringRemove ? 1 : 0.65)
                         .frame(width: AOMIcon.dot * 2 + AOMSpace.x0_5, height: AOMIcon.dot * 2 + AOMSpace.x0_5)
                         .contentShape(Rectangle())
@@ -666,7 +666,7 @@ struct AOMTokenPill: View {
                 .accessibilityLabel("Remove \(text)")
             }
         }
-        .font(AOMFont.token.weight(.medium))
+        .font(AOMFont.callout.weight(.medium))
         .foregroundStyle(AOMColor.text)
         .padding(.leading, AOMSpace.x2)
         .padding(.trailing, onRemove == nil ? AOMSpace.x2 : AOMSpace.x1)
@@ -1098,7 +1098,7 @@ struct AOMInlineEmpty: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             Text(message)
-                .font(AOMFont.bodyEmphasis)
+                .font(AOMFont.headline)
                 .foregroundStyle(AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AOMSpace.x2)

@@ -82,31 +82,6 @@ enum FilesScreenGeometry {
     }
 }
 
-/// A row button for floating lists: the hover fill and the pressed fill of
-/// the 3.4 interaction layer, nothing that moves.
-struct FilesRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        FilesRowButtonBody(configuration: configuration)
-    }
-}
-
-private struct FilesRowButtonBody: View {
-    let configuration: ButtonStyle.Configuration
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        configuration.label
-            .background {
-                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                    .fill(configuration.isPressed ? AOMColor.rowPressed : (hovering && isEnabled ? AOMColor.rowHover : .clear))
-            }
-            .opacity(isEnabled ? 1 : 0.45)
-            .onHover { hovering = $0 }
-            .aomAnimation(.quick, value: hovering)
-    }
-}
-
 /// Two or more sections side by side when each gets at least
 /// `minimumColumnWidth`, stacked otherwise (design-3.4.0 b.2: related sections
 /// side by side on wide windows). Unlike ViewThatFits it decides by the width

@@ -194,7 +194,7 @@ struct TextCaptureHUDView: View {
                     .foregroundStyle(AOMColor.success)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.title).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text)
+                    Text(model.title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Text(model.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x1)

@@ -99,7 +99,7 @@ struct FocusAppChip: View {
         HStack(spacing: AOMSpace.x1) {
             FocusAppIconView(bundleID: app.bundleID, size: 16)
             Text(app.name)
-                .font(AOMFont.token)
+                .font(AOMFont.callout)
                 .foregroundStyle(AOMColor.text)
                 .lineLimit(1)
             Button(action: remove) {

@@ -146,8 +146,8 @@ struct ScratchpadView: View {
             } else {
                 VStack(spacing: 8) {
                     Spacer()
-                    Text("No notes yet").font(.headline)
-                    Text("⌘N for a new note. A line ending in = shows its answer.").font(.caption).foregroundStyle(.secondary)
+                    Text("No notes yet").font(AOMFont.headline)
+                    Text("⌘N for a new note. A line ending in = shows its answer.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     Button("New Note") { store.add(); editorFocused = true }
                     Spacer()
                 }
@@ -160,7 +160,7 @@ struct ScratchpadView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: "note.text").foregroundStyle(.secondary)
-            Text("Scratchpad").font(.headline)
+            Text("Scratchpad").font(AOMFont.section)
             Spacer()
             Button { store.add(); editorFocused = true } label: { Image(systemName: "square.and.pencil") }
                 .buttonStyle(.borderless).help("New note (⌘N)").accessibilityLabel("New note")

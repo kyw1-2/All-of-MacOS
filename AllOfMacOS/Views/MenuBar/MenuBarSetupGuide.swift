@@ -76,7 +76,7 @@ struct MenuBarSetupGuide: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Menu Bar Setup").font(.system(size: 22, weight: .bold))
+            Text("Menu Bar Setup").font(AOMFont.focus)
             Text("With AOM you can set up your menu bar items to be:").font(.system(size: 14))
             VStack(spacing: 10) {
                 sectionRow(.shown, icons: ["message.fill", "cloud.fill", "key.fill"],
@@ -117,7 +117,7 @@ struct MenuBarSetupGuide: View {
 
     private var permissions: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Allow AOM to control menu bar items").font(.system(size: 22, weight: .bold))
+            Text("Allow AOM to control menu bar items").font(AOMFont.focus)
             Text("AOM needs your permission to manage menu bar items. Follow these steps to authorize it:")
                 .font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
             permissionCard(title: "Accessibility Permissions:", required: true,
@@ -165,7 +165,7 @@ struct MenuBarSetupGuide: View {
 
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("How to use it").font(.system(size: 22, weight: .bold))
+            Text("How to use it").font(AOMFont.focus)
             MenuBarSetupIllustration()
             if !axTrusted && !PresetManager.isUIPreview {
                 Label("Allow Accessibility on the previous page to start hiding.", systemImage: "exclamationmark.triangle.fill")

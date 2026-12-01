@@ -160,7 +160,7 @@ struct AOMRowValue: View {
             .font(AOMFont.body.monospacedDigit())
             .foregroundStyle(AOMColor.textSecondary)
             .lineLimit(1)
-            .frame(minWidth: AOMEditorSize.valueLabel, alignment: .trailing)
+            .frame(minWidth: AOMRowControlMetrics.valueWidth, alignment: .trailing)
     }
 }
 
@@ -217,15 +217,9 @@ extension View {
 }
 
 /// Widths and sheet sizes the automation editors need. The spacing, type,
-/// radius and colour scale stays in AOMTokens; these are layout extents with
-/// no token there (candidates for `AOMSize` once AOMTokens is open again).
+/// radius and colour scale stays in AOMTokens; a row's slider, value and
+/// field widths are `AOMRowControlMetrics` (7.32.2: were copies here).
 enum AOMEditorSize {
-    /// The value beside a slider or stepper ("100 %", "16383", "0.25").
-    static let valueLabel: CGFloat = AOMSpace.x12
-    /// A slider inside a row.
-    static let rowSlider: CGFloat = 160
-    /// A text field inside a row.
-    static let rowField: CGFloat = AOMSize.tileMin
     /// A number field inside a row (milliseconds, seconds, percent).
     static let numberField: CGFloat = AOMSpace.x10 * 2
     /// The new-trigger and edit-trigger sheets: the editor minimum, so a row
@@ -273,7 +267,7 @@ struct AOMShortcutRecorderField: View {
                         .symbolEffect(.pulse, options: .repeating, isActive: recording)
                     if recording {
                         Text("Press the keys…")
-                            .font(AOMFont.bodyEmphasis)
+                            .font(AOMFont.headline)
                             .foregroundStyle(AOMColor.dangerText)
                     } else if let shortcut {
                         AOMShortcutKeys(shortcut: shortcut)

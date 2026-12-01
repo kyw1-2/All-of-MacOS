@@ -424,15 +424,15 @@ struct StatisticsView: View {
         // period and the match rate.
         return AOMStatStrip(items: [
             AOMStatItem(title: "Automations run", value: figures.fired.formatted(), unit: "runs",
-                        systemImage: "bolt.fill", tint: AOMTheme.positive),
+                        systemImage: "bolt.fill", tint: AOMColor.success),
             // The match rate is in the header line, so no figure carries a
             // third line and the four values stay on one baseline.
             AOMStatItem(title: "Inputs recognized", value: figures.detected.formatted(), unit: "inputs",
-                        systemImage: "hand.raised.fingers.spread", tint: AOMTheme.blue),
+                        systemImage: "hand.raised.fingers.spread", tint: AOMColor.accent),
             AOMStatItem(title: "Nothing assigned", value: (period == .all ? stats.unmatchedCount : figures.unmatched).formatted(),
-                        unit: "inputs", systemImage: "questionmark.circle", tint: AOMTheme.orange),
+                        unit: "inputs", systemImage: "questionmark.circle", tint: AOMColor.orange),
             AOMStatItem(title: "Different inputs", value: figures.distinct.formatted(), unit: "inputs",
-                        systemImage: "square.grid.2x2", tint: AOMTheme.purple)
+                        systemImage: "square.grid.2x2", tint: AOMColor.purple)
         ], columns: columns)
     }
 
@@ -571,7 +571,7 @@ private struct GestureStatRow: View {
                             .lineLimit(1)
                     }
                     Text("\(entry.totalCount)")
-                        .font(AOMFont.bodyEmphasis.monospacedDigit())
+                        .font(AOMFont.headline.monospacedDigit())
                         .foregroundStyle(AOMColor.text)
                 }
                 GeometryReader { geo in

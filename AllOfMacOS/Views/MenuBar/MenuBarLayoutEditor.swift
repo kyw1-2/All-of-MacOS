@@ -150,7 +150,7 @@ struct MenuBarLayoutEditor: View {
 
     private var presetSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Save Preset").font(.headline)
+            Text("Save Preset").font(AOMFont.title)
             Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
             HStack {

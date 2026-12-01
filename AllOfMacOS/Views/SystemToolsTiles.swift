@@ -150,7 +150,7 @@ struct SystemToggleTile: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: info.symbol)
-                            .font(AOMFont.bodyEmphasis)
+                            .font(AOMFont.headline)
                             .symbolRenderingMode(.monochrome)
                             .foregroundStyle(isOn ? AOMColor.successText : AOMColor.textSecondary)
                     }
@@ -542,7 +542,7 @@ struct ProcessReviewSheet: View {
             List(review.rows) { row in
                 HStack(spacing: AOMSpace.x2) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(row.command).font(AOMFont.bodyEmphasis).lineLimit(1)
+                        Text(row.command).font(AOMFont.headline).lineLimit(1)
                         Text(row.detail).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
                             .lineLimit(1).truncationMode(.middle)
                     }

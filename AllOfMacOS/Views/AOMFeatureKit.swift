@@ -204,7 +204,7 @@ struct AOMFilterChip: View {
     }
 
     var body: some View {
-        let onAccentText = AOMTheme.onAccent(Color.accentColor)
+        let onAccentText = AOMColor.onAccent(Color.accentColor)
         Button(action: action) {
             HStack(spacing: AOMSpace.x1) {
                 if let dot {
@@ -442,24 +442,15 @@ private struct AOMMediaBadge: ViewModifier {
 
 // MARK: - Dynamic Color & Warm Neutral Palette
 
+/// The launcher, menu bar and paste "craft" surfaces: ink and fills tuned to
+/// stay readable over glass. 7.32.2 (design-system audit): the canvas and
+/// card surface were copies of `AOMColor.canvas` / `.surface` and are gone
+/// (the card now also takes the Increase Contrast surface); colours are made
+/// with the one dynamic-colour helper, `Color.aomDynamic`.
 enum AOMCraftColor {
-    static func dynamic(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-        })
+    private static func dynamic(light: NSColor, dark: NSColor) -> Color {
+        Color.aomDynamic(light: light, dark: dark)
     }
-
-    /// 불투명 웜 뉴트럴 메인 창 캔버스 (유리 금지)
-    static let canvas = dynamic(
-        light: NSColor(srgbRed: 0.969, green: 0.965, blue: 0.953, alpha: 1), // #F7F6F3
-        dark:  NSColor(srgbRed: 0.094, green: 0.094, blue: 0.102, alpha: 1)  // #18181A
-    )
-
-    /// 1단계 밝은 불투명 본문 카드/그룹 표면
-    static let surface = dynamic(
-        light: NSColor(srgbRed: 1.000, green: 1.000, blue: 1.000, alpha: 1), // #FFFFFF
-        dark:  NSColor(srgbRed: 0.133, green: 0.133, blue: 0.145, alpha: 1)  // #222225
-    )
 
     /// 80ms 호버 필 전환용 (확대/이동 금지)
     static let rowHover = dynamic(
@@ -510,7 +501,6 @@ enum AOMCraftRadius {
     static let launcherPanel: CGFloat = 26
     static let floatingPanel: CGFloat = 18
     static let actionPopover: CGFloat = 16
-    static let card: CGFloat = 12
     static let row: CGFloat = 10
     static let control: CGFloat = 8
     static let keycap: CGFloat = 5
@@ -541,7 +531,7 @@ struct AOMFloatingGlassModifier: ViewModifier {
         Group {
             if reduceTransparency || contrast == .increased {
                 content
-                    .background(AOMCraftColor.surface, in: shape)
+                    .background(AOMColor.surface, in: shape)
                     .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
             } else if #available(macOS 26, *) {
                 content
@@ -646,7 +636,7 @@ struct AOMContentSurfaceModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .padding(padding)
-            .background(AOMCraftColor.surface, in: shape)
+            .background(AOMColor.surface, in: shape)
             .overlay(
                 shape.strokeBorder(
                     contrast == .increased ? Color(nsColor: .separatorColor) : AOMCraftColor.hairline,
@@ -707,7 +697,7 @@ extension View {
         modifier(AOMFloatingGlassModifier(radius: radius))
     }
 
-    func aomContentCard(radius: CGFloat = AOMCraftRadius.card, padding: CGFloat = 12) -> some View {
+    func aomContentCard(radius: CGFloat = AOMRadius.card, padding: CGFloat = 12) -> some View {
         modifier(AOMContentSurfaceModifier(radius: radius, padding: padding))
     }
 
@@ -726,8 +716,8 @@ struct AOMPageSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(AOMCraftColor.well).frame(width: 220, height: 22)
-            RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 120)
-            RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 220)
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 120)
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 220)
             Spacer(minLength: 0)
         }
         .padding(24)

@@ -75,7 +75,7 @@ struct TriggerConfigView: View {
                     AOMSettingRow("Name") {
                         TextField("Name", text: $name)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: AOMEditorSize.rowField)
+                            .frame(width: AOMRowControlMetrics.fieldWidth)
                     }
                     .onChange(of: name) { _, newValue in
                         var updated = trigger
@@ -367,7 +367,7 @@ struct TriggerConfigView: View {
                         AOMSettingRow("Minimum rest time") {
                             HStack(spacing: AOMSpace.x2) {
                                 Slider(value: $tipTapMinRestTime, in: 0.02...0.4, step: 0.01)
-                                    .frame(width: AOMEditorSize.rowSlider)
+                                    .frame(width: AOMRowControlMetrics.sliderWidth)
                                     .accessibilityLabel("Minimum rest time")
                                     .accessibilityValue("\(Int(tipTapMinRestTime * 1000)) ms")
                                 AOMRowValue("\(Int(tipTapMinRestTime * 1000)) ms")
@@ -395,7 +395,7 @@ struct TriggerConfigView: View {
                         AOMSettingRow("Minimum drag distance") {
                             HStack(spacing: AOMSpace.x2) {
                                 Slider(value: $pressDragThreshold, in: 10...600, step: 10)
-                                    .frame(width: AOMEditorSize.rowSlider)
+                                    .frame(width: AOMRowControlMetrics.sliderWidth)
                                     .accessibilityLabel("Minimum drag distance")
                                     .accessibilityValue("\(Int(pressDragThreshold)) pt")
                                 AOMRowValue("\(Int(pressDragThreshold)) pt")
@@ -684,7 +684,7 @@ struct ActionConfigView: View {
                     AOMSettingRow("Output variable", detail: "Optional, up to 55 characters") {
                         TextField("Output variable (optional, up to 55 characters)", text: stringParameter(\.scriptResultVariable))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: AOMEditorSize.rowField)
+                            .frame(width: AOMRowControlMetrics.fieldWidth)
                     }
                     AOMSettingRow("Execution timeout", detail: "Seconds") {
                         TextField("30", value: Binding(get: { action.parameters.scriptTimeoutSeconds ?? 30 }, set: { value in
@@ -906,7 +906,7 @@ struct ActionConfigView: View {
                         }
                     }
                 }), in: (key == \.snapWidth || key == \.snapHeight ? 0.05 : 0)...1, step: 0.01)
-                    .frame(width: AOMEditorSize.rowSlider)
+                    .frame(width: AOMRowControlMetrics.sliderWidth)
                     .accessibilityLabel(title)
                 AOMRowValue("\(Int((action.parameters[keyPath: key] ?? fallback) * 100))%")
             }
@@ -918,7 +918,7 @@ struct ActionConfigView: View {
         AOMSettingRow(title) {
             TextField(prompt, text: stringParameter(key))
                 .textFieldStyle(.roundedBorder)
-                .frame(width: AOMEditorSize.rowField)
+                .frame(width: AOMRowControlMetrics.fieldWidth)
                 .accessibilityLabel(title)
         }
     }
@@ -985,7 +985,7 @@ struct SwipeVelocityConfig: View {
                     Slider(value: Binding(get: { velocity }, set: {
                         velocity = $0; UserDefaults.standard.set($0, forKey: defaultsKey)
                     }), in: 50...2000, step: 50)
-                        .frame(width: AOMEditorSize.rowSlider)
+                        .frame(width: AOMRowControlMetrics.sliderWidth)
                         .accessibilityLabel("Minimum velocity")
                         .accessibilityValue("\(Int(velocity)) pt/s")
                     AOMRowValue("\(Int(velocity)) pt/s")
@@ -1056,7 +1056,7 @@ struct ScreenTextTriggerRows: View {
         AOMSettingRow("Text") {
             TextField("Text to look for", text: $text)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: AOMEditorSize.rowField)
+                .frame(width: AOMRowControlMetrics.fieldWidth)
                 .onSubmit { save(text, interval, area) }
         }
         AOMSettingRow("Check every") {

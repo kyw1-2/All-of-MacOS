@@ -109,7 +109,7 @@ struct ContinuousValueBindingEditor: View {
                                   help: "The app's bundle ID, such as com.apple.Music. Leave it empty to follow the frontmost app.") {
                         TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: AOMEditorSize.rowField)
+                            .frame(width: AOMRowControlMetrics.fieldWidth)
                     }
                 }
                 if isScroll {
@@ -147,7 +147,7 @@ struct ContinuousValueBindingEditor: View {
         AOMSettingRow(title, indent: true, help: help) {
             HStack(spacing: AOMSpace.x2) {
                 Slider(value: value, in: range)
-                    .frame(width: AOMEditorSize.rowSlider)
+                    .frame(width: AOMRowControlMetrics.sliderWidth)
                     .accessibilityLabel(title)
                     .accessibilityValue(format(value.wrappedValue))
                 AOMRowValue(format(value.wrappedValue))
@@ -190,7 +190,7 @@ struct ForceTouchStageSettingsRow: View {
         LabeledContent {
             HStack(spacing: AOMSpace.x2) {
                 Slider(value: $hysteresis, in: PressureStageTracker.hysteresisRange)
-                    .frame(width: AOMEditorSize.rowSlider)
+                    .frame(width: AOMRowControlMetrics.sliderWidth)
                     .accessibilityLabel("Force Touch stage hysteresis")
                     .accessibilityValue(value)
                 AOMRowValue(value)

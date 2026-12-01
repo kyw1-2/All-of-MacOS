@@ -161,7 +161,7 @@ private struct AOMPageChrome: ViewModifier {
 struct AOMSectionCard<Accessory: View, Content: View, Footer: View>: View {
     let title: String
     var symbol: String?
-    var tint: Color = AOMTheme.textSecondary
+    var tint: Color = AOMColor.textSecondary
     var detail: String?
     var contentPadding: CGFloat = AOMSpace.cardPadding
     /// Grow to the height offered (cards sharing a grid row line up).
@@ -170,7 +170,7 @@ struct AOMSectionCard<Accessory: View, Content: View, Footer: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
-    init(_ title: String, fillsHeight: Bool = false, symbol: String? = nil, tint: Color = AOMTheme.textSecondary,
+    init(_ title: String, fillsHeight: Bool = false, symbol: String? = nil, tint: Color = AOMColor.textSecondary,
          detail: String? = nil, contentPadding: CGFloat = AOMSpace.cardPadding,
          @ViewBuilder accessory: () -> Accessory = { EmptyView() },
          @ViewBuilder content: () -> Content,
@@ -271,7 +271,7 @@ struct AOMScopeBar<ID: Hashable>: View {
             row(compact: false)
             row(compact: true)
             ScrollView(.horizontal, showsIndicators: false) {
-                row(compact: true).padding(.trailing, AOMSpace.l)
+                row(compact: true).padding(.trailing, AOMSpace.x4)
             }
             .mask {
                 LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86),
@@ -331,7 +331,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
                 }
             }
             .font(AOMFont.caption.weight(selected ? .semibold : .medium))
-            .foregroundStyle(selected || hovering ? AOMTheme.text : AOMTheme.textSecondary)
+            .foregroundStyle(selected || hovering ? AOMColor.text : AOMColor.textSecondary)
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
             .background {

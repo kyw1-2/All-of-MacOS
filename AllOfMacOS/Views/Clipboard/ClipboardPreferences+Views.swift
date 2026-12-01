@@ -108,7 +108,7 @@ struct ClipboardDetachedPreview: View {
             HStack {
                 if isEditingTitle {
                     TextField("Title", text: $editedTitle)
-                        .textFieldStyle(.roundedBorder).font(.headline)
+                        .textFieldStyle(.roundedBorder).font(AOMFont.headline)
                         .focused($titleFocused)
                         .onSubmit { commitTitle() }
                         .onExitCommand { isEditingTitle = false }
@@ -116,7 +116,7 @@ struct ClipboardDetachedPreview: View {
                         .accessibilityLabel("Title")
                 } else {
                     Text(current.title.isEmpty ? current.kind.displayName : current.title)
-                        .font(.headline).lineLimit(1)
+                        .font(AOMFont.headline).lineLimit(1)
                         .foregroundStyle(current.title.isEmpty ? .secondary : .primary)
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -175,7 +175,7 @@ struct ClipboardSearchTokenChip: View {
             Button(token) { draft = token; editing = true }
                 .popover(isPresented: $editing) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Edit Search Filter").font(.headline)
+                        Text("Edit Search Filter").font(AOMFont.section)
                         TextField("Filter", text: $draft).textFieldStyle(.roundedBorder)
                             .onSubmit { update(draft); editing = false }
                         HStack { Button("Cancel") { editing = false }; Spacer(); Button("Apply") { update(draft); editing = false }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }

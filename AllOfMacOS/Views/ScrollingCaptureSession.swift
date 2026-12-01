@@ -173,7 +173,7 @@ private struct ScrollSessionView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Label("Scrolling Capture", systemImage: "scroll").font(.headline)
+                Label("Scrolling Capture", systemImage: "scroll").font(AOMFont.section)
                 Spacer()
                 Button(action: session.cancel) { Image(systemName: "xmark") }.buttonStyle(.plain)
                     .help("Cancel scrolling capture")
@@ -203,7 +203,7 @@ private struct ScrollSessionView: View {
                     .accessibilityLabel("What can break a scrolling capture")
                     .popover(isPresented: $showsLimits, arrowEdge: .trailing) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("These can break a scrolling capture").font(.headline)
+                            Text("These can break a scrolling capture").font(AOMFont.section)
                             ForEach(Self.limits, id: \.self) { line in
                                 Label(line, systemImage: "exclamationmark.triangle")
                                     .font(.callout)

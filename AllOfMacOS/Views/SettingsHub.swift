@@ -768,7 +768,7 @@ struct PermissionSummaryBadge: View {
                     if !complete {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(onAccent ? Color.white : AOMTheme.warning)
+                            .foregroundStyle(onAccent ? Color.white : AOMColor.warning)
                             .help("\(AOMPermission.required.count - granted) permission(s) need attention")
                             .accessibilityLabel("Permissions need attention")
                     }
@@ -778,7 +778,7 @@ struct PermissionSummaryBadge: View {
                     Label(complete ? "All allowed" : "\(granted) of \(AOMPermission.required.count) allowed",
                           systemImage: complete ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .font(AOMFont.badge)
-                        .foregroundStyle(complete ? AOMTheme.positive : AOMTheme.warning)
+                        .foregroundStyle(complete ? AOMColor.success : AOMColor.warning)
                         .fixedSize()
                 }
             }
@@ -882,15 +882,15 @@ struct SettingsHubView: View {
                 // shell's content default itself: Body text, regular controls.
                 .font(AOMFont.body)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(AOMTheme.workspace)
+                .background(AOMColor.canvas)
                 .navigationTitle(isSearching ? "Search Results" : category.title)
                 .toolbar {
                     ToolbarItem(placement: .automatic) {
                         if savedFlash {
                             Label("Saved", systemImage: "checkmark.circle.fill")
                                 .labelStyle(.titleAndIcon)
-                                .font(AOMType.caption.weight(.medium))
-                                .foregroundStyle(AOMTheme.positive)
+                                .font(AOMFont.caption.weight(.medium))
+                                .foregroundStyle(AOMColor.success)
                                 .transition(.opacity)
                                 .accessibilityLabel("Settings saved")
                         }

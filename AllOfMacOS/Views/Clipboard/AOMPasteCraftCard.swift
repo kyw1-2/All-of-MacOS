@@ -57,7 +57,7 @@ struct AOMPasteCraftCard: View {
                 // 하단 불투명 콘텐츠 본문 (타입별 전용 렌더러)
                 cardBody
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(AOMCraftColor.surface)
+                    .background(AOMColor.surface)
             }
             .clipShape(shape)
 

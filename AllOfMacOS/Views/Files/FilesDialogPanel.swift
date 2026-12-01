@@ -202,7 +202,7 @@ struct FilesDialogPanelView: View {
                     .frame(height: Self.rowHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(FilesRowButtonStyle())
+                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
                 .help(denied ? "Opens Privacy & Security › Automation, where All of MacOS can be allowed to control Finder"
                              : "Asks macOS to let All of MacOS read which folders the Finder windows show")
             case .failed(let message):
@@ -272,7 +272,7 @@ struct FilesDialogPanelView: View {
             .frame(height: Self.rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(FilesRowButtonStyle())
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
         .disabled(model.busy)
         .help(entry.path)
         .contextMenu {

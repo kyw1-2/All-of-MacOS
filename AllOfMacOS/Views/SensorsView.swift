@@ -17,7 +17,7 @@ struct SensorsView: View {
                 }
             } else {
                 Text("Temperature, power and fan readings appear when supported by this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             if hardware.sample.fanCount ?? 0 > 0 {
                 Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy)
@@ -31,7 +31,7 @@ struct SensorsView: View {
 
     private func readingCard(_ reading: SensorHistory.Reading, time: Date, entries: [SensorHistory.Entry]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(reading.title).font(.caption).foregroundStyle(.secondary)
+            Text(reading.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             Text(String(format: reading.id == "battery" ? "%+.1f %@" : "%.1f %@", reading.value, reading.unit))
                 .monospacedDigit()
             Chart(entries) { entry in
@@ -86,7 +86,7 @@ private struct FanCurveEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Fan Curve").font(.headline)
+            Text("Fan Curve").font(AOMFont.title)
             Text("Enter five increasing temperatures and nondecreasing speeds. The helper bounds each target to that fan’s verified range and restores Auto during high thermal load.")
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(curve.points.indices, id: \.self) { index in

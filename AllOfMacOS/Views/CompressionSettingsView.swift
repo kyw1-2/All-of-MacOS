@@ -9,7 +9,7 @@ struct CompressionSettingsView: View {
             Toggle("Compress large clipboard images", isOn: $optimizeClipboard)
             if optimizeClipboard {
                 Text("Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             Picker("Image format for compressed files", selection: $format) {
                 ForEach(CompressionEngine.ImageFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }

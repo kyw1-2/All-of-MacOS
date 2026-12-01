@@ -1,0 +1,88 @@
+import SwiftUI
+import XCTest
+@testable import AllOfMacOS
+
+/// 7.32.2 design-system audit (docs/design-7.32.md §7): the type rules
+/// AOMFont states — emphasis is medium or semibold, never bold; nothing in a
+/// sentence is below 11 pt — and one token name per role. Text checks over
+/// the view sources, not a Swift parser.
+final class DesignSystemRulesTests: XCTestCase {
+    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
+
+    /// Every view source, line comments removed, keyed by its path under Views.
+    private func viewSources() throws -> [(String, String)] {
+        let views = Self.root.appendingPathComponent("Views")
+        let files = FileManager.default.enumerator(at: views, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        XCTAssertGreaterThan(files.count, 100, "the view sources were found")
+        return try files.map { url in
+            let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in
+                line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+            }.joined(separator: "\n")
+            return (url.path.replacingOccurrences(of: views.path + "/", with: ""), text)
+        }
+    }
+
+    /// Pure: the lines of `text` that break a type rule.
+    static func typeProblems(_ text: String) -> [String] {
+        text.components(separatedBy: .newlines).enumerated().compactMap { index, line in
+            // SwiftUI's headline is 13 pt bold on macOS; AOM titles are
+            // `AOMFont.section` (semibold), `.headline` (medium) or `.title`.
+            if line.contains(".font(.headline") { return "\(index + 1): bold headline (use AOMFont.section/.headline/.title)" }
+            if line.range(of: #"\.font\(\.system\(size:\s*(1[3-9]|[2-9]\d),\s*weight:\s*\.bold\)\)"#, options: .regularExpression) != nil,
+               line.contains("Text(") {
+                return "\(index + 1): a bold title (use AOMFont.focus or .title)"
+            }
+            // A secondary sentence at Caption (10 pt): AOMFont.caption is 11.
+            if line.range(of: #"\.font\(\.caption2?\)"#, options: .regularExpression) != nil,
+               line.contains(".foregroundStyle(.secondary)") || line.contains("AOMColor.textSecondary"),
+               !line.contains("Image(systemName") {
+                return "\(index + 1): a 10 pt secondary sentence (use AOMFont.caption)"
+            }
+            return nil
+        }
+    }
+
+    func testTextIsNeverBoldAndSentencesAreElevenPointOrMore() throws {
+        var problems: [String] = []
+        for (path, text) in try viewSources() {
+            problems += Self.typeProblems(text).map { "\(path):\($0)" }
+        }
+        XCTAssertEqual(problems, [], problems.joined(separator: "\n"))
+    }
+
+    func testTheTypeRulesCatchWhatTheyName() {
+        XCTAssertEqual(Self.typeProblems(#"Text("Save").font(.headline)"#).count, 1)
+        XCTAssertEqual(Self.typeProblems(#"Text("Setup").font(.system(size: 22, weight: .bold))"#).count, 1)
+        XCTAssertEqual(Self.typeProblems(#"Text("A note").font(.caption).foregroundStyle(.secondary)"#).count, 1)
+        XCTAssertEqual(Self.typeProblems(#"Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)"#), [],
+                       "a glyph may be small")
+        XCTAssertEqual(Self.typeProblems(#"Text("Save").font(AOMFont.title)"#), [])
+        XCTAssertEqual(Self.typeProblems(#"Text("AOM").font(.system(size: 12, weight: .bold))"#), [],
+                       "a menu-bar app name is bold in the menu bar itself")
+    }
+
+    /// One name per role: the 3.x alias layers and the craft copies are gone.
+    func testOneTokenNamePerRole() throws {
+        let views = Self.root.appendingPathComponent("Views")
+        let tokens = try String(contentsOf: views.appendingPathComponent("AOMTokens.swift"), encoding: .utf8)
+        let surfaces = try String(contentsOf: views.appendingPathComponent("AOMSurfaces.swift"), encoding: .utf8)
+        let feature = try String(contentsOf: views.appendingPathComponent("AOMFeatureKit.swift"), encoding: .utf8)
+        for alias in ["static let bodyEmphasis", "static let heroSentence", "static let token ", "static let xs ", "static let tile "] {
+            XCTAssertFalse(tokens.contains(alias), alias)
+        }
+        XCTAssertFalse(surfaces.contains("enum AOMTheme"))
+        XCTAssertFalse(surfaces.contains("enum AOMType"))
+        let craft = feature.components(separatedBy: "enum AOMCraftColor")[1].components(separatedBy: "enum AOMCraftMotion")[0]
+        for copy in ["static let canvas", "static let surface ", "static let card:"] {
+            XCTAssertFalse(craft.contains(copy), copy)
+        }
+    }
+
+    func testLabelsOnTheAccentKeepTheirContrast() {
+        XCTAssertEqual(AOMColor.onAccent(Color(nsColor: .systemBlue)), .white)
+        XCTAssertNotEqual(AOMColor.onAccent(Color(nsColor: NSColor(srgbRed: 1, green: 0.84, blue: 0, alpha: 1))), .white,
+                          "a yellow accent takes a dark label")
+    }
+}

@@ -68,8 +68,8 @@ struct CapturePreviewContent: View {
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(isVideo && entry.playableVideoURL == nil)
                 Button { saveAs() } label: {
-                    Text("Save as…").font(AOMFont.bodyEmphasis)
-                        .foregroundStyle(AOMTheme.onAccent(AOMColor.accent))
+                    Text("Save as…").font(AOMFont.headline)
+                        .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
                         .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                         .background(AOMColor.accent, in: Capsule())
                 }.keyboardShortcut("s", modifiers: .command)

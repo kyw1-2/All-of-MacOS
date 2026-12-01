@@ -58,7 +58,7 @@ struct ScenesSheet: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "theatermasks").foregroundStyle(AOMModule.tiling.hue).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(scene.name).font(AOMFont.bodyEmphasis)
+                    Text(scene.name).font(AOMFont.headline)
                     Text(ScenePlanner.steps(scene).map(\.title).joined(separator: " → "))
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
                 }

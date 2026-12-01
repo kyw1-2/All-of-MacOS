@@ -339,7 +339,7 @@ struct CaptureStudioView: View {
         let id: String
         let title: String
         let symbol: String
-        var tint: Color = AOMTheme.text
+        var tint: Color = AOMColor.text
         var shortcut: String?
         var help: String?
         var disabled = false
@@ -372,7 +372,7 @@ struct CaptureStudioView: View {
                 CaptureCoordinator.shared.captureWithSelfTimer()
             },
             Tool(id: "record", title: recordingService.isRecording ? "Recording" : "Record Screen", symbol: "record.circle",
-                 tint: AOMTheme.danger, shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
+                 tint: AOMColor.danger, shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
                 recordingService.promptAndStartRecording()
             },
             Tool(id: "text", title: "Text", symbol: textCapture.additiveClipboard ? "text.append" : "text.viewfinder",
@@ -408,7 +408,7 @@ struct CaptureStudioView: View {
             ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
                 Button(action: tool.action) {
                     HStack(spacing: AOMSpace.x1) {
-                        Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMTheme.text ? AOMModule.capture.hue : tool.tint)
+                        Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMModule.capture.hue : tool.tint)
                         if titles {
                             Text(tool.title).font(AOMFont.callout.weight(.medium)).lineLimit(1).fixedSize()
                         }
@@ -615,7 +615,7 @@ struct CaptureStudioView: View {
                     .strokeBorder(AOMColor.hairline, lineWidth: 0.5))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(entry.displayName).font(AOMFont.bodyEmphasis).lineLimit(1).truncationMode(.middle)
+                Text(entry.displayName).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
                 Text("\(entry.kind.displayName) · \(entry.pixelWidth) × \(entry.pixelHeight)")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
             }
@@ -816,7 +816,7 @@ private struct CaptureCard: View {
             // The kind and pixel size are in the tooltip and the VoiceOver label.
             HStack(spacing: AOMSpace.x2) {
                 Text(entry.displayName)
-                    .font(AOMFont.bodyEmphasis)
+                    .font(AOMFont.headline)
                     .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.tail)

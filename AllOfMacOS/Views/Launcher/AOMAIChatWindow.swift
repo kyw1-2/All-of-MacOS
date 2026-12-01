@@ -93,7 +93,7 @@ struct AOMAIChatWindowView: View {
                 }
                 composer
             }
-            .background(AOMCraftColor.canvas)
+            .background(AOMColor.canvas)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { AOMAIModelMenu(chat: chat) }
                 ToolbarItem(placement: .primaryAction) {

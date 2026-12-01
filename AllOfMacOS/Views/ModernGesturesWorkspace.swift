@@ -1542,7 +1542,7 @@ private struct FiredFlash: ViewModifier {
     @Environment(\.aomPageActivity) private var pageActivity
     func body(content: Content) -> some View {
         content
-            .background(AOMTheme.positive.opacity(flashing ? 0.18 : 0), in: RoundedRectangle(cornerRadius: AOMRadius.control))
+            .background(AOMColor.success.opacity(flashing ? 0.18 : 0), in: RoundedRectangle(cornerRadius: AOMRadius.control))
             .onReceive(LiveTouchState.shared.$lastFiredTriggerID.removeDuplicates()) { id in
                 let value = pageActivity.isActive && id == triggerID
                 if flashing != value { flashing = value }

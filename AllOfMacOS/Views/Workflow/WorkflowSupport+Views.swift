@@ -190,9 +190,9 @@ struct CheatSheetView: View {
                         .foregroundColor(.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AOM Cheat Sheet")
-                            .font(.headline.bold())
+                            .font(AOMFont.section)
                         Text("Scope: \(app)")
-                            .font(.caption)
+                            .font(AOMFont.caption)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -239,7 +239,7 @@ struct CheatSheetView: View {
                                             .font(.system(size: 13, weight: .semibold))
                                         if trigger.input.category == .keyboard {
                                             Text(trigger.keyboardPhase.rawValue)
-                                                .font(.caption2)
+                                                .font(AOMFont.caption)
                                                 .foregroundColor(.secondary)
                                         } else if !trigger.modifierLabel.isEmpty {
                                             Text(trigger.modifierLabel)

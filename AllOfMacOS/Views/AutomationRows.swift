@@ -81,7 +81,7 @@ struct AOMAutomationRow: View, Equatable {
             Image(systemName: AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category))
                 .help(trigger.input.category.rawValue)
         } trailing: {
-            HStack(spacing: AOMSpace.xs) {
+            HStack(spacing: AOMSpace.x2) {
                 if trigger.isFavorite {
                     // Hierarchical, so List selection turns it white with the
                     // row; tertiary at 9.5 pt all but vanished in light mode.

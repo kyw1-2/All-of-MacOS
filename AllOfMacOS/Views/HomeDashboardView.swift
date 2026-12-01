@@ -511,7 +511,7 @@ struct AOMHomeView: View {
         HStack(spacing: AOMSpace.x2) {
             WorkspaceRecordingGlyph(paused: recording.isPaused)
             Text(recording.isPaused ? "Recording paused" : "Recording screen")
-                .font(AOMFont.bodyEmphasis)
+                .font(AOMFont.headline)
             Text(Self.elapsed(recording.elapsedSeconds))
                 .font(AOMFont.caption.monospacedDigit())
                 .foregroundStyle(AOMColor.textSecondary)

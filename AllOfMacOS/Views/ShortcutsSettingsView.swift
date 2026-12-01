@@ -114,9 +114,9 @@ struct ShortcutsSettingsView: View {
                     // One keycap per key, the shared keycap style.
                     HStack(spacing: AOMSpace.x0_5 + 1) {
                         ForEach(modifierSymbols(for: shortcut.modifiers), id: \.self) { sym in
-                            KeycapBadge(text: sym)
+                            AOMKeycap(text: sym)
                         }
-                        KeycapBadge(text: keyCodeToString(shortcut.keyCode))
+                        AOMKeycap(text: keyCodeToString(shortcut.keyCode))
                     }
                 } else {
                     Text("Record Shortcut")
@@ -235,17 +235,6 @@ struct ShortcutsSettingsView: View {
     }
 }
 
-// MARK: - Keycap Badge
-
-/// A key in a shortcut. Renders the one shared keycap (`AOMKeycap`), so
-/// shortcuts look the same in Settings, the ⌘K palette and Workspace.
-struct KeycapBadge: View {
-    let text: String
-
-    var body: some View {
-        AOMKeycap(text: text)
-    }
-}
 
 
 /// 6.5: the key that opens ⌘K from any app (Raycast's launcher hot key).

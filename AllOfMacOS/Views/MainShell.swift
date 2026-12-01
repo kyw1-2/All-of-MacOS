@@ -571,7 +571,7 @@ private struct AOMSidebarHeader: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text("All of MacOS")
-                    .font(AOMFont.bodyEmphasis)
+                    .font(AOMFont.headline)
                     .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
                 HStack(spacing: AOMSpace.x1) {

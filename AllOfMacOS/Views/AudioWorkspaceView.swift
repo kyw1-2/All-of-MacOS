@@ -832,9 +832,9 @@ private struct MagicBoostButton: View {
         Button(action: action) {
             Image(systemName: "sparkles")
                 .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(isOn ? AOMTheme.onAccent(AOMTheme.indigo) : AOMColor.textSecondary)
+                .foregroundStyle(isOn ? AOMColor.onAccent(AOMColor.indigo) : AOMColor.textSecondary)
                 .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
-                .background(isOn ? AOMTheme.indigo : AOMColor.track, in: shape)
+                .background(isOn ? AOMColor.indigo : AOMColor.track, in: shape)
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -899,7 +899,7 @@ private struct ApplicationAudioRow: View {
                     appIcon
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         HStack(spacing: AOMSpace.x1) {
-                            Text(app.name).font(AOMFont.bodyEmphasis).lineLimit(1)
+                            Text(app.name).font(AOMFont.headline).lineLimit(1)
                             if app.isPlaying {
                                 Image(systemName: "waveform").font(AOMFont.badge).foregroundStyle(AOMColor.success)
                                     .accessibilityLabel("Playing")

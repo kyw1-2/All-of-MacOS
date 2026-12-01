@@ -118,7 +118,7 @@ struct PointerOptionsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Linear external mouse movement", isOn: $linear)
-            if engine.status != "Off" { Text(engine.status).font(.caption).foregroundStyle(.secondary) }
+            if engine.status != "Off" { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
             Toggle("Smooth mouse wheel", isOn: $smooth)
             Toggle("Enable UGREEN side wheel (2B89:0912)", isOn: $thumbWheel)
             Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
@@ -128,7 +128,7 @@ struct PointerOptionsRow: View {
                 .disabled(!thumbWheel)
                 .help("Reverse the side wheel without reversing the main wheel")
             Text("Wheel changes require Accessibility permission.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding()
         .onChange(of: linear) { _, value in InputRemapSettings.linearMouse = value; InputRemapService.shared.apply() }

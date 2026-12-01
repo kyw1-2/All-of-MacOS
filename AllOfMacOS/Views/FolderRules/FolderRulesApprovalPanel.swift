@@ -86,7 +86,7 @@ struct FolderRulesApprovalCard: View {
                 AOMIconButton("xmark", label: "Ask Later", action: close)
             }
             Text(approval.question)
-                .font(AOMFont.bodyEmphasis)
+                .font(AOMFont.headline)
                 .foregroundStyle(AOMColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)

@@ -116,8 +116,8 @@ extension AnnotationEditorView {
                 }.buttonStyle(AOMSoftButtonStyle()).controlSize(.large).fixedSize()
             }
             Button { done() } label: {
-                Text("Done").font(AOMFont.bodyEmphasis)
-                    .foregroundStyle(AOMTheme.onAccent(AOMColor.accent))
+                Text("Done").font(AOMFont.headline)
+                    .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                     .background(AOMColor.accent, in: Capsule())
             }
@@ -563,7 +563,7 @@ extension AnnotationEditorView {
                                action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(AOMFont.section)
-                .foregroundStyle(active ? AOMTheme.onAccent(AOMColor.accent) : AOMColor.text)
+                .foregroundStyle(active ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
                 .frame(width: AOMFeatureSize.barButtonWidth, height: AOMFeatureSize.barControlHeight)
                 // The same quiet track as the tool group, so every bar button reads as one.
                 .background(active ? AOMColor.accent : AOMColor.track, in: Capsule())
@@ -666,7 +666,7 @@ extension AnnotationEditorView {
                 .font(AOMFont.section)
                 .frame(width: AnnotationBarMetrics.toolWidth, height: AOMIcon.hitArea + 1)
                 .background(active ? AOMColor.accent : Color.clear, in: Capsule())
-                .foregroundStyle(active ? AOMTheme.onAccent(AOMColor.accent) : AOMColor.text)
+                .foregroundStyle(active ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -748,7 +748,7 @@ extension AnnotationEditorView {
                 .background(AOMColor.track, in: Capsule())
                 .keyboardShortcut(.escape, modifiers: [])
             Button { if let cropRect { applyCrop(cropRect) } } label: {
-                Text("Crop").foregroundStyle(AOMTheme.onAccent(AOMColor.accent)).fontWeight(.semibold)
+                Text("Crop").foregroundStyle(AOMColor.onAccent(AOMColor.accent)).fontWeight(.semibold)
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                     .background(AOMColor.accent, in: Capsule())
             }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: [])

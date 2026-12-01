@@ -43,11 +43,11 @@ struct AOMCalculatorSplitCard: View {
         .padding(.horizontal, 16)
         .frame(height: 92)
         .background(
-            RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                 .fill(Color.primary.opacity(0.055))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                 .strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5)
         )
         .padding(.horizontal, 12)

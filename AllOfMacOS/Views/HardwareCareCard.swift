@@ -11,14 +11,14 @@ struct HardwareCareCard: View {
                 HStack(spacing: 20) {
                     ForEach(model.sample.sensors) { sensor in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(sensor.name).font(.caption).foregroundStyle(.secondary)
+                            Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                             Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
                         }.help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
                     }
                 }
                 if model.sample.sensors.isEmpty {
                     Text("No supported SMC temperature or power channels on this Mac.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 }
                 if model.power?.percent != nil || model.sample.batteryPercent != nil {
                     BatteryCareSection(model: model)
@@ -43,16 +43,16 @@ struct HardwareCareCard: View {
                     }
                 }
                 Text("Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 HStack {
-                    Text(model.helperStatus).font(.caption).foregroundStyle(.secondary)
+                    Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     Spacer()
                     if !model.helperReady {
                         Button("Enable Hardware Helper…") { model.installHelper() }.disabled(model.busy)
                     }
                     Button("Refresh Helper Status") { model.refreshHelper() }
                 }
-                if !model.message.isEmpty { Text(model.message).font(.caption).textSelection(.enabled) }
+                if !model.message.isEmpty { Text(model.message).font(AOMFont.caption).textSelection(.enabled) }
                 if model.busy { ProgressView().controlSize(.small) }
             }
         }

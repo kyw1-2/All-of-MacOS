@@ -595,7 +595,7 @@ struct AOMStatusPill: View {
     }
 
     /// 3.x initializer.
-    init(text: String, tint: Color = AOMTheme.positive, filled: Bool = false) {
+    init(text: String, tint: Color = AOMColor.success, filled: Bool = false) {
         self.text = text
         self.customTint = tint
         self.filled = filled
@@ -806,7 +806,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     private var lines: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(module.title)
-                .font(AOMFont.bodyEmphasis)
+                .font(AOMFont.headline)
                 .foregroundStyle(AOMColor.text)
                 .lineLimit(1)
             HStack(spacing: AOMSpace.x1) {
@@ -890,13 +890,13 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
                 .foregroundStyle(dimmed ? .tertiary : .secondary)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title)
-                    .font(AOMType.rowTitle)
+                    .font(AOMFont.body)
                     .foregroundStyle(dimmed ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail, hasDetail {
                     Text(detail)
-                        .font(AOMType.caption)
+                        .font(AOMFont.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -950,7 +950,7 @@ struct AOMNotice<Actions: View>: View {
         HStack(alignment: .center, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             AOMAppIcon(AOMIdentity(symbol: semantic.symbol, color: semantic.color), size: 26, colored: true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(title).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text)
+                Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
@@ -996,7 +996,7 @@ struct AOMRunStatusView: View {
             case .running:
                 HStack(spacing: AOMSpace.x1 + 2) {
                     ProgressView().controlSize(.small)
-                    Text("Running…").foregroundStyle(AOMTheme.textSecondary)
+                    Text("Running…").foregroundStyle(AOMColor.textSecondary)
                 }
             case .succeeded(let date):
                 Label("Ran \(AOMRelativeTime.string(date, now: context.date).lowercased())", systemImage: "checkmark.circle.fill")
@@ -1007,7 +1007,7 @@ struct AOMRunStatusView: View {
                     .foregroundStyle(AOMColor.dangerText)
             }
         }
-        .font(AOMType.caption)
+        .font(AOMFont.caption)
         .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
@@ -1057,7 +1057,7 @@ struct AOMShortcutKeys: View {
 extension View {
     /// The content pane background (the canvas), edge to edge.
     func aomPane() -> some View {
-        background(AOMTheme.pane)
+        background(AOMColor.canvas)
     }
 }
 

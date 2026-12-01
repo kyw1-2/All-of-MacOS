@@ -125,9 +125,9 @@ private struct QuickAccessDiagnosticsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Native file drag — isolated test")
-                .font(.headline)
+                .font(AOMFont.title)
             Text("Drag the sample on the left into the box on the right. No data is sent to another app or network.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
 
             HStack(alignment: .center, spacing: 22) {
                 VStack(spacing: 6) {
@@ -140,7 +140,7 @@ private struct QuickAccessDiagnosticsView: View {
                         isLeftCorner: false)
                         .frame(width: 170, height: 120)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    Text("Drag this PNG").font(.caption)
+                    Text("Drag this PNG").font(AOMFont.caption)
                 }
                 Image(systemName: "arrow.right")
                     .foregroundStyle(.secondary)
@@ -172,7 +172,7 @@ private struct QuickAccessDiagnosticsView: View {
                         }
                     }
                     .frame(width: 205, height: 120)
-                    Text("Native AppKit receiver").font(.caption)
+                    Text("Native AppKit receiver").font(AOMFont.caption)
                 }
                 Spacer(minLength: 0)
             }
@@ -189,12 +189,12 @@ private struct QuickAccessDiagnosticsView: View {
                     let status = permissionStates[permission] ?? .manualReview
                     Label("\(permission.title): \(status.label)",
                           systemImage: status.symbol)
-                        .font(.caption2)
+                        .font(AOMFont.caption)
                         .foregroundStyle(status.tint)
                 }
             }
             Text("For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
-                .font(.caption2)
+                .font(AOMFont.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(20)

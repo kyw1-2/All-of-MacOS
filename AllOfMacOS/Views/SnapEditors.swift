@@ -493,7 +493,7 @@ private struct SnapZoneDetailEditor: View {
                             }()
                             Slider(value: preciseValue(key), in: 0...1, step: 0.01)
                             Text("\(Int(zone[keyPath: key]*100))%")
-                                .monospacedDigit().frame(width: AOMEditorSize.valueLabel)
+                                .monospacedDigit().frame(width: AOMRowControlMetrics.valueWidth)
                         }
                     }
                 }.padding(.vertical, AOMSpace.x2)
@@ -530,7 +530,7 @@ struct SnapProfilesEditor: View {
                 List(appState.currentPreset.snapProfiles) { profile in
                     HStack(spacing: AOMSpace.x2) {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(profile.name).font(AOMFont.bodyEmphasis)
+                            Text(profile.name).font(AOMFont.headline)
                             Text("\(profile.displayIDs.count) displays · \(profile.zones.count) zones")
                                 .font(AOMFont.caption)
                                 .foregroundStyle(AOMColor.textSecondary)
@@ -569,7 +569,7 @@ struct WindowLayoutsEditor: View {
                 }
                 List(manager.layouts) { layout in
                     HStack(spacing: AOMSpace.x2) {
-                        Text(layout.name).font(AOMFont.bodyEmphasis)
+                        Text(layout.name).font(AOMFont.headline)
                         Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                         Spacer()
                         Button("Preview…") {

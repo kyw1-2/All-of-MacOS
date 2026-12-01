@@ -120,7 +120,7 @@ struct WorkflowVariablesView: View {
                     .tag(key)
             }
             HStack(spacing: AOMSpace.x2) {
-                TextField("Name", text: $name).frame(width: AOMEditorSize.rowField)
+                TextField("Name", text: $name).frame(width: AOMRowControlMetrics.fieldWidth)
                 TextField("Value", text: $value)
                 Button("Save") {
                     if WorkflowVariables.set(name, value: value) { error = nil; refresh(); selection = name }

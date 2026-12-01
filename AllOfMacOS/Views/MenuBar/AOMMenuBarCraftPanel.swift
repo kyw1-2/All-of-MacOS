@@ -197,7 +197,7 @@ struct AOMMenuBarCraftPanel: View {
                     .fill(isEngineRunning ? AOMColor.success : AOMColor.warning)
                     .frame(width: 8, height: 8)
                     .accessibilityHidden(true)
-                Text("All of MacOS").font(AOMFont.bodyEmphasis.weight(.semibold))
+                Text("All of MacOS").font(AOMFont.headline.weight(.semibold))
                 Text(isEngineRunning ? "Running" : "Paused")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }

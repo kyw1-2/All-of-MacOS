@@ -37,7 +37,7 @@ struct MenuBarItemAliasEditor: View {
                     .frame(width: 36, height: 36)
                     .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name.isEmpty ? item.baseName : name).font(.headline)
+                    Text(name.isEmpty ? item.baseName : name).font(AOMFont.headline)
                     Text("Original: \(item.baseName) · \(item.ownerName)").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 }
             }

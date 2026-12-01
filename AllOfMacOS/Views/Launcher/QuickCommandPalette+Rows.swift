@@ -19,7 +19,7 @@ extension QuickCommandPalette {
                 Button { pop() } label: {
                     HStack(spacing: AOMSpace.x1) {
                         Image(systemName: "chevron.left").font(AOMFont.caption.weight(.bold))
-                        Text(navigation.breadcrumb.last ?? route.title).font(AOMFont.token.weight(.semibold)).lineLimit(1)
+                        Text(navigation.breadcrumb.last ?? route.title).font(AOMFont.callout.weight(.semibold)).lineLimit(1)
                     }
                     .foregroundStyle(route == .confirm ? AOMColor.dangerText : AOMColor.accent)
                     .padding(.horizontal, AOMSpace.x2)
@@ -35,7 +35,7 @@ extension QuickCommandPalette {
                       !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
                 // The matched quicklink reads as a token before the search.
                 Text(match.link.name)
-                    .font(AOMFont.token.weight(.medium))
+                    .font(AOMFont.callout.weight(.medium))
                     .foregroundStyle(AOMColor.accent)
                     .padding(.horizontal, AOMSpace.x2)
                     .frame(minHeight: AOMSize.tokenHeight)
@@ -394,7 +394,7 @@ extension QuickCommandPalette {
         AOMCalculatorSplitCard(expression: item.subtitle, expressionLabel: item.accessory ?? "Question",
                                answer: item.title, answerLabel: selected ? "↩ Copy Answer" : "Answer")
             .overlay {
-                RoundedRectangle(cornerRadius: AOMCraftRadius.card, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                     .strokeBorder(selected ? AOMColor.accent.opacity(0.7) : .clear, lineWidth: 1.5)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .allowsHitTesting(false)

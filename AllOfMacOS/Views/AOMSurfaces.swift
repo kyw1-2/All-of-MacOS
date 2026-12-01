@@ -2,43 +2,21 @@ import AppKit
 import SwiftUI
 
 /// AOM visual language (3.3.3). The values live in AOMTokens.swift; this file
-/// keeps the 3.x role names (`AOMTheme.*`, `AOMType.*`) as aliases of those
-/// tokens, plus the shared surfaces and pressable styles.
+/// adds the colours derived from them, plus the shared surfaces and pressable
+/// styles. 7.32.2 (design-system audit): the 3.x alias layers `AOMTheme` and
+/// `AOMType` are gone — one name per role, in `AOMColor` and `AOMFont`.
 ///
 /// Two layers, as on macOS 26/27: content sits on one opaque canvas in opaque
 /// cards one fill step above it, with no outline (`aomCard`); navigation and floating controls
 /// (sidebar, toolbar, palette, HUDs) are Liquid Glass drawn by the system or
 /// by `aomChrome`. Colour is reserved for interaction (the accent), status
 /// (semantic colours with a glyph and text) and module identity badges.
-enum AOMTheme {
-    // MARK: Canvas & surfaces
-
-    /// A content pane (lists, editors, drawers): the opaque canvas, so the
-    /// background never shifts between pages.
-    static let pane = AOMColor.canvas
-    /// The work surface underneath documents and workflow steps.
-    static let workspace = AOMColor.canvas
-    /// Edges of cards and controls.
-    static let hairline = AOMColor.hairline
-
-    // MARK: Text
-
-    static let text = AOMColor.text
-    static let textSecondary = AOMColor.textSecondary
-    static let textTertiary = AOMColor.textTertiary
+extension AOMColor {
     /// Row and section separators. 7.32 (Linear 2026 "structure should be
     /// felt, not seen"; Oracle design-overhaul-20261024): half the system
     /// separator, full strength with Increase Contrast (`AOMDivider`).
-    static let divider = AOMColor.hairline.opacity(0.5)
+    static let divider = hairline.opacity(0.5)
 
-    // MARK: Roles
-
-    /// The primary action and the current selection: the person's accent.
-    static let blue = AOMColor.accent
-    static let actionBlue = blue
-    static let positive = AOMColor.success
-    static let warning = AOMColor.warning
-    static let danger = AOMColor.danger
     /// Category hues for small glyphs only, never large fills.
     static let indigo = Color(nsColor: .systemIndigo)
     static let purple = Color(nsColor: .systemPurple)
@@ -61,29 +39,12 @@ enum AOMTheme {
         }
         return .white
     }
-
-    // MARK: Geometry
-
-    static let cardRadius: CGFloat = AOMRadius.card
-}
-
-// MARK: - Typography
-
-/// Type roles on the macOS text-style ramp in `AOMFont`.
-enum AOMType {
-    /// Small group labels inside a card: sentence case, no tracking.
-    static let sectionCaps = AOMFont.caption.weight(.semibold)
-    /// First line of a list row.
-    static let rowTitle = AOMFont.body
-    static let body = AOMFont.body
-    /// Second line of a row, captions, timestamps (11 pt).
-    static let caption = AOMFont.caption
 }
 
 extension View {
     /// A small group label inside a card: sentence case, secondary.
     func aomSectionCaps() -> some View {
-        font(AOMType.sectionCaps).foregroundStyle(AOMTheme.textSecondary)
+        font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
     }
 }
 
@@ -204,7 +165,7 @@ extension View {
     }
 
     /// One AOM surface in the given style.
-    func aomCardStyle(_ style: AOMCardStyle = .paper, radius: CGFloat = AOMTheme.cardRadius,
+    func aomCardStyle(_ style: AOMCardStyle = .paper, radius: CGFloat = AOMRadius.card,
                       padding: CGFloat? = AOMSpace.cardPadding,
                       hovering: Bool = false) -> some View {
         modifier(AOMCardSurface(style: style, radius: radius, padding: padding, hovering: hovering))
@@ -213,7 +174,7 @@ extension View {
     /// The content layer's only card style: radius 10, `surface` fill, no
     /// outline (1 pt with Increase Contrast or Show Borders), no shadow, 12 pt
     /// padding for free content (pass 0 when the card holds rows).
-    func aomCard(radius: CGFloat = AOMTheme.cardRadius, padding: CGFloat? = AOMSpace.cardPadding) -> some View {
+    func aomCard(radius: CGFloat = AOMRadius.card, padding: CGFloat? = AOMSpace.cardPadding) -> some View {
         modifier(AOMCardSurface(style: .paper, radius: radius, padding: padding))
     }
 
@@ -243,15 +204,15 @@ struct AOMDivider: View {
                 // scrolls, so this reads once per layout, not per frame.
                 GeometryReader { proxy in
                     if !AOMSectionCardSpace.isAtTop(proxy.frame(in: .named(AOMSectionCardSpace.space))) {
-                        Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider)
+                        Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider)
                     }
                 }
                 .frame(height: line)
             } else {
-                Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider).frame(height: line)
+                Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider).frame(height: line)
             }
         } else {
-            Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMTheme.divider).frame(width: line)
+            Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider).frame(width: line)
         }
     }
 }
@@ -334,7 +295,8 @@ struct AOMResizeDivider: View {
 // MARK: - Pressable surfaces
 
 /// A row or cell inside a card as a button: a quiet hover wash and the shared
-/// press response, no edge of its own.
+/// press response, no edge of its own. Floating lists (the Files dialog) use
+/// it too, at `AOMRadius.control` (7.32.2: was a private copy there).
 struct AOMRowButtonStyle: ButtonStyle {
     var radius: CGFloat = AOMRadius.well
 
@@ -352,7 +314,8 @@ private struct AOMRowButtonBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
-            .background(shape.fill(AOMColor.sunken.opacity(configuration.isPressed ? 1 : (hovering ? 0.7 : 0))))
+            // A disabled row shows no hover (it would promise a click).
+            .background(shape.fill(AOMColor.sunken.opacity(configuration.isPressed ? 1 : (hovering && isEnabled ? 0.7 : 0))))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
             .aomAnimation(.quick, value: configuration.isPressed)
@@ -365,7 +328,7 @@ private struct AOMRowButtonBody: View {
 /// A secondary action in content: the system bordered style. The tint is
 /// ignored on purpose; colour is reserved for the primary action and status.
 struct AOMTintedButtonStyle: PrimitiveButtonStyle {
-    var tint: Color = AOMTheme.actionBlue
+    var tint: Color = AOMColor.accent
     var height: CGFloat = 26
 
     func makeBody(configuration: Configuration) -> some View {
@@ -375,7 +338,8 @@ struct AOMTintedButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// A key cap for shortcut hints (the one keycap; `KeycapBadge` renders this).
+/// A key cap for shortcut hints: the one keycap in Settings, the ⌘K palette
+/// and Workspace (the launcher's glass keeps `AOMCraftKeycap`).
 struct AOMKeycap: View {
     let text: String
     /// White-on-transparent rendering for caps inside a selected list row.
@@ -386,7 +350,7 @@ struct AOMKeycap: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
         Text(text)
             .font(AOMFont.badge)
-            .foregroundStyle(onSelection ? Color.white.opacity(0.92) : AOMTheme.textSecondary)
+            .foregroundStyle(onSelection ? Color.white.opacity(0.92) : AOMColor.textSecondary)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, AOMSpace.x1)
@@ -542,7 +506,7 @@ struct AOMStatItem: Identifiable {
     var unit: String?
     var detail: String?
     let systemImage: String
-    var tint: Color = AOMTheme.blue
+    var tint: Color = AOMColor.accent
     var action: (() -> Void)?
 }
 
@@ -606,12 +570,12 @@ private struct AOMStatCell: View {
                     .accessibilityHidden(true)
                 Text(item.title)
                     .font(AOMFont.caption)
-                    .foregroundStyle(AOMTheme.textSecondary)
+                    .foregroundStyle(AOMColor.textSecondary)
                     .lineLimit(1)
                 if navigates {
                     Image(systemName: "chevron.right")
                         .imageScale(.small)
-                        .foregroundStyle(AOMTheme.textTertiary)
+                        .foregroundStyle(AOMColor.textTertiary)
                 }
                 Spacer(minLength: 0)
             }
@@ -619,21 +583,21 @@ private struct AOMStatCell: View {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1 + 1) {
                     Text(item.value)
                         .font(AOMFont.metricLarge)
-                        .foregroundStyle(AOMTheme.text)
+                        .foregroundStyle(AOMColor.text)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     if let unit = item.unit {
                         Text(unit)
                             .font(AOMFont.caption)
-                            .foregroundStyle(AOMTheme.textSecondary)
+                            .foregroundStyle(AOMColor.textSecondary)
                             .lineLimit(1)
                     }
                 }
                 if let detail = item.detail {
                     Text(detail)
                         .font(AOMFont.caption)
-                        .foregroundStyle(AOMTheme.textSecondary)
+                        .foregroundStyle(AOMColor.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -681,7 +645,7 @@ struct AOMEmptyState<Actions: View>: View {
                 .accessibilityHidden(true)
             VStack(spacing: AOMSpace.x1) {
                 Text(title)
-                    .font(pageTab == nil ? AOMFont.bodyEmphasis : AOMFont.title)
+                    .font(pageTab == nil ? AOMFont.headline : AOMFont.title)
                     .foregroundStyle(AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Text(message)

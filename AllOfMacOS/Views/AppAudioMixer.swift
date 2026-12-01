@@ -660,7 +660,7 @@ private struct AppAudioMixerView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "slider.horizontal.3").foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text("App Audio").font(AOMFont.bodyEmphasis)
+                Text("App Audio").font(AOMFont.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 if service.isSupported {
@@ -729,7 +729,7 @@ private struct AppAudioMixerView: View {
                         .imageScale(.small)
                         .rotationEffect(.degrees(showsOutputEffects ? 90 : 0))
                         .foregroundStyle(AOMColor.textSecondary)
-                    Text("Output effects").font(AOMFont.bodyEmphasis)
+                    Text("Output effects").font(AOMFont.headline)
                     Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -779,7 +779,7 @@ private struct AppAudioMixerView: View {
         let lists = service.listedApps(matching: filter)
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                Text("Applications").font(AOMFont.bodyEmphasis).accessibilityAddTraits(.isHeader)
+                Text("Applications").font(AOMFont.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 TextField("Filter", text: $filter)
                     .textFieldStyle(.roundedBorder)
@@ -869,7 +869,7 @@ struct MasterBoostControls: View {
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(AOMTheme.indigo)
+                .tint(AOMColor.indigo)
                 .accessibilityLabel("Magic Boost for the output")
                 .help("Raise quiet passages without overdriving loud ones")
                 Text(service.allAppsBoostEnabled
@@ -1092,7 +1092,7 @@ struct MixerAppRow: View {
                     .accessibilityHidden(true)
                 Button { service.toggleMagicBoost(bundleID: app.bundleID) } label: {
                     Image(systemName: app.magicBoost ? "sparkles" : "sparkle")
-                        .foregroundStyle(app.magicBoost ? AOMTheme.indigo : AOMColor.textSecondary)
+                        .foregroundStyle(app.magicBoost ? AOMColor.indigo : AOMColor.textSecondary)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }

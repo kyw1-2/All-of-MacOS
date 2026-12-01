@@ -16,7 +16,7 @@ struct DictationSettingsView: View {
             Picker("Global shortcut", selection: $shortcut) {
                 ForEach(DictationSettings.Shortcut.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            if !dictation.shortcutStatus.isEmpty { Text(dictation.shortcutStatus).font(.caption) }
+            if !dictation.shortcutStatus.isEmpty { Text(dictation.shortcutStatus).font(AOMFont.caption) }
             Picker("Language", selection: $language) {
                 Text("Follow the keyboard input source").tag("auto")
                 Text("한국어").tag("ko-KR")
@@ -49,7 +49,7 @@ struct DictationSettingsView: View {
                 Button("Allow Microphone Access…") {
                     Task { permission = await dictation.authorize() ? "Microphone access granted." : "Permission was denied." }
                 }
-                if let permission { Text(permission).font(.caption) }
+                if let permission { Text(permission).font(AOMFont.caption) }
                 if FileManager.default.fileExists(atPath: DictationHistory.directory.path) {
                     Button("Show History") { NSWorkspace.shared.open(DictationHistory.directory) }
                 }

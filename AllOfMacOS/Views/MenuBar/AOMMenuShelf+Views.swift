@@ -13,7 +13,7 @@ struct AOMMenuShelfView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Menu Bar Shelf", systemImage: "rectangle.topthird.inset.filled")
-                    .font(.headline)
+                    .font(AOMFont.section)
                 Spacer()
                 Button { controller.refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh menu bar items")
@@ -23,7 +23,7 @@ struct AOMMenuShelfView: View {
             TextField("Search app or menu bar item", text: $controller.query)
                 .textFieldStyle(.roundedBorder)
             Toggle("Open the Bar when the pointer rests at the top center", isOn: $controller.hoverEnabled)
-                .font(.caption)
+                .font(AOMFont.caption)
                 .toggleStyle(.switch)
             Divider()
             if controller.loading {
@@ -49,7 +49,7 @@ struct AOMMenuShelfView: View {
                                         MenuBarItemGlyph(item: item, size: 20)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(item.displayName).lineLimit(1)
-                                            Text([item.group, item.detail, item.ownerName].compactMap { $0 }.joined(separator: " · ")).font(.caption2)
+                                            Text([item.group, item.detail, item.ownerName].compactMap { $0 }.joined(separator: " · ")).font(AOMFont.caption)
                                                 .foregroundStyle(.secondary).lineLimit(1)
                                         }
                                         Spacer()
@@ -70,11 +70,11 @@ struct AOMMenuShelfView: View {
                 }
             }
             if controller.appsLeft > 0, let message = controller.message, !controller.loading {
-                Text(message).font(.caption).foregroundStyle(.orange)
+                Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
             Divider()
             Text("Third-party icons stay in their original macOS positions. AOM does not forcibly move them.")
-                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(width: 550, height: 398)

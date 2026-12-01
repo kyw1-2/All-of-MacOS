@@ -105,3 +105,41 @@ Size: the app is 212.6k lines, of which 24.5k comments and 16.2k blank lines (ab
   (peak meters in the fixed-column mixer).
 - The ledger's "next passes" list had drifted again: Automation's three panes and Audio's timed mute were already
   built. Checked in code before building anything.
+
+## 7. 7.32.2 — design-system audit, applied
+
+A read-only audit of the token families, raw values and duplicate components (17 families, about 300 members;
+grep counts, then each finding checked in code before changing it). Three of its "dead" tokens were alive
+(`AOMMotion.crossfade` is what `resolve` returns under Reduce Motion; `AOMSpace.xs`/`.l` had one use each), so every
+removal below was checked by name in the app and the tests.
+
+One name per role (no visual change):
+- **Alias layers gone**: `AOMTheme` (17 members, 47 uses) and `AOMType` (4, 6) folded into `AOMColor` and `AOMFont`;
+  the four values only `AOMTheme` had (`divider`, the indigo/purple/orange category hues, `onAccent`) moved into
+  `AOMColor`.
+- **Font synonyms**: `bodyEmphasis` → `headline` (both body medium, 34 uses), `heroSentence` → `pageStatus` (both
+  body semibold status sentences), `token` → `callout`.
+- **Craft copies**: the launcher's `AOMCraftColor.canvas`/`.surface` were copies of `AOMColor.canvas`/`.surface`
+  (the card now also takes the Increase Contrast surface), `AOMCraftRadius.card` of `AOMRadius.card`; the craft
+  colours are made with the one dynamic-colour helper, `Color.aomDynamic`.
+- **Row control widths**: `AOMEditorSize.valueLabel/rowSlider/rowField` were copies of
+  `AOMRowControlMetrics.valueWidth/sliderWidth/fieldWidth`.
+- **Components**: `KeycapBadge` (a wrapper of `AOMKeycap`) and the Files dialog's private copy of the row button
+  (`FilesRowButtonStyle`) removed; `AOMRowButtonStyle` no longer shows a hover fill on a disabled row.
+- **Dead tokens**: `AOMSpace.dropZone/xs/s/m/l`, `AOMSize.modeButton`, `AOMRadius.tile`, `AOMIcon.statusBadge`,
+  `AOMMotion.success/drag` with their curves, and the unused `AOMMotionToken` cases.
+
+Type rules AOMFont states, now held (visible, small):
+- **Never bold**: SwiftUI's `.headline` is 13 pt *bold* on macOS; 17 titles used it. Sheet and window titles →
+  `AOMFont.title`, section and panel titles → `.section` (semibold), names beside an icon → `.headline` (medium).
+  The menu bar setup guide's three 22 pt bold titles → `AOMFont.focus`.
+- **Nothing in a sentence below 11 pt**: 42 secondary sentences at SwiftUI's `.caption`/`.caption2` (10 pt) in
+  Settings, System Tools, diagnostics, the scratchpad and the menu bar shelf → `AOMFont.caption` (11 pt), with
+  `AOMColor.textSecondary`, and the orange warnings in text → `AOMColor.warningText` (4.5:1).
+- `DesignSystemRulesTests` checks both rules over every view source, and that the removed aliases stay removed.
+
+Left for a later pass (visible changes that need a snapshot review): Settings' `HubRowShell` rows onto
+`AOMSettingRow` (dividers and spacing differ); the launcher's `AOMCraftKeycap` onto `AOMKeycap` (its ink is tuned
+for glass); one hover-fill modifier for both surfaces; 210 raw `.font(.system(size:))` in the launcher and menu bar
+craft views (they need 3–4 more `AOMFont` sizes first); 128 raw `.secondary` foregrounds (on glass the hierarchical
+style is vibrant, a fixed colour is not, so not a blind replace).

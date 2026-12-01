@@ -69,7 +69,7 @@ struct LinkedItemsView: View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: Self.symbol(item)).frame(width: AOMIcon.row).foregroundStyle(AOMColor.textSecondary)
             VStack(alignment: .leading, spacing: 0) {
-                Text(item.title).font(AOMFont.bodyEmphasis).lineLimit(1)
+                Text(item.title).font(AOMFont.headline).lineLimit(1)
                 Text(Self.detail(item)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)

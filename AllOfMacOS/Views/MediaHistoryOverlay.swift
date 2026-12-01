@@ -396,7 +396,7 @@ struct MediaHistoryOverlayView: View {
     private var headerBar: some View {
         HStack(spacing: AOMSpace.x3 + AOMSpace.x0_5) {
             Label("Captures", systemImage: "photo.on.rectangle.angled")
-                .font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.headline).foregroundStyle(AOMColor.textSecondary)
             Spacer(minLength: 0)
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)

@@ -24,7 +24,7 @@ struct ConnectionsView: View {
                 Toggle("Alert on new connections", isOn: Binding(get: { map.watches }, set: { map.setWatching($0) }))
                     .toggleStyle(.switch).controlSize(.small)
             }
-            if let problem = map.problem { Text(problem).font(.caption).foregroundStyle(.orange) }
+            if let problem = map.problem { Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             List {
                 if !map.events.isEmpty {
                     Section {
@@ -51,7 +51,7 @@ struct ConnectionsView: View {
                                     Text(connection.proto).font(.caption.monospaced()).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
                                     Text("\(connection.remoteHost):\(connection.remotePort)").font(.callout.monospaced()).textSelection(.enabled)
                                     Spacer()
-                                    if !connection.state.isEmpty { Text(connection.state).font(.caption).foregroundStyle(.secondary) }
+                                    if !connection.state.isEmpty { Text(connection.state).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
                                 }
                             }
                         } label: {
@@ -70,7 +70,7 @@ struct ConnectionsView: View {
             }
             .listStyle(.inset)
             Text("Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding(14)
         .frame(minWidth: 520, minHeight: 420)
@@ -90,7 +90,7 @@ struct BluetoothBatteriesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Bluetooth Batteries").font(.headline)
+                Text("Bluetooth Batteries").font(AOMFont.section)
                 Spacer()
                 if batteries.reading { ProgressView().controlSize(.small) }
                 Button("Refresh") { batteries.refresh() }.disabled(batteries.reading)
@@ -104,7 +104,7 @@ struct BluetoothBatteriesView: View {
                     Image(systemName: BluetoothBatteries.symbol(device.kind)).frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.name).font(.callout.weight(.medium))
-                        Text(device.connected ? "Connected" : "Last seen").font(.caption).foregroundStyle(.secondary)
+                        Text(device.connected ? "Connected" : "Last seen").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     }
                     Spacer()
                     ForEach(device.levels, id: \.part) { level in
@@ -131,7 +131,7 @@ struct BluetoothBatteriesView: View {
                 ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
             }
             Text("When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         }
         .padding(16)
         .frame(minWidth: 420, minHeight: 320, alignment: .topLeading)

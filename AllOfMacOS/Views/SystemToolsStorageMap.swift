@@ -134,7 +134,7 @@ struct StorageMapView: View {
                 if node.parent != nil { Image(systemName: "chevron.compact.right").foregroundStyle(AOMColor.textTertiary) }
                 Button(node.name) { model.go(to: node) }
                     .buttonStyle(.borderless)
-                    .font(node === current ? AOMFont.bodyEmphasis : AOMFont.body)
+                    .font(node === current ? AOMFont.headline : AOMFont.body)
                     .lineLimit(1)
             }
             Spacer()
@@ -149,7 +149,7 @@ struct StorageMapView: View {
             }
             .labelsHidden().aomSegmented().fixedSize()
             .accessibilityLabel("Map or rings")
-            Text(SystemStatus.size(current.size)).font(AOMFont.bodyEmphasis).monospacedDigit()
+            Text(SystemStatus.size(current.size)).font(AOMFont.headline).monospacedDigit()
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([model.selected?.url ?? current.url])
             }

@@ -65,9 +65,9 @@ struct MeetingRecordOfferView: View {
             Image(systemName: "waveform.badge.mic").font(.title2).foregroundStyle(.red)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Record “\(title)”?").font(.headline).lineLimit(1)
+                Text("Record “\(title)”?").font(AOMFont.section).lineLimit(1)
                 Text("Your microphone turned on during this meeting. The transcript stays on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
             }
             VStack(spacing: 4) {
                 Button("Record", action: record).keyboardShortcut(.defaultAction)

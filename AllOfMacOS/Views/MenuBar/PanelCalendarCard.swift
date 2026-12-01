@@ -195,12 +195,12 @@ struct PanelCalendarSettingsView: View {
             Toggle("Month and world clocks in the menu bar panel", isOn: $enabled)
             if PaletteSchedule.shared.access != .granted {
                 Button("Allow Calendar Access…") { Task { _ = await PaletteSchedule.shared.requestAccess() } }
-                Text("Without it the month shows no event dots.").font(.caption).foregroundStyle(.secondary)
+                Text("Without it the month shows no event dots.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             }
             ForEach(zones, id: \.self) { zone in
                 HStack {
                     Text(PanelCalendar.city(zone))
-                    Text(zone).font(.caption).foregroundStyle(.secondary)
+                    Text(zone).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     Spacer()
                     Button("Remove") { zones.removeAll { $0 == zone }; PanelCalendar.clocks = zones }
                 }

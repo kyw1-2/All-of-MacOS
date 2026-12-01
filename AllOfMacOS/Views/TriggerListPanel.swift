@@ -365,7 +365,7 @@ struct AddTriggerSheet: View {
             }
             .frame(height: AOMEditorSize.gestureList)
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMTheme.hairline, lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
             .accessibilityLabel("Gestures")
             if selectedGesture.isLongTouch {
                 Stepper("Hold for \(String(format: "%.1f", Double(longTouchMs) / 1000)) s", value: $longTouchMs, in: 100...5000, step: 100)
@@ -559,7 +559,7 @@ struct AddTriggerSheet: View {
                               help: "USB, Bluetooth and MIDI match a substring; Wi-Fi matches the full SSID. Use regex:pattern for a regular expression. SSID names require Location permission.") {
                     TextField("Empty = any", text: $eventFilter)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMEditorSize.rowField)
+                        .frame(width: AOMRowControlMetrics.fieldWidth)
                         .accessibilityLabel("Device name / SSID filter (empty = any)")
                 }
             }
@@ -567,7 +567,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Path", help: "Watches this file or immediate folder changes, including atomic replacement and later creation.") {
                     TextField("Absolute file or folder path", text: $eventFilter)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMEditorSize.rowField)
+                        .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
                     Spacer()
@@ -582,7 +582,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Text", help: "Read on this Mac with on-device text recognition on the display under the pointer, only while the screen changes. Fires once when the text appears, again after it has gone. Needs Screen Recording permission.") {
                     TextField("Text to look for", text: $eventFilter)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMEditorSize.rowField)
+                        .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 AOMSettingRow("Check every") {
                     AOMRowStepper("Check every", value: $screenTextInterval, in: SystemTriggerKind.screenTextIntervalRange,
@@ -614,7 +614,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Variable") {
                     TextField("Variable name (empty = any)", text: $eventFilter)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMEditorSize.rowField)
+                        .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
             }
             if systemEventKind == "batteryBelow" || systemEventKind == "batteryAbove" {
@@ -657,7 +657,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Application") {
                     TextField("Application bundle ID", text: $systemEventAppID)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMEditorSize.rowField)
+                        .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
                     Spacer()

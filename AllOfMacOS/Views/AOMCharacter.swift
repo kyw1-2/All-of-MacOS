@@ -127,7 +127,7 @@ struct AOMRingGauge: View {
             }
             .frame(width: diameter, height: diameter)
             VStack(spacing: 0) {
-                Text(title).font(AOMFont.bodyEmphasis).foregroundStyle(AOMColor.text)
+                Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 if let detail {
                     Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                 }

@@ -8,9 +8,9 @@ import SwiftUI
 // This is the one file allowed raw numbers and colours. Views use the roles
 // below (`AOMSpace.pageMargin`, `AOMFont.section`, `AOMColor.surface`,
 // `AOMRadius.card`, `AOMMotion.quick` …), never literals, so every page shares
-// one scale. Components built on these tokens live in AOMComponents.swift;
-// the older names in AOMTheme / AOMDesignKit / AOMDesignSystem are aliases of
-// these values and stay source compatible.
+// one scale. Components built on these tokens live in AOMComponents.swift.
+// One name per role (7.32.2): the 3.x alias layers (AOMTheme, AOMType) and
+// the duplicate craft canvas, surface and card radius now point here.
 //
 // Rules in one place:
 // - Glass is chrome, content is solid: Liquid Glass only on the toolbar, the
@@ -46,8 +46,6 @@ enum AOMSpace {
     static let x6: CGFloat = 24
     /// Top of an empty state or first-run block.
     static let x8: CGFloat = 32
-    /// 7.23: a drop zone's least height (the uninstaller, AppCleaner-style).
-    static let dropZone: CGFloat = 180
     static let x10: CGFloat = 40
     static let x12: CGFloat = 48
 
@@ -71,10 +69,6 @@ enum AOMSpace {
     /// so the hairline starts under the title (System Settings).
     static let rowSymbolInset = rowInset + AOMIcon.identityRow + rowInset
 
-    static let xs = x2
-    static let s = x3
-    static let m = x3
-    static let l = x4
 }
 
 // MARK: - Layout sizes
@@ -147,8 +141,6 @@ enum AOMSize {
 
     /// The ⌘K palette's empty-state column.
     static let quickActionMin: CGFloat = 132
-    /// A capture mode button's round face.
-    static let modeButton: CGFloat = 36
     /// A section title row: a 16 pt ⓘ or an 18 pt link, so a title with or
     /// without an accessory is one height.
     static let sectionTitleHeight: CGFloat = 18
@@ -177,28 +169,25 @@ enum AOMSize {
 /// so optical sizing, tracking and the system text-size settings apply.
 /// Content is 13 pt and metadata 11–12 pt; hierarchy comes from weight and
 /// brightness, emphasis is medium or semibold, never bold. Nothing in a
-/// sentence is below 11 pt.
+/// sentence is below 11 pt. (7.32.2: `DesignSystemRulesTests` checks both over
+/// every view — SwiftUI's `.headline` is bold on macOS, `.caption` is 10 pt.)
 enum AOMFont {
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
-    /// Body (13) semibold: compact status sentences.
-    static let heroSentence = Font.body.weight(.semibold)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.
     static let title = Font.title3.weight(.medium)
     /// Title 2 (17) semibold: page and discovery headings.
     static let pageTitle = Font.title2.weight(.semibold)
-    /// Body (13) semibold: a module page's status sentence.
+    /// Body (13) semibold: a status sentence (a module page's, a compact card's).
     static let pageStatus = Font.body.weight(.semibold)
     /// Body (13) semibold, shown in secondary colour: section titles
     /// ("Needs attention", "Rules") that sit above their group and recede.
     static let section = Font.body.weight(.semibold)
-    /// Body (13) medium: card and tile titles, emphasised row titles.
+    /// Body (13) medium: card and tile titles, emphasised row titles and values.
     static let headline = Font.body.weight(.medium)
     /// Body (13): rows, sentences, buttons.
     static let body = Font.body
-    /// Body (13) medium.
-    static let bodyEmphasis = Font.body.weight(.medium)
-    /// Callout (12): one-line descriptions, tile status lines.
+    /// Callout (12): one-line descriptions, tile status lines, token (pill) labels.
     static let callout = Font.callout
     /// Subheadline (11): metadata (time, counts), section footers.
     static let caption = Font.subheadline
@@ -221,8 +210,6 @@ enum AOMFont {
     static let display = Font.system(.title, design: .rounded).weight(.medium).monospacedDigit()
     /// Time stamps in live logs and history rows.
     static let timestamp = Font.subheadline.monospacedDigit()
-    /// Token (pill) labels in token fields and condition values.
-    static let token = Font.callout
     /// 7.23: Quick Entry's one field (Title 3, 15).
     static let entry = Font.title3
     /// 7.23 (DeepSeek design reference §4): calculator answers, right-aligned figures.
@@ -258,8 +245,6 @@ enum AOMRadius {
     static let hud = panel
     /// Control strips floating over the screen.
     static let bar = card
-    /// Tiles and thumbnails inside a card.
-    static let tile = well
 
     /// Inner radius that stays concentric inside `outer` at `inset`, never below `control`.
     static func concentric(_ outer: CGFloat, inset: CGFloat) -> CGFloat { max(control, outer - inset) }
@@ -513,9 +498,6 @@ enum AOMMotion {
     static let quickCurve = Animation.snappy(duration: 0.2)
     static let standardCurve = Animation.smooth(duration: 0.3)
     static let panelCurve = Animation.smooth(duration: 0.35)
-    static let successCurve = Animation.bouncy(duration: 0.4)
-    static let dragCurve = Animation.interactiveSpring()
-    static let settleCurve = Animation.snappy(duration: 0.3)
     /// What every token becomes under Reduce Motion (pair with `.transition(.opacity)`).
     static let crossfade = Animation.easeInOut(duration: 0.15)
     /// How long a confirmation stays: plain, and with an Undo button (3.4).
@@ -537,23 +519,16 @@ enum AOMMotion {
     static var standard: Animation { resolve(standardCurve, reduceMotion: systemReduceMotion) }
     /// Palette, drawer, inspector in and out.
     static var panel: Animation { resolve(panelCurve, reduceMotion: systemReduceMotion) }
-    /// At most once per action (capture saved, snap landed); removed under Reduce Motion.
-    static var success: Animation? { systemReduceMotion ? nil : successCurve }
-    /// Following the pointer; removed under Reduce Motion.
-    static var drag: Animation? { systemReduceMotion ? nil : dragCurve }
 }
 
 /// Motion token names for `aomAnimation(_:value:)`.
 enum AOMMotionToken {
-    case quick, standard, panel, success, settle
+    case quick, standard
 
     var curve: Animation {
         switch self {
         case .quick: return AOMMotion.quickCurve
         case .standard: return AOMMotion.standardCurve
-        case .panel: return AOMMotion.panelCurve
-        case .success: return AOMMotion.successCurve
-        case .settle: return AOMMotion.settleCurve
         }
     }
 }
@@ -564,8 +539,7 @@ private struct AOMAnimationModifier<V: Equatable>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.animation(token == .success && reduceMotion ? nil : AOMMotion.resolve(token.curve, reduceMotion: reduceMotion),
-                          value: value)
+        content.animation(AOMMotion.resolve(token.curve, reduceMotion: reduceMotion), value: value)
     }
 }
 
@@ -593,9 +567,6 @@ enum AOMIcon {
     /// Status dot inside pills and badges.
     static let dot: CGFloat = 6
 
-    /// Large status header (Focus timer, Folder Rules today): the squircle
-    /// and the progress ring around it.
-    static let statusBadge: CGFloat = 36
     /// Rows in a module's item list that carry a small squircle.
     static let listBadge: CGFloat = 20
     /// The glyph frame of a floating HUD (mic mute, focus start).
