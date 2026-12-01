@@ -58,7 +58,7 @@ Pages share the world, not a template. `AOMMainTab.archetype` names each page's 
 |---|---|---|
 | Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions, then the tools |
 | Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu |
-| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point) with a filmstrip under it, the Library one click away (CleanShot). Menu Bar: its modes as a strip of buttons over the work (Bartender) |
+| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point) with a filmstrip under it, the Library one click away (CleanShot). Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
 | Instrument | Audio, Focus, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource), System Tools' gauges, Focus's timer |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool) |
 | Form | Window Tiling, Files, Settings | grouped rows, as System Settings |
@@ -91,9 +91,20 @@ Contrast 4.5:1 for text (`*Text` status colours on small text), Increase Contras
 Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons, decorative marks
 hidden. The band tint weakens under Increase Contrast.
 
+## Rows
+
+One settings row for every page: `AOMSettingRow` (30 pt, 38 with a description, 20 pt glyph, one indent rule,
+small controls). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
+`onLabelTap`.
+
 ## How a change is checked
 
 CI only (never build on the MacBook): `gh workflow run tests.yml --ref <branch>` for the suite, and
 `gh workflow run ui-snapshots.yml --ref <branch>` for 82 light and dark screenshots of every page, the launcher,
 the menu bar panel and the tool windows. Compare them side by side with the previous release's set before
 calling a design change done.
+
+The design review board is generated, never edited: `docs/design-board.json` holds each screen's status
+(`implemented`, `verified`, `partial` with what is missing, `unstarted`); `python3 scripts/build-design-board.py
+import <snapshot dir>` takes a CI snapshot set as the screens' "after" images, `build` writes
+`docs/design-board.html`, and `table` prints the ledger's status table. The `AOM design board` workflow checks it.

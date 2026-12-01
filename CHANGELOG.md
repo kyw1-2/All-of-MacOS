@@ -1,3 +1,15 @@
+## [7.35.0] - 2026-12-02 — The menu bar as a map, a clipboard lock that says what to do, one settings row
+
+- **Menu Bar opens on a map of your menu bar**: every icon in its real order across the full width — the app's menus, Always Hidden, the divider, Hidden, ❮ and Shown — with each section bracketed and counted underneath, then the three sections to drag between. Select an icon to see where it sits ("3 of 9 in Shown") and move it there; icons macOS won't move offer the Setup Guide and ⌘-drag instead of a move that can't succeed. General, Item Settings, Bar, Hotkeys, Advanced, Weather and AOM Menu open from a Settings menu, with ‹ Menu Bar Layout (⌘[) to return. VoiceOver names two identical icons by section and place.
+- **A locked clipboard history says what to do**: the shelf and the Clipboard page show why it is locked, when AOM asks again (unlock, wake or opening the clipboard) and Try Again — or "Answer the Keychain prompt" while macOS asks. The list returns by itself once the key is allowed.
+- **Settings rows match every other page**: the same row height, glyph, indent and control size as the rest of AOM; clicking a switch row's title still flips it.
+- **Fixed: a backup or sync never removes files because a list was incomplete**: when a folder can't be read, a mirror backup still copies what it read but moves nothing to SafetyNet (and keeps old SafetyNet copies), says how many paths it couldn't read, and reports "finished with problems". A remote sync whose listing stopped at its limit holds those paths instead of deleting or overwriting them.
+- **Fixed: a sync preview runs only where it was made**: changing the connection, either folder, the direction or the conflict rule drops the preview, so a plan checked for one folder can't run on another; a failed transfer is offered again next time.
+- **Fixed: two meetings started in the same minute with the same title overwrote each other**: each meeting gets its own folder ("… 2"), a second start while the first is getting ready is ignored, and a meeting whose transcript, summary or shared mix couldn't be written says so ("Meeting Saved in Part") instead of "Saved".
+- **Fixed: Ask AI could attach a clip copied as private**: @clip no longer reads an item its app marked private (a one-time code, a password manager's copy); it says why it wasn't attached.
+- **Fixed: a backup check could pass a file that couldn't be read to the end.**
+- Channel faders in Audio move with ↑/↓ (5 %), Home and End once selected with Tab; the clipboard's lock notice wraps in a narrow shelf.
+
 ## [7.34.0] - 2026-12-01 — Line colours: pages with their own structure, and pinboards that come back by themselves
 
 A redesign, not another rules pass: 7.30–7.33 tightened rules on an unchanged layout, so every page stayed grey and alike. The new rulebook is `DESIGN.md`; the ledger is `docs/design-7.34.md`.

@@ -1,7 +1,7 @@
 {
  "version": "7.34.0",
- "revision": "e9cd188",
- "ciRun": "46652386019",
+ "revision": "1c81bd7",
+ "ciRun": "46732092399",
  "baseline": {
   "version": "7.33.0",
   "revision": "0ca0c41",
@@ -385,7 +385,7 @@
    "id": "menu-bar",
    "name": "Menu Bar",
    "headline": "아이콘을 배치하는 메뉴 막대 지도",
-   "status": "unstarted",
+   "status": "implemented",
    "verifiedOnDevice": false,
    "aux": false,
    "width": 1024,
