@@ -14,13 +14,6 @@ name: AOM release-build timing
 # (-gline-tables-only was tried and does not apply: SwiftPM's build system
 # puts its own -g after -Xswiftc flags; -num-threads is already on.)
 on:
-# - base / base2: what release.yml builds today (two copies show the noise);
-# - lines: debug info as line tables only (-gline-tables-only), still enough
-#   to symbolicate a crash report with files and lines;
-# - passtime: -sil-print-pass-time for every pass that ran 2 ms or longer on
-#   one function, summed per function and per pass.
-# Runs on a feat/** push whose head commit message contains [reltiming].
-on:
   push:
     branches: ['feat/**']
 

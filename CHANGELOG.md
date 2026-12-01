@@ -1,3 +1,14 @@
+## [7.33.0] - 2026-12-01 — Checked against the design systems AI agents use
+
+UI UX Pro Max (the most-starred UI skill for coding agents) was installed and its SwiftUI rules and delivery checklist applied, with OpenAI's macOS app skills, Anthropic's frontend-design and the HIG for agents. Ledger: `docs/design-7.33.md`.
+
+- **A calmer sidebar**: every page icon is drawn in one outline style, as Finder and Mail draw theirs (it mixed filled and outline glyphs).
+- **No emoji as icons**: clipboard items about to expire show as an hourglass and a number inside AOM's menu bar icon, tinted like the icon itself; hidden secrets show a lock symbol; menus mark the current battery limit, sound device and menu bar preset with the system checkmark.
+- **Text follows the system's styles**: 114 fixed font sizes became the matching macOS text styles (same size today).
+- **Readable status colours**: the overdrive volume, "Saved" and warning lines use colours that keep 4.5:1 contrast.
+- **Said once**: no "On"/"Off" beside a switch, no second "Off" on Workspace tiles, no "today" under each figure in Focus's Today section.
+- **Quieter controls**: Capture's mode buttons and Automation's scope bar are neutral (Record stays red); status lines read as plain phrases instead of "A · B" strings; clipboard pinboards show their count beside the name.
+
 ## [7.32.2] - 2026-12-01 — Type that keeps its own rules, one design vocabulary, the slow release build explained
 
 From a design-system audit (17 token families, about 300 values) and a measured look at the slower release builds. Ledger: `docs/design-7.32.md` §6–7.
