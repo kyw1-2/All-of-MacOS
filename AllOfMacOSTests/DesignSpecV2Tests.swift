@@ -133,11 +133,13 @@ final class DesignSpecV2Tests: XCTestCase {
     }
 
     /// The brand gradient is the app icon's; module hue is the page header's
-    /// and status's. Everything else draws marks neutral.
+    /// and status's — and, since 7.34 (DESIGN.md, Line colours), the
+    /// sidebar's, where each tool's line starts. Everything else draws marks
+    /// neutral.
     func testBrandAndModuleHueStayWhereTheSpecPutsThem() throws {
         let enumerator = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
         var brand: [String] = [], colored: [String] = []
-        let colouredAllowed: Set<String> = ["AOMComponents.swift", "HomeDashboardView.swift", "AOMModuleKit.swift"]
+        let colouredAllowed: Set<String> = ["AOMComponents.swift", "HomeDashboardView.swift", "AOMModuleKit.swift", "MainShell.swift"]
         for case let url as URL in enumerator where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
@@ -149,10 +151,12 @@ final class DesignSpecV2Tests: XCTestCase {
         XCTAssertEqual(colored, [], "coloured marks outside header and status")
     }
 
-    /// The page header's sentence is the page's one Title-size element.
+    /// The page header's title is the page's one large element (7.34: bold,
+    /// Large Title).
     func testThePageHeaderCarriesTheFocalSize() throws {
         let components = try source("AOMComponents.swift")
-        XCTAssertTrue(components.contains("headline(font: AOMFont.focus)"))
+        XCTAssertTrue(components.contains("headline(font: AOMFont.display)"))
+        XCTAssertTrue(try source("AOMTokens.swift").contains("static let display = Font.largeTitle.weight(.bold)"))
         let tokens = try source("AOMTokens.swift")
         XCTAssertTrue(tokens.contains("static let focus = Font.system(.title, design: .rounded).weight(.semibold)"),
                       "7.32: the focal line is Title in SF Pro Rounded")

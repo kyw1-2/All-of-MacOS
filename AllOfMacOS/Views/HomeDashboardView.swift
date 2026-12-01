@@ -118,6 +118,8 @@ struct AOMHomeView: View {
                     WorkspacePermissionChips(chips: snapshot.chips)
                         .padding(.leading, AOMSpace.rowInset + AOMIcon.heroMark + AOMSpace.x3)
                 }
+                // 7.34 (Raycast, Linear): Now opens on the launcher field.
+                if showsOverview { AOMLauncherField() }
                 if recording.isRecording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
@@ -145,12 +147,15 @@ struct AOMHomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         overviewRail(snapshot)
                             .frame(width: Self.railWidth)
+                            .environment(\.aomStationLine, nil)
                     }
                 } else {
                     mainColumn(snapshot)
                     overview(snapshot)
                 }
             }
+            // 7.34: Workspace is the hub where every line meets.
+            .aomLineColumn(.home)
             .frame(maxWidth: Self.maximumContentWidth, alignment: .leading)
             .background {
                 GeometryReader { proxy in
@@ -164,6 +169,7 @@ struct AOMHomeView: View {
             .padding(.top, AOMSpace.pageTop)
             .padding(.bottom, AOMSpace.x6)
             .frame(maxWidth: .infinity)
+            .aomLineBand(.home)
         }
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
@@ -268,7 +274,6 @@ struct AOMHomeView: View {
                 Image(systemName: "checkmark.circle").foregroundStyle(AOMColor.success).accessibilityHidden(true)
                 Text("Nothing running").font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.text)
                 Spacer(minLength: AOMSpace.x2)
-                launcherButton
             }
             .padding(.horizontal, AOMSpace.rowInset)
             // 7.30: the explanation was a permanent caption; it's the line's tooltip now.
@@ -1271,7 +1276,7 @@ private struct WorkspaceBanner<Trailing: View>: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(spacing: AOMSpace.x2) {
                     Text(state.isRunning ? "Ready to work" : state.sentence)
-                        .font(AOMFont.focus)
+                        .font(AOMFont.display)
                         .foregroundStyle(AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)

@@ -25,17 +25,12 @@ final class DesignSystemRulesTests: XCTestCase {
         }
     }
 
-    /// Pure: the lines of `text` that break a type rule.
+    /// Pure: the lines of `text` that break the type rule that stays — no
+    /// secondary sentence at Caption (10 pt), since AOMFont.caption is 11.
+    /// (7.34, DESIGN.md: the "never bold" rule was retired; a page title is
+    /// bold at Large Title size and macOS sets sheet titles bold too.)
     static func typeProblems(_ text: String) -> [String] {
         text.components(separatedBy: .newlines).enumerated().compactMap { index, line in
-            // SwiftUI's headline is 13 pt bold on macOS; AOM titles are
-            // `AOMFont.section` (semibold), `.headline` (medium) or `.title`.
-            if line.contains(".font(.headline") { return "\(index + 1): bold headline (use AOMFont.section/.headline/.title)" }
-            if line.range(of: #"\.font\(\.system\(size:\s*(1[3-9]|[2-9]\d),\s*weight:\s*\.bold\)\)"#, options: .regularExpression) != nil,
-               line.contains("Text(") {
-                return "\(index + 1): a bold title (use AOMFont.focus or .title)"
-            }
-            // A secondary sentence at Caption (10 pt): AOMFont.caption is 11.
             if line.range(of: #"\.font\(\.caption2?\)"#, options: .regularExpression) != nil,
                line.contains(".foregroundStyle(.secondary)") || line.contains("AOMColor.textSecondary"),
                !line.contains("Image(systemName") {
@@ -45,7 +40,7 @@ final class DesignSystemRulesTests: XCTestCase {
         }
     }
 
-    func testTextIsNeverBoldAndSentencesAreElevenPointOrMore() throws {
+    func testSentencesAreElevenPointOrMore() throws {
         var problems: [String] = []
         for (path, text) in try viewSources() {
             problems += Self.typeProblems(text).map { "\(path):\($0)" }
@@ -53,15 +48,38 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertEqual(problems, [], problems.joined(separator: "\n"))
     }
 
-    func testTheTypeRulesCatchWhatTheyName() {
-        XCTAssertEqual(Self.typeProblems(#"Text("Save").font(.headline)"#).count, 1)
-        XCTAssertEqual(Self.typeProblems(#"Text("Setup").font(.system(size: 22, weight: .bold))"#).count, 1)
+    func testTheTypeRuleCatchesWhatItNames() {
         XCTAssertEqual(Self.typeProblems(#"Text("A note").font(.caption).foregroundStyle(.secondary)"#).count, 1)
         XCTAssertEqual(Self.typeProblems(#"Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)"#), [],
                        "a glyph may be small")
         XCTAssertEqual(Self.typeProblems(#"Text("Save").font(AOMFont.title)"#), [])
-        XCTAssertEqual(Self.typeProblems(#"Text("AOM").font(.system(size: 12, weight: .bold))"#), [],
-                       "a menu-bar app name is bold in the menu bar itself")
+        XCTAssertEqual(Self.typeProblems(#"Text("Clipboard").font(AOMFont.display)"#), [], "7.34: a bold page title is the rule")
+    }
+
+    // MARK: 7.34 — Line colours (DESIGN.md)
+
+    /// Every tool has a line colour; Workspace, the hub, carries all of them.
+    func testEveryPageHasALine() {
+        XCTAssertEqual(AOMLine.colors(for: .home).count, AOMModule.allCases.count)
+        for tab in AOMMainTab.allCases where tab != .home {
+            XCTAssertEqual(AOMLine.colors(for: tab).count, 1, "\(tab)")
+            XCTAssertTrue(tab.headerShowsMark, "\(tab) shows its mark beside its title")
+        }
+    }
+
+    /// The line starts in the sidebar (solid coloured marks), runs through
+    /// every standard page (band, rail, stations), and instrument pages open
+    /// on a display plate.
+    func testTheLineRunsFromTheSidebarIntoThePages() throws {
+        let views = Self.root.appendingPathComponent("Views")
+        func read(_ name: String) throws -> String { try String(contentsOf: views.appendingPathComponent(name), encoding: .utf8) }
+        XCTAssertTrue(try read("MainShell.swift").contains("style: .solid, colored: true"))
+        let components = try read("AOMComponents.swift")
+        XCTAssertTrue(components.contains(".aomLineColumn(pageTab)"))
+        XCTAssertTrue(components.contains(".aomLineBand(pageTab)"))
+        XCTAssertTrue(components.contains("AOMStation(color: stationLine)"))
+        XCTAssertTrue(try read("AudioWorkspaceView.swift").contains("AudioConsolePlate(service: service)"))
+        XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }
 
     /// One name per role: the 3.x alias layers and the craft copies are gone.

@@ -53,13 +53,17 @@ struct AOMPage<Content: View>: View {
         ScrollView {
             // Lazy: a page builds only the sections on screen, so opening it
             // no longer creates every switch, pop-up and chart below the fold.
+            // 7.34 (DESIGN.md, Line colours): the page's line runs beside the
+            // column, its sections are stations, and its band tops the page.
             LazyVStack(alignment: .leading, spacing: spacing) { content }
                 .controlSize(.small)
+                .aomLineColumn(pageTab)
                 .frame(maxWidth: maxWidth ?? pageTab?.archetype.maxWidth ?? AOMSize.contentMaxWidth, alignment: .leading)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
                 .padding(.bottom, AOMSpace.pageMargin)
                 .frame(maxWidth: .infinity)
+                .aomLineBand(pageTab)
         }
         // Created without scrollers, so AOMScrollChromePolicy has nothing
         // to change (its change re-laid out the whole page a second later).
@@ -193,7 +197,8 @@ struct AOMPageHeader<Trailing: View>: View {
     private var headerText: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             // 7.30 (design spec v2, hierarchy): the page's one large element.
-            headline(font: AOMFont.focus)
+            // 7.34: set bold at Large Title size (DESIGN.md, type).
+            headline(font: AOMFont.display)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
                 Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -299,6 +304,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
     @Environment(\.aomInSectionCard) private var inCard
+    @Environment(\.aomStationLine) private var stationLine
 
     init(_ title: String? = nil, detail: String? = nil, help: String? = nil, footer: String? = nil,
          padding: CGFloat = 0,
@@ -333,6 +339,10 @@ struct AOMSection<Content: View, Accessory: View>: View {
         .padding(.top, inCard && title != nil ? AOMSpace.x2 : 0)
         .overlay(alignment: .top) {
             if inCard && title != nil { AOMRowDivider().allowsHitTesting(false) }
+        }
+        // 7.34: a titled section on the page's column is a station on its line.
+        .overlay(alignment: .topLeading) {
+            if let stationLine, !inCard, title != nil { AOMStation(color: stationLine) }
         }
         .accessibilityElement(children: .contain)
     }
@@ -1124,7 +1134,7 @@ struct AOMHeroBand<Content: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
             // 7.18: the tool's own colour stays (identity, 7.14); off dims it.
-            AOMAppIcon(identity, size: AOMIcon.heroMark, active: true, style: .solid, colored: true)
+            AOMAppIcon(identity, size: AOMIcon.heroMark + AOMSpace.x1, active: true, style: .solid, colored: true)
                 .opacity(active ? 1 : 0.6)
             content
         }

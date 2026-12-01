@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AOM 7.34 directions</title>
+<style>
+  :root {
+    --capture:#AF52DE; --clip:#FF9500; --text:#B07800; --files:#007AFF; --rules:#1E7B34; --focus:#D2560A;
+    --auto:#5856D6; --tile:#0891B2; --audio:#FF2D55; --menu:#6E6E73; --tools:#0D9488; --ins:#556890;
+    --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#a1a1a6; --hair:rgba(0,0,0,.09);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #dcdcdf; font: 13px/1.35 -apple-system, "SF Pro Text", system-ui, sans-serif; color: var(--ink); }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p.lede { margin: 0 0 18px; color: #444; max-width: 70ch; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-weight: 600; margin: 0 0 8px; }
+  figcaption span { display: block; font-weight: 400; color: #555; max-width: 620px; }
+  .win { width: 980px; height: 620px; border-radius: 12px; overflow: hidden; display: flex; box-shadow: 0 18px 50px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.3); background: #fff; position: relative; }
+  .side { width: 236px; flex: none; padding: 46px 10px 10px; background: #ececee; border-right: .5px solid rgba(0,0,0,.12); }
+  .dots { position: absolute; top: 14px; left: 16px; display: flex; gap: 8px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1){background:#ff5f57}.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
+  .grp { font-size: 11px; color: var(--ink3); font-weight: 600; margin: 12px 8px 4px; }
+  .it { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 13px; }
+  .mark { width: 20px; height: 20px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; }
+  .main { flex: 1; overflow: hidden; position: relative; }
+  .tb { height: 52px; display: flex; align-items: center; padding: 0 18px; gap: 10px; font-weight: 600; font-size: 13px; border-bottom: .5px solid var(--hair); }
+  .tb .seg { margin-left: auto; display: flex; background: rgba(0,0,0,.06); border-radius: 7px; padding: 2px; font-weight: 500; font-size: 12px; }
+  .tb .seg b { padding: 3px 14px; border-radius: 5px; font-weight: 500; } .tb .seg b.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .num { font-family: "SF Pro Rounded", ui-rounded, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+
+  /* ---------- A: Line colours ---------- */
+  .A .side .it.sel { background: rgba(0,0,0,.08); font-weight: 600; }
+  .A .band { padding: 22px 28px 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--auto) 16%, #fff), #fff 92%); border-top: 4px solid var(--auto); }
+  .A .band.home { --auto: #3A3A3C; background: linear-gradient(180deg, #f1f1f3, #fff 92%); }
+  .A .ttl { font: 700 26px/1.1 -apple-system, "SF Pro Display", sans-serif; letter-spacing: -.01em; }
+  .A .sub { color: var(--ink2); margin-top: 4px; }
+  .A .search { margin: 14px 0 0; height: 40px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.08); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--ink3); font-size: 14px; }
+  .A .search kbd { margin-left: auto; font: 500 11px -apple-system; color: var(--ink2); background: #f2f2f4; border-radius: 5px; padding: 2px 6px; }
+  .A .body { padding: 8px 28px 0 52px; position: relative; }
+  .A .body:before { content: ""; position: absolute; left: 33px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: linear-gradient(var(--clip), var(--auto) 40%, var(--tile) 70%, var(--audio)); opacity: .55; }
+  .A .stn { position: relative; font-weight: 600; font-size: 13px; margin: 14px 0 8px; }
+  .A .stn:before { content: ""; position: absolute; left: -24px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--c, var(--auto)); }
+  .A .live { display: flex; gap: 10px; }
+  .A .chip { flex: 1; border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--c) 10%, #fff); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--c) 35%, transparent); }
+  .A .chip b { display: block; font-size: 20px; font-weight: 600; color: color-mix(in srgb, var(--c) 80%, #000); }
+  .A .chip small { color: var(--ink2); }
+  .A .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .A .tile { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; background: #f7f7f8; }
+  .A .tile .mark { width: 28px; height: 28px; border-radius: 8px; font-size: 13px; }
+  .A .tile em { font-style: normal; display: block; color: var(--ink2); font-size: 11.5px; }
+  .A .sw { margin-left: auto; width: 26px; height: 15px; border-radius: 8px; background: #d1d1d6; position: relative; } .A .sw.on { background: var(--files); }
+  .A .sw:after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 .5px 1px rgba(0,0,0,.3); } .A .sw.on:after { left: 12.5px; }
+
+  /* ---------- B: Graphite & signal ---------- */
+  .B .side { background: #232326; border-right: none; color: #ececf0; }
+  .B .side .grp { color: #8e8e93; }
+  .B .side .it.sel { background: rgba(255,255,255,.12); }
+  .B .side .mark { background: transparent !important; color: var(--c); font-size: 14px; }
+  .B .main { background: #f4f4f2; }
+  .B .tb { background: #f4f4f2; }
+  .B .plate { margin: 18px 24px 0; border-radius: 14px; background: #1c1c1e; color: #f5f5f7; padding: 18px 22px; display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 18px; align-items: end; }
+  .B .plate .big { font: 600 40px/1 ui-rounded, -apple-system; letter-spacing: -.02em; }
+  .B .plate small { display: block; color: #a1a1a6; font-size: 11px; margin-top: 6px; }
+  .B .plate .v { font: 600 24px/1 ui-rounded, -apple-system; }
+  .B .plate .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #30d158; margin-right: 6px; box-shadow: 0 0 6px #30d158; }
+  .B .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 24px; }
+  .B .panel { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.08); }
+  .B .panel h3 { margin: 0 0 8px; font-size: 13px; }
+  .B .r { display: flex; align-items: center; gap: 10px; height: 30px; border-top: .5px solid var(--hair); }
+  .B .r:first-of-type { border-top: none; }
+  .B .r .k { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+  .B .r .s { margin-left: auto; font: 600 12px ui-rounded, -apple-system; color: var(--ink2); }
+  .B .act { display: inline-flex; gap: 6px; } .B .act b { background: #ff9f0a; color: #1c1c1e; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
+
+  /* ---------- C: Swiss grid ---------- */
+  .C .side { background: #fff; }
+  .C .side .it.sel { background: var(--ink); color: #fff; }
+  .C .side .mark { border-radius: 4px; }
+  .C .main { background: #fff; }
+  .C .tb { border-bottom: 2px solid var(--ink); }
+  .C .hero { display: grid; grid-template-columns: 220px 1fr; gap: 0; margin: 22px 28px 0; }
+  .C .blk { background: var(--auto); color: #fff; padding: 16px; height: 150px; display: flex; flex-direction: column; justify-content: space-between; }
+  .C .blk .big { font: 700 64px/0.9 -apple-system, "SF Pro Display"; letter-spacing: -.03em; }
+  .C .hdr { padding: 6px 0 0 22px; }
+  .C .hdr .ttl { font: 800 34px/1.02 -apple-system, "SF Pro Display"; letter-spacing: -.025em; }
+  .C .hdr p { color: var(--ink2); margin: 10px 0 0; max-width: 46ch; }
+  .C table { margin: 18px 28px; width: calc(100% - 56px); border-collapse: collapse; }
+  .C td, .C th { text-align: left; padding: 7px 0; border-bottom: 1px solid #e5e5ea; font-size: 13px; }
+  .C th { font-size: 11px; color: var(--ink2); font-weight: 600; border-bottom: 2px solid var(--ink); }
+  .C td .bar { display: inline-block; height: 8px; background: var(--c); vertical-align: middle; }
+  .notes { margin-top: 10px; font-size: 12px; color: #333; max-width: 980px; }
+  .notes b { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>AOM 7.34 — three directions (Workspace first viewport, 980 × 620)</h1>
+<p class="lede">Same product, same native navigation and controls. Each direction changes only type, palette, density and one signature move, plus the page structure the category calls for. Synthetic sample data.</p>
+
+<div class="row">
+<figure>
+<figcaption>A · Line colours (transit wayfinding)<span>Every tool owns a line colour, carried from a solid sidebar mark into its page: a coloured band and rule at the top, and a line that runs down the page with each section as a station. Workspace leads with the launcher field and live figures.</span></figcaption>
+<div class="win A">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div class="side">
+    <div class="it sel"><span class="mark" style="background:#3A3A3C">▦</span>Workspace</div>
+    <div class="grp">Capture &amp; Collect</div>
+    <div class="it"><span class="mark" style="background:var(--capture)">◉</span>Capture</div>
+    <div class="it"><span class="mark" style="background:var(--clip)">▤</span>Clipboard</div>
+    <div class="it"><span class="mark" style="background:var(--text)">I</span>Text Actions</div>
+    <div class="grp">Organize &amp; Focus</div>
+    <div class="it"><span class="mark" style="background:var(--files)">▱</span>Files</div>
+    <div class="it"><span class="mark" style="background:var(--rules)">⚙</span>Folder Rules</div>
+    <div class="it"><span class="mark" style="background:var(--focus)">◔</span>Focus</div>
+    <div class="grp">Automate &amp; Control</div>
+    <div class="it"><span class="mark" style="background:var(--auto)">ϟ</span>Automation</div>
+    <div class="it"><span class="mark" style="background:var(--tile)">▥</span>Window Tiling</div>
+    <div class="grp">Mac &amp; Activity</div>
+    <div class="it"><span class="mark" style="background:var(--audio)">∿</span>Audio</div>
+    <div class="it"><span class="mark" style="background:var(--menu)">▭</span>Menu Bar</div>
+    <div class="it"><span class="mark" style="background:var(--tools)">✦</span>System Tools</div>
+  </div>
+  <div class="main">
+    <div class="tb">Workspace<div class="seg"><b class="on">Now</b><b>All Tools</b></div></div>
+    <div class="band home">
+      <div class="ttl">Good evening</div>
+      <div class="sub">3 of 10 tools on · Clipboard saving, Capture ready, Window Tiling off</div>
+      <div class="search">⌕ Run a command, find a clip, open a tool<kbd>⌘K</kbd></div>
+    </div>
+    <div class="body">
+      <div class="stn" style="--c:var(--clip)">Now</div>
+      <div class="live">
+        <div class="chip" style="--c:var(--clip)"><b class="num">15</b><small>clips today, 2 pinboards</small></div>
+        <div class="chip" style="--c:var(--capture)"><b class="num">12</b><small>captures this week</small></div>
+        <div class="chip" style="--c:var(--auto)"><b class="num">26</b><small>automation runs, 7 days</small></div>
+        <div class="chip" style="--c:var(--audio)"><b class="num">2</b><small>apps playing</small></div>
+      </div>
+      <div class="stn" style="--c:var(--auto)">Tools</div>
+      <div class="grid">
+        <div class="tile"><span class="mark" style="background:var(--auto)">ϟ</span><div>Automation<em>6 automations, 5 on</em></div><span class="sw on"></span></div>
+        <div class="tile"><span class="mark" style="background:var(--capture)">◉</span><div>Capture<em>Ready, ⌘⇧4</em></div></div>
+        <div class="tile"><span class="mark" style="background:var(--clip)">▤</span><div>Clipboard<em>Saving history</em></div><span class="sw on"></span></div>
+        <div class="tile"><span class="mark" style="background:var(--tile)">▥</span><div>Window Tiling<em>Windows move freely</em></div><span class="sw"></span></div>
+        <div class="tile"><span class="mark" style="background:var(--audio)">∿</span><div>Audio<em>Apps play directly</em></div><span class="sw"></span></div>
+        <div class="tile"><span class="mark" style="background:var(--tools)">✦</span><div>System Tools<em>54 tools</em></div></div>
+      </div>
+      <div class="stn" style="--c:var(--tile)">Needs attention</div>
+    </div>
+  </div>
+</div>
+</figure>
+
+<figure>
+<figcaption>B · Graphite and signal (functional colour, Braun / TE)<span>A graphite sidebar and a dark display plate lead every page with its live figures; orange means act, green means live, blue means selected. Dense, instrument-like.</span></figcaption>
+<div class="win B">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div class="side">
+    <div class="it sel"><span class="mark" style="--c:#fff">▦</span>Workspace</div>
+    <div class="grp">Capture &amp; Collect</div>
+    <div class="it"><span class="mark" style="--c:var(--capture)">◉</span>Capture</div>
+    <div class="it"><span class="mark" style="--c:var(--clip)">▤</span>Clipboard</div>
+    <div class="it"><span class="mark" style="--c:var(--text)">I</span>Text Actions</div>
+    <div class="grp">Organize &amp; Focus</div>
+    <div class="it"><span class="mark" style="--c:var(--files)">▱</span>Files</div>
+    <div class="it"><span class="mark" style="--c:#34c759">⚙</span>Folder Rules</div>
+    <div class="it"><span class="mark" style="--c:var(--focus)">◔</span>Focus</div>
+    <div class="grp">Automate &amp; Control</div>
+    <div class="it"><span class="mark" style="--c:#7d7aff">ϟ</span>Automation</div>
+    <div class="it"><span class="mark" style="--c:#22c4e0">▥</span>Window Tiling</div>
+    <div class="grp">Mac &amp; Activity</div>
+    <div class="it"><span class="mark" style="--c:var(--audio)">∿</span>Audio</div>
+    <div class="it"><span class="mark" style="--c:#aeaeb2">▭</span>Menu Bar</div>
+    <div class="it"><span class="mark" style="--c:#2dd4bf">✦</span>System Tools</div>
+  </div>
+  <div class="main">
+    <div class="tb">Workspace</div>
+    <div class="plate">
+      <div><div class="big num">21:42</div><small><span class="led"></span>AOM running, 3 of 10 tools on</small></div>
+      <div><div class="v num">15</div><small>clips today</small></div>
+      <div><div class="v num">26</div><small>runs, 7 days</small></div>
+      <div><div class="v num">2</div><small>apps playing</small></div>
+    </div>
+    <div class="cols">
+      <div class="panel"><h3>Tools</h3>
+        <div class="r" style="--c:#7d7aff"><span class="k"></span>Automation<span class="s">5 on</span></div>
+        <div class="r" style="--c:var(--capture)"><span class="k"></span>Capture<span class="s">ready</span></div>
+        <div class="r" style="--c:var(--clip)"><span class="k"></span>Clipboard<span class="s">saving</span></div>
+        <div class="r" style="--c:#22c4e0"><span class="k"></span>Window Tiling<span class="s">off</span></div>
+        <div class="r" style="--c:var(--audio)"><span class="k"></span>Audio<span class="s">direct</span></div>
+      </div>
+      <div class="panel"><h3>Needs attention</h3>
+        <div class="r" style="--c:#ff9f0a"><span class="k"></span>No automations yet<span class="act"><b>New</b></span></div>
+        <div class="r" style="--c:#ff9f0a"><span class="k"></span>Window Tiling is off<span class="act"><b>Turn On</b></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</figure>
+
+<figure>
+<figcaption>C · Swiss grid (International Typographic Style)<span>White ground, black rules instead of cards, a solid colour block holding each page's key figure, oversized bold titles on a strict grid.</span></figcaption>
+<div class="win C">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div class="side">
+    <div class="it sel"><span class="mark" style="background:#000">▦</span>Workspace</div>
+    <div class="grp">Capture &amp; Collect</div>
+    <div class="it"><span class="mark" style="background:var(--capture)">◉</span>Capture</div>
+    <div class="it"><span class="mark" style="background:var(--clip)">▤</span>Clipboard</div>
+    <div class="grp">Automate &amp; Control</div>
+    <div class="it"><span class="mark" style="background:var(--auto)">ϟ</span>Automation</div>
+    <div class="it"><span class="mark" style="background:var(--tile)">▥</span>Window Tiling</div>
+    <div class="grp">Mac &amp; Activity</div>
+    <div class="it"><span class="mark" style="background:var(--audio)">∿</span>Audio</div>
+    <div class="it"><span class="mark" style="background:var(--tools)">✦</span>System Tools</div>
+  </div>
+  <div class="main">
+    <div class="tb">Workspace</div>
+    <div class="hero">
+      <div class="blk"><span>Tools on</span><div class="big num">3/10</div></div>
+      <div class="hdr"><div class="ttl">Ready to work</div><p>Clipboard is saving, Capture is ready. Window Tiling and Audio are off; turn them on below.</p></div>
+    </div>
+    <table>
+      <tr><th>Tool</th><th>State</th><th>Last 7 days</th></tr>
+      <tr style="--c:var(--auto)"><td>Automation</td><td>5 of 6 on</td><td><span class="bar" style="width:130px"></span> 26</td></tr>
+      <tr style="--c:var(--capture)"><td>Capture</td><td>Ready</td><td><span class="bar" style="width:62px"></span> 12</td></tr>
+      <tr style="--c:var(--clip)"><td>Clipboard</td><td>Saving</td><td><span class="bar" style="width:80px"></span> 15</td></tr>
+      <tr style="--c:var(--tile)"><td>Window Tiling</td><td>Off</td><td>—</td></tr>
+    </table>
+  </div>
+</div>
+</figure>
+</div>
+
+<div class="notes">
+<p><b>Pick: A, raised by B and C.</b> A keeps the platform's own sidebar material and controls (Impeccable Operate: the world lends type, palette, density and one signature move, never navigation or controls), gives each of 13 tools a recognisable colour from the sidebar to its page, and its signature move (a page's sections as stations on the tool's line) works on every page without a costume. B paints the sidebar graphite, which fights macOS Liquid Glass and OpenAI's macOS guidance; its discipline is kept: instrument pages lead with a display plate of live figures. C reads as a poster on a working screen; its discipline is kept: a bold display title at a real size.</p>
+</div>
+</body>
+</html>

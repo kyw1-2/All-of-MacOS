@@ -40,6 +40,8 @@ struct AudioWorkspaceView: View {
         HStack(spacing: 0) {
             AOMPage {
                 header
+                // 7.34 (DESIGN.md, instrument pages): the live state first.
+                AudioConsolePlate(service: service)
                 notices
                 devicesCard
                 // The microphone mute section sits under the input device it

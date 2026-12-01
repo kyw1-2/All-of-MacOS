@@ -16,6 +16,16 @@ extension Trigger {
 
     /// The second line of a row: the input only when the title is a custom
     /// name (keyboard shortcuts show as key caps instead), then the actions.
+    /// 7.34: the input a row's flow starts from; nil when the name already
+    /// is the input, and for shortcuts, whose keys show as caps.
+    var aomFlowInput: String? {
+        if case .keyboardShortcut = input { return nil }
+        guard aomHasCustomName else { return nil }
+        var name = input.displayName
+        if requiredModifiers != nil { name = "\(modifierLabel) \(name)" }
+        return name
+    }
+
     var aomRowDetail: String {
         var input = input.displayName
         if requiredModifiers != nil { input = "\(modifierLabel) \(input)" }
@@ -132,6 +142,12 @@ struct AutomationListRow: View, Equatable {
         return glyph == trigger.input.category.iconName ? AddTriggerSheet.railSymbol(trigger.input.category) : glyph
     }
 
+    /// Where and when, after the flow.
+    private var flowMeta: String? {
+        let parts = [scope, AOMAutomationRow.lastRunText(lastRun)].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
     /// What it does, then where and when — never the input again when the
     /// name already says it.
     private var detail: String {
@@ -163,11 +179,10 @@ struct AutomationListRow: View, Equatable {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(detail)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // 7.34 (Shortcuts, BetterTouchTool): the row reads as its flow.
+                AutomationFlowLine(input: trigger.aomFlowInput, action: trigger.aomActionSummary,
+                                   meta: flowMeta, enabled: enabled)
+                    .help(detail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: AOMSpace.x1) {

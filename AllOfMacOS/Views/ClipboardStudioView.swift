@@ -77,7 +77,9 @@ enum ClipboardEmptyContent: Equatable {
 struct ClipboardStudioView: View {
     @ObservedObject private var store = ClipboardStore.shared
     @StateObject private var search = ClipboardPanelState()
-    @AppStorage("AOMClipboardGridLayout") private var gridLayout = false
+    // 7.34 (DESIGN.md, Paste): Clipboard is a board of cards by default;
+    // the list + detail layout stays one click away in the toolbar menu.
+    @AppStorage("AOMClipboardGridLayout") private var gridLayout = true
     @State private var target = AOMActionTarget<UUID>()
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var galleryFocused: Bool
@@ -1111,33 +1113,45 @@ private struct ClipboardStudioCard: View {
     let onCopy: () -> Void
     let onTogglePin: (ClipboardPinboard) -> Void
     let onDelete: () -> Void
+    @Environment(\.self) private var environment
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
+    /// 7.34 (Paste): the header wears the source app's colour, with black or
+    /// white ink, whichever reads on it.
+    private var header: (fill: Color, ink: Color) {
+        let fill = AppMetadataCache.shared.bannerColor(for: entry.sourceBundleID, name: entry.sourceName)
+        let resolved = fill.resolve(in: environment)
+        let ns = NSColor(srgbRed: CGFloat(resolved.red), green: CGFloat(resolved.green), blue: CGFloat(resolved.blue), alpha: 1)
+        return (fill, AOMSwatchContrast.prefersBlack(ns) ? .black : .white)
+    }
+
     var body: some View {
+        let tint = header
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 if let appIcon {
                     Image(nsImage: appIcon).resizable().frame(width: AOMFeatureSize.appIcon, height: AOMFeatureSize.appIcon)
                         .accessibilityHidden(true)
                 } else {
-                    Image(systemName: entry.kind.symbol).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Image(systemName: entry.kind.symbol).font(AOMFont.caption).foregroundStyle(tint.ink)
                 }
                 Text(entry.sourceName ?? entry.kind.displayName)
-                    .font(AOMFont.caption.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption.weight(.semibold))
+                    .foregroundStyle(tint.ink)
                     .lineLimit(1)
                 if !entry.pinboardIDs.isEmpty {
-                    Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary)
+                    Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(tint.ink)
                         .accessibilityLabel("Pinned")
                 }
                 Spacer(minLength: AOMSpace.x1)
                 Text(AOMRelativeTime.string(entry.lastCopiedAt))
                     .font(AOMFont.caption)
                     .monospacedDigit()
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(tint.ink.opacity(0.85))
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.rowSingle + AOMSpace.x1)
+            .background(tint.fill)
 
             Preview(entry: entry)
                 .frame(height: AOMFeatureSize.galleryPreview)

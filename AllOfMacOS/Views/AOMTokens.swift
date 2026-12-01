@@ -167,11 +167,14 @@ enum AOMSize {
 /// The macOS built-in text styles (HIG Typography): Body 13, Callout 12,
 /// Subheadline 11, Title 3 15, Title 2 17, Title 22. Styles, not fixed sizes,
 /// so optical sizing, tracking and the system text-size settings apply.
-/// Content is 13 pt and metadata 11–12 pt; hierarchy comes from weight and
-/// brightness, emphasis is medium or semibold, never bold. Nothing in a
-/// sentence is below 11 pt. (7.32.2: `DesignSystemRulesTests` checks both over
-/// every view — SwiftUI's `.headline` is bold on macOS, `.caption` is 10 pt.)
+/// Content is 13 pt and metadata 11–12 pt; hierarchy comes from weight,
+/// size and brightness. 7.34 (DESIGN.md): a page's title is bold at Large
+/// Title size (`display`), as Music and the App Store set theirs; rows and
+/// sentences stay regular, medium or semibold. Nothing in a sentence is below
+/// 11 pt (`DesignSystemRulesTests`).
 enum AOMFont {
+    /// Large Title (26) bold: a page's title, once per page.
+    static let display = Font.largeTitle.weight(.bold)
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.
@@ -727,7 +730,7 @@ extension AOMMainTab {
         }
     }
 
-    /// Only Workspace keeps the large mark beside its sentence; every other
-    /// page is already named and marked in the sidebar and the toolbar.
-    var headerShowsMark: Bool { self == .home }
+    /// 7.34 (Line colours): every page shows its line's mark beside its title,
+    /// as a station sign shows its line (7.23 kept it to Workspace).
+    var headerShowsMark: Bool { true }
 }
