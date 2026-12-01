@@ -5,6 +5,7 @@
   build-design-board.py check [--json PATH] [--out PATH]     exit 1 if the HTML is not what build writes
   build-design-board.py import SNAPSHOT_DIR [--json PATH]    the CI snapshot set (ui-snapshots.yml artifacts)
                                                              becomes each screen's "after" images (WebP, cwebp)
+  build-design-board.py table [--json PATH]                  the ledger's status table (Markdown), from the JSON
 
 The JSON is the only place a screen's status lives (spec: docs/AOM-7.34-수정현황-보고-개선-명세서.md §5).
 The page embeds the data and its own CSS/JS; images stay external, so the HTML stays under 300 KB.
@@ -279,10 +280,24 @@ def import_snapshots(snapshot_dir, json_path):
     print(f'{len(doc["screens"])} screens: after images from {snapshot_dir}')
 
 
+def table(doc):
+    """The ledger's copy of the status (spec §8: the JSON is the original)."""
+    counts = {k: sum(1 for s in doc["screens"] if s["status"] == k) for k in STATUSES}
+    lines = [" / ".join(f"{LABELS[k]} {v}" for k, v in counts.items()), "",
+             "| # | 화면 | 상태 | 실기기 | 빠진 것 |", "|---|---|---|---|---|"]
+    for n, s in enumerate(doc["screens"], 1):
+        lines.append(f'| {n:02d} | {s["name"]} | {MARKS[s["status"]]} {LABELS[s["status"]]} | '
+                     f'{"✓" if s.get("verifiedOnDevice") else "—"} | {s.get("missing") or "—"} |')
+    return "\n".join(lines)
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else "build"
     json_path = args_value(argv, "--json", DEFAULT_JSON)
     out = args_value(argv, "--out", DEFAULT_OUT)
+    if command == "table":
+        print(table(load(json_path)))
+        return 0
     if command == "import":
         import_snapshots(pathlib.Path(argv[2]), json_path)
         command = "build"

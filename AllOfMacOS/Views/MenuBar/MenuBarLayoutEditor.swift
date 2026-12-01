@@ -630,31 +630,42 @@ struct MenuBarMap: View {
     static let order: [MenuBarSection] = [.alwaysHidden, .hidden, .shown]
 
     var body: some View {
+        // The whole bar when it fits; without the app's menus when it is
+        // tight; and only then scrolling, from the bar's right end.
         ViewThatFits(in: .horizontal) {
-            row
-            ScrollView(.horizontal, showsIndicators: true) { row.fixedSize() }
+            row(menus: true)
+            row(menus: false)
+            ScrollView(.horizontal, showsIndicators: true) { row(menus: false).fixedSize() }
                 .defaultScrollAnchor(.trailing)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Menu bar map")
     }
 
-    private var row: some View {
+    /// Every part keeps its own width (an HStack otherwise shares the room
+    /// out evenly and wraps the menu titles); the gap takes the rest.
+    private func row(menus: Bool) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            HStack(spacing: AOMSpace.x3) {
-                Image(systemName: "apple.logo")
-                Text("Finder").fontWeight(.semibold)
-                Text("File")
-                Text("Edit")
-                Text("View")
+            if menus {
+                HStack(spacing: AOMSpace.x3) {
+                    Image(systemName: "apple.logo")
+                    Text("Finder").fontWeight(.semibold)
+                    Text("File")
+                    Text("Edit")
+                    Text("View")
+                }
+                .font(AOMFont.callout)
+                .foregroundStyle(ink.opacity(0.7))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, AOMSpace.x3)
+                .frame(height: Self.barHeight)
+                .accessibilityHidden(true)
             }
-            .font(AOMFont.callout)
-            .foregroundStyle(ink.opacity(0.7))
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: Self.barHeight)
-            .accessibilityHidden(true)
-            Spacer(minLength: AOMSpace.x6)
-            ForEach(Self.order) { section in group(section) }
+            Spacer(minLength: menus ? AOMSpace.x6 : AOMSpace.x2)
+            ForEach(Self.order) { section in
+                group(section).fixedSize(horizontal: true, vertical: false)
+            }
         }
         .padding(.trailing, AOMSpace.x2)
         .background(alignment: .top) {
