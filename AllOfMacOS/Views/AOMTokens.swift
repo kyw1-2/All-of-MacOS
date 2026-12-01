@@ -213,7 +213,7 @@ enum AOMFont {
     /// 7.23: Quick Entry's one field (Title 3, 15).
     static let entry = Font.title3
     /// 7.23 (DeepSeek design reference §4): calculator answers, right-aligned figures.
-    static let monoNumber = Font.system(size: 15, weight: .medium, design: .monospaced)
+    static let monoNumber = Font.system(.title3, design: .monospaced).weight(.medium)
     /// 7.30 (design spec v2, hierarchy): the one large element of a page or
     /// tool window — its object, number or state — at Title (22 pt).
     static let focus = Font.system(.title, design: .rounded).weight(.semibold)

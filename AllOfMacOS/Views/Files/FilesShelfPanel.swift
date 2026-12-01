@@ -893,7 +893,7 @@ struct FilesShelfView: View {
             let name = store.shelves.count > 1 || active.name != FilesShelfLibrary.defaultName ? active.name : "Drop Shelf"
             (active.pinned ? Text("\(Image(systemName: "pin.fill")) ").font(AOMFont.caption).foregroundColor(AOMColor.textSecondary) : Text(""))
                 + Text(name).font(AOMFont.headline).foregroundColor(AOMColor.text)
-                + Text(" \(Image(systemName: "chevron.down"))").font(.system(size: 10, weight: .semibold)).foregroundColor(AOMColor.textSecondary)
+                + Text(" \(Image(systemName: "chevron.down"))").font(.caption.weight(.semibold)).foregroundColor(AOMColor.textSecondary)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

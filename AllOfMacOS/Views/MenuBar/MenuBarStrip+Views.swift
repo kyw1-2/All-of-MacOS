@@ -19,7 +19,7 @@ struct MenuBarStripView: View {
                         Spacer(minLength: 0)
                         if entries.isEmpty {
                             Text(model.busy ? "Reading the menu bar…" : "Nothing hidden")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                                .font(.callout).foregroundStyle(.secondary)
                                 .padding(.horizontal, 10)
                         }
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -60,7 +60,7 @@ struct MenuBarStripView: View {
 
     private func barButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).frame(width: 24, height: 24)
+            Image(systemName: symbol).font(.callout.weight(.medium)).frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

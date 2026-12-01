@@ -11,7 +11,7 @@ struct InputSourceBadgeView: View {
 
     var body: some View {
         Text(glyph)
-            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .font(.system(.title3, design: .rounded).weight(.bold))
             .foregroundStyle(.white)
             .padding(.horizontal, 9)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

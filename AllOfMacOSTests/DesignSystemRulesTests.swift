@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import XCTest
 @testable import AllOfMacOS
@@ -78,6 +79,66 @@ final class DesignSystemRulesTests: XCTestCase {
         for copy in ["static let canvas", "static let surface ", "static let card:"] {
             XCTAssertFalse(craft.contains(copy), copy)
         }
+    }
+
+    // MARK: 7.33 — UI UX Pro Max and the agent design systems (docs/design-7.33.md)
+
+    /// Every app source, line comments removed.
+    private func appSources() throws -> [(String, String)] {
+        let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        return try files.map { url in
+            let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in
+                line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+            }.joined(separator: "\n")
+            return (url.lastPathComponent, text)
+        }
+    }
+
+    /// "One icon style per hierarchy level": the sidebar draws outline glyphs.
+    func testSidebarGlyphsShareOneStyle() {
+        for tab in AOMMainTab.allCases {
+            let symbol = tab.identity.outlineSymbol
+            XCTAssertFalse(symbol.contains(".fill"), "\(tab): \(symbol)")
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "\(tab): \(symbol) is not an SF Symbol")
+        }
+    }
+
+    /// "Support Dynamic Type, no fixed font sizes": a literal size that is a
+    /// macOS text style's size is written as that style.
+    func testFixedSizesThatMatchATextStyleUseIt() throws {
+        let regex = try NSRegularExpression(pattern: #"\.system\(size:\s*(10|11|12|13|15|17|22|26)(\.0)?\s*[,)]"#)
+        var found: [String] = []
+        for (name, text) in try appSources() {
+            let count = regex.numberOfMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+            if count > 0 { found.append("\(name): \(count)") }
+        }
+        XCTAssertEqual(found, [])
+    }
+
+    /// No emoji as icons, and menus mark the current choice with the system
+    /// checkmark (a Toggle) rather than "✓" appended to the title.
+    func testNoEmojiIconsOrHandMadeCheckmarks() throws {
+        var found: [String] = []
+        // The emoji picker's own data is emoji by design.
+        for (name, text) in try appSources() where name != "PaletteEmoji.swift" && name != "PaletteSymbols.swift" {
+            for needle in ["⏳", "🔒", "\"  ✓\"", "\" ✓\""] where text.contains(needle) {
+                found.append("\(name): \(needle)")
+            }
+        }
+        XCTAssertEqual(found, [])
+    }
+
+    /// Page headers read as phrases: no "A · B" meta strings and no
+    /// "Word — fragment" labels in their literal titles and subtitles.
+    func testPageHeadersReadAsPhrases() throws {
+        var found: [String] = []
+        for (name, text) in try viewSources() {
+            for line in text.components(separatedBy: "\n") where line.contains("AOMPageHeader(") {
+                if line.contains(" · ") || line.contains(" — ") { found.append("\(name): \(line.trimmingCharacters(in: .whitespaces))") }
+            }
+        }
+        XCTAssertEqual(found, [])
     }
 
     func testLabelsOnTheAccentKeepTheirContrast() {

@@ -263,7 +263,7 @@ struct MenuBarHotkeysPane: View {
                 Text("Activation").frame(width: 210, alignment: .leading)
                 Color.clear.frame(width: 24)
             }
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AOMColor.textSecondary)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
             .padding(.horizontal, 12).padding(.vertical, 7)
             ForEach(itemBindings) { binding in
                 if let parsed = MenuBarHotkeys.parseItem(binding.itemID) { row(binding, parsed) }
@@ -475,7 +475,7 @@ struct MenuBarWeatherPane: View {
                         .help("Shows the weather beside AOM's icon instead of as an icon of its own")
                     HStack(spacing: 8) {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(AOMColor.textSecondary)
-                        Text(weather.city?.name ?? "No city").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(weather.city?.name ?? "No city").font(.body.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 4)
                         Button(weather.city == nil ? "Choose…" : "Change…") { MenuBarWeather.openCityPicker() }.controlSize(.small)
                     }
@@ -509,7 +509,7 @@ struct MenuBarWeatherPane: View {
                         Image(systemName: weather.current.map { MenuBarWeather.symbol(code: $0.code, isDay: $0.isDay) } ?? "cloud.sun")
                         Text(previewLine.isEmpty ? "(icon only)" : previewLine).monospacedDigit()
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .help(MenuBarWeather.line(previewReading, fields: weather.fields).full)
@@ -538,7 +538,7 @@ struct MenuBarWeatherPane: View {
                     }
                 }
                 Text("Untick everything for the icon alone. A long line drops its last items first; the tooltip and the weather menu show all of it.")
-                    .font(.system(size: 11)).foregroundStyle(AOMColor.textTertiary)
+                    .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
             }
         }
     }

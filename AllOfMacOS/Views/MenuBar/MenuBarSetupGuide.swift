@@ -95,7 +95,7 @@ struct MenuBarSetupGuide: View {
         HStack(spacing: 14) {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
-                ForEach(icons, id: \.self) { Image(systemName: $0).font(.system(size: 13, weight: .medium)) }
+                ForEach(icons, id: \.self) { Image(systemName: $0).font(.body.weight(.medium)) }
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
@@ -104,8 +104,8 @@ struct MenuBarSetupGuide: View {
                 .fill(Color(nsColor: NSColor(srgbRed: 0.16, green: 0.38, blue: 0.68, alpha: 1))))
             .opacity(section == .shown ? 1 : section == .hidden ? 0.75 : 0.5)
             VStack(alignment: .leading, spacing: 2) {
-                Label(section.title, systemImage: section.symbol).font(.system(size: 13, weight: .semibold))
-                Text(text).font(.system(size: 12)).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
+                Label(section.title, systemImage: section.symbol).font(.body.weight(.semibold))
+                Text(text).font(.callout).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -144,13 +144,13 @@ struct MenuBarSetupGuide: View {
                                 button: String, open: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: granted ? "checkmark.circle.fill" : (required ? "exclamationmark.circle.fill" : "circle.dashed"))
-                .font(.system(size: 22))
+                .font(.title)
                 .foregroundStyle(granted ? AOMColor.successText : (required ? AOMColor.warningText : AOMColor.textTertiary))
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.system(size: 13.5, weight: .semibold))
-                Text(detail).font(.system(size: 12)).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.callout).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
                 if granted {
-                    Text(grantedText).font(.system(size: 12, weight: .medium)).foregroundStyle(AOMColor.successText)
+                    Text(grantedText).font(.callout.weight(.medium)).foregroundStyle(AOMColor.successText)
                 } else {
                     Button(button, action: open).controlSize(.small)
                 }
@@ -169,7 +169,7 @@ struct MenuBarSetupGuide: View {
             MenuBarSetupIllustration()
             if !axTrusted && !PresetManager.isUIPreview {
                 Label("Allow Accessibility on the previous page to start hiding.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(AOMColor.warningText)
+                    .font(.callout.weight(.medium)).foregroundStyle(AOMColor.warningText)
             }
             VStack(alignment: .leading, spacing: 9) {
                 step("cursorarrow.click", "Click ❮ in the menu bar — or empty space in the menu bar — to show your hidden icons. Click again to hide them; they also hide by themselves after 15 seconds.")
@@ -196,25 +196,25 @@ struct MenuBarSetupIllustration: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "apple.logo").font(.system(size: 12))
-            Text("AOM").font(.system(size: 12, weight: .bold))
-            Text("File  Edit  View").font(.system(size: 12))
+            Image(systemName: "apple.logo").font(.callout)
+            Text("AOM").font(.callout.weight(.bold))
+            Text("File  Edit  View").font(.callout)
             Spacer(minLength: 8)
             if expanded {
                 HStack(spacing: 10) {
                     ForEach(["shippingbox.fill", "drop.fill", "pills.fill"], id: \.self) { Image(systemName: $0) }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 5))
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             Image(systemName: expanded ? "chevron.right" : "chevron.left")
-                .font(.system(size: 12, weight: .bold))
+                .font(.callout.weight(.bold))
                 .padding(4)
                 .background(Circle().fill(Color.white.opacity(0.25)))
-            ForEach(["message.fill", "cloud.fill", "battery.75percent", "wifi"], id: \.self) { Image(systemName: $0).font(.system(size: 12)) }
-            Text("Sun 9:41").font(.system(size: 12))
+            ForEach(["message.fill", "cloud.fill", "battery.75percent", "wifi"], id: \.self) { Image(systemName: $0).font(.callout) }
+            Text("Sun 9:41").font(.callout)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)

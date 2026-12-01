@@ -439,7 +439,7 @@ struct FloatingSliderBindingFields: View {
             ForEach(ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
         }
         Toggle("Invert", isOn: field(\.inverted))
-        if let problem = binding?.mappingProblem { Text(problem).font(AOMFont.caption).foregroundStyle(.red) }
+        if let problem = binding?.mappingProblem { Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.dangerText) }
     }
 
     private func field<T>(_ keyPath: WritableKeyPath<ContinuousValueBinding, T>) -> Binding<T> {

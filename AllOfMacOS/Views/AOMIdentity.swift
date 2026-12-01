@@ -19,6 +19,9 @@ struct AOMIdentity: Equatable {
     let symbol: String
     let color: Color
 
+    /// The outline form of `symbol` (".fill" removed), for the sidebar.
+    var outlineSymbol: String { symbol.replacingOccurrences(of: ".fill", with: "") }
+
     /// The fill of the squircle. (7.30: the two-hue brand gradient Workspace
     /// wore is the app icon's alone; every mark is one hue.)
     var fill: AnyShapeStyle { AnyShapeStyle(color.gradient) }
@@ -170,7 +173,10 @@ struct AOMAppIcon: View {
         switch shownStyle {
         case .glyph:
             // 7.30: at the sidebar's text size (Finder), not filling the frame.
-            Image(systemName: identity.symbol)
+            // 7.33 (UI UX Pro Max, "one icon style per hierarchy level"): the
+            // sidebar mixed filled and outline glyphs; all are outline now, as
+            // Finder and Mail draw a sidebar.
+            Image(systemName: identity.outlineSymbol)
                 .font(.system(size: (size * 0.65).rounded(), weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(onSelection ? Color.white : hue)

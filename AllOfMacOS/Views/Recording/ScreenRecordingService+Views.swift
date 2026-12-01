@@ -31,20 +31,20 @@ struct ScreenRecordingBarView: View {
                     .opacity(isPulsing ? 1.0 : 0.3)
                     .animation(AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)), value: isPulsing)
                 Text(service.isPaused ? "PAUSED" : "REC")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(.red)
             }
             .onAppear { isPulsing = true }
 
             Text(formattedTime)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .font(.system(.body, design: .monospaced).weight(.semibold))
                 .foregroundStyle(.primary)
 
             Spacer(minLength: 0)
 
             Button { service.restartRecording() } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
@@ -53,7 +53,7 @@ struct ScreenRecordingBarView: View {
             .accessibilityLabel("Restart recording")
             Button { service.togglePause() } label: {
                 Image(systemName: service.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
             }
             .buttonStyle(.plain)
             .help(service.isPaused ? "Resume Recording" : "Pause Recording")
@@ -64,10 +64,10 @@ struct ScreenRecordingBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 10))
+                        .font(.caption)
                         .foregroundStyle(.white)
                     Text("Stop")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
                 }
                 .padding(.horizontal, 9)
@@ -82,7 +82,7 @@ struct ScreenRecordingBarView: View {
                 service.cancelRecording()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
                     .frame(width: 20, height: 20)
                     .background(Color.primary.opacity(0.06), in: Circle())

@@ -74,11 +74,11 @@ enum ClipboardSecretDisplay {
     /// Launcher rows match their title, so a secret is not found by typing
     /// part of its value either.
     static func title(_ entry: ClipboardEntry) -> String {
-        conceals(entry) ? "🔒 \(rowLabel)" : entry.title
+        conceals(entry) ? rowLabel : entry.title
     }
 
     static func rowText(_ entry: ClipboardEntry, revealed: Set<UUID> = []) -> String {
-        conceals(entry, revealed: revealed) ? "🔒 \(rowLabel) · \(ClipboardConcealedContent.mask(length: entry.text?.count, compact: true))"
+        conceals(entry, revealed: revealed) ? "\(rowLabel) \(ClipboardConcealedContent.mask(length: entry.text?.count, compact: true))"
             : (entry.previewText.isEmpty ? entry.title : entry.previewText)
     }
 }

@@ -12,7 +12,7 @@ struct KeystrokeOverlayView: View {
         HStack(spacing: 8) {
             ForEach(model.entries) { entry in
                 Text(entry.text)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(.largeTitle, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .padding(.horizontal, entry.isChip ? 10 : 2)

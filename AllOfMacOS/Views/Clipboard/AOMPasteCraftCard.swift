@@ -42,11 +42,11 @@ struct AOMPasteCraftCard: View {
                     Color(nsColor: header)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.headerTitle)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(ink)
                             .lineLimit(1)
                         Text(model.relativeTime)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(ink)
                     }
                     .padding(.leading, 14)
@@ -75,7 +75,7 @@ struct AOMPasteCraftCard: View {
             // ⌘ 키 홀드 시 우상단 ⌘1~⌘9 키캡
             if showsQuickBadge, let idx = model.quickIndex, (1...9).contains(idx) {
                 Text("⌘\(idx)")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(.system(.caption, design: .rounded).weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
@@ -118,15 +118,15 @@ struct AOMPasteCraftCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(model.sourceColor)
                     Text(host)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .lineLimit(3)
                 Spacer()
                 Text(urlString)
@@ -156,7 +156,7 @@ struct AOMPasteCraftCard: View {
                             .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     }
                     Text("\(width) × \(height) · \(format)")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
@@ -176,7 +176,7 @@ struct AOMPasteCraftCard: View {
                         .font(.system(size: 16, weight: .bold, design: .monospaced))
                         .foregroundStyle(fg)
                     Text("RGB \(Int(rgb.redComponent * 255)), \(Int(rgb.greenComponent * 255)), \(Int(rgb.blueComponent * 255))")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(fg)
                 }
                 .padding(12)
@@ -186,13 +186,13 @@ struct AOMPasteCraftCard: View {
         case .code(let snippet, let language):
             VStack(alignment: .leading, spacing: 6) {
                 Text(ClipboardCodeHighlighter.attributed(snippet))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(.subheadline, design: .monospaced))
                     .foregroundStyle(.primary.opacity(0.9))
                     .lineLimit(7)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text(language)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)

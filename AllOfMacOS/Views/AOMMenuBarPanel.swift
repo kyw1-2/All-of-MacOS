@@ -362,9 +362,8 @@ struct AOMMenuBarPanel: View {
                 Button("Top Up to 100%") { battery.topUp() }.disabled(!battery.canTopUp)
                 Divider()
                 ForEach(HardwareCareModel.limits, id: \.self) { limit in
-                    Button { battery.setLimit(limit) } label: {
-                        Text("Limit \(limit)%" + (battery.nativeLimit == limit ? "  ✓" : ""))
-                    }
+                    Toggle("Limit \(limit)%", isOn: Binding(get: { battery.nativeLimit == limit },
+                                                           set: { _ in battery.setLimit(limit) }))
                 }
                 Button("No Limit") { battery.setLimit(nil) }
                 Divider()

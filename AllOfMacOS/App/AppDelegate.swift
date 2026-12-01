@@ -1132,25 +1132,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let button = statusItem?.button else { return }
         let enabled = MainActor.assumeIsolated { appState?.globalEnabled ?? true }
         let paused = TriggerSuppression.shared.isPaused
-        button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active))
+        // 7.31 (7.23 §3): items that expire within the hour, beside the icon.
+        // 7.33 (UI UX Pro Max, no emoji as icons): an hourglass symbol and the
+        // count drawn into the template image, so the menu bar tints them like
+        // the mark; "⏳" in the title stayed in colour on every background.
+        let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
+        button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
         // 7.24: the weather inside AOM's icon when combined (Settings › Menu Bar › Weather).
         let combined = MainActor.assumeIsolated { MenuBarWeather.shared.combinedText }
-        // 7.31 (7.23 §3): items that expire within the hour, as "⏳ 2" beside the icon.
-        let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
-        let title = Self.statusTitle(weather: combined, expiring: expiring)
+        let title = Self.statusTitle(weather: combined)
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         button.title = title
         button.toolTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
     }
 
-    /// Pure: what follows AOM's icon — the combined weather, then the
-    /// number of clipboard items about to expire.
-    nonisolated static func statusTitle(weather: String?, expiring: Int) -> String {
-        var parts: [String] = []
-        if let weather, !weather.isEmpty { parts.append(weather) }
-        if expiring > 0 { parts.append("⏳\(expiring)") }
-        return parts.isEmpty ? "" : " " + parts.joined(separator: "  ")
+    /// Pure: the text after AOM's icon — the combined weather. (Expiring
+    /// clipboard items are drawn into the icon itself since 7.33.)
+    nonisolated static func statusTitle(weather: String?) -> String {
+        guard let weather, !weather.isEmpty else { return "" }
+        return " " + weather
     }
 
     /// Re-reads the count every 5 minutes while any item can expire.

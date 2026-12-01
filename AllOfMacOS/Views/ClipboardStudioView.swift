@@ -475,7 +475,7 @@ struct ClipboardStudioView: View {
                         .overlay(Circle().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
                         .frame(width: AOMIcon.row - AOMSpace.x1, height: AOMIcon.row - AOMSpace.x1)
                 } else {
-                    Image(systemName: entry.kind.symbol)
+                    Image(systemName: ClipboardSecretDisplay.conceals(entry) ? "lock" : entry.kind.symbol)
                         .font(AOMFont.body)
                         .foregroundStyle(.secondary)
                 }

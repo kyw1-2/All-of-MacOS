@@ -97,7 +97,7 @@ struct WeatherMenuCard: View {
                 if let days = reading.days, days.count > 1 { weekly(days, now: reading) }
             } else {
                 Text(city == nil ? "Choose a city below to see the weather." : "No reading yet — Refresh when you're online.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
                     .padding(.vertical, 6)
             }
             footer
@@ -113,12 +113,12 @@ struct WeatherMenuCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(city?.name ?? "Weather").font(.system(size: 14, weight: .semibold)).lineLimit(1)
             if let admin = city?.country, !admin.isEmpty {
-                Text(admin).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(admin).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if let reading {
                 Text(reading.fetchedAt.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     .help("Updated")
             }
         }
@@ -132,7 +132,7 @@ struct WeatherMenuCard: View {
                 .font(.system(size: 42, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(MenuBarWeather.describe(code: reading.code)).font(.system(size: 13, weight: .semibold))
+                Text(MenuBarWeather.describe(code: reading.code)).font(.body.weight(.semibold))
                 HStack(spacing: 8) {
                     if let high = reading.high { Text("↑ \(Int(high.rounded()))°") }
                     if let low = reading.low { Text("↓ \(Int(low.rounded()))°") }
@@ -172,7 +172,7 @@ struct WeatherMenuCard: View {
                     if let sunset { Label { Text("Sunset \(sunset)") } icon: { Image(systemName: "sunset.fill").symbolRenderingMode(.multicolor) } }
                     Spacer(minLength: 0)
                 }
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .font(.subheadline.weight(.medium).monospacedDigit())
                 .padding(.horizontal, 2)
             }
         }
@@ -180,7 +180,7 @@ struct WeatherMenuCard: View {
 
     private func chipView(_ chip: (String, String, String)) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: chip.0).symbolRenderingMode(.multicolor).font(.system(size: 13)).frame(width: 18)
+            Image(systemName: chip.0).symbolRenderingMode(.multicolor).font(.body).frame(width: 18)
             VStack(alignment: .leading, spacing: 0) {
                 Text(chip.1).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
                 Text(chip.2).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
@@ -199,7 +199,7 @@ struct WeatherMenuCard: View {
                 VStack(spacing: 3) {
                     // Now is the reading itself, so it matches the big number (Gemini 7.9).
                     let now = index == 0 ? reading : nil
-                    Text(index == 0 ? "Now" : hourLabel(hour.time)).font(.system(size: 10, weight: index == 0 ? .semibold : .regular))
+                    Text(index == 0 ? "Now" : hourLabel(hour.time)).font(.caption.weight(index == 0 ? .semibold : .regular))
                         .foregroundStyle(index == 0 ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
                     WeatherGlyph(code: now?.code ?? hour.code, isDay: now?.isDay ?? hour.isDay, size: 13).frame(height: 16)
                     Text("\(Int((now?.temperature ?? hour.temperature).rounded()))°").font(.system(size: 11.5, weight: .semibold).monospacedDigit())
@@ -244,7 +244,7 @@ struct WeatherMenuCard: View {
     private var footer: some View {
         HStack(spacing: 6) {
             if let problem {
-                Label(problem.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).lineLimit(1)
+                Label(problem.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warningText).lineLimit(1)
             } else if let reading, Date().timeIntervalSince(reading.fetchedAt) > MenuBarWeather.maxAge {
                 Text("Last saved reading").foregroundStyle(.secondary)
             }

@@ -41,7 +41,7 @@ struct AOMLauncherClipDetail: View {
             Spacer(minLength: 12)
             Text(value).foregroundStyle(AOMCraftColor.ink).lineLimit(1).truncationMode(.middle)
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .frame(height: 26)
         .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
     }
@@ -184,7 +184,7 @@ struct AOMLauncherInfoDetail: View {
             .padding(.top, 18)
             .accessibilityHidden(true)
             Text(info.title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(AOMCraftColor.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -209,7 +209,7 @@ struct AOMLauncherInfoDetail: View {
                         Spacer(minLength: 12)
                         Text(field.1).foregroundStyle(AOMCraftColor.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     }
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .frame(minHeight: 26)
                     .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
                 }

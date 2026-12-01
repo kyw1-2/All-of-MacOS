@@ -159,8 +159,9 @@ struct TextActionsPage: View {
         }
     }
 
-    static func rowDetail(_ action: TextActionsSettings.Action) -> String {
-        guard action.isOn else { return "Off" }
+    /// What the action applies to; nothing when the switch beside it already
+    /// says all there is (7.33: no "On"/"Off" next to the switch).
+    static func rowDetail(_ action: TextActionsSettings.Action) -> String? {
         switch action.id {
         case .cut, .paste: return "In text you can edit"
         case .openLink: return "For web addresses"
@@ -169,7 +170,7 @@ struct TextActionsPage: View {
         case .formatJSON: return "For JSON"
         case .askChatGPT: return "With the ChatGPT app"
         case .lookUp: return "For words"
-        default: return "On"
+        default: return nil
         }
     }
 

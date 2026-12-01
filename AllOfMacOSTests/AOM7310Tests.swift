@@ -24,10 +24,16 @@ final class AOM7310Tests: XCTestCase {
     // MARK: Clipboard expiry on AOM's icon (7.23 §3)
 
     func testTheStatusItemTitleCarriesWeatherAndExpiringItems() {
-        XCTAssertEqual(AppDelegate.statusTitle(weather: nil, expiring: 0), "")
-        XCTAssertEqual(AppDelegate.statusTitle(weather: "12°", expiring: 0), " 12°")
-        XCTAssertEqual(AppDelegate.statusTitle(weather: nil, expiring: 2), " ⏳2")
-        XCTAssertEqual(AppDelegate.statusTitle(weather: "12°", expiring: 3), " 12°  ⏳3")
+        XCTAssertEqual(AppDelegate.statusTitle(weather: nil), "")
+        XCTAssertEqual(AppDelegate.statusTitle(weather: "12°"), " 12°")
+        // 7.33: expiring items are an hourglass and a count inside the
+        // template icon, not "⏳" in the title.
+        let plain = AOMMenuBarIcon.image(.active, expiring: 0)
+        let marked = AOMMenuBarIcon.image(.active, expiring: 3)
+        XCTAssertEqual(plain.size, AOMMenuBarIcon.size)
+        XCTAssertGreaterThan(marked.size.width, AOMMenuBarIcon.size.width)
+        XCTAssertTrue(marked.isTemplate)
+        XCTAssertEqual(marked.accessibilityDescription?.contains("3 clipboard items"), true)
     }
 
     // MARK: aom://link (7.28 §6a)

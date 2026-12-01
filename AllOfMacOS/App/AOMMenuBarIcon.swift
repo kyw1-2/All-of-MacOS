@@ -24,6 +24,35 @@ enum AOMMenuBarIcon {
         (4.9, 5.5, 1.6), (8.0, 7.9, 2.0), (11.4, 9.6, 2.35), (15.0, 10.5, 2.7)
     ]
 
+    /// 7.33: the mark with an hourglass and the number of clipboard items
+    /// that expire within the hour, all in one template image, so the menu
+    /// bar tints them together (an emoji in the title stayed in colour).
+    static func image(_ state: State, expiring: Int) -> NSImage {
+        guard expiring > 0 else { return image(state) }
+        let count = "\(expiring)" as NSString
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        let textSize = count.size(withAttributes: [.font: font])
+        let glyph = NSImage(systemSymbolName: "hourglass", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+        let glyphSize = glyph?.size ?? .zero
+        let width = size.width + 3 + glyphSize.width + 1 + textSize.width.rounded(.up)
+        let image = NSImage(size: NSSize(width: width, height: size.height), flipped: false) { rect in
+            draw(state, in: NSRect(origin: .zero, size: size))
+            var x = size.width + 3
+            if let glyph {
+                glyph.draw(in: NSRect(x: x, y: ((rect.height - glyphSize.height) / 2).rounded(),
+                                      width: glyphSize.width, height: glyphSize.height))
+                x += glyphSize.width + 1
+            }
+            count.draw(at: NSPoint(x: x, y: ((rect.height - textSize.height) / 2).rounded()),
+                       withAttributes: [.font: font, .foregroundColor: NSColor.black])
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "\(state.accessibilityDescription), \(expiring) clipboard item\(expiring == 1 ? "" : "s") expiring within the hour"
+        return image
+    }
+
     static func image(_ state: State) -> NSImage {
         let image = NSImage(size: size, flipped: false) { rect in
             draw(state, in: rect)

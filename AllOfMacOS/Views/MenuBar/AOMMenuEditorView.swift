@@ -421,8 +421,8 @@ struct AOMMenuEditorView: View {
 
     private func previewLine(_ title: String, symbol: String, trailing: String?) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 11)).frame(width: 16)
-            Text(title).font(.system(size: 12)).lineLimit(1)
+            Image(systemName: symbol).font(.subheadline).frame(width: 16)
+            Text(title).font(.callout).lineLimit(1)
             Spacer(minLength: 0)
             if let trailing { Image(systemName: trailing).font(.system(size: 9, weight: .semibold)).foregroundStyle(AOMColor.textTertiary) }
         }
@@ -438,7 +438,7 @@ struct AOMMenuEditorView: View {
                 ForEach(commands.prefix(perRow)) { command in
                     VStack(spacing: 4) {
                         Image(systemName: command.symbol).font(.system(size: 14, weight: .medium))
-                        Text(command.title).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                        Text(command.title).font(.caption.weight(.medium)).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 7)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))

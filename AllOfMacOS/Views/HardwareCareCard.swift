@@ -95,7 +95,7 @@ struct BatteryCareSection: View {
                     .foregroundStyle(model.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(percent.map { "\($0)%" } ?? "—").font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(percent.map { "\($0)%" } ?? "—").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
                     Text(Self.stateLine(power: model.power, limit: model.nativeLimit, discharging: model.dischargeTarget,
                                         topUp: model.topUpRestore != nil))
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)

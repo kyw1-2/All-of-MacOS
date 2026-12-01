@@ -46,7 +46,7 @@ struct BTTHUDView: View {
 
             // Primary gesture / title
             Text(title)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(.title3, design: .rounded).weight(.bold))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -56,7 +56,7 @@ struct BTTHUDView: View {
             // Detail: a notice's reason or instruction in full, else the action badge
             if let detail, !detail.isEmpty, notice {
                 Text(detail)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(.callout, design: .rounded).weight(.medium))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(6)
@@ -66,7 +66,7 @@ struct BTTHUDView: View {
             } else if let detail, !detail.isEmpty {
                 HStack(spacing: 4) {
                     Text(detail)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -236,7 +236,7 @@ struct CheatSheetView: View {
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(trigger.input.displayName)
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .font(.body.weight(.semibold))
                                         if trigger.input.category == .keyboard {
                                             Text(trigger.keyboardPhase.rawValue)
                                                 .font(AOMFont.caption)
@@ -263,7 +263,7 @@ struct CheatSheetView: View {
                                                 .foregroundColor(.secondary)
                                         }
                                         Text(action.displayName)
-                                            .font(.system(size: 11, weight: .medium))
+                                            .font(.subheadline.weight(.medium))
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(
@@ -277,7 +277,7 @@ struct CheatSheetView: View {
 
                                 // App badge
                                 Text(trigger.appBundleID ?? "All Apps")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.caption.weight(.medium))
                                     .foregroundColor(.secondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -317,11 +317,11 @@ struct NotchHUDView: View {
             Color.clear.frame(height: notchHeight)
             HStack(spacing: 8) {
                 if let icon {
-                    Image(systemName: icon).font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+                    Image(systemName: icon).font(.body.weight(.semibold)).accessibilityHidden(true)
                 }
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(title).font(.body.weight(.semibold)).lineLimit(1)
                 if let detail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Text(detail).font(.callout).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
             }
             .foregroundStyle(.white)

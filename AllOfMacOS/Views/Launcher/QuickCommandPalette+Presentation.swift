@@ -453,7 +453,7 @@ extension QuickCommandPalette {
                 }
                 if header.image != nil {
                     Image(systemName: header.symbol)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(header.tint, in: Circle())

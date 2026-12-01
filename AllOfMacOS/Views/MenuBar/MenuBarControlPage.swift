@@ -200,7 +200,7 @@ struct MenuBarPaneNavigation: View {
                 Button { selection = tab; focusedTab = tab } label: {
                     HStack(spacing: AOMSpace.x2) {
                         Image(systemName: tab.symbol)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.body.weight(.medium))
                             .frame(width: 18)
                             .foregroundStyle(selected ? AOMColor.accent : AOMColor.textSecondary)
                         Text(tab.title)

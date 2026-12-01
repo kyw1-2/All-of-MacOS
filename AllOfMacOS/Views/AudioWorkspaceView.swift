@@ -932,7 +932,8 @@ private struct ApplicationAudioRow: View {
                 .frame(minWidth: AudioRowMetrics.sliderMinWidth, maxWidth: AudioRowMetrics.sliderMaxWidth)
                 .disabled(app.bundleID.isEmpty)
                 .accessibilityLabel("Volume for \(app.name)")
-                RowValue(text: volumeLabel, tint: app.overdrive > 1.0001 ? AOMCraftColor.overdriveAmber : AOMColor.textSecondary)
+                // 7.33: the figure is text, so the slider's amber becomes the 4.5:1 warning text.
+                RowValue(text: volumeLabel, tint: app.overdrive > 1.0001 ? AOMColor.warningText : AOMColor.textSecondary)
                     .help(app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
                 MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
                     service.toggleMagicBoost(bundleID: app.bundleID)

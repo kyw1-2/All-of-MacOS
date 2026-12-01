@@ -158,7 +158,7 @@ struct AutomationListRow: View, Equatable {
                             .accessibilityLabel("Pinned")
                     }
                     Text(trigger.displayName)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .font(.body.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(enabled ? AOMColor.text : AOMColor.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)

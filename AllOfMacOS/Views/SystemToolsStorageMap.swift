@@ -263,8 +263,8 @@ struct StorageTreemap: View {
                             .overlay(alignment: .topLeading) {
                                 if rect.width > 64, rect.height > 30 {
                                     VStack(alignment: .leading, spacing: 0) {
-                                        Text(child.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                                        Text(Self.sizeText(child)).font(.system(size: 10)).monospacedDigit().opacity(0.8)
+                                        Text(child.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                                        Text(Self.sizeText(child)).font(.caption).monospacedDigit().opacity(0.8)
                                     }
                                     .foregroundStyle(.white)
                                     .padding(4)

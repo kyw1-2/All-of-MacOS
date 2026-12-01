@@ -59,8 +59,8 @@ struct AutomationListHeader: View {
                 } label: {
                     HStack(spacing: AOMSpace.x1) {
                         Image(systemName: choice.symbol)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(selected ? AOMModule.automation.hue : AOMColor.textSecondary)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
                         if selected {
                             Text(choice.title)
                                 .font(AOMFont.caption.weight(.semibold))
@@ -118,7 +118,7 @@ struct AOMStatusStrip: View {
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: tone.symbol)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(tone.color)
             Text(text)
                 .font(AOMFont.callout.weight(.medium))

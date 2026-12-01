@@ -454,7 +454,7 @@ extension QuickCommandPalette {
         ScrollViewReader { proxy in
             ScrollView {
                 Text(run.outcome?.output.isEmpty == false ? run.outcome!.output : (run.running ? "Running…" : "No output"))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(run.outcome.map { $0.succeeded ? AOMCraftColor.ink : AOMColor.dangerText } ?? AOMCraftColor.inkSecondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

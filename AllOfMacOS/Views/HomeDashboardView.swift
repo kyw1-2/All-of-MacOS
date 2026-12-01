@@ -309,7 +309,7 @@ struct AOMHomeView: View {
                         if index > 0 { AOMDivider().padding(.leading, 40) }
                         HStack(spacing: AOMSpace.x3) {
                             Image(systemName: row.symbol)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 26, height: 26)
                                 .background(row.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -2305,8 +2305,10 @@ struct AOMModuleStatusTile<MenuItems: View>: View {
         // state (Files, an idle Focus) shows none either — its status line
         // says what it does; a lone "…" read as a broken value.
         let hasSwitch = status.isOn != nil && status.setOn != nil
-        let metric = status.count.map { $0.formatted() }
+        let stated = status.count.map { $0.formatted() }
             ?? (hasSwitch ? "" : (status.isOn == false ? "Off" : (status.isOn == true ? "On" : "")))
+        // 7.33: when the status line already reads "Off", the figure stays empty.
+        let metric = stated == (status.attention ?? status.detail) ? "" : stated
         AOMModuleTile(status.module,
                       metric: metric,
                       unit: status.count == nil ? nil : status.unit,

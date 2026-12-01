@@ -731,7 +731,7 @@ struct AOMCraftKeycap: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium, design: .rounded))
+            .font(.system(.subheadline, design: .rounded).weight(.medium))
             .monospacedDigit()
             .foregroundStyle(AOMCraftColor.inkSecondary)
             .padding(.horizontal, 6)

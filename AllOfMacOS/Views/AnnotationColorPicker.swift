@@ -148,7 +148,7 @@ struct AnnotationColorPickerView: View {
             }
 
             if let message {
-                Text(message).font(AOMFont.caption).foregroundStyle(.orange)
+                Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
         }
         .padding(16)

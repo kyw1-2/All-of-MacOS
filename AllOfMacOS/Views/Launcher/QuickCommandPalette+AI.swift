@@ -119,7 +119,7 @@ extension QuickCommandPalette {
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .accessibilityHidden(true)
             Text("Next question: \(reads)")
-                .font(.system(size: 12, weight: .medium))
+                .font(.callout.weight(.medium))
                 .foregroundStyle(AOMCraftColor.ink)
                 .lineLimit(1).truncationMode(.middle)
             Text(ai.egress.leavesMac ? "· leaves this Mac" : "· stays on this Mac")

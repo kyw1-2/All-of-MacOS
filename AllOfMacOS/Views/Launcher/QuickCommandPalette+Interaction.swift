@@ -449,7 +449,7 @@ extension QuickCommandPalette {
                 } label: {
                     HStack(spacing: 4) {
                         if let kind { Image(systemName: kind.symbol).font(.system(size: 10.5, weight: .semibold)) }
-                        Text(Self.filterTitle(kind)).font(.system(size: 12, weight: on ? .semibold : .regular))
+                        Text(Self.filterTitle(kind)).font(.callout.weight(on ? .semibold : .regular))
                     }
                     .foregroundStyle(on ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .padding(.horizontal, AOMSpace.x2 + 2)
@@ -462,7 +462,7 @@ extension QuickCommandPalette {
                 .accessibilityAddTraits(.aomSelected(on))
             }
             Spacer(minLength: 0)
-            Text("⇥ next filter").font(.system(size: 11)).foregroundStyle(AOMCraftColor.inkTertiary)
+            Text("⇥ next filter").font(.subheadline).foregroundStyle(AOMCraftColor.inkTertiary)
         }
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: 36)

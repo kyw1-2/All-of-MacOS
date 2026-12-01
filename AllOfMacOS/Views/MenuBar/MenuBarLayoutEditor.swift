@@ -116,7 +116,8 @@ struct MenuBarLayoutEditor: View {
         Menu {
             if presets.isEmpty { Text("No presets yet") }
             ForEach(presets) { preset in
-                Button(preset.name + (applied == preset.name ? " ✓" : "")) { MenuBarPresets.apply(preset.name); reloadPresets() }
+                Toggle(preset.name, isOn: Binding(get: { applied == preset.name },
+                                                  set: { _ in MenuBarPresets.apply(preset.name); reloadPresets() }))
             }
             Divider()
             Button("Save Current Layout as Preset…") { presetName = ""; naming = true }
@@ -135,14 +136,14 @@ struct MenuBarLayoutEditor: View {
     private func presetRow(_ name: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text("Preset:").font(.system(size: 13, weight: .semibold))
+                Text("Preset:").font(.body.weight(.semibold))
                 Image(systemName: "square.stack.3d.up.fill").foregroundStyle(AOMColor.accent)
-                Text(name).font(.system(size: 13))
+                Text(name).font(.body)
                 Spacer()
                 Button("Remove Applied Preset") { MenuBarPresets.removeApplied(); reloadPresets() }.controlSize(.small)
             }
             Text("Changes made here while a preset is applied are not saved to the default menu bar layout or to the preset.")
-                .font(.system(size: 11)).foregroundStyle(AOMColor.textTertiary)
+                .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
         }
         .padding(10)
         .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
@@ -232,14 +233,14 @@ struct MenuBarLayoutEditor: View {
 
     /// Bartender's "New Menu Bar Items" pill: where apps seen for the first time go.
     private var pill: some View {
-        Label("New Menu Bar Items", systemImage: "sparkles")
-            .font(.system(size: 11, weight: .semibold))
+        Label("New Menu Bar Items", systemImage: "tray.and.arrow.down")
+            .font(.subheadline.weight(.semibold))
             .lineLimit(1).fixedSize()
             .foregroundStyle(.white)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(Capsule().fill(AOMColor.accent))
             .draggable(LayoutDrag.pill) {
-                Label("New Menu Bar Items", systemImage: "sparkles").font(.system(size: 11, weight: .semibold))
+                Label("New Menu Bar Items", systemImage: "tray.and.arrow.down").font(.subheadline.weight(.semibold))
                     .padding(6).background(Capsule().fill(AOMColor.accent)).foregroundStyle(.white)
             }
             .help("New menu bar icons land here; drag the pill to change that")
@@ -477,7 +478,7 @@ struct MenuBarItemSettingsList: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { toggle(app.bundle) } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .frame(width: 14, height: 14)
                 }
@@ -485,17 +486,17 @@ struct MenuBarItemSettingsList: View {
                 .accessibilityLabel(expanded ? "Collapse \(app.name)" : "Expand \(app.name)")
                 AppIconView(bundle: app.bundle)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text(app.name).font(.body.weight(.medium)).lineLimit(1)
                     Text(app.items.count == 1 ? "1 menu bar item" : "\(app.items.count) menu bar items")
-                        .font(.system(size: 11)).foregroundStyle(AOMColor.textTertiary)
+                        .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { toggle(app.bundle) }
                 if let locked = lead.lockedReason {
-                    Text(locked).font(.system(size: 11)).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    Text(locked).font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
                 } else {
-                    Text("Menu bar item should:").font(.system(size: 12)).foregroundStyle(AOMColor.textSecondary)
+                    Text("Menu bar item should:").font(.callout).foregroundStyle(AOMColor.textSecondary)
                     Picker("Menu bar item should", selection: Binding(get: { lead.section }, set: { model.move(lead.id, to: $0) })) {
                         ForEach(MenuBarSection.allCases) { Text($0.shouldTitle).tag($0) }
                     }
@@ -521,7 +522,7 @@ struct MenuBarItemSettingsList: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.item.displayName).font(.system(size: 12.5)).lineLimit(1)
                 Text("Text search name: " + (AOMMenuBarAliasStore.shared.alias(for: entry.item.stableKey)?.name ?? "—"))
-                    .font(.system(size: 11)).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    .font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Rename…") { renaming = entry.id }
@@ -576,11 +577,11 @@ struct MenuBarBarPreview: View {
                 MenuBarItemPicture(entry: entry, height: 18, ink: model.ink).help(entry.item.displayName)
             }
             if entries.count > 12 {
-                Text("+\(entries.count - 12)").font(.system(size: 10, weight: .semibold)).foregroundStyle(AOMColor.textSecondary)
+                Text("+\(entries.count - 12)").font(.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
             }
             Rectangle().fill(model.ink.opacity(0.25)).frame(width: 1, height: 16)
             ForEach(["eye", "magnifyingglass", "gearshape"], id: \.self) { symbol in
-                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(model.ink.opacity(0.85))
+                Image(systemName: symbol).font(.subheadline).foregroundStyle(model.ink.opacity(0.85))
             }
         }
         .padding(.horizontal, 10)

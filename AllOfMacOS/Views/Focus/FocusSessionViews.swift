@@ -192,9 +192,9 @@ struct FocusTodaySection: View {
     var body: some View {
         AOMSection("Today", help: "A session counts when a focus runs to its end. Stopped or skipped focus keeps its minutes.") {
             AOMStatStrip(items: [
-                AOMStatItem(title: "Sessions", value: "\(stats.todaySessions)", unit: nil, detail: "today",
+                AOMStatItem(title: "Sessions", value: "\(stats.todaySessions)", unit: nil, detail: nil,
                             systemImage: "checkmark.circle", tint: AOMModule.focus.hue),
-                AOMStatItem(title: "Focused", value: "\(stats.todayMinutes)", unit: "min", detail: "today",
+                AOMStatItem(title: "Focused", value: "\(stats.todayMinutes)", unit: "min", detail: nil,
                             systemImage: "timer", tint: AOMModule.focus.hue),
                 AOMStatItem(title: "This week", value: "\(stats.weekSessions)",
                             unit: stats.weekSessions == 1 ? "session" : "sessions",

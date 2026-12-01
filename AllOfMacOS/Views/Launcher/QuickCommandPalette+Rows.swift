@@ -336,7 +336,7 @@ extension QuickCommandPalette {
         return HStack(spacing: AOMSpace.x2 + 2) {
             if let checked = item.checked {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.title3.weight(.medium))
                     .foregroundStyle(checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .frame(width: 18)
                     .accessibilityHidden(true)
@@ -380,7 +380,7 @@ extension QuickCommandPalette {
             if item.pushes {
                 // Raycast: a command that opens a screen.
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.inkTertiary)
                     .accessibilityHidden(true)
             }
@@ -445,7 +445,7 @@ extension QuickCommandPalette {
                             .frame(width: AOMIcon.row)
                             .accessibilityHidden(true)
                         Text(action.title)
-                            .font(.system(size: 13))
+                            .font(.body)
                             .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
                             .lineLimit(1)
                         Spacer(minLength: AOMSpace.x3)

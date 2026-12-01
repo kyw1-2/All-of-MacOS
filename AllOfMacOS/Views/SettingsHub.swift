@@ -890,7 +890,7 @@ struct SettingsHubView: View {
                             Label("Saved", systemImage: "checkmark.circle.fill")
                                 .labelStyle(.titleAndIcon)
                                 .font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMColor.success)
+                                .foregroundStyle(AOMColor.successText)
                                 .transition(.opacity)
                                 .accessibilityLabel("Settings saved")
                         }

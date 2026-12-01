@@ -18,13 +18,13 @@ struct AOMCalculatorSplitCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(expressionLabel)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(AOMCraftColor.inkSecondary)
             }
             .frame(maxWidth: .infinity)
 
             Image(systemName: "arrow.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.tertiary)
                 .frame(width: 28)
 
@@ -35,7 +35,7 @@ struct AOMCalculatorSplitCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(answerLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
             }
             .frame(maxWidth: .infinity)
@@ -173,7 +173,7 @@ struct AOMLauncherFooterBar: View {
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
                 Text(breadcrumbPath)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -183,14 +183,14 @@ struct AOMLauncherFooterBar: View {
 
             if let status {
                 Text(status)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .lineLimit(1)
             } else if let primaryTitle {
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: 6) {
                         Text(primaryTitle)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
                             .lineLimit(1)
                         if !primaryDestructive || !bindsKeys { AOMCraftKeycap(text: primaryKeys) }
@@ -213,7 +213,7 @@ struct AOMLauncherFooterBar: View {
                 Button(action: onActionsPanel) {
                     HStack(spacing: 6) {
                         Text("Actions")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.callout.weight(.medium))
                             .foregroundStyle(AOMCraftColor.inkSecondary)
                         AOMCraftKeycap(text: "⌘K")
                     }

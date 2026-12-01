@@ -183,7 +183,7 @@ struct ClipboardSearchTokenChip: View {
                 }
                 .help("Edit filter")
             Button(action: remove) { Image(systemName: "xmark.circle.fill") }.help("Remove filter")
-        }.buttonStyle(.plain).font(.system(size: 11)).padding(.horizontal, 7).padding(.vertical, 4)
+        }.buttonStyle(.plain).font(.subheadline).padding(.horizontal, 7).padding(.vertical, 4)
             .foregroundStyle(Color.accentColor).background(Color.accentColor.opacity(0.14), in: Capsule())
     }
 }

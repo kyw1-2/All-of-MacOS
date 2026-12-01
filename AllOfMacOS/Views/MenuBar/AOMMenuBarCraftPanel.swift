@@ -363,11 +363,8 @@ struct AOMMenuBarCraftPanel: View {
             HStack(spacing: 8) {
                 Menu {
                     ForEach(sound.devices) { device in
-                        Button {
-                            sound.onSelectDevice(device)
-                        } label: {
-                            Text(device.name + (device.id == sound.currentDeviceID ? "  ✓" : ""))
-                        }
+                        Toggle(device.name, isOn: Binding(get: { device.id == sound.currentDeviceID },
+                                                          set: { _ in sound.onSelectDevice(device) }))
                     }
                 } label: {
                     Label(sound.deviceName, systemImage: "hifispeaker")
