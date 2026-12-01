@@ -42,7 +42,7 @@ jobs:
             lines) EXTRA=(-Xswiftc -gline-tables-only) ;;
             passtime) EXTRA=(-Xswiftc -Xllvm -Xswiftc -sil-print-pass-time -Xswiftc -Xllvm -Xswiftc -sil-min-pass-time=2) ;;
           esac
-          echo "cpus: $N, variant: $VARIANT, extra: ${EXTRA[*]:-none}"
+          echo "cpus: $N ($(sysctl -n machdep.cpu.brand_string 2>/dev/null), $(( $(sysctl -n hw.memsize) / 1073741824 )) GB), variant: $VARIANT, extra: ${EXTRA[*]:-none}"
           mkdir -p "$RUNNER_TEMP/stats" report
           start=$(date +%s)
           swift build -c release -v -j "$N" --scratch-path "$RUNNER_TEMP/build" \

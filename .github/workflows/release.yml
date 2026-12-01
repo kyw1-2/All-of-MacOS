@@ -94,6 +94,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           swift --version
           xcodebuild -version
+          # 7.32.2: the same image and three cores compiled the release in
+          # 660 s on one runner and 1,500–1,850 s on others; name the machine
+          # so a slow release can be told from a slow change.
+          echo "runner: $(sysctl -n machdep.cpu.brand_string 2>/dev/null), $(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
 
       - name: Import AOM Dev signing identity into ephemeral keychain
         # 7.29 security review (C2): pinned to the commit v7.2.0 names (a tag

@@ -21,14 +21,60 @@ CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
 BINARY_NAME="AllOfMacOS"
 
+# 7.32.2 (release timing, docs/design-7.32.md §6): the bundle's skeleton, its
+# Info.plist and icon come first, and the helper tools (ScriptRunner XPC, the
+# hardware helper, the WebP codec, the three annotation extensions) build in the
+# background while the app compiles. They took about 100 s after the app's
+# build; the app's whole-module optimisation runs on one core of the runner's
+# three, so they now finish inside it.
+echo "==> Assembling app bundle at $APP"
+rm -rf "$APP"
+mkdir -p "$MACOS"
+cp AllOfMacOS/App/Info.plist "$CONTENTS/Info.plist"
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    SOURCE_REVISION="$(git rev-parse HEAD)"
+    /usr/libexec/PlistBuddy -c "Add :AOMSourceRevision string $SOURCE_REVISION" "$CONTENTS/Info.plist"
+    if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+        /usr/libexec/PlistBuddy -c 'Add :AOMSourceDirty bool true' "$CONTENTS/Info.plist"
+    else
+        /usr/libexec/PlistBuddy -c 'Add :AOMSourceDirty bool false' "$CONTENTS/Info.plist"
+    fi
+fi
+# SwiftPM excludes asset catalogs. Package the same complete icon set used by Xcode.
+ICON_SET="$PWD/AllOfMacOS/Assets.xcassets/AppIcon.appiconset"
+ICON_WORK="$(mktemp -d)"
+SIDE_LOG="$ICON_WORK/helpers.log"
+SIDE_PID=""
+trap 'rm -rf "$ICON_WORK"; if [ -n "$SIDE_PID" ]; then kill "$SIDE_PID" 2>/dev/null || true; fi' EXIT
+mkdir -p "$ICON_WORK/AppIcon.iconset" "$CONTENTS/Resources"
+cp "$ICON_SET"/icon_*.png "$ICON_WORK/AppIcon.iconset/"
+iconutil -c icns "$ICON_WORK/AppIcon.iconset" -o "$CONTENTS/Resources/AppIcon.icns"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$CONTENTS/Info.plist"
+
+echo "==> Helper tools (in the background)"
+(
+    "$PWD/XPC/build-runner.sh" "$CONTENTS" "$SIGN_ID"
+    bash "$PWD/HardwareHelper/build-helper.sh" "$CONTENTS" "$SIGN_ID"
+    bash "$PWD/scripts/bundle-webp.sh" "$CONTENTS" "$SIGN_ID"
+    bash "$PWD/scripts/bundle-annotation-preview.sh" "$CONTENTS" "$SIGN_ID"
+) > "$SIDE_LOG" 2>&1 &
+SIDE_PID=$!
+
 echo "==> swift build (release; limited parallelism)"
 SCRATCH="${ALLOFMACOS_SCRATCH_PATH:-$PWD/.build}"
 swift build -c release --scratch-path "$SCRATCH" -j "${ALLOFMACOS_BUILD_JOBS:-2}"
 
+if ! wait "$SIDE_PID"; then
+    SIDE_PID=""
+    cat "$SIDE_LOG"
+    echo "ERROR: a helper tool failed to build" >&2
+    exit 1
+fi
+SIDE_PID=""
+cat "$SIDE_LOG"
+
 BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/AllOfMacOS"
-echo "==> Assembling app bundle at $APP"
-rm -rf "$APP"
-mkdir -p "$MACOS"
+echo "==> App binary"
 cp "$BIN" "$MACOS/$BINARY_NAME"
 # SwiftPM's build records the deployment target (14.0) as the SDK version, so
 # macOS 26 and later ran AOM in its compatibility appearance: no Liquid Glass
@@ -54,30 +100,7 @@ if [ "${ALLOFMACOS_STRIP:-1}" = "1" ]; then
     xcrun strip -x "$MACOS/$BINARY_NAME"
     echo "==> dSYM at $DSYM_DIR/AllOfMacOS.dSYM; local symbols stripped ($(stat -f %z "$MACOS/$BINARY_NAME") bytes)"
 fi
-cp AllOfMacOS/App/Info.plist "$CONTENTS/Info.plist"
-if git rev-parse --verify HEAD >/dev/null 2>&1; then
-    SOURCE_REVISION="$(git rev-parse HEAD)"
-    /usr/libexec/PlistBuddy -c "Add :AOMSourceRevision string $SOURCE_REVISION" "$CONTENTS/Info.plist"
-    if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
-        /usr/libexec/PlistBuddy -c 'Add :AOMSourceDirty bool true' "$CONTENTS/Info.plist"
-    else
-        /usr/libexec/PlistBuddy -c 'Add :AOMSourceDirty bool false' "$CONTENTS/Info.plist"
-    fi
-fi
-# SwiftPM excludes asset catalogs. Package the same complete icon set used by Xcode.
-ICON_SET="$PWD/AllOfMacOS/Assets.xcassets/AppIcon.appiconset"
-ICON_WORK="$(mktemp -d)"
-trap 'rm -rf "$ICON_WORK"' EXIT
-mkdir -p "$ICON_WORK/AppIcon.iconset" "$CONTENTS/Resources"
-cp "$ICON_SET"/icon_*.png "$ICON_WORK/AppIcon.iconset/"
-iconutil -c icns "$ICON_WORK/AppIcon.iconset" -o "$CONTENTS/Resources/AppIcon.icns"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$CONTENTS/Info.plist"
 
-"$PWD/XPC/build-runner.sh" "$CONTENTS" "$SIGN_ID"
-bash "$PWD/HardwareHelper/build-helper.sh" "$CONTENTS" "$SIGN_ID"
-
-bash "$PWD/scripts/bundle-webp.sh" "$CONTENTS" "$SIGN_ID"
-bash "$PWD/scripts/bundle-annotation-preview.sh" "$CONTENTS" "$SIGN_ID"
 mkdir -p "$CONTENTS/Resources/bin"
 # AppleScript dictionary (Info.plist OSAScriptingDefinition).
 cp "$PWD/AllOfMacOS/App/AllOfMacOS.sdef" "$CONTENTS/Resources/AllOfMacOS.sdef"
