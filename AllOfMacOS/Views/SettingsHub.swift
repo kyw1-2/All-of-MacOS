@@ -181,38 +181,14 @@ struct HubRowShell<Control: View>: View {
         self.control = control()
     }
 
-    /// e.3, the `AOMSettingRow` geometry, so Settings rows line up with the
-    /// Shortcuts and Permissions panes and every other page: a 20 pt
-    /// neutral glyph (6.0; the tint stays in the API), Body title, an optional Caption line under it, the control at
-    /// the trailing edge; 36 pt tall, 48 pt with a description.
+    /// 7.34 (spec UX-04): Settings rows are `AOMSettingRow`s — one row for
+    /// every page (30 pt, 38 with a description, 20 pt glyph, the same
+    /// indent and control size). This type only keeps Settings' call sites.
     var body: some View {
-        HStack(alignment: .center, spacing: AOMSpace.x2) {
-            HStack(alignment: .center, spacing: AOMSpace.x2) {
-                AOMRowIcon(symbol: icon)
-                // The title over its description, as System Settings draws a
-                // described row (design-336 #74; 3.3.5 put both on one line).
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.text)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: AOMSpace.x3)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { onLabelTap?() }
+        AOMSettingRow(title, detail: subtitle.isEmpty ? nil : subtitle, symbol: icon, indent: indent,
+                      showsDivider: false, onLabelTap: onLabelTap) {
             control
         }
-        .padding(.leading, AOMSpace.rowInset + (indent ? AOMSpace.x5 : 0))
-        .padding(.trailing, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-        .frame(minHeight: subtitle.isEmpty ? AOMSize.rowStandard : AOMSize.rowDetail)
     }
 }
 

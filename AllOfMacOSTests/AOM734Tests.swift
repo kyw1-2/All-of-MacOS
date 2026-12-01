@@ -110,6 +110,65 @@ final class AOM734Tests: XCTestCase {
         XCTAssertFalse(rail.contains(".recent"), "recent activity is not repeated in the rail")
     }
 
+    // MARK: Menu Bar: the map first (spec §13, UX-05)
+
+    @MainActor
+    func testIdenticalMenuBarIconsDifferBySectionAndPlace() {
+        func icon(_ ordinal: Int, x: CGFloat) -> AOMMenuShelfItem {
+            AOMMenuShelfItem(pid: 7, ownerBundleID: "com.example.vpn", ownerName: "VPN", title: "VPN", axIdentifier: "",
+                             ordinal: ordinal, siblings: 2, frame: CGRect(x: x, y: 0, width: 24, height: 24), axDescription: "VPN")
+        }
+        let first = MenuBarLayoutItem(item: icon(0, x: 100), section: .shown)
+        let second = MenuBarLayoutItem(item: icon(1, x: 140), section: .shown)
+        let lanes = MenuBarLayoutPolicy.lanes([second, first])
+        let names = [first, second].map { MenuBarMap.accessibilityName($0, in: lanes) }
+        XCTAssertEqual(names, ["VPN, Shown, 1 of 2", "VPN, Shown, 2 of 2"])
+        XCTAssertEqual(MenuBarMap.positionText(second, in: lanes), "2 of 2 in Shown, from the left")
+        // Without hiding only Shown is a place an icon can go.
+        XCTAssertTrue(MenuBarMap.allows(.shown, hiderOn: false))
+        XCTAssertFalse(MenuBarMap.allows(.hidden, hiderOn: false))
+        XCTAssertTrue(MenuBarMap.allows(.alwaysHidden, hiderOn: true))
+        XCTAssertEqual(MenuBarMap.order, [.alwaysHidden, .hidden, .shown], "left to right, as in the menu bar")
+    }
+
+    func testMenuBarPageLeadsWithTheMapAndMovesThePanesToAMenu() throws {
+        let views = Self.root.appendingPathComponent("Views/MenuBar")
+        let page = try String(contentsOf: views.appendingPathComponent("MenuBarControlPage.swift"), encoding: .utf8)
+        XCTAssertFalse(page.contains("MenuBarPaneNavigation"), "no pane list beside the map")
+        XCTAssertTrue(page.contains("Label(\"Settings\", systemImage: \"gearshape\")"))
+        XCTAssertTrue(page.contains("Label(\"Menu Bar Layout\", systemImage: \"chevron.left\")"))
+        let editor = try String(contentsOf: views.appendingPathComponent("MenuBarLayoutEditor.swift"), encoding: .utf8)
+        let map = try XCTUnwrap(editor.range(of: "MenuBarMap(lanes: lanes"))
+        let lanes = try XCTUnwrap(editor.range(of: "strip(section, items: lanes[section] ?? [])"))
+        XCTAssertLessThan(map.lowerBound, lanes.lowerBound, "the map comes before the three lanes")
+        // A locked icon offers the guide and the manual path, never a move.
+        XCTAssertTrue(editor.contains("Button(\"Setup Guide…\")"))
+    }
+
+    // MARK: Clipboard: the lock says why, when, and Try Again (UX-03)
+
+    func testTheLockNoticeIsShortAndOnBothSurfaces() throws {
+        XCTAssertLessThanOrEqual(ClipboardEmptyContent.lockReason.count, 60)
+        XCTAssertLessThanOrEqual(ClipboardEmptyContent.lockRetryTimes.count, 60)
+        let views = Self.root.appendingPathComponent("Views")
+        let page = try String(contentsOf: views.appendingPathComponent("ClipboardStudioView.swift"), encoding: .utf8)
+        XCTAssertTrue(page.contains("ClipboardLockNotice(store: store)"))
+        let shelf = try String(contentsOf: views.appendingPathComponent("Clipboard/ClipboardPanelView.swift"), encoding: .utf8)
+        XCTAssertTrue(shelf.contains("ClipboardLockNotice(store: store, compact: true)"))
+        XCTAssertTrue(shelf.contains("if store.storageStatus == .transientFailure {\n                                Button(\"Try Again\")"))
+    }
+
+    // MARK: Settings rows are setting rows (UX-04)
+
+    func testSettingsRowsDrawThroughTheSharedSettingRow() throws {
+        let hub = try String(contentsOf: Self.root.appendingPathComponent("Views/SettingsHub.swift"), encoding: .utf8)
+        let shell = hub.components(separatedBy: "struct HubRowShell")[1].components(separatedBy: "enum HubChoiceStyle")[0]
+        XCTAssertTrue(shell.contains("AOMSettingRow(title, detail:"))
+        XCTAssertFalse(shell.contains("HStack("), "one row drawing for Settings and every page")
+        XCTAssertEqual(AOMSize.rowStandard, 30)
+        XCTAssertEqual(AOMSize.rowDetail, 38)
+    }
+
     static var root: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
     }

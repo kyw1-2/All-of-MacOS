@@ -33,10 +33,11 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// 7.10: the Menu Bar page after Bartender 7's settings window — a pane per
-/// sidebar entry (General, Menu Bar Items, the item list, Bar, Hotkeys,
-/// Advanced) plus AOM's own Weather and menu, and the Setup guide the first
-/// time it opens.
+/// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §13, Bartender, Ice): the Menu Bar
+/// page is the menu bar's map — the real order across the full width, the
+/// three sections under it, and the selected icon's moves beside them. The
+/// other panes (General, Item Settings, Bar, Hotkeys, Advanced, Weather, AOM
+/// Menu) open from the Settings menu and return with ‹ Menu Bar Layout.
 struct MenuBarControlPage: View {
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @ObservedObject private var layout = MenuBarLayoutModel.shared
@@ -47,7 +48,6 @@ struct MenuBarControlPage: View {
     @State private var bannerDismissed = false
 
     private var tab: MenuBarSettingsTab { MenuBarSettingsTab(rawValue: tabRaw) ?? .layout }
-    @State private var sideBySide = true
 
     @ViewBuilder
     private var pane: some View {
@@ -69,6 +69,7 @@ struct MenuBarControlPage: View {
         AOMPage {
             // 7.15 (M01): a state, not the page's name again.
             AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
+                settingsMenu
                 Button { setup = true } label: { Label("Setup Guide", systemImage: "questionmark.circle") }
                     .controlSize(.small)
             }
@@ -78,33 +79,15 @@ struct MenuBarControlPage: View {
                     AOMIconButton("xmark", label: "Not Now") { bannerDismissed = true }
                 }
             }
-            // 7.15 (50refs §1, Bartender 7 / Ice preferences): the eight
-            // panes as a list beside the pane when the page is wide, a
-            // pop-up above it when narrow — not eight squeezed icon tabs.
-            let selection = Binding(get: { tab }, set: { tabRaw = $0.rawValue })
-            // 7.16 (GPT V06): one layout that changes direction, so the pane
-            // keeps its identity (drafts, selection, focus) when the window
-            // crosses the width; 16 pt of hysteresis stops flicker at the edge.
-            let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
-                                    : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.sectionGap))
-            layout {
-                if sideBySide {
-                    MenuBarPaneNavigation(selection: selection)
-                        .frame(width: MenuBarPaneNavigation.width)
-                } else {
-                    MenuBarPaneNavigation.Compact(selection: selection)
+            if tab != .layout {
+                Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
+                    Label("Menu Bar Layout", systemImage: "chevron.left")
                 }
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { pane }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.borderless)
+                .keyboardShortcut("[", modifiers: .command)
+                .help("Back to the menu bar's map (⌘[)")
             }
-            .background(GeometryReader { geometry in
-                Color.clear
-                    .onAppear { sideBySide = MenuBarPaneNavigation.sideBySide(width: geometry.size.width, current: sideBySide) }
-                    .onChange(of: geometry.size.width) { _, width in
-                        let next = MenuBarPaneNavigation.sideBySide(width: width, current: sideBySide)
-                        if next != sideBySide { sideBySide = next }
-                    }
-            })
+            pane
         }
         .aomPage("Menu Bar")
         .sheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
@@ -116,6 +99,20 @@ struct MenuBarControlPage: View {
         .aomPageLifecycle(minimumInterval: 20, onActivate: {
             if AXIsProcessTrusted() { layout.refresh(quietly: true) }
         })
+    }
+
+    /// The panes that are not the map, each back at its own destination.
+    private var settingsMenu: some View {
+        Menu {
+            ForEach(MenuBarSettingsTab.allCases.filter { $0 != .layout }) { pane in
+                Button { tabRaw = pane.rawValue } label: { Label(pane.title, systemImage: pane.symbol) }
+            }
+        } label: {
+            Label("Settings", systemImage: "gearshape")
+        }
+        .fixedSize()
+        .controlSize(.small)
+        .help("General, item settings, the Bar, hotkeys, weather and AOM's menu")
     }
 
     /// One line under the title: is hiding on, and how many apps are where.
@@ -169,92 +166,6 @@ enum MenuBarNavigation {
 
 extension Notification.Name {
     static let aomMenuBarSetup = Notification.Name("AOMMenuBarOpenSetup")
-}
-
-/// 7.15: the Menu Bar page's panes as a vertical list (Bartender 7's and
-/// Ice's preference panes), with ↑/↓ moving between them.
-struct MenuBarPaneNavigation: View {
-    @Binding var selection: MenuBarSettingsTab
-    @State private var hovered: MenuBarSettingsTab?
-    @FocusState private var focusedTab: MenuBarSettingsTab?
-    static let width: CGFloat = 184
-    /// Below this page width the list becomes a pop-up above the pane.
-    /// 7.24 (menu bar spec §3.2): 860 → 700, so a 1,024–1,320 pt window keeps
-    /// the eight panes in view (the pane still gets 500 pt).
-    static let sideBySideWidth: CGFloat = 700
-
-    /// Pure (V06): side by side from 708 pt, stacked below 692 pt, and in
-    /// between whatever it already was. A zero width (the first layout pass)
-    /// changes nothing.
-    static func sideBySide(width: CGFloat, current: Bool) -> Bool {
-        guard width > 0 else { return current }
-        if width >= sideBySideWidth + 8 { return true }
-        if width < sideBySideWidth - 8 { return false }
-        return current
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(MenuBarSettingsTab.allCases) { tab in
-                let selected = tab == selection
-                Button { selection = tab; focusedTab = tab } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: tab.symbol)
-                            .font(.body.weight(.medium))
-                            .frame(width: 18)
-                            .foregroundStyle(selected ? AOMColor.accent : AOMColor.textSecondary)
-                        Text(tab.title)
-                            .font(AOMFont.body.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(AOMColor.text)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(selected ? AOMColor.accent.opacity(0.13) : (hovered == tab ? AOMColor.surfaceHover : .clear)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focused($focusedTab, equals: tab)
-                .onHover { hovered = $0 ? tab : (hovered == tab ? nil : hovered) }
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(.aomSelected(selected))
-            }
-        }
-        .padding(AOMSpace.x1)
-        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-        .focusable()
-        .onKeyPress(.downArrow) { step(1) }
-        .onKeyPress(.upArrow) { step(-1) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Menu Bar settings")
-    }
-
-    private func step(_ offset: Int) -> KeyPress.Result {
-        let all = MenuBarSettingsTab.allCases
-        guard let index = all.firstIndex(of: selection) else { return .ignored }
-        let next = min(max(index + offset, 0), all.count - 1)
-        selection = all[next]
-        focusedTab = all[next]
-        return .handled
-    }
-
-    /// The narrow form: one pop-up naming the pane.
-    struct Compact: View {
-        @Binding var selection: MenuBarSettingsTab
-
-        var body: some View {
-            Picker("Show", selection: $selection) {
-                ForEach(MenuBarSettingsTab.allCases) { tab in
-                    Label(tab.title, systemImage: tab.symbol).tag(tab)
-                }
-            }
-            .pickerStyle(.menu)
-            .fixedSize()
-            .padding(.horizontal, AOMSpace.rowInset)
-        }
-    }
 }
 
 /// 7.16 (GPT V07): the Menu Bar page's headline, pure for the tests.

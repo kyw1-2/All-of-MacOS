@@ -29,14 +29,8 @@ final class AOM716Tests: XCTestCase {
         XCTAssertEqual(MenuBarHeadline.text(hidingOn: true, canRead: true, readOnce: true, hiddenOwners: [nil, ""]), "0 known apps · 2 unidentified hidden items")
     }
 
-    // V06: hysteresis around 860 pt.
-    func testMenuBarPaneLayoutHysteresis() {
-        XCTAssertTrue(MenuBarPaneNavigation.sideBySide(width: 760, current: false))
-        XCTAssertFalse(MenuBarPaneNavigation.sideBySide(width: 640, current: true))
-        XCTAssertTrue(MenuBarPaneNavigation.sideBySide(width: 699, current: true), "inside the band it stays")
-        XCTAssertFalse(MenuBarPaneNavigation.sideBySide(width: 701, current: false), "inside the band it stays")
-        XCTAssertTrue(MenuBarPaneNavigation.sideBySide(width: 0, current: true), "the first, empty layout pass changes nothing")
-    }
+    // 7.34: the pane list (and its hysteresis, V06) gave way to the menu bar's
+    // map; the other panes open from the Settings menu (AOM734Tests).
 
     // V04: an old writer's late clear doesn't remove the new writer's context.
     @MainActor

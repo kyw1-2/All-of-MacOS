@@ -25,6 +25,10 @@ enum ClipboardEmptyContent: Equatable {
 
     var isStorageProblem: Bool { self == .keychainUnavailable || self == .unreadableArchive }
 
+    /// 7.34 (UX-03): the lock in one line each — why, and when AOM asks again.
+    static let lockReason = "Saved history waits for the login Keychain"
+    static let lockRetryTimes = "AOM asks again on unlock, wake or when you open it"
+
     var title: String {
         switch self {
         case .loading: return "Unlocking Clipboard History"
@@ -61,7 +65,7 @@ enum ClipboardEmptyContent: Equatable {
     var compactMessage: String {
         switch self {
         case .loading: return "If macOS asks for your login keychain password, choose Always Allow."
-        case .keychainUnavailable: return "Your saved history and pinboards are locked in the login Keychain. Choose Pinboards locked to unlock them."
+        case .keychainUnavailable: return "Saved history waits for the login Keychain. AOM asks again on unlock or wake."
         case .unreadableArchive: return "The history file can't be read. It is kept unchanged; recover it in Clipboard Settings."
         case .empty(let paused):
             return paused ? "Clipboard history is paused. Resume it from the ⋯ menu (⌘T)."
@@ -166,7 +170,10 @@ struct ClipboardStudioView: View {
             AOMDivider()
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
-            if state.isStorageProblem && !store.entries.isEmpty {
+            if state == .keychainUnavailable && !store.entries.isEmpty {
+                ClipboardLockNotice(store: store)
+                    .padding(.horizontal, AOMSpace.x4).padding(.vertical, AOMSpace.x3)
+            } else if state.isStorageProblem && !store.entries.isEmpty {
                 AOMNotice(.warning, "Clipboard history isn't being saved", detail: state.message) { storageActions(state) }
                     .padding(.horizontal, AOMSpace.x4).padding(.vertical, AOMSpace.x3)
             }
@@ -1393,5 +1400,49 @@ enum ClipboardLibraryFilterMemory {
     static func restore(board: String, kind: String, boards: [UUID]) -> (board: UUID?, kind: ClipboardEntry.Kind?) {
         let id = UUID(uuidString: board).flatMap { boards.contains($0) ? $0 : nil }
         return (id, ClipboardEntry.Kind(rawValue: kind))
+    }
+}
+
+/// 7.34 (spec UX-03): a locked history says why in one line, when AOM asks
+/// again, and offers Try Again; while macOS shows its prompt it says to answer
+/// it. The list comes back by itself once the key is allowed (the store
+/// publishes the loaded history). Shown on the Clipboard page and the shelf.
+struct ClipboardLockNotice: View {
+    @ObservedObject var store: ClipboardStore
+    var compact = false
+
+    var body: some View {
+        if store.storageStatus == .transientFailure {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(AOMColor.warningText)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(ClipboardEmptyContent.lockReason)
+                        .font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(AOMColor.warningText)
+                        .lineLimit(1)
+                    Text(ClipboardEmptyContent.lockRetryTimes)
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: AOMSpace.x2)
+                if store.isLoading {
+                    ProgressView().controlSize(.small)
+                    Text("Answer the Keychain prompt")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                } else {
+                    Button("Try Again") { Task { await store.recoverStorage() } }
+                        .controlSize(compact ? .small : .regular)
+                        .help("Ask macOS for the key now, then choose Always Allow")
+                }
+            }
+            .padding(.horizontal, compact ? AOMSpace.x3 : AOMSpace.x4)
+            .padding(.vertical, compact ? AOMSpace.x1 + AOMSpace.x0_5 : AOMSpace.x2)
+            .background(AOMColor.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .accessibilityElement(children: .combine)
+        }
     }
 }

@@ -29,6 +29,11 @@ struct ClipboardPanelView: View {
             if state.searchExpanded {
                 searchSuggestions
             }
+            if store.storageStatus == .transientFailure && !entries.isEmpty {
+                ClipboardLockNotice(store: store, compact: true)
+                    .padding(.horizontal, Self.shelfInset)
+                    .padding(.bottom, AOMSpace.x1)
+            }
             carouselContent
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -386,7 +391,7 @@ struct ClipboardPanelView: View {
                                     .foregroundStyle(AOMColor.warningText)
                             }
                             .buttonStyle(.plain)
-                            .help("Unlock your saved history and pinboards")
+                            .help("Try again to unlock your saved history and pinboards")
                             .accessibilityLabel("Unlock saved history and pinboards")
                         }
                         Button {
@@ -704,7 +709,10 @@ struct ClipboardPanelView: View {
                         // One quiet action per state: fix a broken store, or
                         // resume recording; a merely empty history stays text-only.
                         if !store.isLoading && !isFiltering && state.board == nil {
-                            if store.storageStatus != .ok {
+                            if store.storageStatus == .transientFailure {
+                                Button("Try Again") { Task { await store.recoverStorage() } }
+                                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                            } else if store.storageStatus != .ok {
                                 Button("Open Clipboard Settings…") { controller.openSettings() }
                                     .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                             } else if store.paused {

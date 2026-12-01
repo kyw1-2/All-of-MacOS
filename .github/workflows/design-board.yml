@@ -1,0 +1,32 @@
+name: AOM design board
+
+# 7.34 (docs/AOM-7.34-수정현황-보고-개선-명세서.md §5, BRD-16): the design review
+# board is built from docs/design-board.json. This checks the data (16 screens,
+# one status each, a reason on every partial), that every image exists, that
+# docs/design-board.html is what the generator writes and stays under 300 KB,
+# and the board's contrast and type floor. Python only, so a Linux runner.
+on:
+  push:
+    paths:
+      - "docs/design-board.json"
+      - "docs/design-board.html"
+      - "docs/images/board/**"
+      - "scripts/build-design-board.py"
+      - "scripts/check-design-board.py"
+      - "scripts/design-board-mockup.css"
+      - ".github/workflows/design-board.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the design board
+        run: python3 scripts/check-design-board.py
+      - name: The page is what the generator writes
+        run: python3 scripts/build-design-board.py check

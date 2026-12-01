@@ -386,16 +386,21 @@ struct AOMSettingRow<Control: View>: View {
     /// Draw the inset hairline above the row (hidden automatically for the
     /// first row of an `AOMSection`).
     var showsDivider = true
+    /// 7.34 (UX-04, Settings' former `HubRowShell`): clicking the label side
+    /// performs this, so a switch row flips its switch from its title.
+    var onLabelTap: (() -> Void)?
     @ViewBuilder var control: Control
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, indent: Bool = false,
-         help: String? = nil, showsDivider: Bool = true, @ViewBuilder control: () -> Control) {
+         help: String? = nil, showsDivider: Bool = true, onLabelTap: (() -> Void)? = nil,
+         @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
         self.symbol = symbol
         self.help = help
         self.indent = indent
         self.showsDivider = showsDivider
+        self.onLabelTap = onLabelTap
         self.control = control()
     }
 
@@ -405,6 +410,27 @@ struct AOMSettingRow<Control: View>: View {
     }
 
     var body: some View {
+        HStack(alignment: .center, spacing: AOMSpace.rowInset) {
+            label.modifier(AOMLabelTap(action: onLabelTap))
+            Spacer(minLength: AOMSpace.x2)
+            control
+                .labelsHidden()
+                .toggleStyle(AOMRowSwitchStyle())
+                .controlSize(.small)
+                .fixedSize()
+        }
+        .padding(.leading, AOMSpace.rowInset + (indent ? AOMSpace.x5 : 0))
+        .padding(.trailing, AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.rowPadding)
+        .frame(minHeight: hasDetail ? AOMSize.rowDetail : AOMSize.rowStandard)
+        .overlay(alignment: .top) {
+            if showsDivider { AOMRowDivider(inset: leadingInset) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var label: some View {
         HStack(alignment: .center, spacing: AOMSpace.rowInset) {
             if let symbol {
                 // 5.0: a System Settings row icon in the page's hue.
@@ -427,23 +453,21 @@ struct AOMSettingRow<Control: View>: View {
                         .truncationMode(.tail)
                 }
             }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x2)
-            control
-                .labelsHidden()
-                .toggleStyle(AOMRowSwitchStyle())
-                .controlSize(.small)
-                .fixedSize()
         }
-        .padding(.leading, AOMSpace.rowInset + (indent ? AOMSpace.x5 : 0))
-        .padding(.trailing, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.rowPadding)
-        .frame(minHeight: hasDetail ? AOMSize.rowDetail : AOMSize.rowStandard)
-        .overlay(alignment: .top) {
-            if showsDivider { AOMRowDivider(inset: leadingInset) }
+        .layoutPriority(1)
+    }
+}
+
+/// The label side of a row as a click target, only when it does something.
+private struct AOMLabelTap: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            content.contentShape(Rectangle()).onTapGesture(perform: action)
+        } else {
+            content
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
     }
 }
 
