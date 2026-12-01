@@ -132,6 +132,10 @@ struct AOMHomeView: View {
                 if showsOverview && snapshot.showsSetup {
                     setupCard(snapshot)
                 }
+                // 7.34 (spec §01, review): Now returns you to your work
+                // before the tools: what you did last beside the actions
+                // you run most.
+                if showsOverview { resumeRow(snapshot) }
                 // Dashboard: what you operate on the left, what happened on
                 // the right rail (Xcode Organizer, Activity summary), so the
                 // whole state reads in one screen at the default window size.
@@ -448,18 +452,37 @@ struct AOMHomeView: View {
         if layout.shows(.productivity) {
             productivityModules
         }
-        if layout.shows(.quickActions) {
-            quickActions
-        }
         utilities
     }
+
+    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §01): where you left off, two
+    /// thirds, beside the quick actions, one third; stacked when narrow.
+    @ViewBuilder
+    private func resumeRow(_ snapshot: WorkspaceSnapshot) -> some View {
+        let recent = layout.shows(.recent), actions = layout.shows(.quickActions)
+        if recent && actions && contentWidth >= Self.resumeSideBySide {
+            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                recentActivity(snapshot.recent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                quickActions
+                    .frame(width: (contentWidth - AOMSpace.sectionGap) / 3)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            if recent { recentActivity(snapshot.recent) }
+            if actions { quickActions }
+        }
+    }
+
+    static let resumeSideBySide: CGFloat = 760
 
     /// Today, This Mac and Recent activity stacked in the rail.
     @ViewBuilder
     /// D11: the rail shows one of Today, This Mac and Recent at a time,
     /// picked above it, so the others aren't built or refreshed meanwhile.
     private func overviewRail(_ snapshot: WorkspaceSnapshot) -> some View {
-        let parts = [AOMWorkspaceLayout.Part.today, .thisMac, .recent].filter(layout.shows)
+        let parts = [AOMWorkspaceLayout.Part.today, .thisMac].filter(layout.shows)
         let shown = WorkspaceRailChoice.resolve(railPart, available: parts)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if parts.count > 1 {
@@ -468,7 +491,7 @@ struct AOMHomeView: View {
                 }
                 .aomSegmented()
                 .labelsHidden()
-                .help("Today, This Mac or Recent activity")
+                .help("Today or This Mac")
             }
             if let shown {
                 overviewCard(shown, snapshot)
@@ -1072,29 +1095,12 @@ struct AOMHomeView: View {
 
     // MARK: Overview: recent activity, today, this Mac
 
-    /// Three equal cards in one row at the default window size (Food Truck
-    /// dashboard, Xcode Organizer), two columns with activity underneath in
-    /// narrower windows, one column below that.
+    /// Today and This Mac side by side (recent activity leads the page since
+    /// 7.34), one column in narrow windows.
     @ViewBuilder
     private func overview(_ snapshot: WorkspaceSnapshot) -> some View {
-        let parts = [AOMWorkspaceLayout.Part.recent, .today, .thisMac].filter(layout.shows)
-        if parts.count == 3 && contentWidth >= 960 {
-            HStack(alignment: .top, spacing: AOMSpace.tileGap) {
-                ForEach(parts) { part in
-                    overviewCard(part, snapshot).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        } else if parts.count == 3 && contentWidth >= 600 {
-            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                HStack(alignment: .top, spacing: AOMSpace.tileGap) {
-                    todayCard.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    thisMacCard.frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                recentActivity(snapshot.recent)
-            }
-        } else if parts.count == 2 && contentWidth >= 600 {
+        let parts = [AOMWorkspaceLayout.Part.today, .thisMac].filter(layout.shows)
+        if parts.count == 2 && contentWidth >= 600 {
             HStack(alignment: .top, spacing: AOMSpace.tileGap) {
                 ForEach(parts) { part in
                     overviewCard(part, snapshot).frame(maxWidth: .infinity, maxHeight: .infinity)

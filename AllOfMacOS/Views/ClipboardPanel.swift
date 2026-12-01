@@ -263,6 +263,9 @@ final class ClipboardPanelController {
     }
 
     func show() {
+        // 7.34: a history waiting for its Keychain key asks again now that
+        // someone is here.
+        ClipboardStore.shared.retryLockedStorage()
         // 7.0: the launcher, menu bar panel, switcher or drop shelf goes first.
         AOMOverlayCoordinator.shared.present(.clipboardShelf, dismiss: { [weak self] in
             self?.hideImmediately(cancelPendingPaste: false)

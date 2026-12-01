@@ -224,7 +224,7 @@ struct AOMDisplayPlate<Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        HStack(alignment: compact ? .firstTextBaseline : .bottom, spacing: AOMSpace.x5) { content }
+        HStack(alignment: compact ? .center : .bottom, spacing: AOMSpace.x5) { content }
             .padding(.horizontal, compact ? AOMSpace.x4 : AOMSpace.x5)
             .padding(.vertical, compact ? AOMSpace.x2 + AOMSpace.x0_5 : AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,38 +237,6 @@ struct AOMDisplayPlate<Content: View>: View {
     static func ground(dark: Bool) -> Color {
         dark ? Color(nsColor: NSColor(srgbRed: 0.133, green: 0.133, blue: 0.145, alpha: 1))
              : Color(nsColor: NSColor(srgbRed: 0.110, green: 0.110, blue: 0.118, alpha: 1))
-    }
-}
-
-/// One figure on a display plate: the value large, its label under it.
-struct AOMPlateFigure: View {
-    let value: String
-    let label: String
-    var large = false
-    var live: Color?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                if let live {
-                    Circle().fill(live).frame(width: AOMIcon.dot + 2, height: AOMIcon.dot + 2)
-                        .shadow(color: live.opacity(0.8), radius: 3)
-                        .accessibilityHidden(true)
-                }
-                Text(value)
-                    .font(large ? AOMFont.focusNumber : AOMFont.metricLarge)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .contentTransition(.numericText())
-            }
-            Text(label)
-                .font(AOMFont.caption)
-                .foregroundStyle(Color.white.opacity(0.68))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: large ? .infinity : nil, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -297,36 +265,6 @@ struct AOMPlateReading: View {
                 .contentTransition(.numericText())
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Audio's master line (7.34, spec §06): where the sound goes, how loud,
-/// what is playing and whether AOM processes it, on one dark strip above
-/// the channels. Read every 2 s while the page is on screen.
-struct AudioConsolePlate: View {
-    @ObservedObject var service: AppAudioMixerService
-
-    var body: some View {
-        AOMPageTimeline(every: 2) { _ in
-            let output = Self.outputName() ?? "No output"
-            let volume = AudioOutputService.currentVolume().map { "\(Int(($0 * 100).rounded()))%" } ?? "—"
-            let playing = service.apps.filter(\.isPlaying)
-            AOMDisplayPlate(compact: true) {
-                AOMPlateReading(label: "Output", value: output, emphasized: true)
-                    .layoutPriority(1)
-                Spacer(minLength: AOMSpace.x2)
-                AOMPlateReading(label: "Volume", value: volume)
-                AOMPlateReading(label: "Playing", value: "\(playing.count)",
-                                live: playing.isEmpty ? nil : AOMColor.success)
-                AOMPlateReading(label: "App audio", value: service.soundEnabled ? "On" : "Off",
-                                live: service.soundEnabled ? AOMModule.audio.hue : nil)
-            }
-        }
-    }
-
-    static func outputName() -> String? {
-        guard let id = AudioOutputService.currentDeviceID() else { return nil }
-        return AudioOutputService.devices().first { $0.id == id }?.name
     }
 }
 

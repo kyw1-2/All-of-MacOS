@@ -837,6 +837,9 @@ struct CaptureStudioView: View {
     }
 
     private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry]) -> KeyPress.Result {
+        // 7.34: Studio keeps this handler while a search or filter shows no
+        // capture; with nothing listed every key falls through.
+        guard !entries.isEmpty else { return .ignored }
         let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
         let index = entries.firstIndex { $0.id == selectedEntryID }
         let selected = index.map { entries[$0] }
@@ -1126,6 +1129,9 @@ private struct CaptureStage: View {
     let onCopy: () -> Void
     let onShowFolder: (() -> Void)?
     let menu: AnyView
+    /// Fit (the whole capture on the mat) or actual size (100 %: one
+    /// capture pixel per screen pixel), set by clicking or by the control.
+    @State private var actualSize = false
 
     /// The darkroom mat: dark and neutral in both appearances, so colours in
     /// the capture read true.
@@ -1136,9 +1142,8 @@ private struct CaptureStage: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ZStack {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(Self.mat)
-                picture
-                    .padding(AOMSpace.x5)
-                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                CaptureStageCanvas(entry: entry, actualSize: $actualSize, onEdit: onEdit) { picture }
+                    .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 if entry.kind == .videoRecording {
                     Image(systemName: "play.circle.fill")
                         .font(.largeTitle)
@@ -1153,8 +1158,7 @@ private struct CaptureStage: View {
                     }
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2, perform: onEdit)
+            .onChange(of: entry.id) { _, _ in actualSize = false }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(entry.displayName), \(entry.kind.displayName)")
             .accessibilityAddTraits(.isImage)
@@ -1197,6 +1201,14 @@ private struct CaptureStage: View {
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x2)
+            Picker("Zoom", selection: $actualSize) {
+                Text("Fit").tag(false)
+                Text("100%").tag(true)
+            }
+            .aomSegmented()
+            .labelsHidden()
+            .fixedSize()
+            .help("Fit the capture, or show it at actual size")
             Button("Copy", action: onCopy)
                 .help("Copy the capture")
             Button("Edit", action: onEdit)
@@ -1278,12 +1290,105 @@ private struct CaptureFilmstrip: View {
                 .frame(width: Self.frameWidth, alignment: .leading)
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { onEdit(entry) }
-        .onTapGesture { onSelect(entry) }
+        .onTapGesture {
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit(entry) } else { onSelect(entry) }
+        }
+        // As the Library's cards do: drag a frame into the Finder or an app.
+        .onDrag { CaptureItemActions.dragProvider(entry) }
         .help(entry.displayName)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.displayName)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
+    }
+}
+
+/// The capture on the stage's mat. Fit shows it whole (never larger than
+/// actual size, so a small capture stays sharp); a click there opens actual
+/// size (100 %) centred on the clicked point, where dragging looks around and
+/// a click returns to Fit. A double-click edits; in Fit the capture drags out
+/// to the Finder or an app.
+private struct CaptureStageCanvas<Picture: View>: View {
+    let entry: CaptureHistoryEntry
+    @Binding var actualSize: Bool
+    let onEdit: () -> Void
+    @ViewBuilder let picture: () -> Picture
+    @State private var pan: CGSize = .zero
+    @State private var panStart: CGSize?
+
+    /// The capture's size in points: its pixels at its own scale.
+    private var contentSize: CGSize {
+        entry.pointSize.width > 0 && entry.pointSize.height > 0
+            ? entry.pointSize : CGSize(width: entry.pixelWidth, height: entry.pixelHeight)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let mat = proxy.size
+            let fit = CaptureStageGeometry.fitRect(content: contentSize, in: mat, inset: AOMSpace.x5)
+            ZStack {
+                if actualSize {
+                    picture()
+                        .frame(width: contentSize.width, height: contentSize.height)
+                        .offset(CaptureStageGeometry.clamped(pan, content: contentSize, mat: mat))
+                        .gesture(DragGesture()
+                            .onChanged { drag in
+                                let start = panStart ?? pan
+                                if panStart == nil { panStart = pan }
+                                pan = CaptureStageGeometry.clamped(CGSize(width: start.width + drag.translation.width,
+                                                          height: start.height + drag.translation.height),
+                                                   content: contentSize, mat: mat)
+                            }
+                            .onEnded { _ in panStart = nil })
+                } else {
+                    picture()
+                        .frame(width: fit.width, height: fit.height)
+                        .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                        .onDrag { CaptureItemActions.dragProvider(entry) }
+                }
+            }
+            .frame(width: mat.width, height: mat.height)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { location in
+                if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit(); return }
+                if actualSize {
+                    withAnimation(AOMMotion.standard) { actualSize = false }
+                } else if let target = CaptureStageGeometry.panCentring(location, fit: fit, content: contentSize) {
+                    pan = CaptureStageGeometry.clamped(target, content: contentSize, mat: mat)
+                    withAnimation(AOMMotion.standard) { actualSize = true }
+                }
+            }
+        }
+        .onChange(of: actualSize) { _, on in if !on { pan = .zero } }
+        .onChange(of: entry.id) { _, _ in pan = .zero }
+    }
+}
+
+/// The stage's pure geometry (7.34), kept apart from the view for tests.
+enum CaptureStageGeometry {
+    /// Pure: the capture fitted inside the mat's inset, centred, and never
+    /// scaled above actual size.
+    static func fitRect(content: CGSize, in mat: CGSize, inset: CGFloat) -> CGRect {
+        let available = CGSize(width: max(1, mat.width - inset * 2), height: max(1, mat.height - inset * 2))
+        guard content.width > 0, content.height > 0 else {
+            return CGRect(x: inset, y: inset, width: available.width, height: available.height)
+        }
+        let scale = min(available.width / content.width, available.height / content.height, 1)
+        let size = CGSize(width: content.width * scale, height: content.height * scale)
+        return CGRect(x: (mat.width - size.width) / 2, y: (mat.height - size.height) / 2, width: size.width, height: size.height)
+    }
+
+    /// Pure: how far to move an actual-size capture so the point clicked in
+    /// the fitted one sits in the middle of the mat; nil outside the picture.
+    static func panCentring(_ location: CGPoint, fit: CGRect, content: CGSize) -> CGSize? {
+        guard fit.width > 0, fit.height > 0, fit.contains(location) else { return nil }
+        let u = (location.x - fit.minX) / fit.width, v = (location.y - fit.minY) / fit.height
+        return CGSize(width: content.width * (0.5 - u), height: content.height * (0.5 - v))
+    }
+
+    /// Pure: a pan that never lets the capture's edge come inside the mat.
+    static func clamped(_ pan: CGSize, content: CGSize, mat: CGSize) -> CGSize {
+        let maxX = max(0, (content.width - mat.width) / 2), maxY = max(0, (content.height - mat.height) / 2)
+        return CGSize(width: min(max(pan.width, -maxX), maxX), height: min(max(pan.height, -maxY), maxY))
     }
 }

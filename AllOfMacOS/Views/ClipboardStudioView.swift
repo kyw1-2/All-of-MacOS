@@ -48,7 +48,7 @@ enum ClipboardEmptyContent: Equatable {
         case .loading:
             return "If macOS asks for your login keychain password, choose Always Allow."
         case .keychainUnavailable:
-            return "Your saved history is still there, but the login Keychain that unlocks it is locked or unavailable. Nothing has been deleted or overwritten. AOM retries for about a minute; after that, unlock the Keychain and choose Try Again. New copies are kept until then."
+            return "Your saved history and pinboards are still there, waiting for the login Keychain to unlock them. Nothing has been deleted or overwritten. AOM asks again when you wake or unlock the Mac or open the clipboard; choose Try Again to ask now, then Always Allow. New copies are kept until then."
         case .unreadableArchive:
             return "The saved history file could not be decoded, so AOM stopped saving to protect it. The file has not been changed. Recover Storage keeps it under a new name and starts a new history."
         case .empty(let paused):
@@ -61,7 +61,7 @@ enum ClipboardEmptyContent: Equatable {
     var compactMessage: String {
         switch self {
         case .loading: return "If macOS asks for your login keychain password, choose Always Allow."
-        case .keychainUnavailable: return "The login Keychain is locked. Your history is kept; unlock it, then choose Try Again on the Clipboard page."
+        case .keychainUnavailable: return "Your saved history and pinboards are locked in the login Keychain. Choose Pinboards locked to unlock them."
         case .unreadableArchive: return "The history file can't be read. It is kept unchanged; recover it in Clipboard Settings."
         case .empty(let paused):
             return paused ? "Clipboard history is paused. Resume it from the ⋯ menu (⌘T)."
@@ -220,6 +220,7 @@ struct ClipboardStudioView: View {
             if let board = search.board, !ids.contains(board) { search.board = nil; target.selected = nil }
         }
         .aomPageLifecycle(onActivate: {
+            store.retryLockedStorage()
             let live = filteredEntries
             reconcileSelection(live.map(\.id), pending: search.isSearchPending)
         }, onDeactivate: { cancelRename() })

@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 struct AudioWorkspaceView: View {
     @ObservedObject private var service = AppAudioMixerService.shared
     @State private var searchText = ""
-    @State private var expandedOutput = true
+    /// 7.34 (review): the devices' equalizer, balance and effects fold under
+    /// the master line's Devices button; closed, the channels come next.
+    @AppStorage("AOMAudioDevicesShown") private var devicesShown = false
     /// Confirmations for the page and its rows (design-3.4.0 b.5).
     @StateObject private var toast = AOMToastModel()
     /// When the apps were last re-read on selecting the page.
@@ -49,19 +51,21 @@ struct AudioWorkspaceView: View {
         HStack(spacing: 0) {
             AOMPage {
                 header
-                // 7.34 (DESIGN.md, instrument pages): the live state first, as
-                // one master line, then the apps' channels.
-                AudioConsolePlate(service: service)
+                // 7.34 (DESIGN.md, instrument pages; review): the master
+                // line is the output's control, the devices fold under it,
+                // and the apps' channels follow at once, so a window opened
+                // at its smallest still shows every fader and Mute button.
+                AudioMasterLine(service: service, devicesShown: $devicesShown)
                 notices
+                if devicesShown {
+                    devicesCard
+                    // The microphone mute section sits under the input device
+                    // it mutes (drawn by its module).
+                    MicMuteSection()
+                    HeadphoneEQCard()
+                    AudioUnitEffectCard()
+                }
                 applicationsCard
-                devicesCard
-                // The microphone mute section sits under the input device it
-                // mutes (drawn by its module).
-                MicMuteSection()
-                // Output-wide effects follow the devices (and the output
-                // equalizer inside them), before the per-app list.
-                HeadphoneEQCard()
-                AudioUnitEffectCard()
             }
             if inspectorShown {
                 AOMDivider(axis: .vertical)
@@ -242,20 +246,19 @@ struct AudioWorkspaceView: View {
 
     // MARK: System devices
 
+    /// The output's device, mute and volume live on the master line; this
+    /// card keeps what tunes it (Magic Boost, equalizer, balance, HomePod
+    /// effects), then the input and the system's sound effects.
     private var devicesCard: some View {
-        AOMSectionCard("System devices", symbol: "speaker.wave.2", contentPadding: 0) {
+        AOMSectionCard("Devices", symbol: "speaker.wave.2", contentPadding: 0) {
             VStack(spacing: 0) {
-                OutputDeviceRow(expanded: $expandedOutput)
-                if expandedOutput {
-                    OutputEffectsPanel(service: service)
-                        .transition(.opacity)
-                }
+                OutputBoostRow(service: service)
+                OutputEffectsPanel(service: service)
                 AOMRowDivider(inset: AOMSpace.rowSymbolInset)
                 InputDeviceRow()
                 AOMRowDivider(inset: AOMSpace.rowSymbolInset)
                 SoundEffectsRow()
             }
-            .animation(AOMMotion.panel, value: expandedOutput)
         }
     }
 
@@ -525,76 +528,85 @@ private struct BoostColumnsPlaceholder: View {
     }
 }
 
-private struct OutputDeviceRow: View {
+/// 7.34 (review, SoundSource): Audio's master line, the output's own
+/// control on the dark plate: where the sound goes, mute, the volume and its
+/// value, how many apps play, and the Devices fold. Read every 2 s while the
+/// page is on screen; a drag is never overwritten by a read.
+private struct AudioMasterLine: View {
     @Environment(\.scenePhase) private var scenePhase
-    @Binding var expanded: Bool
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @ObservedObject var service: AppAudioMixerService
+    @Binding var devicesShown: Bool
     @State private var devices: [AudioOutputDevice] = []
     @State private var isSwitchingOutput = false
     @State private var volume: Double = 50
     @State private var isMuted = false
     @State private var canAdjustVolume = false
 
+    private static let muted = Color(nsColor: NSColor(srgbRed: 1, green: 0.42, blue: 0.40, alpha: 1))
+
     var body: some View {
-        HStack(spacing: AOMSpace.x3) {
+        let playing = service.apps.filter(\.isPlaying).count
+        AOMDisplayPlate(compact: true) {
             HStack(spacing: AOMSpace.x2) {
-                DeviceGlyph(symbol: "hifispeaker")
-                DeviceTitle("Output")
-                Picker("Output device", selection: Binding(
-                    get: { currentUID },
-                    set: { uid in
-                        // Only a real user choice may change the system default:
-                        // a reconnecting AirPlay device re-syncs the picker by
-                        // itself and must not pull every app onto it.
-                        guard !isSwitchingOutput, uid != currentUID, !uid.isEmpty,
-                              let device = devices.first(where: { $0.uid == uid }) else { return }
-                        isSwitchingOutput = true
-                        AudioOutputService.shared.select(name: device.name, uid: device.uid) { _ in
-                            isSwitchingOutput = false
-                            refresh()
-                        }
-                    })) {
+                Image(systemName: "hifispeaker.fill")
+                    .foregroundStyle(Color.white.opacity(0.68))
+                    .accessibilityHidden(true)
+                Picker("Output device", selection: deviceSelection) {
                     ForEach(devices) { Text($0.name).tag($0.uid) }
                 }
                 .labelsHidden()
-                .fixedSize()
+                .frame(minWidth: 120, maxWidth: 220)
+                .help("Where the sound plays")
+            }
+            .layoutPriority(1)
+            HStack(spacing: AOMSpace.x2) {
+                Button {
+                    AudioOutputService.shared.toggleOutputMute { _ in refresh() }
+                } label: {
+                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .foregroundStyle(isMuted ? Self.muted : Color.white.opacity(0.85))
+                        .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(isMuted ? "Unmute output" : "Mute output")
+                .help(isMuted ? "Unmute output" : "Mute output")
+                Slider(value: Binding(get: { volume }, set: { newValue in
+                    volume = newValue
+                    isMuted = false
+                    AudioOutputService.shared.setVolume(percent: newValue) { _ in }
+                }), in: 0...100)
+                .frame(minWidth: 100, maxWidth: 240)
+                .disabled(!canAdjustVolume)
+                .accessibilityLabel("Output volume")
+                .accessibilityValue("\(Int(volume.rounded())) percent")
+                .help(canAdjustVolume ? "Output volume" : "Fixed-volume output: set the level on the device")
+                Text(canAdjustVolume ? "\(Int(volume.rounded()))%" : "—")
+                    .font(AOMFont.metric)
+                    .foregroundStyle(isMuted ? Color.white.opacity(0.5) : .white)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .frame(minWidth: 44, alignment: .trailing)
+                    .accessibilityHidden(true)
             }
             Spacer(minLength: AOMSpace.x2)
-            MuteButton(symbol: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted: isMuted) {
-                AudioOutputService.shared.toggleOutputMute { _ in refresh() }
+            AOMPlateReading(label: "Playing", value: "\(playing)", live: playing == 0 ? nil : AOMColor.success)
+            Button {
+                withAnimation(AOMMotion.panel) { devicesShown.toggle() }
+            } label: {
+                HStack(spacing: AOMSpace.x1) {
+                    Text("Devices")
+                    Image(systemName: "chevron.down")
+                        .font(AOMFont.caption.weight(.semibold))
+                        .rotationEffect(.degrees(devicesShown ? 180 : 0))
+                }
             }
-            .accessibilityLabel(isMuted ? "Unmute output" : "Mute output")
-            .help(isMuted ? "Unmute output" : "Mute output")
-            Slider(value: Binding(get: { volume }, set: { newValue in
-                volume = newValue
-                isMuted = false
-                AudioOutputService.shared.setVolume(percent: newValue) { _ in }
-            }), in: 0...100)
-            .audioRowSlider()
-            .disabled(!canAdjustVolume)
-            .accessibilityLabel("Output volume")
-            .accessibilityValue("\(Int(volume.rounded())) percent")
-            .help(canAdjustVolume ? "Output volume" : "Fixed-volume output: set the level on the device")
-            RowValue(text: canAdjustVolume ? "\(Int(volume.rounded()))%" : "—")
-            MagicBoostButton(isOn: service.allAppsBoostEnabled, label: "Magic Boost for the output") {
-                service.allAppsBoostEnabled.toggle()
-            }
-            .disabled(!service.isSupported)
-            // The output's Magic Boost preset, next to its switch like
-            // every app row's; off while the output boost is off.
-            AudioBoostPresetPicker(bundleID: nil, style: .menu)
-                .disabled(!service.isSupported || !service.allAppsBoostEnabled)
-            DisclosureButton(expanded: $expanded, label: "Output effects")
+            .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input")
+            .accessibilityValue(devicesShown ? "Expanded" : "Collapsed")
         }
-        .audioRowPadding()
-        .contentShape(Rectangle())
-        // b.4: every row has its actions in a context menu too.
         .contextMenu {
             Button(isMuted ? "Unmute Output" : "Mute Output") {
                 AudioOutputService.shared.toggleOutputMute { _ in refresh() }
-            }
-            Button(expanded ? "Hide Output Effects" : "Show Output Effects") {
-                withAnimation(AOMMotion.panel) { expanded.toggle() }
             }
             Divider()
             Button("Sound Settings…") { AudioSystemSettings.openSound() }
@@ -612,6 +624,21 @@ private struct OutputDeviceRow: View {
         }
     }
 
+    /// The system's output device; only a real choice changes it (a
+    /// reconnecting AirPlay device re-syncs the picker by itself and must not
+    /// pull every app onto it).
+    private var deviceSelection: Binding<String> {
+        Binding(get: { currentUID }, set: { uid in
+            guard !isSwitchingOutput, uid != currentUID, !uid.isEmpty,
+                  let device = devices.first(where: { $0.uid == uid }) else { return }
+            isSwitchingOutput = true
+            AudioOutputService.shared.select(name: device.name, uid: device.uid) { _ in
+                isSwitchingOutput = false
+                refresh()
+            }
+        })
+    }
+
     private var currentUID: String {
         guard let id = AudioOutputService.currentDeviceID(),
               let current = devices.first(where: { $0.id == id }) else { return "" }
@@ -623,6 +650,29 @@ private struct OutputDeviceRow: View {
         volume = Double(AudioOutputService.currentVolume() ?? 0) * 100
         canAdjustVolume = AudioOutputService.canAdjustOutputVolume()
         isMuted = AudioOutputService.isOutputMuted()
+    }
+}
+
+/// The first row under Devices: Magic Boost for everything the output plays
+/// and its preset (the output's mute and volume are on the master line).
+private struct OutputBoostRow: View {
+    @ObservedObject var service: AppAudioMixerService
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x3) {
+            HStack(spacing: AOMSpace.x2) {
+                DeviceGlyph(symbol: "hifispeaker")
+                DeviceTitle("Output")
+            }
+            Spacer(minLength: AOMSpace.x2)
+            MagicBoostButton(isOn: service.allAppsBoostEnabled, label: "Magic Boost for the output") {
+                service.allAppsBoostEnabled.toggle()
+            }
+            .disabled(!service.isSupported)
+            AudioBoostPresetPicker(bundleID: nil, style: .menu)
+                .disabled(!service.isSupported || !service.allAppsBoostEnabled)
+        }
+        .audioRowPadding()
     }
 }
 
@@ -1409,7 +1459,9 @@ private struct EqualizerSheet: View {
 /// strip), its live peak beside the track, the figure, and Mute.
 private struct AudioChannelStrip: View {
     static let width: CGFloat = 112
-    static let faderHeight: CGFloat = 168
+    /// 7.34 (review): short enough that the strips' Mute buttons show at the
+    /// window's smallest size without scrolling.
+    static let faderHeight: CGFloat = 140
     /// Three strips and their dividers, the least the bank is shown at.
     static let minimumBankWidth: CGFloat = width * 3 + AOMSpace.x2 * 2
 

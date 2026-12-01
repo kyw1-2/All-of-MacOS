@@ -311,6 +311,11 @@ final class ClipboardStore: ObservableObject {
     private var storageWritable: Bool { storageStatus == .ok }
     private var storageRetryTask: Task<Void, Never>?
     private var storageRetryAttempts = 0
+    /// 7.34: the Keychain status of the last failed read (nil once a read
+    /// succeeds); a prompt the person declined is not asked again unprompted.
+    private var lastKeychainStatus: OSStatus?
+    private var lastPresenceRetry: Date = .distantPast
+    private var presenceObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     /// Test seam: injects the error the next archive load reports. Production
     /// never sets this; it lets a unit test exercise transient-Keychain
     /// recovery without a real Keychain.
@@ -353,9 +358,11 @@ final class ClipboardStore: ObservableObject {
             self.settings = settings.bounded
         } else { self.settings = Settings() }
         loadingTask = Task { [weak self] in await self?.loadFromDisk() }
+        if !self.isolated { observePresence() }
     }
 
     deinit {
+        presenceObservers.forEach { $0.center.removeObserver($0.token) }
         timer?.invalidate(); saveTask?.cancel(); storageRetryTask?.cancel()
         // 7.27: these outlived a released store too.
         pauseTimer?.invalidate(); indexingTask?.cancel(); loadingTask?.cancel()
@@ -1587,6 +1594,7 @@ final class ClipboardStore: ObservableObject {
         case .success(let (document, digests)):
             storageStatus = .ok
             storageWarning = nil
+            lastKeychainStatus = nil
             storageRetryAttempts = 0
             storageRetryTask?.cancel()
             storageRetryTask = nil
@@ -1625,6 +1633,9 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func handleStorageFailure(_ error: Error) {
+        if case .keychain(let status)? = error as? ClipboardArchiveEncryption.Failure {
+            lastKeychainStatus = status
+        } else { lastKeychainStatus = nil }
         storageStatus = Self.isTransientStorageFailure(error) ? .transientFailure : .unreadableArchive
         storageWarning = Self.storageWarning(for: storageStatus)
         lastError = (error as? ClipboardArchiveEncryption.Failure)?.localizedDescription
@@ -1637,7 +1648,7 @@ final class ClipboardStore: ObservableObject {
         case .ok:
             return nil
         case .transientFailure:
-            return "Clipboard history is not being saved because the login Keychain is locked or unavailable. New items are kept in memory and saved automatically once the Keychain is available. Your existing history is preserved."
+            return "Your saved clipboard history and pinboards are waiting for the login Keychain. New items are kept in memory and saved once it is available; nothing saved has been changed. Choose Try Again, then Always Allow."
         case .unreadableArchive:
             return "Clipboard history could not be read, so saving is paused to protect the existing file. Use “Recover Clipboard Storage” to archive the unreadable file and resume saving. Your saved file has not been changed."
         }
@@ -1724,6 +1735,51 @@ final class ClipboardStore: ObservableObject {
 
     private static let storageRetryLimit = 12
     private static let storageRetryDelay: UInt64 = 5_000_000_000
+    private static let presenceRetryInterval: TimeInterval = 15
+
+    /// 7.34 (incident 2026-12-01): a new build must be allowed to use the
+    /// history's Keychain key again, and macOS only asks while someone is at
+    /// the Mac. Installed with the display asleep ("dark wake"), every read
+    /// failed at once, the minute of automatic retries ran out unseen, and the
+    /// saved history with its pinboards stayed unloaded for the whole run.
+    /// Waking, unlocking the screen, switching back to this account and
+    /// opening the clipboard now try again; a declined prompt waits for
+    /// Try Again.
+    func retryLockedStorage() {
+        guard Self.shouldRetryWhenPresent(status: storageStatus, keychainStatus: lastKeychainStatus,
+                                          isLoading: isLoading, since: now().timeIntervalSince(lastPresenceRetry)) else { return }
+        lastPresenceRetry = now()
+        storageRetryAttempts = 0
+        Task { await retryStorage() }
+    }
+
+    /// Pure: whether a sign that someone is at the Mac should retry the read.
+    nonisolated static func shouldRetryWhenPresent(status: StorageStatus, keychainStatus: OSStatus?,
+                                                   isLoading: Bool, since lastRetry: TimeInterval) -> Bool {
+        guard status == .transientFailure, !isLoading, lastRetry >= presenceRetryInterval else { return false }
+        return !(keychainStatus.map(isDeclinedByUser) ?? false)
+    }
+
+    /// The person answered the Keychain prompt with Deny or Cancel.
+    nonisolated static func isDeclinedByUser(_ status: OSStatus) -> Bool {
+        status == errSecUserCanceled || status == errSecAuthFailed
+    }
+
+    private func observePresence() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        let signs: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.didWakeNotification),
+            (workspace, NSWorkspace.screensDidWakeNotification),
+            (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")),
+        ]
+        for (center, name) in signs {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.retryLockedStorage() }
+            }
+            presenceObservers.append((center, token))
+        }
+    }
 
     private func onReadQueue<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { continuation in

@@ -1,3 +1,15 @@
+## [7.34.0] - 2026-12-01 — Line colours: pages with their own structure, and pinboards that come back by themselves
+
+A redesign, not another rules pass: 7.30–7.33 tightened rules on an unchanged layout, so every page stayed grey and alike. The new rulebook is `DESIGN.md`; the ledger is `docs/design-7.34.md`.
+
+- **Each tool has its colour, from the sidebar into its page**: solid coloured marks in the sidebar (as System Settings draws its panes), a band and rule in that colour on top of the page, a bold title beside the mark, and titled sections as stations on a line in the margin. Workspace is the hub where every colour meets.
+- **Workspace returns you to your work**: the launcher field first, then what needs you and what runs, then your recent activity beside the quick actions, and only then the tools.
+- **Clipboard is a board**: cards whose headers wear the source app's colour (list and detail stay in the View menu).
+- **Capture opens on the selected capture**: large on a dark mat with its name, size, Copy and Edit, the other captures as a filmstrip underneath (arrow keys, Return to edit, drag a frame into the Finder). **Fit or 100 %**: click a point to see it at actual size, centred there, drag to look around, click again to fit. Library stays one click away.
+- **Audio opens on its master line**: the output device, mute and volume are set right there; equalizer, balance, effects and the input fold under Devices; each app is a channel strip with a fader and Mute directly below, so Safari and Zoom are reachable without scrolling.
+- **Automation rows read as flows**: what starts it, an arrow, what it runs, then where and when.
+- **Fixed: pinboards looked lost after an update**: a new build has to be allowed to use the clipboard key in the login Keychain again. With the display asleep macOS shows no prompt, AOM stopped asking after a minute, and the saved history with its pinboards stayed unloaded until the next launch (nothing on disk changed). AOM now asks again when you wake or unlock the Mac, switch back to your account or open the clipboard; the shelf shows "Pinboards locked" with the way to unlock them.
+
 ## [7.33.0] - 2026-12-01 — Checked against the design systems AI agents use
 
 UI UX Pro Max (the most-starred UI skill for coding agents) was installed and its SwiftUI rules and delivery checklist applied, with OpenAI's macOS app skills, Anthropic's frontend-design and the HIG for agents. Ledger: `docs/design-7.33.md`.

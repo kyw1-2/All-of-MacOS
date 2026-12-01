@@ -78,7 +78,7 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertTrue(components.contains(".aomLineColumn(pageTab)"))
         XCTAssertTrue(components.contains(".aomLineBand(pageTab)"))
         XCTAssertTrue(components.contains("AOMStation(color: stationLine)"))
-        XCTAssertTrue(try read("AudioWorkspaceView.swift").contains("AudioConsolePlate(service: service)"))
+        XCTAssertTrue(try read("AudioWorkspaceView.swift").contains("AudioMasterLine(service: service, devicesShown: $devicesShown)"))
         XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }
 

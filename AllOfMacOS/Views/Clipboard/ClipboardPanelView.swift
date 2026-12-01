@@ -376,6 +376,19 @@ struct ClipboardPanelView: View {
                                     }
                                 }
                         }
+                        // 7.34: while the saved history waits for its Keychain
+                        // key its pinboards are missing; say so where they
+                        // would be, with the way to unlock them.
+                        if store.storageStatus == .transientFailure {
+                            Button { Task { await store.recoverStorage() } } label: {
+                                Label("Pinboards locked", systemImage: "lock.fill")
+                                    .font(AOMFont.callout.weight(.medium))
+                                    .foregroundStyle(AOMColor.warningText)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Unlock your saved history and pinboards")
+                            .accessibilityLabel("Unlock saved history and pinboards")
+                        }
                         Button {
                             state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "")
                         } label: {
