@@ -73,25 +73,39 @@ protocol RemoteClient {
     func makeFolder(_ path: String) async throws
 }
 
+/// 7.35 (P0-01): a recursive listing and the folders it didn't reach.
+struct RemoteListing {
+    var items: [String: RemoteItem] = [:]
+    /// Folders left unlisted when the limit was reached.
+    var unlisted: [String] = []
+    var complete: Bool { unlisted.isEmpty }
+}
+
 extension RemoteClient {
     /// Every file under `path`, recursively, keyed by path relative to it.
-    func listRecursively(_ path: String, limit: Int = 20_000) async throws -> [String: RemoteItem] {
-        var result: [String: RemoteItem] = [:]
+    /// 7.35 (P0-01): at the limit it stops and says which folders it left,
+    /// instead of returning a list that looks whole.
+    func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
+        var listing = RemoteListing()
         var folders = [path]
         let base = RemotePath.folder(path)
-        while let folder = folders.popLast(), result.count < limit {
+        while let folder = folders.popLast() {
+            if listing.items.count >= limit {
+                listing.unlisted = [folder] + folders
+                break
+            }
             let items: [RemoteItem]
             do { items = try await list(folder) } catch RemoteError.notFound where folder == path {
                 // A folder that isn't there yet (the first sync into it) is empty.
-                return [:]
+                return RemoteListing()
             }
             for item in items {
                 if item.isFolder { folders.append(item.path) } else {
-                    result[String(item.path.dropFirst(base.count))] = item
+                    listing.items[String(item.path.dropFirst(base.count))] = item
                 }
             }
         }
-        return result
+        return listing
     }
 }
 

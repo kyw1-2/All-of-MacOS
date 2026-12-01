@@ -1587,6 +1587,14 @@ private struct AudioChannelFader: View {
                 volume = AOMVolumeScale.volume(for: Double(1 - drag.location.y / height))
             })
         }
+        // 7.35 (review): the keyboard moves it too — Tab to the fader, then
+        // ↑/↓ in 5 % steps (as VoiceOver's increment), Home/End to 0 and 100 %.
+        .focusable(isEnabled)
+        .focusEffectDisabled(false)
+        .onKeyPress(.upArrow) { step(0.05) }
+        .onKeyPress(.downArrow) { step(-0.05) }
+        .onKeyPress(.home) { volume = 0; return .handled }
+        .onKeyPress(.end) { volume = 1; return .handled }
         .accessibilityElement()
         .accessibilityLabel("Volume for \(name)")
         .accessibilityValue("\(Int((volume * 100).rounded())) percent")
@@ -1597,6 +1605,12 @@ private struct AudioChannelFader: View {
             @unknown default: break
             }
         }
+    }
+
+    private func step(_ delta: Double) -> KeyPress.Result {
+        guard isEnabled else { return .ignored }
+        volume = AOMVolumeScale.clamped(volume + delta)
+        return .handled
     }
 }
 

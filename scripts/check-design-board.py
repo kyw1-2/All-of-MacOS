@@ -66,6 +66,12 @@ def main():
             for mode, path in s.get("images", {}).get(group, {}).items():
                 if not (DOCS / path).exists():
                     problems.append(f"{where}: {group}/{mode} image {path} is missing")
+                    continue
+                # P1-08: a picture of another window (the main window in place
+                # of Settings) has another width; the screen's own is in the JSON.
+                width, _ = board.webp_size(DOCS / path)
+                if width != s.get("width"):
+                    problems.append(f"{where}: {group}/{mode} image is {width} px wide, the screen is {s.get('width')}")
         for path in re.findall(r'src="(images/[^"]+)"', s.get("design", "")):
             if not (DOCS / path).exists():
                 problems.append(f"{where}: mockup image {path} is missing")

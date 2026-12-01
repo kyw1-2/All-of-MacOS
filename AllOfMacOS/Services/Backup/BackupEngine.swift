@@ -77,6 +77,18 @@ struct BackupPlan: Equatable {
     var deletions: [String] = []
     var unchanged: [String] = []
     var bytesToCopy: Int64 = 0
+    /// 7.35 (P0-01): mirror removals not planned because a side wasn't read
+    /// in full — a file missing from a partial list isn't a deleted file.
+    var heldDeletions = 0
+}
+
+/// 7.35 (P0-01): a scan and what it couldn't read. A partial scan still
+/// copies what it saw; it never decides that something is gone.
+struct BackupScan: Equatable {
+    var entries: [String: BackupEntry] = [:]
+    /// Paths that couldn't be listed or read, each with its reason.
+    var unreadable: [String] = []
+    var complete: Bool { unreadable.isEmpty }
 }
 
 /// Pure planning and safety checks.
@@ -97,6 +109,17 @@ enum BackupPlanner {
         }
         if mode == .mirror {
             plan.deletions = destination.keys.filter { source[$0] == nil && !$0.hasPrefix(BackupEngine.safetyNetFolder) }.sorted()
+        }
+        return plan
+    }
+
+    /// 7.35 (P0-01): the plan from two scans; removals wait until both sides
+    /// were read in full.
+    static func plan(source: BackupScan, destination: BackupScan, mode: BackupSet.Mode) -> BackupPlan {
+        var plan = plan(source: source.entries, destination: destination.entries, mode: mode)
+        if !(source.complete && destination.complete) {
+            plan.heldDeletions = plan.deletions.count
+            plan.deletions = []
         }
         return plan
     }
@@ -141,6 +164,11 @@ enum BackupPlanner {
         return resolved.standardizedFileURL.path
     }
 
+    /// 7.35 (P0-01): expiring old SafetyNet copies waits for a clean run.
+    static func mayPruneSafetyNet(after result: BackupResult) -> Bool {
+        !result.cancelled && result.verifyFailures.isEmpty && result.unreadable.isEmpty
+    }
+
     /// Room for the copy with 20 % to spare.
     static func hasRoom(needed: Int64, available: Int64) -> Bool {
         Double(available) >= Double(needed) * 1.2
@@ -172,6 +200,9 @@ struct BackupResult: Equatable {
     var failures: [String] = []
     var verifyFailures: [String] = []
     var cancelled = false
+    /// 7.35 (P0-01): what couldn't be read, and the removals held for it.
+    var unreadable: [String] = []
+    var heldDeletions = 0
 
     var summary: String {
         var parts = ["\(copied) copied", "\(unchanged) unchanged"]
@@ -179,10 +210,15 @@ struct BackupResult: Equatable {
         parts.append("\(verified) verified")
         if !verifyFailures.isEmpty { parts.append("\(verifyFailures.count) failed verification") }
         if !failures.isEmpty { parts.append("\(failures.count) not copied") }
+        if !unreadable.isEmpty {
+            parts.append("\(unreadable.count) couldn't be read" + (heldDeletions > 0 ? ", \(heldDeletions) removals held" : ""))
+        }
         if cancelled { parts.append("stopped") }
         return parts.joined(separator: " · ")
     }
     var failed: Bool { !failures.isEmpty || !verifyFailures.isEmpty }
+    /// Copied what it could, but part of a side wasn't read.
+    var partial: Bool { !unreadable.isEmpty }
 }
 
 /// The file work. Runs off the main thread.
@@ -209,19 +245,39 @@ enum BackupEngine {
 
     /// Every regular file and symlink under `root`, relative paths.
     static func scan(_ root: URL, skipping skip: String? = nil) -> [String: BackupEntry] {
-        var entries: [String: BackupEntry] = [:]
+        scanReport(root, skipping: skip).entries
+    }
+
+    /// 7.35 (P0-01): the scan with what it couldn't read — a folder the
+    /// enumerator couldn't open, an item whose attributes failed — instead of
+    /// quietly leaving them out.
+    static func scanReport(_ root: URL, skipping skip: String? = nil) -> BackupScan {
+        final class Problems { var paths: [String] = [] }
+        let problems = Problems()
+        var scan = BackupScan()
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [],
-                                                              errorHandler: { _, _ in true }) else { return [:] }
+                                                              errorHandler: { url, error in
+            problems.paths.append("\(url.path): \(error.localizedDescription)")
+            return true
+        }) else {
+            scan.unreadable = ["\(root.path): can't be listed"]
+            return scan
+        }
         let base = root.standardizedFileURL.path
         for case let url as URL in enumerator {
             let path = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
             if let skip, path == skip || path.hasPrefix(skip + "/") { enumerator.skipDescendants(); continue }
-            guard let values = try? url.resourceValues(forKeys: Set(keys)),
-                  values.isRegularFile == true || values.isSymbolicLink == true else { continue }
-            entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+            let values: URLResourceValues
+            do { values = try url.resourceValues(forKeys: Set(keys)) } catch {
+                problems.paths.append("\(path): \(error.localizedDescription)")
+                continue
+            }
+            guard values.isRegularFile == true || values.isSymbolicLink == true else { continue }
+            scan.entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
         }
-        return entries
+        scan.unreadable = problems.paths
+        return scan
     }
 
     static func run(_ set: BackupSet, now: Date = Date(), isCancelled: () -> Bool = { false },
@@ -235,13 +291,16 @@ enum BackupEngine {
         guard fm.fileExists(atPath: destination.deletingLastPathComponent().path) else { throw Failure.missing(set.destination) }
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
-        let plan = BackupPlanner.plan(source: scan(source), destination: scan(destination, skipping: safetyNetFolder), mode: set.mode)
+        let sourceScan = scanReport(source), destinationScan = scanReport(destination, skipping: safetyNetFolder)
+        let plan = BackupPlanner.plan(source: sourceScan, destination: destinationScan, mode: set.mode)
         let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
             throw Failure.noRoom(needed: plan.bytesToCopy, available: available)
         }
 
         var result = BackupResult(unchanged: plan.unchanged.count)
+        result.unreadable = sourceScan.unreadable + destinationScan.unreadable
+        result.heldDeletions = plan.heldDeletions
         let total = plan.copies.count + plan.deletions.count
         var done = 0
         var copied: [String] = []
@@ -280,7 +339,11 @@ enum BackupEngine {
                 result.verifyFailures.append(path)
             }
         }
-        pruneSafetyNet(destination, now: now, days: set.safetyNetDays)
+        // 7.35 (P0-01): old SafetyNet copies expire only after a run that
+        // finished, verified and read both sides in full.
+        if BackupPlanner.mayPruneSafetyNet(after: result) {
+            pruneSafetyNet(destination, now: now, days: set.safetyNetDays)
+        }
         return result
     }
 
@@ -348,15 +411,24 @@ enum BackupEngine {
     static func sha256(_ url: URL) -> SHA256.Digest? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
+        return sha256(reading: { try handle.read(upToCount: 1 << 20) })
+    }
+
+    /// 7.35 (P1-07): the hash of what `read` returns until it ends; a read
+    /// that fails part-way is a failure (nil), not a shorter file.
+    static func sha256(reading read: () throws -> Data?) -> SHA256.Digest? {
         var hasher = SHA256()
+        var failed = false
         // 7.27: a pool per megabyte, so a multi-GB file's chunks are freed as
         // they are hashed instead of at the end.
         while autoreleasepool(invoking: { () -> Bool in
-            guard let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty else { return false }
+            let chunk: Data?
+            do { chunk = try read() } catch { failed = true; return false }
+            guard let chunk, !chunk.isEmpty else { return false }
             hasher.update(data: chunk)
             return true
         }) {}
-        return hasher.finalize()
+        return failed ? nil : hasher.finalize()
     }
 
     static func pruneSafetyNet(_ destination: URL, now: Date, days: Int) {
@@ -463,10 +535,12 @@ final class BackupModel: ObservableObject {
             // 7.27: a stopped run is not a run: a scheduled set stays due.
             if !result.cancelled { sets[index].lastRun = Date() }
             sets[index].lastSummary = result.summary
-            sets[index].lastFailed = result.failed
-            GestureHUD.shared.show(title: result.failed ? "Backup finished with problems" : "Backup finished",
+            // 7.35 (P0-01): a partial read is a problem to see, not a success.
+            let problems = result.failed || result.partial
+            sets[index].lastFailed = problems
+            GestureHUD.shared.show(title: problems ? "Backup finished with problems" : "Backup finished",
                                    detail: "\(sets[index].name): \(result.summary)",
-                                   icon: result.failed ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
+                                   icon: problems ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
             if !result.verifyFailures.isEmpty {
                 GestureLog.shared.logFromAnyThread("Backup \(sets[index].name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
             }

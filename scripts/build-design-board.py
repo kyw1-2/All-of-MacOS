@@ -263,19 +263,66 @@ def args_value(argv, name, default):
     return pathlib.Path(argv[argv.index(name) + 1]) if name in argv else default
 
 
+def png_size(path):
+    """(width, height) from a PNG's IHDR."""
+    head = pathlib.Path(path).read_bytes()[:24]
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path} is not a PNG")
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def webp_size(path):
+    """(width, height) from a WebP's first chunk (VP8, VP8L or VP8X)."""
+    data = pathlib.Path(path).read_bytes()[:40]
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise ValueError(f"{path} is not a WebP")
+    chunk = data[12:16]
+    if chunk == b"VP8X":
+        return 1 + int.from_bytes(data[24:27], "little"), 1 + int.from_bytes(data[27:30], "little")
+    if chunk == b"VP8 ":
+        return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+    if chunk == b"VP8L":
+        bits = int.from_bytes(data[21:25], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    raise ValueError(f"{path}: unknown WebP chunk {chunk!r}")
+
+
+def snapshot_file(snapshot_dir, screen, mode):
+    """The CI picture of a screen: main pages are each run's window 0, the
+    Settings, launcher and menu bar panel runs show the main window first
+    (w0) and their own window after it (`window` in the JSON, P1-08)."""
+    return snapshot_dir / f"aom-ui-snapshots-{mode}" / f'{screen["snapshot"]}-{mode}-w{screen.get("window", 0)}.png'
+
+
 def import_snapshots(snapshot_dir, json_path):
+    """All or nothing (P1-08): every screen's light and dark picture must be
+    there and as wide as the screen's window, or nothing changes."""
+    import shutil
+    import tempfile
     doc = load(json_path)
     board = json_path.parent / "images" / "board"
+    problems, staged = [], {}
+    with tempfile.TemporaryDirectory() as temporary:
+        for screen in doc["screens"]:
+            for mode in ("light", "dark"):
+                png = snapshot_file(snapshot_dir, screen, mode)
+                if not png.exists():
+                    problems.append(f'{screen["id"]}/{mode}: {png.name} is missing')
+                    continue
+                width, _ = png_size(png)
+                if width != screen["width"]:
+                    problems.append(f'{screen["id"]}/{mode}: {png.name} is {width} px wide, the screen is {screen["width"]}'
+                                    " (a different window?)")
+                    continue
+                out = pathlib.Path(temporary) / f'{screen["id"]}-after-{mode}.webp'
+                subprocess.run(["cwebp", "-quiet", "-q", "80", "-m", "6", str(png), "-o", str(out)], check=True)
+                staged[(screen["id"], mode)] = out
+        if problems:
+            raise SystemExit("nothing imported:\n" + "\n".join(problems))
+        for (screen_id, mode), out in staged.items():
+            shutil.move(str(out), board / out.name)
     for screen in doc["screens"]:
-        after = {}
-        for mode in ("light", "dark"):
-            png = snapshot_dir / f"aom-ui-snapshots-{mode}" / f'{screen["snapshot"]}-{mode}-w0.png'
-            if not png.exists():
-                raise SystemExit(f"missing snapshot: {png}")
-            out = board / f'{screen["id"]}-after-{mode}.webp'
-            subprocess.run(["cwebp", "-quiet", "-q", "80", "-m", "6", str(png), "-o", str(out)], check=True)
-            after[mode] = f"images/board/{out.name}"
-        screen["images"]["after"] = after
+        screen["images"]["after"] = {mode: f'images/board/{screen["id"]}-after-{mode}.webp' for mode in ("light", "dark")}
     json_path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f'{len(doc["screens"])} screens: after images from {snapshot_dir}')
 

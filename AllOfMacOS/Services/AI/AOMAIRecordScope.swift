@@ -345,6 +345,12 @@ struct AOMAIRecordScope: Equatable, Codable {
 
     /// The clipboard's text for @clip, or why it isn't attached.
     static func clipboardText(_ pasteboard: NSPasteboard = .general, limit: Int = 20_000) -> Result<String, AOMAIError> {
+        // 7.35 (P0-04): an item its app marked private (a one-time code, a
+        // password manager's copy) is not read at all — the text never
+        // reaches the model, the conversation or a log; only the reason shows.
+        if AOMPasteboardPrivacy.isMarkedPrivate(pasteboard) {
+            return .failure(AOMAIError(message: "The clipboard holds something copied as private (such as a one-time code), so it wasn't attached."))
+        }
         guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return .failure(AOMAIError(message: "The clipboard has no text to attach."))
         }

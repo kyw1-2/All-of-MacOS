@@ -25,6 +25,9 @@ struct MeetingRecording: Codable, Identifiable, Equatable {
     var transcriptLines: Int?
     var summarized = false
     var note: String?
+    /// 7.35 (P1-03): the results that couldn't be written (the recordings
+    /// themselves are kept), so the meeting says so instead of "Saved".
+    var failedSteps: [String]?
 
     var duration: TimeInterval? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 }
@@ -94,6 +97,9 @@ final class MeetingRecorder: NSObject, ObservableObject {
 
     enum Phase: Equatable {
         case idle
+        /// 7.35 (P0-03): a start was asked for; microphone access and the
+        /// audio engine are being set up, so a second request starts nothing.
+        case preparing
         case recording(since: Date)
         case transcribing
         case summarizing
@@ -151,6 +157,7 @@ final class MeetingRecorder: NSObject, ObservableObject {
         switch phase {
         case .recording: stop()
         case .idle: start(title: title)
+        case .preparing: break
         case .transcribing, .summarizing:
             GestureHUD.shared.show(title: "Meeting", detail: "The last meeting is still being transcribed.")
         }
@@ -160,16 +167,27 @@ final class MeetingRecorder: NSObject, ObservableObject {
 
     func start(title: String? = nil) {
         guard phase == .idle else { return }
+        // 7.35 (P0-03): claimed at once, before the permission prompt and the
+        // engine, so a second request while they are prepared is ignored.
+        phase = .preparing
         Task { @MainActor in
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
+                phase = .idle
                 report("Microphone access is off for AOM. Turn it on in System Settings › Privacy & Security › Microphone.")
                 return
             }
             let now = Date()
-            let name = Self.folderName(title: title, at: now)
-            let folder = Self.rootFolder.appendingPathComponent(name)
+            // A folder of its own, made exclusively ("… 2" when the minute
+            // and title are taken), never a folder another meeting writes to.
+            let folder: URL, name: String
             do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                (folder, name) = try Self.reserveFolder(named: Self.folderName(title: title, at: now), in: Self.rootFolder)
+            } catch {
+                phase = .idle
+                report("The meeting could not start: \(error.localizedDescription)")
+                return
+            }
+            do {
                 let engine = AVAudioEngine()
                 let input = engine.inputNode
                 let format = input.outputFormat(forBus: 0)
@@ -188,6 +206,9 @@ final class MeetingRecorder: NSObject, ObservableObject {
                 self.engine = engine
                 self.micFile = file
             } catch {
+                // Nothing was recorded into the folder made for it.
+                try? FileManager.default.removeItem(at: folder)
+                phase = .idle
                 report("The meeting could not start: \(error.localizedDescription)")
                 return
             }
@@ -295,28 +316,51 @@ final class MeetingRecorder: NSObject, ObservableObject {
             let sorted = lines.sorted { $0.time < $1.time }
             lines = await Task.detached(priority: .utility) { MeetingVoices.label(sorted, others: othersURL) }.value
         }
+        // 7.35 (P1-03): each result is checked; one that isn't written is
+        // named, and "Saved" is said only when every result is there.
+        var failed: [String] = []
         // 7.23: one mixed file to share (meeting.m4a), the CAFs kept.
         let micURL = folder.appendingPathComponent("microphone.caf")
-        _ = await MeetingMixdown.mix(microphone: micURL, others: othersURL, to: folder.appendingPathComponent("meeting.m4a"))
+        let mixed = await MeetingMixdown.mix(microphone: micURL, others: othersURL, to: folder.appendingPathComponent("meeting.m4a"))
+        if !mixed, FileManager.default.fileExists(atPath: micURL.path) { failed.append("the shared mix (meeting.m4a)") }
         let markdown = MeetingTranscript.markdown(title: recording.title, startedAt: recording.startedAt,
                                                   duration: recording.duration, lines: lines)
-        try? markdown.write(to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8)
-        recording.transcriptLines = lines.count
+        do {
+            try markdown.write(to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8)
+            recording.transcriptLines = lines.count
+        } catch {
+            failed.append("the transcript (transcript.md)")
+        }
         if !lines.isEmpty, AOMAppleIntelligence.isAvailable {
             phase = .summarizing
             if let summary = await Self.summarize(markdown) {
-                try? ("# \(recording.title)\n\n" + summary).write(to: folder.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
-                recording.summarized = true
+                do {
+                    try ("# \(recording.title)\n\n" + summary).write(to: folder.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
+                    recording.summarized = true
+                } catch {
+                    failed.append("the summary (summary.md)")
+                }
             }
         }
+        recording.failedSteps = failed.isEmpty ? nil : failed
+        if !failed.isEmpty { notes.append(Self.notSavedSentence(failed)) }
         recording.note = notes.isEmpty ? nil : notes.joined(separator: " ")
         save(recording)
         current = nil
         phase = .idle
         reload()
+        if !failed.isEmpty {
+            GestureHUD.shared.show(title: "Meeting Saved in Part", detail: Self.notSavedSentence(failed))
+            return
+        }
         GestureHUD.shared.show(title: "Meeting Saved",
                                detail: lines.isEmpty ? (recording.note ?? "No speech was recognised.")
                                    : "\(lines.count) transcript lines\(recording.summarized ? " and a summary" : "")")
+    }
+
+    /// Pure (P1-03): what wasn't written, said once for the HUD and the note.
+    nonisolated static func notSavedSentence(_ failed: [String]) -> String {
+        "Not saved: \(failed.joined(separator: ", ")). The recordings are kept."
     }
 
     /// Characters the on-device model is given at a time.
@@ -400,6 +444,25 @@ final class MeetingRecorder: NSObject, ObservableObject {
     }
 
     // MARK: Files
+
+    /// 7.35 (P0-03): creates the meeting's folder exclusively — `base`, else
+    /// "base 2", "base 3"… — so two meetings started in the same minute with
+    /// the same title never share files. Older folders are read as before.
+    nonisolated static func reserveFolder(named base: String, in root: URL) throws -> (url: URL, name: String) {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        for number in 1...999 {
+            let name = number == 1 ? base : "\(base) \(number)"
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            do {
+                try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
+                return (url, name)
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                continue
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
 
     nonisolated static func folderName(title: String?, at date: Date) -> String {
         let formatter = DateFormatter()

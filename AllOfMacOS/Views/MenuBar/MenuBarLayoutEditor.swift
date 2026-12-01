@@ -647,15 +647,14 @@ struct MenuBarMap: View {
     private func row(menus: Bool) -> some View {
         HStack(alignment: .top, spacing: 0) {
             if menus {
-                HStack(spacing: AOMSpace.x3) {
+                // 7.35 (review): a placeholder for whichever app is in front,
+                // not a made-up Finder menu.
+                HStack(spacing: AOMSpace.x2) {
                     Image(systemName: "apple.logo")
-                    Text("Finder").fontWeight(.semibold)
-                    Text("File")
-                    Text("Edit")
-                    Text("View")
+                    Text("App menus").italic()
                 }
                 .font(AOMFont.callout)
-                .foregroundStyle(ink.opacity(0.7))
+                .foregroundStyle(ink.opacity(0.6))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, AOMSpace.x3)

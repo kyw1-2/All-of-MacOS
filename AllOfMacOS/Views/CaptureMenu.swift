@@ -132,6 +132,7 @@ enum CaptureMenu {
         let meetingTitle: String
         switch meetings.phase {
         case .idle: meetingTitle = "Record Meeting"
+        case .preparing: meetingTitle = "Starting Meeting Recording…"
         case .recording: meetingTitle = "Stop Meeting Recording"
         case .transcribing: meetingTitle = "Writing Transcript…"
         case .summarizing: meetingTitle = "Writing Summary…"

@@ -52,12 +52,16 @@ enum FileSyncPlanner {
         var operations: [Operation] = []
         var conflicts: [String] = []
         var unchanged = 0
+        /// 7.35 (P0-01): paths left alone because the side they are missing
+        /// from wasn't read in full (missing there may only mean unlisted).
+        var held: [String] = []
         var uploads: Int { operations.filter { if case .upload = $0 { true } else { false } }.count }
         var downloads: Int { operations.filter { if case .download = $0 { true } else { false } }.count }
         var deletions: Int { operations.filter { if case .deleteLocal = $0 { true } else if case .deleteRemote = $0 { true } else { false } }.count }
         var isEmpty: Bool { operations.isEmpty && conflicts.isEmpty }
         var summary: String {
             "\(uploads) up · \(downloads) down · \(deletions) to delete · \(conflicts.count) conflicts · \(unchanged) same"
+                + (held.isEmpty ? "" : " · \(held.count) held (a side wasn't read in full)")
         }
     }
 
@@ -77,11 +81,25 @@ enum FileSyncPlanner {
         return abs(a.timeIntervalSince(b)) > 1
     }
 
+    /// 7.35 (P0-01): `localComplete` / `remoteComplete` say whether each side
+    /// was read in full. A path missing from a side that wasn't is held — not
+    /// deleted on the other side, not copied over what may be there.
     static func plan(local: [String: Entry], remote: [String: Entry], baseline: [String: Baseline] = [:],
-                     direction: Direction, policy: ConflictPolicy) -> Plan {
+                     direction: Direction, policy: ConflictPolicy,
+                     localComplete: Bool = true, remoteComplete: Bool = true) -> Plan {
         var plan = Plan()
         for path in Set(local.keys).union(remote.keys).sorted() {
             let l = local[path], r = remote[path], base = baseline[path]
+            if (l == nil && !localComplete) || (r == nil && !remoteComplete) {
+                // A one-way sync still copies toward its mirror (the copy is
+                // its intent either way); no removal and no two-way guess.
+                switch direction {
+                case .upload where l != nil: plan.operations.append(.upload(path))
+                case .download where r != nil: plan.operations.append(.download(path))
+                default: plan.held.append(path)
+                }
+                continue
+            }
             switch direction {
             case .upload:
                 if let l {
@@ -123,6 +141,20 @@ enum FileSyncPlanner {
             guard let lm = l.modified, let rm = r.modified, lm != rm else { plan.conflicts.append(path); return }
             plan.operations.append(lm > rm ? .upload(path) : .download(path))
         }
+    }
+
+    /// 7.35 (P0-01/02): the two-way baseline after a sync. A path whose
+    /// operation failed keeps its old entry (the next preview offers it
+    /// again); a side not read in full changes nothing.
+    static func nextBaseline(old: [String: Baseline], local: [String: Entry], remote: [String: Entry],
+                             failed: Set<String>, complete: Bool) -> [String: Baseline] {
+        guard complete else { return old }
+        var next: [String: Baseline] = [:]
+        for (path, entry) in local where !failed.contains(path) {
+            if let other = remote[path] { next[path] = Baseline(local: entry, remote: other) }
+        }
+        for path in failed { if let previous = old[path] { next[path] = previous } }
+        return next
     }
 
     /// Seconds to wait before retry `attempt` (1, 2, 4 …).

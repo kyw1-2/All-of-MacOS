@@ -1413,36 +1413,61 @@ struct ClipboardLockNotice: View {
 
     var body: some View {
         if store.storageStatus == .transientFailure {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "lock.fill")
-                    .foregroundStyle(AOMColor.warningText)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(ClipboardEmptyContent.lockReason)
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.warningText)
-                        .lineLimit(1)
-                    Text(ClipboardEmptyContent.lockRetryTimes)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .lineLimit(1)
+            // One line when it fits; in a narrow shelf or a longer
+            // translation the sentences wrap and the action goes under them.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    lock
+                    sentences(wrap: false)
+                    Spacer(minLength: AOMSpace.x2)
+                    action
                 }
-                Spacer(minLength: AOMSpace.x2)
-                if store.isLoading {
-                    ProgressView().controlSize(.small)
-                    Text("Answer the Keychain prompt")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
-                } else {
-                    Button("Try Again") { Task { await store.recoverStorage() } }
-                        .controlSize(compact ? .small : .regular)
-                        .help("Ask macOS for the key now, then choose Always Allow")
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    HStack(alignment: .top, spacing: AOMSpace.x2) { lock; sentences(wrap: true) }
+                    action
                 }
             }
             .padding(.horizontal, compact ? AOMSpace.x3 : AOMSpace.x4)
             .padding(.vertical, compact ? AOMSpace.x1 + AOMSpace.x0_5 : AOMSpace.x2)
             .background(AOMColor.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .accessibilityElement(children: .combine)
+            // 7.35 (review): the button keeps its own focus for VoiceOver and
+            // the keyboard; the sentences read as one.
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var lock: some View {
+        Image(systemName: "lock.fill")
+            .foregroundStyle(AOMColor.warningText)
+            .accessibilityHidden(true)
+    }
+
+    private func sentences(wrap: Bool) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text(ClipboardEmptyContent.lockReason)
+                .font(AOMFont.callout.weight(.medium))
+                .foregroundStyle(AOMColor.warningText)
+            Text(ClipboardEmptyContent.lockRetryTimes)
+                .font(AOMFont.caption)
+                .foregroundStyle(AOMColor.textSecondary)
+        }
+        .lineLimit(wrap ? nil : 1)
+        .fixedSize(horizontal: false, vertical: wrap)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var action: some View {
+        if store.isLoading {
+            HStack(spacing: AOMSpace.x1) {
+                ProgressView().controlSize(.small)
+                Text("Answer the Keychain prompt")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textSecondary)
+            }
+        } else {
+            Button("Try Again") { Task { await store.recoverStorage() } }
+                .controlSize(compact ? .small : .regular)
+                .help("Ask macOS for the key now, then choose Always Allow")
         }
     }
 }
