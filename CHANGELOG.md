@@ -1,3 +1,12 @@
+## [7.32.2] - 2026-12-01 — Type that keeps its own rules, one design vocabulary, the slow release build explained
+
+From a design-system audit (17 token families, about 300 values) and a measured look at the slower release builds. Ledger: `docs/design-7.32.md` §6–7.
+
+- **No more bold titles**: 17 titles used SwiftUI's headline, which is bold on macOS; they now use AOM's semibold and medium weights like every other title. The menu bar setup guide's titles use the same large rounded line as the pages.
+- **Small text is readable**: 42 grey sentences in Settings, System Tools, diagnostics, the scratchpad and the menu bar shelf were 10 pt; they are 11 pt now, and warnings in orange text meet 4.5:1 contrast. The 14 that were long paragraphs are one short line each, with the rest behind ⓘ.
+- **One name for each design value**: two old alias layers and the launcher's copies of the canvas, card surface, card corner and row widths now point at the shared tokens (launcher cards also follow Increase Contrast); unused tokens and duplicate components are gone. A new test keeps the type rules.
+- **Release build**: the slowdown from 17 to 28 minutes came from slower GitHub runners, not from AOM's code (the same commit built in 11 minutes on one runner and 30 on another). The helper tools now build while the app compiles, and the release log names the runner's machine.
+
 ## [7.32.1] - 2026-12-01 — Live levels in the volume tracks
 
 - **Audio shows each app's sound in its own volume track**: a thin line along the slider, as long as the app is loud right now, green while it plays and red near clipping (as Audio Hijack and SoundSource draw it). It replaces the separate meter under the app's name.
