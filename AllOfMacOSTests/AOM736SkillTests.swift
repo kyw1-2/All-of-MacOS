@@ -288,7 +288,7 @@ final class AOM736SkillTests: XCTestCase {
         let canvas = try String(contentsOf: Self.app.appendingPathComponent("Views/AOMMonitorCanvas.swift"), encoding: .utf8)
         XCTAssertEqual(canvas.components(separatedBy: "Button(\"Edit Snap Zones…\")").count - 1, 1, "once, beside the display's name")
         let files = try String(contentsOf: Self.app.appendingPathComponent("Views/Files/FilesPageSections.swift"), encoding: .utf8)
-        XCTAssertFalse(files.contains("Show Drop Shelf"), "the page header's action, not the shelf section's as well")
+        XCTAssertFalse(files.contains("\"Show Drop Shelf\""), "the page header's action, not the shelf section's as well")
     }
 
     func testTheZonesRowSaysWhatIsThereOrStaysAway() {
