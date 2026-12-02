@@ -317,9 +317,10 @@ struct SystemStatusStrip: View {
 
     private var networkText: String {
         if VPNModel.shared.lastServices?.contains(where: { $0.state == .connected }) == true { return "VPN" }
-        if monitor.address == nil { return "Offline" }
-        if let ssid = monitor.wifiSSID { return ssid }
-        return monitor.address?.interface == "en0" ? "Wi-Fi" : (monitor.address?.interface ?? "Online")
+        guard let address = monitor.address else { return "Offline" }
+        // 7.36: the interface's kind from SystemConfiguration ("Ethernet" on a
+        // Mac mini's en0), not "Wi-Fi" for whatever en0 is.
+        return SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: address.interface)
     }
 
     /// One row of equal figures across the page when it fits (no ragged

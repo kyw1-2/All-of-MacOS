@@ -457,7 +457,7 @@ enum IntegratedCaptureMode: String, CaseIterable {
     var title: String {
         switch self {
         case .area: return "Capture Area"
-        case .fullscreen: return "Capture Fullscreen"
+        case .fullscreen: return "Capture Full Screen"
         case .window: return "Capture Window"
         case .scrolling: return "Scrolling Capture"
         case .timer: return "Self-Timer"

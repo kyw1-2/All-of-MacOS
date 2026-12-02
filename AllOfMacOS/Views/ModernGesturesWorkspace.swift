@@ -1380,11 +1380,12 @@ struct ModernGesturesWorkspace: View {
 
     private func seedPreviewAutomations() {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        guard AOMWorkbenchPreviewData.enabled, appState.currentPreset.triggers.isEmpty else { return }
-        appState.currentPreset.triggers = AOMWorkbenchPreviewData.automations()
+        guard AOMWorkbenchPreviewData.enabled else { return }
+        // Workspace may have seeded them already (7.36); the editor still opens.
+        AOMWorkbenchPreviewData.seedAutomations(into: appState)
         // Keep the actual page layout and selection policy in the snapshot.
         // An optional explicit recipe preview gives nested steps coverage too.
-        if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"),
+        if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"), selection.wrappedValue == nil,
            let first = appState.currentPreset.triggers.first { selection.wrappedValue = first.id }
 #endif
     }

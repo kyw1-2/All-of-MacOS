@@ -262,34 +262,56 @@ struct AOMSectionTitle<Accessory: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-            // 7.36: a title wraps to a second line before it is cut ("What It
-            // Would Do N…" at 980 pt), and the detail beside it gives way first.
-            Text(title)
-                .font(AOMFont.section)
-                .foregroundStyle(AOMColor.textSecondary)
-                .lineLimit(AOMSectionTitleText.lines)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .accessibilityAddTraits(.isHeader)
-                .help(help ?? "")
-            if let detail, !detail.isEmpty {
-                // 7.14: a bare count is a capsule, like the sidebar's badges.
-                let isCount = detail.allSatisfy(\.isNumber)
-                Text(detail)
-                    .font(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .padding(.horizontal, isCount ? AOMSpace.x1 + AOMSpace.x0_5 : 0)
-                    .padding(.vertical, isCount ? 1 : 0)
-                    .background(isCount ? AOMColor.sunken : .clear, in: Capsule())
+        // 7.36: the title, its detail and the accessory share one line when
+        // they fit. When they don't ("What It Would Do Now" beside "Would act
+        // on 1 of 1 it…" at 980 pt), the detail moves under the title and
+        // wraps; nothing in the header is cut.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                titleText
+                detailText(lines: 1)
+                Spacer(minLength: AOMSpace.x2)
+                accessory
             }
-            Spacer(minLength: AOMSpace.x2)
-            accessory
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    titleText
+                    detailText(lines: AOMSectionTitleText.detailLines)
+                }
+                Spacer(minLength: AOMSpace.x2)
+                accessory
+            }
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .frame(minHeight: AOMSize.sectionTitleHeight)
+    }
+
+    /// A title wraps to a second line before it is cut.
+    private var titleText: some View {
+        Text(title)
+            .font(AOMFont.section)
+            .foregroundStyle(AOMColor.textSecondary)
+            .lineLimit(AOMSectionTitleText.lines)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+            .accessibilityAddTraits(.isHeader)
+            .help(help ?? "")
+    }
+
+    @ViewBuilder private func detailText(lines: Int) -> some View {
+        if let detail, !detail.isEmpty {
+            // 7.14: a bare count is a capsule, like the sidebar's badges.
+            let isCount = detail.allSatisfy(\.isNumber)
+            Text(detail)
+                .font(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption)
+                .foregroundStyle(AOMColor.textSecondary)
+                .monospacedDigit()
+                .lineLimit(lines)
+                .fixedSize(horizontal: false, vertical: lines > 1)
+                .padding(.horizontal, isCount ? AOMSpace.x1 + AOMSpace.x0_5 : 0)
+                .padding(.vertical, isCount ? 1 : 0)
+                .background(isCount ? AOMColor.sunken : .clear, in: Capsule())
+        }
     }
 }
 
@@ -474,6 +496,8 @@ enum AOMSettingRowText {
 /// How many lines a section title takes before it truncates (held by AOM736SkillTests).
 enum AOMSectionTitleText {
     static let lines = 2
+    /// A detail that moved under its title wraps this far before it is cut.
+    static let detailLines = 2
 }
 
 /// The label side of a row as a click target, only when it does something.

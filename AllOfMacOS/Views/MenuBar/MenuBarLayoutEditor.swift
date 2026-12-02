@@ -74,7 +74,7 @@ struct MenuBarLayoutEditor: View {
             VStack(alignment: .leading, spacing: 4) {
                 // 7.18: one line; the full explanation sits behind ⓘ.
                 HStack(spacing: AOMSpace.x1) {
-                    Text("Menu bar layout").font(AOMFont.title)
+                    Text("Menu Bar Layout").font(AOMFont.title)
                     AOMInfoButton(Self.help, topic: "Arranging menu bar items", textStyle: AOMFont.title)
                 }
                 Text("Select an icon to move it, or drag it between sections.")
@@ -352,12 +352,12 @@ struct MenuBarLayoutEditor: View {
 }
 
 extension MenuBarSection {
-    /// Bartender's strip titles.
+    /// Bartender's strip titles, in title style as every section title (7.36).
     var stripTitle: String {
         switch self {
-        case .shown: return "Shown menu bar items"
-        case .hidden: return "Hidden menu bar items"
-        case .alwaysHidden: return "Always Hidden menu bar items"
+        case .shown: return "Shown Menu Bar Items"
+        case .hidden: return "Hidden Menu Bar Items"
+        case .alwaysHidden: return "Always Hidden Menu Bar Items"
         }
     }
 
@@ -680,7 +680,8 @@ struct MenuBarMap: View {
         return VStack(spacing: AOMSpace.x1) {
             HStack(spacing: 0) {
                 if items.isEmpty {
-                    Text("None").font(AOMFont.caption).foregroundStyle(ink.opacity(0.5))
+                    // 7.36: an empty section says so; "None" read as a setting.
+                    Text("Empty").font(AOMFont.caption).foregroundStyle(ink.opacity(0.5))
                         .padding(.horizontal, AOMSpace.x2)
                 }
                 ForEach(items) { entry in icon(entry, section: section) }

@@ -197,19 +197,22 @@ struct StatisticsView: View {
     /// the counting start and the match rate as context. Insights has no
     /// module hue and no master switch; the period lives in the toolbar.
     private func header(_ figures: Figures) -> some View {
-        let scope = period == .all ? "so far" : "in the \(period.rawValue.lowercased())"
-        let title: String
-        if figures.fired == 0 && figures.detected == 0 {
-            title = period == .all ? "No activity yet" : "No activity \(scope)"
-        } else {
-            title = "\(figures.fired.formatted()) automation\(figures.fired == 1 ? "" : "s") ran \(scope)"
-        }
+        let title = Self.headline(fired: figures.fired, detected: figures.detected, period: period)
         // One sentence, not two facts joined by "and" (7.32.3).
         let since = stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
         let subtitle = figures.detected > 0 ? "\(figures.matchRate) of inputs ran an automation, counting since \(since)"
                                             : "Counting since \(since)"
         return AOMPageHeader(title, subtitle: subtitle,
                              help: "Insights counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
+    }
+
+    /// 7.36: the header counts runs, not automations ("26 automation runs in
+    /// the last 7 days" for three automations that ran 26 times).
+    static func headline(fired: Int, detected: Int, period: Period) -> String {
+        let scope = period == .all ? "so far" : "in the \(period.rawValue.lowercased())"
+        if fired == 0 && detected == 0 { return period == .all ? "No activity yet" : "No activity \(scope)" }
+        if fired == 0 { return "No automation runs \(scope)" }
+        return "\(fired.formatted()) automation \(fired == 1 ? "run" : "runs") \(scope)"
     }
 
     /// Below this width the four figures wrap onto two rows.

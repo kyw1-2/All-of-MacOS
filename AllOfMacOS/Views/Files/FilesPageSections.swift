@@ -151,11 +151,13 @@ struct FilesShelfSection: View {
 
     private var itemsCard: some View {
         // 7.12 (NEW-1): which shelf this is when there are several.
-        AOMSection(shelf.shelves.count > 1 ? "On “\(shelf.activeShelf.name)”" : "On the shelf",
+        // 7.36: title style, as every section title.
+        AOMSection(shelf.shelves.count > 1 ? "On “\(shelf.activeShelf.name)”" : "On the Shelf",
                    detail: shelf.shelves.count > 1 ? "\(shelf.items.count) · \(shelf.shelves.count) shelves" : (shelf.items.isEmpty ? nil : "\(shelf.items.count)")) {
             if shelf.items.isEmpty {
-                AOMInlineEmpty(symbol: "tray", message: "Empty. Drop files here, or shake while dragging.",
-                               actionTitle: "Show Drop Shelf") { FilesModule.showShelf() }
+                // 7.36: Show Drop Shelf is the page header's action; the same
+                // choice isn't offered again here.
+                AOMInlineEmpty(symbol: "tray", message: "Empty. Drop files here, or shake while dragging.")
             } else {
                 let items = Array(shelf.items.prefix(6))
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -173,7 +175,6 @@ struct FilesShelfSection: View {
                         .overlay(alignment: .top) { AOMRowDivider() }
                 }
                 HStack(spacing: AOMSpace.x2) {
-                    Button("Show Drop Shelf") { FilesModule.showShelf() }
                     Spacer()
                     Button("Clear Shelf") { remove(shelf.items) }
                 }

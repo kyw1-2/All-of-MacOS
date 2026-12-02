@@ -252,7 +252,7 @@ enum CaptureMenu {
         menu.addItem(additive)
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: "Recording"))
-        menu.addItem(action("Record Fullscreen", "rectangle.dashed.badge.record") {
+        menu.addItem(action("Record Full Screen", "rectangle.dashed.badge.record") {
             ScreenRecordingService.shared.recordFullscreenUnderPointer()
         })
         root.submenu = menu

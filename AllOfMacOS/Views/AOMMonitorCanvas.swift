@@ -261,7 +261,17 @@ struct AOMMonitorCanvas: View {
             }
             AOMInspectorRow("Display", text: "\(Int(monitor.frame.width)) × \(Int(monitor.frame.height)) pt")
             AOMInspectorRow("Usable", text: Self.usable(monitor, reserved: reserved))
-            AOMInspectorRow("Zones", text: enabled == 0 ? "None on" : "\(enabled) on, drawn in the usable area")
+            // 7.36: no Zones row while there are none (the map says so once).
+            if let text = Self.zonesText(enabled: enabled, total: zones.count) {
+                AOMInspectorRow("Zones", text: text)
+            }
         }
+    }
+
+    /// "2 on, drawn in the usable area", "4 set up, none on", or nil when
+    /// there are no zones yet.
+    static func zonesText(enabled: Int, total: Int) -> String? {
+        guard total > 0 else { return nil }
+        return enabled == 0 ? "\(total) set up, none on" : "\(enabled) on, drawn in the usable area"
     }
 }

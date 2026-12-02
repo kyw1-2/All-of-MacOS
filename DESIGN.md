@@ -88,8 +88,9 @@ actions, then one column of modules with their state.
 - module hue only in the allow-listed files (shell, headers, status);
 - section titles, Settings groups and launcher headers are title style; the event log folds runs under their days;
   an empty display outlines the zones a first set adds; Text Actions keeps its title above the stage; no "..." in
-  an interface string (`AOM736SkillTests`); Caches is scanned and reviewed, never deleted in one step
-  (`AOM736ScreensTests`).
+  an interface string; a section's detail moves under its title rather than being cut; the network figure names
+  the interface's kind; Edit Snap Zones… and Show Drop Shelf are offered once (`AOM736SkillTests`); Caches is
+  scanned and reviewed, never deleted in one step (`AOM736ScreensTests`).
 
 ## Retired rules (and why)
 
@@ -112,7 +113,8 @@ decorative marks hidden. Under Increase Contrast the band tint weakens and the r
 One settings row for every page: `AOMSettingRow` (30 pt, 38 with a description, 20 pt glyph, one indent rule,
 small controls). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
 `onLabelTap`. A description wraps to a second line before it truncates (`AOMSettingRowText.detailLines`), and so
-does a section title, ahead of its detail (`AOMSectionTitleText.lines`).
+does a section title (`AOMSectionTitleText.lines`); when a title, its detail and its button don't fit on one line,
+the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 
 ## Content: empty, repeated, long
 
@@ -120,14 +122,20 @@ does a section title, ahead of its detail (`AOMSectionTitleText.lines`).
   screen (menu bar, Dock) and, with no zones, outlines the halves a first set adds and says where to pick one; a
   section with nothing in it stays away until it has something (Focus's week and activity), so a page says "nothing
   yet" once; a control the Mac can't use isn't offered (no Wi-Fi switch without Wi-Fi hardware), never one that
-  reads "None".
+  reads "None"; an empty section of the menu bar map says "Empty".
 - **Repeated** entries fold: a run of the same input with the same result is one line with a count, and a log sits
   under its days ("Today", "Yesterday") with times only (Activity's event log, Workspace's recent activity).
 - **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a
   folder rule's sentence in its list: `AOMListRow(detailLines: 2)`); "…" and curly quotes, never "..." or straight
   quotes around a value in a sentence.
 - **Data** wears the page's line colour (Activity's bars, Focus's week); the accent marks the chosen bar.
-- The same choice is offered once: the starter zone sets show as cards while there are no zones, as chips after.
+- The same choice is offered once: the starter zone sets show as cards while there are no zones, as chips after;
+  Edit Snap Zones… sits beside the chosen display under the map (not in the map's toolbar, a tool card or a
+  "Zones & Layouts" list as well); Show Drop Shelf is the Files header's button, not the shelf section's too.
+- **Names** are the ones macOS and the page already use: the status strip names the connection by its
+  interface's kind from SystemConfiguration ("Ethernet" on a Mac mini's en0, never "Wi-Fi" because it is en0),
+  Capture says "Full Screen" as its button does, and a count says what it counts ("26 automation runs", not
+  "26 automations ran").
 - **Actions show their targets first**: a cleanup lists what it would move, with sizes, before anything moves, and
   Cancel leaves it all (Free Up Space's Caches included; nothing deletes a cache permanently). What a scan couldn't
   read ("3 folders macOS keeps private weren't read") is said apart from "nothing found", beside the button that ran

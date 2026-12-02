@@ -227,7 +227,16 @@ struct AOMHomeView: View {
                 do { try await Task.sleep(for: .seconds(Self.statusInterval)) } catch { break }
             }
         }
+        .onAppear { seedPreviewAutomations() }
         .aomToast(toast)
+    }
+
+    /// 7.36: a sample-data snapshot of Workspace sees the Automation page's
+    /// sample automations, not "No automations yet" beside their runs.
+    private func seedPreviewAutomations() {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        AOMWorkbenchPreviewData.seedAutomations(into: appState)
+#endif
     }
 
     /// Polled state that nothing publishes (permissions, Paste's shortcut,

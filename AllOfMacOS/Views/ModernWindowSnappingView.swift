@@ -134,9 +134,11 @@ struct ModernWindowSnappingView: View {
                     header
                     // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §03): the map
                     // of the real displays takes over half the editing area,
-                    // with its toolbar — on or off, applied or not, the
-                    // display chosen, Edit Zones — and the zone sets as a
-                    // strip under it.
+                    // with its toolbar (on or off, applied or not), the chosen
+                    // display's details and Edit Snap Zones… under it, and the
+                    // zone sets as a strip. Each choice is offered once: the
+                    // tool cards below hold Display Profiles, Saved Windows,
+                    // Scenes and Window Switcher (no "Zones & Layouts" rows).
                     mapToolbar
                     AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
                                      onEditZones: { editZones(for: $0) },
@@ -153,7 +155,6 @@ struct ModernWindowSnappingView: View {
                         HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                             LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                                 dragSection
-                                zonesSection
                             }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -169,7 +170,6 @@ struct ModernWindowSnappingView: View {
                         dragSection
                         gallerySection(compact: false)
                         WindowPinningCard()
-                        zonesSection
                     }
                     DisclosureGroup(isExpanded: $showsMore) {
                         LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -261,13 +261,11 @@ struct ModernWindowSnappingView: View {
         max(240, (windowHeight - 180) * 0.55)
     }
 
-    /// The map's toolbar: turning Drag to Snap on, whether it is applied, the
-    /// display chosen, and its zones' editor.
+    /// The map's toolbar: turning Drag to Snap on and whether it is applied.
+    /// 7.36: the display chosen, its zones and Edit Snap Zones… are said once,
+    /// under the map beside the display's name, not here as well.
     private var mapToolbar: some View {
         let on = appState.currentPreset.snappingEnabled
-        let zonesOn = appState.effectiveSnapZones.filter(\.isEnabled).count
-        let screens = AOMMonitorCanvas.readScreens()
-        let chosen = screens.first { $0.id == selectedDisplayID } ?? screens.first(where: \.isMain)
         return HStack(spacing: AOMSpace.x3) {
             Toggle("Drag to Snap", isOn: Binding(get: { on }, set: { appState.setSnappingEnabled($0) }))
                 .toggleStyle(.switch)
@@ -275,14 +273,7 @@ struct ModernWindowSnappingView: View {
             AOMStatusPill(on && appState.globalEnabled ? "Applied" : "Not applied",
                           tone: on && appState.globalEnabled ? .success : .neutral,
                           symbol: on && appState.globalEnabled ? "checkmark.circle.fill" : "pause.circle")
-            Text(chosen.map { "\($0.name), \(zonesOn) zone\(zonesOn == 1 ? "" : "s") on" } ?? "No display")
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
             Spacer(minLength: AOMSpace.x2)
-            Button("Edit Zones…") { editZones(for: selectedDisplayID ?? chosen?.id) }
-                .help("Draw the zones of the display chosen on the map")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Map toolbar")
@@ -351,16 +342,10 @@ struct ModernWindowSnappingView: View {
     }
 
     private var quickZonesBar: some View {
-        // 6.1: four tool cards with their live detail (Rectangle Pro's
-        // Layouts, Raycast's command tiles) instead of a row of capsules.
+        // 6.1: tool cards with their live detail (Rectangle Pro's Layouts,
+        // Raycast's command tiles) instead of a row of capsules. 7.36: Edit
+        // Snap Zones lives beside the display under the map, so not here too.
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: AOMSpace.x2)], spacing: AOMSpace.x2) {
-            quickZoneButton(
-                title: "Edit Snap Zones",
-                subtitle: "\(appState.effectiveSnapZones.filter(\.isEnabled).count) active zones",
-                symbol: "rectangle.split.3x3"
-            ) {
-                editZones(for: selectedDisplayID ?? AOMMonitorCanvas.readScreens().first(where: \.isMain)?.id)
-            }
             quickZoneButton(
                 title: "Display Profiles",
                 subtitle: appState.activeSnapProfile?.name ?? "Per-monitor layouts",
@@ -774,7 +759,7 @@ struct ModernWindowSnappingView: View {
     private var dragSection: some View {
         let on = appState.currentPreset.snappingEnabled
         return AOMSection("Drag to Snap",
-                          help: "Drag a window to a screen edge, corner or snap zone and it fills that part of the screen. Zones chooses the set of places; Edit Snap Zones below draws your own.") {
+                          help: "Drag a window to a screen edge, corner or snap zone and it fills that part of the screen. Zones chooses the set of places; Edit Snap Zones… under the map draws your own.") {
             AOMToggleRow("Snap windows by dragging",
                          isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                        set: { appState.setSnappingEnabled($0) }))
@@ -900,44 +885,6 @@ struct ModernWindowSnappingView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hoveredLayout.map { "Preview: \($0.rawValue)" } ?? "Layout preview")
-    }
-
-    // MARK: - Zones & layouts
-
-    private var zonesSection: some View {
-        AOMSection("Zones & Layouts", detail: "\(appState.effectiveSnapZones.count) saved") {
-            navigationRow("Edit Snap Zones", detail: "Draw your own zones",
-                          symbol: "rectangle.split.3x3") { editZones(for: selectedDisplayID ?? AOMMonitorCanvas.readScreens().first(where: \.isMain)?.id) }
-            navigationRow("Display Profiles", detail: appState.activeSnapProfile?.name ?? "Per-monitor layouts",
-                          symbol: "display.2") { showingProfiles = true }
-            navigationRow("Saved Windows", detail: "Window layouts and undo",
-                          symbol: "macwindow.on.rectangle") { showingWindowLayouts = true }
-        }
-    }
-
-    private func navigationRow(_ title: String, detail: String, symbol: String,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: symbol)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(width: AOMIcon.row)
-                // The title over its detail, a System Settings navigation row.
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: AOMSpace.x2)
-                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(AOMColor.textTertiary)
-            }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .frame(minHeight: AOMSize.rowDetail)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AOMRowButtonStyle(radius: 0))
-        .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
-        .accessibilityLabel("\(title), \(detail)")
     }
 
     // MARK: - Presets

@@ -63,6 +63,14 @@ enum AOMWorkbenchPreviewData {
         return CGImageDestinationFinalize(destination) ? bytes as Data : nil
     }
 
+    /// 7.36: every page of a sample-data snapshot sees the same automations
+    /// (Workspace said "No automations yet" beside runs of them). Leaves a
+    /// preset that already has automations alone.
+    @MainActor static func seedAutomations(into appState: AppState) {
+        guard enabled, appState.currentPreset.triggers.isEmpty else { return }
+        appState.currentPreset.triggers = automations()
+    }
+
     static func automations() -> [Trigger] {
         func hud(_ message: String) -> TriggerAction {
             var action = TriggerAction(actionType: .showHUD)

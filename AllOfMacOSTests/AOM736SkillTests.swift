@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SystemConfiguration
 import XCTest
 @testable import AllOfMacOS
 
@@ -232,5 +233,86 @@ final class AOM736SkillTests: XCTestCase {
         XCTAssertEqual(QuickCommandPalette.Section.recent.title, "Recent Searches")
         XCTAssertEqual(QuickCommandPalette.Section.recent.rawValue, "Recent searches", "the search word is unchanged")
         XCTAssertEqual(QuickCommandPalette.Section.allCases.map(\.title).filter { !Self.isTitleStyle($0) }, [])
+    }
+
+    // MARK: Review of the 8a5ebbf snapshots
+
+    func testASectionDetailMovesUnderItsTitleBeforeItIsCut() throws {
+        // "Would act on 1 of 1 it…" beside "What It Would Do Now" at 980 pt.
+        XCTAssertEqual(AOMSectionTitleText.detailLines, 2)
+        let kit = try String(contentsOf: Self.app.appendingPathComponent("Views/AOMComponents.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(kit.range(of: "struct AOMSectionTitle<"))
+        let end = try XCTUnwrap(kit.range(of: "enum AOMSectionTitleText", range: start.upperBound..<kit.endIndex))
+        let header = kit[start.lowerBound..<end.lowerBound]
+        XCTAssertTrue(header.contains("ViewThatFits(in: .horizontal)"), "one line when it fits, the detail under the title when not")
+        XCTAssertTrue(header.contains("detailText(lines: AOMSectionTitleText.detailLines)"))
+    }
+
+    func testANarrowSectionHeaderGrowsInsteadOfCuttingItsDetail() {
+        func height(_ width: CGFloat) -> CGFloat {
+            let title = AOMSectionTitle("What It Would Do Now",
+                                        detail: "Would act on 2 of 7 items, 1 still changing, 1 unfinished download left alone") {
+                Button("Preview Again") {}
+            }
+            return NSHostingView(rootView: title.frame(width: width)).fittingSize.height
+        }
+        XCTAssertGreaterThan(height(300), height(1_200), "the detail moved under the title and wrapped")
+    }
+
+    func testTheNetworkFigureNamesTheInterfaceKind() throws {
+        XCTAssertEqual(SystemStatus.networkKind(type: kSCNetworkInterfaceTypeIEEE80211 as String, displayName: "Wi-Fi"), "Wi-Fi")
+        XCTAssertEqual(SystemStatus.networkKind(type: kSCNetworkInterfaceTypeEthernet as String, displayName: "Ethernet Adapter (en4)"), "Ethernet")
+        XCTAssertEqual(SystemStatus.networkKind(type: "Bridge", displayName: "Thunderbolt Bridge"), "Thunderbolt Bridge")
+        XCTAssertNil(SystemStatus.networkKind(type: nil, displayName: nil))
+        XCTAssertEqual(SystemStatus.networkLabel(ssid: "Home", kind: "Wi-Fi", interface: "en0"), "Home")
+        XCTAssertEqual(SystemStatus.networkLabel(ssid: nil, kind: "Ethernet", interface: "en0"), "Ethernet", "a Mac mini's en0")
+        XCTAssertEqual(SystemStatus.networkLabel(ssid: nil, kind: nil, interface: "utun4"), "utun4")
+        let tiles = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsTiles.swift"), encoding: .utf8)
+        XCTAssertFalse(tiles.contains("== \"en0\" ? \"Wi-Fi\""), "en0 isn't Wi-Fi on every Mac")
+    }
+
+    func testHeadingsBuiltOutsideALiteralAreTitleStyle() throws {
+        XCTAssertEqual(MenuBarSection.allCases.map(\.stripTitle).filter { !Self.isTitleStyle($0) }, [])
+        let editor = try String(contentsOf: Self.app.appendingPathComponent("Views/MenuBar/MenuBarLayoutEditor.swift"), encoding: .utf8)
+        XCTAssertTrue(editor.contains("Text(\"Menu Bar Layout\")"))
+        XCTAssertFalse(editor.contains("Text(\"None\").font(AOMFont.caption)"), "an empty section of the map says Empty")
+        let files = try String(contentsOf: Self.app.appendingPathComponent("Views/Files/FilesPageSections.swift"), encoding: .utf8)
+        XCTAssertTrue(files.contains(": \"On the Shelf\","))
+    }
+
+    func testTheSameChoiceIsOfferedOnce() throws {
+        let tiling = try String(contentsOf: Self.app.appendingPathComponent("Views/ModernWindowSnappingView.swift"), encoding: .utf8)
+        XCTAssertFalse(tiling.contains("Button(\"Edit Zones…\")"), "the map's toolbar doesn't repeat Edit Snap Zones…")
+        XCTAssertFalse(tiling.contains("title: \"Edit Snap Zones\""), "nor do the tool cards")
+        XCTAssertFalse(tiling.contains("AOMSection(\"Zones & Layouts\""), "nor rows of the tool cards' choices")
+        let canvas = try String(contentsOf: Self.app.appendingPathComponent("Views/AOMMonitorCanvas.swift"), encoding: .utf8)
+        XCTAssertEqual(canvas.components(separatedBy: "Button(\"Edit Snap Zones…\")").count - 1, 1, "once, beside the display's name")
+        let files = try String(contentsOf: Self.app.appendingPathComponent("Views/Files/FilesPageSections.swift"), encoding: .utf8)
+        XCTAssertFalse(files.contains("Show Drop Shelf"), "the page header's action, not the shelf section's as well")
+    }
+
+    func testTheZonesRowSaysWhatIsThereOrStaysAway() {
+        XCTAssertNil(AOMMonitorCanvas.zonesText(enabled: 0, total: 0), "the map already says there are none")
+        XCTAssertEqual(AOMMonitorCanvas.zonesText(enabled: 0, total: 4), "4 set up, none on")
+        XCTAssertEqual(AOMMonitorCanvas.zonesText(enabled: 2, total: 4), "2 on, drawn in the usable area")
+    }
+
+    func testActivityCountsRunsNotAutomations() {
+        XCTAssertEqual(StatisticsView.headline(fired: 26, detected: 33, period: .week), "26 automation runs in the last 7 days")
+        XCTAssertEqual(StatisticsView.headline(fired: 1, detected: 1, period: .all), "1 automation run so far")
+        XCTAssertEqual(StatisticsView.headline(fired: 0, detected: 4, period: .day), "No automation runs in the last 24 hours")
+        XCTAssertEqual(StatisticsView.headline(fired: 0, detected: 0, period: .all), "No activity yet")
+    }
+
+    func testCaptureSaysFullScreenAsItsButtonDoes() {
+        XCTAssertEqual(CaptureKind.fullscreen.displayName, "Full Screen")
+        XCTAssertEqual(IntegratedCaptureMode.fullscreen.title, "Capture Full Screen")
+    }
+
+    func testEveryPageOfASampleSnapshotSeesTheSameAutomations() throws {
+        for file in ["Views/HomeDashboardView.swift", "Views/ModernGesturesWorkspace.swift"] {
+            let text = try String(contentsOf: Self.app.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(text.contains("AOMWorkbenchPreviewData.seedAutomations(into: appState)"), file)
+        }
     }
 }

@@ -38,7 +38,7 @@ enum CaptureKind: String, Codable {
 
     var displayName: String {
         switch self {
-        case .fullscreen: return "Fullscreen"
+        case .fullscreen: return "Full Screen"  // 7.36: as the Capture page's button
         case .area: return "Area"
         case .window: return "Window"
         case .windowUnderCursor: return "Window Under Cursor"

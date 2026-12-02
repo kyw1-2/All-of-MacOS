@@ -2,6 +2,7 @@ import Foundation
 import IOKit
 import IOKit.ps
 import Darwin
+import SystemConfiguration
 
 /// The figures in the System Tools status strip (Stats / iStat Menus style).
 /// Readers use public APIs only: Mach host statistics, sysctl, IOKit's
@@ -208,6 +209,33 @@ enum SystemStatus {
         return result
     }
 
+    /// 7.36: what the address's interface is, in System Settings' words. en0
+    /// is Wi-Fi on a MacBook but Ethernet on a Mac mini or a virtual Mac, so
+    /// the kind comes from SystemConfiguration, never from the BSD name.
+    static func networkKind(type: String?, displayName: String?) -> String? {
+        if type == (kSCNetworkInterfaceTypeIEEE80211 as String) { return "Wi-Fi" }
+        if type == (kSCNetworkInterfaceTypeEthernet as String) { return "Ethernet" }
+        guard let displayName, !displayName.isEmpty else { return nil }
+        return displayName
+    }
+
+    /// The kind of the interface named `bsdName` ("en0"), or nil when
+    /// SystemConfiguration doesn't list it (a VPN tunnel, say).
+    static func interfaceKind(bsdName: String) -> String? {
+        guard let all = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] else { return nil }
+        guard let match = all.first(where: { SCNetworkInterfaceGetBSDName($0) as String? == bsdName }) else { return nil }
+        return networkKind(type: SCNetworkInterfaceGetInterfaceType(match) as String?,
+                           displayName: SCNetworkInterfaceGetLocalizedDisplayName(match) as String?)
+    }
+
+    /// The status strip's network figure once VPN and Offline are ruled out:
+    /// the Wi-Fi network's name, else the interface's kind, else its name.
+    static func networkLabel(ssid: String?, kind: String?, interface: String) -> String {
+        if let ssid, !ssid.isEmpty { return ssid }
+        if let kind, !kind.isEmpty { return kind }
+        return interface
+    }
+
     // MARK: Sizes
 
     /// File sizes the way Finder shows them (decimal units).
@@ -243,6 +271,8 @@ final class SystemStatusMonitor: ObservableObject {
         var address: SystemStatus.InterfaceAddress?
         /// The Wi-Fi network name; nil without Location permission or Wi-Fi.
         var wifiSSID: String?
+        /// "Wi-Fi", "Ethernet", "iPhone USB": the address's interface kind.
+        var networkKind: String?
         /// 7.32 (killer report 5.4, System Tools as an instrument): the last
         /// minute of CPU readings, oldest first, for the header's sparkline.
         var cpuHistory: [Double] = []
@@ -266,6 +296,7 @@ final class SystemStatusMonitor: ObservableObject {
     var thermal: ProcessInfo.ThermalState { snapshot.thermal }
     var address: SystemStatus.InterfaceAddress? { snapshot.address }
     var wifiSSID: String? { snapshot.wifiSSID }
+    var networkKind: String? { snapshot.networkKind }
 
     func publish(_ next: Snapshot) {
         if next != snapshot { snapshot = next }
@@ -360,6 +391,7 @@ final class SystemStatusMonitor: ObservableObject {
             next.hasBattery = next.battery != nil
             next.address = SystemStatus.preferredAddress(SystemStatus.ipv4Addresses())
             next.wifiSSID = NetworkTools.wifiDetails()?.ssid
+            next.networkKind = next.address.flatMap { SystemStatus.interfaceKind(bsdName: $0.interface) }
         }
         return Reading(snapshot: next, ticks: ticks)
     }
