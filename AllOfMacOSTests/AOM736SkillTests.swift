@@ -83,6 +83,13 @@ final class AOM736SkillTests: XCTestCase {
         XCTAssertEqual(FocusTodaySection.bestDay(stats)?.day, at(2, 0, 0))
     }
 
+    func testFocusDescribesItsPlanAsOneList() {
+        XCTAssertEqual(FocusSessionHeader.idleDetail(plan: FocusPlan()), "25 min focus, 5 min break, 15 min break after 4 sessions")
+        var plain = FocusPlan()
+        plain.longBreaksEnabled = false
+        XCTAssertEqual(FocusSessionHeader.idleDetail(plan: plain), "25 min focus, 5 min break")
+    }
+
     // MARK: Window Tiling
 
     func testTheMapDrawsTheDockWhereTheDockIs() throws {

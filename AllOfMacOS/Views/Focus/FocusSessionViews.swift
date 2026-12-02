@@ -90,8 +90,9 @@ struct FocusSessionHeader: View {
     static func idleDetail(plan: FocusPlan) -> String {
         guard plan.breaksEnabled else { return "\(plan.focusMinutes) min focus, no breaks" }
         var text = "\(plan.focusMinutes) min focus, \(plan.breakMinutes) min break"
+        // One list, one separator: commas throughout (7.36 skills pass).
         if plan.longBreaksEnabled {
-            text += " · \(plan.longBreakMinutes) min break after \(plan.sessionsBeforeLongBreak) sessions"
+            text += ", \(plan.longBreakMinutes) min break after \(plan.sessionsBeforeLongBreak) sessions"
         }
         return text
     }
