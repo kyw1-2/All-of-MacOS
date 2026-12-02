@@ -346,7 +346,7 @@ final class TitleBarWindowSnap {
     }
 
     /// A close or full-screen toggle waiting for a possible second pinch or swipe.
-    private struct Pending {
+    struct Pending {
         let action: SwishSnap.WindowAction
         let target: WindowManager.Target
         let start: CGRect
@@ -356,7 +356,7 @@ final class TitleBarWindowSnap {
     /// The window under the pointer, looked up when two fingers land so the
     /// preview can appear the moment the swipe engages (an Accessibility
     /// hit-test is a synchronous round trip to the app).
-    private struct Capture {
+    struct Capture {
         let mouse: CGPoint
         let window: WindowManager.Target
         let frame: CGRect
@@ -374,15 +374,15 @@ final class TitleBarWindowSnap {
     /// frame is harmless.
     /// 7.27: behind a lock (it was a plain cross-thread variable).
     private let activeFlag = AOMLocked(false)
-    private var active: Bool {
+    var active: Bool {
         get { activeFlag.value }
         set { activeFlag.value = newValue }
     }
-    private let recognizer = TitleBarSnapRecognizer()
+    let recognizer = TitleBarSnapRecognizer()
 
-    @MainActor private var target: WindowManager.Target?
-    @MainActor private var targetVisible: CGRect?
-    @MainActor private var startFrame: CGRect?
+    @MainActor var target: WindowManager.Target?
+    @MainActor var targetVisible: CGRect?
+    @MainActor var startFrame: CGRect?
     /// The place the window sat in when the swipe began (nil: free-floating).
     @MainActor private var startPlace: SwishSnap.Place?
     /// The same, for a swipe up (N334): only a place AOM remembers or a cell
@@ -390,50 +390,50 @@ final class TitleBarWindowSnap {
     /// only overflows a quarter or a half; read as that cell, a swipe up put
     /// it in the top half (or a top quarter) instead of maximizing it.
     @MainActor private var startPlaceForUp: SwishSnap.Place?
-    @MainActor private var prefetched: Capture?
-    @MainActor private var plan: Plan?
-    @MainActor private var committing = false
-    @MainActor private var history = SwishSnapHistory()
+    @MainActor var prefetched: Capture?
+    @MainActor var plan: Plan?
+    @MainActor var committing = false
+    @MainActor var history = SwishSnapHistory()
     /// The windows in the history, so drag to unsnap, re-snapping and
     /// resizing adjacent windows can reach them again. Same keys.
-    @MainActor private var snapTargets: [String: WindowManager.Target] = [:]
-    @MainActor private var overlay = SnapPreviewOverlay()
-    @MainActor private var timeout: DispatchWorkItem?
+    @MainActor var snapTargets: [String: WindowManager.Target] = [:]
+    @MainActor var overlay = SnapPreviewOverlay()
+    @MainActor var timeout: DispatchWorkItem?
     /// The modifiers held when the gesture began, and whether its window was
     /// in native full screen then.
-    @MainActor private var modifiers: SwishSnap.Modifiers = []
+    @MainActor var modifiers: SwishSnap.Modifiers = []
     @MainActor private var fullscreen = false
     /// This gesture is a pinch (its window was captured by `pinchChanged`).
-    @MainActor private var pinching = false
+    @MainActor var pinching = false
     /// The action waiting on the same app when this gesture began, which this
     /// gesture may complete (the second pinch or ⌥ swipe down).
-    @MainActor private var repeating: SwishSnap.WindowAction?
+    @MainActor var repeating: SwishSnap.WindowAction?
     /// The action the HUD names for this gesture.
     @MainActor private var shownAction: SwishSnap.WindowAction?
-    @MainActor private var pending: Pending?
-    @MainActor private var pendingWork: DispatchWorkItem?
-    @MainActor private var lastTap: (at: Double, mouse: CGPoint, target: WindowManager.Target)?
+    @MainActor var pending: Pending?
+    @MainActor var pendingWork: DispatchWorkItem?
+    @MainActor var lastTap: (at: Double, mouse: CGPoint, target: WindowManager.Target)?
     /// The keyboard hotkeys in use, and whether they were wanted last time
     /// (to tell the keyboard monitor when that changes).
-    @MainActor private var hotkeys: SwishSnap.HotkeyScheme = .off
+    @MainActor var hotkeys: SwishSnap.HotkeyScheme = .off
     @MainActor private var hotkeysWereWanted: Bool?
     /// The left-button monitor for drag to unsnap and resizing adjacent
     /// windows; it exists only while the history has windows in it.
-    @MainActor private var mouseMonitor: Any?
-    @MainActor private var drag: DragState?
+    @MainActor var mouseMonitor: Any?
+    @MainActor var drag: DragState?
     /// The history windows still where they were snapped as the displays
     /// began to change, and the debounced re-snap.
-    @MainActor private var resnapKeys: Set<String>?
-    @MainActor private var resnapWork: DispatchWorkItem?
+    @MainActor var resnapKeys: Set<String>?
+    @MainActor var resnapWork: DispatchWorkItem?
     /// 3.3.3: the window gestures go to wherever the pointer is (multi-motion,
     /// `beginChain`, a detached tab), and its element.
-    @MainActor private var windowChain = SwishWindowChain()
-    @MainActor private var chainTarget: WindowManager.Target?
+    @MainActor var windowChain = SwishWindowChain()
+    @MainActor var chainTarget: WindowManager.Target?
     /// A terminal action (minimize, quit, hide, full screen) ran in this
     /// touch: what its fingers do next does nothing until they lift.
-    @MainActor private var touchSpent = false
+    @MainActor var touchSpent = false
     /// Two fingers are on the pad (between `onTouchDown` and `onTouchEnd`).
-    @MainActor private var touchLive = false
+    @MainActor var touchLive = false
     /// Delayed full-screen steps (S05), dropped together when the snap stops.
     @MainActor private let fullscreenTasks = SwishDelayedTasks()
     /// A Space move in flight, and one more waiting for it (several held
@@ -441,26 +441,26 @@ final class TitleBarWindowSnap {
     @MainActor private var spaceMoveInFlight = false
     @MainActor private var queuedSpaceMove: (action: SwishSnap.WindowAction, target: WindowManager.Target, start: CGRect)?
     /// The tab under the pointer for the gesture on show (F02).
-    @MainActor private var targetTab: AXUIElement?
+    @MainActor var targetTab: AXUIElement?
     /// The gesture's window was named by the Accessibility hit-test, rather
     /// than found by its frame alone (3.4.12): only a confirmed window may
     /// force quit, so a background window whose hit-test was refused gets the
     /// polite quit instead.
-    @MainActor private var captureVerified = false
+    @MainActor var captureVerified = false
     /// The latest tab detach (N333-05). A detach in flight goes on only while
     /// it is still the latest; the snap stopping, sleep and wake move it on.
-    @MainActor private var detachRequest = 0
+    @MainActor var detachRequest = 0
     /// The generation a commit starts in (N333-06). It moves on when the snap
     /// stops (switched off, Accessibility lost), the Mac sleeps or wakes, or a
     /// chain hands the gestures to another window; a commit landing after
     /// that neither activates its window, moves the pointer nor applies a
     /// motion queued behind it.
-    @MainActor private var landingGeneration = 0
+    @MainActor var landingGeneration = 0
 
     /// One left-button press: where it went down (top-left coordinates), the
     /// snapped window its first drag found on a title bar, and the snapped
     /// windows sharing an edge near it, as they were when it went down.
-    private struct DragState {
+    struct DragState {
         struct Unsnap {
             let target: WindowManager.Target
             let key: String
@@ -659,7 +659,7 @@ final class TitleBarWindowSnap {
     /// Multitouch-thread only.
     private nonisolated(unsafe) var handledCancelRequests = 0
     /// Bumped on main by `beginChain`, read on the multitouch thread, like `cancelRequests`.
-    private let rearmRequestCount = AOMLocked(0)
+    let rearmRequestCount = AOMLocked(0)
     private var rearmRequests: Int {
         get { rearmRequestCount.value }
         set { rearmRequestCount.value = newValue }
@@ -675,12 +675,12 @@ final class TitleBarWindowSnap {
 
     /// The common pause check, consulted where the snap would act: when it
     /// captures a window and again when it moves it.
-    @MainActor private var allowedNow: Bool { Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.trackpad)) }
+    @MainActor var allowedNow: Bool { Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.trackpad)) }
 
     // MARK: Transitions (main actor)
 
     @MainActor
-    private func begin(_ stroke: SwishSnap.Stroke) {
+    func begin(_ stroke: SwishSnap.Stroke) {
         // Only engage over a window's title bar, so the gesture never competes
         // with AOM's other two-finger gestures elsewhere on screen. A swipe that
         // engages while the previous snap is still landing is kept (3.3.2
@@ -701,7 +701,7 @@ final class TitleBarWindowSnap {
     /// gesture only, the one under the pointer. A further motion never picks
     /// up whatever window has come under the pointer since.
     @MainActor
-    private func gestureCapture() -> Capture? {
+    func gestureCapture() -> Capture? {
         if let chained = chainedCapture() { return chained }
         return recognizer.motionIndex > 0 ? nil : takeCapture()
     }
@@ -728,12 +728,12 @@ final class TitleBarWindowSnap {
     }
 
     /// The swipe that engaged while a commit was landing.
-    @MainActor private var chain = SwishChainQueue()
+    @MainActor var chain = SwishChainQueue()
 
     /// The modifier roles held as this gesture began (F05), and the options
     /// they give it: Secondary and Tertiary unlock their grids, Secondary
     /// almost-maximizes on a swipe up.
-    @MainActor private var heldRoles: Set<SwishSnap.ModifierRole> = []
+    @MainActor var heldRoles: Set<SwishSnap.ModifierRole> = []
 
     @MainActor
     private func gestureOptionsNow() -> SwishSnap.GestureOptions {
@@ -759,7 +759,7 @@ final class TitleBarWindowSnap {
     /// completes an action waiting on the same app. False when no display
     /// holds it.
     @MainActor
-    private func adopt(_ capture: Capture, roles: Set<SwishSnap.ModifierRole>? = nil) -> Bool {
+    func adopt(_ capture: Capture, roles: Set<SwishSnap.ModifierRole>? = nil) -> Bool {
         // AOM paused for the window's app: no gesture acts on it, even while
         // another app is in front (3.3.2 review: the pause is keyed to the
         // frontmost app).
@@ -917,7 +917,7 @@ final class TitleBarWindowSnap {
     /// system process, and not an app AOM is paused for. The pause is asked
     /// again here, as `perform` asks it for every action.
     @MainActor
-    private static func mayForceQuit(_ target: WindowManager.Target) -> Bool {
+    static func mayForceQuit(_ target: WindowManager.Target) -> Bool {
         let pid = target.pid
         guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier, !appPaused(pid),
               let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
@@ -1034,7 +1034,7 @@ final class TitleBarWindowSnap {
     /// full screen, Spaces, displays). Nil: the swipe does nothing (a
     /// full-screen window swiped without tap-and-hold).
     @MainActor
-    private func plan(for stroke: SwishSnap.Stroke, target: WindowManager.Target,
+    func plan(for stroke: SwishSnap.Stroke, target: WindowManager.Target,
                       visible: CGRect, start: CGRect) -> Plan? {
         let move = SwishSnap.move(at: Self.place(forStroke: stroke, start: startPlace, startForUp: startPlaceForUp),
                                   stroke: stroke, modifiers: modifiers,
@@ -1068,7 +1068,7 @@ final class TitleBarWindowSnap {
     /// kept whole on a display (N335, Swish's "Unsnap: Avoid cropping"), or
     /// centres a window AOM has no frame for.
     @MainActor
-    private func restorePlan(target: WindowManager.Target, visible: CGRect, start: CGRect) -> Plan {
+    func restorePlan(target: WindowManager.Target, visible: CGRect, start: CGRect) -> Plan {
         if let original = history.restoreFrame(key: Self.key(target), current: start) {
             let areas = WindowManager.shared.screens().map(\.visible)
             return Plan(place: nil, rect: SwishSnap.unsnapFrame(original: original, areas: areas, current: start))
@@ -1102,7 +1102,7 @@ final class TitleBarWindowSnap {
     /// display move, on the destination) and the HUD for any other action.
     /// Both follow the preview switch.
     @MainActor
-    private func present(_ plan: Plan?) {
+    func present(_ plan: Plan?) {
         let visuals = Self.flag(Self.previewKey, default: true)
         guard let plan, let action = plan.action else {
             if shownAction != nil { GestureHUD.shared.dismiss(); shownAction = nil }
@@ -1135,7 +1135,7 @@ final class TitleBarWindowSnap {
     }
 
     @MainActor
-    private func commit() {
+    func commit() {
         timeout?.cancel(); timeout = nil
         // The lift of a swipe that engaged while the previous snap is still
         // landing: it is applied once that commit is done (`finishCommit`).
@@ -1166,7 +1166,7 @@ final class TitleBarWindowSnap {
     /// `generation`: the one the commit started in (a native tile falling
     /// back here passes its own); nil starts it now.
     @MainActor
-    private func commitFrame(_ rect: CGRect, target: WindowManager.Target, anchorVisible visible: CGRect,
+    func commitFrame(_ rect: CGRect, target: WindowManager.Target, anchorVisible visible: CGRect,
                              start: CGRect, restoring: Bool, place: SwishSnap.Place?, generation: Int? = nil) {
         committing = true
         let key = Self.key(target)
@@ -1356,7 +1356,7 @@ final class TitleBarWindowSnap {
     /// onto that display (its preview settles there); the first half of a
     /// "twice" gesture waits `repeatWindow` for the second; the rest run now.
     @MainActor
-    private func run(_ action: SwishSnap.WindowAction, plan: Plan, target: WindowManager.Target, start: CGRect) {
+    func run(_ action: SwishSnap.WindowAction, plan: Plan, target: WindowManager.Target, start: CGRect) {
         if case .screen = action, !Self.isFullscreen(target) {
             guard !plan.rect.isNull else { hideOwnPreview(); reset(); return }
             let screens = WindowManager.shared.screens()
@@ -1379,7 +1379,7 @@ final class TitleBarWindowSnap {
     }
 
     @MainActor
-    private func cancel() {
+    func cancel() {
         timeout?.cancel(); timeout = nil
         chain.cancelTouch()
         hideOwnPreview()
@@ -1405,313 +1405,12 @@ final class TitleBarWindowSnap {
     }
 
     @MainActor
-    private func reset() {
+    func reset() {
         target = nil; targetVisible = nil; startFrame = nil; startPlace = nil; startPlaceForUp = nil; plan = nil; targetTab = nil
         modifiers = []; fullscreen = false; pinching = false; repeating = nil; shownAction = nil; heldRoles = []
         captureVerified = false
         tooltipDirection = nil
         hideTooltip()
-    }
-
-    // MARK: Pinches, taps and tap-and-hold (3.3.2)
-
-    /// A pinch was recognised, or let go: its window is captured the way a
-    /// swipe's is, and the HUD names what lifting will do.
-    @MainActor
-    private func pinchChanged(_ kind: SwishSnap.Pinch?) {
-        guard Self.pinchesOn() else { return }
-        if committing {
-            // Multi-motion (3.3.3): a pinch after a swipe whose commit is
-            // still landing; it applies to that window once it lands.
-            guard allowedNow, !keyboardCommit else { return }
-            if let last = chain.queue.last, !last.lifted, last.isPinch {
-                chain.pinchUpdated(kind)
-            } else if kind != nil {
-                chain.beganPinch(kind)
-            }
-            return
-        }
-        if target == nil {
-            guard kind != nil, allowedNow, !touchSpent, let capture = gestureCapture(), adopt(capture) else { return }
-            pinching = true
-        }
-        guard pinching else { return }
-        scheduleTimeout()
-        applyPinch(kind)
-    }
-
-    /// What lifting on the pinch on show will do: its plan, and the HUD.
-    @MainActor
-    private func applyPinch(_ kind: SwishSnap.Pinch?) {
-        guard let kind else {
-            // Back to where the fingers landed: lifting now does nothing.
-            plan = nil
-            present(nil)
-            return
-        }
-        // F02: a pinch in over a tab closes the tab, never the window.
-        if kind == .in, targetTab != nil, let target {
-            let bundleID = NSRunningApplication(processIdentifier: target.pid)?.bundleIdentifier
-            switch SwishTabs.gesture(pinch: kind, family: SwishTabs.family(bundleID: bundleID)) {
-            case .close?:
-                let next = Plan(place: nil, rect: .null, action: .closeTab)
-                if plan != nil, next != plan, hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
-                plan = next
-                present(next)
-                return
-            case .unsupported?:
-                plan = nil
-                present(nil)
-                if Self.flag(Self.previewKey, default: true) { GestureHUD.shared.show(title: "Tab Gestures Aren't Available Here", detail: "They work in Finder, Preview and other native tabs, Safari, Chrome, Brave, Vivaldi, Arc, Dia, Orion, Xcode, VS Code and UPDF.") }
-                return
-            case .detach?, nil:
-                break
-            }
-        }
-        let options = Self.gestureOptions()
-        let second = (kind == .in && repeating == .close) || (kind == .out && repeating == .toggleFullscreen)
-        // 3.4.12: two quick pinches in are the user's explicit force quit. It
-        // only ever names a window the hit-test confirmed — a window found by
-        // its frame alone could be the wrong one, and there is no taking a
-        // force quit back — and never AOM, a system process or a paused app;
-        // those take the polite quit on the same double pinch.
-        var mayForceQuit = false
-        if second, kind == .in, captureVerified, let target { mayForceQuit = Self.mayForceQuit(target) }
-        let decision = SwishSnap.pinchAction(kind, second: second, held: recognizer.isHeld && options.holdGestures,
-                                             modifiers: options.modifierGestures ? modifiers : [],
-                                             displays: WindowManager.shared.screens().count,
-                                             mayForceQuit: mayForceQuit)
-        // The second pinch completes the first: its action no longer waits.
-        if second { cancelPending() }
-        let next = Plan(place: nil, rect: .null, action: decision.action, waits: decision.waits)
-        if plan != nil, next != plan, hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
-        plan = next
-        present(next)
-    }
-
-    @MainActor
-    private func pinched(_ kind: SwishSnap.Pinch) {
-        timeout?.cancel(); timeout = nil
-        if committing {
-            // Multi-motion: the waiting pinch is done; it runs once the commit lands.
-            if let last = chain.queue.last, !last.lifted, last.isPinch {
-                chain.pinchUpdated(kind)
-                chain.liftedFingers()
-            }
-            return
-        }
-        guard pinching, allowedNow, let target, let plan, let action = plan.action,
-              let start = startFrame else { cancel(); return }
-        chainTouch(to: target)
-        run(action, plan: plan, target: target, start: start)
-    }
-
-    /// A two-finger tap on a title bar. The second one within `repeatWindow`,
-    /// on the same window with the pointer where it was, is a double tap.
-    @MainActor
-    private func tapped(at timestamp: Double) {
-        let option = Self.doubleTapOption()
-        guard active, !committing, allowedNow, option != .off, let capture = gestureCapture() else { lastTap = nil; return }
-        if let last = lastTap, timestamp >= last.at, timestamp - last.at <= Self.repeatWindow,
-           hypot(capture.mouse.x - last.mouse.x, capture.mouse.y - last.mouse.y) <= Self.doubleTapDistance,
-           last.target.pid == capture.window.pid, CFEqual(last.target.window, capture.window.window) {
-            lastTap = nil
-            doubleTapped(capture, option: option)
-        } else {
-            lastTap = (timestamp, capture.mouse, capture.window)
-        }
-    }
-
-    /// Swish's double tap: unsnap (restore the pre-snap frame while the
-    /// window still sits where AOM put it) or centre; ⌥ hides the app and ⇧
-    /// the other apps.
-    @MainActor
-    private func doubleTapped(_ capture: Capture, option: SwishSnap.DoubleTap) {
-        let options = Self.gestureOptions()
-        let held = options.modifierGestures ? SwishSnap.Modifiers(held: SwishSnap.heldRoles()) : []
-        guard let move = SwishSnap.doubleTapMove(option, modifiers: held) else { return }
-        switch move {
-        case .action(let action):
-            if hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
-            if Self.flag(Self.previewKey, default: true) {
-                let name = NSRunningApplication(processIdentifier: capture.window.pid)?.localizedName
-                GestureHUD.shared.show(title: SwishSnap.title(for: action, appName: name))
-            }
-            perform(action, target: capture.window, start: capture.frame)
-        case .restore, .cell, .place:
-            guard adopt(capture), let visible = targetVisible else { reset(); return }
-            let plan = move == .restore ? restorePlan(target: capture.window, visible: visible, start: capture.frame)
-                : Plan(place: .center, rect: SwishSnap.targetFrame(place: .center, visible: visible, margin: margin))
-            if Self.flag(Self.previewKey, default: true) {
-                overlay.show(frame: SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop), restoring: plan.place == nil)
-            }
-            commitFrame(plan.rect, target: capture.window, anchorVisible: visible, start: capture.frame,
-                        restoring: plan.place == nil, place: plan.place)
-        }
-    }
-
-    /// The fingers rested long enough for tap-and-hold: Swish answers with a
-    /// haptic. Only over a title bar; resting fingers elsewhere are no gesture.
-    @MainActor
-    private func holdBegan() {
-        guard active, !committing, allowedNow, prefetched != nil || chainTarget != nil else { return }
-        if hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
-        // F02: resting on a tab that can be detached; lifting now detaches it.
-        heldTab = nil
-        guard let capture = prefetched, let tab = capture.tab, !Self.appPaused(capture.window.pid) else { return }
-        let family = SwishTabs.family(bundleID: NSRunningApplication(processIdentifier: capture.window.pid)?.bundleIdentifier)
-        guard SwishTabs.support(family).detach, SwishTabs.canDetach(family: family, tabCount: SwishTabs.tabCount(of: tab)) else { return }
-        heldTab = (tab, capture.window)
-        if Self.flag(Self.previewKey, default: true) { GestureHUD.shared.show(title: "Detach Tab") }
-    }
-
-    /// The tab a tap and hold rests on, which lifting detaches (F02).
-    @MainActor private var heldTab: (tab: AXUIElement, target: WindowManager.Target)?
-
-    /// The fingers lifted after a tap and hold that never swiped or pinched
-    /// (F02, Swish: "Tap and hold to detach a native tab into a new window.
-    /// Follow up with any other gesture."): the held tab goes to a new window
-    /// through the app's own Move Tab to New Window, and that window is
-    /// chained, so the next gesture within `SwishWindowChain.grace` applies to it.
-    @MainActor
-    private func holdLifted() {
-        guard let held = heldTab else { return }
-        heldTab = nil
-        GestureHUD.shared.dismiss()
-        let pid = held.target.pid
-        guard active, allowedNow, !Self.appPaused(pid) else { return }
-        // N333-05: each detach is a request of its own, asked about at every step.
-        detachRequest &+= 1
-        let request = detachRequest
-        SwishTabs.detach(tab: held.tab, window: held.target.window, pid: pid,
-                         mayContinue: { TitleBarWindowSnap.shared.detachMayContinue(request, target: held.target) }) { detached in
-            guard let detached else { return }
-            _ = TitleBarWindowSnap.shared.beginChain(window: detached.window, pid: detached.pid, reason: "detached tab")
-        }
-    }
-
-    /// Whether the tab detach `request` may go on (N333-05): it is still the
-    /// latest, and the rules of a delayed window step allow it (the snap on
-    /// and not paused, the window's app not paused, the screen not locked,
-    /// the app still running).
-    @MainActor
-    private func detachMayContinue(_ request: Int, target: WindowManager.Target) -> Bool {
-        request == detachRequest && delayedStepAllowed(target)
-    }
-
-    // MARK: Chaining a window (3.3.3)
-
-    /// Chains `window` of `pid` for title-bar gestures (the Dock stream's
-    /// hand-over, a detached tab). Until the fingers now on the pad lift, and
-    /// for `SwishWindowChain.grace` (3 s) after, title-bar gestures apply to
-    /// it wherever the pointer is; a touch landing on another window's title
-    /// bar captures that window instead and ends the chain, as does the
-    /// timeout, pausing AOM or the window's app, the window going away, and
-    /// a newer chain. Called mid-touch, the rest of the touch starts afresh
-    /// from where the fingers are (no tap, not held), so the caller must stop
-    /// acting on that touch itself. False, and nothing chained, when the snap
-    /// is off or paused, `pid` is AOM's own or a paused app, or the window has
-    /// no readable frame (bounded to 0.25 s).
-    @MainActor
-    @discardableResult
-    func beginChain(window: AXUIElement, pid: pid_t, reason: String) -> Bool {
-        guard active, allowedNow, pid > 0, pid != ProcessInfo.processInfo.processIdentifier,
-              !Self.appPaused(pid) else { return false }
-        let chained = WindowManager.Target(window: window, pid: pid)
-        guard Self.boundedFrame(of: chained) != nil else { return false }
-        // Whatever this touch showed on another window is dropped.
-        if target != nil, !committing { cancel() }
-        // N333-06: a commit landing on another window does not take the user
-        // back to it (no activation, pointer move or queued motion).
-        if committing, target.map({ Self.key($0) }) != Self.key(chained) { landingGeneration &+= 1 }
-        windowChain.begin(key: Self.key(chained), pid: pid, reason: reason, outlivesTouch: true,
-                          touchLive: touchLive, now: ProcessInfo.processInfo.systemUptime)
-        chainTarget = chained
-        touchSpent = false
-        if touchLive {
-            rearmRequestCount.withValue { $0 &+= 1 }
-            Self.ownsTouch = true
-        }
-        let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
-        GestureLog.shared.logFromAnyThread("Title-bar gestures chained to a window of \(name) (\(reason))", level: .detect)
-        return true
-    }
-
-    /// Multi-motion: the touch on the pad goes on acting on `target`.
-    @MainActor
-    private func chainTouch(to target: WindowManager.Target) {
-        guard touchLive else { return }
-        windowChain.begin(key: Self.key(target), pid: target.pid, reason: "multi-motion", outlivesTouch: false,
-                          touchLive: true, now: ProcessInfo.processInfo.systemUptime)
-        chainTarget = target
-    }
-
-    @MainActor
-    private func endChain(_ why: String) {
-        if let link = windowChain.link, link.outlivesTouch {
-            GestureLog.shared.logFromAnyThread("Title-bar chain ended: \(why)", level: .detect)
-        }
-        windowChain.end()
-        chainTarget = nil
-    }
-
-    /// The two-finger touch lifted (`onTouchEnd`).
-    @MainActor
-    private func touchEnded() {
-        touchLive = false
-        touchSpent = false
-        heldTab = nil
-        windowChain.touchEnded(now: ProcessInfo.processInfo.systemUptime)
-        if windowChain.link == nil { chainTarget = nil }
-    }
-
-    /// The swipe or pinch on show rested (`onMotionReady`): Swish's haptic
-    /// says the next movement starts another gesture.
-    @MainActor
-    private func motionReady() {
-        // N335: only while the rest would commit something.
-        guard active, target != nil || committing, hapticsOn,
-              SwishSnap.motionReadyHaptic(planOnShow: target != nil && plan != nil,
-                                          motionQueued: committing && chain.queue.last?.withdrawn == false) else { return }
-        _ = GestureHaptics.shared.feedback(enabled: true)
-    }
-
-    // MARK: "Twice" gestures
-
-    @MainActor
-    private func schedulePending(_ waiting: Pending) {
-        // An earlier action still waiting (on another app: on the same app
-        // this gesture would have completed it) runs now instead of being lost.
-        if pending != nil {
-            pendingWork?.cancel()
-            firePending()
-        }
-        pending = waiting
-        armPending(after: Self.twiceWindow)
-    }
-
-    @MainActor
-    private func armPending(after delay: Double) {
-        pendingWork?.cancel()
-        let item = DispatchWorkItem { MainActor.assumeIsolated { TitleBarWindowSnap.shared.firePending() } }
-        pendingWork = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-    }
-
-    /// No second half came: the first half runs (it checks the pause again).
-    @MainActor
-    private func firePending() {
-        pendingWork = nil
-        guard let waiting = pending else { return }
-        pending = nil
-        if repeating == waiting.action { repeating = nil }
-        perform(waiting.action, target: waiting.target, start: waiting.start)
-    }
-
-    @MainActor
-    private func cancelPending() {
-        pendingWork?.cancel(); pendingWork = nil
-        pending = nil
     }
 
     // MARK: Window actions
@@ -1720,7 +1419,7 @@ final class TitleBarWindowSnap {
     /// `captureTitleBar` skips them). Each one asks the way the user would:
     /// the close button, the app's own Quit, the system's full screen.
     @MainActor
-    private func perform(_ action: SwishSnap.WindowAction, target: WindowManager.Target, start: CGRect,
+    func perform(_ action: SwishSnap.WindowAction, target: WindowManager.Target, start: CGRect,
                          destination: CGRect = .null) {
         guard allowedNow, !Self.appPaused(target.pid) else { return }
         let app = NSRunningApplication(processIdentifier: target.pid)
@@ -1838,7 +1537,7 @@ final class TitleBarWindowSnap {
     /// Asked when a delayed full-screen step comes due (S05: it ran even after
     /// AOM or the app was paused, the screen locked or the app quit).
     @MainActor
-    private func delayedStepAllowed(_ target: WindowManager.Target) -> Bool {
+    func delayedStepAllowed(_ target: WindowManager.Target) -> Bool {
         let app = NSRunningApplication(processIdentifier: target.pid)
         return SwishDelayedTasks.mayRun(allowed: allowedNow, appPaused: Self.appPaused(target.pid),
                                         screenLocked: ScreenLock.isLocked,
@@ -1932,7 +1631,7 @@ final class TitleBarWindowSnap {
         return role == kAXToolbarRole as String
     }
 
-    private static func isFullscreen(_ target: WindowManager.Target) -> Bool {
+    static func isFullscreen(_ target: WindowManager.Target) -> Bool {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(target.window, "AXFullScreen" as CFString, &value) == .success
             && (value as? Bool) == true
@@ -1944,7 +1643,7 @@ final class TitleBarWindowSnap {
     }
 
     @MainActor
-    private func scheduleTimeout() {
+    func scheduleTimeout() {
         timeout?.cancel()
         let item = DispatchWorkItem {
             // A commit in flight owns the overlay until it lands.
@@ -1974,457 +1673,10 @@ final class TitleBarWindowSnap {
         NSRunningApplication(processIdentifier: target.pid)?.activate(options: [])
     }
 
-    // MARK: Keyboard hotkeys (3.3.2, Swish's Advanced tab)
-
-    /// From `KeyboardMonitor`'s event tap, AOM's global shortcut path (after
-    /// explicit bindings and the clipboard and capture shortcuts): ⌃⌥ and one
-    /// of the chosen keys swipes the front window that way. True consumes the
-    /// key. Off, paused, AOM in front, or any other key: it goes on to the app.
-    @MainActor
-    func handleHotKey(keyCode: UInt16, modifiers flags: NSEvent.ModifierFlags, secureInput: Bool = false) -> Bool {
-        // Secure input (a password field) or a paused keyboard: the key goes on.
-        guard hotkeys != .off, !secureInput, hotkeyAllowedNow,
-              let command = SwishSnap.hotkeyCommand(keyCode: keyCode, modifiers: flags, scheme: hotkeys,
-                                                    center: Self.hotkeyCenter(), roles: .load(.standard)),
-              let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              !Self.appPaused(front.processIdentifier) else { return false }
-        let pid = front.processIdentifier
-        // The Accessibility work runs once the tap callback has returned.
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated { TitleBarWindowSnap.shared.hotkey(command, pid: pid) }
-        }
-        return true
-    }
-
-    /// The center key of the ⌃⌥ hotkeys (Swish's "Center: Esc | ⌫ | ↩"), a
-    /// `SwishSnap.HotkeyCenterKey` raw value: "escape" (default),
-    /// "backspace", "return" or "off". Only while the hotkeys are on.
-    static let hotkeyCenterKey = "AOMTitleBarSnapHotkeyCenter"
-
-    static func hotkeyCenter(_ defaults: UserDefaults = .standard) -> SwishSnap.HotkeyCenterKey {
-        defaults.string(forKey: hotkeyCenterKey).flatMap(SwishSnap.HotkeyCenterKey.init(rawValue:)) ?? .escape
-    }
-
+    /// The tab a tap and hold rests on, which lifting detaches (F02).
+    @MainActor var heldTab: (tab: AXUIElement, target: WindowManager.Target)?
     /// The commit in flight came from a hotkey: the pointer stays where it is.
-    @MainActor private var keyboardCommit = false
-
-    /// A hotkey press is a gesture on the front window: the same chaining
-    /// from its place, the same commit (`WindowManager.applySnap`) and the
-    /// same history as a title-bar swipe. ⌃⌥ belong to the chord, so the
-    /// gesture's roles are the ones the command names: none for a plain
-    /// swipe, Screen (move to the display that way), Secondary (3 × 2 grid,
-    /// up almost-maximizes); the center key restores or centres.
-    @MainActor
-    private func hotkey(_ command: SwishSnap.HotkeyCommand, pid: pid_t) {
-        guard hotkeyAllowedNow, !committing, target == nil, pid != ProcessInfo.processInfo.processIdentifier,
-              !Self.appPaused(pid),
-              let window = Self.focusedWindow(of: pid), let frame = Self.boundedFrame(of: window) else { return }
-        let roles: Set<SwishSnap.ModifierRole>
-        let direction: SwishSnap.Direction?
-        switch command {
-        case .swipe(let way): roles = []; direction = way
-        case .screen(let way): roles = [.screen]; direction = way
-        case .secondary(let way): roles = [.secondary]; direction = way
-        case .center: roles = []; direction = nil
-        }
-        let capture = Capture(mouse: NSEvent.mouseLocation, window: window, frame: frame,
-                              at: ProcessInfo.processInfo.systemUptime)
-        // `adopt` asks whether the window is in full screen: bounded too.
-        AXUIElementSetMessagingTimeout(window.window, 0.25)
-        let adopted = adopt(capture, roles: roles)
-        AXUIElementSetMessagingTimeout(window.window, 0)
-        guard adopted, let visible = targetVisible else { reset(); return }
-        // A key never completes a half-done "twice" gesture.
-        repeating = nil
-        let next: Plan?
-        if let direction {
-            next = plan(for: SwishSnap.Stroke(direction), target: window, visible: visible, start: frame)
-            GestureLog.shared.logFromAnyThread("Snap hotkey \(SwishSnap.arrow(direction))", level: .detect)
-        } else {
-            // Swish: "Press the center key to center & unsnap."
-            next = restorePlan(target: window, visible: visible, start: frame)
-            GestureLog.shared.logFromAnyThread("Snap hotkey: center", level: .detect)
-        }
-        guard let next else { reset(); return }
-        plan = next
-        if let action = next.action {
-            run(action, plan: next, target: window, start: frame)
-            return
-        }
-        keyboardCommit = true
-        commitFrame(next.rect, target: window, anchorVisible: visible, start: frame,
-                    restoring: next.place == nil, place: next.place)
-    }
-
-    /// The app's focused window, asked with a bounded wait.
-    private static func focusedWindow(of pid: pid_t) -> WindowManager.Target? {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return WindowManager.Target(window: value as! AXUIElement, pid: pid)
-    }
-
-    /// A window's frame with a bounded wait (a busy app answers late or not at
-    /// all); the element goes back to the default timeout for the commit's writes.
-    private static func boundedFrame(of target: WindowManager.Target, timeout: Float = 0.25) -> CGRect? {
-        AXUIElementSetMessagingTimeout(target.window, timeout)
-        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        return WindowManager.shared.frame(of: target)
-    }
-
-    /// Minimized and full-screen windows are left where macOS keeps them.
-    private static func isMinimizedOrFullscreen(_ target: WindowManager.Target) -> Bool {
-        AXUIElementSetMessagingTimeout(target.window, 0.25)
-        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        var minimized: CFTypeRef?
-        if AXUIElementCopyAttributeValue(target.window, kAXMinimizedAttribute as CFString, &minimized) == .success,
-           (minimized as? Bool) == true { return true }
-        return isFullscreen(target)
-    }
-
-    // MARK: Drag to unsnap and resizing adjacent windows (3.3.2)
-
-    /// A global left-button monitor (like `CustomSnapZoneMonitor`), present
-    /// only while the history holds windows and one of the two options is on.
-    /// Global monitors never see AOM's own windows.
-    @MainActor
-    private func updateMouseMonitor() {
-        let wanted = active && !PresetManager.isRunningTests && !PresetManager.isUIPreview
-            && !history.entries.isEmpty && (Self.dragUnsnapOn() || Self.resizeAdjacentOn())
-        if wanted, mouseMonitor == nil {
-            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
-                // Global monitors call back on the main thread.
-                let type = event.type
-                MainActor.assumeIsolated { TitleBarWindowSnap.shared.mouseEvent(type) }
-            }
-        } else if !wanted, let monitor = mouseMonitor {
-            NSEvent.removeMonitor(monitor)
-            mouseMonitor = nil
-            drag = nil
-        }
-    }
-
-    /// Down: note the snapped windows sharing an edge near the pointer. First
-    /// drag: the one hit-test, for a snapped window's title bar. Later drags:
-    /// once that window really moves, give it its old size under the pointer.
-    /// Up: let neighbours follow a resized edge.
-    @MainActor
-    private func mouseEvent(_ type: NSEvent.EventType) {
-        guard !history.entries.isEmpty else { drag = nil; return }
-        let mouse = NSEvent.mouseLocation
-        let point = CGPoint(x: mouse.x, y: primaryTop - mouse.y)
-        switch type {
-        case .leftMouseDown:
-            drag = nil
-            guard mouseAllowedNow, !committing else { return }
-            var state = DragState(down: point)
-            if Self.resizeAdjacentOn() { state.neighbours = neighbourFrames(near: point) }
-            drag = state
-        case .leftMouseDragged:
-            guard var state = drag else { return }
-            if !state.probed {
-                state.probed = true
-                // Swish: "Use the secondary modifier to temporarily disable Drag to Unsnap."
-                if SwishSnap.dragUnsnapApplies(enabled: Self.dragUnsnapOn(), held: SwishSnap.heldRoles()), mouseAllowedNow {
-                    state.unsnap = unsnapCandidate(at: state.down, pointer: point)
-                }
-            }
-            if let candidate = state.unsnap {
-                let now = ProcessInfo.processInfo.systemUptime
-                if now - state.lastProbe >= 0.05 {
-                    state.lastProbe = now
-                    let frame = Self.boundedFrame(of: candidate.target)
-                    if let frame, WindowGeometry.windowActuallyMoved(from: candidate.snapped, to: frame) {
-                        state.unsnap = nil
-                        unsnapDrag(candidate, grab: state.down, pointer: point)
-                    } else if frame.map({ abs($0.width - candidate.snapped.width) > 4
-                                            || abs($0.height - candidate.snapped.height) > 4 }) ?? true {
-                        // Resized (its top edge sits in the title-bar band) or gone: no unsnap.
-                        state.unsnap = nil
-                    }
-                }
-            }
-            drag = state
-        case .leftMouseUp:
-            let state = drag
-            drag = nil
-            guard let state, state.probed, state.neighbours.count >= 2, mouseAllowedNow, !committing else { return }
-            followResize(from: state.neighbours)
-        default:
-            break
-        }
-    }
-
-    /// The snapped window whose title bar the drag started on, while it still
-    /// sits where it was snapped (it may already have followed the pointer a
-    /// few points, at its snapped size) and has a frame from before to go back to.
-    @MainActor
-    private func unsnapCandidate(at down: CGPoint, pointer: CGPoint) -> DragState.Unsnap? {
-        let mouse = CGPoint(x: down.x, y: primaryTop - down.y)
-        // The window server names the window's owner; the hit-test goes to
-        // that app, bounded (3.3.2 review), as for the title-bar swipe.
-        guard let under = DockLookup.windowUnder(mouse), under.layer == 0,
-              under.pid != ProcessInfo.processInfo.processIdentifier,
-              let hit = WindowManager.shared.titleBarTarget(atMousePoint: mouse, pid: under.pid),
-              hit.target.pid != ProcessInfo.processInfo.processIdentifier, mayWriteBackground(hit.target) else { return nil }
-        let key = Self.key(hit.target)
-        guard let entry = history.entries[key], entry.place != nil,
-              !WindowGeometry.close(entry.original, entry.snapped),
-              let frame = Self.boundedFrame(of: hit.target),
-              abs(frame.width - entry.snapped.width) <= 3, abs(frame.height - entry.snapped.height) <= 3,
-              hypot(frame.minX - entry.snapped.minX, frame.minY - entry.snapped.minY)
-                <= hypot(pointer.x - down.x, pointer.y - down.y) + 4,
-              hit.onTitleBar || SwishSnap.titleBarHit(pointerTopLeft: down, windowFrame: entry.snapped),
-              down.y >= entry.snapped.minY, down.y - entry.snapped.minY <= SwishSnap.toolbarBand else { return nil }
-        return DragState.Unsnap(target: hit.target, key: key, snapped: entry.snapped, original: entry.original)
-    }
-
-    /// Swish and Windows: the dragged window gets its pre-snap size under the
-    /// pointer, which keeps its place along the title bar; the window is no
-    /// longer snapped, so its history entry goes.
-    @MainActor
-    private func unsnapDrag(_ candidate: DragState.Unsnap, grab: CGPoint, pointer: CGPoint) {
-        let frame = SwishSnap.unsnapDragFrame(snapped: candidate.snapped, original: candidate.original.size,
-                                              grab: grab, pointer: pointer)
-        // Asked again right before the write (S03).
-        guard mouseAllowedNow, mayWriteBackground(candidate.target) else { return }
-        AXUIElementSetMessagingTimeout(candidate.target.window, 0.25)
-        let resized = WindowManager.shared.setFrame(frame, of: candidate.target)
-        AXUIElementSetMessagingTimeout(candidate.target.window, 0)
-        history.forget(key: candidate.key)
-        snapTargets.removeValue(forKey: candidate.key)
-        // Not from inside the monitor's own callback.
-        DispatchQueue.main.async { MainActor.assumeIsolated { TitleBarWindowSnap.shared.updateMouseMonitor() } }
-        GestureLog.shared.logFromAnyThread(resized ? "Drag to unsnap: the window is back to its size from before the snap"
-                                                   : "Drag to unsnap: the window refused its earlier size",
-                                           level: resized ? .action : .error)
-    }
-
-    /// The snapped windows sharing an edge near the button going down, read
-    /// now: at least two still where they were snapped, or none.
-    @MainActor
-    private func neighbourFrames(near point: CGPoint) -> [String: CGRect] {
-        guard history.entries.count >= 2 else { return [:] }
-        let snapped = history.entries.compactMapValues { $0.place != nil ? $0.snapped : nil }
-        let keys = SwishSnap.edgeCandidates(at: point, frames: snapped, tolerance: Self.adjacencyTolerance(margin: margin))
-        guard keys.count >= 2 else { return [:] }
-        var frames: [String: CGRect] = [:]
-        for key in keys {
-            guard let target = snapTargets[key], let recorded = snapped[key], mayWriteBackground(target),
-                  let frame = Self.boundedFrame(of: target), WindowGeometry.close(frame, recorded) else { continue }
-            frames[key] = frame
-        }
-        return frames.count >= 2 ? frames : [:]
-    }
-
-    /// Swish's "Drag the divider to resize multiple windows at once", in one
-    /// pass on mouse-up: if one of the windows was resized along an edge it
-    /// shared with the others, they follow it. All of them stay snapped.
-    @MainActor
-    private func followResize(from before: [String: CGRect]) {
-        var after: [String: CGRect] = [:]
-        for key in before.keys {
-            if let target = snapTargets[key], let frame = Self.boundedFrame(of: target) { after[key] = frame }
-        }
-        let moves = SwishSnap.adjacentMoves(before: before, after: after,
-                                            tolerance: Self.adjacencyTolerance(margin: margin))
-        guard !moves.isEmpty else { return }
-        for (key, frame) in after where moves[key] == nil {
-            if let old = before[key], !WindowGeometry.close(old, frame) { history.moveSnapped(key: key, to: frame) }
-        }
-        GestureLog.shared.logFromAnyThread("Resize adjacent: \(moves.count) window(s) follow the shared edge", level: .action)
-        let screens = WindowManager.shared.screens()
-        let writes: [(key: String, target: WindowManager.Target, frame: CGRect, anchor: CGRect?)] = moves.compactMap { key, frame in
-            guard let target = snapTargets[key] else { return nil }
-            let anchor = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)).map { index -> CGRect in
-                let area = Self.snapArea(screens[index].visible)
-                return margin > 0 ? area.insetBy(dx: margin, dy: margin) : area
-            }
-            return (key, target, frame, anchor)
-        }
-        // One at a time, the pause asked again right before each write (S03).
-        SwishGatedBatch.run(writes.sorted { $0.key < $1.key }[...], mayWrite: { write in
-            MainActor.assumeIsolated {
-                let service = TitleBarWindowSnap.shared
-                return service.mouseAllowedNow && service.mayWriteBackground(write.target)
-            }
-        }, apply: { write, done in
-            MainActor.assumeIsolated {
-                WindowManager.shared.applySnap(write.frame, target: write.target, visible: write.anchor) { actual in
-                    MainActor.assumeIsolated {
-                        if let actual { TitleBarWindowSnap.shared.history.moveSnapped(key: write.key, to: actual) }
-                        done()
-                    }
-                }
-            }
-        })
-    }
-
-    // MARK: Re-snapping after display changes (3.3.2)
-
-    /// The displays are about to change (the reconfiguration callback's begin
-    /// flag, before macOS moves windows off a display that goes away): note
-    /// which snapped windows still sit where they were snapped.
-    @MainActor
-    fileprivate func displaysWillChange() {
-        guard resnapKeys == nil, active, Self.resnapOn(), !history.entries.isEmpty else { return }
-        resnapKeys = snappedInPlace()
-        scheduleResnap()
-    }
-
-    /// The displays changed (also the Dock or a resolution change, which may
-    /// not pass through the reconfiguration callback): re-snap once settled.
-    @MainActor
-    private func displaysChanged() {
-        guard active, Self.resnapOn(), !history.entries.isEmpty else { resnapKeys = nil; return }
-        if resnapKeys == nil { resnapKeys = snappedInPlace() }
-        scheduleResnap()
-    }
-
-    @MainActor
-    private func scheduleResnap() {
-        resnapWork?.cancel()
-        let item = DispatchWorkItem { MainActor.assumeIsolated { TitleBarWindowSnap.shared.resnap() } }
-        resnapWork = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, Self.resnapDelaySeconds()), execute: item)
-    }
-
-    /// The history windows still at the frame AOM snapped them to: bounded
-    /// reads, and no more than half a second in all (hung apps are skipped).
-    @MainActor
-    private func snappedInPlace() -> Set<String> {
-        var keys = Set<String>()
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.5
-        for (key, entry) in history.entries where entry.place != nil {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { break }
-            guard let target = snapTargets[key], let frame = Self.boundedFrame(of: target, timeout: 0.15),
-                  WindowGeometry.close(frame, entry.snapped) else { continue }
-            keys.insert(key)
-        }
-        return keys
-    }
-
-    private struct Resnap {
-        let key: String
-        let target: WindowManager.Target
-        let frame: CGRect
-        let anchor: CGRect
-    }
-
-    /// Swish's "Resnapping after …": each window still snapped when the
-    /// displays changed gets its place again on the display it is on now.
-    @MainActor
-    private func resnap() {
-        resnapWork = nil
-        let keys = resnapKeys ?? []
-        resnapKeys = nil
-        guard !keys.isEmpty, Self.resnapOn(), resnapAllowedNow else { return }
-        let screens = WindowManager.shared.screens()
-        let frames = screens.map(\.frame)
-        let areas = screens.map { Self.snapArea($0.visible) }
-        let margin = self.margin
-        // 7.27: the windows' frames are read (Accessibility IPC, up to a
-        // second for many windows) on a utility queue, not the main thread;
-        // the moves are applied back on main.
-        let candidates = keys.sorted().compactMap { key -> (String, SwishSnap.Place, WindowManager.Target)? in
-            guard let place = history.entries[key]?.place, let target = snapTargets[key], mayWriteBackground(target) else { return nil }
-            return (key, place, target)
-        }
-        guard !candidates.isEmpty else { return }
-        DispatchQueue.global(qos: .userInitiated).async {
-            var moves: [Resnap] = []
-            let deadline = ProcessInfo.processInfo.systemUptime + 1
-            for (key, place, target) in candidates {
-                guard ProcessInfo.processInfo.systemUptime < deadline else { break }
-                guard !Self.isMinimizedOrFullscreen(target),
-                      let current = Self.boundedFrame(of: target),
-                      let frame = SwishSnap.resnapFrame(place: place, current: current, screens: frames, areas: areas,
-                                                        margin: margin),
-                      let index = WindowGeometry.screenIndex(for: frame, screens: frames) else { continue }
-                let anchor = margin > 0 ? areas[index].insetBy(dx: margin, dy: margin) : areas[index]
-                moves.append(Resnap(key: key, target: target, frame: frame, anchor: anchor))
-            }
-            guard !moves.isEmpty else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    let service = TitleBarWindowSnap.shared
-                    guard service.resnapAllowedNow else { return }
-                    GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
-                    service.applyResnaps(moves[...])
-                }
-            }
-        }
-    }
-
-    /// One window at a time, each once the last has landed; right before each
-    /// write the pause, AOM's own and the window's app's, is asked again (S03).
-    @MainActor
-    private func applyResnaps(_ moves: ArraySlice<Resnap>) {
-        SwishGatedBatch.run(moves, mayWrite: { move in
-            MainActor.assumeIsolated {
-                let service = TitleBarWindowSnap.shared
-                return service.resnapAllowedNow && service.mayWriteBackground(move.target)
-            }
-        }, apply: { move, done in
-            MainActor.assumeIsolated {
-                WindowManager.shared.applySnap(move.frame, target: move.target, visible: move.anchor) { actual in
-                    MainActor.assumeIsolated {
-                        if let actual { TitleBarWindowSnap.shared.history.moveSnapped(key: move.key, to: actual) }
-                        done()
-                    }
-                }
-            }
-        }, finished: { written in
-            if written < moves.count {
-                GestureLog.shared.logFromAnyThread("Resnapping: \(moves.count - written) window(s) skipped (paused)",
-                                                   level: .detect)
-            }
-        })
-    }
-
-    /// Whether AOM may write to a window it is not gesturing on (re-snapping,
-    /// resizing a neighbour, drag to unsnap): never one of AOM's own, never
-    /// one of an app paused in AOM (S03: these used the frontmost app's pause).
-    @MainActor
-    private func mayWriteBackground(_ target: WindowManager.Target) -> Bool {
-        SwishSnap.mayWriteBackground(ownApp: target.pid == ProcessInfo.processInfo.processIdentifier,
-                                     appPaused: Self.appPaused(target.pid))
-    }
-
-    /// The pause rules for the other inputs: hotkeys answer to keyboard
-    /// pauses, the mouse handlers to pointer ones, re-snapping to a paused AOM.
-    @MainActor private var hotkeyAllowedNow: Bool {
-        Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.keyboard))
-    }
-    @MainActor private var mouseAllowedNow: Bool {
-        Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.mouse))
-    }
-    @MainActor private var resnapAllowedNow: Bool {
-        Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.system))
-    }
-
-    @MainActor private static func key(_ target: WindowManager.Target) -> String {
-        "\(target.pid):\(CFHash(target.window))"
-    }
-
-    /// The per-app pause for the app that owns a window (main thread).
-    @MainActor private static func appPaused(_ pid: pid_t) -> Bool {
-        TriggerSuppression.shared.isPaused(forApp: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
-    }
-
-    private static func flag(_ key: String, default fallback: Bool) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
-    }
-
-    @MainActor private var hapticsOn: Bool { Self.flag(Self.hapticKey, default: true) }
-
-    @MainActor private var primaryTop: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
-
-    @MainActor
-    private var margin: CGFloat { Self.margin() }
+    @MainActor var keyboardCommit = false
 }
 
 /// `CGDisplayRegisterReconfigurationCallback` for re-snapping: the begin flag
@@ -2436,4 +1688,5 @@ private let aomSnapDisplaysReconfiguring: CGDisplayReconfigurationCallBack = { _
     } else {
         DispatchQueue.main.async { MainActor.assumeIsolated { TitleBarWindowSnap.shared.displaysWillChange() } }
     }
+
 }

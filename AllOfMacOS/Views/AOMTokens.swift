@@ -350,16 +350,16 @@ enum AOMColor {
     /// Increase Contrast darkens them further (#145C26, #8A3E00, #A00F14), so
     /// they keep 4.5:1 on the stronger tone washes that mode draws; in dark
     /// mode the system colours bring their own high-contrast variants.
-    static let successText = Color.aomDynamic(light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1), dark: .systemGreen,
-                                              highContrastLight: NSColor(srgbRed: 0.078, green: 0.361, blue: 0.149, alpha: 1))
-    static let warningText = Color.aomDynamic(light: NSColor(srgbRed: 0.698, green: 0.314, blue: 0, alpha: 1), dark: .systemOrange,
-                                              highContrastLight: NSColor(srgbRed: 0.541, green: 0.243, blue: 0, alpha: 1))
-    static let dangerText = Color.aomDynamic(light: NSColor(srgbRed: 0.769, green: 0.086, blue: 0.110, alpha: 1), dark: .systemRed,
-                                             highContrastLight: NSColor(srgbRed: 0.627, green: 0.059, blue: 0.078, alpha: 1))
+    static let successText = Color.aomDynamic(light: AOMStatusInk.success.light, dark: .systemGreen,
+                                              highContrastLight: AOMStatusInk.success.highContrast)
+    static let warningText = Color.aomDynamic(light: AOMStatusInk.warning.light, dark: .systemOrange,
+                                              highContrastLight: AOMStatusInk.warning.highContrast)
+    static let dangerText = Color.aomDynamic(light: AOMStatusInk.danger.light, dark: .systemRed,
+                                             highContrastLight: AOMStatusInk.danger.highContrast)
     /// 7.36 (UX-12): blue text (rain chances) at 4.5:1 — #0058D0 on white,
     /// #00449F with Increase Contrast; the system blue in dark mode.
-    static let blueText = Color.aomDynamic(light: NSColor(srgbRed: 0, green: 0.345, blue: 0.816, alpha: 1), dark: .systemBlue,
-                                           highContrastLight: NSColor(srgbRed: 0, green: 0.267, blue: 0.624, alpha: 1))
+    static let blueText = Color.aomDynamic(light: AOMStatusInk.blue.light, dark: .systemBlue,
+                                           highContrastLight: AOMStatusInk.blue.highContrast)
 
     // Interaction layer
     /// Keyboard focus ring for custom focusable views (the system colour).
@@ -647,15 +647,43 @@ extension Color {
     static func aomDynamic(light: NSColor, dark: NSColor,
                            highContrastLight: NSColor? = nil, highContrastDark: NSColor? = nil) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
-                                               .accessibilityHighContrastDarkAqua]) {
-            case .darkAqua: return dark
-            case .accessibilityHighContrastDarkAqua: return highContrastDark ?? dark
-            case .accessibilityHighContrastAqua: return highContrastLight ?? light
-            default: return light
-            }
+            AOMColorVariant.pick(appearance.bestMatch(from: AOMColorVariant.names), light: light, dark: dark,
+                                 highContrastLight: highContrastLight, highContrastDark: highContrastDark)
         })
     }
+}
+
+/// 7.36 (UX-12): which variant an appearance gets, apart from the colour so
+/// a test can ask for Increase Contrast (an `NSAppearance` can't be made in
+/// that mode outside it).
+enum AOMColorVariant {
+    static let names: [NSAppearance.Name] = [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
+
+    static func pick(_ match: NSAppearance.Name?, light: NSColor, dark: NSColor,
+                     highContrastLight: NSColor?, highContrastDark: NSColor?) -> NSColor {
+        switch match {
+        case .darkAqua?: return dark
+        case .accessibilityHighContrastDarkAqua?: return highContrastDark ?? dark
+        case .accessibilityHighContrastAqua?: return highContrastLight ?? light
+        default: return light
+        }
+    }
+}
+
+/// 7.36 (UX-12): the status text colours in light mode, plain and with
+/// Increase Contrast (#1E7B34/#145C26, #B25000/#8A3E00, #C4161C/#A00F14,
+/// #0058D0/#00449F). The plain ones keep 4.5:1 on white and on a 12 % tone
+/// wash; the darker ones on the 22 % wash Increase Contrast draws. Dark mode
+/// uses the system colours, which bring their own high-contrast variants.
+enum AOMStatusInk {
+    static let success = (light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1),
+                          highContrast: NSColor(srgbRed: 0.078, green: 0.361, blue: 0.149, alpha: 1))
+    static let warning = (light: NSColor(srgbRed: 0.698, green: 0.314, blue: 0, alpha: 1),
+                          highContrast: NSColor(srgbRed: 0.541, green: 0.243, blue: 0, alpha: 1))
+    static let danger = (light: NSColor(srgbRed: 0.769, green: 0.086, blue: 0.110, alpha: 1),
+                         highContrast: NSColor(srgbRed: 0.627, green: 0.059, blue: 0.078, alpha: 1))
+    static let blue = (light: NSColor(srgbRed: 0, green: 0.345, blue: 0.816, alpha: 1),
+                       highContrast: NSColor(srgbRed: 0, green: 0.267, blue: 0.624, alpha: 1))
 }
 
 

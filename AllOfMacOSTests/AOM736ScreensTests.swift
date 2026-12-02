@@ -221,19 +221,13 @@ final class AOM736ScreensTests: XCTestCase {
 
     // MARK: UX-12 — Increase Contrast
 
-    private func resolved(_ color: Color, _ name: NSAppearance.Name) -> NSColor {
-        let dynamic = NSColor(color)
-        var result = dynamic
-        NSAppearance(named: name)?.performAsCurrentDrawingAppearance { result = dynamic.usingColorSpace(.sRGB) ?? dynamic }
-        return result
-    }
-
     private func luminance(_ color: NSColor) -> Double {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
         func channel(_ value: CGFloat) -> Double {
             let v = Double(value)
             return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
         }
-        return 0.2126 * channel(color.redComponent) + 0.7152 * channel(color.greenComponent) + 0.0722 * channel(color.blueComponent)
+        return 0.2126 * channel(rgb.redComponent) + 0.7152 * channel(rgb.greenComponent) + 0.0722 * channel(rgb.blueComponent)
     }
 
     private func contrast(_ a: NSColor, _ b: NSColor) -> Double {
@@ -241,22 +235,52 @@ final class AOM736ScreensTests: XCTestCase {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
+    /// White under a tone wash of `amount` (12 % normally, 22 % with Increase Contrast).
+    private func washed(_ tone: NSColor, _ amount: CGFloat) -> NSColor {
+        let rgb = tone.usingColorSpace(.sRGB) ?? tone
+        return NSColor(srgbRed: 1 - amount * (1 - rgb.redComponent), green: 1 - amount * (1 - rgb.greenComponent),
+                       blue: 1 - amount * (1 - rgb.blueComponent), alpha: 1)
+    }
+
     func testStatusTextKeepsItsContrastWithIncreaseContrast() {
         let white = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        for (name, color, wash) in [("success", AOMColor.successText, NSColor.systemGreen),
-                                    ("warning", AOMColor.warningText, NSColor.systemOrange),
-                                    ("danger", AOMColor.dangerText, NSColor.systemRed),
-                                    ("blue", AOMColor.blueText, NSColor.systemBlue)] {
-            let normal = resolved(color, .aqua), high = resolved(color, .accessibilityHighContrastAqua)
-            XCTAssertGreaterThanOrEqual(contrast(normal, white), 4.5, name)
-            XCTAssertLessThan(luminance(high), luminance(normal), "\(name) is darker with Increase Contrast")
-            // On the stronger (22 %) tone wash that mode draws behind pills.
-            let tone = wash.usingColorSpace(.sRGB) ?? wash
-            let washed = NSColor(srgbRed: 1 - 0.22 * (1 - tone.redComponent), green: 1 - 0.22 * (1 - tone.greenComponent),
-                                 blue: 1 - 0.22 * (1 - tone.blueComponent), alpha: 1)
-            XCTAssertGreaterThanOrEqual(contrast(high, washed), 4.5, "\(name) on its wash")
+        // The light system tones (#34C759, #FF9500, #FF3B30, #007AFF) as the washes draw them.
+        let inks: [(String, (light: NSColor, highContrast: NSColor), NSColor)] = [
+            ("success", AOMStatusInk.success, NSColor(srgbRed: 0.204, green: 0.780, blue: 0.349, alpha: 1)),
+            ("warning", AOMStatusInk.warning, NSColor(srgbRed: 1, green: 0.584, blue: 0, alpha: 1)),
+            ("danger", AOMStatusInk.danger, NSColor(srgbRed: 1, green: 0.231, blue: 0.188, alpha: 1)),
+            ("blue", AOMStatusInk.blue, NSColor(srgbRed: 0, green: 0.478, blue: 1, alpha: 1))]
+        for (name, ink, tone) in inks {
+            XCTAssertGreaterThanOrEqual(contrast(ink.light, white), 4.5, "\(name) on white")
+            XCTAssertGreaterThanOrEqual(contrast(ink.light, washed(tone, 0.12)), 4.5, "\(name) on its 12 % wash")
+            XCTAssertLessThan(luminance(ink.highContrast), luminance(ink.light), "\(name) is darker with Increase Contrast")
+            XCTAssertGreaterThanOrEqual(contrast(ink.highContrast, washed(tone, 0.22)), 4.5, "\(name) on its 22 % wash")
         }
+        // The provider hands Increase Contrast its own variant.
+        let (light, dark, high) = (AOMStatusInk.success.light, NSColor.systemGreen, AOMStatusInk.success.highContrast)
+        XCTAssertEqual(AOMColorVariant.pick(.accessibilityHighContrastAqua, light: light, dark: dark,
+                                            highContrastLight: high, highContrastDark: nil), high)
+        XCTAssertEqual(AOMColorVariant.pick(.aqua, light: light, dark: dark, highContrastLight: high, highContrastDark: nil), light)
+        XCTAssertEqual(AOMColorVariant.pick(.accessibilityHighContrastDarkAqua, light: light, dark: dark,
+                                            highContrastLight: high, highContrastDark: nil), dark, "dark keeps the system colour")
         XCTAssertGreaterThan(AOMLine.railOpacity(increasedContrast: true), AOMLine.railOpacity(increasedContrast: false))
+    }
+
+    // MARK: Review P2-02 — the largest files split by feature
+
+    func testTheLargestFilesAreSplitByFeature() throws {
+        func lines(_ path: String) throws -> Int {
+            try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n").count
+        }
+        for path in ["Services/TitleBarWindowSnap.swift", "Views/HomeDashboardView.swift", "Services/AppAudioEngine.swift"] {
+            XCTAssertLessThan(try lines(path), 2_000, path)
+        }
+        let gestures = try String(contentsOf: Self.app.appendingPathComponent("Services/TitleBarWindowSnap+Gestures.swift"), encoding: .utf8)
+        XCTAssertTrue(gestures.contains("func handleHotKey(keyCode: UInt16, modifiers flags: NSEvent.ModifierFlags, secureInput: Bool = false) -> Bool"),
+                      "the hotkey entry point keeps its signature")
+        XCTAssertTrue(gestures.contains("func displaysWillChange()"))
+        let workspace = try String(contentsOf: Self.app.appendingPathComponent("Views/Workspace/WorkspaceCards.swift"), encoding: .utf8)
+        XCTAssertTrue(workspace.contains("static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity]"))
     }
 
     // MARK: Steps 4–5 screens

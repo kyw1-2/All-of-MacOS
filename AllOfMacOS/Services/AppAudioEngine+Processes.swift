@@ -1,0 +1,375 @@
+import AppKit
+import Accelerate
+import CoreAudio
+import AudioToolbox
+import AVFoundation
+import Darwin
+import os
+
+// 7.36 (review P2-02): split out of AppAudioEngine.swift — the process
+// hierarchy (which app a helper plays for), the running audio apps, and gain,
+// mute and the session lifecycle. Core Audio plumbing stays in the engine.
+
+@available(macOS 14.2, *)
+extension AppAudioEngine {
+    // MARK: - Process Hierarchy & Helpers
+
+    private static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
+        if size == MemoryLayout<proc_bsdinfo>.size {
+            return pid_t(info.pbi_ppid)
+        }
+        return nil
+    }
+
+    private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
+    private static let responsiblePID: ResponsiblePID? = {
+        // Optional system SPI. Its absence falls back to ancestry and bundle
+        // identity; never guess that every WebKit helper belongs to Safari.
+        guard let handle = dlopen(nil, RTLD_LAZY) else { return nil }
+        defer { dlclose(handle) }
+        guard let symbol = dlsym(handle, "responsibility_get_pid_responsible_for_pid") else { return nil }
+        return unsafeBitCast(symbol, to: ResponsiblePID.self)
+    }()
+
+    private static func mainApp(for pid: pid_t,
+                                lookup: AudioOwnerLookup<NSRunningApplication> = AudioOwnerLookup { pid in
+                                    guard let app = NSRunningApplication(processIdentifier: pid),
+                                          app.activationPolicy == .regular else { return nil }
+                                    return app
+                                }) -> NSRunningApplication? {
+        if let app = lookup.value(for: pid) {
+            return app
+        }
+        if let responsible = responsiblePID?(pid), responsible > 1, responsible != pid,
+           let app = lookup.value(for: responsible) {
+            return app
+        }
+        var current = pid
+        for _ in 0..<12 {
+            guard let ppid = parentPID(of: current), ppid > 1 else { break }
+            if let app = lookup.value(for: ppid) {
+                return app
+            }
+            current = ppid
+        }
+        return nil
+    }
+
+    /// Resolving an owner scans every running app, and the sweep used to do that
+    /// once per process object. Short-lived memoisation keeps the answer stable
+    /// within a sweep without changing behaviour when an app really does change.
+    /// 3.4.43: a process's owner is fixed when it starts, and launch, terminate
+    /// and newly regular owners clear the cache, so the TTL is only a backstop.
+    /// At 5 s, every expiry re-ran the fallback, which asks LaunchServices once
+    /// per running app (`-[NSRunningApplication processIdentifier]`).
+    /// A helper's owning app does not change while the helper lives; PID
+    /// reuse and apps that turn regular late reset the cache themselves. 120 s
+    /// (30 s until 6.3.2) keeps every cached owner from expiring together
+    /// into a burst of synchronous LaunchServices lookups every half minute.
+    static let ownerResolutionTTL: TimeInterval = 120
+
+    /// Sweeps run on the audio control queue and, for a few callers, on main;
+    /// the cache is shared under a lock. A reset bumps the generation, so a
+    /// resolution that started before it is not stored after it.
+    private struct OwnerResolutionCache: Sendable {
+        struct Entry: Sendable {
+            let owner: pid_t?
+            let at: TimeInterval
+        }
+        var entries: [pid_t: Entry] = [:]
+        var generation: UInt64 = 0
+    }
+    private static let ownerResolution = OSAllocatedUnfairLock(initialState: OwnerResolutionCache())
+
+    /// Callable from any thread (app launch/quit, newly regular owners).
+    nonisolated static func resetOwnerResolution() {
+        ownerResolution.withLock { cache in
+            cache.entries.removeAll(keepingCapacity: true)
+            cache.generation &+= 1
+        }
+    }
+
+    static func owner(of object: AudioObjectID, pid: pid_t, lookup: AudioOwnerLookup<NSRunningApplication>, fallback: () -> [AudioOwnerIdentity]) -> pid_t? {
+        let now = ProcessInfo.processInfo.systemUptime
+        let (hit, generation) = ownerResolution.withLock { ($0.entries[pid], $0.generation) }
+        if let hit, now - hit.at < ownerResolutionTTL { return hit.owner }
+        let owner = resolveOwner(of: object, pid: pid, lookup: lookup, fallback: fallback)
+        ownerResolution.withLock { cache in
+            guard cache.generation == generation else { return }
+            if cache.entries.count > 512 { cache.entries.removeAll(keepingCapacity: true) }
+            cache.entries[pid] = OwnerResolutionCache.Entry(owner: owner, at: now)
+        }
+        return owner
+    }
+
+    private static func resolveOwner(of object: AudioObjectID, pid: pid_t, lookup: AudioOwnerLookup<NSRunningApplication>, fallback: () -> [AudioOwnerIdentity]) -> pid_t? {
+        if let app = mainApp(for: pid, lookup: lookup) { return app.processIdentifier }
+        let bundleID = AudioOutputService.string(object, kAudioProcessPropertyBundleID)
+        let processURL = NSRunningApplication(processIdentifier: pid)?.bundleURL?.standardizedFileURL.path
+        guard let ownerPID = AudioOwnerIdentity.uniqueOwner(bundleID: bundleID, processPath: processURL,
+                                                            among: fallback()) else { return nil }
+        return NSRunningApplication(processIdentifier: ownerPID)?.processIdentifier
+    }
+
+    /// One pass over the process-object list with owner resolution memoised.
+    /// Callers used to re-read the whole list, and re-scan every running app, once
+    /// per pid, which is what made the once-a-second sweep expensive. Safe on
+    /// any thread; the engine itself calls it only from the control gather.
+    static func processObjectsByOwner(objects: [AudioObjectID]? = nil) -> [pid_t: [AudioObjectID]] {
+        let interval = AOMPerformance.begin("Audio.processOwners")
+        defer { AOMPerformance.end("Audio.processOwners", interval) }
+        var map: [pid_t: [AudioObjectID]] = [:]
+        var ownerCache: [pid_t: pid_t] = [:]
+        // Helpers often share a responsible process and parent chain. Resolve
+        // each PID's activation policy once per sweep, including negative hits.
+        let lookup = AudioOwnerLookup<NSRunningApplication> { pid in
+            guard let app = NSRunningApplication(processIdentifier: pid),
+                  app.activationPolicy == .regular else { return nil }
+            return app
+        }
+        var fallbackSnapshot: [AudioOwnerIdentity]?
+        func fallback() -> [AudioOwnerIdentity] {
+            if let fallbackSnapshot { return fallbackSnapshot }
+            let apps = NSWorkspace.shared.runningApplications.compactMap { app -> AudioOwnerIdentity? in
+                // Workspace already supplied this object; do not construct a
+                // second NSRunningApplication just to check its policy.
+                guard lookup.value(for: app.processIdentifier, orLoad: {
+                    app.activationPolicy == .regular ? app : nil
+                }) != nil, let id = app.bundleIdentifier, !id.isEmpty else { return nil }
+                return AudioOwnerIdentity(pid: app.processIdentifier, bundleID: id,
+                    bundlePath: app.bundleURL?.standardizedFileURL.path)
+            }
+            fallbackSnapshot = apps
+            return apps
+        }
+        for obj in objects ?? processObjectList() {
+            guard let rawPID = property(obj, selector: kAudioProcessPropertyPID, as: pid_t.self), rawPID > 0,
+                  rawPID != ProcessInfo.processInfo.processIdentifier else { continue }
+            let ownerPID: pid_t
+            if let cached = ownerCache[rawPID] { ownerPID = cached }
+            else {
+                let resolved = owner(of: obj, pid: rawPID, lookup: lookup, fallback: fallback) ?? rawPID
+                ownerCache[rawPID] = resolved
+                ownerPID = resolved
+            }
+            map[ownerPID, default: []].append(obj)
+        }
+        return map.mapValues { $0.sorted() }
+    }
+
+    private static func processObjectList() -> [AudioObjectID] {
+        readProcessObjectList() ?? []
+    }
+
+    nonisolated static func readProcessObjectList() -> [AudioObjectID]? {
+        var address = AudioOutputService.address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return nil }
+        guard size > 0 else { return [] }
+        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.stride)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr else { return nil }
+        return objects
+    }
+
+    // MARK: - Running audio apps (process objects, 14.2+)
+
+    /// Rows from the last applied snapshot plus UserDefaults; no CoreAudio
+    /// or LaunchServices reads. A stale identity list (or, with processing
+    /// off, stale playback) asks for a background gather, whose apply posts
+    /// `AOMAudioAppsChanged` when the rows changed.
+    func runningAudioApps() -> [AppState] {
+        let now = ProcessInfo.processInfo.systemUptime
+        // The mixer still lists native playback with processing switched off.
+        if !isEnabled, !systemSleeping, now - playbackSnapshotAt >= 1 {
+            pendingPlaybackRefresh = true
+            scheduleGather(announce: false)
+        }
+        if now - appIdentitySnapshotAt >= Self.appIdentityTTL { scheduleGather(announce: false) }
+        return currentStates(for: appIdentitySnapshot)
+    }
+
+    private func currentStates(for identities: [AppState]) -> [AppState] {
+        identities.map { identity in
+            var state = identity
+            let d = UserDefaults.standard
+            state.gain = Self.storedGain(bundleID: state.bundleID)
+            state.muted = d.bool(forKey: AOMDefaultsKey.audioMute(state.bundleID))
+            state.tapped = sessions[state.pid] != nil
+            state.isPlaying = playingPIDs.contains(state.pid)
+            state.outputDeviceUID = d.string(forKey: AOMDefaultsKey.audioRoute(state.bundleID))
+            state.magicBoost = d.bool(forKey: AOMDefaultsKey.audioMagicBoost(state.bundleID))
+            state.overdrive = AppAudioPreferences.overdrive(bundleID: state.bundleID, defaults: d)
+            state.balance = AppAudioPreferences.balance(bundleID: state.bundleID, defaults: d)
+            let recovering = !recoveringAirPlayUIDs.isEmpty &&
+                controlSnapshot.targetOutputUID(for: state.bundleID, defaults: d).map { recoveringAirPlayUIDs.contains($0) } == true
+            state.error = airPlayBypassed || !isEnabled || recovering ? nil : errors[state.pid]
+            state.processingStatus = status(pid: state.pid, bundleID: sessions[state.pid]?.bundleID ?? state.bundleID)
+            // Meters have their own observable model. Do not invalidate an
+            // entire application list for a changing sample peak.
+            state.peakLevel = 0
+            return state
+        }
+    }
+
+    func addCustomApp(bundleID: String) {
+        invalidateAppIdentities()
+        var list = UserDefaults.standard.stringArray(forKey: "AOMAudioUserApps") ?? []
+        if !list.contains(bundleID) {
+            list.append(bundleID)
+            UserDefaults.standard.set(list, forKey: "AOMAudioUserApps")
+        }
+    }
+
+    func setRoute(uid: String?, bundleID: String) {
+        UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
+        for app in runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
+            retryAfter.removeValue(forKey: app.pid)
+            failedProcessIDs.removeValue(forKey: app.pid)
+        }
+        syncActiveProcesses()
+    }
+
+    func setMagicBoost(_ enabled: Bool, bundleID: String) {
+        UserDefaults.standard.set(enabled, forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
+        updateEffects()
+    }
+
+    /// Persists the app's stereo balance and retunes its live sessions in
+    /// place (the mixer ramps to it); sync attaches an app that now needs
+    /// processing only because it is off centre.
+    @discardableResult
+    func setBalance(_ value: Float, bundleID: String) -> Bool {
+        guard bundleID != Bundle.main.bundleIdentifier,
+              AppAudioPreferences.setBalance(value, bundleID: bundleID) else { return false }
+        let stored = AppAudioPreferences.balance(bundleID: bundleID)
+        for session in sessions.values where session.bundleID == bundleID {
+            session.box.takeUnretainedValue().balance = stored
+        }
+        scheduleSync()
+        return true
+    }
+
+    nonisolated static func property<T>(_ object: AudioObjectID, selector: AudioObjectPropertySelector,
+                                                as type: T.Type) -> T? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let value = UnsafeMutablePointer<T>.allocate(capacity: 1)
+        defer { value.deallocate() }
+        var size = UInt32(MemoryLayout<T>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, value) == noErr else { return nil }
+        return value.pointee
+    }
+
+    static func defaultOutputDeviceUID() -> String? {
+        var defOutAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var defOutID = AudioObjectID(0)
+        var defOutSize = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &defOutAddr, 0, nil, &defOutSize, &defOutID) == noErr else { return nil }
+
+        let uid = AudioOutputService.string(defOutID, kAudioDevicePropertyDeviceUID)
+        return uid.isEmpty ? nil : uid
+    }
+
+    static func targetOutputUID(for bundleID: String) -> String? {
+        if let stored = UserDefaults.standard.string(forKey: AOMDefaultsKey.audioRoute(bundleID)),
+           AudioOutputService.devices().contains(where: { $0.uid == stored }) { return stored }
+        // Keep the preference so reconnecting headphones restores the route.
+        return defaultOutputDeviceUID()
+    }
+
+    // MARK: - Gain / mute / lifecycle
+
+    /// Retune existing sessions by durable app identity. Inactive apps keep the
+    /// saved settings; the normal sync path attaches only when audio is ready.
+    func refreshGainAndMute(bundleID: String) {
+        let gain = Self.storedGain(bundleID: bundleID)
+        let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
+        for session in sessions.values where session.bundleID == bundleID {
+            session.gain = gain
+            session.muted = muted
+            session.box.takeUnretainedValue().gain = gain
+            session.box.takeUnretainedValue().muted = muted
+        }
+        scheduleSync()
+    }
+
+    /// Starts (or retunes) the tap session for a pid.
+    func setGain(_ gain: Float, muted: Bool = false, pid: pid_t) -> Bool {
+        guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return false }
+        let clamped = Mixer.clamp(gain)
+        persistState(gain: clamped, muted: muted, pid: pid)
+        if let session = sessions[pid] {
+            session.box.takeUnretainedValue().gain = clamped
+            session.box.takeUnretainedValue().muted = muted
+            let changesKind = (session.muteOnly && !muted) || (session.isDirect && muted)
+            session.gain = clamped
+            session.muted = muted
+            sessions[pid] = session
+            // 7.28: mute moves a direct session to its tap alone and back.
+            if changesKind { scheduleSync() }
+            return true
+        }
+        // Persist quiet-app settings and arm once process objects are available.
+        // All attachment policy (including failed-start suppression) lives in sync.
+        syncActiveProcesses()
+        return errors[pid] == nil
+    }
+
+    func stop(pid: pid_t) {
+        guard let session = sessions.removeValue(forKey: pid) else { return }
+        // Audit checklist 1: make teardown→attach loops visible instead of
+        // guessing. Frequent lines here mean the sync loop is still churning.
+        GestureLog.shared.logFromAnyThread("Audio session stopped: pid \(pid) (\(session.bundleID))", level: .noMatch)
+        Self.destroy(session)
+    }
+
+    /// Bounded recovery of just the affected AirPlay receiver. Never flip the
+    /// persistent master toggle (or revive it after the user turned it off),
+    /// and do not disrupt unrelated local and remote audio outputs.
+    @discardableResult func restartAppAudioAfterCrackle(uid: String) -> Bool {
+        guard isEnabled, Self.airPlayProcessingEnabled, !uid.isEmpty,
+              !crackleRestartPending else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        crackleRestarts.removeAll { now - $0 > 60 }
+        guard crackleRestarts.count < 4,
+              now - (crackleRestarts.last ?? -.infinity) >= 8 else { return false }
+        crackleRestarts.append(now)
+        crackleRestartPending = true
+        GestureLog.shared.logFromAnyThread(
+            "Confirmed AirPlay transport faults; reconnecting only the affected output", level: .error)
+        // The audio control path runs on the main queue, never the HAL callback.
+        // A bounded delay coalesces bursts and avoids rapid tap teardown.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self else { return }
+            self.crackleRestartPending = false
+            guard self.isEnabled, Self.airPlayProcessingEnabled else { return }
+            self.retryAirPlay(uid: uid, requestedPID: 0)
+        }
+        return true
+    }
+
+    func stopAll() {
+        pendingAirPlayPIDs.removeAll()
+        for pid in Array(sessions.keys) { stop(pid: pid) }
+        MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
+    }
+
+    func session(pid: pid_t) -> Session? { sessions[pid] }
+
+    private func persistState(gain: Float, muted: Bool, pid: pid_t) {
+        let app = Self.mainApp(for: pid) ?? NSRunningApplication(processIdentifier: pid)
+        if let bundleID = app?.bundleIdentifier, !bundleID.isEmpty {
+            UserDefaults.standard.set(Double(gain), forKey: AOMDefaultsKey.audioGain(bundleID))
+            UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundleID))
+        }
+    }
+
+    static func storedGain(bundleID: String) -> Float {
+        Mixer.clamp(Float(UserDefaults.standard.object(forKey: AOMDefaultsKey.audioGain(bundleID)) as? Double ?? 1))
+    }
+}
