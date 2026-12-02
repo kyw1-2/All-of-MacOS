@@ -45,7 +45,9 @@ struct FocusPage: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }
             }
-            FocusTodaySection(stats: session.stats)
+            if FocusTodaySection.shows(session.stats) {
+                FocusTodaySection(stats: session.stats)
+            }
             DisclosureGroup(isExpanded: $showsSettings) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FocusColumns {

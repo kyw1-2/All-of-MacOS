@@ -224,7 +224,7 @@ struct BackupSettingsView: View {
         // (Permissions, Shortcuts): monochrome symbols, no coloured squircles.
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                AOMSection("Automatic backups") {
+                AOMSection("Automatic Backups") {
                     AOMToggleRow("Enable automatic backups",
                                  detail: "A copy of your automations, profiles and settings each time they change",
                                  symbol: "clock.arrow.circlepath", isOn: $backupsEnabled)
@@ -269,7 +269,7 @@ struct BackupSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x0_5)
 
-                AOMSection("Existing backups", detail: backups.isEmpty ? nil : "\(backups.count)") {
+                AOMSection("Existing Backups", detail: backups.isEmpty ? nil : "\(backups.count)") {
                     // The section-title link of the other sheets ("Restore
                     // Capture Defaults"), not a bordered button.
                     AOMCardLink("Show in Finder", symbol: nil) {

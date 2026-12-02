@@ -231,7 +231,7 @@ final class AOM736Tests: XCTestCase {
         XCTAssertEqual(first.minX, 100, accuracy: 0.001)
         XCTAssertEqual(first.width, 50, accuracy: 0.001)
         XCTAssertGreaterThan(second.minX, first.minX + first.width, "the time between them stays empty")
-        XCTAssertEqual(FocusTodayBand.caption(today), "1 finished · 40 min focused")
+        XCTAssertEqual(FocusTodayBand.caption(today), "1 finished, 40 min focused")
         XCTAssertEqual(FocusStage.symbol(for: .shortBreak), "cup.and.saucer", "phases differ without colour")
     }
 

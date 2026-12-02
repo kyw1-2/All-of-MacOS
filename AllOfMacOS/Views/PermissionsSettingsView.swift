@@ -28,14 +28,14 @@ struct PermissionsSettingsView: View {
                     AOMNotice(.info, permissionChangeMessage)
                 }
 
-                AOMSection("Core permissions", detail: "\(requiredGranted) of \(requiredPermissions.count) allowed",
+                AOMSection("Core Permissions", detail: "\(requiredGranted) of \(requiredPermissions.count) allowed",
                            footer: Self.precheckNote) {
                     ForEach(requiredPermissions) { permission in
                         permissionRow(permission)
                     }
                 }
 
-                AOMSection("Optional & per-app permissions",
+                AOMSection("Optional & Per-app Permissions",
                            footer: "“Check Manually”: macOS has no safe read-only check for that access. Some changes apply after AOM restarts.") {
                     ForEach(optionalPermissions) { permission in
                         permissionRow(permission)

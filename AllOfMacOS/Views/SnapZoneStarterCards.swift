@@ -10,7 +10,7 @@ struct SnapZoneStarterCards: View {
     static let sets: [CustomSnapZone.Collection] = [.essentials, .corners, .complete]
 
     var body: some View {
-        AOMSection("Start with snap zones", detail: "Drag a window to a zone's edge to place it there") {
+        AOMSection("Start with Snap Zones", detail: "Drag a window to a zone's edge to place it there") {
             HStack(spacing: AOMSpace.x2) {
                 ForEach(Self.sets) { set in
                     Button { apply(set) } label: { card(set) }

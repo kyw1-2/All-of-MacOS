@@ -126,8 +126,8 @@ final class AOMWorkspaceLayout: ObservableObject {
             switch self {
             case .tools: return "Tools"
             case .productivity: return "Productivity"
-            case .quickActions: return "Quick actions"
-            case .recent: return "Recent activity"
+            case .quickActions: return "Quick Actions"
+            case .recent: return "Recent Activity"
             case .today: return "Today"
             case .thisMac: return "This Mac"
             }
@@ -291,7 +291,7 @@ struct WorkspaceCustomizeSheet: View {
                     moduleSection("Tools", modules: [.automation, .tiling, .capture, .clipboard, .audio, .systemTools],
                                   part: .tools)
                     moduleSection("Productivity", modules: [.folderRules, .textActions, .files, .focus], part: .productivity)
-                    AOMSection("Quick actions", footer: "Drag a quick action on Workspace to move it, too.") {
+                    AOMSection("Quick Actions", footer: "Drag a quick action on Workspace to move it, too.") {
                         ForEach(layout.order) { kind in
                             quickActionRow(kind)
                         }

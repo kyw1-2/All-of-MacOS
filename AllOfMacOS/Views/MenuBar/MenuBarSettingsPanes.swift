@@ -70,7 +70,7 @@ struct MenuBarGeneralPane: View {
             }
             .disabled(!on)
         }
-        AOMSection("Show hidden menu bar items when:") {
+        AOMSection("Show Hidden Menu Bar Items When:") {
             AOMSettingRow("Clicking ❮ in the menu bar", detail: "Always on · ⌥-click shows Always Hidden too", symbol: "chevron.left") {
                 Image(systemName: "checkmark").foregroundStyle(AOMColor.textTertiary)
             }
@@ -87,7 +87,7 @@ struct MenuBarGeneralPane: View {
             .disabled(!hover.binding.wrappedValue)
         }
         .disabled(!on)
-        AOMSection("Automatically rehide") {
+        AOMSection("Automatically Rehide") {
             AOMSettingRow("Hide again after", detail: "Waits while a menu is open or the pointer is on the menu bar", symbol: "arrow.uturn.backward") {
                 Picker("Hide again after", selection: rehide.binding) {
                     ForEach(MenuBarHider.rehideChoices, id: \.self) { Text($0 == 0 ? "Never" : "\(Int($0)) s").tag($0) }
@@ -102,7 +102,7 @@ struct MenuBarGeneralPane: View {
                          isOn: bar.binding)
         }
         .disabled(!on)
-        AOMSection("AOM menu bar item") {
+        AOMSection("AOM Menu Bar Item") {
             AOMSettingRow("Menu bar icon", detail: "The button that shows and hides the icons", symbol: "photo") {
                 Picker("Menu bar icon", selection: icon.binding) {
                     ForEach(MenuBarPrefs.ToggleIcon.allCases) { choice in
@@ -243,7 +243,7 @@ struct MenuBarHotkeysPane: View {
                 }
             }
         }
-        AOMSection("Menu bar item hotkeys", detail: "A key that shows an icon and clicks it", padding: 0) {
+        AOMSection("Menu Bar Item Hotkeys", detail: "A key that shows an icon and clicks it", padding: 0) {
             itemTable
         }
         .onDisappear { stopRecording() }
@@ -421,7 +421,7 @@ struct MenuBarAdvancedPane: View {
         .onReceive(defaultsChanged) { _ in
             commandDrag.sync(); noRoom.sync(); temporary.sync(); always.sync()
         }
-        AOMSection("Hiding method") {
+        AOMSection("Hiding Method") {
             AOMSettingRow(MenuBarNativeHiding.isAvailable ? "macOS menu bar restriction" : "Divider",
                           detail: MenuBarNativeHiding.isAvailable
                             ? "macOS 27 hides every app not on AOM's list and keeps its own icons; an app's icons hide together"
@@ -500,7 +500,7 @@ struct MenuBarWeatherPane: View {
                     .accessibilityLabel("Weather menu preview")
             }
         }
-        AOMSection("Beside the icon", detail: "Tick what the menu bar shows; ↑↓ sets the order", padding: 14) {
+        AOMSection("Beside the Icon", detail: "Tick what the menu bar shows; ↑↓ sets the order", padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 // The same formatter as the menu bar itself.
                 HStack(spacing: 6) {
@@ -568,7 +568,7 @@ struct MenuBarAOMMenuPane: View {
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
 
     var body: some View {
-        AOMSection("AOM menu") {
+        AOMSection("AOM Menu") {
             AOMSettingRow("Click panel and right-click menu", detail: summary, symbol: "slider.horizontal.below.rectangle") {
                 Button("Edit…") { AOMMenuEditorNavigation.open() }.controlSize(.small)
             }

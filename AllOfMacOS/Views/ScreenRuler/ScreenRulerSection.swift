@@ -56,7 +56,7 @@ struct ScreenRulerSection: View {
     private static let columnMinimum: CGFloat = AOMSize.editorMinimum + AOMSpace.x5
 
     private var rulerSection: some View {
-        AOMSection("Screen ruler", help: Self.help,
+        AOMSection("Screen Ruler", help: Self.help,
                    footer: "⇧ keeps a measurement, ⌘C copies it, Space switches pt and px, the arrow keys move one pixel, and Esc or a right-click ends.") {
             if !permissionGranted {
                 AOMNotice(.warning, "Screen Recording is off",

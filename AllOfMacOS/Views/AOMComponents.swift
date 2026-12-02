@@ -370,7 +370,7 @@ struct AOMRowDivider: View {
 /// description (3 pt above and below). Dependent options pass `indent: true`
 /// and are disabled, not hidden, while their parent switch is off.
 ///
-///     AOMSection("Title-bar snap", help: "…") {
+///     AOMSection("Title-bar Snap", help: "…") {
 ///         AOMToggleRow("Title-bar snap", isOn: $enabled)
 ///         AOMSettingRow("Swipe sensitivity", help: "How far you swipe before a window moves.") {
 ///             Picker("Swipe sensitivity", selection: $sensitivity) { … }
@@ -446,16 +446,25 @@ struct AOMSettingRow<Control: View>: View {
                     if let help { AOMInfoButton(help, topic: title) }
                 }
                 if let detail, hasDetail {
+                    // 7.36 (Web Interface Guidelines, content handling): a
+                    // description wraps to a second line in a narrow column
+                    // instead of losing its end ("…never while the shelf is st…").
                     Text(detail)
                         .font(AOMFont.caption)
                         .foregroundStyle(AOMColor.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(AOMSettingRowText.detailLines)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .layoutPriority(1)
     }
+}
+
+/// How much of a row's text shows before it truncates (held by AOM736SkillTests).
+enum AOMSettingRowText {
+    static let detailLines = 2
 }
 
 /// The label side of a row as a click target, only when it does something.

@@ -101,7 +101,7 @@ struct TwoFactorView: View {
                             }
                         }
                     }
-                    AOMSectionCard("Add an account") {
+                    AOMSectionCard("Add an Account") {
                         HStack(spacing: AOMSpace.x2) {
                             TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
                             TextField("Name", text: $name).textFieldStyle(.roundedBorder).frame(width: 110)

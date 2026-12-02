@@ -14,7 +14,7 @@ struct FocusIdleAppsSection: View {
     var body: some View {
         let options = settings.settings
         let rules = lists.lists.idleRules
-        AOMSection("Idle apps", detail: rules.isEmpty ? nil : "\(rules.count)", help: Self.help,
+        AOMSection("Idle Apps", detail: rules.isEmpty ? nil : "\(rules.count)", help: Self.help,
                    footer: "An app is idle while it isn't the app in front. Times count from when Focus began watching.") {
             AOMToggleRow("Hide or quit idle apps", detail: "Only the apps listed here, after the time you set",
                          symbol: "moon.zzz", isOn: $settings.settings.idleAppsEnabled)

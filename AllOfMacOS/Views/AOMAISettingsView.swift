@@ -49,7 +49,7 @@ struct AOMAISettingsView: View {
                     .aomContentCard(radius: AOMRadius.card, padding: 0)
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Your instructions", detail: "Added to every question (tone, language, what you do).")
+                    AOMSectionTitle("Your Instructions", detail: "Added to every question (tone, language, what you do).")
                     TextEditor(text: $instructions)
                         .font(AOMFont.body)
                         .frame(minHeight: 70)
@@ -59,7 +59,7 @@ struct AOMAISettingsView: View {
                         .onChange(of: instructions) { _, value in AOMAIConfig.customInstructions = value }
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Your Mac's records", detail: "What a question may read — only what it names.")
+                    AOMSectionTitle("Your Mac's Records", detail: "What a question may read — only what it names.")
                     VStack(alignment: .leading, spacing: AOMSpace.x2) {
                         Picker("Records", selection: $recordsMode) {
                             Text("Only what a question mentions").tag(AOMAIRecordsMode.mentions)

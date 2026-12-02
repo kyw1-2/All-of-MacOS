@@ -141,14 +141,28 @@ struct AOMMonitorCanvas: View {
         let isSelected = monitor.id == selected?.id
         let enabled = zones.filter(\.isEnabled)
         let usable = place.visibleFrame.offsetBy(dx: -place.frame.minX, dy: -place.frame.minY)
+        let dock = Self.dockRect(frameSize: place.frame.size, usable: usable)
         return ZStack(alignment: .topLeading) {
+            // 7.36 (frontend-design: build from the subject's own materials):
+            // the display reads as a screen — its menu bar across the top and
+            // its Dock along the bottom — not as an empty white box.
             RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .fill(AOMColor.sunken)
-            Rectangle()
                 .fill(AOMColor.surface)
-                .frame(width: usable.width, height: usable.height)
-                .offset(x: usable.minX, y: usable.minY)
+            if usable.minY > 0.5 {
+                Rectangle()
+                    .fill(AOMColor.text.opacity(0.09))
+                    .frame(width: place.frame.width, height: usable.minY)
+            }
+            if let dock {
+                Capsule()
+                    .fill(AOMColor.text.opacity(0.13))
+                    .frame(width: dock.width, height: dock.height)
+                    .offset(x: dock.minX, y: dock.minY)
+            }
             if isSelected {
+                if enabled.isEmpty {
+                    emptyZones(in: usable)
+                }
                 ForEach(enabled) { zone in
                     let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                              height: zone.targetHeight, in: usable)
@@ -174,6 +188,53 @@ struct AOMMonitorCanvas: View {
         .accessibilityValue("\(Int(monitor.frame.width)) by \(Int(monitor.frame.height)) points\(monitor.isMain ? ", main display" : "")")
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
         .accessibilityAction { select(monitor.id) }
+    }
+
+    /// Pure: the Dock drawn in the strip under the usable area, centred, as
+    /// wide as a Dock with a handful of apps; nil when the Dock isn't there.
+    static func dockRect(frameSize: CGSize, usable: CGRect) -> CGRect? {
+        let strip = frameSize.height - usable.maxY
+        guard strip > 1, frameSize.width > 0 else { return nil }
+        let width = frameSize.width * 0.42
+        let height = max(2, strip * 0.6)
+        return CGRect(x: (frameSize.width - width) / 2, y: usable.maxY + (strip - height) / 2, width: width, height: height)
+    }
+
+    /// The zones a first set would add, outlined, for a display with none.
+    static let ghostZones: [CustomSnapZone] = CustomSnapZone.Collection.essentials.layouts
+        .filter { $0 != .nextDisplay }
+        .map { $0.zone() }
+
+    /// 7.36 (frontend-design: an empty screen is an invitation to act): no
+    /// zones yet — the halves a first set adds, dashed, and where to pick one.
+    private func emptyZones(in usable: CGRect) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(Self.ghostZones.enumerated()), id: \.offset) { _, zone in
+                let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
+                                                         height: zone.targetHeight, in: usable).insetBy(dx: 3, dy: 3)
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .strokeBorder(AOMColor.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .frame(width: max(0, rect.width), height: max(0, rect.height))
+                    .offset(x: rect.minX, y: rect.minY)
+            }
+            VStack(spacing: AOMSpace.x0_5) {
+                Text("No zones on this display")
+                    .font(AOMFont.callout.weight(.medium))
+                    .foregroundStyle(AOMColor.textSecondary)
+                Text("Choose a set below to add them")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textTertiary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2)
+            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .frame(width: usable.width, height: usable.height)
+            .offset(x: usable.minX, y: usable.minY)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// "1024 × 677 pt (menu bar 31, Dock 60)": what the menu bar and the Dock

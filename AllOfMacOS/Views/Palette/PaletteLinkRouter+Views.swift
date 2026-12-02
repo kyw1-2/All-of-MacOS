@@ -17,7 +17,7 @@ struct PaletteLinkRouterSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-            AOMSection("Default browser",
+            AOMSection("Default Browser",
                        footer: "macOS sends a clicked link to one app. When that is All of MacOS, it removes tracking parameters and passes the link on by your rules. macOS asks you to confirm the change.") {
                 AOMSettingRow(isDefault ? "All of MacOS opens your links" : "Links open in your browser directly",
                               detail: isDefault ? "Rules below decide the browser." : "Make All of MacOS the default browser to use rules.",
@@ -77,7 +77,7 @@ struct PaletteLinkRouterSettingsView: View {
                     Button("Test") { testLink() }
                 }
             }
-            AOMSection("Clean links") {
+            AOMSection("Clean Links") {
                 AOMToggleRow("Remove tracking parameters", detail: "utm_source, fbclid, gclid and the names below",
                              symbol: "wand.and.stars", isOn: $settings.removesTracking)
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {

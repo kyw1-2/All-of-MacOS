@@ -280,7 +280,7 @@ struct FilesRecentSection: View {
     }
 
     private var downloads: some View {
-        AOMSection("Recent downloads", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.downloadsFolder : recent.downloadsFolder).path),
+        AOMSection("Recent Downloads", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.downloadsFolder : recent.downloadsFolder).path),
                    help: "The newest items in Downloads by the date they arrived. Drag one out, press Space for Quick Look, double-click to open.") {
             refreshButton
         } content: {
@@ -293,7 +293,7 @@ struct FilesRecentSection: View {
     }
 
     private var screenshots: some View {
-        AOMSection("Recent screenshots", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder).path),
+        AOMSection("Recent Screenshots", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder).path),
                    help: "Screenshots in the folder the Screenshot app saves to (Options › Save to), or the Desktop. Files are recognised by the screenshot mark macOS gives them.") {
             EmptyView()
         } content: {
@@ -542,7 +542,7 @@ struct FilesActivitySection: View {
 
     var body: some View {
         if !log.entries.isEmpty {
-            AOMSection("Recent file activity", detail: "This session",
+            AOMSection("Recent File Activity", detail: "This session",
                        help: "What the Drop Shelf, Batch Rename and the converters did since All of MacOS opened. Undo puts back only the files that are still the ones it changed.") {
                 ForEach(log.entries.prefix(8)) { entry in
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {

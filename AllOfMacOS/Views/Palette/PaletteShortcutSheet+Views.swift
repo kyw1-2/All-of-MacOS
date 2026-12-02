@@ -114,7 +114,7 @@ struct PaletteShortcutSheetSettings: View {
     @AppStorage(PaletteShortcutSheet.holdKey) private var hold = PaletteShortcutSheet.defaultHold
 
     var body: some View {
-        AOMSection("Shortcut sheet", footer: "Holding ⌘ alone shows the front app's menu shortcuts; any key, click or other modifier cancels it. Never in games, password fields or while AOM is paused.") {
+        AOMSection("Shortcut Sheet", footer: "Holding ⌘ alone shows the front app's menu shortcuts; any key, click or other modifier cancels it. Never in games, password fields or while AOM is paused.") {
             AOMToggleRow("Hold ⌘ to show the app's shortcuts", detail: "Like KeyClu: release ⌘ to close",
                          symbol: "command", isOn: Binding(get: { enabled }, set: { value in
                              enabled = value

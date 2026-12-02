@@ -184,6 +184,6 @@ struct FocusTodayBand: View {
         let finished = today.filter(\.completed).count
         let minutes = Int(today.reduce(0) { $0 + $1.focusedSeconds } / 60)
         if today.isEmpty { return "No sessions yet" }
-        return "\(finished) finished · \(FocusTodaySection.hours(minutes)) focused"
+        return "\(finished) finished, \(FocusTodaySection.hours(minutes)) focused"
     }
 }

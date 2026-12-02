@@ -247,7 +247,7 @@ struct FolderRulesTurnOnPreview: View {
 
     var body: some View {
         let ready = preview.willRun
-        AOMSection("Before turning on", detail: ready.isEmpty ? nil : "\(ready.count) now",
+        AOMSection("Before Turning On", detail: ready.isEmpty ? nil : "\(ready.count) now",
                    footer: footer) {
             if let problem = preview.folderState.problem {
                 AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
@@ -834,7 +834,7 @@ struct FolderRulesResultTable: View {
     @ObservedObject var model: FolderRulesPageModel
 
     var body: some View {
-        AOMSection("What it would do now", detail: model.preview.map(FolderRulesText.previewSummary)) {
+        AOMSection("What It Would Do Now", detail: model.preview.map(FolderRulesText.previewSummary)) {
             Button(model.preview == nil ? "Preview" : "Preview Again") { model.refreshPreview() }
                 .help("Looks at the folder and changes nothing on disk")
                 .disabled(model.previewLoading)

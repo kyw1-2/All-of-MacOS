@@ -119,7 +119,7 @@ struct AOMFeatureDirectory: View {
                 .padding(AOMSpace.x1 + AOMSpace.x0_5)
                 .aomCard(padding: 0)
                 if !settings.isEmpty {
-                    AOMSection("Matching settings") {
+                    AOMSection("Matching Settings") {
                         ForEach(settings) { category in
                             Button {
                                 openSettings()

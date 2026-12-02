@@ -1498,10 +1498,14 @@ private struct AudioChannelStrip: View {
                 Text(app.name)
                     .font(AOMFont.headline)
                     .lineLimit(1)
+                // 7.36 (Web Interface Guidelines, content handling): two lines
+                // kept on every strip, so "Can't reach the output device"
+                // reads whole and the faders still line up.
                 Text(routing)
                     .font(AOMFont.caption)
                     .foregroundStyle(app.error == nil ? AOMColor.textSecondary : AOMColor.warningText)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
                     .help(routing)
             }
             AudioChannelFader(volume: Binding(get: { volume }, set: { newValue in

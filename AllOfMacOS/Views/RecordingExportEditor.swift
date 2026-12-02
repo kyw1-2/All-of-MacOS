@@ -267,7 +267,7 @@ struct RecordingExportEditor: View {
     // MARK: - Cut sequence
 
     private var timelineControls: some View {
-        AOMSection("Cut sequence", detail: Self.clock(outputDuration),
+        AOMSection("Cut Sequence", detail: Self.clock(outputDuration),
                    footer: "Ranges export in this order; split and remove a middle range to cut it. Preview uses source time so edits remain anchored after reordering.") {
             AOMSettingRow("Selected range") {
                 HStack(spacing: AOMSpace.x2) {
@@ -472,7 +472,7 @@ struct RecordingExportEditor: View {
     }
 
     private var keyframesSection: some View {
-        AOMSection("Zoom keyframes") {
+        AOMSection("Zoom Keyframes") {
             ForEach(zoomKeyframes) { keyframe in
                 cardRow {
                     Button {
@@ -551,7 +551,7 @@ struct RecordingExportEditor: View {
     // MARK: - Click marks and cursor highlight (3.3.3, C06)
 
     private var clickAndHighlightControls: some View {
-        AOMSection("Clicks & highlight") {
+        AOMSection("Clicks & Highlight") {
             AOMSettingRow("Click style") {
                 Picker("Click style", selection: $clickStyle.shape) {
                     ForEach(AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
@@ -585,7 +585,7 @@ struct RecordingExportEditor: View {
     // MARK: - Shortcut and camera layers
 
     private var shortcutSection: some View {
-        AOMSection("Shortcut layer") {
+        AOMSection("Shortcut Layer") {
             AOMToggleRow("Shortcut layer", isOn: $showKeys)
             Group {
                 sliderRow("Size", value: $keyScale, in: 0.5...2, label: String(format: "%.1f×", keyScale))
@@ -611,7 +611,7 @@ struct RecordingExportEditor: View {
     }
 
     private var cameraSection: some View {
-        AOMSection("Camera layer") {
+        AOMSection("Camera Layer") {
             AOMToggleRow("Camera layer", isOn: $showCamera)
             Group {
                 sliderRow("Size", value: $cameraSize, in: 0.1...0.6, label: Self.percent(cameraSize))

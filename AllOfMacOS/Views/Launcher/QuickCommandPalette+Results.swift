@@ -595,10 +595,10 @@ extension QuickCommandPalette {
 
     func sectionTitle(_ section: Section) -> String {
         switch section {
-        case .menuItems: return session.target.map { "\($0.name) menus" } ?? section.rawValue
-        case .fallback: return "Search with"
-        case .events: return isSearching ? "Calendar" : section.rawValue
-        default: return section.rawValue
+        case .menuItems: return session.target.map { "\($0.name) Menus" } ?? section.title
+        case .fallback: return section.title
+        case .events: return isSearching ? "Calendar" : section.title
+        default: return section.title
         }
     }
 }

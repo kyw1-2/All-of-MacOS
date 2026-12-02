@@ -183,7 +183,7 @@ struct StatisticsView: View {
                     }
                     .padding(.top, AOMSpace.x2)
                 } label: {
-                    Text("Totals and most-used inputs")
+                    Text("Totals and Most-Used Inputs")
                         .font(AOMFont.section)
                         .foregroundStyle(AOMColor.text)
                 }
@@ -267,10 +267,18 @@ struct StatisticsView: View {
         return ActivitySeries(buckets: buckets, unit: unit)
     }
 
+    /// A bar's colour: the page's line, the accent when chosen, the line
+    /// faded behind a chosen one.
+    static func barColor(isSelected: Bool, anySelected: Bool) -> Color {
+        let line = AOMMainTab.insights.identity.color
+        if isSelected { return AOMColor.accent }
+        return anySelected ? line.opacity(0.35) : line
+    }
+
     private func activitySection(_ series: ActivitySeries) -> some View {
         let total = series.total
         let unit = String(describing: series.unit)
-        return AOMSection("Automation runs", detail: period == .all ? "Recorded events" : period.rawValue,
+        return AOMSection("Automation Runs", detail: period == .all ? "Recorded events" : period.rawValue,
                           help: "One bar per \(unit), from the retained event log. Select a bar to filter the log. All Time figures use running totals.",
                           padding: total == 0 ? 0 : AOMSpace.cardPadding) {
             if total == 0 {
@@ -278,7 +286,7 @@ struct StatisticsView: View {
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     activityChart(series)
-                    DisclosureGroup("View run counts") {
+                    DisclosureGroup("Run Counts") {
                         ForEach(series.buckets) { bucket in
                             Button {
                                 selectedBucket = bucket.start
@@ -306,7 +314,12 @@ struct StatisticsView: View {
                                           bucketStart: bucketStart, hourly: series.unit == .hour, runsOnly: logRunsOnly,
                                           bucketUnit: series.unit)
         let scope = bucketStart.map(series.label(for:)) ?? period.rawValue
-        return AOMSection("Event log", detail: shown.isEmpty ? scope : "\(shown.count.formatted()) · \(scope)",
+        // 7.36 (frontend-design: structure is information; Web Interface
+        // Guidelines: content handling): the log sits under its days, and a
+        // run of the same input with the same result is one line with a
+        // count — not five identical rows each with the full date.
+        let days = AOMActivityLog.days(shown)
+        return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope), \(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Runs only", isOn: $logRunsOnly).toggleStyle(.checkbox).font(AOMFont.callout)
@@ -319,27 +332,50 @@ struct StatisticsView: View {
                 AOMInlineEmpty(symbol: "list.bullet.rectangle",
                                message: logRunsOnly ? "No runs recorded in this period." : "No inputs recorded in this period.")
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.offset) { index, event in
-                        HStack(spacing: AOMSpace.x3) {
-                            Text(event.timestamp.formatted(date: period == .day ? .omitted : .abbreviated, time: .standard))
-                                .font(AOMFont.callout.monospacedDigit())
-                                .foregroundStyle(AOMColor.textSecondary)
-                                .frame(minWidth: 96, alignment: .leading)
-                            Text(event.gesture).font(AOMFont.body).lineLimit(1)
-                            Spacer(minLength: AOMSpace.x2)
-                            Text(event.fired ? "Ran" : "No automation")
-                                .font(AOMFont.callout)
-                                .foregroundStyle(event.fired ? AOMColor.success : AOMColor.textTertiary)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(days.enumerated()), id: \.element.start) { dayIndex, day in
+                        Text(AOMActivityLog.dayTitle(day.start, now: now))
+                            .font(AOMFont.callout.weight(.semibold))
+                            .foregroundStyle(AOMColor.textSecondary)
+                            .padding(.horizontal, AOMSpace.rowInset)
+                            .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
+                            .padding(.bottom, AOMSpace.x1)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(Array(day.lines.enumerated()), id: \.offset) { index, line in
+                            eventLine(line, showsDivider: index > 0)
                         }
-                        .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
-                        .padding(.horizontal, AOMSpace.rowInset)
-                        .overlay(alignment: .top) { if index > 0 { AOMRowDivider(inset: AOMSpace.rowInset) } }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
+    }
+
+    /// One line of the log: the time (or the span of a run), the input, how
+    /// many times in a row, and the result.
+    private func eventLine(_ line: AOMActivityLog.Line, showsDivider: Bool) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            Text(AOMActivityLog.timeText(line))
+                .font(AOMFont.callout.monospacedDigit())
+                .foregroundStyle(AOMColor.textSecondary)
+                .frame(minWidth: 72, alignment: .leading)
+            Text(line.gesture).font(AOMFont.body).lineLimit(1)
+            if line.count > 1 {
+                Text("\(line.count.formatted()) times")
+                    .font(AOMFont.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
+                    .padding(.vertical, AOMSpace.x0_5)
+                    .background(AOMColor.sunken, in: Capsule())
+            }
+            Spacer(minLength: AOMSpace.x2)
+            Text(line.fired ? "Ran" : "No automation")
+                .font(AOMFont.callout)
+                .foregroundStyle(line.fired ? AOMColor.successText : AOMColor.textTertiary)
+        }
+        .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
+        .padding(.horizontal, AOMSpace.rowInset)
+        .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowInset) } }
+        .accessibilityElement(children: .combine)
     }
 
     /// The span next to the chosen one (from the newest when none is chosen).
@@ -376,9 +412,11 @@ struct StatisticsView: View {
         let dates = stride(from: 0, to: series.buckets.count, by: labelStep).map { series.buckets[$0].start }
         return Chart {
             ForEach(series.buckets) { bucket in
+                // 7.36: Activity's own series wears its line colour; a chosen
+                // span is the accent and the rest step back.
                 BarMark(x: .value(unit, bucket.start, unit: series.unit),
                         y: .value("Runs", bucket.runs), width: .ratio(0.65))
-                    .foregroundStyle(bucket.id == selected?.id ? AOMColor.accent : AOMColor.textTertiary)
+                    .foregroundStyle(Self.barColor(isSelected: bucket.id == selected?.id, anySelected: selected != nil))
                     .cornerRadius(AOMRadius.keycap)
                     .accessibilityLabel(series.label(for: bucket.start))
                     .accessibilityValue("\(bucket.runs) run\(bucket.runs == 1 ? "" : "s")")
@@ -435,7 +473,7 @@ struct StatisticsView: View {
     }
 
     private func mostUsedSection(_ figures: Figures) -> some View {
-        AOMSection("Most used",
+        AOMSection("Most Used",
                    detail: figures.entries.isEmpty ? nil
                    : "\(figures.entries.count) input\(figures.entries.count == 1 ? "" : "s") · \(period.rawValue.lowercased())") {
             gestureBreakdown(figures)
@@ -657,5 +695,66 @@ enum AOMActivityLog {
             if result.count == limit { break }
         }
         return result
+    }
+
+    /// 7.36: one line of the log — a run of the same input with the same
+    /// result, newest first.
+    struct Line: Equatable {
+        let gesture: String
+        let fired: Bool
+        /// The newest and the oldest time of the run.
+        let latest: Date
+        let earliest: Date
+        let count: Int
+    }
+
+    /// 7.36: the lines of one day.
+    struct Day: Equatable {
+        let start: Date
+        let lines: [Line]
+    }
+
+    /// Pure: `events` (newest first) under their days; neighbours with the
+    /// same input and result on the same day become one line with a count.
+    static func days(_ events: [GestureEvent], calendar: Calendar = .current) -> [Day] {
+        var days: [Day] = []
+        var lines: [Line] = []
+        var dayStart: Date?
+        for event in events {
+            let start = calendar.startOfDay(for: event.timestamp)
+            if start != dayStart {
+                if let dayStart, !lines.isEmpty { days.append(Day(start: dayStart, lines: lines)) }
+                lines = []
+                dayStart = start
+            }
+            if let last = lines.last, last.gesture == event.gesture, last.fired == event.fired {
+                lines[lines.count - 1] = Line(gesture: last.gesture, fired: last.fired, latest: last.latest,
+                                              earliest: min(last.earliest, event.timestamp), count: last.count + 1)
+            } else {
+                lines.append(Line(gesture: event.gesture, fired: event.fired, latest: event.timestamp,
+                                  earliest: event.timestamp, count: 1))
+            }
+        }
+        if let dayStart, !lines.isEmpty { days.append(Day(start: dayStart, lines: lines)) }
+        return days
+    }
+
+    /// "Today", "Yesterday", or the weekday and date.
+    static func dayTitle(_ start: Date, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(start, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(start, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        return start.formatted(.dateTime.weekday(.wide).month(.wide).day())
+    }
+
+    /// The time of a line: one time, or the first and last of a run that
+    /// spans more than a minute ("2:10–2:15 AM").
+    static func timeText(_ line: Line, calendar: Calendar = .current) -> String {
+        let latest = line.latest.formatted(date: .omitted, time: .shortened)
+        guard line.count > 1,
+              calendar.dateInterval(of: .minute, for: line.earliest)?.start != calendar.dateInterval(of: .minute, for: line.latest)?.start
+        else { return latest }
+        return (line.earliest..<line.latest).formatted(.interval.hour().minute())
     }
 }

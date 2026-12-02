@@ -17,7 +17,7 @@ struct MicMuteSection: View {
                     Button("Turn On") { switches.set(.micMute, on: true) }
                 }
             }
-            AOMSection("Microphone mute",
+            AOMSection("Microphone Mute",
                        help: "One shortcut mutes or unmutes the default microphone in every app at once, like a cough button. AOM uses the microphone's own mute switch, or its input volume when it has none.") {
                 stateRow
                 shortcutRow

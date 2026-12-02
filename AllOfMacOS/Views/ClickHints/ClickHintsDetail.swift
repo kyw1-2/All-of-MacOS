@@ -92,14 +92,14 @@ struct ClickHintsDetail: View {
                 AOMToggleRow("Start in search", detail: "Type part of a name first; / switches to labels", isOn: $startsInSearch)
             }
 
-            AOMSection("Enhanced accessibility",
+            AOMSection("Enhanced Accessibility",
                        help: "Chrome, Edge, Brave, Arc and Electron apps such as VS Code, Slack, Discord and Notion build their accessibility tree only when an assistive app asks. For the apps listed here, AOM asks before reading: Electron apps through AXManualAccessibility, which has no side effects; other Chromium apps through AXEnhancedUserInterface, the flag VoiceOver uses, which can slow their window moves, so AOM sets it only while hints are shown and puts it back.",
                        footer: "Add an app only when its buttons get no hints. The first hints in it can take a moment longer.") {
                 ClickHintsAppList(bundleIDs: $apps.enhanced, noun: "Enhanced", emptySymbol: "sparkles",
                                   emptyMessage: "No apps yet. Add one whose buttons get no hints.", prefersWebApps: true)
             }
 
-            AOMSection("Excluded apps",
+            AOMSection("Excluded Apps",
                        footer: "Password managers start here. Hints never cover password fields and stay off under secure input, on the lock screen and while AOM is paused.") {
                 ClickHintsAppList(bundleIDs: $apps.excluded, noun: "Excluded", emptySymbol: "hand.raised",
                                   emptyMessage: "No excluded apps. Hints can appear in every app.", prefersWebApps: false)

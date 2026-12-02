@@ -230,7 +230,7 @@ struct CaptureSettingsView: View {
     // MARK: - Recording
 
     private var recordingGroup: some View {
-        AOMSection("Screen recording") {
+        AOMSection("Screen Recording") {
             AOMSettingRow("Recording format",
                           help: "GIF records up to 120 seconds without audio and keeps its MP4 source.") {
                 Picker("Recording Format", selection: $recordingOutputFormat) {
@@ -277,7 +277,7 @@ struct CaptureSettingsView: View {
     }
 
     private var pointerGroup: some View {
-        AOMSection("Pointer in recordings") {
+        AOMSection("Pointer in Recordings") {
             AOMToggleRow("Show cursor",
                          help: "Show the pointer in recordings. Separate from Show mouse clicks.", isOn: recordingShowsCursor)
             AOMToggleRow("Editable cursor track",
@@ -304,7 +304,7 @@ struct CaptureSettingsView: View {
     }
 
     private var clicksGroup: some View {
-        AOMSection("Clicks in recordings") {
+        AOMSection("Clicks in Recordings") {
             AOMToggleRow("Show mouse clicks",
                          help: "Highlight clicks during screen recordings.", isOn: $recordingClickIndicators)
             Group {
@@ -335,7 +335,7 @@ struct CaptureSettingsView: View {
     }
 
     private var cameraAudioGroup: some View {
-        AOMSection("Camera & audio") {
+        AOMSection("Camera & Audio") {
             AOMToggleRow("Camera overlay",
                          help: "An editable camera layer; the original and a standalone camera video are saved.",
                          isOn: $recordingCameraOverlay)
@@ -408,7 +408,7 @@ struct CaptureSettingsView: View {
     }
 
     private var whileRecordingGroup: some View {
-        AOMSection("While recording", footer: recordingFocus ? focusTestResult : nil) {
+        AOMSection("While Recording", footer: recordingFocus ? focusTestResult : nil) {
             AOMToggleRow("Hide desktop icons while recording",
                          help: "Restarts Finder when a recording starts and ends. If AOM quits unexpectedly, the icons come back at the next launch.",
                          isOn: $recordingHidesDesktopIcons)
@@ -521,7 +521,7 @@ struct CaptureSettingsView: View {
     // MARK: - After capture
 
     private var afterCaptureGroup: some View {
-        AOMSection("After capture") {
+        AOMSection("After Capture") {
             CaptureUploadSettingsRow()
             AOMSettingRow("Action", help: "What happens the moment a capture completes.") {
                 Picker("Action", selection: $afterActionRaw) {
@@ -565,7 +565,7 @@ struct CaptureSettingsView: View {
 
     private var namingGroup: some View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSection("File naming") {
+            AOMSection("File Naming") {
                 AOMSettingRow("File name",
                               help: "Leave blank to use the current Screenshot timestamp format. Tokens: {prefix} {date} {time} {datetime} {kind} {window} {width} {height} {year} {month} {day} {hour} {minute} {second} {millisecond} {weekday} {timezone} {unix}") {
                     TextField("Name template", text: $filenameTemplate)
@@ -598,7 +598,7 @@ struct CaptureSettingsView: View {
     private var overlaySize: OverlaySize { OverlaySize(rawValue: overlaySizeRaw) ?? .small }
 
     private var overlayGroup: some View {
-        AOMSection("Quick Access overlay") {
+        AOMSection("Quick Access Overlay") {
             AOMToggleRow("Show overlay",
                          help: "A floating thumbnail with copy, save, annotate and pin.", isOn: $overlayEnabled)
             if afterAction == .copyToClipboard || afterAction == .saveToDisk {
@@ -640,7 +640,7 @@ struct CaptureSettingsView: View {
     }
 
     private var closingGroup: some View {
-        AOMSection("Closing & saving") {
+        AOMSection("Closing & Saving") {
             AOMToggleRow("Auto-close",
                          help: "Close each overlay after an interval. Off, overlays stay until you close them.",
                          isOn: autoCloseEnabled)
@@ -712,7 +712,7 @@ struct CaptureSettingsView: View {
     // MARK: - Pinned captures
 
     private var pinnedGroup: some View {
-        AOMSection("Pinned captures") {
+        AOMSection("Pinned Captures") {
             AOMToggleRow("Drop shadow", isOn: $pinnedShadow)
             AOMToggleRow("Rounded corners", isOn: $pinnedCorners)
             AOMToggleRow("Border", isOn: $pinnedBorder)
@@ -743,7 +743,7 @@ struct MeetingSettingsSection: View {
     @State private var voices = MeetingVoices.isEnabled
 
     var body: some View {
-        AOMSection("Meeting notes", footer: "Recordings, transcripts and summaries stay on this Mac, in Documents › AOM Meetings. A red dot shows in the menu bar while one records.") {
+        AOMSection("Meeting Notes", footer: "Recordings, transcripts and summaries stay on this Mac, in Documents › AOM Meetings. A red dot shows in the menu bar while one records.") {
             AOMToggleRow("Offer to record when a call starts", detail: "When the microphone turns on during a calendar meeting",
                          isOn: $offers)
             AOMToggleRow("Record without asking", detail: "Starts at once instead of offering; click the red dot to stop",

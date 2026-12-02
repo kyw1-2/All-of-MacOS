@@ -177,7 +177,7 @@ struct ActionCardView: View {
     private var actionDetail: String? {
         switch action.actionType {
         case .actionGroup: return "\(action.parameters.children?.count ?? 0) actions"
-        case .ifElse: return "Then \(action.parameters.children?.count ?? 0) · Else \(action.parameters.elseChildren?.count ?? 0)"
+        case .ifElse: return "Then \(action.parameters.children?.count ?? 0), Else \(action.parameters.elseChildren?.count ?? 0)"
         case .setVariable: return "\(action.parameters.variableName ?? "") = \(action.parameters.variableValue ?? "")"
         case .customSnapWindow: return "\(Int((action.parameters.snapWidth ?? 0.5) * 100))% × \(Int((action.parameters.snapHeight ?? 1) * 100))%"
         case .wait: return "\(action.parameters.waitMs ?? 250) ms"

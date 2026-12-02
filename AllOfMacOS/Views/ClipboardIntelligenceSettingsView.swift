@@ -54,7 +54,7 @@ struct ClipboardIntelligenceSettingsView: View {
             Button("Erase", role: .destructive) { ClipboardIntelligence.shared.log(for: store).erase() }
         } message: { Text("AOM forgets which items you pasted into which apps. Clipboard items are not deleted.") }
 
-        AOMSection("MCP & AI tools",
+        AOMSection("MCP & AI Tools",
                    help: "Allow AI apps such as Claude Code, Codex and Cursor to search and manage your clipboard items and pinboards. Only tools you connect here can access it, through a private local socket — nothing listens on the network. Items that look like passwords, tokens or keys are never shared.") {
             // What MCP allows is the section's ⓘ; the switch needs no second line.
             AOMToggleRow("Enable MCP", isOn: $mcp.enabled)

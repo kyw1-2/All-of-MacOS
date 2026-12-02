@@ -33,7 +33,7 @@ struct NetworkInfoSheet: View {
                         NetworkThroughputGauge().padding(AOMSpace.x3)
                     }
                     // 7.23 (the 7.22 open item): which apps the traffic is.
-                    AOMSection("By app", help: "Each app's bytes in the last second, from macOS's nettop, read every 3 seconds while this sheet is open.") {
+                    AOMSection("By App", help: "Each app's bytes in the last second, from macOS's nettop, read every 3 seconds while this sheet is open.") {
                         AppTrafficList()
                     }
                     AOMSection("This Mac") {
@@ -51,7 +51,7 @@ struct NetworkInfoSheet: View {
                             AOMSettingRow(line, showsDivider: line != wifi?.lines.first) { EmptyView() }
                         }
                     }
-                    AOMSection("DNS servers", detail: dnsServers.isEmpty ? nil : "\(dnsServers.count)") {
+                    AOMSection("DNS Servers", detail: dnsServers.isEmpty ? nil : "\(dnsServers.count)") {
                         if dnsServers.isEmpty {
                             AOMSettingRow("No DNS servers reported", detail: "The Mac may be offline") { EmptyView() }
                         } else {

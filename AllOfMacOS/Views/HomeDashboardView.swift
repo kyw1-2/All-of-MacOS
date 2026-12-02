@@ -606,7 +606,7 @@ struct AOMHomeView: View {
 
     private func needsAttention(_ items: [WorkspaceAttention]) -> some View {
         let shown = showsAllAttention ? items : Array(items.prefix(Self.attentionLimit))
-        return AOMSection("Needs attention", detail: "\(items.count)") {
+        return AOMSection("Needs Attention", detail: "\(items.count)") {
             if items.count > Self.attentionLimit {
                 // The same quiet link as "View All ›"; the count is already beside the title.
                 AOMCardLink(showsAllAttention ? "Show Less" : "Show All",
@@ -927,7 +927,7 @@ struct AOMHomeView: View {
     private var quickActions: some View {
         let kinds = layout.visibleQuickActions
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Quick actions", detail: pinned.isEmpty ? nil : "\(pinned.count) pinned") {
+            AOMSectionTitle("Quick Actions", detail: pinned.isEmpty ? nil : "\(pinned.count) pinned") {
                 AOMCardLink("Customize", symbol: nil) { showsCustomize = true }
             }
             if kinds.isEmpty && pinned.isEmpty {
@@ -1125,7 +1125,7 @@ struct AOMHomeView: View {
     }
 
     private func recentActivity(_ events: [WorkspaceActivity]) -> some View {
-        AOMSectionCard("Recent activity", fillsHeight: true, contentPadding: 0, accessory: {
+        AOMSectionCard("Recent Activity", fillsHeight: true, contentPadding: 0, accessory: {
             AOMCardLink("View All") { appState.selectedMainTab = .insights }
         }) {
             if events.isEmpty {

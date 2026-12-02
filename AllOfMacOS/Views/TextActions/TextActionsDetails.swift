@@ -50,6 +50,9 @@ struct TextActionsStatusNotices: View {
 /// timing and placement, the Copy fallback and the shortcut.
 struct TextActionsBarDetail: View {
     @Binding var settings: TextActionsSettings
+    /// 7.36: the page's preview stage, drawn under the title (not above the
+    /// page's band) so the page still opens on its name and state.
+    var stage: AnyView? = nil
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @Environment(\.openSettings) private var openSettings
 
@@ -64,9 +67,10 @@ struct TextActionsBarDetail: View {
                     .help(settings.isOn ? "Stop showing the bar over selected text" : "Show the bar over selected text")
                     .accessibilityLabel("Text Actions")
             }
+            if let stage { stage }
             TextActionsStatusNotices(isOn: settings.isOn)
 
-            AOMSection("Show the bar when") {
+            AOMSection("Show the Bar When") {
                 AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
                 AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
                 AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
@@ -74,7 +78,7 @@ struct TextActionsBarDetail: View {
             }
             .aomDependentRows(enabled: settings.isOn)
 
-            AOMSection("Timing and position") {
+            AOMSection("Timing and Position") {
                 AOMSettingRow("Show after") {
                     AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
                                  format: AOMRowSlider.seconds)
@@ -95,7 +99,7 @@ struct TextActionsBarDetail: View {
                 AOMToggleRow("Show action names", detail: "Names next to the icons", isOn: $settings.showsNames)
             }
 
-            AOMSection("Apps that hide their selection",
+            AOMSection("Apps That Hide Their Selection",
                        footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
                 AOMToggleRow("Use Copy to read the selection",
                              detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it",
@@ -153,6 +157,8 @@ struct TextActionsExcludedAppsDetail: View {
 struct TextActionDetail: View {
     let id: TextActionID
     @Binding var settings: TextActionsSettings
+    /// 7.36: the preview stage, under the action's title.
+    var stage: AnyView? = nil
     @ObservedObject private var clipboard = ClipboardStore.shared
 
     private var isOn: Binding<Bool> {
@@ -168,6 +174,7 @@ struct TextActionDetail: View {
                     .help(settings.isOn(id) ? "Leave \(id.title) off the bar" : "Put \(id.title) on the bar")
                     .accessibilityLabel(id.title)
             }
+            if let stage { stage }
             options
         }
     }
@@ -176,7 +183,7 @@ struct TextActionDetail: View {
     private var options: some View {
         switch id {
         case .search:
-            AOMSection("Search with") {
+            AOMSection("Search With") {
                 AOMSettingRow("Search engine") {
                     Picker("Search engine", selection: $settings.searchEngine) {
                         ForEach(TextSearchEngine.allCases) { Text($0.title).tag($0) }
@@ -192,7 +199,7 @@ struct TextActionDetail: View {
                 }
             }
         case .translate:
-            AOMSection("Translate with", footer: "With Detect Language, text already in the target language goes to English (or from English to the other language you use).") {
+            AOMSection("Translate With", footer: "With Detect Language, text already in the target language goes to English (or from English to the other language you use).") {
                 AOMSettingRow("Translator") {
                     Picker("Translator", selection: $settings.translator) {
                         ForEach(TextTranslator.allCases) { Text($0.title).tag($0) }
@@ -215,7 +222,7 @@ struct TextActionDetail: View {
                 }
             }
         case .pinToClipboard:
-            AOMSection("Pin to", footer: "The text is kept as a Clipboard item on this pinboard, even when Clipboard history is paused. Apps Clipboard never records stay unrecorded.") {
+            AOMSection("Pin To", footer: "The text is kept as a Clipboard item on this pinboard, even when Clipboard history is paused. Apps Clipboard never records stay unrecorded.") {
                 AOMSettingRow("Pinboard") {
                     Picker("Pinboard", selection: $settings.pinboardID) {
                         Text("Text Actions (made when needed)").tag(UUID?.none)

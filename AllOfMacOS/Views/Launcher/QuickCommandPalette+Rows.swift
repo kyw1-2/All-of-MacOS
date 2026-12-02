@@ -190,7 +190,7 @@ extension QuickCommandPalette {
     /// rows and the fallbacks start, since the middle is one ranked list.
     private func headerTitle(_ item: PaletteItem) -> String {
         if !navigation.isRoot { return item.group ?? "" }
-        return item.placement == .fallback ? "Search with" : item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
+        return item.placement == .fallback ? sectionTitle(.fallback) : item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }
 
     private func showsHeader(at index: Int, in items: [PaletteItem]) -> Bool {

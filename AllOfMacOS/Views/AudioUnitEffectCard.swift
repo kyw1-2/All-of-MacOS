@@ -30,7 +30,7 @@ struct AudioUnitEffectCard: View {
         Group {
             switch style {
             case .section:
-                AOMSection("Audio Unit effect", help: Self.help, footer: message) {
+                AOMSection("Audio Unit Effect", help: Self.help, footer: message) {
                     AOMSettingRow("Effect", symbol: "waveform.path.ecg") { controls }
                 }
             case .panel:

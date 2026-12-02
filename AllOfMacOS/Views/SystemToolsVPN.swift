@@ -260,7 +260,7 @@ struct VPNSheet: View {
     }
 
     private var servicesSection: some View {
-        AOMSection("VPN services", detail: model.services.isEmpty ? nil : "\(model.services.count)",
+        AOMSection("VPN Services", detail: model.services.isEmpty ? nil : "\(model.services.count)",
                    footer: "The VPNs set up in System Settings › VPN, with their live state (scutil --nc).") {
             if model.services.isEmpty {
                 AOMInlineEmpty(symbol: "lock.shield", message: "No VPN is set up on this Mac.",

@@ -162,7 +162,7 @@ struct ClipboardSettingsView: View {
     // MARK: - Pinboards & search
 
     private var pinboardsSection: some View {
-        AOMSection("Pinboards & search",
+        AOMSection("Pinboards & Search",
                    help: "Text inside copied images is indexed locally for search, and matches are highlighted in the image. In a preview, drag over an image to read or copy part of it. Search supports phrases in quotes, type:image, from:Safari, board:Work, is:pinned, before:2026-01-01, after:7d, on:yesterday and -excluded terms. Deleting a pinboard asks whether to delete its items too, as Paste does, or keep them in history; Undo Delete restores either choice until you quit.") {
             AOMToggleRow("Search all lists from a pinboard",
                          help: "On, as in Paste: searching while a pinboard is open looks through Clipboard History and every pinboard. Add board:Name to search one pinboard. Off: searches stay inside the pinboard on screen.",
@@ -205,7 +205,7 @@ struct ClipboardSettingsView: View {
             AOMNotice(.warning, "\(conflict.appName) also uses \(conflict.shortcut.displayString)",
                       detail: "macOS sends it to \(conflict.appName), so choose another Clipboard History shortcut or quit \(conflict.appName).")
         }
-        AOMSection("Keyboard shortcuts",
+        AOMSection("Keyboard Shortcuts",
                    footer: recordingNote.isEmpty ? "Escape cancels recording; Delete clears a shortcut." : recordingNote) {
             ForEach(ClipboardShortcuts.Command.allCases) { command in
                 AOMSettingRow(command.title) {
@@ -235,7 +235,7 @@ struct ClipboardSettingsView: View {
     // MARK: - Privacy & storage
 
     private var privacySection: some View {
-        AOMSection("Privacy & storage",
+        AOMSection("Privacy & Storage",
                    help: "History is encrypted on this Mac with a key stored in your login Keychain. AOM does not upload clipboard contents or sync them to an account.") {
             AOMToggleRow("Hide items that look like passwords or keys",
                          help: "Cards, the stack, the launcher and the Clipboard page show a lock instead of the text of an item that looks like an API key, token, private key or password. Show (or ⌥-click) reveals it until the panel closes. Pasting still uses the full item. This guards the screen, not the stored data.",
@@ -264,7 +264,7 @@ struct ClipboardSettingsView: View {
     }
 
     private var excludedAppsSection: some View {
-        AOMSection("Excluded apps",
+        AOMSection("Excluded Apps",
                    help: "Clipboard data marked confidential or transient is excluded automatically. Add apps below to skip every copy from those apps. Excluded apps are also never read for suggestions — no window title, field or screen — and never receive suggestions.",
                    footer: "Excluded application bundle IDs, one per line. Example: com.example.passwordmanager") {
             TextEditor(text: Binding(
@@ -302,7 +302,7 @@ struct ClipboardSettingsView: View {
         if let error = store.lastError {
             AOMNotice(.error, error)
         }
-        AOMSection("Saved items", detail: Self.savedItemsCount(items: store.entries.count, pinboards: store.boards.count)) {
+        AOMSection("Saved Items", detail: Self.savedItemsCount(items: store.entries.count, pinboards: store.boards.count)) {
             AOMSettingRow("Undo the last deletion", detail: "Works until you quit AOM") {
                 Button("Undo Delete") { _ = store.undoLastDeletion() }.disabled(!store.canUndoDeletion)
             }

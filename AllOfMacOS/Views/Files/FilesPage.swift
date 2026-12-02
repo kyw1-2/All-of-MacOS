@@ -258,7 +258,7 @@ struct FilesPage: View {
     // MARK: Open and Save dialogs
 
     private var dialogSection: some View {
-        AOMSection("Open and Save dialogs",
+        AOMSection("Open and Save Dialogs",
                    help: "When an Open or Save dialog is in front, a panel beside it lists folders. A click presses ⌘⇧G in the dialog, enters the folder's path and presses Return, then checks that the dialog went there.") {
             AOMToggleRow("Show folders beside Open and Save dialogs",
                          detail: "Finder windows, favorites, recent folders and the clipboard's path",
@@ -417,7 +417,7 @@ struct FilesPage: View {
     // MARK: Excluded apps
 
     private var excludedSection: some View {
-        AOMSection("Excluded apps", detail: settings.excludedApps.isEmpty ? nil : "\(settings.excludedApps.count)",
+        AOMSection("Excluded Apps", detail: settings.excludedApps.isEmpty ? nil : "\(settings.excludedApps.count)",
                    help: "In these apps the dialog panel never appears and shaking a drag doesn't open the shelf.") {
             if settings.excludedApps.isEmpty {
                 AOMInlineEmpty(symbol: "app.dashed", message: "Files works in every app.", actionTitle: "Add App…") { addExcludedApp() }

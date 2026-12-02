@@ -141,10 +141,12 @@ struct ModernWindowSnappingView: View {
                     AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
                                      onEditZones: { editZones(for: $0) },
                                      height: Self.mapHeight(for: geometry.size.height))
-                    zoneSetStrip
                     // 7.24: no zones yet — three starter sets instead of an empty screen.
+                    // 7.36: then the same three sets aren't repeated as chips above them.
                     if appState.effectiveSnapZones.filter(\.isEnabled).isEmpty, appState.activeSnapProfile == nil {
                         SnapZoneStarterCards()
+                    } else {
+                        zoneSetStrip
                     }
                     quickZonesBar
                     if wide {
@@ -293,16 +295,26 @@ struct ModernWindowSnappingView: View {
                 ForEach(CustomSnapZone.Collection.allCases) { collection in
                     let current = currentCollection == collection
                     Button { applyCollection(collection) } label: {
-                        Label("\(collection.rawValue) · \(collection.layouts.count)", systemImage: current ? "checkmark.circle.fill" : "square.grid.2x2")
-                            .font(AOMFont.callout)
-                            .padding(.horizontal, AOMSpace.x3)
-                            .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-                            .background(current ? AOMColor.accent.opacity(0.14) : AOMColor.surface,
-                                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                                .strokeBorder(current ? AOMColor.accent : AOMColor.hairline, lineWidth: current ? 1.5 : 0.5))
+                        // 7.36 (frontend-design: no middle-dot meta strings):
+                        // the set's name, its zone count quieter beside it.
+                        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                            Image(systemName: current ? "checkmark.circle.fill" : "square.grid.2x2")
+                                .accessibilityHidden(true)
+                            Text(collection.rawValue)
+                            Text("\(collection.layouts.count)")
+                                .foregroundStyle(AOMColor.textSecondary)
+                                .monospacedDigit()
+                        }
+                        .font(AOMFont.callout)
+                        .padding(.horizontal, AOMSpace.x3)
+                        .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
+                        .background(current ? AOMColor.accent.opacity(0.14) : AOMColor.surface,
+                                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                            .strokeBorder(current ? AOMColor.accent : AOMColor.hairline, lineWidth: current ? 1.5 : 0.5))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")
                     .accessibilityAddTraits(.aomSelected(current, base: .isButton))
                     .help("Use the \(collection.rawValue) zones")
                 }
@@ -395,7 +407,7 @@ struct ModernWindowSnappingView: View {
     private var titleBarSection: some View {
         // The one footer for every section that needs this switch (Gestures,
         // Modifiers, Grid & layout, Keyboard and Advanced dim with it).
-        AOMSection("Title-bar snap", help: swipeHelp,
+        AOMSection("Title-bar Snap", help: swipeHelp,
                    footer: trackpadSnapOn ? nil : "Turn on Swipe to snap to use the gestures, modifiers, grid, keyboard and advanced options below.") {
             AOMToggleRow("Swipe to snap",
                          isOn: Binding(get: { trackpadSnapOn },
@@ -512,7 +524,7 @@ struct ModernWindowSnappingView: View {
     private var gridSection: some View {
         // Only the rows dim while Swipe to snap is off; the section title
         // stays readable and Title-bar snap's footer says why.
-        AOMSection("Grid & layout", help: gridHelp) {
+        AOMSection("Grid & Layout", help: gridHelp) {
             Group {
                 AOMSettingRow("Grid", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
                     Picker("Grid", selection: trackpadSnapGrid) {
@@ -624,7 +636,7 @@ struct ModernWindowSnappingView: View {
     private var dockSection: some View {
         // Dock gestures and Menu-bar gestures keep their own ⓘ: each stands
         // for several gestures their names can't list.
-        AOMSection("Dock & menu bar", footer: dockFooter) {
+        AOMSection("Dock & Menu Bar", footer: dockFooter) {
             AOMSettingRow("Top-bar Space swipe") {
                 Toggle("Top-bar Space swipe", isOn: $topBarSpaceSwipe)
             }
@@ -805,7 +817,7 @@ struct ModernWindowSnappingView: View {
     /// the pointer fills its region, so a layout is seen before it is used
     /// (Loop, Moom, Swish). Clicking a layout moves the front window.
     private func gallerySection(compact: Bool) -> some View {
-        AOMSection("Tile the front window",
+        AOMSection("Tile the Front Window",
                    help: "Point at a layout (or move the keyboard focus to it) to preview it; click to move the frontmost window there right away.",
                    padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -893,7 +905,7 @@ struct ModernWindowSnappingView: View {
     // MARK: - Zones & layouts
 
     private var zonesSection: some View {
-        AOMSection("Zones & layouts", detail: "\(appState.effectiveSnapZones.count) saved") {
+        AOMSection("Zones & Layouts", detail: "\(appState.effectiveSnapZones.count) saved") {
             navigationRow("Edit Snap Zones", detail: "Draw your own zones",
                           symbol: "rectangle.split.3x3") { editZones(for: selectedDisplayID ?? AOMMonitorCanvas.readScreens().first(where: \.isMain)?.id) }
             navigationRow("Display Profiles", detail: appState.activeSnapProfile?.name ?? "Per-monitor layouts",

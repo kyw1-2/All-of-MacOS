@@ -51,13 +51,9 @@ struct TextActionsPage: View {
                       onArrangementChange: { arrangement = $0 }) {
             AOMListColumn(rows: { list }, footer: { footer })
         } detail: {
-            VStack(spacing: 0) {
-                if showsPreview {
-                    stage
-                    AOMDivider()
-                }
-                detail
-            }
+            // 7.36 (frontend-design: hierarchy): the page's title and band
+            // first, the stage right under it — not above the band.
+            detail
         } inspector: {
             EmptyView()
         }
@@ -102,8 +98,14 @@ struct TextActionsPage: View {
             }
         }
         .padding(.vertical, AOMSpace.x3)
+        .padding(.horizontal, AOMSpace.x3)
         .frame(maxWidth: .infinity)
-        .background(AOMColor.sunken.opacity(0.5))
+        .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+    }
+
+    /// The stage for the details that show the bar (the bar and each action).
+    private var shownStage: AnyView? {
+        showsPreview && previewAvailable ? AnyView(stage) : nil
     }
 
     // MARK: List
@@ -205,13 +207,13 @@ struct TextActionsPage: View {
     private var detail: some View {
         switch selection ?? .bar {
         case .bar:
-            TextActionsBarDetail(settings: $preferences.settings)
+            TextActionsBarDetail(settings: $preferences.settings, stage: shownStage)
         case .excludedApps:
             TextActionsExcludedAppsDetail(settings: $preferences.settings)
         case .clickHints:
             ClickHintsDetail()
         case .action(let id):
-            TextActionDetail(id: id, settings: $preferences.settings)
+            TextActionDetail(id: id, settings: $preferences.settings, stage: shownStage)
                 .id(id)
         }
     }

@@ -189,16 +189,31 @@ struct FocusCustomLengths: View {
 struct FocusTodaySection: View {
     let stats: FocusStats
 
+    /// 7.36 (frontend-design: cut what doesn't serve the page): the band
+    /// above already says today, so this section is the week, and it appears
+    /// only once the week has something in it — no strip of zeros under the
+    /// "Pick a length and Start" hint.
+    static func shows(_ stats: FocusStats) -> Bool {
+        stats.weekSessions > 0 || stats.weekSeconds > 0 || stats.lastSevenDays.contains { $0.minutes > 0 }
+    }
+
+    /// The day with the most focused minutes in the last seven.
+    static func bestDay(_ stats: FocusStats) -> FocusDayTotal? {
+        stats.lastSevenDays.filter { $0.minutes > 0 }.max { $0.minutes < $1.minutes }
+    }
+
     var body: some View {
-        AOMSection("Today", help: "A session counts when a focus runs to its end. Stopped or skipped focus keeps its minutes.") {
+        let best = Self.bestDay(stats)
+        AOMSection("This Week", help: "A session counts when a focus runs to its end. Stopped or skipped focus keeps its minutes.") {
             AOMStatStrip(items: [
-                AOMStatItem(title: "Sessions", value: "\(stats.todaySessions)", unit: nil, detail: nil,
+                AOMStatItem(title: "Sessions", value: "\(stats.weekSessions)", unit: nil, detail: "\(stats.todaySessions) today",
                             systemImage: "checkmark.circle", tint: AOMModule.focus.hue),
-                AOMStatItem(title: "Focused", value: "\(stats.todayMinutes)", unit: "min", detail: nil,
+                AOMStatItem(title: "Focused", value: FocusTodaySection.hours(stats.weekMinutes), unit: nil,
+                            detail: "\(FocusTodaySection.hours(stats.todayMinutes)) today",
                             systemImage: "timer", tint: AOMModule.focus.hue),
-                AOMStatItem(title: "This week", value: "\(stats.weekSessions)",
-                            unit: stats.weekSessions == 1 ? "session" : "sessions",
-                            detail: FocusTodaySection.hours(stats.weekMinutes), systemImage: "calendar", tint: AOMModule.focus.hue)
+                AOMStatItem(title: "Best Day", value: best.map { $0.day.formatted(.dateTime.weekday(.wide)) } ?? "None yet",
+                            unit: nil, detail: best.map { FocusTodaySection.hours($0.minutes) },
+                            systemImage: "calendar", tint: AOMModule.focus.hue)
             ])
             AOMRowDivider()
             if stats.lastSevenDays.contains(where: { $0.minutes > 0 }) {
@@ -226,8 +241,10 @@ struct FocusWeekChart: View {
         let peak = days.map(\.minutes).max() ?? 0
         let today = days.last?.day
         Chart(days) { day in
+            // 7.36: the bars are Focus's own series, so they wear its line
+            // colour — today in full, earlier days lighter (as documented).
             BarMark(x: .value("Day", day.day, unit: .day), y: .value("Minutes", day.minutes), width: .ratio(0.55))
-                .foregroundStyle(AOMColor.textTertiary)
+                .foregroundStyle(day.day == today ? AOMModule.focus.hue : AOMModule.focus.hue.opacity(0.45))
                 .cornerRadius(3)
         }
         .chartYScale(domain: 0...max(30, peak))
@@ -307,7 +324,7 @@ struct FocusDuringSection: View {
 
     var body: some View {
         let options = settings.settings
-        AOMSection("During focus", help: "\(Self.shortcutsHelp) Changes apply from the next session.") {
+        AOMSection("During Focus", help: "\(Self.shortcutsHelp) Changes apply from the next session.") {
             if let problem = session.shortcutProblem {
                 AOMSettingRow("Shortcut couldn’t run", symbol: "exclamationmark.triangle", help: problem) {
                     Button("Refresh") { shortcuts.reload() }
@@ -424,7 +441,7 @@ struct FocusRemindersSection: View {
 
     var body: some View {
         let options = settings.settings
-        AOMSection("Break reminders", help: "Reminders wait during a focus break and while AOM is paused. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
+        AOMSection("Break Reminders", help: "Reminders wait during a focus break and while AOM is paused. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
             AOMToggleRow("Eye breaks", detail: "Every 20 minutes, look 20 feet away for 20 seconds", symbol: "eye",
                          isOn: $settings.settings.eyeBreaksEnabled)
             AOMToggleRow("Stand-up reminders", detail: "After \(options.standMinutes) min at the screen", symbol: "figure.stand",

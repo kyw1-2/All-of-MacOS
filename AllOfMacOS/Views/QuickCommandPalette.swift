@@ -204,6 +204,23 @@ struct QuickCommandPalette: View {
         case files = "Files"
         case fallback = "Search with"
 
+        /// 7.36 (Web Interface Guidelines: title-style headings, as System
+        /// Settings sets its groups): the header as shown. The raw value stays
+        /// the word a search matches.
+        var title: String {
+            switch self {
+            case .recent: return "Recent Searches"
+            case .events: return "Up Next"
+            case .captures: return "Recent Captures"
+            case .recentFiles: return "Recent Files"
+            case .navigation: return "Go To"
+            case .menuItems: return "Menu Items"
+            case .scripts: return "Script Commands"
+            case .fallback: return "Search With"
+            default: return rawValue
+            }
+        }
+
         /// 7.36 (§15): the empty launcher leads with what was used lately —
         /// searches, the event about to start, clips, captures and files —
         /// then the commands.

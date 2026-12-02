@@ -310,7 +310,7 @@ struct LauncherOptionsSettings: View {
     @ObservedObject private var hotkeys = PaletteHotkeyStore.shared
 
     var body: some View {
-        AOMSection("Launcher rows", detail: density.title) {
+        AOMSection("Launcher Rows", detail: density.title) {
             HubRowShell(icon: "list.bullet", tint: .indigo, title: "Row size",
                         subtitle: "Compact fits more results, Spacious is easier to read. ⌘- and ⌘= change it in the launcher.") {
                 Picker("", selection: $density) {
@@ -323,7 +323,7 @@ struct LauncherOptionsSettings: View {
         }
         .onChange(of: density) { _, value in AOMLauncherDensity.current = value }
         FreeTimesHoursSettings()
-        AOMSection("Launcher hotkeys", detail: hotkeys.bindings.isEmpty ? nil : "\(hotkeys.bindings.count)") {
+        AOMSection("Launcher Hotkeys", detail: hotkeys.bindings.isEmpty ? nil : "\(hotkeys.bindings.count)") {
             if hotkeys.bindings.isEmpty {
                 HubRowShell(icon: "keyboard", tint: .indigo, title: "No hotkeys yet",
                             subtitle: "In the launcher, select a command, app, quicklink, script or snippet and choose ⌘K › Set Hotkey….") { EmptyView() }
@@ -351,7 +351,7 @@ struct FreeTimesHoursSettings: View {
     @AppStorage("AOMFreeTimesEnd") private var end = 1080
 
     var body: some View {
-        AOMSection("Free times", detail: "\(Self.clock(start))–\(Self.clock(end))") {
+        AOMSection("Free Times", detail: "\(Self.clock(start))–\(Self.clock(end))") {
             HubRowShell(icon: "calendar.badge.clock", tint: .indigo, title: "Working hours",
                         subtitle: "⌘K › Free Times offers weekday times between these. Only when you're busy is read — no titles or people.") {
                 HStack(spacing: 6) {

@@ -32,7 +32,7 @@ struct TextCaptureSettingsSection: View {
     // MARK: Languages
 
     private var languagesGroup: some View {
-        AOMSection("Text recognition") {
+        AOMSection("Text Recognition") {
             AOMSettingRow("Automatic languages", detail: automaticSubtitle) {
                 Toggle("Automatic languages", isOn: Binding(get: { settings.usesAutomaticLanguages },
                                                              set: { settings.setAutomaticLanguages($0) }))
@@ -119,7 +119,7 @@ struct TextCaptureSettingsSection: View {
     // MARK: Output
 
     private var outputGroup: some View {
-        AOMSection("Recognized text") {
+        AOMSection("Recognized Text") {
             AOMSettingRow("Keep line breaks",
                           help: "Off re-flows lines into paragraphs (no spaces added between CJK lines).") {
                 toggle(\.keepsLineBreaks, "Keep line breaks")
@@ -146,7 +146,7 @@ struct TextCaptureSettingsSection: View {
     /// "Text capture" stays in the title: Capture Settings also has a Play
     /// sound for screenshots, and only these four shortcuts are listed here.
     private var feedbackGroup: some View {
-        AOMSection("Text capture feedback") {
+        AOMSection("Text Capture Feedback") {
             AOMSettingRow("Play sound",
                           help: "Confirm success or “nothing found” with a sound.") {
                 toggle(\.playsSound, "Play sound")
@@ -173,7 +173,7 @@ struct TextCaptureSettingsSection: View {
     // MARK: Shortcuts
 
     private var shortcutsGroup: some View {
-        AOMSection("Text capture shortcuts") {
+        AOMSection("Text Capture Shortcuts") {
             AOMSettingRow("Capture Text", help: "Select an area and copy its text.") {
                 recorder(id: "ocr", current: captureShortcuts.shortcut(for: .ocr)) {
                     captureShortcuts.setShortcut($0, for: .ocr)

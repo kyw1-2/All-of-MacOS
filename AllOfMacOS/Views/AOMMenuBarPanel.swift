@@ -328,7 +328,7 @@ struct AOMMenuBarPanel: View {
     private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
         var tiles: [AOMMenuBarCraftPanel.ToggleTile] = [
             // 7.11 (spec §3): Capture is a menu only — opening it captures nothing.
-            .init(id: "capture", title: "Capture", subtitle: "Area · Window · Screen", symbol: "camera.viewfinder",
+            .init(id: "capture", title: "Capture", subtitle: "Area, Window, Screen", symbol: "camera.viewfinder",
                   tint: AOMModule.capture.hue, isOn: false, onToggle: nil, menu: AOMFeatureMenus.capture()),
             .init(id: "snap", title: "Drag to Snap",
                   subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping),
