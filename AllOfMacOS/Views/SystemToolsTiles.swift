@@ -465,6 +465,12 @@ struct CleanupReviewContent: View {
                         .foregroundStyle(AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let note = review.skippedNote {
+                    Label(note, systemImage: "lock")
+                        .font(AOMFont.callout)
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .help(review.skipped.prefix(12).joined(separator: ", ") + (review.skipped.count > 12 ? ", …" : ""))
+                }
             }
             List {
                 if review.groupsByNote {

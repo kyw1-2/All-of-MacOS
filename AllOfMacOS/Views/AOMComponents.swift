@@ -909,14 +909,18 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
     let title: String
     var detail: String?
     var dimmed = false
+    /// 7.36: a detail that is a sentence (a folder rule's "Name contains … →
+    /// Move to Folder") wraps to a second line before it is cut.
+    var detailLines = 1
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
-    init(_ title: String, detail: String? = nil, dimmed: Bool = false,
+    init(_ title: String, detail: String? = nil, dimmed: Bool = false, detailLines: Int = 1,
          @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.title = title
         self.detail = detail
         self.dimmed = dimmed
+        self.detailLines = detailLines
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -941,8 +945,9 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
                     Text(detail)
                         .font(AOMFont.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(detailLines)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: detailLines > 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

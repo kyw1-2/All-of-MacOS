@@ -39,6 +39,9 @@ Controls never take a line colour; the shell (marks, band, rail, stations) and d
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
 - Text styles, not fixed sizes: a `.system(size:)` that equals a macOS text style is written as that style.
 - Nothing in a sentence is below 11 pt (`AOMFont.caption`).
+- Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
+  headers ("Recent Searches", "Show the Bar When"); articles, conjunctions and short prepositions stay lower case
+  inside a title. Row labels, descriptions and sentences stay sentence case.
 
 ## The signature move: the line
 
@@ -82,7 +85,11 @@ actions, then one column of modules with their state.
 - a dotted metadata line has three parts at most (`AOMMeta`, `aomMetaLine()`); lists and sentences use commas;
 - no numeric `.system(size:)`: every size is a text style, and the few above Large Title live in `AOMDisplaySize`;
 - captions ≤ 60 characters (longer help goes behind ⓘ, `AOMFootnote`); one token name per role;
-- module hue only in the allow-listed files (shell, headers, status).
+- module hue only in the allow-listed files (shell, headers, status);
+- section titles, Settings groups and launcher headers are title style; the event log folds runs under their days;
+  an empty display outlines the zones a first set adds; Text Actions keeps its title above the stage; no "..." in
+  an interface string (`AOM736SkillTests`); Caches is scanned and reviewed, never deleted in one step
+  (`AOM736ScreensTests`).
 
 ## Retired rules (and why)
 
@@ -104,9 +111,30 @@ decorative marks hidden. Under Increase Contrast the band tint weakens and the r
 
 One settings row for every page: `AOMSettingRow` (30 pt, 38 with a description, 20 pt glyph, one indent rule,
 small controls). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
-`onLabelTap`.
+`onLabelTap`. A description wraps to a second line before it truncates (`AOMSettingRowText.detailLines`).
+
+## Content: empty, repeated, long
+
+- **Empty** is an invitation, never a blank box or a strip of zeros: Window Tiling's map draws the display as a
+  screen (menu bar, Dock) and, with no zones, outlines the halves a first set adds and says where to pick one; a
+  section with nothing in it stays away until it has something (Focus's week).
+- **Repeated** entries fold: a run of the same input with the same result is one line with a count, and a log sits
+  under its days ("Today", "Yesterday") with times only (Activity's event log, Workspace's recent activity).
+- **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a
+  folder rule's sentence in its list: `AOMListRow(detailLines: 2)`); "…" and curly quotes, never "..." or straight
+  quotes around a value in a sentence.
+- **Data** wears the page's line colour (Activity's bars, Focus's week); the accent marks the chosen bar.
+- The same choice is offered once: the starter zone sets show as cards while there are no zones, as chips after.
+- **Actions show their targets first**: a cleanup lists what it would move, with sizes, before anything moves, and
+  Cancel leaves it all (Free Up Space's Caches included; nothing deletes a cache permanently). What a scan couldn't
+  read ("3 folders macOS keeps private weren't read") is said apart from "nothing found", beside the button that ran
+  it.
 
 ## How a change is checked
+
+Check a design pass against the agent design skills as well as this file: Anthropic's frontend-design (structure is
+information, empty states invite, the generated-design tells), Vercel's Web Interface Guidelines (content handling,
+headings, focus and motion) and UI UX Pro Max (`--stack swiftui`, `--domain ux`).
 
 CI only (never build on the MacBook): `gh workflow run tests.yml --ref <branch>` for the suite, and
 `gh workflow run ui-snapshots.yml --ref <branch>` for 82 light and dark screenshots of every page, the launcher,

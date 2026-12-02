@@ -471,42 +471,12 @@ final class MacMagicSystemToolService {
 
     // MARK: - System Management
 
-    /// Total size of the user's cache directories (~/Library/Caches and the
-    /// app-support cache roots), computed without deleting anything.
+    /// The user's Caches folder (~/Library/Caches). 7.36: Free Up Space scans
+    /// it read-only (`CleanupTools.caches`) and moves only what the user
+    /// checks to the Trash; nothing here deletes a cache permanently.
     func diskCacheSize() -> URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches")
-    }
-
-    func clearDiskCache() throws -> Int64 {
-        try clearDiskCache(in: diskCacheSize())
-    }
-
-    /// Explicit root keeps verification isolated from the user's real caches.
-    func clearDiskCache(in caches: URL) throws -> Int64 {
-        var freed: Int64 = 0
-        let items = try FileManager.default.contentsOfDirectory(at: caches, includingPropertiesForKeys: [.isDirectoryKey, .totalFileAllocatedSizeKey])
-        for item in items {
-            // AOM's own live cache must survive.
-            if item.lastPathComponent.lowercased().contains("allofmacos") { continue }
-            let size = (try? directorySize(item)) ?? 0
-            do {
-                try FileManager.default.removeItem(at: item)
-                freed += size
-            } catch { continue }
-        }
-        return freed
-    }
-
-    func directorySize(_ url: URL) throws -> Int64 {
-        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .totalFileAllocatedSizeKey])
-        guard values.isDirectory == true else { return Int64(values.totalFileAllocatedSize ?? 0) }
-        var total: Int64 = 0
-        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else { return 0 }
-        for case let file as URL in enumerator {
-            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        return total
     }
 
     // MARK: - File Management

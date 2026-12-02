@@ -406,3 +406,70 @@ extension CleanupTools {
         return !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
     }
 }
+
+// MARK: - Caches (7.36, Codex System Tools P2)
+
+extension CleanupTools {
+    /// What a scan of ~/Library/Caches found: the entries it measured and the
+    /// ones macOS kept it out of, so "nothing to clear" and "not allowed to
+    /// look" never read the same.
+    struct CacheScan: Equatable {
+        var candidates: [CleanupCandidate] = []
+        /// Entries AOM could not open (macOS keeps them private).
+        var unreadable: [String] = []
+        /// The Caches folder itself could not be listed.
+        var rootUnreadable = false
+
+        /// "3 folders macOS keeps private weren't read", shown with the list.
+        var skippedNote: String? {
+            guard !unreadable.isEmpty else { return nil }
+            let one = unreadable.count == 1
+            return "\(unreadable.count) \(one ? "folder" : "folders") macOS keeps private \(one ? "wasn't" : "weren't") read"
+        }
+
+        /// The result beside Start Scan when there is nothing to review.
+        var emptyResult: String {
+            if rootUnreadable { return "Couldn't read ~/Library/Caches" }
+            guard let skippedNote else { return "No caches to clear" }
+            return "Nothing to clear; \(skippedNote)"
+        }
+    }
+
+    /// AOM's own live cache is never listed.
+    static func isOwnCache(_ name: String) -> Bool { name.lowercased().contains("allofmacos") }
+
+    /// The top level of a Caches folder with sizes, largest first. Nothing is
+    /// changed here: the list goes to the review, and only what the user
+    /// leaves checked moves to the Trash.
+    static func caches(in root: URL, fileManager: FileManager = .default,
+                       appName: (String) -> String? = { CleanupTools.cacheAppName($0) }) -> CacheScan {
+        var scan = CacheScan()
+        guard let names = try? fileManager.contentsOfDirectory(atPath: root.path) else {
+            scan.rootUnreadable = true
+            return scan
+        }
+        for name in names.sorted() where !name.hasPrefix(".") && !isOwnCache(name) {
+            let item = root.appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: item.path, isDirectory: &isDirectory) else { continue }
+            if isDirectory.boolValue, (try? fileManager.contentsOfDirectory(atPath: item.path)) == nil {
+                scan.unreadable.append(name)
+                continue
+            }
+            let size = allocatedSize(item)
+            guard size > 0 else { continue }
+            scan.candidates.append(CleanupCandidate(url: item, size: size, note: appName(name) ?? "Cache"))
+        }
+        scan.candidates.sort { $0.size == $1.size ? $0.url.lastPathComponent < $1.url.lastPathComponent : $0.size > $1.size }
+        return scan
+    }
+
+    /// The app a cache is named after ("com.google.Chrome" → "Google Chrome"),
+    /// when LaunchServices knows it.
+    static func cacheAppName(_ entry: String) -> String? {
+        guard let id = bundleIDCandidate(in: entry),
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+}

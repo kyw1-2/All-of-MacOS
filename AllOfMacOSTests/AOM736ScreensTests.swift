@@ -300,4 +300,63 @@ final class AOM736ScreensTests: XCTestCase {
         let home = FileManager.default.homeDirectoryForCurrentUser
         XCTAssertEqual(FilesRecentRow.location(home.appendingPathComponent("Downloads/a.pdf")), "~/Downloads")
     }
+    // MARK: System Tools (Codex 7.35 screen P2)
+
+    func testTheCachesScanListsWhatItWouldMoveAndNamesWhatItCouldNotRead() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("aom-caches-\(UUID().uuidString)", isDirectory: true)
+        let locked = root.appendingPathComponent("com.example.locked", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? fm.removeItem(at: root)
+        }
+        func folder(_ name: String, bytes: Int) throws {
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            if bytes > 0 { try Data(repeating: 7, count: bytes).write(to: url.appendingPathComponent("blob")) }
+        }
+        try folder("com.example.big", bytes: 256_000)
+        try folder("com.example.small", bytes: 8_000)
+        try folder("com.kyw.allofmacos", bytes: 64_000)
+        try folder("com.example.empty", bytes: 0)
+        try folder("com.example.locked", bytes: 4_000)
+        try Data([1]).write(to: root.appendingPathComponent(".DS_Store"))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        // Root can read anything; the private-folder half needs a normal user.
+        let lockedIsReadable = (try? fm.contentsOfDirectory(atPath: locked.path)) != nil
+
+        let scan = CleanupTools.caches(in: root, appName: { _ in nil })
+        XCTAssertFalse(scan.rootUnreadable)
+        XCTAssertEqual(scan.candidates.map { $0.url.lastPathComponent },
+                       ["com.example.big", "com.example.small"] + (lockedIsReadable ? ["com.example.locked"] : []),
+                       "largest first; AOM's own cache, empty and hidden entries are not listed")
+        XCTAssertGreaterThan(scan.candidates[0].size, scan.candidates[1].size)
+        XCTAssertEqual(Set(scan.candidates.map(\.note)), ["Cache"])
+        if !lockedIsReadable {
+            XCTAssertEqual(scan.unreadable, ["com.example.locked"])
+            XCTAssertEqual(scan.skippedNote, "1 folder macOS keeps private wasn't read")
+        }
+        XCTAssertTrue(fm.fileExists(atPath: root.appendingPathComponent("com.example.big/blob").path), "a scan changes nothing")
+    }
+
+    func testNothingToClearReadsApartFromNotAllowedToLook() {
+        XCTAssertEqual(CleanupTools.CacheScan().emptyResult, "No caches to clear")
+        XCTAssertNil(CleanupTools.CacheScan().skippedNote)
+        XCTAssertEqual(CleanupTools.CacheScan(unreadable: ["a", "b"]).emptyResult,
+                       "Nothing to clear; 2 folders macOS keeps private weren't read")
+        XCTAssertEqual(CleanupTools.CacheScan(rootUnreadable: true).emptyResult, "Couldn't read ~/Library/Caches")
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("aom-no-such-\(UUID().uuidString)")
+        XCTAssertTrue(CleanupTools.caches(in: missing, appName: { _ in nil }).rootUnreadable)
+        XCTAssertTrue(CleanupTools.isOwnCache("com.kyw.allofmacos"))
+    }
+
+    func testCachesAreReviewedBeforeAnythingMoves() throws {
+        let model = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsModel.swift"), encoding: .utf8)
+        XCTAssertTrue(model.contains("case .cache: scanCaches()"))
+        XCTAssertFalse(model.contains("clearDiskCache"), "no permanent delete path for caches")
+        XCTAssertFalse(SystemToolsModel.CleanupScan.cache.help.contains("Deletes"))
+        let sheet = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsFreeUpSpace.swift"), encoding: .utf8)
+        XCTAssertTrue(sheet.contains("model.cleanupNotice"), "a scan with nothing to review says so beside Start Scan")
+    }
 }

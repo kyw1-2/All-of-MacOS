@@ -436,7 +436,8 @@ struct FolderRulesListColumn: View {
     }
 
     private func ruleRow(_ rule: FolderRule) -> some View {
-        AOMListRow(rule.name.isEmpty ? "Untitled rule" : rule.name, detail: FolderRulesText.summary(rule), dimmed: !rule.isEnabled) {
+        AOMListRow(rule.name.isEmpty ? "Untitled rule" : rule.name, detail: FolderRulesText.summary(rule), dimmed: !rule.isEnabled,
+                   detailLines: 2) {
             Image(systemName: rule.isEnabled ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(rule.isEnabled ? AOMColor.success : AOMColor.textTertiary)
         } trailing: {

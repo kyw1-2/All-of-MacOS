@@ -46,6 +46,19 @@ struct CleanupReview: Identifiable {
     /// right before anything moves; and the scan to run again.
     var duplicateSets: [FileTools.DuplicateSet]?
     var duplicateScan: (folder: URL, minimum: Int64)?
+    /// 7.36 (Codex System Tools P2): what the scan could not read, said with
+    /// the list ("3 folders macOS keeps private weren't read"), names in its tooltip.
+    var skippedNote: String?
+    var skipped: [String] = []
+}
+
+/// A Free Up Space scan that found nothing to review, said beside its Start
+/// Scan button so "nothing found" and "couldn't look" stay on screen.
+struct CleanupNotice: Equatable {
+    let scan: SystemToolsModel.CleanupScan
+    let text: String
+    /// "checkmark.circle" for nothing found, "lock" for what macOS kept private.
+    let symbol: String
 }
 
 /// Processes in a sheet, each with Quit.
@@ -96,6 +109,8 @@ final class SystemToolsModel: ObservableObject {
     /// The Free Up Space sheet's chosen scan and its preview.
     @Published var showFreeUpSpace = false
     @Published var cleanupScan: CleanupScan = .folderSizes
+    /// The last scan that found nothing to review.
+    @Published var cleanupNotice: CleanupNotice?
     /// Processes that hold a port or a file, with Quit.
     @Published var processReview: ProcessReview?
     /// The Network Info sheet opens from its tile and the This Mac strip.
@@ -1053,7 +1068,7 @@ final class SystemToolsModel: ObservableObject {
             case .duplicates: return "Finds identical files by size and SHA-256."
             case .orphans: return "Finds data in your Library left by apps that are no longer on this Mac. Nothing is checked until you choose."
             case .devJunk: return "Lists rebuildable Xcode data; archives are never listed."
-            case .cache: return "Deletes the contents of ~/Library/Caches."
+            case .cache: return "Lists app caches in ~/Library/Caches by size. Apps rebuild them when needed."
             case .trash: return "Permanently deletes everything in the Trash."
             }
         }
@@ -1070,6 +1085,7 @@ final class SystemToolsModel: ObservableObject {
 
     /// Starts one scan of the Free Up Space sheet.
     func startCleanup(_ scan: CleanupScan) {
+        if cleanupNotice?.scan == scan { cleanupNotice = nil }
         switch scan {
         case .folderSizes: scanFolderSizes()
         case .largeFiles: scanLargeFiles()
@@ -1077,13 +1093,23 @@ final class SystemToolsModel: ObservableObject {
         case .duplicates: scanDuplicates()
         case .orphans: scanOrphans()
         case .devJunk: scanDeveloperJunk()
-        case .cache: clearCaches()
+        case .cache: scanCaches()
         case .trash: confirmEmptyTrash()
         }
     }
 
+    /// A Free Up Space scan with nothing to review: the result stays beside
+    /// its Start Scan button as well as in the toast.
+    private func nothingToReview(_ message: String, symbol: String = "checkmark.circle") {
+        cleanupNotice = CleanupNotice(scan: cleanupScan, text: message, symbol: symbol)
+        succeed(.freeUpSpace, message)
+    }
+
     func review(_ id: SystemToolID, title: String, detail: String, items: [CleanupCandidate], preselect: Bool, empty: String) {
-        guard !items.isEmpty else { succeed(id, empty); return }
+        guard !items.isEmpty else {
+            if id == .freeUpSpace { nothingToReview(empty) } else { succeed(id, empty) }
+            return
+        }
         cleanupTool = id
         cleanupReview = CleanupReview(title: title, detail: detail, candidates: items,
                                       selected: preselect ? Set(items.map(\.id)) : [])
@@ -1188,7 +1214,7 @@ final class SystemToolsModel: ObservableObject {
             let wasted = sets.reduce(Int64(0)) { $0 + ($1.members.first?.fingerprint.size ?? 0) * Int64($1.members.count - 1) }
             return (sets, rows.items, rows.preselected, wasted)
         }) { result in
-            guard !result.items.isEmpty else { self.succeed(.freeUpSpace, "No duplicates over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)"); return }
+            guard !result.items.isEmpty else { self.nothingToReview("No duplicates over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)"); return }
             self.cleanupTool = .freeUpSpace
             var review = CleanupReview(title: "\(result.sets.count) Sets of Duplicates in \(folder.lastPathComponent)",
                                        detail: "Same size and SHA-256. In each set the oldest copy is unchecked and stays; checked copies (\(SystemStatus.size(result.wasted))) move to the Trash. Each copy is checked again before it moves, and a set that changed since the scan stays.",
@@ -1209,7 +1235,7 @@ final class SystemToolsModel: ObservableObject {
             let items = CleanupTools.orphanedFiles(library: library, installed: CleanupTools.isInstalledOrRunning)
             return (items, Dictionary(uniqueKeysWithValues: items.map { ($0.id, CleanupTools.orphanHint(for: $0.url)) }))
         }) { result in
-            guard !result.items.isEmpty else { self.succeed(.freeUpSpace, "No data of removed apps found"); return }
+            guard !result.items.isEmpty else { self.nothingToReview("No data of removed apps found"); return }
             let total = result.items.reduce(0) { $0 + $1.size }
             let apps = Set(result.items.map(\.note)).count
             self.cleanupTool = .freeUpSpace
@@ -1239,11 +1265,32 @@ final class SystemToolsModel: ObservableObject {
         map.start()
     }
 
-    private func clearCaches() {
-        guard confirm("Clear Caches?", "Everything in ~/Library/Caches except All of MacOS's own cache is deleted permanently. Apps rebuild their caches, so some may start slower once.",
-                      button: "Clear Caches") else { return }
-        runInBackground(.freeUpSpace, { try MacMagicSystemToolService.shared.clearDiskCache() }) { freed in
-            self.succeed(.freeUpSpace, "Freed \(SystemStatus.size(freed))")
+    /// 7.36 (Codex System Tools P2): Caches is a scan like the others — each
+    /// cache with its size and app before anything moves, Cancel to leave it
+    /// all, the checked ones to the Trash (Put Back works) — and the folders
+    /// macOS keeps private are named apart from "nothing to clear".
+    private func scanCaches() {
+        let root = MacMagicSystemToolService.shared.diskCacheSize()
+        runInBackground(.freeUpSpace, { CleanupTools.caches(in: root) }) { scan in
+            guard !scan.candidates.isEmpty else {
+                if scan.rootUnreadable {
+                    self.cleanupNotice = CleanupNotice(scan: .cache, text: scan.emptyResult, symbol: "lock")
+                    self.fail(.freeUpSpace, "Caches Not Read", "macOS didn't let All of MacOS list ~/Library/Caches.")
+                } else {
+                    self.nothingToReview(scan.emptyResult, symbol: scan.unreadable.isEmpty ? "checkmark.circle" : "lock")
+                }
+                return
+            }
+            let total = scan.candidates.reduce(Int64(0)) { $0 + $1.size }
+            self.cleanupTool = .freeUpSpace
+            var review = CleanupReview(title: "\(SystemStatus.size(total)) in Caches",
+                                       detail: "Apps rebuild their caches when needed, so some may start slower once. All of MacOS's own cache is not listed.",
+                                       candidates: scan.candidates, selected: Set(scan.candidates.map(\.id)))
+            review.skippedNote = scan.skippedNote
+            review.skipped = scan.unreadable
+            // Running apps use their caches: Return cancels; moving them is a click.
+            review.safeDefault = true
+            self.cleanupReview = review
         }
     }
 

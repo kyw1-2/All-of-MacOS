@@ -46,6 +46,13 @@ struct FreeUpSpaceSheet: View {
                             Button("Start Scan…") { model.startCleanup(model.cleanupScan) }
                             if model.running.contains(.freeUpSpace) {
                                 ProgressView().controlSize(.small)
+                            } else if let notice = model.cleanupNotice, notice.scan == model.cleanupScan {
+                                // The result stays beside the action that made it:
+                                // "No caches to clear" reads apart from what macOS kept private.
+                                Label(notice.text, systemImage: notice.symbol)
+                                    .font(AOMFont.callout)
+                                    .foregroundStyle(AOMColor.textSecondary)
+                                    .multilineTextAlignment(.center)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

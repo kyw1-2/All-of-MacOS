@@ -544,8 +544,8 @@ struct MediaHistoryOverlayView: View {
                 .foregroundStyle(AOMColor.textSecondary)
 
             VStack(spacing: AOMSpace.x1) {
-                Text(CaptureSettings.historyCapacity == 0 ? "Capture History is disabled."
-                     : searchQuery.isEmpty ? "No files to restore..." : "No captures matching \"\(searchQuery)\"")
+                Text(CaptureSettings.historyCapacity == 0 ? "Capture History is off"
+                     : searchQuery.isEmpty ? "No captures to restore" : "No captures matching “\(searchQuery)”")
                     .font(AOMFont.headline)
                     .foregroundStyle(AOMColor.text)
 

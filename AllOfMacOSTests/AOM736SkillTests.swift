@@ -120,8 +120,29 @@ final class AOM736SkillTests: XCTestCase {
 
     // MARK: Rows
 
-    func testARowsDescriptionWrapsInsteadOfLosingItsEnd() {
+    func testARowsDescriptionWrapsInsteadOfLosingItsEnd() throws {
         XCTAssertEqual(AOMSettingRowText.detailLines, 2)
+        let rules = try String(contentsOf: Self.app.appendingPathComponent("Views/FolderRules/FolderRulesPage.swift"), encoding: .utf8)
+        XCTAssertTrue(rules.contains("detailLines: 2"), "a folder rule's sentence wraps in the list instead of ending in “Move to F…”")
+    }
+
+    /// Web Interface Guidelines: "…" rather than "...", curly quotes around a
+    /// quoted value in a sentence.
+    func testUIStringsUseTheEllipsisCharacter() throws {
+        let files = FileManager.default.enumerator(at: Self.app, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let dots = try NSRegularExpression(pattern: #""[A-Za-z][^"\n]*[A-Za-z]\.\.\.""#)
+        var problems: [String] = []
+        for url in files {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            for match in dots.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text) else { continue }
+                problems.append("\(url.lastPathComponent): \(text[range])")
+            }
+        }
+        XCTAssertEqual(problems, [])
+        let history = try String(contentsOf: Self.app.appendingPathComponent("Views/MediaHistoryOverlay.swift"), encoding: .utf8)
+        XCTAssertTrue(history.contains("No captures matching “\\(searchQuery)”"))
     }
 
     // MARK: Title-style headings
