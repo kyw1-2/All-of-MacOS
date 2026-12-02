@@ -263,10 +263,14 @@ struct AOMSectionTitle<Accessory: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+            // 7.36: a title wraps to a second line before it is cut ("What It
+            // Would Do N…" at 980 pt), and the detail beside it gives way first.
             Text(title)
                 .font(AOMFont.section)
                 .foregroundStyle(AOMColor.textSecondary)
-                .lineLimit(1)
+                .lineLimit(AOMSectionTitleText.lines)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
                 .help(help ?? "")
             if let detail, !detail.isEmpty {
@@ -465,6 +469,11 @@ struct AOMSettingRow<Control: View>: View {
 /// How much of a row's text shows before it truncates (held by AOM736SkillTests).
 enum AOMSettingRowText {
     static let detailLines = 2
+}
+
+/// How many lines a section title takes before it truncates (held by AOM736SkillTests).
+enum AOMSectionTitleText {
+    static let lines = 2
 }
 
 /// The label side of a row as a click target, only when it does something.

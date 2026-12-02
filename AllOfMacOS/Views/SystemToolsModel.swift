@@ -259,7 +259,7 @@ final class SystemToolsModel: ObservableObject {
         next[.hideMenuBar] = SystemToolState(SystemTweak.bool(preferences.value("_HIHideMenuBar", domain: CFPreferenceStore.globalDomain)) ?? false)
         next[.lowPower] = SystemToolState(ProcessInfo.processInfo.isLowPowerModeEnabled)
         next[.windowDim] = SystemToolState(WindowDimmer.shared.isEnabled)
-        next[.wifi] = CWWiFiClient.shared().interface().map { SystemToolState($0.powerOn()) } ?? .value("None")
+        next[.wifi] = CWWiFiClient.shared().interface().map { SystemToolState($0.powerOn()) } ?? .value("Unavailable")
         let tweaks: [(SystemToolID, SystemTweak)] = [(.extensions, .showAllExtensions), (.pathbar, .pathBar), (.statusbar, .statusBar),
                                                      (.posixtitle, .fullPathInTitle), (.dockactive, .dockActiveAppsOnly),
                                                      (.dockdelay, .dockInstantAutoHide), (.dockrecents, .dockRecentApps),
@@ -436,6 +436,7 @@ final class SystemToolsModel: ObservableObject {
                 catch { fail(id, "Desktop Icons Not Changed", error.localizedDescription) }
             }
         case .wifi:
+            guard SystemToolAvailability.hasWiFi else { toast = "This Mac has no Wi-Fi hardware"; return }
             let wasOn = states[.wifi] == .on()
             runAction(id, .setWiFiPower, success: wasOn ? "Wi-Fi off" : "Wi-Fi on", failure: "macOS didn't change the Wi-Fi power.")
         case .bluetooth: bluetoothMenu()

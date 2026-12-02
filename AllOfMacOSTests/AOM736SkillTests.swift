@@ -83,6 +83,13 @@ final class AOM736SkillTests: XCTestCase {
         XCTAssertEqual(FocusTodaySection.bestDay(stats)?.day, at(2, 0, 0))
     }
 
+    func testFocusSaysNothingYetOnce() throws {
+        let page = try String(contentsOf: Self.app.appendingPathComponent("Views/Focus/FocusPage.swift"), encoding: .utf8)
+        XCTAssertFalse(page.contains("finished sessions show here"), "the band's “No sessions yet” and Start Focus say it already")
+        XCTAssertTrue(page.contains("if !activity.items.isEmpty"), "Activity stays away until it has something")
+        XCTAssertEqual(FocusTodayBand.caption([]), "No sessions yet")
+    }
+
     func testFocusDescribesItsPlanAsOneList() {
         XCTAssertEqual(FocusSessionHeader.idleDetail(plan: FocusPlan()), "25 min focus, 5 min break, 15 min break after 4 sessions")
         var plain = FocusPlan()
@@ -126,6 +133,22 @@ final class AOM736SkillTests: XCTestCase {
     }
 
     // MARK: Rows
+
+    func testASectionTitleWrapsBeforeItIsCut() throws {
+        // "What It Would Do N…" beside its detail and Preview Again at 980 pt.
+        XCTAssertEqual(AOMSectionTitleText.lines, 2)
+        let kit = try String(contentsOf: Self.app.appendingPathComponent("Views/AOMComponents.swift"), encoding: .utf8)
+        XCTAssertTrue(kit.contains(".lineLimit(AOMSectionTitleText.lines)"))
+    }
+
+    // MARK: System Tools
+
+    func testWiFiIsOfferedOnlyWithWiFiHardware() throws {
+        XCTAssertEqual(SystemToolCatalog.info(.wifi).requirement, .wifiHardware)
+        XCTAssertEqual(SystemToolRequirement.wifiHardware.isMet, SystemToolAvailability.hasWiFi)
+        let model = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsModel.swift"), encoding: .utf8)
+        XCTAssertFalse(model.contains("SystemToolState($0.powerOn()) } ?? .value(\"None\")"), "never a Wi-Fi switch that says None")
+    }
 
     func testARowsDescriptionWrapsInsteadOfLosingItsEnd() throws {
         XCTAssertEqual(AOMSettingRowText.detailLines, 2)

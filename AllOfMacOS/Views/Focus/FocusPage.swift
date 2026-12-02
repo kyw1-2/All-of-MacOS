@@ -33,12 +33,9 @@ struct FocusPage: View {
             // is the page — the time left in the middle, today's sessions on
             // a band under it; what configures a session folds below.
             FocusStage(session: session, ticker: session.ticker, settings: settings)
+            // One empty message: the band says "No sessions yet" and the stage
+            // offers Start Focus, so no first-run sentence repeats them.
             FocusTodayBand(log: session.log)
-            if session.log.entries.isEmpty && session.timer.run == nil {
-                Text("Pick a length and Start; finished sessions show here.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
             // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
             ForEach([session.log.problem, lists.problem, activity.problem].compactMap { $0 }, id: \.file) { problem in
                 AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
@@ -66,9 +63,13 @@ struct FocusPage: View {
             } label: {
                 Text("Session Settings").font(AOMFont.section).foregroundStyle(AOMColor.text)
             }
-            AOMLogSection("Activity", entries: activity.items.map(\.logEntry), limit: 6, emptySymbol: "list.bullet.rectangle",
-                          emptyMessage: "No Focus activity yet.",
-                          clear: { activity.clear() })
+            // A section with nothing in it stays away until it has something
+            // (DESIGN.md, Content): no second "nothing yet" under the band.
+            if !activity.items.isEmpty {
+                AOMLogSection("Activity", entries: activity.items.map(\.logEntry), limit: 6, emptySymbol: "list.bullet.rectangle",
+                              emptyMessage: "No Focus activity yet.",
+                              clear: { activity.clear() })
+            }
         }
         .aomPage("Focus")
         .aomToast(toast)

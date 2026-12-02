@@ -111,13 +111,16 @@ decorative marks hidden. Under Increase Contrast the band tint weakens and the r
 
 One settings row for every page: `AOMSettingRow` (30 pt, 38 with a description, 20 pt glyph, one indent rule,
 small controls). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
-`onLabelTap`. A description wraps to a second line before it truncates (`AOMSettingRowText.detailLines`).
+`onLabelTap`. A description wraps to a second line before it truncates (`AOMSettingRowText.detailLines`), and so
+does a section title, ahead of its detail (`AOMSectionTitleText.lines`).
 
 ## Content: empty, repeated, long
 
 - **Empty** is an invitation, never a blank box or a strip of zeros: Window Tiling's map draws the display as a
   screen (menu bar, Dock) and, with no zones, outlines the halves a first set adds and says where to pick one; a
-  section with nothing in it stays away until it has something (Focus's week).
+  section with nothing in it stays away until it has something (Focus's week and activity), so a page says "nothing
+  yet" once; a control the Mac can't use isn't offered (no Wi-Fi switch without Wi-Fi hardware), never one that
+  reads "None".
 - **Repeated** entries fold: a run of the same input with the same result is one line with a count, and a log sits
   under its days ("Today", "Yesterday") with times only (Activity's event log, Workspace's recent activity).
 - **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a

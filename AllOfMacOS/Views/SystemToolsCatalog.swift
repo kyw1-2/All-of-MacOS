@@ -1,3 +1,4 @@
+import CoreWLAN
 import SwiftUI
 
 /// The System Tools page's sections, in page order.
@@ -129,10 +130,15 @@ enum SystemToolMigration {
 /// What a tool needs on this Mac to be offered at all.
 enum SystemToolRequirement: Equatable {
     case homebrew
+    /// 7.36: a Mac without Wi-Fi hardware (a CI machine, a Mac mini on
+    /// Ethernet without a card) offers no Wi-Fi switch instead of one that
+    /// says "None".
+    case wifiHardware
 
     var isMet: Bool {
         switch self {
         case .homebrew: return SystemToolAvailability.shared.hasHomebrew
+        case .wifiHardware: return SystemToolAvailability.hasWiFi
         }
     }
 }
@@ -141,6 +147,8 @@ enum SystemToolRequirement: Equatable {
 /// on every redraw).
 final class SystemToolAvailability: @unchecked Sendable {
     static let shared = SystemToolAvailability()
+    /// Wi-Fi hardware doesn't come and go while AOM runs: asked once.
+    static let hasWiFi = CWWiFiClient.shared().interface() != nil
     private let lock = NSLock()
     private var checkedAt: TimeInterval = -.infinity
     private var value = false
@@ -213,7 +221,8 @@ enum SystemToolCatalog {
         .init(id: .dockAutoHide, title: "Dock Auto-Hide", symbol: "dock.rectangle", group: .toggles, keywords: ["dock", "hide"], help: "Turns Dock hiding on or off.", kind: .toggle),
         .init(id: .hidden, title: "Hidden Files", symbol: "eye.trianglebadge.exclamationmark", group: .toggles, keywords: ["finder", "dotfiles", "invisible"], help: "Shows or hides hidden files in Finder.", kind: .toggle),
         .init(id: .desktop, title: "Desktop Icons", symbol: "menubar.rectangle", group: .toggles, keywords: ["finder", "clean desktop"], help: "Shows or hides the icons on the desktop.", kind: .toggle),
-        .init(id: .wifi, title: "Wi-Fi", symbol: "wifi", group: .toggles, keywords: ["network", "wireless"], help: "Turns Wi-Fi on or off.", kind: .toggle),
+        .init(id: .wifi, title: "Wi-Fi", symbol: "wifi", group: .toggles, keywords: ["network", "wireless"], help: "Turns Wi-Fi on or off.", kind: .toggle,
+              requirement: .wifiHardware),
         .init(id: .bluetooth, title: "Bluetooth Device", symbol: "airpods", group: .toggles, keywords: ["airpods", "headphones", "connect"], help: "Connects or disconnects a paired Bluetooth device.", kind: .toggle),
         .init(id: .lowPower, title: "Low Power Mode", symbol: "battery.25percent", group: .toggles, keywords: ["energy", "pmset", "battery saver"], help: "Turns Low Power Mode on or off.", kind: .toggle),
         .init(id: .bluetoothBatteries, title: "Bluetooth Batteries…", symbol: "battery.75percent", group: .power, keywords: ["airbuddy", "airpods", "battery", "headphones", "keyboard", "mouse", "microphone", "블루투스", "배터리", "에어팟", "마이크"], help: "Battery levels of AirPods, keyboards and mice, and the microphone kept when a headset connects.", kind: .sheet),
