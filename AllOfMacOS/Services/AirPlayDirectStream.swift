@@ -156,6 +156,30 @@ enum AirPlayDirectPolicy {
         if muted { return .attachMuteOnly }
         return playing ? .attach : .wait
     }
+
+    /// 7.38 (HomePod report, phase 1): why a session's path changes, for the
+    /// event log (`.pathChange`), so a gap beside it is read as the change's.
+    static func reason(for decision: Decision, session: Kind?, wantsDirect: Bool, sameDevice: Bool,
+                       needsRebuild: Bool, idleSeconds: TimeInterval) -> String? {
+        switch decision {
+        case .recreate:
+            switch session {
+            case .queued?: return "the queued path became direct"
+            case .muteOnly?: return "a muted app's tap left the direct path"
+            case .direct?:
+                if !wantsDirect { return "left the direct path (not an AirPlay destination, or HomePod effects off)" }
+                if needsRebuild { return "rebuilt: the receiver's rate, layout or availability changed" }
+                return sameDevice ? "rebuilt" : "rebuilt: the app's receiver changed"
+            case nil: return nil
+            }
+        case .detach:
+            if session == .muteOnly { return "unmuted while silent: the tap is released" }
+            return String(format: "released after %.0f s without playing", max(0, idleSeconds))
+        case .downgrade: return "muted: the stream is released, the tap kept"
+        case .upgrade: return "unmuted while playing: the stream is built on the tap"
+        case .attach, .attachMuteOnly, .wait, .keep: return nil
+        }
+    }
 }
 
 /// One-time: the HAL safety fuse (not the user) switched HomePod effects off
@@ -318,6 +342,13 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     let eventName: String
     /// The IOProc's ring (producer: the IO thread only).
     let events = AudioEventRing(capacity: 64)
+    /// 7.38 (HomePod report, phase 1): the receiver (a hash of its UID, no
+    /// name), this stream's session number, and how long after a cycle its
+    /// audio leaves the receiver as the device reports it (0: no report).
+    let receiverKey: String
+    let session: UInt64
+    let outputLatency: TimeInterval
+    private static let sessionNumbers = AudioAtomicCounter()
 
     private let mixer: MixerBox
     private let limiter: AudioLookaheadLimiter
@@ -328,6 +359,15 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     // IO thread only.
     private var gapDetector = AudioIOGapDetector()
     private var fade: AudioDirectFade
+    // 7.38 (HomePod report, phase 1), IO thread only: a gap found this cycle,
+    // pushed as one `.gapContext` record when the cycle ends (with its own
+    // render time), and the cycle before's render time. Numbers only.
+    private var gapPending = false
+    private var gapWord: UInt64 = 0
+    private var gapInputFrames = 0
+    private var gapFrames = 0
+    private var gapRenderBeforeMicros: UInt64 = 0
+    private var previousCostTicks: UInt64 = 0
 
     private let callbacks = AudioAtomicCounter()
     private let framesRendered = AudioAtomicCounter()
@@ -387,6 +427,8 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         self.aggregateID = aggregateID
         deviceID = device.id
         deviceUID = device.uid
+        receiverKey = AudioReceiverKey.make(uid: device.uid)
+        session = Self.sessionNumbers.add()
         self.eventName = eventName
         self.mixer = mixer
         var timebase = mach_timebase_info_data_t()
@@ -404,6 +446,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
               (1...2).contains(inputs[offset]), outputs.reduce(0, +) > 0,
               Self.outputsAreFloat32(aggregateID) else { throw SetupError.format }
         sampleRate = rate
+        outputLatency = Self.reportedLatency(device: device.id, rate: rate)
         inputBufferOffset = offset
         ioFrames = Int(Self.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize) ?? 0)
         fade = AudioDirectFade(sampleRate: rate)
@@ -497,13 +540,16 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         var overload = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let name = eventName
+        // 7.38 (HomePod report, phase 1): an overload names its receiver, so
+        // one stall reported by several apps' streams counts once.
+        let receiver = receiverKey, session = self.session
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self, self.stopRequested.load() == 0 else { return }
             self.overloads.add()
             let detail = AudioSystemLoad.overloadDetail()
-            AudioEventLog.shared.record(.overload, source: name, detail: detail)
+            AudioEventLog.shared.record(.overload, source: name, receiver: receiver, session: session, detail: detail)
             // 7.12: a burst while memory is short gets one notice an hour.
-            AudioGlitchAdvisor.noteOverload(detail: detail)
+            AudioGlitchAdvisor.noteOverload(detail: detail, receiver: receiver, source: name)
         }
         if AudioObjectAddPropertyListenerBlock(aggregateID, &overload, queue, block) == noErr {
             listeners.append((overload, block))
@@ -515,7 +561,8 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let aliveBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self, self.stopRequested.load() == 0 else { return }
-            AudioEventLog.shared.record(.outputStopped, source: name, detail: "AirPlay receiver availability changed")
+            AudioEventLog.shared.record(.outputStopped, source: name, receiver: receiver, session: session,
+                                        detail: "AirPlay receiver availability changed")
             self.reconfigured.store(1)
             onReconfigure()
         }
@@ -573,12 +620,22 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             case .inputShort: gapsInputShort.add()
             case .clockJump: gapsClockJump.add()
             }
-            events.push(.gapCause, value: cause.rawValue, extra: UInt64(Double(interval) * secondsPerTick * 1_000_000), host: start)
+            let intervalMicros = microseconds(interval)
+            events.push(.gapCause, value: cause.rawValue, extra: intervalMicros, host: start)
             // The real output sample time, or "unknown" (the event used to
             // read "device sample time 0" for every direct gap).
             let valid = stamp.mFlags.contains(.sampleTimeValid) && stamp.mSampleTime.isFinite && stamp.mSampleTime >= 0
             events.push(.cycleGap, value: UInt64(missing),
                         extra: valid ? UInt64(min(stamp.mSampleTime, 9.0e15)) : AudioEventRing.unknownSampleTime, host: start)
+            // 7.38 (HomePod report, phase 1): what surrounded it — the tap's
+            // frames, the cycle before's render time and whether it was
+            // silent — pushed with this cycle's render time when it ends.
+            gapWord = AudioGapContext.packGap(missingFrames: missing, intervalMicros: intervalMicros, cause: cause.rawValue,
+                                              silentBefore: peakBits.load() == 0, sampleTimeValid: valid)
+            gapInputFrames = inputFrames
+            gapFrames = frames
+            gapRenderBeforeMicros = microseconds(previousCostTicks)
+            gapPending = true
             // 7.28 (audio review P1-2): the limiter's delay line still holds
             // audio from before the gap; it is emptied, and the fade-in waits
             // until the new audio leaves it (and Magic Boost's, when on).
@@ -640,6 +697,23 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         costMaxTicks.raise(to: cost)
         // The work itself took longer than the cycle (AUD-01: "after entry").
         if frames > 0, ticksPerFrame > 0, Double(cost) > Double(frames) * ticksPerFrame { slowCycles.add() }
+        // 7.38 (HomePod report, phase 1): the gap this cycle found, with this
+        // cycle's own render time: one record, numbers only.
+        if gapPending {
+            gapPending = false
+            events.push(.gapContext, value: gapWord,
+                        extra: AudioGapContext.packCycle(inputFrames: gapInputFrames, frames: gapFrames,
+                                                         renderBeforeMicros: gapRenderBeforeMicros,
+                                                         renderAfterMicros: microseconds(cost)),
+                        host: start)
+        }
+        previousCostTicks = cost
+    }
+
+    /// Host ticks as whole microseconds (IO thread: arithmetic only).
+    @inline(__always)
+    private func microseconds(_ ticks: UInt64) -> UInt64 {
+        UInt64(min(Double(ticks) * secondsPerTick * 1_000_000, 1e15))
     }
 
     private static func silence(_ outputs: UnsafeMutableAudioBufferListPointer) {
@@ -699,6 +773,34 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     private static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
         var property = address(selector); var value: UInt32 = 0; var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(object, &property, 0, nil, &size, &value) == noErr ? value : nil
+    }
+
+    /// 7.38 (HomePod report, phase 1): how long after a cycle its audio
+    /// leaves the device, as the device reports it — its latency, safety
+    /// offset, first output stream's latency and one IO buffer — in seconds;
+    /// 0 when it reports none. Control thread, at setup.
+    static func reportedLatency(device: AudioDeviceID, rate: Double) -> TimeInterval {
+        guard rate.isFinite, rate > 0 else { return 0 }
+        func frames(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> UInt64 {
+            var property = address(selector, scope: scope)
+            var value: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(object, &property, 0, nil, &size, &value) == noErr ? UInt64(value) : 0
+        }
+        let output = kAudioObjectPropertyScopeOutput
+        var total = frames(device, kAudioDevicePropertyLatency, output)
+        total += frames(device, kAudioDevicePropertySafetyOffset, output)
+        total += frames(device, kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal)
+        var streamsAddress = address(kAudioDevicePropertyStreams, scope: output)
+        var size: UInt32 = 0
+        if AudioObjectGetPropertyDataSize(device, &streamsAddress, 0, nil, &size) == noErr,
+           size >= UInt32(MemoryLayout<AudioStreamID>.size) {
+            var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
+            if AudioObjectGetPropertyData(device, &streamsAddress, 0, nil, &size, &streams) == noErr, let first = streams.first {
+                total += frames(first, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal)
+            }
+        }
+        return Double(total) / rate
     }
 
     /// Channels of each buffer in an object's stream configuration (empty:

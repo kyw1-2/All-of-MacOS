@@ -50,8 +50,11 @@ enum AudioGlitchAdvisor {
     }
 
     static func recentOverloads(now: Date = Date()) -> Recent {
-        let events = AudioEventLog.shared.snapshot().events.filter { $0.kind == .overload }.map { (time: $0.time, detail: $0.detail) }
-        return recent(events, now: now)
+        // 7.38 (HomePod report): one stall, however many apps' streams on
+        // the receiver reported it.
+        let overloads = AudioEventLog.shared.snapshot().events.filter { $0.kind == .overload }
+            .map { AudioIncidents.Overload(time: $0.time, source: $0.source, receiver: $0.receiver, detail: $0.detail) }
+        return recent(AudioIncidents.mergeOverloads(overloads).map { (time: $0.time, detail: $0.detail) }, now: now)
     }
 
     /// Pure: an app using at least a fifth of the Mac's memory, or 2 GB,
@@ -162,6 +165,15 @@ enum AudioGlitchAdvisor {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var stamps: [Date] = []
     nonisolated(unsafe) private static var lastNotice: Date?
+    nonisolated(unsafe) private static var lastByReceiver: [String: (time: Date, source: String)] = [:]
+
+    /// Pure (7.38, HomePod report): another app's stream on the same
+    /// receiver reporting a stall already counted (one stream's two reports
+    /// are two missed cycles).
+    static func isSameStall(receiver: String, source: String, now: Date, last: (time: Date, source: String)?) -> Bool {
+        guard !receiver.isEmpty, let last, last.source != source else { return false }
+        return abs(now.timeIntervalSince(last.time)) <= AudioIncidents.overloadMerge
+    }
 
     /// Pure: three overloads within ten minutes, under memory pressure, and
     /// no notice in the last hour.
@@ -171,10 +183,15 @@ enum AudioGlitchAdvisor {
     }
 
     /// From the direct stream's overload listener (its own queue, never the IO thread).
-    static func noteOverload(detail: String, now: Date = Date()) {
+    static func noteOverload(detail: String, receiver: String = "", source: String = "", now: Date = Date()) {
         guard UserDefaults.standard.object(forKey: "AOMAudioGlitchNotice") as? Bool ?? true else { return }
         let underPressure = detail.contains("memory warn") || detail.contains("memory critical")
         lock.lock()
+        if isSameStall(receiver: receiver, source: source, now: now, last: lastByReceiver[receiver]) {
+            lock.unlock()
+            return
+        }
+        if !receiver.isEmpty { lastByReceiver[receiver] = (now, source) }
         stamps.append(now)
         stamps.removeAll { now.timeIntervalSince($0) > 600 }
         let notify = shouldNotify(stamps: stamps, now: now, underPressure: underPressure, lastNotice: lastNotice)

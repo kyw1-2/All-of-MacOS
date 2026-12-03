@@ -36,10 +36,13 @@ enum AudioGlitchMarker {
     }
 
     /// Pure: what the events around `mark` say. A gap and its cause are one
-    /// gap; events of other sessions after a reset aren't merged in.
-    static func summarize(_ events: [AudioEventLog.Event], around mark: Date) -> Summary {
+    /// gap; events of other sessions after a reset aren't merged in. 7.38
+    /// (HomePod report, phase 1): the window reaches back `latency` further
+    /// (the longest receiver latency playing): a gap that much earlier was
+    /// heard inside it.
+    static func summarize(_ events: [AudioEventLog.Event], around mark: Date, latency: TimeInterval = 0) -> Summary {
         var summary = Summary()
-        for event in events where abs(event.time.timeIntervalSince(mark)) <= window {
+        for event in events where AudioMarkMatch.inWindow(event.time, mark: mark, latency: latency) {
             switch event.kind {
             case .cycleGap:
                 summary.gaps += 1
@@ -75,14 +78,33 @@ enum AudioGlitchMarker {
         DispatchQueue.main.asyncAfter(deadline: .now() + window) {
             pending = false
             AudioEventLog.shared.poll()
-            let events = AudioEventLog.shared.snapshot().events.filter { abs($0.time.timeIntervalSince(markedAt)) <= window }
-            let summary = summarize(events, around: markedAt)
+            // 7.38 (HomePod report, phase 1): each receiver's latency and a
+            // reaction allowed for; the incidents on one clock, the ones the
+            // mark most likely names, and any stable-mode proposal.
+            let latency = AudioMarkMatch.latencies(routes)
+            let longest = latency.values.max() ?? 0
+            let snapshot = AudioEventLog.shared.snapshot()
+            let events = snapshot.events.filter { AudioMarkMatch.inWindow($0.time, mark: markedAt, latency: longest) }
+            let summary = summarize(events, around: markedAt, latency: longest)
+            let incidents = snapshot.grouping.incidents.filter {
+                AudioMarkMatch.inWindow($0.start, mark: markedAt, latency: longest) ||
+                    AudioMarkMatch.inWindow($0.end, mark: markedAt, latency: longest)
+            }
+            let heard = AudioMarkMatch.likelyHeard(incidents, markedAt: markedAt, latency: latency)
+            let proposals = snapshot.proposals.filter {
+                $0.time <= markedAt.addingTimeInterval(window) && markedAt.timeIntervalSince($0.time) <= AudioStableModeAdvisor.window
+            }
             // Read again now, so the file shows what changed over the ten seconds after (Gemini 7.6 idea).
             var after: [[String: Any]] = []
             if #available(macOS 14.2, *) { after = AppAudioEngine.shared.markRoutes() }
             let loadAfter = AudioSystemLoad.summary(AudioSystemLoad.current()) ?? "no load problem"
-            let file = save(markedAt: markedAt, routes: routes, load: load, routesAfter: after, loadAfter: loadAfter, events: events, summary: summary)
+            let file = save(markedAt: markedAt, routes: routes, load: load, routesAfter: after, loadAfter: loadAfter, events: events,
+                            summary: summary, incidents: incidents, heard: heard, proposals: proposals, latency: latency)
             var detail = summary.headline + "."
+            if let likely = heard.first {
+                detail += String(format: " Most likely the %.1f ms gap %.1f s before the mark.",
+                                 likely.longestMS, markedAt.timeIntervalSince(likely.start))
+            }
             if file == nil { detail += " The record couldn't be saved." }
             if routes.isEmpty { detail += " No app was playing through AOM." }
             if !UserDefaults.standard.bool(forKey: AudioEventLog.diagnosticsKey) { detail += " Audio diagnostics are off, so some counters are missing." }
@@ -92,7 +114,8 @@ enum AudioGlitchMarker {
     }
 
     private static func save(markedAt: Date, routes: [[String: Any]], load: String, routesAfter: [[String: Any]], loadAfter: String,
-                             events: [AudioEventLog.Event], summary: Summary) -> URL? {
+                             events: [AudioEventLog.Event], summary: Summary, incidents: [AudioIncident], heard: [AudioIncident],
+                             proposals: [AudioStableModeProposal], latency: [String: TimeInterval]) -> URL? {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
         let folder = base.appendingPathComponent("AllOfMacOS/Diagnostics/audio-marks", isDirectory: true)
         let formatter = ISO8601DateFormatter()
@@ -107,6 +130,14 @@ enum AudioGlitchMarker {
             "routesAfter10s": routesAfter, "systemLoadAfter10s": loadAfter,
             "events": events.map { $0.json },
             "listening": "user mark only; no audio recorded",
+            // 7.38 (HomePod report, phase 1): the direct gaps as incidents,
+            // the ones this mark most likely names (rendered no later than
+            // the press, heard within 10 s before it after each receiver's
+            // latency), and stable-mode proposals (recorded only).
+            "incidents": incidents.map { $0.json },
+            "likelyHeard": heard.map { $0.json },
+            "stableModeProposals": proposals.map { $0.json },
+            "receiverLatencySeconds": latency,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else { return nil }
         let name = formatter.string(from: markedAt).replacingOccurrences(of: ":", with: "-") + ".json"

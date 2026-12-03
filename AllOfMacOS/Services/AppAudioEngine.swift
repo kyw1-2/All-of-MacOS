@@ -38,6 +38,9 @@ final class AppAudioEngine {
         /// (`AirPlayDirectStream`): no transport, no shared-renderer source.
         var isDirect: Bool { stream != nil }
         var stream: AirPlayDirectStream?
+        /// 7.38 (HomePod report): the receiver as incidents name it (a hash
+        /// of its UID; no name or UID kept).
+        var receiverKey: String { stream?.receiverKey ?? AudioReceiverKey.make(uid: outputUID) }
         /// 7.28 (audio review P0-2): a muted app on the direct path: its
         /// `.muted` tap and nothing else (no aggregate, no IOProc).
         var muteOnly = false
@@ -60,18 +63,62 @@ final class AppAudioEngine {
     }
 
     var sessions: [pid_t: Session] = [:]
+    /// 7.38 (HomePod report, phase 2): the chains last handed to the event log.
+    private var publishedRouteFacts: [AudioRouteFacts] = []
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
 
     /// 7.6 (Codex M12): what plays through AOM now, for a glitch mark —
     /// the app, its path and the direct stream's counters; no device names.
+    /// 7.38 (HomePod report, phase 1): and the receiver (a hash), the
+    /// stream's session and reported latency, and the chain in effect.
     func markRoutes() -> [[String: Any]] {
         sessions.values.map { session in
             var route: [String: Any] = ["bundleID": session.bundleID, "direct": session.isDirect, "airPlay": session.isAirPlay,
                                         "sampleRate": session.sampleRate]
-            if let stream = session.stream { route["counters"] = stream.statistics }
+            if let stream = session.stream {
+                route["counters"] = stream.statistics
+                route["session"] = stream.session
+                route["latencySeconds"] = (stream.outputLatency * 1_000).rounded() / 1_000
+            }
+            if session.isAirPlay { route["receiver"] = session.receiverKey }
+            route["chain"] = routeFacts(session).json
             return route
         }
+    }
+
+    /// 7.38 (HomePod report, phase 2): what a session's chain does now —
+    /// what macOS playback wouldn't keep, were stable mode to take over.
+    func routeFacts(_ session: Session) -> AudioRouteFacts {
+        let defaults = UserDefaults.standard
+        let id = session.bundleID
+        var effects: [String] = []
+        if Self.appEQ(bundleID: id).isEnabled { effects.append("app EQ") }
+        if defaults.bool(forKey: AOMDefaultsKey.audioMagicBoost(id)) { effects.append("Magic Boost") }
+        if AppAudioPreferences.overdrive(bundleID: id) > 1 { effects.append("Volume Overdrive") }
+        if AppAudioPreferences.balance(bundleID: id) != 0 { effects.append("balance") }
+        if Self.masterEQ().isEnabled { effects.append("master EQ") }
+        if AudioDeviceEQ.hasEQ(uid: session.outputUID) { effects.append("receiver EQ") }
+        if controlSnapshot.softwareGain(uid: session.outputUID) != 1 { effects.append("AOM receiver volume") }
+        return AudioRouteFacts(source: session.eventSource?.name ?? "app:" + id, receiver: session.receiverKey,
+                               session: session.stream?.session ?? 0, muted: session.muted || session.muteOnly,
+                               gain: session.gain, separateOutput: defaults.string(forKey: AOMDefaultsKey.audioRoute(id)) != nil,
+                               effects: effects, latency: session.stream?.outputLatency ?? 0)
+    }
+
+    /// 7.38 (HomePod report, phase 1): a session's path change and why, in
+    /// the event log before it happens.
+    private func notePathChange(_ decision: AirPlayDirectPolicy.Decision, pid: pid_t, wantsDirect: Bool,
+                                route: AudioOutputDevice?, takenAt: TimeInterval) {
+        guard let session = sessions[pid] else { return }
+        let kind: AirPlayDirectPolicy.Kind = session.isDirect ? .direct : (session.muteOnly ? .muteOnly : .queued)
+        let needsRebuild = session.stream?.needsRebuild == true
+        let sameDevice = session.outputUID == route?.uid && session.stream?.deviceID == route?.id && !needsRebuild
+        guard let reason = AirPlayDirectPolicy.reason(for: decision, session: kind, wantsDirect: wantsDirect,
+                                                      sameDevice: sameDevice, needsRebuild: needsRebuild,
+                                                      idleSeconds: takenAt - session.lastPlayingAt) else { return }
+        AudioEventLog.shared.record(.pathChange, source: session.eventSource?.name ?? "app:" + session.bundleID,
+                                    receiver: session.receiverKey, session: session.stream?.session ?? 0, detail: reason)
     }
 
     /// Master toggle for App Audio Engine. When disabled, all process taps and
@@ -449,6 +496,13 @@ final class AppAudioEngine {
         var listChanged = false
         defer {
             syncing = false
+            // 7.38 (HomePod report, phase 2): the chains a stable-mode
+            // proposal is checked against, handed over when they change.
+            let facts = sessions.values.filter { $0.isAirPlay }.map { routeFacts($0) }.sorted { $0.source < $1.source }
+            if facts != publishedRouteFacts {
+                publishedRouteFacts = facts
+                AudioEventLog.shared.setRouteFacts(facts)
+            }
             if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioDiagnostics), AudioDiagnostics.isWriteDue {
                 if AudioDiagnostics.isResetRequested { controlTimings.reset() }
                 let capture = Dictionary(uniqueKeysWithValues: sessions.values.compactMap { session -> (String, [String: Any])? in
@@ -623,16 +677,19 @@ final class AppAudioEngine {
             }
             var decision = directDecision()
             if decision == .recreate {
+                notePathChange(.recreate, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 stop(pid: app.pid)
                 decision = directDecision()
             }
             if decision == .detach {
+                notePathChange(.detach, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 stop(pid: app.pid)
                 continue
             }
             // 7.28 (audio review P0-2): muting keeps only the tap; unmuting
             // while the app plays builds the stream on that same tap.
             if decision == .downgrade, let session = sessions[app.pid] {
+                notePathChange(.downgrade, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 downgradeToMuteOnly(session)
                 continue
             }
@@ -641,6 +698,7 @@ final class AppAudioEngine {
                     pendingAirPlayPIDs.insert(app.pid)
                     continue
                 }
+                notePathChange(.upgrade, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 upgradeToDirect(session, ids: ids, snapshot: snapshot)
                 continue
             }
@@ -1329,12 +1387,15 @@ final class AppAudioEngine {
         session.outputSampleRate = rate
         session.isAirPlay = true
         session.stream = stream
-        session.eventSource = AudioEventLog.shared.register(name: eventName, rings: [stream.events]) { [weak stream] in
+        // 7.38 (HomePod report, phase 1): its events carry the receiver and
+        // the stream's session, and its gaps are measured at its rate.
+        session.eventSource = AudioEventLog.shared.register(name: eventName, receiver: stream.receiverKey, session: stream.session,
+                                                            sampleRate: rate, rings: [stream.events]) { [weak stream] in
             stream?.eventCounters ?? [:]
         }
-        AudioEventLog.shared.record(.tapAttached, source: eventName, value: Int64(ids.count),
-                                    detail: "pid \(pid), \(ids.count) process objects, to \(device.name)")
-        AudioEventLog.shared.record(.outputStarted, source: eventName,
+        AudioEventLog.shared.record(.tapAttached, source: eventName, receiver: stream.receiverKey, session: stream.session,
+                                    value: Int64(ids.count), detail: "pid \(pid), \(ids.count) process objects, to \(device.name)")
+        AudioEventLog.shared.record(.outputStarted, source: eventName, receiver: stream.receiverKey, session: stream.session,
                                     detail: "AirPlay direct, \(Int(rate.rounded())) Hz, \(stream.ioFrames)-frame IO")
         return session
     }
@@ -1409,7 +1470,8 @@ final class AppAudioEngine {
         if let events = session.eventSource {
             AudioEventLog.shared.unregister(events)
             session.eventSource = nil
-            AudioEventLog.shared.record(.tapDetached, source: events.name, detail: "pid \(session.pid), muted: stream released, tap kept")
+            AudioEventLog.shared.record(.tapDetached, source: events.name, receiver: events.receiver, session: events.session,
+                                        detail: "pid \(session.pid), muted: stream released, tap kept")
         }
         let box = session.box, aggregateID = session.aggregateID
         Self.directTeardown.async {
@@ -1566,7 +1628,8 @@ final class AppAudioEngine {
             if let events = session.eventSource {
                 AudioEventLog.shared.unregister(events)
                 session.eventSource = nil
-                AudioEventLog.shared.record(.tapDetached, source: events.name, detail: "pid \(session.pid)")
+                AudioEventLog.shared.record(.tapDetached, source: events.name, receiver: events.receiver, session: events.session,
+                                            detail: "pid \(session.pid)")
             }
             let box = session.box, aggregateID = session.aggregateID, tapID = session.tapID
             directTeardown.async {

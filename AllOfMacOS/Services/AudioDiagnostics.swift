@@ -25,7 +25,13 @@ enum AudioDiagnostics {
                 "eventsLost": snapshot.lost,
                 "sinceReset": ["resetAt": AudioEventLog.Event.timeString(snapshot.resetAt),
                                "seconds": (now.timeIntervalSince(snapshot.resetAt) * 10).rounded() / 10,
-                               "counters": snapshot.sinceReset]]
+                               "counters": snapshot.sinceReset],
+                // 7.38 (HomePod report, phases 1–2): the direct gaps as incidents
+                // per receiver, the gaps set aside (silence, not playing, route
+                // changes, clock resets), and stable-mode proposals, never applied.
+                "incidents": snapshot.grouping.incidents.map(\.json),
+                "gapsSetAside": snapshot.grouping.setAsideJSON,
+                "stableModeProposals": snapshot.proposals.map(\.json)]
         // Audio control timings since reset: gather mean, worst main-thread apply.
         for (key, value) in control { object[key] = value }
         return object
@@ -90,7 +96,11 @@ enum AudioEventKind: UInt64, CaseIterable {
          // 3.3.4 (N334): a network bus's leveler took more than 1 dB, and let go.
          levelerEngaged, levelerReleased, outputAutoRecovery, outputAutoRecoverySuppressed, clockSkip, captureGap, captureClockReset, displayVolume,
          // 7.6 (Codex AUD-01): why a direct gap happened, and the user's "I heard it" mark.
-         gapCause, userMark
+         gapCause, userMark,
+         // 7.38 (HomePod report, phase 1): a direct gap's surroundings (one
+         // record per gap), why a session's path changed, and a stable-mode
+         // proposal (recorded only).
+         gapContext, pathChange, stableModeProposal
 
     var name: String { String(describing: self) }
 
@@ -268,6 +278,10 @@ final class AudioEventLog {
         var detail: String = ""
         /// 3.3.4: the limiter's and the leveler's `AudioDynamicsReading` (packed).
         var extra: UInt64 = 0
+        /// 7.38 (HomePod report, phase 1): the receiver (a hash of its UID;
+        /// "": unknown) and the direct stream's session number (0: none).
+        var receiver: String = ""
+        var session: UInt64 = 0
 
         private static let formatter: ISO8601DateFormatter = {
             let formatter = ISO8601DateFormatter()
@@ -293,9 +307,21 @@ final class AudioEventLog {
                 if kind == .limiterReleased || kind == .levelerReleased { result["durationMS"] = reading.durationMS }
             case .displayVolume: result["percent"] = value
             case .mixLate: result["lateMS"] = Double(value) / 1000
+            case .gapContext:
+                let context = AudioGapContext(value: UInt64(bitPattern: value), extra: extra)
+                result["missingFrames"] = context.missingFrames
+                result["callbackMicros"] = context.intervalMicros
+                result["inputFrames"] = context.inputFrames
+                result["frames"] = context.frames
+                result["renderBeforeMicros"] = context.renderBeforeMicros
+                result["renderAfterMicros"] = context.renderAfterMicros
+                if context.silentBefore { result["silentBefore"] = true }
+                if !context.sampleTimeValid { result["sampleTimeValid"] = false }
             default: if value != 0 { result["value"] = value }
             }
             if !detail.isEmpty { result["detail"] = detail }
+            if !receiver.isEmpty { result["receiver"] = receiver }
+            if session != 0 { result["session"] = session }
             return result
         }
     }
@@ -304,12 +330,18 @@ final class AudioEventLog {
     /// poller's queue; atomics only).
     final class Source {
         let name: String
+        /// 7.38: the receiver and session its events carry, and its stream's rate.
+        let receiver: String
+        let session: UInt64
+        let sampleRate: Double
         fileprivate let rings: [AudioEventRing]
         fileprivate var cursors: [UInt64]
         fileprivate let counters: () -> [String: UInt64]
         fileprivate var last: [String: UInt64] = [:]
-        fileprivate init(name: String, rings: [AudioEventRing], counters: @escaping () -> [String: UInt64]) {
-            self.name = name; self.rings = rings; self.counters = counters
+        fileprivate init(name: String, receiver: String, session: UInt64, sampleRate: Double, rings: [AudioEventRing],
+                         counters: @escaping () -> [String: UInt64]) {
+            self.name = name; self.receiver = receiver; self.session = session; self.sampleRate = sampleRate
+            self.rings = rings; self.counters = counters
             cursors = rings.map { _ in 0 }
         }
     }
@@ -322,6 +354,8 @@ final class AudioEventLog {
     private var baseline: [String: UInt64] = [:]
     private var resetAt = Date()
     private var lost: UInt64 = 0
+    /// 7.38 (HomePod report, phases 1–2): incidents and proposals.
+    private var ledger = AudioIncidentLedger()
     private let polls: Bool
     private let queue = DispatchQueue(label: "com.kyw.aom.audio.events", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -337,14 +371,23 @@ final class AudioEventLog {
     }
 
     /// A control-thread event, timestamped now.
-    func record(_ kind: AudioEventKind, source: String, value: Int64 = 0, detail: String = "", at time: Date = Date()) {
+    func record(_ kind: AudioEventKind, source: String, receiver: String = "", session: UInt64 = 0, value: Int64 = 0,
+                detail: String = "", at time: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
-        append(Event(time: time, kind: kind, source: source, value: value, detail: detail))
+        append(Event(time: time, kind: kind, source: source, value: value, detail: detail, receiver: receiver, session: session))
+    }
+
+    /// 7.38 (HomePod report, phase 2): what each AirPlay session's chain
+    /// does now (the engine publishes it when it changes).
+    func setRouteFacts(_ facts: [AudioRouteFacts]) {
+        lock.lock(); defer { lock.unlock() }
+        ledger.facts = facts
     }
 
     @discardableResult
-    func register(name: String, rings: [AudioEventRing], counters: @escaping () -> [String: UInt64] = { [:] }) -> Source {
-        let source = Source(name: name, rings: rings, counters: counters)
+    func register(name: String, receiver: String = "", session: UInt64 = 0, sampleRate: Double = 0,
+                  rings: [AudioEventRing], counters: @escaping () -> [String: UInt64] = { [:] }) -> Source {
+        let source = Source(name: name, receiver: receiver, session: session, sampleRate: sampleRate, rings: rings, counters: counters)
         lock.lock()
         sources[ObjectIdentifier(source)] = source
         // The poller wakes only while the diagnostics file is on (it is
@@ -390,8 +433,11 @@ final class AudioEventLog {
             for record in result.records {
                 guard let kind = AudioEventKind(rawValue: record.kind) else { continue }
                 let age = record.host <= host ? Double(host - record.host) * secondsPerTick : 0
-                fresh.append(Self.event(kind: kind, source: source.name, value: record.value, extra: record.extra,
-                                        at: now.addingTimeInterval(-age)))
+                var event = Self.event(kind: kind, source: source.name, value: record.value, extra: record.extra,
+                                       at: now.addingTimeInterval(-age))
+                event.receiver = source.receiver
+                event.session = source.session
+                fresh.append(event)
             }
         }
         let counters = source.counters()
@@ -403,11 +449,12 @@ final class AudioEventLog {
             // Frames lost to a full queue have no ring record (the producer
             // is another thread): one event per poll that saw them.
             if key.hasSuffix(".droppedFrames") {
-                fresh.append(Event(time: now, kind: .dropped, source: source.name, value: Int64(value - previous)))
+                fresh.append(Event(time: now, kind: .dropped, source: source.name, value: Int64(value - previous),
+                                   receiver: source.receiver, session: source.session))
             }
         }
         fresh.sort { $0.time < $1.time }
-        for event in fresh { append(event) }
+        for event in fresh { append(event, sampleRate: source.sampleRate) }
     }
 
     private static func event(kind: AudioEventKind, source: String, value: UInt64, extra: UInt64, at time: Date) -> Event {
@@ -422,6 +469,9 @@ final class AudioEventLog {
         case .gapCause:
             event.extra = extra
             event.detail = AirPlayGapCause(rawValue: value).map { "\($0.label); callback came \(extra) µs after the one before" } ?? "unknown"
+        case .gapContext:
+            event.extra = extra
+            event.detail = AudioGapContext(value: value, extra: extra).detail
         default: break
         }
         return event
@@ -444,8 +494,18 @@ final class AudioEventLog {
         return readings.isEmpty ? length : "\(length); at its deepest: \(readings)"
     }
 
+    /// Under the lock. 7.38: the ledger sees every event; a proposal it
+    /// makes goes in the list too (recorded only).
+    private func append(_ event: Event, sampleRate: Double = 0) {
+        store(event)
+        for proposal in ledger.ingest(event, sampleRate: sampleRate) {
+            store(Event(time: proposal.time, kind: .stableModeProposal, source: "advisor", detail: proposal.detail,
+                        receiver: proposal.receiver))
+        }
+    }
+
     /// Under the lock.
-    private func append(_ event: Event) {
+    private func store(_ event: Event) {
         totals["events.\(event.kind.name)", default: 0] += 1
         if events.count < Self.capacity {
             events.append(event)
@@ -460,6 +520,10 @@ final class AudioEventLog {
         var sinceReset: [String: UInt64]
         var resetAt: Date
         var lost: UInt64
+        /// 7.38 (HomePod report): the direct gaps' incidents and the gaps set
+        /// aside, and the stable-mode proposals made (recorded only).
+        var grouping = AudioIncidents.Grouping()
+        var proposals: [AudioStableModeProposal] = []
     }
 
     /// Events oldest first, and the counters since the last reset.
@@ -471,7 +535,8 @@ final class AudioEventLog {
             let delta = value >= (baseline[key] ?? 0) ? value - (baseline[key] ?? 0) : 0
             if delta > 0 { since[key] = delta }
         }
-        return Snapshot(events: ordered, sinceReset: since, resetAt: resetAt, lost: lost)
+        return Snapshot(events: ordered, sinceReset: since, resetAt: resetAt, lost: lost,
+                        grouping: ledger.grouping, proposals: ledger.proposals)
     }
 
     /// Starts the "since last reset" counters again from now (events stay).
