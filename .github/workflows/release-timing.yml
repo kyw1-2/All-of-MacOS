@@ -20,6 +20,11 @@ name: AOM release-build timing
 # whole module; the -pkg forms set the flag in Package.swift instead of on
 # the command line, in case the build system's own flags come after ours).
 # Runners differ by up to 2.5x, so only a same-runner ratio is evidence.
+#
+# 7.38 (AOMCore): `refs` times another commit (base_ref) against this one on
+# one runner: debug, as tests.yml builds it, clean twice each in the order
+# base, head, head, base, then three edits rebuilt in turn; release, as
+# build-and-sign.sh builds it, once each. ab '[]' runs only `refs`.
 on:
   push:
     branches: ['feat/**']
@@ -28,13 +33,16 @@ on:
       ab:
         description: 'Variants to time against the release flags on one runner, as a JSON list'
         default: '["osize", "nowmo", "osize-pkg", "nowmo-pkg"]'
+      base_ref:
+        description: 'A commit to time against this ref on one runner (debug and release); empty skips'
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   ab:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.ab != '[]'
     runs-on: xcode-27
     timeout-minutes: 150
     strategy:
@@ -79,14 +87,19 @@ jobs:
           build base
           if [ -n "$FLAG" ]; then
             cp Package.swift Package.swift.orig
-            # The flag for the app target in release builds only.
+            # The flag for the Swift targets in release builds only (7.38:
+            # AOMCore holds the define; the app target has no settings).
             python3 - "$FLAG" <<'PY'
-          import sys, pathlib
+          import sys, pathlib, re
           p = pathlib.Path("Package.swift"); t = p.read_text()
+          flag = '.unsafeFlags(["' + sys.argv[1] + '"], .when(configuration: .release))'
           old = 'swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]'
-          new = 'swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug)), .unsafeFlags(["' + sys.argv[1] + '"], .when(configuration: .release))]'
           assert old in t, "Package.swift changed shape"
-          p.write_text(t.replace(old, new))
+          t = t.replace(old, 'swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug)), ' + flag + ']')
+          # The app target, when its exclude list is its last argument.
+          app = 'exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]'
+          t = re.sub(re.escape(app) + r'(\s*)\)', lambda m: app + ',\n            swiftSettings: [' + flag + ']' + m.group(1) + ')', t)
+          p.write_text(t)
           PY
             build "$VARIANT"
             mv Package.swift.orig Package.swift
@@ -107,6 +120,89 @@ jobs:
         if: always()
         with:
           name: release-ab-${{ matrix.variant }}
+          path: report
+          retention-days: 14
+
+  refs:
+    if: github.event_name == 'workflow_dispatch' && inputs.base_ref != ''
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [debug, release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The base ref and this ref, built on this runner
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+          CONFIG: ${{ matrix.config }}
+        run: |
+          set -u
+          N="$(sysctl -n hw.ncpu)"
+          echo "runner: $(sysctl -n machdep.cpu.brand_string 2>/dev/null), $N cores, macOS $(sw_vers -productVersion)"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_REF"
+          mkdir -p report
+          echo "base $(git -C "$RUNNER_TEMP/base" rev-parse --short HEAD), head $(git rev-parse --short HEAD)" | tee report/refs.txt
+          HEAD_DIR="$PWD"
+          dir() { if [ "$1" = base ]; then echo "$RUNNER_TEMP/base"; else echo "$HEAD_DIR"; fi; }
+          build() { # label, side, scratch, swift build arguments...
+            local label="$1" side="$2" scratch="$3"; shift 3
+            local start end status steps
+            start=$(python3 -c 'import time; print(time.time())')
+            (cd "$(dir "$side")" && swift build -j "$N" --scratch-path "$scratch" "$@") > "report/$label.log" 2>&1
+            status=$?
+            end=$(python3 -c 'import time; print(time.time())')
+            steps=$(grep -cE '^\[[0-9]+/[0-9]+\] Compiling' "report/$label.log" || true)
+            printf '%-22s %8.1f s  exit %s  %s compile steps\n' "$label" "$(python3 -c "print($end - $start)")" \
+              "$status" "$steps" | tee -a report/refs.txt
+            grep -E "error:" "report/$label.log" | sort -u | head -5
+          }
+          # The lower-layer file each side edits: in AOMCore once it exists.
+          formatters() {
+            local root; root="$(dir "$1")"
+            if [ -f "$root/AOMCore/Services/Core/AOMFormatters.swift" ]; then
+              echo "$root/AOMCore/Services/Core/AOMFormatters.swift"
+            else
+              echo "$root/AllOfMacOS/Services/Core/AOMFormatters.swift"
+            fi
+          }
+          if [ "$CONFIG" = debug ]; then
+            for run in base-1 head-1 head-2 base-2; do
+              build "clean-$run" "${run%-*}" "$RUNNER_TEMP/scratch-$run" --build-tests
+            done
+            rm -rf "$RUNNER_TEMP/scratch-base-1" "$RUNNER_TEMP/scratch-head-1"
+            # Three edits, each rebuilt on the second clean build of each side:
+            # a comment in a lower-layer file (no interface change), an
+            # internal member there (visible to the whole app before the
+            # split, to AOMCore after), a comment in a page's view.
+            for edit in core-comment core-member view-comment; do
+              for side in base head; do
+                case "$edit" in
+                  core-comment) echo "// timing probe" >> "$(formatters "$side")" ;;
+                  core-member) printf '\nextension AOMFormatters { static let aomTimingProbe = 1 }\n' >> "$(formatters "$side")" ;;
+                  view-comment) echo "// timing probe" >> "$(dir "$side")/AllOfMacOS/Views/StatisticsView.swift" ;;
+                esac
+                build "$edit-$side" "$side" "$RUNNER_TEMP/scratch-$side-2" --build-tests
+              done
+            done
+          else
+            for side in base head; do
+              build "release-$side" "$side" "$RUNNER_TEMP/release-$side" -c release
+            done
+          fi
+          {
+            echo "## $CONFIG: $BASE_REF against this ref (same runner)"
+            echo '```'; cat report/refs.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          gzip -f report/*.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: refs-${{ matrix.config }}
           path: report
           retention-days: 14
 
