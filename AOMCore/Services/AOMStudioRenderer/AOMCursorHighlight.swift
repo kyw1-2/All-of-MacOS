@@ -18,6 +18,10 @@ public struct AOMCursorHighlight: Codable, Equatable {
     public static let sizeRange = 0.5...3.0
     public var clampedSize: Double { size.isFinite ? min(Self.sizeRange.upperBound, max(Self.sizeRange.lowerBound, size)) : 1 }
     public var isValid: Bool { size.isFinite && color.isValid }
+
+    public init(color: AOMRGBAColor = AOMCursorHighlight.defaultColor, size: Double = 1) {
+        self.color = color; self.size = size
+    }
 }
 
 extension AOMCursorHighlight {

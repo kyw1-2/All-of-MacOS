@@ -6,6 +6,8 @@ public struct RefreshThrottle {
     public let interval: TimeInterval
     private var lastStart: TimeInterval?
 
+    public init(interval: TimeInterval) { self.interval = interval }
+
     public mutating func shouldStart(at now: TimeInterval, force: Bool = false) -> Bool {
         if !force, let lastStart, now >= lastStart, now - lastStart < interval { return false }
         lastStart = now

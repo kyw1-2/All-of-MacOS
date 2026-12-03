@@ -25,6 +25,13 @@ public struct AOMVideoBackground: Codable, Equatable {
     /// Drop-shadow strength, 0…1.
     public var shadow: Double = 0.5
 
+    public init(kind: AOMVideoBackgroundKind = .none, color: AOMRGBAColor = AOMRGBAColor(red: 0.12, green: 0.12, blue: 0.13),
+                gradient: AOMGradientPreset = .ocean, imagePath: String? = nil, padding: Double = 0.08,
+                cornerRadius: Double = 0.04, shadow: Double = 0.5) {
+        self.kind = kind; self.color = color; self.gradient = gradient; self.imagePath = imagePath
+        self.padding = padding; self.cornerRadius = cornerRadius; self.shadow = shadow
+    }
+
     public static let paddingRange = 0.0...0.3
     public static let cornerRange = 0.0...0.25
     public static let shadowRange = 0.0...1.0
