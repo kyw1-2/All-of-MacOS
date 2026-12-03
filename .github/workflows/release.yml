@@ -378,6 +378,15 @@ jobs:
             fi
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
           else
+            # 7.37: a new release needs a build number above the newest
+            # release's (7.37.0 went out with 7.36.0's 2026120202, its version
+            # commit having raised only CFBundleShortVersionString).
+            latest="$(gh release list --repo "$GITHUB_REPOSITORY" -L 1 --json tagName --jq '.[0].tagName // ""')"
+            latest_build="$(printf '%s' "$latest" | sed -nE 's/^aom-v[0-9.]+-b([0-9]+)-g[0-9a-f]+$/\1/p')"
+            if [[ "$BUILD" =~ ^[0-9]+$ ]] && [ -n "$latest_build" ] && [ "$BUILD" -le "$latest_build" ]; then
+              echo "::error::CFBundleVersion $BUILD is not above the latest release's $latest_build ($latest); raise it in AllOfMacOS/App/Info.plist"
+              exit 1
+            fi
             gh release create "$TAG" "$DMG" "$DSYM" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "All of MacOS $VERSION ($BUILD) - AOM Dev" \
               --notes-file "$RUNNER_TEMP/aom-release-notes.md" --latest

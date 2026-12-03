@@ -481,6 +481,21 @@ final class AOM737Tests: XCTestCase {
         XCTAssertTrue(bundle.contains("loads libraries from outside the app"))
     }
 
+    /// 7.37.0 was published with 7.36.0's build number (2026120202): its
+    /// version commit raised only CFBundleShortVersionString. A new release
+    /// now needs a build above the newest release's; a re-run that finds its
+    /// own release only uploads what is missing.
+    func testANewReleaseNeedsAHigherBuildThanTheLastOne() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let release = try String(contentsOf: root.appendingPathComponent(".github/workflows/release.yml"), encoding: .utf8)
+        let exists = try XCTUnwrap(release.range(of: "if gh release view \"$TAG\""))
+        let refusal = try XCTUnwrap(release.range(of: "is not above the latest release's"))
+        let create = try XCTUnwrap(release.range(of: "gh release create \"$TAG\""))
+        XCTAssertLessThan(exists.lowerBound, refusal.lowerBound, "a re-run of a published build is not refused")
+        XCTAssertLessThan(refusal.lowerBound, create.lowerBound, "checked before a release is created")
+        XCTAssertTrue(release.contains("[ \"$BUILD\" -le \"$latest_build\" ]"))
+    }
+
     // MARK: D6 — wide snapshots are really wide
 
     func testA1320PointWindowHasRoomForEveryPane() {
