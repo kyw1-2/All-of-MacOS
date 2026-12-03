@@ -24,7 +24,8 @@ name: AOM release-build timing
 # 7.38 (AOMCore): `refs` times another commit (base_ref) against this one on
 # one runner: debug, as tests.yml builds it, clean twice each in the order
 # base, head, head, base, then three edits rebuilt in turn; release, as
-# build-and-sign.sh builds it, once each. ab '[]' runs only `refs`.
+# build-and-sign.sh builds it, once each. ab '[]' runs only `refs`, and
+# refs_configs picks its halves.
 on:
   push:
     branches: ['feat/**']
@@ -36,6 +37,9 @@ on:
       base_ref:
         description: 'A commit to time against this ref on one runner (debug and release); empty skips'
         default: ''
+      refs_configs:
+        description: 'Which refs builds to run, as a JSON list (debug, release)'
+        default: '["debug", "release"]'
 
 permissions:
   contents: read
@@ -69,26 +73,33 @@ jobs:
             nowmo-pkg) FLAG="-no-whole-module-optimization" ;;
             *) echo "unknown variant $VARIANT"; exit 2 ;;
           esac
+          failed=0
           build() { # name, extra swift build arguments
             local name="$1"; shift
             local start; start=$(date +%s)
-            swift build -c release -v -j "$N" --scratch-path "$RUNNER_TEMP/$name" "$@" > "report/$name.log" 2>&1
-            local status=$?
+            # 7.38: the step runs under bash -e, so a failed build used to end
+            # it here, before its line (run 47089450887's nowmo wrote none).
+            local status=0
+            swift build -c release -v -j "$N" --scratch-path "$RUNNER_TEMP/$name" "$@" > "report/$name.log" 2>&1 || status=$?
             local seconds=$(( $(date +%s) - start ))
             local bin="$RUNNER_TEMP/$name/release/AllOfMacOS"
             [ -e "$bin" ] || bin="$(find "$RUNNER_TEMP/$name" -type f -name AllOfMacOS -perm -111 2>/dev/null | head -1)"
             local bytes; bytes=$(stat -f %z "$bin" 2>/dev/null || echo 0)
-            local frontends; frontends=$(grep -cE "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" || true)
-            local flags; flags=$(grep -E "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" | head -1 \
-              | grep -oE -- " -(Osize|O|Onone|whole-module-optimization|no-whole-module-optimization|num-threads [0-9]+|enable-testing)( |$)" | sort -u | tr -d '\n')
-            # 7.38 (review): a failed build has no binary, frontends or flags to
-            # count; it says so instead of reading as 0 and an empty list.
+            # The build system runs the Swift driver in process: the log has one
+            # compilation task per module and no swift-frontend command lines,
+            # so the app module's flags come from its task.
+            local flags; flags=$(grep -E "builtin-Swift-Compilation -- .* -module-name AllOfMacOS " "report/$name.log" | head -1 \
+              | tr ' ' '\n' | grep -xE -- "-(Osize|O|Onone|whole-module-optimization|no-whole-module-optimization|enable-testing)" \
+              | sort -u | paste -sd ' ' - || true)
+            # 7.38 (review): a failed build has no binary or flags to report;
+            # it says so instead of reading as 0 and an empty list.
             if [ "$status" -eq 0 ]; then
-              echo "$name: ${seconds} s, exit 0, binary ${bytes} bytes, ${frontends} frontend invocations, flags:${flags}" | tee -a report/ab.txt
+              echo "$name: ${seconds} s, exit 0, binary ${bytes} bytes, app module flags: ${flags:-not found}" | tee -a report/ab.txt
             else
-              echo "$name: ${seconds} s, exit ${status}, failed: binary, frontends and flags not measured" | tee -a report/ab.txt
+              failed=1
+              echo "$name: ${seconds} s, exit ${status}, failed: binary and flags not measured" | tee -a report/ab.txt
             fi
-            grep -E "error:" "report/$name.log" | sort -u | head -10
+            grep -E "error:" "report/$name.log" | sort -u | head -10 || true
           }
           build base
           if [ -n "$FLAG" ]; then
@@ -125,6 +136,8 @@ jobs:
             echo '```'; cat report/ab.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           gzip -f report/*.log || true
+          # The report is complete; a failed build still fails the job.
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -139,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [debug, release]
+        config: ${{ fromJSON(inputs.refs_configs) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -158,17 +171,22 @@ jobs:
           echo "base $(git -C "$RUNNER_TEMP/base" rev-parse --short HEAD), head $(git rev-parse --short HEAD)" | tee report/refs.txt
           HEAD_DIR="$PWD"
           dir() { if [ "$1" = base ]; then echo "$RUNNER_TEMP/base"; else echo "$HEAD_DIR"; fi; }
+          failed=0
           build() { # label, side, scratch, swift build arguments...
             local label="$1" side="$2" scratch="$3"; shift 3
-            local start end status steps
+            local start end status=0 progress
             start=$(python3 -c 'import time; print(time.time())')
-            (cd "$(dir "$side")" && swift build -j "$N" --scratch-path "$scratch" "$@") > "report/$label.log" 2>&1
-            status=$?
+            # bash -e: a failed build is recorded and the next one runs (run
+            # 47203846553 stopped at its second build and printed nothing).
+            (cd "$(dir "$side")" && swift build -j "$N" --scratch-path "$scratch" "$@") > "report/$label.log" 2>&1 || status=$?
             end=$(python3 -c 'import time; print(time.time())')
-            steps=$(grep -cE '^\[[0-9]+/[0-9]+\] Compiling' "report/$label.log" || true)
-            printf '%-22s %8.1f s  exit %s  %s compile steps\n' "$label" "$(python3 -c "print($end - $start)")" \
-              "$status" "$steps" | tee -a report/refs.txt
-            grep -E "error:" "report/$label.log" | sort -u | head -5
+            [ "$status" -eq 0 ] || failed=1
+            # The build system prints "[done / planned] target" progress lines,
+            # not a line per compiled file; the last one shows the build's size.
+            progress=$(grep -oE '^\[[0-9]+ / [0-9]+\]' "report/$label.log" | tail -1 || true)
+            printf '%-22s %8.1f s  exit %s  last progress %s\n' "$label" "$(python3 -c "print($end - $start)")" \
+              "$status" "${progress:-none}" | tee -a report/refs.txt
+            grep -E "error:" "report/$label.log" | sort -u | head -5 || true
           }
           # The lower-layer file each side edits: in AOMCore once it exists.
           formatters() {
@@ -208,6 +226,7 @@ jobs:
             echo '```'; cat report/refs.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           gzip -f report/*.log || true
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
