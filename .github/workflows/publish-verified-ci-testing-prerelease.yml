@@ -30,6 +30,7 @@ jobs:
       ARTIFACT_NAME: All-of-MacOS-ci-testing-only
     steps:
       - name: Verify successful trusted main-branch CI run
+        id: run
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,12 +43,20 @@ jobs:
             and .event == "push" and .name == "All of MacOS macOS CI"
             and .head_repository.full_name == $repo
           ' >/dev/null
+          # 7.38: a main push that changes the app goes to the signed release,
+          # and this CI run then only classified the change and built no DMG.
+          # That is nothing to publish, not a failure (7.36 and 7.37 each left
+          # a failed run here).
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/artifacts")"
-          echo "$artifacts" | jq -e --arg name "$ARTIFACT_NAME" '
-            [.artifacts[] | select(.name == $name and .expired == false)] | length == 1
-          ' >/dev/null
+          count="$(echo "$artifacts" | jq --arg name "$ARTIFACT_NAME" '[.artifacts[] | select(.name == $name and .expired == false)] | length')"
+          case "$count" in
+            0) echo "dmg=false" >> "$GITHUB_OUTPUT"; echo "::notice::CI run $CI_RUN_ID built no DMG (an app change goes to the signed release); nothing to publish." ;;
+            1) echo "dmg=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::CI run $CI_RUN_ID has $count artifacts named $ARTIFACT_NAME"; exit 1 ;;
+          esac
 
       - name: Verify CI DMG, source identity, and ad-hoc signature
+        if: steps.run.outputs.dmg == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,6 +97,7 @@ jobs:
           echo "RELEASE_BUILD=$build" >> "$GITHUB_ENV"
 
       - name: Publish a testing-only prerelease, never GitHub Latest
+        if: steps.run.outputs.dmg == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

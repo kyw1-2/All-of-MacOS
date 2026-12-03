@@ -53,6 +53,9 @@ jobs:
     timeout-minutes: 90
     env:
       CONFIGURATION: ${{ inputs.configuration || 'debug' }}
+      # 7.38: a debug bench reuses the tests' debug build (tests.yml); an
+      # optimised one keeps its own.
+      CACHE_FAMILY: ${{ inputs.configuration == 'release' && 'spm-bench-release' || 'spm-debug' }}
     steps:
       # 7.37: `ref` measures another build with the same steps. `baseline`
       # builds a second commit in this job and alternates its runs with this
@@ -72,11 +75,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: ${{ env.CACHE_FAMILY }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
-            spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
-            spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            ${{ env.CACHE_FAMILY }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            ${{ env.CACHE_FAMILY }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+            ${{ env.CACHE_FAMILY }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - name: Build
         run: |
           if [ "$CONFIGURATION" = release ]; then

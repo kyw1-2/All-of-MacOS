@@ -13,16 +13,105 @@ name: AOM release-build timing
 #   on one function, summed per function and per pass.
 # (-gline-tables-only was tried and does not apply: SwiftPM's build system
 # puts its own -g after -Xswiftc flags; -num-threads is already on.)
+#
+# 7.38: run by hand, `ab` times compiler variants against the release flags
+# on one runner, each job building the release flags and then its variant
+# (osize: -Osize; nowmo: files optimised in parallel batches instead of the
+# whole module; the -pkg forms set the flag in Package.swift instead of on
+# the command line, in case the build system's own flags come after ours).
+# Runners differ by up to 2.5x, so only a same-runner ratio is evidence.
 on:
   push:
     branches: ['feat/**']
+  workflow_dispatch:
+    inputs:
+      ab:
+        description: 'Variants to time against the release flags on one runner, as a JSON list'
+        default: '["osize", "nowmo", "osize-pkg", "nowmo-pkg"]'
 
 permissions:
   contents: read
 
 jobs:
+  ab:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.ab) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The release flags, then the variant, on this runner
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -u
+          N="$(sysctl -n hw.ncpu)"
+          echo "runner: $(sysctl -n machdep.cpu.brand_string 2>/dev/null), $N cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB, macOS $(sw_vers -productVersion)"
+          mkdir -p report
+          EXTRA=(); FLAG=""
+          case "$VARIANT" in
+            osize) EXTRA=(-Xswiftc -Osize) ;;
+            nowmo) EXTRA=(-Xswiftc -no-whole-module-optimization) ;;
+            osize-pkg) FLAG="-Osize" ;;
+            nowmo-pkg) FLAG="-no-whole-module-optimization" ;;
+            *) echo "unknown variant $VARIANT"; exit 2 ;;
+          esac
+          build() { # name, extra swift build arguments
+            local name="$1"; shift
+            local start; start=$(date +%s)
+            swift build -c release -v -j "$N" --scratch-path "$RUNNER_TEMP/$name" "$@" > "report/$name.log" 2>&1
+            local status=$?
+            local seconds=$(( $(date +%s) - start ))
+            local bin="$RUNNER_TEMP/$name/release/AllOfMacOS"
+            [ -e "$bin" ] || bin="$(find "$RUNNER_TEMP/$name" -type f -name AllOfMacOS -perm -111 2>/dev/null | head -1)"
+            local bytes; bytes=$(stat -f %z "$bin" 2>/dev/null || echo 0)
+            local frontends; frontends=$(grep -cE "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" || true)
+            local flags; flags=$(grep -E "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" | head -1 \
+              | grep -oE -- " -(Osize|O|Onone|whole-module-optimization|no-whole-module-optimization|num-threads [0-9]+|enable-testing)( |$)" | sort -u | tr -d '\n')
+            echo "$name: ${seconds} s, exit ${status}, binary ${bytes} bytes, ${frontends} frontend invocations, flags:${flags}" | tee -a report/ab.txt
+            grep -E "error:" "report/$name.log" | sort -u | head -10
+          }
+          build base
+          if [ -n "$FLAG" ]; then
+            cp Package.swift Package.swift.orig
+            # The flag for the app target in release builds only.
+            python3 - "$FLAG" <<'PY'
+          import sys, pathlib
+          p = pathlib.Path("Package.swift"); t = p.read_text()
+          old = 'swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]'
+          new = 'swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug)), .unsafeFlags(["' + sys.argv[1] + '"], .when(configuration: .release))]'
+          assert old in t, "Package.swift changed shape"
+          p.write_text(t.replace(old, new))
+          PY
+            build "$VARIANT"
+            mv Package.swift.orig Package.swift
+          else
+            build "$VARIANT" "${EXTRA[@]}"
+          fi
+          base=$(awk '/^base:/{print $2}' report/ab.txt | tr -d s)
+          variant=$(awk -v v="$VARIANT" '$1 == v":" {print $2}' report/ab.txt | tr -d s)
+          if [ -n "$base" ] && [ -n "$variant" ] && [ "$base" -gt 0 ]; then
+            echo "ratio ${VARIANT}/base: $(python3 -c "print(round($variant / $base, 3))")" | tee -a report/ab.txt
+          fi
+          {
+            echo "## Release compile: $VARIANT against the release flags (same runner)"
+            echo '```'; cat report/ab.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          gzip -f report/*.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-ab-${{ matrix.variant }}
+          path: report
+          retention-days: 14
+
   release-build:
-    if: contains(github.event.head_commit.message, '[reltiming]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[reltiming]')
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:

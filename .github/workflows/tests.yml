@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'release/aom-studio-cursor-20261013']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -66,8 +66,7 @@ jobs:
     if: >-
       github.event_name != 'push' || vars.AOM_SIGNING_READY != 'true' ||
       needs.changes.outputs.kind == 'tests'
-    # 7.37: macOS 15, the oldest macOS GitHub still runs (its macOS 14 runners are retired).
-    runs-on: ${{ startsWith(github.ref, 'refs/heads/release/') && 'macos-15' || 'xcode-27' }}
+    runs-on: xcode-27
     timeout-minutes: 55
     steps:
       # Full history: the mtime restore below needs each file's last commit.
@@ -111,7 +110,12 @@ jobs:
           # the app's minimum macOS — not Homebrew's bottle.
           target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
           bash scripts/build-webp.sh "$RUNNER_TEMP/aom-webp" "$target" arm64
-          AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" ALLOFMACOS_BUILD_JOBS="$JOBS" ./build-and-sign.sh
+          # 7.38: the release build has its own scratch folder. Built into the
+          # cached .build beside the debug build, it made the next run's debug
+          # build start over (412 s for a change to one test file, after a
+          # packaged run; 63 s for an app file after an unpackaged one).
+          AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" ALLOFMACOS_BUILD_JOBS="$JOBS" \
+            ALLOFMACOS_SCRATCH_PATH="$RUNNER_TEMP/aom-release-build" ./build-and-sign.sh
       - name: Verify application identity
         if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
