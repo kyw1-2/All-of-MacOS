@@ -523,4 +523,44 @@ final class AOM737Tests: XCTestCase {
         XCTAssertEqual(health.components(separatedBy: "build=${PIPESTATUS[0]}").count - 1, 2)
         XCTAssertTrue(health.contains("analysis: failed (the build failed"))
     }
+
+    // MARK: F3 — typing never waits for the disk
+
+    func testTypingReadsTheLastSnapshotAndScansOnce() async throws {
+        let savedScanner = PaletteApplications.scanner
+        defer { PaletteApplications.scanner = savedScanner; PaletteApplications.reset() }
+        try await waitUntil("an earlier scan to finish", timeout: 60) { !PaletteApplications.isRefreshing }
+        let gate = Gate()
+        // 500 apps in vendor folders, and a running app on an external volume.
+        let apps = (0..<500).map {
+            PaletteApplications.App(name: "App \($0)", url: URL(fileURLWithPath: "/Applications/Vendor \($0 / 50)/App \($0).app"))
+        }
+        PaletteApplications.scanner = { gate.pass("scan"); return apps }
+        PaletteApplications.reset()
+        let scansBefore = PaletteApplications.scans
+        let running = [URL(fileURLWithPath: "/Volumes/External/Tool.app")]
+
+        // "카카오톡" typed jamo by jamo while the first scan is held: every
+        // keystroke answers at once with what runs, and one scan starts.
+        gate.hold("scan")
+        let start = Date()
+        for _ in 0..<12 { XCTAssertEqual(PaletteApplications.listed(running: running).map(\.name), ["Tool"]) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1, "no keystroke waits for the folders")
+        try await waitUntil("the scan to start") { gate.calls.count == 1 }
+        gate.release()
+        try await waitUntil("the scan to land") { PaletteApplications.scans == scansBefore + 1 && !PaletteApplications.isRefreshing }
+        for _ in 0..<12 { _ = PaletteApplications.listed(running: running) }
+        XCTAssertEqual(gate.calls, ["scan"], "one scan for the whole word")
+        XCTAssertEqual(gate.onMainThread, 0, "the folders are never listed on the main thread")
+        let listed = PaletteApplications.listed(running: running)
+        XCTAssertEqual(listed.count, 501)
+        XCTAssertEqual(listed.last?.name, "Tool", "the running app outside the folders, once")
+
+        // Moved to the Trash: out of the results at once, before the rescan lands.
+        gate.hold("scan")
+        PaletteApplications.invalidate(removing: apps[0].url)
+        XCTAssertFalse(PaletteApplications.listed(running: running).contains { $0.name == "App 0" })
+        gate.release()
+        try await waitUntil("the rescan to land") { !PaletteApplications.isRefreshing }
+    }
 }

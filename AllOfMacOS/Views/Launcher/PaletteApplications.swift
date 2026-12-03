@@ -72,6 +72,12 @@ enum PaletteApplications {
     private static var bundleIDCache: [String: String?] = [:]
     /// Scans finished (tests).
     private(set) static var scans = 0
+    /// A scan is running (tests).
+    static var isRefreshing: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return refreshing
+    }
     /// What a refresh lists; tests pass a slow or counting one.
     static var scanner: @Sendable () -> [App] = { scan(folders) }
 
