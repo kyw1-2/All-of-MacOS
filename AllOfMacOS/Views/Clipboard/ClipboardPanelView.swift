@@ -473,32 +473,38 @@ struct ClipboardPanelView: View {
         .accessibilityIdentifier("PasteStyleClipboardToolbar")
     }
 
+    // 7.38: the label is a method of its own; with it inline the button took
+    // 0.24 s to type-check.
+    private func boardLabel(_ name: String, color: Color, icon: String?, id: UUID?) -> some View {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+            } else {
+                Circle().fill(color).frame(width: AOMFeatureSize.chipDot + AOMSpace.x1, height: AOMFeatureSize.chipDot + AOMSpace.x1)
+            }
+            if !state.searchExpanded {
+            Text(name)
+                .font(state.board == id ? AOMFont.body.weight(.medium) : AOMFont.body)
+                .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(height: AOMIcon.hitArea + AOMSpace.x0_5)
+        .background(state.board == id
+                    ? AOMColor.sunken
+                    : Color.clear,
+                    in: Capsule())
+        .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+        .contentShape(Rectangle())
+    }
+
     private func boardButton(_ name: String, color: Color, icon: String?, id: UUID?) -> some View {
         Button {
             state.selectBoard(id)
         } label: {
-            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
-                } else {
-                    Circle().fill(color).frame(width: AOMFeatureSize.chipDot + AOMSpace.x1, height: AOMFeatureSize.chipDot + AOMSpace.x1)
-                }
-                if !state.searchExpanded {
-                Text(name)
-                    .font(state.board == id ? AOMFont.body.weight(.medium) : AOMFont.body)
-                    .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMIcon.hitArea + AOMSpace.x0_5)
-            .background(state.board == id
-                        ? AOMColor.sunken
-                        : Color.clear,
-                        in: Capsule())
-            .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
-            .contentShape(Rectangle())
+            boardLabel(name, color: color, icon: icon, id: id)
         }
         .buttonStyle(.plain)
         .help(name)

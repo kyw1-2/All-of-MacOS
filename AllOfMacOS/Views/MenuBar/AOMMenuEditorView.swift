@@ -209,19 +209,7 @@ struct AOMMenuEditorView: View {
                     ForEach(categories, id: \.self) { category in
                         Text(category).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).padding(.top, 6)
                         ForEach(shown.filter { $0.category == category }) { command in
-                            HStack(spacing: 8) {
-                                Image(systemName: command.symbol).frame(width: 18).foregroundStyle(AOMColor.textSecondary)
-                                Text(command.title).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Button { add(command) } label: { Image(systemName: "plus.circle.fill") }
-                                    .buttonStyle(.borderless)
-                                    .disabled(target == .panel && (followsWorkspace || panelIDs.contains(command.id)))
-                                    .help(target == .panel && followsWorkspace ? "Turn off Follow Workspace to choose" : "Add")
-                                    .accessibilityLabel("Add \(command.title)")
-                            }
-                            .padding(.vertical, 3).padding(.horizontal, 6)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { add(command) }
+                            commandRow(command)
                         }
                     }
                     if aliases.aliases.isEmpty {
@@ -235,6 +223,24 @@ struct AOMMenuEditorView: View {
             .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         }
+    }
+
+    // 7.38: one command row is a method of its own; inside the list it made
+    // the list take 0.28 s to type-check.
+    private func commandRow(_ command: AOMMenuCommand) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: command.symbol).frame(width: 18).foregroundStyle(AOMColor.textSecondary)
+            Text(command.title).lineLimit(1)
+            Spacer(minLength: 4)
+            Button { add(command) } label: { Image(systemName: "plus.circle.fill") }
+                .buttonStyle(.borderless)
+                .disabled(target == .panel && (followsWorkspace || panelIDs.contains(command.id)))
+                .help(target == .panel && followsWorkspace ? "Turn off Follow Workspace to choose" : "Add")
+                .accessibilityLabel("Add \(command.title)")
+        }
+        .padding(.vertical, 3).padding(.horizontal, 6)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { add(command) }
     }
 
     private var menuOrder: some View {

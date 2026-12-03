@@ -157,10 +157,9 @@ struct ClipboardStudioView: View {
         }
     }
 
-    var body: some View {
-        let entries = filteredEntries
-        let pending = search.isSearchPending
-        let state = ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
+    // 7.38: the page's column is a method of its own; as one chain the body
+    // took 0.23 s to type-check.
+    private func pageColumn(_ entries: [ClipboardEntry], pending: Bool, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, AOMSpace.pageMargin)
@@ -193,7 +192,14 @@ struct ClipboardStudioView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
+    }
+    }
+
+    var body: some View {
+        let entries = filteredEntries
+        let pending = search.isSearchPending
+        let state = ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
+        pageColumn(entries, pending: pending, state: state)
         .aomPane()
         .aomPageToolbar {
             toolbarContent

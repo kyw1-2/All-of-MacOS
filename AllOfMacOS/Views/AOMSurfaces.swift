@@ -346,20 +346,28 @@ struct AOMKeycap: View {
     var onSelection = false
     @Environment(\.colorSchemeContrast) private var contrast
 
+    // 7.38: the colours and the border as typed values; as one chain the
+    // body took 0.24 s to type-check.
+    private var textColor: Color { onSelection ? Color.white.opacity(0.92) : AOMColor.textSecondary }
+    private var fill: Color { onSelection ? Color.white.opacity(0.18) : AOMColor.sunken }
+    private var border: Color {
+        onSelection ? Color.white.opacity(0.35)
+                    : (contrast == .increased ? AOMColor.strongLine : AOMColor.hairline)
+    }
+    private var borderWidth: CGFloat { contrast == .increased ? 1 : 0.5 }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
         Text(text)
             .font(AOMFont.badge)
-            .foregroundStyle(onSelection ? Color.white.opacity(0.92) : AOMColor.textSecondary)
+            .foregroundStyle(textColor)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, AOMSpace.x1)
             .frame(minWidth: AOMIcon.row, minHeight: AOMIcon.row)
-            .background(onSelection ? Color.white.opacity(0.18) : AOMColor.sunken, in: shape)
+            .background(fill, in: shape)
             .overlay {
-                shape.strokeBorder(onSelection ? Color.white.opacity(0.35)
-                                               : (contrast == .increased ? AOMColor.strongLine : AOMColor.hairline),
-                                   lineWidth: contrast == .increased ? 1 : 0.5)
+                shape.strokeBorder(border, lineWidth: borderWidth)
             }
             .accessibilityLabel(text)
     }

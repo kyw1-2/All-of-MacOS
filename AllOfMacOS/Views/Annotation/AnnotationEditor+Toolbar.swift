@@ -291,162 +291,196 @@ extension AnnotationEditorView {
         }
     }
 
+    // 7.38: the longer tools' controls are properties of their own; as one
+    // switch this took 0.26 s to type-check.
     @ViewBuilder private var toolProperties: some View {
         let kind = inspectedKind
         switch kind {
         case .rectangle, .ellipse, .line, .arrow, .draw, .drawHighlight, .highlighter, .spotlight:
-            if kind != .spotlight && kind != .highlighter {
-                propertySlider("Thickness", value: $style.thickness, range: 1...20, width: AOMFeatureSize.sliderStandard,
-                               label: "\(Int(style.thickness)) pt")
-            }
-            if kind == .arrow {
-                Picker("Arrow style", selection: $style.arrowStyle) {
-                    ForEach(ArrowStyle.allCases) { Text($0.displayName).tag($0) }
-                }
-                .labelsHidden().frame(width: AOMFeatureSize.barPicker)
-                .help("Arrow style")
-                .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }
-            }
-            if kind == .rectangle {
-                propertySlider("Corners", value: $style.cornerRadius, range: 0...40, width: AOMFeatureSize.sliderShort,
-                               label: "\(Int(style.cornerRadius)) pt")
-            }
-            if kind == .spotlight {
-                Picker("Shape", selection: Binding(
-                    get: { style.spotlightShape ?? .rectangle },
-                    set: { style.spotlightShape = $0; applyStyleToSelection() }
-                )) {
-                    Label("Rectangle", systemImage: "rectangle").tag(SpotlightShape.rectangle)
-                    Label("Ellipse", systemImage: "circle").tag(SpotlightShape.ellipse)
-                }
-                .aomSegmented().labelsHidden().frame(width: AOMFeatureSize.barPickerWide)
-                .help("Spotlight shape")
-
-                propertySlider("Dim Opacity", value: Binding(
-                    get: { CGFloat(style.spotlightOpacity ?? 0.55) },
-                    set: { style.spotlightOpacity = Double($0); applyStyleToSelection() }
-                ), range: 0.2...0.95, width: AOMFeatureSize.sliderStandard, label: "\(Int((style.spotlightOpacity ?? 0.55) * 100))%")
-            } else if kind == .highlighter {
-                Text("Rectangular marker").foregroundStyle(AOMColor.textSecondary)
-            }
+            shapeToolProperties
         case .filledRectangle:
             propertySlider("Corners", value: $style.cornerRadius, range: 0...40, width: AOMFeatureSize.sliderShort,
                            label: "\(Int(style.cornerRadius)) pt")
         case .text:
-            // The Text tool keeps its most-used controls in the bar (one-click
-            // styles, size, the text itself); weight, emphasis, alignment and
-            // effects live in the Format popover, grouped.
-            textStylePresetMenu
-            propertySlider("Font size", value: $style.fontSize, range: 10...96, width: AOMFeatureSize.sliderStandard,
-                           label: "\(Int(style.fontSize)) pt")
-            Button { textFormatPopover.toggle() } label: {
-                Label("Format", systemImage: "textformat")
-            }
-            .help("Weight, bold, italic, alignment, background, outline and shadow")
-            .accessibilityLabel("Text format")
-            .popover(isPresented: $textFormatPopover, arrowEdge: .bottom) { textFormatOptions }
-            if let id = selectedID, let object = document.objects.first(where: { $0.id == id }), object.kind == .text {
-                // Vertical axis, so ⌥↩ adds a line (the box grows to fit).
-                TextField("Text", text: Binding(
-                    get: { object.text },
-                    set: { newValue in
-                        document.beginChange()
-                        var updated = object; updated.text = newValue; document.update(fittedText(updated))
-                    }), axis: .vertical)
-                .lineLimit(1)
-                .textFieldStyle(.roundedBorder)
-                .focused($textFieldFocused)
-                .frame(width: 200)
-                .help("Text (⌥↩ starts a new line; More Tool Options shows every line)")
-                .accessibilityLabel("Text content")
-            }
+            textToolProperties
         case .eraser:
-            Picker("Eraser mode", selection: Binding(
-                get: { eraserMode },
-                set: { eraserMode = $0; AnnotationSettings.setEraserMode($0) })) {
-                ForEach(AnnotationEraserMode.allCases) { Text($0.title).tag($0).help($0.help) }
-            }
-            .aomSegmented().labelsHidden().fixedSize()
-            .help(eraserMode.help).accessibilityLabel("Eraser mode")
-            propertySlider("Size", value: Binding(get: { eraserSize },
-                                                  set: { eraserSize = $0; AnnotationSettings.setEraserSize($0) }),
-                           range: AnnotationEraser.radiusRange, width: AOMFeatureSize.sliderStandard, label: "\(Int(eraserSize * 2)) pt")
-            Text("\(eraserMode.help) · ⌘Z restores").foregroundStyle(AOMColor.textSecondary)
+            eraserToolProperties
         case .image:
-            if let id = selectedID, let object = document.objects.first(where: { $0.id == id }), object.kind == .image {
-                propertySlider("Rotation", value: Binding(
-                    get: { object.resolvedRotation * 180 / .pi },
-                    set: { setRotation(of: id, radians: $0 * .pi / 180) }),
-                               range: -180...180, width: AOMFeatureSize.sliderWide, label: "\(Int((object.resolvedRotation * 180 / .pi).rounded()))°")
-                Button("Upright") { setRotation(of: id, radians: 0) }
-                    .disabled(object.resolvedRotation == 0).help("Reset the rotation")
-                Button { arrangeSelection(.bringToFront) } label: {
-                    Image(systemName: "square.3.layers.3d.top.filled")
-                }
-                .buttonStyle(.plain).help("Bring to Front (⇧⌘])").accessibilityLabel("Bring to Front")
-                Button { arrangeSelection(.sendToBack) } label: {
-                    Image(systemName: "square.3.layers.3d.bottom.filled")
-                }
-                .buttonStyle(.plain).help("Send to Back (⇧⌘[)").accessibilityLabel("Send to Back")
-                Text("Corners resize (⇧ keeps the ratio) · the round handle rotates (⇧ snaps to 15°)")
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
+            imageToolProperties
         case .counter:
-            Picker("Counter Style", selection: Binding(
-                get: { style.counterStyle ?? .numbers },
-                set: { style.counterStyle = $0; applyStyleToSelection() }
-            )) {
-                ForEach(CounterStyle.allCases) { Text($0.displayName).tag($0) }
-            }
-            .labelsHidden().frame(width: AOMFeatureSize.barPicker)
-            .help("Counter sequence style")
-
-            Text("Next").foregroundStyle(AOMColor.textSecondary)
-            Stepper(value: $counterValue, in: 1...9999) {
-                Text((style.counterStyle ?? .numbers).format(counterValue)).monospacedDigit().frame(minWidth: AOMIcon.hitArea)
-            }
-            .help("Starting number")
-            Button("Reset") { counterValue = 1 }.help("Restart numbering at 1")
+            counterToolProperties
         case .pixelate, .blur, .redact:
-            Picker("Redaction style", selection: Binding(
-                get: { AnnotationRedactionStyle(kind: kind) ?? .pixelate },
-                set: { selectRedaction($0) })) {
-                ForEach(AnnotationRedactionStyle.allCases) { redaction in
-                    Label(redaction.title, systemImage: redaction.symbol).labelStyle(.titleAndIcon)
-                        .help(redaction.help).tag(redaction)
-                }
-            }
-            .aomSegmented().labelsHidden().fixedSize()
-            .help((AnnotationRedactionStyle(kind: kind) ?? .pixelate).help)
-            .accessibilityLabel("Redaction style")
-            if kind.isSecureRedaction {
-                Image(systemName: "checkmark.shield").foregroundStyle(AOMColor.successText)
-                    .help("Exported pixels in this area are fully replaced")
-                    .accessibilityLabel("Irreversible redaction")
-            }
-            if kind == .secureBlur {
-                Picker("Block size", selection: $style.pixelBlockSize) {
-                    ForEach([16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
-                }
-                .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Secure blur block size (larger hides more)")
-                .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
-            }
-            if kind == .pixelate {
-                Picker("Pixel size", selection: $style.pixelBlockSize) {
-                    ForEach([8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
-                }
-                .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Pixel block size")
-                .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
-            } else if kind == .blur {
-                propertySlider("Intensity", value: $style.blurRadius, range: 1...64, width: AOMFeatureSize.barPickerNarrow,
-                               label: "\(Int(style.blurRadius)) px")
-            }
+            redactionToolProperties
         case .move:
             Text(selectedID == nil ? "Select an object to edit it · Arrow keys nudge (⇧ 10 px)"
                                    : "Arrow keys nudge (⇧ 10 px) · ⌫ deletes")
                 .foregroundStyle(AOMColor.textSecondary)
         default:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var shapeToolProperties: some View {
+        let kind = inspectedKind
+        if kind != .spotlight && kind != .highlighter {
+            propertySlider("Thickness", value: $style.thickness, range: 1...20, width: AOMFeatureSize.sliderStandard,
+                           label: "\(Int(style.thickness)) pt")
+        }
+        if kind == .arrow {
+            Picker("Arrow style", selection: $style.arrowStyle) {
+                ForEach(ArrowStyle.allCases) { Text($0.displayName).tag($0) }
+            }
+            .labelsHidden().frame(width: AOMFeatureSize.barPicker)
+            .help("Arrow style")
+            .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }
+        }
+        if kind == .rectangle {
+            propertySlider("Corners", value: $style.cornerRadius, range: 0...40, width: AOMFeatureSize.sliderShort,
+                           label: "\(Int(style.cornerRadius)) pt")
+        }
+        if kind == .spotlight {
+            Picker("Shape", selection: Binding(
+                get: { style.spotlightShape ?? .rectangle },
+                set: { style.spotlightShape = $0; applyStyleToSelection() }
+            )) {
+                Label("Rectangle", systemImage: "rectangle").tag(SpotlightShape.rectangle)
+                Label("Ellipse", systemImage: "circle").tag(SpotlightShape.ellipse)
+            }
+            .aomSegmented().labelsHidden().frame(width: AOMFeatureSize.barPickerWide)
+            .help("Spotlight shape")
+
+            propertySlider("Dim Opacity", value: Binding(
+                get: { CGFloat(style.spotlightOpacity ?? 0.55) },
+                set: { style.spotlightOpacity = Double($0); applyStyleToSelection() }
+            ), range: 0.2...0.95, width: AOMFeatureSize.sliderStandard, label: "\(Int((style.spotlightOpacity ?? 0.55) * 100))%")
+        } else if kind == .highlighter {
+            Text("Rectangular marker").foregroundStyle(AOMColor.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var textToolProperties: some View {
+        // The Text tool keeps its most-used controls in the bar (one-click
+        // styles, size, the text itself); weight, emphasis, alignment and
+        // effects live in the Format popover, grouped.
+        textStylePresetMenu
+        propertySlider("Font size", value: $style.fontSize, range: 10...96, width: AOMFeatureSize.sliderStandard,
+                       label: "\(Int(style.fontSize)) pt")
+        Button { textFormatPopover.toggle() } label: {
+            Label("Format", systemImage: "textformat")
+        }
+        .help("Weight, bold, italic, alignment, background, outline and shadow")
+        .accessibilityLabel("Text format")
+        .popover(isPresented: $textFormatPopover, arrowEdge: .bottom) { textFormatOptions }
+        if let id = selectedID, let object = document.objects.first(where: { $0.id == id }), object.kind == .text {
+            // Vertical axis, so ⌥↩ adds a line (the box grows to fit).
+            TextField("Text", text: Binding(
+                get: { object.text },
+                set: { newValue in
+                    document.beginChange()
+                    var updated = object; updated.text = newValue; document.update(fittedText(updated))
+                }), axis: .vertical)
+            .lineLimit(1)
+            .textFieldStyle(.roundedBorder)
+            .focused($textFieldFocused)
+            .frame(width: 200)
+            .help("Text (⌥↩ starts a new line; More Tool Options shows every line)")
+            .accessibilityLabel("Text content")
+        }
+    }
+
+    @ViewBuilder
+    private var eraserToolProperties: some View {
+        Picker("Eraser mode", selection: Binding(
+            get: { eraserMode },
+            set: { eraserMode = $0; AnnotationSettings.setEraserMode($0) })) {
+            ForEach(AnnotationEraserMode.allCases) { Text($0.title).tag($0).help($0.help) }
+        }
+        .aomSegmented().labelsHidden().fixedSize()
+        .help(eraserMode.help).accessibilityLabel("Eraser mode")
+        propertySlider("Size", value: Binding(get: { eraserSize },
+                                              set: { eraserSize = $0; AnnotationSettings.setEraserSize($0) }),
+                       range: AnnotationEraser.radiusRange, width: AOMFeatureSize.sliderStandard, label: "\(Int(eraserSize * 2)) pt")
+        Text("\(eraserMode.help) · ⌘Z restores").foregroundStyle(AOMColor.textSecondary)
+    }
+
+    @ViewBuilder
+    private var imageToolProperties: some View {
+        if let id = selectedID, let object = document.objects.first(where: { $0.id == id }), object.kind == .image {
+            propertySlider("Rotation", value: Binding(
+                get: { object.resolvedRotation * 180 / .pi },
+                set: { setRotation(of: id, radians: $0 * .pi / 180) }),
+                           range: -180...180, width: AOMFeatureSize.sliderWide, label: "\(Int((object.resolvedRotation * 180 / .pi).rounded()))°")
+            Button("Upright") { setRotation(of: id, radians: 0) }
+                .disabled(object.resolvedRotation == 0).help("Reset the rotation")
+            Button { arrangeSelection(.bringToFront) } label: {
+                Image(systemName: "square.3.layers.3d.top.filled")
+            }
+            .buttonStyle(.plain).help("Bring to Front (⇧⌘])").accessibilityLabel("Bring to Front")
+            Button { arrangeSelection(.sendToBack) } label: {
+                Image(systemName: "square.3.layers.3d.bottom.filled")
+            }
+            .buttonStyle(.plain).help("Send to Back (⇧⌘[)").accessibilityLabel("Send to Back")
+            Text("Corners resize (⇧ keeps the ratio) · the round handle rotates (⇧ snaps to 15°)")
+                .foregroundStyle(AOMColor.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var counterToolProperties: some View {
+        Picker("Counter Style", selection: Binding(
+            get: { style.counterStyle ?? .numbers },
+            set: { style.counterStyle = $0; applyStyleToSelection() }
+        )) {
+            ForEach(CounterStyle.allCases) { Text($0.displayName).tag($0) }
+        }
+        .labelsHidden().frame(width: AOMFeatureSize.barPicker)
+        .help("Counter sequence style")
+
+        Text("Next").foregroundStyle(AOMColor.textSecondary)
+        Stepper(value: $counterValue, in: 1...9999) {
+            Text((style.counterStyle ?? .numbers).format(counterValue)).monospacedDigit().frame(minWidth: AOMIcon.hitArea)
+        }
+        .help("Starting number")
+        Button("Reset") { counterValue = 1 }.help("Restart numbering at 1")
+    }
+
+    @ViewBuilder
+    private var redactionToolProperties: some View {
+        let kind = inspectedKind
+        Picker("Redaction style", selection: Binding(
+            get: { AnnotationRedactionStyle(kind: kind) ?? .pixelate },
+            set: { selectRedaction($0) })) {
+            ForEach(AnnotationRedactionStyle.allCases) { redaction in
+                Label(redaction.title, systemImage: redaction.symbol).labelStyle(.titleAndIcon)
+                    .help(redaction.help).tag(redaction)
+            }
+        }
+        .aomSegmented().labelsHidden().fixedSize()
+        .help((AnnotationRedactionStyle(kind: kind) ?? .pixelate).help)
+        .accessibilityLabel("Redaction style")
+        if kind.isSecureRedaction {
+            Image(systemName: "checkmark.shield").foregroundStyle(AOMColor.successText)
+                .help("Exported pixels in this area are fully replaced")
+                .accessibilityLabel("Irreversible redaction")
+        }
+        if kind == .secureBlur {
+            Picker("Block size", selection: $style.pixelBlockSize) {
+                ForEach([16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            }
+            .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Secure blur block size (larger hides more)")
+            .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
+        }
+        if kind == .pixelate {
+            Picker("Pixel size", selection: $style.pixelBlockSize) {
+                ForEach([8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            }
+            .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Pixel block size")
+            .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
+        } else if kind == .blur {
+            propertySlider("Intensity", value: $style.blurRadius, range: 1...64, width: AOMFeatureSize.barPickerNarrow,
+                           label: "\(Int(style.blurRadius)) px")
         }
     }
 

@@ -4,6 +4,37 @@ import SwiftUI
 extension QuickCommandPalette {
     // MARK: Body
 
+    // 7.38: the hidden key buttons are a method of their own; inline they
+    // made the body take 0.26 s to type-check.
+    @ViewBuilder
+    private func hiddenKeyButtons(_ selected: PaletteItem?) -> some View {
+        // ⌘K inside the palette opens the Actions panel (Raycast).
+        Button("Actions") { toggleActions(selected) }
+            .keyboardShortcut("k", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+        // 6.9/7.0: Raycast's Quick AI keys on Ask AI.
+        if navigation.current == .ai {
+            Button("Continue") { continueChat() }
+                .keyboardShortcut("j", modifiers: .command).opacity(0).accessibilityHidden(true)
+            Button("New Chat") { ai.newChat(); query = "" }
+                .keyboardShortcut("n", modifiers: .command).opacity(0).accessibilityHidden(true)
+            Button("Ask Again") { ai.regenerate() }
+                .keyboardShortcut("r", modifiers: .command).opacity(0).accessibilityHidden(true)
+            Button("Stop") { ai.cancel() }
+                .keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
+        }
+        if navigation.isRoot || navigation.current == .ai {
+            Button("Choose Model") { push(.aiModels) }
+                .keyboardShortcut("p", modifiers: .command).opacity(0).accessibilityHidden(true)
+        }
+        // ⌘, opens Settings from the palette, as in Raycast.
+        Button("Settings") { close(); openAOMSettings() }
+            .keyboardShortcut(",", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder var body: some View {
         let items = results
         // A row that went away (an app that quit) hands the selection to its neighbour.
@@ -43,33 +74,7 @@ extension QuickCommandPalette {
             .opacity(appeared ? 1 : 0)
             // The panel keeps its size; below a small launcher it is clear.
             .frame(width: size.width, height: size.height, alignment: .top)
-            .background(alignment: .topLeading) {
-                // ⌘K inside the palette opens the Actions panel (Raycast).
-                Button("Actions") { toggleActions(selected) }
-                    .keyboardShortcut("k", modifiers: .command)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-                // 6.9/7.0: Raycast's Quick AI keys on Ask AI.
-                if navigation.current == .ai {
-                    Button("Continue") { continueChat() }
-                        .keyboardShortcut("j", modifiers: .command).opacity(0).accessibilityHidden(true)
-                    Button("New Chat") { ai.newChat(); query = "" }
-                        .keyboardShortcut("n", modifiers: .command).opacity(0).accessibilityHidden(true)
-                    Button("Ask Again") { ai.regenerate() }
-                        .keyboardShortcut("r", modifiers: .command).opacity(0).accessibilityHidden(true)
-                    Button("Stop") { ai.cancel() }
-                        .keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
-                }
-                if navigation.isRoot || navigation.current == .ai {
-                    Button("Choose Model") { push(.aiModels) }
-                        .keyboardShortcut("p", modifiers: .command).opacity(0).accessibilityHidden(true)
-                }
-                // ⌘, opens Settings from the palette, as in Raycast.
-                Button("Settings") { close(); openAOMSettings() }
-                    .keyboardShortcut(",", modifiers: .command)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
+            .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
         }
         .background(PaletteNavigationKeys(handle: { event in
             handleKey(event, items: items, selected: selected)
