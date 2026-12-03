@@ -113,15 +113,22 @@ jobs:
           for page in "${pages[@]}"; do
             page="$(echo "$page" | sed 's/^ *//; s/ *$//')"
             slug="$(echo "$page" | tr ' A-Z' '-a-z')"
-            dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMProfile-XXXX")"
-            "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-keep-alive 1 \
-              --aom-preview-bench "$OUT/profile-$slug.json" --aom-preview-bench-only "$page" >/dev/null 2>&1 &
-            pid=$!
-            sleep 4
-            sample "$pid" 25 1 -mayDie -file "$OUT/sample-$slug.txt" >/dev/null 2>&1 || echo "sample of $page failed"
-            for _ in $(seq 1 120); do sleep 1; [ -s "$OUT/profile-$slug.json" ] && break; kill -0 "$pid" 2>/dev/null || break; done
-            kill "$pid" 2>/dev/null || true; sleep 0.5; kill -9 "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
-            rm -rf "$dir"
+            # 7.37: a sample whose call graph came back empty (the first page
+            # profiled in 7.36's run) is taken again, once.
+            for attempt in 1 2; do
+              rm -f "$OUT/profile-$slug.json"
+              dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMProfile-XXXX")"
+              "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-keep-alive 1 \
+                --aom-preview-bench "$OUT/profile-$slug.json" --aom-preview-bench-only "$page" >/dev/null 2>&1 &
+              pid=$!
+              sleep 4
+              sample "$pid" 25 1 -mayDie -file "$OUT/sample-$slug.txt" >/dev/null 2>&1 || echo "sample of $page failed"
+              for _ in $(seq 1 120); do sleep 1; [ -s "$OUT/profile-$slug.json" ] && break; kill -0 "$pid" 2>/dev/null || break; done
+              kill "$pid" 2>/dev/null || true; sleep 0.5; kill -9 "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+              rm -rf "$dir"
+              if grep -q 'Thread_' "$OUT/sample-$slug.txt" 2>/dev/null; then break; fi
+              echo "sample of $page: empty call graph (attempt $attempt)"
+            done
             ls -la "$OUT/sample-$slug.txt" "$OUT/profile-$slug.json" 2>/dev/null || true
           done
       - name: Summarise

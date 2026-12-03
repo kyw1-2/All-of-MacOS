@@ -1450,7 +1450,7 @@ class TrackpadMonitor {
                 let actionNames = trigger.actions.map { $0.actionType.rawValue }.joined(separator: ", ")
                 let scope = trigger.activationGroupID != nil ? "activation group" : (trigger.appBundleID != nil ? "app-specific" : "global")
                 GestureLog.shared.logFromAnyThread("Fired: \(gesture.rawValue) → \(actionNames) (\(scope))", level: .fire)
-                if systemMonitoringEnabled { GestureStatistics.shared.recordFireFromAnyThread(gesture.rawValue) }
+                if systemMonitoringEnabled { GestureStatistics.shared.recordFireFromAnyThread(gesture.rawValue, triggerID: trigger.id) }
                 ActionExecutor.fire(triggerID: trigger.id, fallbackActions: trigger.actions, fromTrackpad: true,
                     isHeld: { NSEvent.pressedMouseButtons & 1 != 0 })
                 LiveTouchState.shared.flashTrigger(trigger.id)

@@ -3,10 +3,12 @@ import SwiftUI
 
 /// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §07): System Tools opens on one
 /// large instrument — the metric chosen above it, drawn from what AOM really
-/// has: the processor's last minute of readings (30 samples, 2 s apart), the
-/// memory in use against the total with its pressure, the startup disk's used
-/// and free space. Before the first readings it says it is collecting; it
-/// never draws a trend it hasn't measured.
+/// has: the processor's last minute of readings, the memory in use against
+/// the total with its pressure, the startup disk's used and free space.
+/// Before the first readings it says it is collecting; it never draws a trend
+/// it hasn't measured. 7.37 (D2): each reading sits at the time it was
+/// measured, and the line breaks where nothing was (a hidden page, a stalled
+/// read, sleep) instead of joining the readings on either side.
 struct SystemMetricPanel: View {
     @ObservedObject var monitor: SystemStatusMonitor
     @AppStorage("AOMSystemToolsMetric") private var metricRaw = Metric.cpu.rawValue
@@ -23,8 +25,8 @@ struct SystemMetricPanel: View {
         }
     }
 
-    /// Seconds between the processor readings (SystemStatusMonitor's sampling).
-    static let sampleSeconds = 2.0
+    /// The chart's span, the same minute VoiceOver reads.
+    static let windowSeconds = SystemStatusMonitor.cpuWindow
 
     private var metric: Metric { Metric(rawValue: metricRaw) ?? .cpu }
 
@@ -70,23 +72,34 @@ struct SystemMetricPanel: View {
     }
 
     @ViewBuilder private var cpu: some View {
-        let history = monitor.snapshot.cpuHistory
-        if history.count < 2 {
+        let now = monitor.snapshot.cpuSampledAt ?? Date()
+        let points = SystemCPUChart.points(monitor.snapshot.cpuSamples, now: now)
+        let runLengths = Dictionary(points.map { ($0.run, 1) }, uniquingKeysWith: +)
+        if points.count < 2 {
             AOMInlineEmpty(symbol: "waveform.path.ecg", message: "Collecting the processor's first readings.")
                 .frame(height: Self.chartHeight)
         } else {
             Chart {
-                ForEach(Array(Self.points(history).enumerated()), id: \.offset) { _, point in
-                    AreaMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent))
+                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                    AreaMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent),
+                             series: .value("Run", "run \(point.run)"), stacking: .unstacked)
                         .foregroundStyle(AOMModule.systemTools.hue.opacity(0.18))
-                    LineMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent))
+                    LineMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent),
+                             series: .value("Run", "run \(point.run)"))
                         .foregroundStyle(AOMModule.systemTools.hue)
+                    if runLengths[point.run] == 1 {
+                        // A reading alone between gaps is a dot, not a line.
+                        PointMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent))
+                            .symbolSize(18)
+                            .foregroundStyle(AOMModule.systemTools.hue)
+                    }
                 }
             }
-            .chartXScale(domain: Self.points(history).map(\.secondsAgo).min()!...0)
+            .chartXScale(domain: -Self.windowSeconds...0)
             .chartYScale(domain: 0...100)
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                AxisMarks(values: [-60, -45, -30, -15, 0]) { value in
+                    AxisGridLine()
                     AxisValueLabel {
                         if let seconds = value.as(Double.self) {
                             Text(seconds == 0 ? "now" : "\(Int(-seconds)) s ago").font(AOMFont.caption.monospacedDigit())
@@ -101,7 +114,7 @@ struct SystemMetricPanel: View {
                 }
             }
             .frame(height: Self.chartHeight)
-            .accessibilityLabel("Processor over the last \(Int(Double(history.count - 1) * Self.sampleSeconds)) seconds")
+            .accessibilityLabel(SystemCPUChart.accessibilityLabel(points, window: Self.windowSeconds))
         }
     }
 
@@ -109,7 +122,7 @@ struct SystemMetricPanel: View {
         if let memory = monitor.memory, memory.total > 0 {
             let used = Double(memory.used) / Double(memory.total)
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Self.bar(used, tint: memory.pressureLevel == 4 ? AOMColor.danger : (memory.pressureLevel == 2 ? AOMColor.warning : AOMModule.systemTools.hue))
+                Self.bar(used, tint: SystemMetricTint.memory(memory.pressureLevel, hue: AOMModule.systemTools.hue))
                 Text("\(Int((used * 100).rounded())) % in use, pressure \(memory.pressure.lowercased())")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             }
@@ -145,11 +158,58 @@ struct SystemMetricPanel: View {
         .frame(height: 14)
         .accessibilityHidden(true)
     }
+}
 
-    /// Pure: the readings as (seconds before now, percent), oldest first.
-    static func points(_ history: [Double], every seconds: Double = sampleSeconds) -> [(secondsAgo: Double, percent: Double)] {
-        history.enumerated().map { index, value in
-            (Double(index - (history.count - 1)) * seconds, min(100, max(0, value)))
+/// Pure (7.37, D2): the processor chart's points and what VoiceOver reads.
+enum SystemCPUChart {
+    struct Point: Equatable {
+        /// Seconds before the newest read (negative; 0 is "now").
+        let secondsAgo: Double
+        let percent: Double
+        /// Readings that follow each other without a gap share a run; the
+        /// line is drawn per run.
+        let run: Int
+    }
+
+    /// The readings within `window` of `now`, oldest first, each at the time
+    /// it ended. A reading that does not start where the previous one ended
+    /// (within `tolerance`) starts a new run.
+    static func points(_ samples: [SystemStatusMonitor.CPUSample], now: Date,
+                       window: TimeInterval = SystemStatusMonitor.cpuWindow, tolerance: TimeInterval = 1) -> [Point] {
+        var points: [Point] = []
+        var run = 0
+        var previousEnd: Date?
+        for sample in samples.sorted(by: { $0.end < $1.end }) {
+            let age = now.timeIntervalSince(sample.end)
+            guard age >= 0, age <= window else { continue }
+            if let previousEnd, abs(sample.start.timeIntervalSince(previousEnd)) > tolerance { run += 1 }
+            points.append(Point(secondsAgo: -age, percent: min(100, max(0, sample.percent)), run: run))
+            previousEnd = sample.end
+        }
+        return points
+    }
+
+    /// The chart's period, the readings' span and range, and any gap.
+    static func accessibilityLabel(_ points: [Point], window: TimeInterval = SystemStatusMonitor.cpuWindow) -> String {
+        guard let first = points.first, let last = points.last else { return "Processor: no readings yet" }
+        let percents = points.map(\.percent)
+        var label = "Processor over the last \(Int(window)) seconds: \(Int(last.percent.rounded())) % now, "
+            + "peak \(Int((percents.max() ?? 0).rounded())) %, low \(Int((percents.min() ?? 0).rounded())) %"
+        let measured = Int((last.secondsAgo - first.secondsAgo).rounded())
+        if measured < Int(window) - 5 { label += ", measured for the last \(measured) seconds" }
+        if let lastRun = points.last?.run, lastRun > 0 { label += ", with gaps while it wasn't measured" }
+        return label
+    }
+}
+
+/// Pure (7.37, C2, moved from 7.32's SystemInstrumentHeader): memory takes
+/// macOS's pressure colour, not how full it is (a full Mac is a normal Mac).
+enum SystemMetricTint {
+    static func memory(_ level: Int?, hue: Color) -> Color {
+        switch level {
+        case 2: return AOMColor.warning
+        case 4: return AOMColor.danger
+        default: return hue
         }
     }
 }

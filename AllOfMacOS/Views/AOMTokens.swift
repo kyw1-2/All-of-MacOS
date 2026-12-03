@@ -224,8 +224,6 @@ enum AOMFont {
     static let focusNumber = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
     /// 7.36 (spec §12): the time left in the middle of the Focus page.
     static let focusStage = Font.system(size: AOMDisplaySize.focusStage, weight: .semibold, design: .rounded).monospacedDigit()
-    /// The value inside a ring gauge.
-    static let gaugeValue = Font.system(.callout, design: .rounded).weight(.semibold).monospacedDigit()
     /// A one-time code, read aloud digit by digit: Large Title, monospaced.
     static let focusCode = Font.system(.largeTitle, design: .monospaced).weight(.semibold)
 }
@@ -762,13 +760,6 @@ enum AOMTranslucency {
                           level: Level = .balanced) -> CGFloat {
         guard enabled, !reduceTransparency, !increaseContrast else { return 1 }
         return dark ? level.page.dark : level.page.light
-    }
-
-    /// Pure (WIN-01): how much of the desktop's colour reaches a surface,
-    /// 0…1, given the blur's own pass-through. A page passes what its tint
-    /// leaves; a card passes what the page and the card leave.
-    static func passThrough(blur: CGFloat, page: CGFloat, card: CGFloat? = nil) -> CGFloat {
-        blur * (1 - page) * (1 - (card ?? 0))
     }
 }
 

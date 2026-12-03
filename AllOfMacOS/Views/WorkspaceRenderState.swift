@@ -33,9 +33,11 @@ struct WorkspaceAudioSummary: Equatable {
 }
 
 extension WorkspaceValueProjection where Value == [GestureEvent] {
+    /// 7.37 (F4): the runs are read again only when they change — not on
+    /// every detection, which used to filter the whole 2,048-event log.
     convenience init(statistics: GestureStatistics) {
-        self.init(initial: statistics.events.filter(\.fired), publisher: statistics.$events) {
-            $0.filter(\.fired)
+        self.init(initial: statistics.events.filter(\.fired), publisher: statistics.firedEventsChanged) { _ in
+            statistics.events.filter(\.fired)
         }
     }
 }

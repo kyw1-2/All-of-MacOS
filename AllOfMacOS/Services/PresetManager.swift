@@ -441,7 +441,7 @@ class PresetManager {
     }
 
     /// Written into every settings file so a restore can say which version
-    /// made it. Not settings: `restoreSettings` never applies them.
+    /// made it. Not settings: a settings restore never applies them.
     static let backupFormatKey = "AOMBackupFormat"
     static let backupAppVersionKey = "AOMBackupAppVersion"
     static let backupCreatedKey = "AOMBackupCreated"
@@ -528,18 +528,6 @@ class PresetManager {
         let families = format >= 2 ? (dict[backupFamiliesKey] as? [String] ?? []).filter(backedUpSettingPrefixes.contains) : []
         return SettingsSnapshot(values: values, unsetKeys: unset, families: families, format: format,
                                 madeBy: dict[backupAppVersionKey] as? String)
-    }
-
-    /// Applies a settings backup, e.g. on a new Mac or user account (see
-    /// `readSettings` for what is applied). Returns how many settings were
-    /// set, or nil when the file is missing or unreadable. Until 3.3.1 the
-    /// restore wrote every key in the file and nothing in the app called it.
-    @discardableResult
-    static func restoreSettings(fromFile url: URL, into defaults: UserDefaults = .standard) -> Int? {
-        guard let snapshot = readSettings(fromFile: url) else { return nil }
-        let result = snapshot.apply(to: defaults)
-        NSLog("[AOM] Restored %d settings, removed %d, from %@", result.set, result.removed, url.lastPathComponent)
-        return result.set
     }
 
     /// What restoring one backup would change, shown before anything is

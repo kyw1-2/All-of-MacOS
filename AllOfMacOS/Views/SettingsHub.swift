@@ -502,7 +502,7 @@ enum SettingsCatalog {
     /// Titles are sentence case like every section title (c.2).
     private static let groups: [String: String] = [
         "launchAtLogin": "Startup", "showMenuBarIcon": "Startup",
-        "appearanceSample": "Appearance", "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
+        "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
         "translucentLevel": "Appearance",
         "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
         "hud": "Feedback", "hudOpacity": "Feedback",
@@ -548,8 +548,9 @@ enum SettingsCatalog {
     private static func generalItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             // 7.36 (§14): the window in each appearance, chosen by looking.
-            item("appearanceSample", .general, "Appearance samples", "A small window in System, Light and Dark", ["sample", "preview", "견본", "미리보기", "theme", "테마", "다크", "라이트", "dark", "light"], AnyView(AppearanceSampleRow())),
-            item("appearance", .general, "Appearance", "Match the system or choose a theme", ["테마", "다크", "라이트", "theme"], AnyView(HubChoiceRow(icon: "circle.lefthalf.filled", tint: .indigo, title: "Appearance", subtitle: "", key: "AOMAppearance", fallback: "system", options: [("System", "system"), ("Light", "light"), ("Dark", "dark")], width: 150))),
+            // 7.37 (D3): the one appearance item — samples in a wide pane,
+            // a picker for the same key in a narrow one.
+            item("appearance", .general, "Appearance", "Match the system or choose a theme", AppearanceSampleRow.keywords, AnyView(AppearanceSampleRow())),
             // 6.5: the main window as one glass sheet over the desktop (Raycast).
             item("translucentWindow", .general, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: AOMTranslucency.accessibilityForcesSolid ? "Shown solid now: Reduce Transparency or Increase Contrast is on in Accessibility settings" : "The desktop's colour shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn))),
             // 7.8 (Codex WIN-01): how much of the desktop comes through.

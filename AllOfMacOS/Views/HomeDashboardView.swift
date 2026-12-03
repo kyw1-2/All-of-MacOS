@@ -87,16 +87,26 @@ struct AOMHomeView: View {
     private var triggers: [Trigger] { appState.currentPreset.triggers }
     private var pinned: [Trigger] { triggers.filter(\.isFavorite) }
 
-    /// When each trigger last ran, from the statistics log. Inputs record
-    /// their display name (the unnamed trigger's input name) when they fire.
+    /// When each trigger last ran, from the statistics log. 7.37 (D1): a
+    /// run names its trigger; an older record (the input's display name
+    /// only) counts for a trigger only when no other automation shares
+    /// that input, so two triggers on "⌃⌥←" no longer share their times.
     private var lastRuns: [UUID: Date] {
+        let uses = Dictionary(triggers.map { ($0.input.displayName, 1) }, uniquingKeysWith: +)
+        var latestByTrigger: [UUID: Date] = [:]
         var latestByInput: [String: Date] = [:]
         for event in activity.value {
-            if (latestByInput[event.gesture] ?? .distantPast) < event.timestamp { latestByInput[event.gesture] = event.timestamp }
+            if let id = event.triggerID {
+                if (latestByTrigger[id] ?? .distantPast) < event.timestamp { latestByTrigger[id] = event.timestamp }
+            } else if (latestByInput[event.gesture] ?? .distantPast) < event.timestamp {
+                latestByInput[event.gesture] = event.timestamp
+            }
         }
         var result: [UUID: Date] = [:]
         for trigger in triggers {
-            if let date = latestByInput[trigger.input.displayName] { result[trigger.id] = date }
+            let name = trigger.input.displayName
+            let legacy = uses[name] == 1 ? latestByInput[name] : nil
+            if let date = [latestByTrigger[trigger.id], legacy].compactMap({ $0 }).max() { result[trigger.id] = date }
         }
         return result
     }
@@ -161,13 +171,17 @@ struct AOMHomeView: View {
             // 7.34: Workspace is the hub where every line meets.
             .aomLineColumn(.home)
             .frame(maxWidth: Self.maximumContentWidth, alignment: .leading)
+            // 7.37 (B1 profile): the width is read where it is measured. A
+            // preference read on this column was combined through the whole
+            // page on every update (2–3.5 % of the main thread in the profile).
             .background {
                 GeometryReader { proxy in
-                    Color.clear.preference(key: WorkspaceGridWidthKey.self, value: proxy.size.width)
+                    Color.clear
+                        .onAppear { if abs(proxy.size.width - contentWidth) > 1 { contentWidth = proxy.size.width } }
+                        .onChange(of: proxy.size.width) { _, width in
+                            if abs(width - contentWidth) > 1 { contentWidth = width }
+                        }
                 }
-            }
-            .onPreferenceChange(WorkspaceGridWidthKey.self) { width in
-                if abs(width - contentWidth) > 1 { contentWidth = width }
             }
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
@@ -1199,18 +1213,20 @@ struct AOMHomeView: View {
 
     fileprivate func recentEvents() -> [WorkspaceActivity] {
         var events: [WorkspaceActivity] = []
-        let byInput = Dictionary(triggers.map { ($0.input.displayName, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = Dictionary(triggers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byInput = Dictionary(grouping: triggers, by: \.input.displayName)
         // 7.36 (Codex Workspace P2): runs of one automation in a row are
         // one line with a count, so read further back than the list shows.
         for (offset, event) in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed().enumerated() {
-            let trigger = byInput[event.gesture]
+            let attribution = WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
+            let trigger = attribution.trigger
             let title = trigger.map { "Ran “\($0.displayName)”" } ?? "Ran \(event.gesture)"
             var menu: [(String, () -> Void)] = []
             if let trigger { menu.append(("Open in Automation", { open(trigger) })) }
             events.append(WorkspaceActivity(id: "run.\(offset).\(event.timestamp.timeIntervalSince1970)", module: .automation,
                                             title: title, date: event.timestamp,
                                             open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
-                                            menu: menu))
+                                            menu: menu, groupKey: attribution.groupKey))
         }
         for entry in history.entries.prefix(Self.recentLimit) {
             let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
@@ -1220,7 +1236,7 @@ struct AOMHomeView: View {
                                             menu: [("Copy", { CaptureItemActions.copy(entry); toast.show("Copied capture") }),
                                                    ("Edit", { CaptureItemActions.edit(entry) }),
                                                    ("Show in Capture", { appState.selectedMainTab = .capture })],
-                                            openLabel: "Edit"))
+                                            openLabel: "Edit", groupKey: "capture.\(entry.id)"))
         }
         for entry in clipboard.entries.prefix(Self.recentLimit) {
             let source = entry.sourceName.map { " from \($0)" } ?? ""
@@ -1229,7 +1245,7 @@ struct AOMHomeView: View {
                                             open: { copy(entry) },
                                             menu: [("Copy Again", { copy(entry) }),
                                                    ("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
-                                            openLabel: "Copy"))
+                                            openLabel: "Copy", groupKey: "clip.\(entry.id)"))
         }
         return Array(WorkspaceActivity.grouped(events.sorted { $0.date > $1.date }).prefix(Self.recentLimit))
     }
@@ -1511,11 +1527,6 @@ private struct WorkspaceAttentionRow: View {
 }
 
 // MARK: - Tiles and quick actions
-
-private struct WorkspaceGridWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
 
 /// The control slot of a tile that only opens its page.
 private struct WorkspaceTileChevron: View {

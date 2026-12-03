@@ -218,9 +218,9 @@ extension QuickCommandPalette {
     // a review in the panel with System Tools' rules.
     private func uninstallListItems() -> [PaletteItem] {
         let runningKeys = PaletteAppControl.runningKeys()
-        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs).filter { app in
+        let apps = PaletteApplications.listed(running: runningAppURLs).filter { app in
             PaletteAppControl.isUninstallable(bundleID: PaletteApplications.bundleID(for: app.url),
-                                              path: PaletteAppControl.installedKey(app.url))
+                                              path: PaletteApplications.key(for: app.url))
         }
         var items: [PaletteItem] = []
         if !isSearching, let recent = PaletteUninstallFlow.recent, Date().timeIntervalSince(recent.date) < 3600 {
@@ -235,7 +235,7 @@ extension QuickCommandPalette {
                                        }))
         }
         return items + apps.map { app in
-            let key = PaletteAppControl.installedKey(app.url)
+            let key = PaletteApplications.key(for: app.url)
             var item = screenRow("uninstall.\(app.url.path)", app.name, folder(of: app.url.path), icon: "app",
                            group: "Installed apps · \(apps.count)",
                            primary: PaletteAction(title: "Review…", symbol: "list.bullet.rectangle",

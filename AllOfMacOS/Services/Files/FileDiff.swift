@@ -13,10 +13,26 @@ enum TextDiff {
     }
 
     /// A row of the side-by-side view: left, right, or both.
+    /// 7.37 (D5): with each side's line number and what the row is, so the
+    /// view marks it with a symbol and VoiceOver reads it without colour, and
+    /// a blank line that was added differs from a side with no line at all.
     struct Row: Equatable {
+        enum Kind: Equatable { case same, removed, added, modified }
         var left: String?
         var right: String?
-        var changed: Bool { left != right }
+        /// 1-based line numbers in each file; nil where that side has no line.
+        var leftNumber: Int?
+        var rightNumber: Int?
+        var kind: Kind
+        var changed: Bool { kind != .same }
+
+        init(left: String?, right: String?, leftNumber: Int? = nil, rightNumber: Int? = nil, kind: Kind? = nil) {
+            self.left = left
+            self.right = right
+            self.leftNumber = leftNumber
+            self.rightNumber = rightNumber
+            self.kind = kind ?? (left == nil ? .added : right == nil ? .removed : left == right ? .same : .modified)
+        }
     }
 
     /// Memory the search may keep, in saved positions (8 bytes each): 64 MB.
@@ -92,19 +108,33 @@ enum TextDiff {
         return script.reversed()
     }
 
-    /// Side by side: a removal next to the addition that follows it.
+    /// Side by side: a removal next to the addition that follows it, each
+    /// side numbered as in its file.
     static func rows(_ lines: [Line]) -> [Row] {
         var rows: [Row] = []
+        rows.reserveCapacity(lines.count)
         var removed: [String] = [], added: [String] = []
+        var leftLine = 0, rightLine = 0
         func flush() {
             for index in 0..<Swift.max(removed.count, added.count) {
-                rows.append(Row(left: index < removed.count ? removed[index] : nil, right: index < added.count ? added[index] : nil))
+                let left = index < removed.count ? removed[index] : nil
+                let right = index < added.count ? added[index] : nil
+                var leftNumber: Int?, rightNumber: Int?
+                if left != nil { leftLine += 1; leftNumber = leftLine }
+                if right != nil { rightLine += 1; rightNumber = rightLine }
+                let kind: Row.Kind = left == nil ? .added : (right == nil ? .removed : .modified)
+                rows.append(Row(left: left, right: right, leftNumber: leftNumber, rightNumber: rightNumber, kind: kind))
             }
-            removed.removeAll(); added.removeAll()
+            removed.removeAll(keepingCapacity: true)
+            added.removeAll(keepingCapacity: true)
         }
         for line in lines {
             switch line {
-            case .same(let text): flush(); rows.append(Row(left: text, right: text))
+            case .same(let text):
+                flush()
+                leftLine += 1
+                rightLine += 1
+                rows.append(Row(left: text, right: text, leftNumber: leftLine, rightNumber: rightLine, kind: .same))
             case .removed(let text): removed.append(text)
             case .added(let text): added.append(text)
             }

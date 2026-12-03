@@ -130,11 +130,6 @@ final class AOMWorkbench2Tests: XCTestCase {
         XCTAssertNil(AOMStableSelection.reconcile("a", visible: [], autoSelectFirst: true))
     }
 
-    func testActionTargetRequiresAVisibleRow() {
-        XCTAssertEqual(AOMStableSelection.actionTarget("b", visible: ["a", "b"]), "b")
-        XCTAssertNil(AOMStableSelection.actionTarget("b", visible: ["a"]), "filtered or deleted")
-        XCTAssertNil(AOMStableSelection.actionTarget(nil as String?, visible: ["a"]))
-    }
 
     // D06: the header doesn't say what the sentence or the toolbar says.
     func testHeaderDedup() {

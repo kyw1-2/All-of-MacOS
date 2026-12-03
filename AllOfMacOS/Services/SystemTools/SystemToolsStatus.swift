@@ -273,17 +273,41 @@ final class SystemStatusMonitor: ObservableObject {
         var wifiSSID: String?
         /// "Wi-Fi", "Ethernet", "iPhone USB": the address's interface kind.
         var networkKind: String?
-        /// 7.32 (killer report 5.4, System Tools as an instrument): the last
-        /// minute of CPU readings, oldest first, for the header's sparkline.
-        var cpuHistory: [Double] = []
+        /// 7.37 (D2): the last minute of processor readings with when each
+        /// was measured, oldest first (7.32 kept bare values and drew them
+        /// 2 s apart, joining readings across a hidden page or sleep).
+        var cpuSamples: [CPUSample] = []
+        /// When the processor's ticks were last read: the chart's "now".
+        var cpuSampledAt: Date?
     }
 
-    /// Readings kept for the sparkline: 30 samples at 2 s.
-    static let cpuHistoryLength = 30
+    /// One processor reading: the share of time busy between two tick reads.
+    struct CPUSample: Equatable, Sendable {
+        let start: Date
+        let end: Date
+        let percent: Double
+    }
 
-    /// Pure: `history` with `value` appended, at most `limit` long.
-    nonisolated static func appending(_ value: Double, to history: [Double], limit: Int = cpuHistoryLength) -> [Double] {
-        Array((history + [value]).suffix(limit))
+    /// Readings older than this (from the newest read) leave the history.
+    nonisolated static let cpuWindow: TimeInterval = 60
+    /// Two tick reads further apart than this make no reading: the interval
+    /// spans a hidden page, a stalled read or sleep, and its average would
+    /// draw a trend nobody measured.
+    nonisolated static let cpuGap: TimeInterval = 6
+
+    /// Pure: the reading between two tick reads, or nil across a gap.
+    nonisolated static func cpuSample(from old: SystemStatus.CPUTicks, at start: Date,
+                                      to new: SystemStatus.CPUTicks, at end: Date) -> CPUSample? {
+        let interval = end.timeIntervalSince(start)
+        guard interval > 0, interval <= cpuGap, let usage = SystemStatus.cpuUsage(from: old, to: new) else { return nil }
+        return CPUSample(start: start, end: end, percent: usage)
+    }
+
+    /// Pure: `history` with `sample` appended, without readings that ended
+    /// more than `window` before `now` (the newest read).
+    nonisolated static func appending(_ sample: CPUSample?, to history: [CPUSample], now: Date,
+                                      window: TimeInterval = cpuWindow) -> [CPUSample] {
+        (history + [sample].compactMap { $0 }).filter { now.timeIntervalSince($0.end) <= window }
     }
 
     @Published private(set) var snapshot = Snapshot()
@@ -303,6 +327,7 @@ final class SystemStatusMonitor: ObservableObject {
     }
 
     private var lastTicks: SystemStatus.CPUTicks?
+    private var lastTicksAt: Date?
     private var sampleCount = 0
     private var timer: Timer?
     private var generation: UInt64 = 0
@@ -312,6 +337,8 @@ final class SystemStatusMonitor: ObservableObject {
     struct Reading: Sendable {
         var snapshot: Snapshot
         let ticks: SystemStatus.CPUTicks?
+        /// When `ticks` were read (7.37, D2).
+        var readAt = Date()
     }
 
     init(read: @escaping @Sendable (Snapshot, Bool) -> Reading = { previous, slow in
@@ -339,7 +366,15 @@ final class SystemStatusMonitor: ObservableObject {
         timer = nil
         generation &+= 1
         lastTicks = nil
+        lastTicksAt = nil
         sampleCount = 0
+        // 7.37 (D2): no figure outlives its measuring; the readings stay
+        // with their times, and the next ones start a new run of the line.
+        if snapshot.cpuPercent != nil {
+            var next = snapshot
+            next.cpuPercent = nil
+            publish(next)
+        }
     }
 
     /// At most one blocking read is in flight. Stop/reopen invalidates its
@@ -362,13 +397,17 @@ final class SystemStatusMonitor: ObservableObject {
                 return
             }
             var next = reading.snapshot
-            next.cpuHistory = self.snapshot.cpuHistory
+            next.cpuSamples = self.snapshot.cpuSamples
             if let ticks = reading.ticks {
-                if let lastTicks = self.lastTicks, let usage = SystemStatus.cpuUsage(from: lastTicks, to: ticks) {
-                    next.cpuPercent = usage
-                    next.cpuHistory = Self.appending(usage, to: next.cpuHistory)
+                let sample = self.lastTicks.flatMap { old in
+                    self.lastTicksAt.flatMap { Self.cpuSample(from: old, at: $0, to: ticks, at: reading.readAt) }
                 }
+                // Across a gap the figure waits for the next reading.
+                next.cpuPercent = sample?.percent
+                next.cpuSamples = Self.appending(sample, to: next.cpuSamples, now: reading.readAt)
+                next.cpuSampledAt = reading.readAt
                 self.lastTicks = ticks
+                self.lastTicksAt = reading.readAt
             }
             self.sampleCount = (self.sampleCount + 1) % 5
             self.publish(next)
@@ -382,6 +421,7 @@ final class SystemStatusMonitor: ObservableObject {
         defer { AOMPerformance.end("SystemStatus.sample", interval) }
         var next = previous
         let ticks = SystemStatus.cpuTicks()
+        let readAt = Date()
         next.memory = SystemStatus.memory()
         next.uptime = SystemStatus.secondsSinceBoot() ?? ProcessInfo.processInfo.systemUptime
         next.thermal = ProcessInfo.processInfo.thermalState
@@ -393,6 +433,6 @@ final class SystemStatusMonitor: ObservableObject {
             next.wifiSSID = NetworkTools.wifiDetails()?.ssid
             next.networkKind = next.address.flatMap { SystemStatus.interfaceKind(bsdName: $0.interface) }
         }
-        return Reading(snapshot: next, ticks: ticks)
+        return Reading(snapshot: next, ticks: ticks, readAt: readAt)
     }
 }

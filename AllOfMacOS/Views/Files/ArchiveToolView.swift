@@ -19,8 +19,27 @@ final class ArchiveToolModel: ObservableObject {
     @Published var newPassword = ""
     /// A fresh flag per operation (a set flag stays set).
     private var cancel = AOMCancelFlag()
+    /// 7.37: listings are numbered; only the newest one fills the list. An
+    /// archive opened while another was still being read used to show the
+    /// first archive's files under the second's name when that read finished
+    /// last (and Extract Selected then picked from the wrong list).
+    private var listingRequest = 0
+    /// True while the busy work is a listing, which a newer archive may replace.
+    @Published private(set) var listing = false
+
+    /// Another archive can be opened while idle or while one is only being read.
+    var canOpen: Bool { !busy || listing }
+    /// Reads an archive's entries (off the main thread); tests pass a slow one.
+    private let lister: @Sendable (URL, String) throws -> AOMArchive.Listing
+
+    init(lister: @escaping @Sendable (URL, String) throws -> AOMArchive.Listing = { url, password in
+        try AOMArchive.listing(url, passphrase: password)
+    }) {
+        self.lister = lister
+    }
 
     func open(_ url: URL) {
+        guard canOpen else { return }
         archive = url
         entries = []
         selection = []
@@ -30,13 +49,19 @@ final class ArchiveToolModel: ObservableObject {
     }
 
     func load() {
-        guard let archive else { return }
+        guard let archive, canOpen else { return }
+        listingRequest &+= 1
+        let request = listingRequest
         busy = true
+        listing = true
         let password = self.password
+        let lister = lister
         Task.detached(priority: .userInitiated) {
-            let result = Result { try AOMArchive.listing(archive, passphrase: password) }
+            let result = Result { try lister(archive, password) }
             await MainActor.run {
+                guard request == self.listingRequest, self.archive == archive else { return }
                 self.busy = false
+                self.listing = false
                 switch result {
                 case .success(let listing):
                     let entries = listing.entries
@@ -169,6 +194,7 @@ struct ArchiveToolView: View {
     private var openBar: some View {
         Group {
             Button("Choose…") { chooseArchive() }
+                .disabled(!model.canOpen)
             Spacer(minLength: AOMSpace.x2)
             Button("Extract Selected…") { model.extract(selectedOnly: true) }
                 .disabled(model.selection.isEmpty || model.busy)
@@ -210,6 +236,7 @@ struct ArchiveToolView: View {
                 AOMEmptyState("No archive open", systemImage: "archivebox",
                               message: "7z, RAR, tar and protected ZIP open here.") {
                     Button("Choose Archive…") { chooseArchive() }
+                        .disabled(!model.canOpen)
                 }
             }
         }

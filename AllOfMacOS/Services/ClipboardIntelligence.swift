@@ -700,6 +700,27 @@ final class ClipboardIntelligence {
         return log
     }
 
+    /// 7.37 (B1 profile): the first Clipboard render classified every
+    /// visible card on the main thread, starting NLTagger and the data
+    /// detector there (the 2.5–2.9 s first visit on a cold runner). The
+    /// newest entries are classified in the background once the history has
+    /// loaded; the verdicts land in the same cache, under the same key, and
+    /// never replace one the main thread made meanwhile.
+    func prewarmClasses(_ entries: [ClipboardEntry], limit: Int = 120) {
+        let pending = entries.prefix(limit).filter { classCache[$0.id]?.digest != Self.verdictKey($0) }
+        guard !pending.isEmpty else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            let verdicts = pending.map { (id: $0.id, digest: Self.verdictKey($0), value: ClipboardItemClassifier.classify($0)) }
+            await MainActor.run {
+                guard let self else { return }
+                for verdict in verdicts where self.classCache[verdict.id] == nil {
+                    self.classCache[verdict.id] = (verdict.digest, verdict.value)
+                }
+                self.pruneCachesIfNeeded()
+            }
+        }
+    }
+
     func itemClass(_ entry: ClipboardEntry) -> ClipboardItemClass {
         let digest = Self.verdictKey(entry)
         if let cached = classCache[entry.id], cached.digest == digest { return cached.value }

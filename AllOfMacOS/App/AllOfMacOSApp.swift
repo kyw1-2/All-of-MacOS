@@ -44,6 +44,12 @@ enum AOMLauncher {
                         "before": before.map(Double.init) ?? -1, "after": AudioOutputService.currentVolume().map(Double.init) ?? -1], path: args[i + 2])
             exit(success && completed ? 0 : 1)
         }
+        // 7.37 (R1): the bundled WebP codec on this Mac, for CI on macOS 14 and 27.
+        if let i = args.firstIndex(of: "--aom-selftest-webp"), args.indices.contains(i + 1) {
+            let report = WebPEncoder.selfTest()
+            writeCheck(report, path: args[i + 1])
+            exit(report["success"] as? Bool == true ? 0 : 1)
+        }
         if let i = args.firstIndex(of: "--aom-check-xpc"), args.indices.contains(i + 1) {
             _ = NSApplication.shared
             let cases: [(String, String, Double, Int32, Bool)] = [

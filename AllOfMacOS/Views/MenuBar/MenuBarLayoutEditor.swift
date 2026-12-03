@@ -31,6 +31,10 @@ struct MenuBarLayoutEditor: View {
     @State private var presetName = ""
     /// D23: the icon whose settings show under the lanes.
     @State private var selectedID: String?
+    /// 7.37 (D4): the map is the page's keyboard way in — the icon its
+    /// arrow keys are on, and whether it has the keyboard.
+    @State private var cursorID: String?
+    @FocusState private var mapFocused: Bool
 
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
@@ -49,7 +53,8 @@ struct MenuBarLayoutEditor: View {
                 let lanes = model.lanes
                 // 7.34 (spec §13): the real menu bar's order across the
                 // full width first, each section bracketed under it.
-                MenuBarMap(lanes: lanes, selectedID: $selectedID, ink: laneInk, bar: laneColor)
+                MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
+                           ink: laneInk, bar: laneColor)
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(MenuBarSection.allCases) { section in
                         strip(section, items: lanes[section] ?? [])
@@ -61,6 +66,17 @@ struct MenuBarLayoutEditor: View {
         }
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
         .sheet(isPresented: $naming) { presetSheet }
+        // 7.37 (D4): a rename started from the selected item ends back on the map.
+        .onChange(of: renaming) { old, new in
+            if let old, new == nil, old == selectedID { returnToMap(old) }
+        }
+    }
+
+    /// 7.37 (D4): after a move, a rename or Deselect in the selected item's
+    /// panel the keyboard is back on the map, at that icon.
+    private func returnToMap(_ id: String) {
+        cursorID = id
+        mapFocused = true
     }
 
     static let help = """
@@ -268,7 +284,7 @@ struct MenuBarLayoutEditor: View {
                         }
                         Spacer(minLength: AOMSpace.x2)
                         Button("Rename…") { renaming = entry.id }.controlSize(.small)
-                        AOMIconButton("xmark", label: "Deselect") { selectedID = nil }
+                        AOMIconButton("xmark", label: "Deselect") { selectedID = nil; returnToMap(entry.id) }
                     }
                     AOMInspectorRow("Section", text: entry.section.title)
                     AOMInspectorRow("Position", text: MenuBarMap.positionText(entry, in: lanes))
@@ -292,7 +308,7 @@ struct MenuBarLayoutEditor: View {
                         HStack(spacing: AOMSpace.x2) {
                             Text("Move to").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                             ForEach(MenuBarSection.allCases) { section in
-                                Button(section.title) { model.move(entry.id, to: section) }
+                                Button(section.title) { model.move(entry.id, to: section); returnToMap(entry.id) }
                                     .controlSize(.small)
                                     .disabled(section == entry.section || !MenuBarMap.allows(section, hiderOn: hiderOn))
                                     .help(MenuBarMap.allows(section, hiderOn: hiderOn) ? "Move it to \(section.title)"
@@ -622,6 +638,9 @@ struct MenuBarBarPreview: View {
 struct MenuBarMap: View {
     let lanes: [MenuBarSection: [MenuBarLayoutItem]]
     @Binding var selectedID: String?
+    /// 7.37 (D4): the icon the arrow keys are on while the map has the keyboard.
+    @Binding var cursorID: String?
+    var focused: FocusState<Bool>.Binding
     let ink: Color
     let bar: Color
 
@@ -640,6 +659,50 @@ struct MenuBarMap: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Menu bar map")
+        // 7.37 (D4): the keyboard's way in. Tab (with keyboard navigation
+        // on) or a click gives the map the keyboard; ← and → walk the icons
+        // left to right across the sections, Home and End go to the ends,
+        // Space or Return selects one for the moves below, Esc deselects.
+        // Each step says the icon's name, section and place (and whether it
+        // is locked), so two icons with one name stay apart.
+        .focusable()
+        .focused(focused)
+        .focusEffectDisabled()
+        .onChange(of: focused.wrappedValue) { _, now in
+            if now { moveCursor(to: MenuBarMapCursor.landing(cursor: cursorID, selected: selectedID, in: lanes)) }
+        }
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { press in
+            let step: MenuBarMapCursor.Step
+            switch press.key {
+            case .leftArrow: step = .left
+            case .rightArrow: step = .right
+            case .home: step = .first
+            default: step = .last
+            }
+            moveCursor(to: MenuBarMapCursor.move(cursorID, selected: selectedID, step: step, in: lanes))
+            return .handled
+        }
+        .onKeyPress(keys: [.space, .return]) { _ in
+            guard let id = cursorID ?? MenuBarMapCursor.landing(cursor: nil, selected: selectedID, in: lanes) else { return .ignored }
+            cursorID = id
+            selectedID = id
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard selectedID != nil else { return .ignored }
+            selectedID = nil
+            return .handled
+        }
+    }
+
+    /// Puts the cursor on `id` and says where it is (again at an end).
+    private func moveCursor(to id: String?) {
+        guard let id else { return }
+        cursorID = id
+        guard let entry = MenuBarMapCursor.order(lanes).first(where: { $0.id == id }) else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: Self.accessibilityName(entry, in: lanes),
+                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     /// Every part keeps its own width (an HStack otherwise shares the room
@@ -704,6 +767,7 @@ struct MenuBarMap: View {
 
     private func icon(_ entry: MenuBarLayoutItem, section: MenuBarSection) -> some View {
         let selected = selectedID == entry.id
+        let cursor = focused.wrappedValue && cursorID == entry.id
         return MenuBarItemPicture(entry: entry, height: 18, ink: ink)
             .padding(.horizontal, AOMSpace.x1)
             .frame(height: Self.barHeight - 4)
@@ -711,6 +775,14 @@ struct MenuBarMap: View {
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
+                }
+            }
+            // 7.37 (D4): where the keyboard is, in the system's focus colour
+            // (the selection keeps the accent ring inside it).
+            .overlay {
+                if cursor {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2)
+                        .padding(-2)
                 }
             }
             .contentShape(Rectangle())
@@ -758,11 +830,49 @@ struct MenuBarMap: View {
     static func accessibilityName(_ entry: MenuBarLayoutItem, in lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String {
         let lane = lanes[entry.section] ?? []
         let place = lane.firstIndex(where: { $0.id == entry.id }).map { ", \($0 + 1) of \(lane.count)" } ?? ""
-        return "\(entry.item.displayName), \(entry.section.title)\(place)"
+        // 7.37 (D4): a locked icon says so before it is chosen.
+        return "\(entry.item.displayName), \(entry.section.title)\(place)\(entry.lockedReason == nil ? "" : ", locked")"
     }
 
     /// Pure: the sections a move may target; without hiding only Shown exists.
     static func allows(_ section: MenuBarSection, hiderOn: Bool) -> Bool {
         hiderOn || section == .shown
+    }
+}
+
+/// 7.37 (D4): the map's keyboard cursor. Pure, so it is tested without a window.
+enum MenuBarMapCursor {
+    enum Step { case left, right, first, last }
+
+    /// Left to right, as in the menu bar and the map.
+    static func order(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> [MenuBarLayoutItem] {
+        MenuBarMap.order.flatMap { lanes[$0] ?? [] }
+    }
+
+    /// Where the cursor is when the map gets the keyboard: where it was,
+    /// else the selected icon, else the bar's right end (shown first, as
+    /// in the menu bar).
+    static func landing(cursor: String?, selected: String?, in lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String? {
+        let ids = order(lanes).map(\.id)
+        if let cursor, ids.contains(cursor) { return cursor }
+        if let selected, ids.contains(selected) { return selected }
+        return ids.last
+    }
+
+    /// One step, stopping at the ends.
+    static func move(_ cursor: String?, selected: String?, step: Step,
+                     in lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String? {
+        let ids = order(lanes).map(\.id)
+        guard !ids.isEmpty else { return nil }
+        switch step {
+        case .first: return ids.first
+        case .last: return ids.last
+        case .left, .right:
+            // Not on the bar yet: the first step lands (see `landing`).
+            guard let cursor, let index = ids.firstIndex(of: cursor) else {
+                return landing(cursor: nil, selected: selected, in: lanes)
+            }
+            return ids[step == .left ? max(0, index - 1) : min(ids.count - 1, index + 1)]
+        }
     }
 }

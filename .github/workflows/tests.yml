@@ -39,6 +39,7 @@ jobs:
           check() { got="$(printf '%s\n' "$2" | bash scripts/ci-change-kind.sh -)"; test "$got" = "$1" || { echo "$2 → $got, expected $1"; exit 1; }; }
           check product "AOMMenuBarNative/Sources/MenuBarNative.swift"
           check product "scripts/aomctl.py"
+          check product "scripts/build-webp.sh"
           check tests "AllOfMacOSTests/AOM735Tests.swift"
           check other "docs/design-7.35.md"
       - id: kind
@@ -105,13 +106,23 @@ jobs:
         env:
           ALLOFMACOS_SIGN_ID: '-'
         run: |
-          brew list webp >/dev/null 2>&1 || brew install webp
-          ALLOFMACOS_BUILD_JOBS="$JOBS" ./build-and-sign.sh
+          # 7.37 (R1): the codec as the release builds it — pinned source,
+          # the app's minimum macOS — not Homebrew's bottle.
+          target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
+          bash scripts/build-webp.sh "$RUNNER_TEMP/aom-webp" "$target" arm64
+          AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" ALLOFMACOS_BUILD_JOBS="$JOBS" ./build-and-sign.sh
       - name: Verify application identity
         if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' 'build/All of MacOS.app/Contents/Info.plist')" = 'com.kyw.allofmacos'
           codesign --verify --deep --strict 'build/All of MacOS.app'
+      - name: Encode and decode WebP with the bundled codec (this runner's macOS)
+        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        run: |
+          status=0
+          'build/All of MacOS.app/Contents/MacOS/AllOfMacOS' --aom-selftest-webp "$RUNNER_TEMP/webp-self-test.json" || status=$?
+          cat "$RUNNER_TEMP/webp-self-test.json" 2>/dev/null || echo "no report"
+          exit "$status"
       - name: Package
         if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
@@ -123,3 +134,28 @@ jobs:
           name: All-of-MacOS-ci-testing-only
           path: All-of-MacOS-CI.dmg
           retention-days: 7
+
+  webp-macos14:
+    # 7.37 (R1): the packaged app on the oldest macOS it supports: the
+    # bundled WebP codec loads, encodes a picture with transparency, and
+    # ImageIO decodes it to the same size and alpha.
+    needs: test-and-package
+    if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: All-of-MacOS-ci-testing-only
+          path: dmg
+      - name: WebP from the DMG on macOS 14
+        run: |
+          set -euo pipefail
+          sw_vers
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" dmg/All-of-MacOS-CI.dmg >/dev/null
+          status=0
+          "$mount/All of MacOS.app/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$RUNNER_TEMP/webp-macos14.json" || status=$?
+          hdiutil detach "$mount" >/dev/null || true
+          cat "$RUNNER_TEMP/webp-macos14.json" 2>/dev/null || echo "no report"
+          exit "$status"

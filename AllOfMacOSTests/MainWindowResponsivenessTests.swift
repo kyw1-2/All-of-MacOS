@@ -135,7 +135,8 @@ final class MainWindowResponsivenessTests: XCTestCase {
         let sourceSubscription = stats.objectWillChange.sink { sourceUpdates += 1 }
         defer { subscription.cancel(); sourceSubscription.cancel() }
         for _ in 0..<500 { stats.recordDetection("motion") }
-        XCTAssertEqual(sourceUpdates, 1_000)
+        // 7.37 (F4): a burst is one change for the statistics' observers.
+        XCTAssertEqual(sourceUpdates, 1)
         XCTAssertEqual(updates, 0)
         stats.recordFire("action")
         XCTAssertEqual(updates, 1)

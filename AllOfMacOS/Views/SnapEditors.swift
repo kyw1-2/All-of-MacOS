@@ -63,7 +63,6 @@ struct CustomSnapZonesEditor: View {
     let profileName: String
     private let displayID: Int
     private let presetID: UUID
-    @State private var saveMessage: String?
 
     init(preset: Preset, profile: SnapLayoutProfile?, displayID: Int) {
         self.displayID = displayID

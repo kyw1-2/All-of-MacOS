@@ -220,8 +220,12 @@ final class AOM729Tests: XCTestCase {
         let lines = try XCTUnwrap(TextDiff.diff(["a", "b", "c"], ["a", "x", "c", "d"]))
         XCTAssertEqual(TextDiff.counts(lines).added, 2)
         XCTAssertEqual(TextDiff.counts(lines).removed, 1)
-        XCTAssertEqual(TextDiff.rows(lines), [TextDiff.Row(left: "a", right: "a"), TextDiff.Row(left: "b", right: "x"),
-                                              TextDiff.Row(left: "c", right: "c"), TextDiff.Row(left: nil, right: "d")])
+        // 7.37 (D5): rows carry each side's line number and their kind.
+        XCTAssertEqual(TextDiff.rows(lines), [TextDiff.Row(left: "a", right: "a", leftNumber: 1, rightNumber: 1),
+                                              TextDiff.Row(left: "b", right: "x", leftNumber: 2, rightNumber: 2),
+                                              TextDiff.Row(left: "c", right: "c", leftNumber: 3, rightNumber: 3),
+                                              TextDiff.Row(left: nil, right: "d", leftNumber: nil, rightNumber: 4)])
+        XCTAssertEqual(TextDiff.rows(lines).map(\.kind), [.same, .modified, .same, .added])
         XCTAssertEqual(TextDiff.diff([], ["n"]), [.added("n")])
         XCTAssertEqual(TextDiff.diff(["o"], []), [.removed("o")])
         let big = (0..<5_000).map { "line \($0)" }

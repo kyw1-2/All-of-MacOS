@@ -35,12 +35,19 @@ final class AOMCharacterTests: XCTestCase {
         XCTAssertTrue(AOMSparkline.points([5], in: CGSize(width: 20, height: 20)).isEmpty)
     }
 
-    func testTheCPUHistoryKeepsTheLastMinute() {
-        var history: [Double] = []
-        for value in 0..<40 { history = SystemStatusMonitor.appending(Double(value), to: history) }
-        XCTAssertEqual(history.count, SystemStatusMonitor.cpuHistoryLength)
-        XCTAssertEqual(history.first, 10)
-        XCTAssertEqual(history.last, 39)
+    func testTheCPUHistoryKeepsTheLastMinuteByTime() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var history: [SystemStatusMonitor.CPUSample] = []
+        for index in 0..<40 {
+            let end = start.addingTimeInterval(Double(index + 1) * 2)
+            let sample = SystemStatusMonitor.CPUSample(start: end.addingTimeInterval(-2), end: end, percent: Double(index))
+            history = SystemStatusMonitor.appending(sample, to: history, now: end)
+        }
+        XCTAssertEqual(history.count, 31, "the readings that ended within the last 60 s")
+        XCTAssertEqual(history.first?.percent, 9)
+        XCTAssertEqual(history.last?.percent, 39)
+        // After a 90 s hide nothing of the old minute is left.
+        XCTAssertTrue(SystemStatusMonitor.appending(nil, to: history, now: start.addingTimeInterval(80 + 90)).isEmpty)
     }
 
     func testFiguresReadAsAPhraseNotMiddleDotMeta() {
@@ -67,9 +74,9 @@ final class AOMCharacterTests: XCTestCase {
 
     func testMemoryGaugeTakesThePressureColourNotTheFill() {
         let hue = Color.blue
-        XCTAssertEqual(SystemInstrumentHeader.memoryTint(1, hue: hue), hue)
-        XCTAssertEqual(SystemInstrumentHeader.memoryTint(2, hue: hue), AOMColor.warning)
-        XCTAssertEqual(SystemInstrumentHeader.memoryTint(4, hue: hue), AOMColor.danger)
-        XCTAssertEqual(SystemInstrumentHeader.memoryTint(nil, hue: hue), hue)
+        XCTAssertEqual(SystemMetricTint.memory(1, hue: hue), hue)
+        XCTAssertEqual(SystemMetricTint.memory(2, hue: hue), AOMColor.warning)
+        XCTAssertEqual(SystemMetricTint.memory(4, hue: hue), AOMColor.danger)
+        XCTAssertEqual(SystemMetricTint.memory(nil, hue: hue), hue)
     }
 }

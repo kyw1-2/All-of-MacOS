@@ -1,9 +1,14 @@
+import Combine
 import Foundation
 
 struct GestureEvent: Codable, Equatable {
     let gesture: String
     let timestamp: Date
     let fired: Bool
+    /// 7.37 (D1): the automation a run belongs to. Older records, and
+    /// detections not yet matched to a trigger, have none (omitted when
+    /// encoded, so the stored format is unchanged).
+    var triggerID: UUID? = nil
 }
 
 struct GestureStatEntry: Identifiable, Codable {
@@ -19,10 +24,35 @@ class GestureStatistics: ObservableObject {
     static let shared = GestureStatistics(defaults: PresetManager.isRunningTests ? nil : .standard)
     static let recentEventLimit = 2_048
 
-    @Published var totalGestures: Int = 0
-    @Published var totalFired: Int = 0
-    @Published var sessionStart: Date = Date()
-    @Published private(set) var events: [GestureEvent] = []
+    // 7.37 (F4): observers hear one change per main-queue turn, however many
+    // inputs it records (a burst of 10,000 sent them 20,000), and the recent
+    // log is a ring: a full log replaces its oldest event instead of moving
+    // 2,047 to make room.
+    private(set) var totalGestures: Int = 0 { willSet { willChange() } }
+    private(set) var totalFired: Int = 0 { willSet { willChange() } }
+    private(set) var sessionStart: Date = Date() { willSet { willChange() } }
+
+    /// The latest `recentEventLimit` inputs, oldest first.
+    var events: [GestureEvent] {
+        if let ordered { return ordered }
+        let value = head == 0 ? ring : Array(ring[head...]) + ring[..<head]
+        ordered = value
+        return value
+    }
+
+    /// Sends when the runs among `events` change — one recorded, one pushed
+    /// out of the log, a reset — never for a detection alone. Workspace's
+    /// activity projection listens here instead of filtering the whole log
+    /// on every input.
+    let firedEventsChanged = PassthroughSubject<Void, Never>()
+
+    /// 7.37 (D1): each automation's latest run that named it.
+    private var lastRunByTrigger: [UUID: Date] = [:]
+    private var ring: [GestureEvent] = []
+    /// Index of the oldest event once the ring is full.
+    private var head = 0
+    private var ordered: [GestureEvent]?
+    private var changePending = false
 
     private var summary: [String: GestureStatEntry] = [:]
     private let defaults: UserDefaults?
@@ -59,10 +89,29 @@ class GestureStatistics: ObservableObject {
     init(testEvents: [GestureEvent], totalGestures: Int = 0, totalFired: Int = 0) {
         defaults = nil
         fileURL = nil
-        self.events = Array(testEvents.suffix(Self.recentEventLimit))
         self.totalGestures = totalGestures
         self.totalFired = totalFired
         for event in testEvents { aggregate(event) }
+        replaceEvents(testEvents)
+    }
+
+    /// One `objectWillChange` per main-queue turn.
+    private func willChange() {
+        guard !changePending else { return }
+        changePending = true
+        objectWillChange.send()
+        DispatchQueue.main.async { [weak self] in self?.changePending = false }
+    }
+
+    private func replaceEvents(_ list: [GestureEvent]) {
+        willChange()
+        ring = Array(list.suffix(Self.recentEventLimit))
+        head = 0
+        ordered = nil
+        lastRunByTrigger = [:]
+        for event in list where event.fired {
+            if let id = event.triggerID { lastRunByTrigger[id] = max(lastRunByTrigger[id] ?? .distantPast, event.timestamp) }
+        }
     }
 
     private func aggregate(_ event: GestureEvent) {
@@ -72,38 +121,57 @@ class GestureStatistics: ObservableObject {
         summary[event.gesture] = entry
     }
 
-    private func record(_ gesture: String, fired: Bool) {
-        let event = GestureEvent(gesture: gesture, timestamp: Date(), fired: fired)
+    private func record(_ gesture: String, fired: Bool, triggerID: UUID?) {
+        let event = GestureEvent(gesture: gesture, timestamp: Date(), fired: fired, triggerID: triggerID)
         aggregate(event)
-        events.append(event)
-        if events.count > Self.recentEventLimit { events.removeFirst(events.count - Self.recentEventLimit) }
+        willChange()
+        var runsChanged = fired
+        if ring.count < Self.recentEventLimit {
+            ring.append(event)
+        } else {
+            if ring[head].fired { runsChanged = true }
+            ring[head] = event
+            head = (head + 1) % Self.recentEventLimit
+        }
+        ordered = nil
+        if fired, let triggerID { lastRunByTrigger[triggerID] = event.timestamp }
+        if runsChanged { firedEventsChanged.send() }
         scheduleSave()
     }
 
-    func recordDetection(_ gesture: String) {
+    func recordDetection(_ gesture: String, triggerID: UUID? = nil) {
         totalGestures += 1
-        record(gesture, fired: false)
+        record(gesture, fired: false, triggerID: triggerID)
     }
 
-    func recordFire(_ gesture: String) {
+    func recordFire(_ gesture: String, triggerID: UUID? = nil) {
         totalFired += 1
-        record(gesture, fired: true)
+        record(gesture, fired: true, triggerID: triggerID)
     }
 
-    nonisolated func recordDetectionFromAnyThread(_ gesture: String) {
-        Task { @MainActor in self.recordDetection(gesture) }
+    nonisolated func recordDetectionFromAnyThread(_ gesture: String, triggerID: UUID? = nil) {
+        Task { @MainActor in self.recordDetection(gesture, triggerID: triggerID) }
     }
 
-    nonisolated func recordFireFromAnyThread(_ gesture: String) {
-        Task { @MainActor in self.recordFire(gesture) }
+    nonisolated func recordFireFromAnyThread(_ gesture: String, triggerID: UUID? = nil) {
+        Task { @MainActor in self.recordFire(gesture, triggerID: triggerID) }
+    }
+
+    /// 7.37 (F4): a run's detection and fire in one hop to the main thread.
+    nonisolated func recordRunFromAnyThread(_ gesture: String, triggerID: UUID?) {
+        Task { @MainActor in
+            self.recordDetection(gesture, triggerID: triggerID)
+            self.recordFire(gesture, triggerID: triggerID)
+        }
     }
 
     func reset() {
         totalGestures = 0
         totalFired = 0
-        events = []
+        replaceEvents([])
         summary = [:]
         sessionStart = Date()
+        firedEventsChanged.send()
         flushPendingWrites()
     }
 
@@ -122,6 +190,13 @@ class GestureStatistics: ObservableObject {
     func lastFired(_ gesture: String) -> Date? {
         guard let entry = summary[gesture], entry.firedCount > 0 else { return nil }
         return entry.lastDetected
+    }
+
+    /// 7.37 (D1): when this automation last ran — its own runs first; the
+    /// input's runs recorded before 7.37 count only when no other
+    /// automation shares the input.
+    func lastRun(of triggerID: UUID, input: String, sharedInput: Bool) -> Date? {
+        [lastRunByTrigger[triggerID], sharedInput ? nil : lastFired(input)].compactMap { $0 }.max()
     }
 
     private func scheduleSave() {
@@ -197,7 +272,7 @@ class GestureStatistics: ObservableObject {
             totalGestures = saved.total
             totalFired = saved.fired
             sessionStart = saved.start
-            events = Array(saved.recentEvents.suffix(Self.recentEventLimit))
+            replaceEvents(saved.recentEvents)
             summary = saved.summary
             // v2 snapshots counted both the detection and fire events in totalCount.
             // Keep both raw event types; correct the persisted aggregate exactly once.
@@ -216,7 +291,7 @@ class GestureStatistics: ObservableObject {
         if let data = defaults.data(forKey: "AOMGestureEvents"),
            let saved = try? JSONDecoder().decode([GestureEvent].self, from: data) {
             for event in saved { aggregate(event) }
-            events = Array(saved.suffix(Self.recentEventLimit))
+            replaceEvents(saved)
         }
         totalGestures = defaults.integer(forKey: "AOMGestureStatistics_total")
         totalFired = defaults.integer(forKey: "AOMGestureStatistics_fired")

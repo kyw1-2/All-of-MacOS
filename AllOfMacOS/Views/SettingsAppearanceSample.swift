@@ -5,8 +5,13 @@ import SwiftUI
 // colour, the page over the desktop — for System, Light and Dark. Choosing a
 // sample sets the appearance. The glass level, Reduce Transparency and
 // Increase Contrast change the samples exactly as they change the real window
-// (`AOMTranslucency.pageAlpha`). In a narrow pane the samples give way to one
-// line naming the current choices; the choice row under it cycles by keyboard.
+// (`AOMTranslucency.pageAlpha`).
+//
+// 7.37 (D3): this is Settings' one appearance item. 7.36 put a second row
+// under the samples (a picker for the same key); now a narrow pane shows that
+// picker in place of the samples, never both. Either way VoiceOver meets one
+// "Appearance" group with System, Light and Dark, and each applies from the
+// keyboard (Space on a sample, the arrows in the picker).
 
 /// The three appearances as samples to choose from.
 struct AppearanceSampleRow: View {
@@ -27,21 +32,36 @@ struct AppearanceSampleRow: View {
     private var increaseContrast: Bool { contrast == .increased }
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            wide
+            narrow
+        }
+    }
+
+    private var glassNote: String {
+        Self.glassNote(userOn: translucent, level: level,
+                       reduceTransparency: reduceTransparency, increaseContrast: increaseContrast)
+    }
+
+    /// Wide: the three samples, and the glass the window has under them.
+    private var wide: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ViewThatFits(in: .horizontal) {
-                samples
-                summary
-            }
-            Label(Self.glassNote(userOn: translucent, level: level,
-                                 reduceTransparency: reduceTransparency, increaseContrast: increaseContrast),
-                  systemImage: Self.glassSymbol(userOn: translucent, reduceTransparency: reduceTransparency,
-                                                increaseContrast: increaseContrast))
+            samples
+            Label(glassNote, systemImage: Self.glassSymbol(userOn: translucent, reduceTransparency: reduceTransparency,
+                                                            increaseContrast: increaseContrast))
                 .font(AOMFont.caption)
                 .foregroundStyle(AOMColor.textSecondary)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x3)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Narrow: a Settings row like its neighbours, the glass as its detail.
+    private var narrow: some View {
+        AOMSettingRow(Self.title, detail: glassNote, symbol: "circle.lefthalf.filled", showsDivider: false) {
+            picker
+        }
     }
 
     private var samples: some View {
@@ -68,21 +88,29 @@ struct AppearanceSampleRow: View {
                 }
                 .buttonStyle(.plain)
                 .help("Use the \(choice.title) appearance")
-                .accessibilityLabel("\(choice.title) appearance")
+                .accessibilityLabel(choice.title)
                 .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Self.title)
     }
 
-    /// Narrow: one line for the current choices.
-    private var summary: some View {
-        Text(Self.summary(appearance: appearance, userOn: translucent, level: level,
-                          forcedSolid: reduceTransparency || increaseContrast,
-                          accent: appState.accentColorChoice.rawValue.capitalized))
-            .font(AOMFont.callout)
-            .foregroundStyle(AOMColor.text)
-            .lineLimit(2)
+    /// The same three choices as one control, in place of the samples.
+    private var picker: some View {
+        Picker(Self.title, selection: Binding(get: { Choice(rawValue: appearance) ?? .system },
+                                              set: { choose($0) })) {
+            ForEach(Choice.allCases) { choice in Text(choice.title).tag(choice) }
+        }
+        .labelsHidden()
+        .aomSegmented()
+        .fixedSize()
+        .accessibilityLabel(Self.title)
     }
+
+    static let title = "Appearance"
+    /// Search words for the item: 7.36's samples row and picker row together.
+    static let keywords = ["sample", "preview", "견본", "미리보기", "theme", "테마", "다크", "라이트", "dark", "light", "system", "외관"]
 
     @ViewBuilder private func sample(for choice: Choice) -> some View {
         switch choice {
@@ -122,14 +150,6 @@ struct AppearanceSampleRow: View {
     static func glassSymbol(userOn: Bool, reduceTransparency: Bool, increaseContrast: Bool) -> String {
         if reduceTransparency || increaseContrast { return "accessibility" }
         return userOn ? "square.on.square.dashed" : "square.fill"
-    }
-
-    /// Pure: the narrow pane's one line ("Dark, Balanced glass, Blue highlight").
-    static func summary(appearance: String, userOn: Bool, level: AOMTranslucency.Level,
-                        forcedSolid: Bool, accent: String) -> String {
-        let look = Choice(rawValue: appearance)?.title ?? Choice.system.title
-        let glass = forcedSolid || !userOn ? "solid window" : "\(level.title.lowercased()) glass"
-        return "\(look), \(glass), \(accent.lowercased()) highlight"
     }
 }
 

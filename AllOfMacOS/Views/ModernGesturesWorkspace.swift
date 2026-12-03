@@ -383,6 +383,11 @@ struct ModernGesturesWorkspace: View {
         let inspectorShown = AOMPaneWidth.effective(stored: stepInspectorWidth, range: Self.stepInspectorRange,
                                                     fallback: Double(AOMSize.inspectorIdeal),
                                                     available: inspectorRoom, reserved: 0)
+        // 7.37 (D6): the preview snapshot's report of the wide layout.
+        AOMPreviewLayoutReport.record("Automation", width: totalWidth, arrangement: arrangement, panes: [
+            "list": showsList, "steps": showsEditor,
+            "inspector": showsEditor && showsStepInspector && selectedTrigger != nil && inspectedStepID != nil,
+            "inspectorBeside": stepInspectorShown && inspectedStepID != nil])
         return HStack(spacing: 0) {
             listPane
                 .frame(width: listShown)
@@ -578,6 +583,10 @@ struct ModernGesturesWorkspace: View {
             target.bundleID.map { ($0, target.name) } }, uniquingKeysWith: { first, _ in first })
         let groupNames = Dictionary(appState.currentPreset.activationGroups.map { ($0.id, $0.name) },
                                     uniquingKeysWith: { first, _ in first })
+        // 7.37 (D1): inputs more than one automation uses; their older runs
+        // (recorded by input name only) are no single automation's.
+        let sharedInputs = Set(Dictionary(appState.currentPreset.triggers.map { ($0.input.displayName, 1) },
+                                          uniquingKeysWith: +).filter { $0.value > 1 }.keys)
         func scope(_ trigger: Trigger) -> String? {
             if let group = trigger.activationGroupID { return groupNames[group].map { "Group: " + $0 } }
             if let id = trigger.appBundleID, !id.isEmpty { return appNames[id] ?? id }
@@ -625,14 +634,14 @@ struct ModernGesturesWorkspace: View {
                             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                             if expanded {
                                 ForEach(members) { trigger in
-                                    automationListRow(trigger, selectedID: selectedID, scope: scope(trigger), stats: stats)
+                                    automationListRow(trigger, selectedID: selectedID, scope: scope(trigger), stats: stats, sharedInputs: sharedInputs)
                                         .padding(.leading, AOMSpace.x3)
                                 }
                             }
                         }
                     }
                     ForEach(current.filter { Self.deviceGroup(for: $0) == nil }) { trigger in
-                        automationListRow(trigger, selectedID: selectedID, scope: scope(trigger), stats: stats)
+                        automationListRow(trigger, selectedID: selectedID, scope: scope(trigger), stats: stats, sharedInputs: sharedInputs)
                     }
                 }
                 .padding(.horizontal, AOMSpace.x2)
@@ -657,9 +666,12 @@ struct ModernGesturesWorkspace: View {
         .accessibilityLabel("Automations")
     }
 
-    private func automationListRow(_ trigger: Trigger, selectedID: UUID?, scope: String?, stats: GestureStatistics) -> some View {
+    private func automationListRow(_ trigger: Trigger, selectedID: UUID?, scope: String?, stats: GestureStatistics,
+                                   sharedInputs: Set<String>) -> some View {
         AutomationListRow(trigger: trigger, isSelected: selectedID == trigger.id,
-                          lastRun: stats.lastFired(trigger.input.displayName), scope: scope,
+                          lastRun: stats.lastRun(of: trigger.id, input: trigger.input.displayName,
+                                                 sharedInput: sharedInputs.contains(trigger.input.displayName)),
+                          scope: scope,
                           setEnabled: { appState.setTriggerEnabled($0, triggerID: trigger.id) })
             .equatable()
             .modifier(FiredFlash(triggerID: trigger.id))

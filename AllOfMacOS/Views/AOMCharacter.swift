@@ -92,53 +92,6 @@ struct AOMSparkline: View {
     }
 }
 
-/// A live quantity as a ring (Activity rings, iStat Menus): the value in
-/// rounded numerals inside, the name under it. The ring turns to the warning
-/// or danger colour past its thresholds, with the word in the label.
-struct AOMRingGauge: View {
-    let title: String
-    /// 0…1.
-    let fraction: Double
-    let valueText: String
-    var detail: String?
-    var tint: Color = AOMColor.accent
-    var warnAt: Double = 0.8
-    var dangerAt: Double = 0.95
-    var diameter: CGFloat = 64
-
-    private var color: Color {
-        fraction >= dangerAt ? AOMColor.danger : (fraction >= warnAt ? AOMColor.warning : tint)
-    }
-
-    var body: some View {
-        VStack(spacing: AOMSpace.x2) {
-            ZStack {
-                Circle().stroke(AOMColor.track, lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: CGFloat(min(max(fraction, 0), 1)))
-                    .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(valueText)
-                    .font(AOMFont.gaugeValue)
-                    .foregroundStyle(AOMColor.text)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                    .padding(.horizontal, AOMSpace.x2)
-            }
-            .frame(width: diameter, height: diameter)
-            VStack(spacing: 0) {
-                Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                if let detail {
-                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue([valueText, detail].compactMap { $0 }.joined(separator: ", "))
-    }
-}
-
 /// 7.32 (design-7.32 §2): a page's figures read as one phrase — "15 items,
 /// 2 pinboards and 10 pinned" — instead of the middle-dot meta strings
 /// ("15 items · 2 pinboards · 10 pinned") that read as template chrome.

@@ -30,6 +30,8 @@ final class ClipboardPanelController {
     static let shared = ClipboardPanelController()
     let state = ClipboardPanelState()
     private var panel: ClipboardHistoryPanel?
+    /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
+    private var overlay = AOMOverlayCoordinator.Slot()
     private var stackPanel: NSPanel?
     private var detachedPreview: NSWindow?
     private var presentationObserver: NSObjectProtocol?
@@ -269,7 +271,7 @@ final class ClipboardPanelController {
         // 7.0: the launcher, menu bar panel, switcher or drop shelf goes first.
         AOMOverlayCoordinator.shared.present(.clipboardShelf, dismiss: { [weak self] in
             self?.hideImmediately(cancelPendingPaste: false)
-        }) { _ in }
+        }) { [weak self] in self?.overlay.hold($0) }
         pasteTask?.cancel()
         dismissalGeneration += 1
         slidingOut = false
@@ -375,6 +377,7 @@ final class ClipboardPanelController {
     func hide() { pasteTask?.cancel(); slideDownAndHide() }
 
     func hideImmediately(cancelPendingPaste: Bool = true) {
+        overlay.release()
         if cancelPendingPaste { pasteTask?.cancel() }
         dismissalGeneration += 1
         slidingOut = false
@@ -438,6 +441,9 @@ final class ClipboardPanelController {
             guard !finished, let self, let panel, self.dismissalGeneration == generation else { return }
             finished = true
             panel.orderOut(nil)
+            // 7.37 (C3): the showing ends once the shelf is off screen; while
+            // it slides another surface still hides it at once.
+            self.overlay.release()
             panel.alphaValue = 1
             self.slidingOut = false
             self.resetPanelState()

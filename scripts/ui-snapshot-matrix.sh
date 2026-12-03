@@ -41,9 +41,13 @@ shot() { # name, extra args...
   local n=0
   for f in "$sdir"/window-*.png; do
     [ -f "$f" ] || continue
-    cp "$f" "$OUT/${name}-w${n}.png"; n=$((n+1))
+    cp "$f" "$OUT/${name}-w${n}.png"
+    # 7.37 (D6): the size asked for and the size drawn, beside the picture.
+    [ -f "${f%.png}.json" ] && cp "${f%.png}.json" "$OUT/${name}-w${n}.json"
+    n=$((n+1))
   done
   echo "$name: $n window(s)"
+  check_size "$name"
   if [ "$n" -lt "$need" ]; then
     echo "$name: $n window(s) captured, $need needed" >> "$OUT/failures.txt"
   fi
@@ -56,6 +60,48 @@ shot() { # name, extra args...
     echo "$name: runtime issues"; echo "$issues"
   fi
   rm -rf "$pdir" "$sdir"
+}
+
+# 7.37 (D6): a main window drawn smaller than the size asked for leaves that
+# size unverified — named in unverified.txt — instead of passing as if it had
+# been drawn (7.36's "1320×860" pictures were 1024×674 on CI's screen).
+check_size() { # name
+  python3 -I - "$OUT" "$1" <<'PY'
+import glob, json, sys
+out, name = sys.argv[1], sys.argv[2]
+for path in sorted(glob.glob(f"{out}/{name}-w*.json")):
+    info = json.load(open(path))
+    if "requested" not in info:
+        continue
+    frame, asked, png, scale = info["frame"], info["requested"], info["png"], info["backingScaleFactor"]
+    line = (f"{name}: asked {asked[0]:.0f}×{asked[1]:.0f} pt, window {frame[0]:.0f}×{frame[1]:.0f} pt, "
+            f"content {info['contentLayoutRect'][0]:.0f}×{info['contentLayoutRect'][1]:.0f} pt, "
+            f"PNG {png[0]}×{png[1]} px at {scale:g}x")
+    print(line)
+    if not info.get("reached"):
+        with open(f"{out}/unverified.txt", "a") as handle:
+            handle.write(line + " — not verified at this size\n")
+PY
+}
+
+# 7.37 (D6): at 1320 pt the window must really be that size and the page's
+# panes on screen — Automation's list, steps and step inspector, Folder
+# Rules' list, detail and inspector — read from the layout the app reports,
+# not from the picture.
+check_wide() { # name, page, panes...
+  python3 -I - "$OUT" "$@" <<'PY' || echo "$1: $2 is not laid out wide at 1320 pt" >> "$OUT/failures.txt"
+import glob, json, sys
+out, name, page, panes = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+for path in sorted(glob.glob(f"{out}/{name}-w*.json")):
+    info = json.load(open(path))
+    if "requested" not in info:
+        continue
+    layout = info.get("layout", {}).get(page) or {}
+    print(f"{name}: {page} {layout}, window reached the size asked: {info.get('reached')}")
+    sys.exit(0 if info.get("reached") and all(layout.get(pane) is True for pane in panes) else 1)
+print(f"{name}: no main-window report")
+sys.exit(1)
+PY
 }
 
 # 7.32: SNAPSHOT_MODES picks the appearances (the workflow runs one per runner).
@@ -73,6 +119,13 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   # 7.32: Automation's three panes (list | When→Then | step inspector) with a step inspected.
   shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \
     --aom-preview-sample-data --aom-preview-editor-open --aom-preview-step-inspector
+  check_wide "automation-inspector-${mode}" "Automation" list steps inspector
+  # 7.37 (D6): Folder Rules with its inspector open, at 1320 pt.
+  defaults write "$DOMAIN" AOMFolderRulesInspector -bool true
+  shot "folderrules-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 9 --aom-preview-activate \
+    --aom-preview-sample-data
+  defaults delete "$DOMAIN" AOMFolderRulesInspector 2>/dev/null || true
+  check_wide "folderrules-inspector-${mode}" "Folder Rules" list detail inspector
   MIN_WINDOWS=2 shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
@@ -83,4 +136,5 @@ ls "$OUT" | wc -l
 status=0
 if [ -s "$OUT/failures.txt" ]; then echo "Missing windows:"; cat "$OUT/failures.txt"; status=1; fi
 if [ -s "$OUT/runtime-issues.txt" ]; then echo "SwiftUI runtime issues:"; cat "$OUT/runtime-issues.txt"; status=1; fi
+if [ -s "$OUT/unverified.txt" ]; then echo "Sizes not verified (window smaller than asked):"; cat "$OUT/unverified.txt"; fi
 exit "$status"

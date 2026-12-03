@@ -36,6 +36,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private(set) var panelSize = AOMLauncherController.size
 
     private var panel: AOMLauncherPanel?
+    /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
+    private var overlay = AOMOverlayCoordinator.Slot()
     private var clickMonitor: Any?
     private var previousApp: NSRunningApplication?
     private var hiding = false
@@ -135,7 +137,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         guard !isVisible, let appState = AppDelegate.current?.appState ?? AppState.current else { return }
         // 7.0: one floating surface at a time — the shelf, the menu bar
         // panel, the switcher or the drop shelf goes before the launcher comes.
-        AOMOverlayCoordinator.shared.present(.launcher, dismiss: { [weak self] in self?.hideImmediatelyForHandoff() }) { _ in }
+        AOMOverlayCoordinator.shared.present(.launcher, dismiss: { [weak self] in self?.hideImmediatelyForHandoff() }) { [weak self] in
+            self?.overlay.hold($0)
+        }
         presentation &+= 1
         hiding = false
         // Raycast's "auto-switch input source": type commands in English.
@@ -205,7 +209,12 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// Hides the panel; with `restoringFocus` the app that was in front is
     /// activated again before `then` runs, so window and menu actions reach it.
     func dismiss(restoringFocus: Bool, then: (() -> Void)? = nil) {
-        guard let panel, panel.isVisible, !hiding else { then?(); return }
+        guard let panel, panel.isVisible, !hiding else {
+            // 7.37 (C3): nothing on screen ends this showing now; a fade
+            // already running ends it when it finishes.
+            if !hiding { overlay.release() }
+            then?(); return
+        }
         hiding = true
         stopWatchingClicks()
         // 7.8: a theme only tried on in the Theme screen isn't kept.
@@ -224,6 +233,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 // Reopened during the fade: the new panel stays.
                 guard self?.presentation == ticket else { then?(); return }
                 panel.orderOut(nil)
+                // 7.37 (C3): Esc, a click outside or an action ends the
+                // showing here; during the fade another surface still hides
+                // the panel at once.
+                self?.overlay.release()
                 panel.alphaValue = 1
                 // 7.11: a plain close keeps the palette for a while (Raycast);
                 // after an action, or once the time is up, it is torn down
@@ -252,6 +265,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// AOM surface is taking over, and a late fade-out completion activating
     /// the old app would steal that surface's keyboard.
     func hideImmediatelyForHandoff() {
+        overlay.release()
         guard let panel, panel.isVisible else { return }
         // A fade already running ends on an old ticket and does nothing.
         presentation &+= 1

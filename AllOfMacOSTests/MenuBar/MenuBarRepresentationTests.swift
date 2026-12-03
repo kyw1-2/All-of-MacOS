@@ -175,6 +175,10 @@ final class AOM78Tests: XCTestCase {
 
     // MARK: WIN-01 — the desktop shows through
 
+    /// WIN-01: how much of the desktop's colour reaches a page, 0…1, given
+    /// the blur's own pass-through (7.37: a test helper; no app code needs it).
+    private func passThrough(blur: CGFloat, page: CGFloat) -> CGFloat { blur * (1 - page) }
+
     func testWIN01MoreColourThanSevenSevenWithoutGhostText() {
         // Codex's measured 7.7 numbers (8/255 margin, 2/255 card in light mode)
         // fit a blur passing ~10 %. 7.9 keeps that heavy blur at every level
@@ -182,9 +186,9 @@ final class AOM78Tests: XCTestCase {
         // lets more of its colour through with lighter tints.
         let swing: CGFloat = 199, blur: CGFloat = 0.106
         let old = AOMTranslucency.Level.subtle, level = AOMTranslucency.Level.balanced, clear = AOMTranslucency.Level.clear
-        let oldMargin = AOMTranslucency.passThrough(blur: blur, page: old.page.light) * swing
-        XCTAssertGreaterThan(AOMTranslucency.passThrough(blur: blur, page: level.page.light) * swing, oldMargin * 1.35)
-        XCTAssertGreaterThan(AOMTranslucency.passThrough(blur: blur, page: clear.page.light) * swing, 14)
+        let oldMargin = passThrough(blur: blur, page: old.page.light) * swing
+        XCTAssertGreaterThan(passThrough(blur: blur, page: level.page.light) * swing, oldMargin * 1.35)
+        XCTAssertGreaterThan(passThrough(blur: blur, page: clear.page.light) * swing, 14)
         for each in AOMTranslucency.Level.allCases { XCTAssertEqual(each.material, .underWindowBackground) }
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: true, increaseContrast: false, dark: false, level: .clear), 1,
                        "Reduce Transparency stays solid at every level")

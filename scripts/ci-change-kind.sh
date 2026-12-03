@@ -24,7 +24,7 @@ while IFS= read -r path; do
   case "$path" in
     AllOfMacOS/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
     Package.swift|Package.resolved|build-and-sign.sh|scripts/aomctl.py|\
-    scripts/bundle-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
+    scripts/bundle-webp.sh|scripts/build-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
     scripts/package-aom-dev.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)
       echo product; exit 0 ;;
     AllOfMacOSTests/*|.github/workflows/tests.yml|scripts/ci-change-kind.sh)

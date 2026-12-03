@@ -29,9 +29,10 @@ final class AOM736ScreensTests: XCTestCase {
 
     func testGeneralOpensOnTheAppearanceSamples() {
         let general = SettingsCatalog.items(sheet: .constant(nil)).filter { $0.category == .general }
-        XCTAssertEqual(general.first?.id, "appearanceSample")
-        XCTAssertEqual(general.prefix(5).map(\.id), ["appearanceSample", "appearance", "translucentWindow", "translucentLevel", "accentColor"])
-        XCTAssertTrue(general.prefix(5).allSatisfy { $0.group == "Appearance" })
+        // 7.37 (D3): one appearance item, samples or a picker by width.
+        XCTAssertEqual(general.first?.id, "appearance")
+        XCTAssertEqual(general.prefix(4).map(\.id), ["appearance", "translucentWindow", "translucentLevel", "accentColor"])
+        XCTAssertTrue(general.prefix(4).allSatisfy { $0.group == "Appearance" })
     }
 
     func testTheSamplesSayTheGlassTheWindowHas() {
@@ -43,10 +44,6 @@ final class AOM736ScreensTests: XCTestCase {
                        "Solid while Increase Contrast is on")
         XCTAssertEqual(AppearanceSampleRow.glassNote(userOn: false, level: .subtle, reduceTransparency: false, increaseContrast: false),
                        "Solid window")
-        XCTAssertEqual(AppearanceSampleRow.summary(appearance: "dark", userOn: true, level: .balanced, forcedSolid: false, accent: "Blue"),
-                       "Dark, balanced glass, blue highlight")
-        XCTAssertEqual(AppearanceSampleRow.summary(appearance: "light", userOn: true, level: .balanced, forcedSolid: true, accent: "Pink"),
-                       "Light, solid window, pink highlight")
         // The samples draw the window's own policy: solid under the accessibility settings.
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: false, increaseContrast: true, dark: false, level: .clear), 1)
     }
@@ -291,9 +288,15 @@ final class AOM736ScreensTests: XCTestCase {
     }
 
     func testTheMetricPanelPlotsReadingsBackFromNow() {
-        let points = SystemMetricPanel.points([10, 120, -5], every: 2)
+        // 7.37 (D2): by the time each reading was measured, not 2 s per index.
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func sample(_ endAgo: Double, _ percent: Double, length: Double = 2) -> SystemStatusMonitor.CPUSample {
+            SystemStatusMonitor.CPUSample(start: now.addingTimeInterval(-endAgo - length), end: now.addingTimeInterval(-endAgo), percent: percent)
+        }
+        let points = SystemCPUChart.points([sample(4, 10), sample(2, 120), sample(0, -5)], now: now)
         XCTAssertEqual(points.map(\.secondsAgo), [-4, -2, 0])
         XCTAssertEqual(points.map(\.percent), [10, 100, 0], "readings stay within 0–100 %")
+        XCTAssertEqual(Set(points.map(\.run)).count, 1)
     }
 
     func testARecentFileNamesItsFolderFromHome() {

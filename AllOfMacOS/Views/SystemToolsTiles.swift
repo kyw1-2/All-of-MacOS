@@ -223,59 +223,6 @@ struct SystemToolValue: View {
 
 // MARK: - This Mac strip
 
-/// 7.32: System Tools as an instrument (Oracle killer report §5.4; iStat
-/// Menus, Activity Monitor): processor, memory and startup disk as rings in
-/// rounded numerals, and the processor's last minute as a line, all from the
-/// same 2 s samples the strip reads. Memory is coloured by macOS's own
-/// pressure level, not by how full it is (a full Mac is a normal Mac).
-struct SystemInstrumentHeader: View {
-    @ObservedObject var monitor: SystemStatusMonitor
-    private let hue = AOMModule.systemTools.hue
-
-    var body: some View {
-        HStack(alignment: .center, spacing: AOMSpace.x5) {
-            AOMRingGauge(title: "Processor", fraction: (monitor.cpuPercent ?? 0) / 100,
-                         valueText: monitor.cpuPercent.map { "\(Int($0.rounded()))%" } ?? "–",
-                         detail: "in use", tint: hue)
-            if let memory = monitor.memory, memory.total > 0 {
-                AOMRingGauge(title: "Memory", fraction: Double(memory.used) / Double(memory.total),
-                             valueText: "\(Int((Double(memory.used) / Double(memory.total) * 100).rounded()))%",
-                             detail: memory.pressure == "Normal" ? "pressure normal" : "pressure \(memory.pressure.lowercased())",
-                             tint: Self.memoryTint(memory.pressureLevel, hue: hue), warnAt: 2, dangerAt: 2)
-            }
-            if let disk = monitor.disk, disk.total > 0 {
-                let used = 1 - Double(disk.available) / Double(disk.total)
-                AOMRingGauge(title: "Startup Disk", fraction: used, valueText: "\(Int((used * 100).rounded()))%",
-                             detail: "\(SystemStatus.size(disk.available)) free", tint: hue, warnAt: 0.9, dangerAt: 0.97)
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Processor, last minute").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                    Spacer(minLength: AOMSpace.x2)
-                    if let peak = monitor.snapshot.cpuHistory.max() {
-                        Text("peak \(Int(peak.rounded()))%").font(AOMFont.callout.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
-                    }
-                }
-                AOMSparkline(monitor.snapshot.cpuHistory.count > 1 ? monitor.snapshot.cpuHistory : [0, 0], tint: hue,
-                             lineWidth: 2, ceiling: 100)
-                    .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
-            }
-            .frame(minWidth: 160, maxWidth: .infinity)
-        }
-        .padding(.horizontal, AOMSpace.x4)
-        .padding(.vertical, AOMSpace.x3)
-        .aomCard(padding: 0)
-    }
-
-    static func memoryTint(_ level: Int?, hue: Color) -> Color {
-        switch level {
-        case 2: return AOMColor.warning
-        case 4: return AOMColor.danger
-        default: return hue
-        }
-    }
-}
-
 /// The live strip on top of the page, one line of figures (Activity Monitor's
 /// toolbar and Battery settings): model and macOS, battery percentage and
 /// health, startup disk free space, memory pressure, network and uptime.

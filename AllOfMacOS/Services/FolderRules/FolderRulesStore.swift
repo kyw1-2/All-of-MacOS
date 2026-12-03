@@ -181,8 +181,6 @@ final class FolderRulesStore: Sendable {
         try write(Self.encoder().encode(activity), to: activityURL)
     }
 
-    func loadMemory() -> FolderRuleMemory { loadMemoryReport().memory }
-
     /// 7.35 (P1-04): the handled-items memory and, when it couldn't be read,
     /// why — an empty memory would let every rule act again on files it
     /// already handled. A missing file is a first run, not a problem.

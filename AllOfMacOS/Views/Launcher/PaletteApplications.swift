@@ -1,16 +1,79 @@
 import AppKit
 import SwiftUI
 
-/// Installed applications for the palette's launcher results. The folders are
-/// listed once and cached for five minutes, so typing never touches the disk.
+/// Installed applications for the palette's launcher results.
+///
+/// 7.37 (F3): one complete, read-only snapshot — the apps, every path each
+/// is known by (its own and the one its symlink points to), its comparable
+/// key and bundle ID — is built off the main thread. Typing only reads the
+/// last complete snapshot: no folder listing, no symlink resolution, no
+/// Info.plist. A missing or stale snapshot starts one background refresh
+/// (never two at once) and the palette rebuilds its rows when it lands
+/// (`didRefresh`); until then commands and running apps show on their own.
 enum PaletteApplications {
     struct App: Equatable {
         let name: String
         let url: URL
     }
 
-    private static var cache: (apps: [App], at: Date)?
+    struct Snapshot {
+        let apps: [App]
+        /// Standardized paths of the listed apps and the paths their symlinks point to.
+        let known: Set<String>
+        /// `url.path` → `PaletteAppControl.installedKey` (the resolved path).
+        let keys: [String: String]
+        /// `url.path` → bundle identifier.
+        let bundleIDs: [String: String]
+        let at: Date
+
+        /// Reads the disk (symlinks, Info.plists): background only.
+        init(apps: [App], at: Date = Date()) {
+            self.apps = apps
+            var known = Set<String>(), keys: [String: String] = [:], bundleIDs: [String: String] = [:]
+            for app in apps {
+                let resolved = app.url.resolvingSymlinksInPath().standardizedFileURL.path
+                known.insert(app.url.standardizedFileURL.path)
+                known.insert(resolved)
+                keys[app.url.path] = resolved
+                if let id = Bundle(url: app.url)?.bundleIdentifier { bundleIDs[app.url.path] = id }
+            }
+            self.known = known
+            self.keys = keys
+            self.bundleIDs = bundleIDs
+            self.at = at
+        }
+
+        /// The same snapshot without one app (after it was uninstalled).
+        func removing(_ url: URL) -> Snapshot {
+            Snapshot(apps: apps.filter { $0.url.standardizedFileURL.path != url.standardizedFileURL.path },
+                     known: known, keys: keys, bundleIDs: bundleIDs, at: at)
+        }
+
+        private init(apps: [App], known: Set<String>, keys: [String: String], bundleIDs: [String: String], at: Date) {
+            self.apps = apps
+            self.known = known
+            self.keys = keys
+            self.bundleIDs = bundleIDs
+            self.at = at
+        }
+    }
+
+    /// Posted on the main thread when a new snapshot is ready.
+    static let didRefresh = Notification.Name("AOMPaletteApplicationsDidRefresh")
+    /// A snapshot is used this long before a search refreshes it.
+    static let lifetime: TimeInterval = 300
+    /// Opening the launcher refreshes a snapshot older than this.
+    static let openRefreshAge: TimeInterval = 60
+
     static let lock = NSLock()
+    private static var snapshot: Snapshot?
+    private static var refreshing = false
+    private static var refreshAgain = false
+    private static var bundleIDCache: [String: String?] = [:]
+    /// Scans finished (tests).
+    private(set) static var scans = 0
+    /// What a refresh lists; tests pass a slow or counting one.
+    static var scanner: @Sendable () -> [App] = { scan(folders) }
 
     static var folders: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -18,30 +81,104 @@ enum PaletteApplications {
             .map { URL(fileURLWithPath: $0, isDirectory: true) } + [home.appendingPathComponent("Applications", isDirectory: true)]
     }
 
+    /// The last complete snapshot, or nil before the first scan finished.
+    /// Never touches the disk; a missing or stale one starts a refresh.
+    static func current(now: Date = Date()) -> Snapshot? {
+        lock.lock()
+        let snapshot = self.snapshot
+        lock.unlock()
+        if snapshot.map({ now.timeIntervalSince($0.at) >= lifetime }) ?? true { refresh() }
+        return snapshot
+    }
+
+    /// The installed apps of the last complete snapshot (empty before the first).
     static func all(now: Date = Date()) -> [App] {
-        lock.lock(); defer { lock.unlock() }
-        if let cache, now.timeIntervalSince(cache.at) < 300 { return cache.apps }
-        let apps = scan(folders)
-        cache = (apps, now)
-        return apps
+        current(now: now)?.apps ?? []
     }
 
-    /// 6.7: after an uninstall the list is read again on the next search.
-    static func invalidate() {
-        lock.lock(); defer { lock.unlock() }
-        cache = nil
-        bundleIDs.removeAll()
+    /// The snapshot's apps plus running apps outside it, each copy once —
+    /// string work only, safe while typing.
+    static func listed(running: [URL], now: Date = Date()) -> [App] {
+        guard let snapshot = current(now: now) else { return merged([], running: running, known: []) }
+        return merged(snapshot.apps, running: running, known: snapshot.known)
     }
 
-    private static var bundleIDs: [String: String?] = [:]
+    /// Opening the launcher: a snapshot older than a minute is read again
+    /// in the background (an app installed meanwhile shows up).
+    static func prewarm(now: Date = Date()) {
+        lock.lock()
+        let age = snapshot.map { now.timeIntervalSince($0.at) }
+        lock.unlock()
+        if age.map({ $0 >= openRefreshAge }) ?? true { refresh() }
+    }
 
-    /// Read once per path (the Info.plist), never a Library scan.
+    /// Starts one background scan unless one runs; `again` (after an
+    /// uninstall) scans once more after a scan that may have read the
+    /// folders before the change.
+    static func refresh(again: Bool = false) {
+        lock.lock()
+        defer { lock.unlock() }
+        if refreshing {
+            if again { refreshAgain = true }
+            return
+        }
+        refreshing = true
+        DispatchQueue.global(qos: .utility).async { runRefresh() }
+    }
+
+    private static func runRefresh() {
+        let fresh = Snapshot(apps: scanner())
+        lock.lock()
+        snapshot = fresh
+        scans += 1
+        let again = refreshAgain
+        refreshAgain = false
+        refreshing = again
+        lock.unlock()
+        DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) }
+        if again { runRefresh() }
+    }
+
+    /// 6.7: after an uninstall the list is read again. 7.37: the removed app
+    /// leaves the list at once, and the read runs in the background.
+    static func invalidate(removing url: URL? = nil) {
+        lock.lock()
+        if let url, let current = snapshot { snapshot = current.removing(url) }
+        bundleIDCache.removeAll()
+        lock.unlock()
+        if url != nil { DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) } }
+        refresh(again: true)
+    }
+
+    /// Tests: forget the snapshot (a refresh still running finishes into it).
+    static func reset() {
+        lock.lock()
+        snapshot = nil
+        bundleIDCache.removeAll()
+        lock.unlock()
+    }
+
+    /// The comparable key of a listed app (the snapshot's resolved path);
+    /// a running app outside the snapshot is keyed by its own path, which
+    /// LaunchServices reports resolved already.
+    static func key(for url: URL) -> String {
+        lock.lock()
+        let key = snapshot?.keys[url.path]
+        lock.unlock()
+        return key ?? url.standardizedFileURL.path
+    }
+
+    /// From the snapshot; otherwise read once per path (the Info.plist), never a Library scan.
     static func bundleID(for url: URL) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        if let cached = bundleIDs[url.path] { return cached }
+        lock.lock()
+        if let id = snapshot?.bundleIDs[url.path] { lock.unlock(); return id }
+        if let cached = bundleIDCache[url.path] { lock.unlock(); return cached }
+        lock.unlock()
         let id = Bundle(url: url)?.bundleIdentifier
-        if bundleIDs.count > 512 { bundleIDs.removeAll() }
-        bundleIDs[url.path] = id
+        lock.lock()
+        if bundleIDCache.count > 512 { bundleIDCache.removeAll() }
+        bundleIDCache[url.path] = id
+        lock.unlock()
         return id
     }
 
@@ -54,6 +191,12 @@ enum PaletteApplications {
     static func merged(_ installed: [App], running: [URL], folders: [URL] = folders) -> [App] {
         var known = Set(installed.map { $0.url.standardizedFileURL.path })
         known.formUnion(installed.map { $0.url.resolvingSymlinksInPath().standardizedFileURL.path })
+        return merged(installed, running: running, known: known)
+    }
+
+    /// Pure, no disk: `known` are the installed apps' paths (a snapshot's).
+    static func merged(_ installed: [App], running: [URL], known: Set<String>) -> [App] {
+        var known = known
         var extra: [App] = []
         for url in running where url.pathExtension == "app" {
             let path = url.standardizedFileURL.path

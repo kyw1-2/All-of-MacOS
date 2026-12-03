@@ -175,6 +175,16 @@ struct WeatherMenuCard: View {
                 .font(.subheadline.weight(.medium).monospacedDigit())
                 .padding(.horizontal, 2)
             }
+            // 7.37: the next hours come with every reading; 7.36 drew them
+            // nowhere (only a test read `trend`).
+            if let trend = MenuBarWeather.trend(reading) {
+                Label(trend, systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 2)
+            }
         }
     }
 

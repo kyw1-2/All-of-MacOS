@@ -38,9 +38,6 @@ struct TextActionsPage: View {
 
     private var settings: TextActionsSettings { preferences.settings }
     private var previewAvailable: Bool { selection == nil || selection == .bar || selectedAction != nil }
-    private var previewRequested: Binding<Bool> {
-        Binding(get: { showsPreview && previewAvailable }, set: { showsPreview = $0 })
-    }
 
     var body: some View {
         // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §10): the sample sentence

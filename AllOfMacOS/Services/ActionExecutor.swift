@@ -130,9 +130,8 @@ class ActionExecutor {
         // monitor keeps its own detect/fire statistics and passes
         // fromTrackpad, which must not be counted twice.
         if !fromTrackpad, let trigger {
-            let inputName = trigger.input.displayName
-            GestureStatistics.shared.recordDetectionFromAnyThread(inputName)
-            GestureStatistics.shared.recordFireFromAnyThread(inputName)
+            // 7.37 (D1, F4): the run names its trigger, in one hop.
+            GestureStatistics.shared.recordRunFromAnyThread(trigger.input.displayName, triggerID: trigger.id)
         }
         let startApp = externalBundleID
         let startModifiers = NSEvent.modifierFlags.rawValue & TriggerResolver.modifierMask

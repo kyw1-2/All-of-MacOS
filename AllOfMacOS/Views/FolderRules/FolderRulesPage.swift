@@ -111,7 +111,11 @@ struct FolderRulesPage: View {
     /// the toolbar) drew a blurred, toolbar-high band over the top of the
     /// list and the detail; plain columns don't.
     private var columns: some View {
-        HStack(spacing: 0) {
+        // 7.37 (D6): the preview snapshot's report of the wide layout.
+        AOMPreviewLayoutReport.record("Folder Rules", width: pageWidth,
+                                      arrangement: inspectorFits ? .listDetailInspector : .listDetail,
+                                      panes: ["list": true, "detail": true, "inspector": isInspectorShown])
+        return HStack(spacing: 0) {
             FolderRulesListColumn(model: model, engine: engine)
                 .frame(width: clampedListWidth)
                 .frame(maxHeight: .infinity)

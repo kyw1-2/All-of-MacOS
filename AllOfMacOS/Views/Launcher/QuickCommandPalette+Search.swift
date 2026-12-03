@@ -730,16 +730,18 @@ extension QuickCommandPalette {
         NSWorkspace.shared.runningApplications.compactMap { $0.activationPolicy == .regular && !$0.isTerminated ? $0.bundleURL : nil }
     }
 
+    /// 7.37 (F3): the last complete snapshot plus running apps — no disk
+    /// access while typing; installed apps join when the first scan lands.
     private func applicationItems() -> [PaletteItem] {
         let runningKeys = PaletteAppControl.runningKeys()
-        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs)
+        let apps = PaletteApplications.listed(running: runningAppURLs)
         return PaletteApplications.matching(trimmed, in: apps).map { applicationItem($0, runningKeys: runningKeys) }
     }
 
     /// 6.7 (report L3): apps picked from a search come back under
     /// Suggestions in the empty launcher, as the commands always did.
     private func suggestedApplicationItems() -> [PaletteItem] {
-        let apps = PaletteApplications.merged(PaletteApplications.all(), running: runningAppURLs)
+        let apps = PaletteApplications.listed(running: runningAppURLs)
         let byID = Dictionary(apps.map { ("app.\($0.url.path)", $0) }, uniquingKeysWith: { first, _ in first })
         let picked = PaletteKnowledgeStore.shared.knowledge.suggestions(among: Array(byID.keys), limit: 5, now: Date())
         guard !picked.isEmpty else { return [] }
@@ -748,7 +750,7 @@ extension QuickCommandPalette {
     }
 
     private func applicationItem(_ app: PaletteApplications.App, runningKeys: Set<String>) -> PaletteItem {
-        let key = PaletteAppControl.installedKey(app.url)
+        let key = PaletteApplications.key(for: app.url)
         let bundleID = PaletteApplications.bundleID(for: app.url)
         let isRunning = runningKeys.contains(key)
         let secondaries = PaletteAppControl.commands(isRunning: isRunning, bundleID: bundleID, path: key).map { command in

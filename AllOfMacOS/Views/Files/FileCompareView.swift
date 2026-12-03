@@ -5,59 +5,167 @@ import UniformTypeIdentifiers
 
 /// 7.29 (DeepSeek R3): two files side by side — text line by line, images
 /// with an overlay slider and a difference view. Two PDFs open Compare PDFs.
+///
+/// 7.37 (F1): a result belongs to the pair it compared. Choosing another file
+/// drops the result at once (and starts comparing when both sides are set);
+/// every comparison carries a generation number, so one that finishes after
+/// a newer one began — a Swap mid-comparison, say — changes nothing. Column
+/// titles name the compared pair, not the files chosen since. The counts and
+/// the first change are worked out with the rows, off the main thread.
 @MainActor
 final class FileCompareModel: ObservableObject {
     enum Content: Equatable { case none, text, image, unsupported(String) }
 
-    @Published var left: URL?
-    @Published var right: URL?
-    @Published var content: Content = .none
-    @Published var rows: [TextDiff.Row] = []
-    @Published var summary = ""
-    @Published var leftImage: CGImage?
-    @Published var rightImage: CGImage?
-    @Published var differenceImage: CGImage?
-    @Published var busy = false
+    /// The two files a result belongs to.
+    struct Pair: Equatable {
+        let left: URL
+        let right: URL
+    }
+
+    /// A text comparison, worked out off the main thread.
+    struct TextResult: Equatable {
+        var rows: [TextDiff.Row]
+        var added: Int
+        var removed: Int
+        /// The first changed row, where the list opens.
+        var firstChange: Int?
+        var summary: String
+    }
+
+    /// An image comparison. `scaledFrom` is the larger picture's size when
+    /// the pair was compared smaller than it is.
+    struct ImageResult {
+        var left: CGImage
+        var right: CGImage
+        var difference: CGImage?
+        var changed: Double?
+        var scaledFrom: CGSize?
+    }
+
+    @Published var left: URL? { didSet { if left != oldValue { invalidate() } } }
+    @Published var right: URL? { didSet { if right != oldValue { invalidate() } } }
+    @Published private(set) var content: Content = .none
+    @Published private(set) var compared: Pair?
+    @Published private(set) var text: TextResult?
+    @Published private(set) var image: ImageResult?
+    @Published private(set) var busy = false
+    /// Changes with every comparison started or dropped.
+    @Published private(set) var generation = 0
+    private var task: Task<Void, Never>?
+    /// The text comparison's work; tests give one that finishes when they say.
+    private let textWork: @Sendable (URL, URL) async -> Result<TextResult, Error>
+
+    init(textWork: @escaping @Sendable (URL, URL) async -> Result<TextResult, Error> = { left, right in
+        FileCompareModel.textResult(left, right)
+    }) {
+        self.textWork = textWork
+    }
 
     static let textLimit = 8 << 20
+    /// Pictures with more pixels than this are compared at `previewSide`
+    /// on their longer side (24 MP: a 6K screen fits whole).
+    nonisolated static let pixelBudget = 24_000_000
+    nonisolated static let previewSide = 4_096
+
+    /// The result no longer matches the chosen files.
+    private func invalidate() {
+        generation &+= 1
+        task?.cancel()
+        task = nil
+        busy = false
+        content = .none
+        compared = nil
+        text = nil
+        image = nil
+    }
+
+    /// Starts comparing the chosen pair when both sides are set.
+    func compareIfReady() {
+        if left != nil, right != nil { compare() }
+    }
 
     func compare() {
         guard let left, let right else { return }
+        invalidate()
+        let pair = Pair(left: left, right: right)
         let leftType = UTType(filenameExtension: left.pathExtension.lowercased())
         let rightType = UTType(filenameExtension: right.pathExtension.lowercased())
         if leftType?.conforms(to: .pdf) == true, rightType?.conforms(to: .pdf) == true {
             AOMFileToolsLauncher.comparePDFs([left, right])
             return
         }
+        let generation = self.generation
+        compared = pair
         busy = true
         if leftType?.conforms(to: .image) == true, rightType?.conforms(to: .image) == true {
-            Task.detached(priority: .userInitiated) {
-                let a = Self.image(left), b = Self.image(right)
-                let diff = (a != nil && b != nil) ? ImageDiff.difference(a!, b!) : nil
+            task = Task.detached(priority: .userInitiated) { [weak self] in
+                let result = Self.imageResult(left, right)
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    // Only the comparison still current applies its result.
+                    guard let self, self.generation == generation else { return }
                     self.busy = false
-                    self.leftImage = a; self.rightImage = b; self.differenceImage = diff?.image
-                    self.content = (a != nil && b != nil) ? .image : .unsupported("One of the images couldn't be read.")
-                    self.summary = diff.map { String(format: "%.1f %% of the picture differs", $0.changed * 100) } ?? ""
+                    self.task = nil
+                    if let result {
+                        self.image = result
+                        self.content = .image
+                    } else {
+                        self.content = .unsupported("One of the images couldn't be read.")
+                    }
                 }
             }
             return
         }
-        Task.detached(priority: .userInitiated) {
-            let result = Self.textRows(left, right)
+        let work = textWork
+        task = Task.detached(priority: .userInitiated) { [weak self] in
+            let result = await work(left, right)
+            guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard let self, self.generation == generation else { return }
                 self.busy = false
+                self.task = nil
                 switch result {
-                case .success(let (rows, summary)): self.rows = rows; self.summary = summary; self.content = .text
+                case .success(let text): self.text = text; self.content = .text
                 case .failure(let error): self.content = .unsupported(error.localizedDescription)
                 }
             }
         }
     }
 
-    nonisolated static func image(_ url: URL) -> CGImage? {
+    /// Pure: the size a picture is compared at — itself within the budget,
+    /// otherwise `previewSide` on its longer side.
+    nonisolated static func comparedSize(_ size: CGSize) -> CGSize {
+        guard size.width > 0, size.height > 0, size.width * size.height > Double(pixelBudget) else { return size }
+        let scale = Double(previewSide) / max(size.width, size.height)
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// The picture at `url`, read at `comparedSize` (its metadata is read
+    /// first, so a huge picture is never decoded whole), with its full size.
+    nonisolated static func image(_ url: URL) -> (image: CGImage, size: CGSize)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
+        let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
+        let size = CGSize(width: width, height: height)
+        if comparedSize(size) != size {
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                            kCGImageSourceCreateThumbnailWithTransform: false,
+                                            kCGImageSourceShouldCacheImmediately: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: previewSide]
+            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            return (thumbnail, size)
+        }
+        guard let full = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return (full, size.width > 0 ? size : CGSize(width: full.width, height: full.height))
+    }
+
+    nonisolated static func imageResult(_ left: URL, _ right: URL) -> ImageResult? {
+        guard let a = image(left), let b = image(right) else { return nil }
+        let diff = ImageDiff.difference(a.image, b.image)
+        let scaled = [a, b].first { CGSize(width: $0.image.width, height: $0.image.height) != $0.size }
+        return ImageResult(left: a.image, right: b.image, difference: diff?.image, changed: diff?.changed,
+                           scaledFrom: scaled?.size)
     }
 
     struct TextFailure: LocalizedError {
@@ -65,7 +173,7 @@ final class FileCompareModel: ObservableObject {
         var errorDescription: String? { message }
     }
 
-    nonisolated static func textRows(_ left: URL, _ right: URL) -> Result<([TextDiff.Row], String), Error> {
+    nonisolated static func textResult(_ left: URL, _ right: URL) -> Result<TextResult, Error> {
         Result {
             let sizes = [left, right].map { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
             guard sizes.allSatisfy({ $0 <= textLimit }) else { throw TextFailure(message: "Files over 8 MB aren't compared line by line.") }
@@ -80,9 +188,50 @@ final class FileCompareModel: ObservableObject {
             guard let lines = TextDiff.diff(oldLines, newLines, deadline: Date().addingTimeInterval(5)) else {
                 throw TextFailure(message: "The files differ too much to compare line by line.")
             }
-            let counts = TextDiff.counts(lines)
-            let summary = counts.added == 0 && counts.removed == 0 ? "The texts are the same." : "\(counts.removed) lines removed, \(counts.added) added"
-            return (TextDiff.rows(lines), summary)
+            return textResult(lines)
+        }
+    }
+
+    /// Pure: rows, counts, summary and first change of an edit script.
+    nonisolated static func textResult(_ lines: [TextDiff.Line]) -> TextResult {
+        let counts = TextDiff.counts(lines)
+        let rows = TextDiff.rows(lines)
+        let summary = counts.added == 0 && counts.removed == 0 ? "The texts are the same."
+            : "\(counts.removed) \(counts.removed == 1 ? "line" : "lines") removed, \(counts.added) added"
+        return TextResult(rows: rows, added: counts.added, removed: counts.removed,
+                          firstChange: rows.firstIndex(where: \.changed), summary: summary)
+    }
+}
+
+/// Pure (7.37, D5): how a row of the side-by-side view is marked and read.
+/// A changed row carries − on the left and + on the right, so it is found
+/// without colour (Increase Contrast, greyscale); VoiceOver reads the line
+/// numbers, the kind and both sides.
+enum FileCompareRows {
+    static func leftMarker(_ row: TextDiff.Row) -> String {
+        row.kind == .removed || row.kind == .modified ? "−" : ""
+    }
+
+    static func rightMarker(_ row: TextDiff.Row) -> String {
+        row.kind == .added || row.kind == .modified ? "+" : ""
+    }
+
+    private static func quoted(_ text: String) -> String {
+        text.isEmpty ? "a blank line" : "“\(text)”"
+    }
+
+    static func description(_ row: TextDiff.Row) -> String {
+        switch row.kind {
+        case .same:
+            let place = row.leftNumber == row.rightNumber ? "Line \(row.leftNumber ?? 0)"
+                : "Left line \(row.leftNumber ?? 0), right line \(row.rightNumber ?? 0)"
+            return "\(place), the same on both sides: \(quoted(row.left ?? ""))"
+        case .removed:
+            return "Removed: left line \(row.leftNumber ?? 0), \(quoted(row.left ?? "")); nothing on the right"
+        case .added:
+            return "Added: right line \(row.rightNumber ?? 0), \(quoted(row.right ?? "")); nothing on the left"
+        case .modified:
+            return "Changed: left line \(row.leftNumber ?? 0), \(quoted(row.left ?? "")); right line \(row.rightNumber ?? 0), \(quoted(row.right ?? ""))"
         }
     }
 }
@@ -100,9 +249,10 @@ struct FileCompareView: View {
                 .frame(maxWidth: 280)
             Button {
                 (model.left, model.right) = (model.right, model.left)
-                if model.left != nil, model.right != nil { model.compare() }
+                model.compareIfReady()
             } label: { Image(systemName: "arrow.left.arrow.right") }
                 .help("Swap the two files")
+                .accessibilityLabel("Swap the two files")
                 .disabled(model.left == nil && model.right == nil)
             AOMSourceWell(role: "Right", url: model.right) { pick { model.right = $0 } }
                 .frame(maxWidth: 280)
@@ -115,10 +265,7 @@ struct FileCompareView: View {
             switch model.content {
             case .none:
                 AOMSectionCard("Differences", fillsHeight: true) {
-                    AOMEmptyState("Choose two files", systemImage: "rectangle.split.2x1",
-                                  message: "Two texts or two images.") {
-                        Button("Choose Two Files…") { pickBoth() }
-                    }
+                    emptyState
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
             case .unsupported(let message):
@@ -131,30 +278,58 @@ struct FileCompareView: View {
             }
         } status: {
             if model.busy { ProgressView().controlSize(.small); Text("Comparing…") }
-            else if let left = model.left, let right = model.right, model.content != FileCompareModel.Content.none {
-                Text("\(left.lastPathComponent) → \(right.lastPathComponent)").truncationMode(.middle)
+            else if let pair = model.compared, model.content != FileCompareModel.Content.none {
+                Text("\(pair.left.lastPathComponent) → \(pair.right.lastPathComponent)").truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }
         .frame(minWidth: 760, minHeight: 480)
     }
 
-    // MARK: Focus
+    /// Before a result: what is missing, or that the comparison is running.
+    @ViewBuilder private var emptyState: some View {
+        if model.busy {
+            AOMEmptyState("Comparing…", systemImage: "rectangle.split.2x1",
+                          message: "\(model.left?.lastPathComponent ?? "") with \(model.right?.lastPathComponent ?? "")")
+        } else if model.left == nil && model.right == nil {
+            AOMEmptyState("Choose two files", systemImage: "rectangle.split.2x1",
+                          message: "Two texts or two images.") {
+                Button("Choose Two Files…") { pickBoth() }
+            }
+        } else if model.left == nil || model.right == nil {
+            AOMEmptyState("Choose the other file", systemImage: "rectangle.split.2x1",
+                          message: "Compared with \((model.left ?? model.right)?.lastPathComponent ?? "the first file") as soon as you choose it.") {
+                Button(model.left == nil ? "Choose Left File…" : "Choose Right File…") {
+                    if model.left == nil { pick { model.left = $0 } } else { pick { model.right = $0 } }
+                }
+            }
+        } else {
+            AOMEmptyState("Ready to compare", systemImage: "rectangle.split.2x1",
+                          message: "\(model.left?.lastPathComponent ?? "") with \(model.right?.lastPathComponent ?? "")") {
+                Button("Compare") { model.compare() }
+            }
+        }
+    }
 
-    private var removed: Int { model.rows.filter { $0.changed && $0.left != nil }.count }
-    private var added: Int { model.rows.filter { $0.changed && $0.right != nil }.count }
+    // MARK: Focus
 
     private var focus: String? {
         switch model.content {
-        case .text: return removed + added == 0 ? "Identical" : "−\(removed.formatted())  +\(added.formatted())"
-        case .image: return model.summary.isEmpty ? nil : model.summary.replacingOccurrences(of: " of the picture", with: "")
+        case .text:
+            guard let text = model.text else { return nil }
+            return text.removed + text.added == 0 ? "Identical" : "−\(text.removed.formatted())  +\(text.added.formatted())"
+        case .image:
+            guard let changed = model.image?.changed else { return nil }
+            return String(format: "%.1f %% differs", changed * 100)
         default: return nil
         }
     }
 
     private var focusDetail: String? {
         switch model.content {
-        case .text: return removed + added == 0 ? "line for line" : "lines removed and added, of \(model.rows.count.formatted())"
+        case .text:
+            guard let text = model.text else { return nil }
+            return text.removed + text.added == 0 ? "line for line" : "lines removed and added, of \(text.rows.count.formatted())"
         case .image: return showDifference ? "showing only what differs" : nil
         default: return nil
         }
@@ -165,22 +340,26 @@ struct FileCompareView: View {
         guard let urls = AOMFileToolsLauncher.pick("Choose two files to compare.", contentTypes: [], multiple: true),
               let first = urls.first else { return }
         model.left = first
-        if urls.count > 1 { model.right = urls[1]; model.compare() }
+        if urls.count > 1 { model.right = urls[1] }
+        model.compareIfReady()
     }
 
     private func pick(_ set: @escaping (URL) -> Void) {
-        if let picked = AOMFileToolsLauncher.pick("Choose a file to compare.", contentTypes: [])?.first { set(picked) }
+        guard let picked = AOMFileToolsLauncher.pick("Choose a file to compare.", contentTypes: [])?.first else { return }
+        set(picked)
+        model.compareIfReady()
     }
 
     // MARK: Text
 
     private var textCard: some View {
-        AOMSectionCard("Lines", fillsHeight: true, contentPadding: 0) {
+        let rows = model.text?.rows ?? []
+        return AOMSectionCard("Lines", fillsHeight: true, contentPadding: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    columnTitle(model.left?.lastPathComponent ?? "Left")
+                    columnTitle(model.compared?.left.lastPathComponent ?? "Left")
                     AOMDivider(axis: .vertical)
-                    columnTitle(model.right?.lastPathComponent ?? "Right")
+                    columnTitle(model.compared?.right.lastPathComponent ?? "Right")
                 }
                 .frame(height: AOMSize.rowSingle)
                 AOMDivider()
@@ -188,31 +367,35 @@ struct FileCompareView: View {
                 // scroll to row 90,000 (a LazyVStack hadn't made it yet), and
                 // rows go by index (no copy of every row per update).
                 ScrollViewReader { proxy in
-                    List(model.rows.indices, id: \.self) { index in
-                        let row = model.rows[index]
+                    List(rows.indices, id: \.self) { index in
+                        let row = rows[index]
                         HStack(spacing: 0) {
-                            cell(row.left, tint: row.changed && row.left != nil ? AOMColor.danger : nil)
+                            cell(row.left, number: row.leftNumber, marker: FileCompareRows.leftMarker(row),
+                                 tint: row.kind == .removed || row.kind == .modified ? AOMColor.danger : nil)
                             AOMDivider(axis: .vertical)
-                            cell(row.right, tint: row.changed && row.right != nil ? AOMColor.success : nil)
+                            cell(row.right, number: row.rightNumber, marker: FileCompareRows.rightMarker(row),
+                                 tint: row.kind == .added || row.kind == .modified ? AOMColor.success : nil)
                         }
                         .font(AOMFont.mono)
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(FileCompareRows.description(row))
                         .id(index)
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .environment(\.defaultMinListRowHeight, 1)
-                    // 7.30: open at the first change, with a few lines above it.
+                    // 7.30: open at the first change, with a few lines above it
+                    // (a new result always comes after the list was taken down).
                     .onAppear { scrollToFirstChange(proxy) }
-                    .onChange(of: model.rows) { _, _ in scrollToFirstChange(proxy) }
                 }
             }
         }
     }
 
     private func scrollToFirstChange(_ proxy: ScrollViewProxy) {
-        guard let first = model.rows.firstIndex(where: \.changed) else { return }
+        guard let first = model.text?.firstChange else { return }
         DispatchQueue.main.async { proxy.scrollTo(max(0, first - 3), anchor: .top) }
     }
 
@@ -223,14 +406,26 @@ struct FileCompareView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func cell(_ text: String?, tint: Color?) -> some View {
-        Text(text ?? " ")
-            .foregroundStyle(text == nil ? AOMColor.textTertiary : AOMColor.text)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x0_5)
-            .background(tint.map { $0.opacity(0.12) } ?? Color.clear)
-            .textSelection(.enabled)
+    /// One side of a row: its line number, − or + when it changed, and the
+    /// text. A side with no line is shaded and unnumbered, so it differs
+    /// from a blank line that is really there.
+    private func cell(_ text: String?, number: Int?, marker: String, tint: Color?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+            Text(number.map(String.init) ?? "")
+                .foregroundStyle(AOMColor.textTertiary)
+                .frame(minWidth: 36, alignment: .trailing)
+            Text(marker)
+                .fontWeight(.semibold)
+                .foregroundStyle(tint ?? AOMColor.textTertiary)
+                .frame(width: 10, alignment: .center)
+            Text(text ?? " ")
+                .foregroundStyle(AOMColor.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x0_5)
+        .background(text == nil ? AOMColor.sunken : (tint.map { $0.opacity(0.12) } ?? Color.clear))
     }
 
     // MARK: Images
@@ -254,12 +449,17 @@ struct FileCompareView: View {
                         Text("Right").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     }
                 }
+                if let image = model.image, let original = image.scaledFrom {
+                    Text("Compared at \(image.left.width.formatted()) × \(image.left.height.formatted()); the picture is \(Int(original.width).formatted()) × \(Int(original.height).formatted())")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                }
                 ZStack {
-                    if showDifference, let difference = model.differenceImage {
+                    if showDifference, let difference = model.image?.difference {
                         Image(decorative: difference, scale: 1).resizable().scaledToFit()
-                    } else {
-                        if let left = model.leftImage { Image(decorative: left, scale: 1).resizable().scaledToFit() }
-                        if let right = model.rightImage { Image(decorative: right, scale: 1).resizable().scaledToFit().opacity(overlay) }
+                    } else if let image = model.image {
+                        Image(decorative: image.left, scale: 1).resizable().scaledToFit()
+                        Image(decorative: image.right, scale: 1).resizable().scaledToFit().opacity(overlay)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -278,6 +478,6 @@ extension AOMFileToolsLauncher {
                                    minSize: NSSize(width: 760, height: 480), autosave: "AOMFileCompareWindow") {
             FileCompareView(model: model)
         }
-        if model.left != nil, model.right != nil { model.compare() }
+        model.compareIfReady()
     }
 }

@@ -98,6 +98,8 @@ extension QuickCommandPalette {
         .onReceive(appState.objectWillChange) { _ in sourcesChanged() }
         .onReceive(screens.objectWillChange) { _ in sourcesChanged() }
         .onReceive(PaletteUninstallFlow.recentDidChange) { _ in sourcesChanged() }
+        // 7.37 (F3): installed apps join the rows when a scan lands.
+        .onReceive(NotificationCenter.default.publisher(for: PaletteApplications.didRefresh)) { _ in sourcesChanged() }
         // 7.11: kept while hidden — Kill Process stops reading processes, and
         // reads them again (and refreshes everything) when shown as it was.
         .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
@@ -298,6 +300,7 @@ extension QuickCommandPalette {
         if let initialRoute, navigation.isRoot { push(initialRoute) }
         if let initialQuery, !initialQuery.isEmpty, navigation.isRoot { query = initialQuery }
         session.begin()
+        PaletteApplications.prewarm()
         recentFiles.start()
         appear72()
         if let runItem { runHotkeyItem(runItem) }

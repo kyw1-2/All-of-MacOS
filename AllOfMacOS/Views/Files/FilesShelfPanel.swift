@@ -76,6 +76,8 @@ final class FilesShelfPanelController: NSObject {
     let store: FilesShelfStore
     let model = FilesShelfViewModel()
     private var panel: FilesShelfWindow?
+    /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
+    private var overlay = AOMOverlayCoordinator.Slot()
     /// 7.13 (GPT F17): each show or hide; a fade-out that finishes after the
     /// shelf was shown again must not take it off screen.
     private var presentation = 0
@@ -222,10 +224,11 @@ final class FilesShelfPanelController: NSObject {
     func show(at point: NSPoint? = nil) {
         // 7.0: one floating surface at a time.
         AOMOverlayCoordinator.shared.present(.dropShelf, dismiss: { [weak self] in
+            self?.overlay.release()
             guard let panel = self?.panel, panel.isVisible else { return }
             panel.allowsKey = false
             panel.orderOut(nil)
-        }) { _ in }
+        }) { [weak self] in self?.overlay.hold($0) }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         let size = CGSize(width: Self.width, height: currentHeight)
@@ -256,7 +259,7 @@ final class FilesShelfPanelController: NSObject {
     func toggle() { isVisible ? hide() : show() }
 
     func hide() {
-        guard let panel, panel.isVisible else { return }
+        guard let panel, panel.isVisible else { overlay.release(); return }
         panel.allowsKey = false
         presentation &+= 1
         let ticket = presentation
@@ -267,6 +270,9 @@ final class FilesShelfPanelController: NSObject {
             MainActor.assumeIsolated {
                 guard FilesShelfPanelController.shared.presentation == ticket else { return }
                 panel.orderOut(nil)
+                // 7.37 (C3): the showing ends after the fade (a reopen
+                // during it keeps the showing).
+                FilesShelfPanelController.shared.overlay.release()
             }
         })
     }

@@ -176,15 +176,6 @@ enum AOMStableSelection {
         if let current, visible.contains(current) { return current }
         return autoSelectFirst ? visible.first : nil
     }
-
-    /// The row an action (Return, a bar button, ⌫) may act on: the selected
-    /// id, and only while it is one of the rows on screen. A row that was
-    /// filtered out, deleted or replaced since the selection was made gives
-    /// `nil`, so the action does nothing.
-    static func actionTarget<ID: Equatable>(_ id: ID?, visible: [ID]) -> ID? {
-        guard let id, visible.contains(id) else { return nil }
-        return id
-    }
 }
 
 // MARK: - Headers (D06)

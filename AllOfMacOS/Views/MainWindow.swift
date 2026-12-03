@@ -122,6 +122,9 @@ struct AOMMainWindowChrome: NSViewRepresentable {
             if !sizedForPreview, let size = AOMMainWindowChrome.previewSize {
                 sizedForPreview = true
                 window.setFrame(NSRect(x: 0, y: 0, width: size.width, height: size.height), display: true)
+                // 7.37 (D6): kept at that size on a smaller screen, and sized
+                // again before a snapshot.
+                AOMPreviewWindowFrame.adopt(window, size: size)
             }
         }
     }

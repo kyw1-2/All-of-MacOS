@@ -51,6 +51,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     @Published private(set) var screenRecordingAllowed = true
 
     private var panel: NSPanel?
+    /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
+    private var overlay = AOMOverlayCoordinator.Slot()
     private var monitors: [Any] = []
     private var previousApp: NSRunningApplication?
     private var initialModifiers = NSEvent.ModifierFlags(arrayLiteral: [])
@@ -80,7 +82,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         AOMOverlayCoordinator.shared.present(.windowSwitcher, dismiss: { [weak self] in
             // No focus hand-back: the surface taking over keeps the keyboard.
             if self?.panel != nil { self?.closeForHandoff() }
-        }) { _ in }
+        }) { [weak self] in self?.overlay.hold($0) }
         isPresenting = true
         session += 1
         let currentSession = session
@@ -270,6 +272,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     }
 
     private func closePanel() {
+        overlay.release()
         thumbnailTask?.cancel()
         thumbnailTask = nil
         monitors.forEach { NSEvent.removeMonitor($0) }

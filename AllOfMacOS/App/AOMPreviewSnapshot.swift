@@ -23,9 +23,20 @@ enum AOMPreviewSnapshot {
         if let i = args.firstIndex(of: "--aom-preview-snapshot-delay"), args.indices.contains(i + 1),
            let value = Double(args[i + 1]), (0.5...60).contains(value) { delay = value }
         DispatchQueue.main.asyncAfter(deadline: .now() + start + delay) {
-            MainActor.assumeIsolated { write(to: folder) }
+            MainActor.assumeIsolated {
+                // 7.37 (D6): the main window at the size asked for again
+                // (showing it may have fitted it to CI's smaller screen), and
+                // a moment for the pages to lay out at that width.
+                AOMPreviewWindowFrame.apply()
+                DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
+                    MainActor.assumeIsolated { write(to: folder) }
+                }
+            }
         }
     }
+
+    /// Time for SwiftUI to lay the pages out again after a resize.
+    static let settle: TimeInterval = 1.2
 
     private static func write(to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -35,9 +46,33 @@ enum AOMPreviewSnapshot {
             guard let view = window.contentView?.superview ?? window.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.cacheDisplay(in: view.bounds, to: rep)
+            // 7.37 (D6): beside each picture, the size it was asked for and
+            // the size it is (written first: the matrix waits for a PNG).
+            if let data = try? JSONSerialization.data(withJSONObject: report(window, rep), options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: folder.appendingPathComponent("window-\(number).json"))
+            }
             try? rep.representation(using: .png, properties: [:])?
                 .write(to: folder.appendingPathComponent("window-\(number).png"))
         }
+    }
+
+    /// Requested size, NSWindow frame and content layout rect (pt), backing
+    /// scale and PNG size (px); for the main window whether it has the size
+    /// asked for, and the layout the pages chose.
+    private static func report(_ window: NSWindow, _ rep: NSBitmapImageRep) -> [String: Any] {
+        var info: [String: Any] = [
+            "title": window.title,
+            "frame": [Double(window.frame.width), Double(window.frame.height)],
+            "contentLayoutRect": [Double(window.contentLayoutRect.width), Double(window.contentLayoutRect.height)],
+            "backingScaleFactor": Double(window.backingScaleFactor),
+            "png": [rep.pixelsWide, rep.pixelsHigh],
+        ]
+        if let requested = AOMPreviewWindowFrame.requested(for: window) {
+            info["requested"] = [Double(requested.width), Double(requested.height)]
+            info["reached"] = AOMPreviewWindowFrame.reached(frame: window.frame.size, requested: requested)
+            info["layout"] = AOMPreviewLayoutReport.pages
+        }
+        return info
     }
 }
 

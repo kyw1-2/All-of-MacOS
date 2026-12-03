@@ -399,6 +399,22 @@ final class ClipboardStore: ObservableObject {
         // Do not capture the user's pre-existing clipboard merely by opening AOM.
         lastChangeCount = pasteboard.changeCount
         schedulePolling()
+        prewarmClassesOnce()
+    }
+
+    private var prewarmedClasses = false
+
+    /// 7.37: once the history has loaded, its newest entries are classified
+    /// off the main thread, so the first Clipboard visit reads cached verdicts.
+    private func prewarmClassesOnce() {
+        guard !prewarmedClasses else { return }
+        prewarmedClasses = true
+        Task { [weak self] in
+            await self?.ready()
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self else { return }
+            ClipboardIntelligence.shared.prewarmClasses(self.entries)
+        }
     }
 
     /// How often the pasteboard is sampled: every 150 ms while the history

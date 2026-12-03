@@ -56,7 +56,6 @@ struct CaptureSettingsView: View {
     @AppStorage("AOMCaptureSelfTimerInterval") private var selfTimerInterval = 2
     @AppStorage("AOMCaptureHistoryCapacity") private var historyCapacity = 40
     @AppStorage("AOMCaptureHistoryRetentionDays") private var historyRetentionDays = 30
-    @AppStorage("AOMOCRKeepsLineBreaks") private var ocrKeepsLineBreaks = true
     @AppStorage("AOMPinnedShadow") private var pinnedShadow = true
     @AppStorage("AOMPinnedCorners") private var pinnedCorners = true
     @AppStorage("AOMPinnedBorder") private var pinnedBorder = false
@@ -153,6 +152,15 @@ struct CaptureSettingsView: View {
                     ForEach(CaptureFormat.allCases) { Text($0.displayName).tag($0.rawValue) }
                 }
                 .pickerStyle(.menu)
+            }
+            // 7.37 (R1): said before a capture is saved, not after it fails.
+            if format == .webp && !WebPEncoder.isAvailable {
+                Label("WebP can't be saved on this Mac: the bundled codec didn't load. Choose another format.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.warningText)
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             AOMSettingRow("Quality", indent: true,
                           help: "For the lossy formats. Higher looks better and makes larger files.") {

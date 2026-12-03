@@ -162,8 +162,10 @@ final class PaletteUninstallFlow: ObservableObject {
                 }
                 return CleanupTools.moveToTrash(chosen)
             }
+            // 7.37 (F3): a moved app leaves the launcher at once.
+            let gone = !FileManager.default.fileExists(atPath: app.path)
             await MainActor.run { [weak self] in
-                PaletteApplications.invalidate()
+                PaletteApplications.invalidate(removing: gone ? app : nil)
                 switch result {
                 case .success(let outcome):
                     PaletteUninstallFlow.recent = Recent(app: app, name: name, outcome: outcome, date: Date())

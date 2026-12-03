@@ -137,6 +137,9 @@ enum AOMPageSwitchBench {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { step(position + 1) }
             }
         }
+        // 7.37: the drawn sample captures are made before timing starts, so
+        // Capture's first visit measures the page, not the preview's samples.
+        CapturePreviewSamples.seedIfRequested(into: CaptureHistory.shared)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { step(0) }
     }
 

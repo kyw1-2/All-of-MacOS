@@ -254,16 +254,23 @@ struct WorkspaceActivity: Identifiable {
     var openLabel = "Open"
     /// 7.36: every time of a grouped line, newest first (empty: just `date`).
     var dates: [Date] = []
+    /// 7.37 (D1): what makes two lines the same — a run's trigger
+    /// ("run.<id>", or "run.input.<name>" for an older record), a capture's
+    /// or a clip's own id. Lines without one join by title.
+    var groupKey: String? = nil
 
     var count: Int { max(1, dates.count) }
 
-    /// Pure (Codex Workspace P2): neighbours with the same module and title
+    /// Pure (Codex Workspace P2): neighbours with the same module and key
     /// — "Ran “Button 4”" five times in a row — become one line with their
-    /// count and latest time; `events` is newest first.
+    /// count and latest time; `events` is newest first. Two captures or two
+    /// clips with the same title stay two lines (their ids differ), and so
+    /// do two automations with the same name.
     static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity] {
         var result: [WorkspaceActivity] = []
         for event in events {
-            if var last = result.last, last.module == event.module, last.title == event.title {
+            if var last = result.last, last.module == event.module,
+               (last.groupKey ?? last.title) == (event.groupKey ?? event.title) {
                 last.dates = (last.dates.isEmpty ? [last.date] : last.dates) + (event.dates.isEmpty ? [event.date] : event.dates)
                 result[result.count - 1] = last
             } else {
@@ -271,6 +278,22 @@ struct WorkspaceActivity: Identifiable {
             }
         }
         return result
+    }
+}
+
+/// Pure (7.37, D1): which automation a run in the log belongs to. A record
+/// that names its trigger is that trigger's (or a deleted one's, grouped by
+/// its id). An older record has only the input's name: it belongs to the one
+/// automation on that input, and when several share it, to none — the line
+/// then shows the input's name instead of picking one of them.
+enum WorkspaceRunAttribution {
+    static func resolve(_ event: GestureEvent, byID: [UUID: Trigger],
+                        byInput: [String: [Trigger]]) -> (trigger: Trigger?, groupKey: String) {
+        if let id = event.triggerID { return (byID[id], "run.\(id.uuidString)") }
+        if let only = byInput[event.gesture], only.count == 1, let trigger = only.first {
+            return (trigger, "run.\(trigger.id.uuidString)")
+        }
+        return (nil, "run.input.\(event.gesture)")
     }
 }
 

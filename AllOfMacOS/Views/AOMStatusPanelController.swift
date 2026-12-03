@@ -19,6 +19,8 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     static let shared = AOMStatusPanelController()
 
     private var panel: AOMStatusPanelWindow?
+    /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
+    private var overlay = AOMOverlayCoordinator.Slot()
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     /// The status item's frame on screen while the panel is open.
@@ -56,9 +58,11 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             destination = front
         }
-        // 7.0: no launcher or shelf left open under the menu bar panel.
-        AOMOverlayCoordinator.shared.present(.menuBarPanel, dismiss: { [weak self] in self?.close() }) { _ in }
         guard let buttonWindow = button.window else { return }
+        // 7.0: no launcher or shelf left open under the menu bar panel.
+        AOMOverlayCoordinator.shared.present(.menuBarPanel, dismiss: { [weak self] in self?.close() }) { [weak self] in
+            self?.overlay.hold($0)
+        }
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
         let visible = (button.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
@@ -132,6 +136,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
             reopenBlockedUntil = ProcessInfo.processInfo.systemUptime + 0.8
         }
         anchor = .null
+        overlay.release()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
         guard let panel else { return }

@@ -6,6 +6,13 @@ import XCTest
 /// Uses throwaway UserDefaults suites and temporary folders only.
 @MainActor
 final class ProfileBackupRestoreTests: XCTestCase {
+    /// 7.37: what `AppState.restorePresetBackup` does with a backup's
+    /// settings — read the file, then apply it — so these tests run the app's
+    /// own path (the `restoreSettings` helper only tests called is gone).
+    /// The number of settings set, or nil when the file is missing or unreadable.
+    private func restore(fromFile url: URL, into defaults: UserDefaults) -> Int? {
+        PresetManager.readSettings(fromFile: url).map { $0.apply(to: defaults).set }
+    }
     private var folders: [URL] = []
     private var suites: [String] = []
 
@@ -71,7 +78,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
 
         // A new profile: empty preferences and an empty preset folder.
         let fresh = try defaults()
-        let restoredCount = try XCTUnwrap(PresetManager.restoreSettings(fromFile: settingsFile, into: fresh))
+        let restoredCount = try XCTUnwrap(restore(fromFile: settingsFile, into: fresh))
         XCTAssertEqual(restoredCount, 7, "the seven backed-up settings set above; not the pause switch, not the private one")
         XCTAssertEqual(fresh.object(forKey: TitleBarWindowSnap.enabledKey) as? Bool, true)
         XCTAssertEqual(fresh.double(forKey: TitleBarWindowSnap.marginKey), 12)
@@ -112,9 +119,9 @@ final class ProfileBackupRestoreTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.1)       // a different timestamp
         PresetManager.saveBackup(data: try PresetCodec.encode(profile()), directory: backups, settings: live)
         let target = try defaults()
-        XCTAssertNotNil(PresetManager.restoreSettings(fromFile: PresetManager.settingsURL(forBackup: older), into: target))
+        XCTAssertNotNil(restore(fromFile: PresetManager.settingsURL(forBackup: older), into: target))
         XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 12)
-        XCTAssertNotNil(PresetManager.restoreSettings(fromFile: backups.appendingPathComponent(PresetManager.settingsBackupFileName), into: target))
+        XCTAssertNotNil(restore(fromFile: backups.appendingPathComponent(PresetManager.settingsBackupFileName), into: target))
         XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 30, "the legacy file holds only the latest settings")
     }
 
@@ -395,7 +402,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let backup = try XCTUnwrap(PresetManager.saveBackup(data: try PresetCodec.encode(profile()), directory: backups, settings: old))
 
         let empty = try defaults()
-        let restored = try XCTUnwrap(PresetManager.restoreSettings(fromFile: PresetManager.settingsURL(forBackup: backup), into: empty))
+        let restored = try XCTUnwrap(restore(fromFile: PresetManager.settingsURL(forBackup: backup), into: empty))
         XCTAssertEqual(restored, values.count)
         for (key, value) in values {
             XCTAssertTrue((empty.object(forKey: key) as AnyObject?)?.isEqual(value) ?? false, "\(key) round-trips")
@@ -417,7 +424,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertNotNil(file[PresetManager.backupAppVersionKey] as? String)
         XCTAssertNotNil(file[PresetManager.backupCreatedKey] as? Date)
         let target = try defaults()
-        XCTAssertEqual(PresetManager.restoreSettings(fromFile: PresetManager.settingsURL(forBackup: backup), into: target), 1)
+        XCTAssertEqual(restore(fromFile: PresetManager.settingsURL(forBackup: backup), into: target), 1)
         XCTAssertNil(target.object(forKey: PresetManager.backupAppVersionKey), "metadata is not a setting")
     }
 

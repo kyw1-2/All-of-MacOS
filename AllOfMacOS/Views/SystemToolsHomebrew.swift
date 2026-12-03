@@ -335,6 +335,8 @@ final class HomebrewModel: ObservableObject {
 
     private func finished(_ command: Homebrew.Command, _ result: StreamingCommand.Result, success: String) {
         if result.succeeded { report(command, success, tone: .success) } else { failed(command, result) }
+        // 7.37 (F3): a cask installed, upgraded or removed changes the launcher's apps.
+        if result.succeeded { PaletteApplications.invalidate() }
     }
 
     private func failed(_ command: Homebrew.Command, _ result: StreamingCommand.Result) {

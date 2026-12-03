@@ -180,18 +180,36 @@ final class FilesPaneModel: ObservableObject {
     @Published private(set) var items: [Item] = []
     @Published var selection: Set<String> = []
     @Published private(set) var problem: String?
+    /// 7.37 (F2): the folder is read off the main thread; true meanwhile.
+    @Published private(set) var loading = false
+    /// The folder `items` and `problem` belong to (nil before the first read).
+    @Published private(set) var listedFolder: URL?
+    /// Reads are numbered: only the newest one lands, so moving A → B → C
+    /// ends with C's list, error and selection even when A answers last.
+    private var request = 0
+    /// A refresh asked for while the same folder is being read runs once
+    /// after it, however many transfers finished meanwhile.
+    private var refreshPending = false
+    private let lister: @Sendable (URL) -> Result<[Item], Error>
 
-    init(side: String) {
+    init(side: String, lister: @escaping @Sendable (URL) -> Result<[Item], Error> = { FilesPaneModel.list($0) }) {
         self.side = side
+        self.lister = lister
         folder = FilesDualPaneStore.folder(side)
-        reload()
+        read()
     }
 
     func open(_ url: URL) {
         folder = url.standardizedFileURL
         FilesDualPaneStore.save(folder, side: side)
+        // The old folder's items go at once: no copy or move can pick from
+        // them while the new folder is read.
         selection = []
-        reload()
+        items = []
+        problem = nil
+        listedFolder = nil
+        refreshPending = false
+        read()
     }
 
     func up() {
@@ -207,20 +225,63 @@ final class FilesPaneModel: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
+    /// Reads the folder again — once after the read in progress when there
+    /// is one, however many transfers finished meanwhile.
     func reload() {
+        if loading {
+            refreshPending = true
+            return
+        }
+        read()
+    }
+
+    /// Folder reads block on the disk (a slow or network volume for
+    /// seconds), so they run on their own queue, not Swift's few
+    /// cooperative threads.
+    private static let readQueue = DispatchQueue(label: "AOM.FilesPane.read", qos: .userInitiated, attributes: .concurrent)
+
+    private func read() {
+        request &+= 1
+        let request = request
+        let folder = folder
+        let lister = lister
+        loading = true
+        Self.readQueue.async {
+            let result = lister(folder)
+            Task { @MainActor in self.apply(result, of: folder, request: request) }
+        }
+    }
+
+    private func apply(_ result: Result<[Item], Error>, of folder: URL, request: Int) {
+        // A newer read (another folder, or this one again) replaced it.
+        guard request == self.request, self.folder == folder else { return }
+        loading = false
+        switch result {
+        case .success(let listed):
+            items = listed
+            problem = nil
+        case .failure(let error):
+            items = []
+            problem = FilesFileActions.reason(error)
+        }
+        listedFolder = folder
+        selection.formIntersection(Set(items.map(\.id)))
+        if refreshPending {
+            refreshPending = false
+            read()
+        }
+    }
+
+    /// The folder's items, folders first, as Finder sorts names (off the main thread).
+    nonisolated static func list(_ folder: URL) -> Result<[Item], Error> {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey]
-        do {
+        return Result {
             let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
-            items = urls.map { url in
+            return sorted(urls.map { url in
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 return Item(url: url, isFolder: values?.isDirectory == true && values?.isPackage != true,
                             size: Int64(values?.fileSize ?? 0), modified: values?.contentModificationDate)
-            }
-            items = Self.sorted(items)
-            problem = nil
-        } catch {
-            items = []
-            problem = FilesFileActions.reason(error)
+            })
         }
     }
 
@@ -232,8 +293,11 @@ final class FilesPaneModel: ObservableObject {
         }
     }
 
+    /// What a command on `item` acts on: the selection when the item is in
+    /// it, else the item — nothing while the list isn't the folder's yet.
     func urls(for item: Item) -> [URL] {
-        selection.contains(item.id) ? items.filter { selection.contains($0.id) }.map(\.url) : [item.url]
+        guard listedFolder == folder else { return [] }
+        return selection.contains(item.id) ? items.filter { selection.contains($0.id) }.map(\.url) : [item.url]
     }
 }
 
@@ -252,6 +316,10 @@ struct FilesPaneColumn: View {
                 Text(FolderRulesSafety.display(model.folder))
                     .font(AOMFont.callout).lineLimit(1).truncationMode(.head)
                 Spacer()
+                if model.loading {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel("Reading the folder")
+                }
                 Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).help("Reload")
                 Button("Choose…") { model.choose() }.controlSize(.small)
@@ -266,7 +334,8 @@ struct FilesPaneColumn: View {
             } else {
                 List(model.items, selection: $model.selection) { item in
                     HStack(spacing: AOMSpace.x2) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+                        // 7.37 (F2): the shared icon cache, not a lookup per redraw.
+                        Image(nsImage: AOMIconCache.file(item.url.path))
                             .resizable().frame(width: 16, height: 16)
                         Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer()
