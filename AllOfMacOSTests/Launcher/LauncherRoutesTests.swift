@@ -211,12 +211,11 @@ final class AOM67LauncherTests: XCTestCase {
     // MARK: Report defects
 
     func testL2NestedRunningAppsAreListedButBundleHelpersAreNot() {
-        let folders = [URL(fileURLWithPath: "/Applications")]
         let installed = [PaletteApplications.App(name: "Control", url: URL(fileURLWithPath: "/Applications/Control.app"))]
         let running = [URL(fileURLWithPath: "/Applications/Control.app"),
                        URL(fileURLWithPath: "/Applications/Vendor/Nested.app"),
                        URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Applications/Simulator.app")]
-        XCTAssertEqual(PaletteApplications.merged(installed, running: running, folders: folders).map(\.name), ["Control", "Nested"])
+        XCTAssertEqual(PaletteApplications.merged(installed, running: running, known: PaletteApplications.Snapshot(apps: installed).known).map(\.name), ["Control", "Nested"])
         XCTAssertTrue(PaletteApplications.isInsideAnotherBundle("/Applications/Xcode.app/Contents/Applications/Simulator.app"))
         XCTAssertFalse(PaletteApplications.isInsideAnotherBundle("/Applications/Vendor/Nested.app"))
     }

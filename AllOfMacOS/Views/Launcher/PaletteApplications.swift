@@ -194,11 +194,6 @@ enum PaletteApplications {
     /// is listed already (by its path or the path a listed symlink points
     /// to), not because it sits somewhere under a scanned folder — an app
     /// in /Applications/Vendor/ used to vanish from the list.
-    static func merged(_ installed: [App], running: [URL], folders: [URL] = folders) -> [App] {
-        var known = Set(installed.map { $0.url.standardizedFileURL.path })
-        known.formUnion(installed.map { $0.url.resolvingSymlinksInPath().standardizedFileURL.path })
-        return merged(installed, running: running, known: known)
-    }
 
     /// Pure, no disk: `known` are the installed apps' paths (a snapshot's).
     static func merged(_ installed: [App], running: [URL], known: Set<String>) -> [App] {

@@ -132,12 +132,14 @@ jobs:
             ls -la "$OUT/sample-$slug.txt" "$OUT/profile-$slug.json" 2>/dev/null || true
           done
       - name: Summarise
+        env:
+          RUNS: ${{ inputs.runs || '3' }}
         run: |
           OUT="$RUNNER_TEMP/aom-bench"
           status=0
           python3 -I scripts/summarize-bench.py "$OUT/summary.md" "$OUT/summary.json" "$RUNNER_LABEL" \
             "$OUT"/bench-*.json --reopen "$OUT"/reopen-*.json --idle "$OUT/idle.txt" \
-            --expect-runs "${{ inputs.runs || '3' }}" || status=$?
+            --expect-runs "$RUNS" || status=$?
           cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
           if [ -s "$OUT/failures.txt" ]; then echo "Runs without results:"; cat "$OUT/failures.txt"; status=1; fi
           exit "$status"

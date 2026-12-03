@@ -15,6 +15,9 @@ import SwiftUI
 struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     var focus: String?
     var focusDetail: String?
+    /// 7.37 (D5): what VoiceOver reads for a figure made of symbols
+    /// (Compare Files' "−1  +2" is "1 line removed, 2 added").
+    var focusLabel: String?
     var focusFont: Font = AOMFont.focus
     var help: String?
     var helpTopic: String?
@@ -25,13 +28,14 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var status: Status
 
-    init(focus: String? = nil, detail: String? = nil, focusFont: Font = AOMFont.focus,
+    init(focus: String? = nil, detail: String? = nil, focusLabel: String? = nil, focusFont: Font = AOMFont.focus,
          help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true,
          @ViewBuilder bar: () -> Bar,
          @ViewBuilder content: () -> Content,
          @ViewBuilder status: () -> Status = { EmptyView() }) {
         self.focus = focus
         self.focusDetail = detail
+        self.focusLabel = focusLabel
         self.focusFont = focusFont
         self.help = help
         self.helpTopic = helpTopic
@@ -55,6 +59,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                             Text(focus).font(focusFont).foregroundStyle(AOMColor.text)
                                 .lineLimit(1).truncationMode(.middle)
                                 .accessibilityAddTraits(.isHeader)
+                                .accessibilityLabel(focusLabel ?? focus)
                         }
                         if let focusDetail, !focusDetail.isEmpty {
                             Text(focusDetail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)

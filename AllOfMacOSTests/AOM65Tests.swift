@@ -48,7 +48,6 @@ final class PaletteAppActionTests: XCTestCase {
     }
 
     func testRunningAppsOutsideTheScannedFoldersAreListedOnce() {
-        let folders = [URL(fileURLWithPath: "/Applications"), URL(fileURLWithPath: "/Users/Shared/Applications")]
         let installed = [PaletteApplications.App(name: "Tool", url: URL(fileURLWithPath: "/Applications/Tool.app"))]
         let running = [URL(fileURLWithPath: "/Applications/Tool.app"),
                        URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Applications/Simulator.app"),
@@ -56,7 +55,8 @@ final class PaletteAppActionTests: XCTestCase {
                        URL(fileURLWithPath: "/Volumes/Work/Editor.app"),
                        URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"),
                        URL(fileURLWithPath: "/usr/libexec/helper")]
-        let merged = PaletteApplications.merged(installed, running: running, folders: folders)
+        // 7.37 (F3): through the launcher's snapshot, as typing reads it.
+        let merged = PaletteApplications.merged(installed, running: running, known: PaletteApplications.Snapshot(apps: installed).known)
         XCTAssertEqual(merged.map(\.url.path), ["/Applications/Tool.app", "/Volumes/Work/Editor.app"])
         XCTAssertEqual(merged.last?.name, "Editor")
     }

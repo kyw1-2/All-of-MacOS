@@ -563,4 +563,13 @@ final class AOM737Tests: XCTestCase {
         gate.release()
         try await waitUntil("the rescan to land") { !PaletteApplications.isRefreshing }
     }
+
+    func testTheCompareFigureReadsAsASentence() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let view = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/Files/FileCompareView.swift"), encoding: .utf8)
+        let scaffold = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/AOMToolScaffold.swift"), encoding: .utf8)
+        // "−1  +2" on screen; VoiceOver reads the result's own sentence.
+        XCTAssertTrue(view.contains("focusLabel: model.content == .text ? model.text?.summary : nil"))
+        XCTAssertTrue(scaffold.contains(".accessibilityLabel(focusLabel ?? focus)"))
+    }
 }

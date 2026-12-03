@@ -242,7 +242,8 @@ struct FileCompareView: View {
     @State private var showDifference = false
 
     var body: some View {
-        AOMToolScaffold(focus: focus, detail: focusDetail, focusFont: AOMFont.focusNumber,
+        AOMToolScaffold(focus: focus, detail: focusDetail,
+                        focusLabel: model.content == .text ? model.text?.summary : nil, focusFont: AOMFont.focusNumber,
                         help: "Text files are compared line by line, images pixel by pixel. Two PDFs open Compare PDFs.",
                         helpTopic: "Compare Files", showsStatus: model.busy || model.content != FileCompareModel.Content.none) {
             AOMSourceWell(role: "Left", url: model.left) { pick { model.left = $0 } }
