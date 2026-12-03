@@ -46,6 +46,18 @@ class GestureStatistics: ObservableObject {
     /// on every input.
     let firedEventsChanged = PassthroughSubject<Void, Never>()
 
+    /// Whether any automation has run: now, then whenever that changes
+    /// (Workspace's first-run state). 7.37 (F4): the counters are no longer
+    /// `@Published`; a fire and a reset change `totalFired` before
+    /// `firedEventsChanged` sends.
+    var hasFiredPublisher: AnyPublisher<Bool, Never> {
+        firedEventsChanged
+            .map { [weak self] in (self?.totalFired ?? 0) > 0 }
+            .prepend(totalFired > 0)
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
     /// 7.37 (D1): each automation's latest run that named it.
     private var lastRunByTrigger: [UUID: Date] = [:]
     private var ring: [GestureEvent] = []

@@ -42,6 +42,14 @@ jobs:
           swift build -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/timing" \
             -Xswiftc -Xfrontend -Xswiftc -warn-long-function-bodies=150 \
             -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=150 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -5
+          # 7.37: the pipe ends in tail, so the build's own status decides —
+          # a build that failed has no timings for the files it never reached
+          # (7.37's first run passed on a build that had failed).
+          build=${PIPESTATUS[0]}
+          if [ "$build" -ne 0 ]; then
+            grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -20
+            echo "The build failed (exit $build): no timings."; exit 1
+          fi
       - name: Slowest functions and expressions
         run: |
           grep -E "warning: (instance method|global function|getter|initializer|static method|closure|expression|setter|.*) took [0-9]+ms to type-check" "$RUNNER_TEMP/build.log" \
@@ -72,9 +80,22 @@ jobs:
       - name: Scan
         run: |
           periphery version || true
+          version="$(periphery version 2>/dev/null || echo unknown)"
+          # 7.37: the commit the findings belong to; a report of another
+          # commit is not evidence for this one.
+          commit="$(git rev-parse HEAD)"
           # Periphery's own build ran past 50 min (7.32); index our parallel
           # debug build instead and scan that store.
-          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store 2>&1 | tail -3
+          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store 2>&1 | tee build.log | tail -3
+          # 7.37: an index of a build that failed is missing the files it never
+          # reached, so a scan of it is no evidence (7.37's first run scanned one).
+          build=${PIPESTATUS[0]}
+          if [ "$build" -ne 0 ]; then
+            grep -E "error:" build.log | sort -u | head -20 > periphery.err
+            printf 'analysis: failed (the build failed, exit %s)\ncommit: %s\ntool: periphery %s\n' "$build" "$commit" "$version" > periphery-status.txt
+            cat periphery-status.txt periphery.err
+            exit 1
+          fi
           # SwiftPM keeps an index store beside every debug build.
           STORE="$(find .build -type d -path '*/index/store' | head -1)"
           echo "index store: $STORE"
@@ -82,10 +103,6 @@ jobs:
           # status file names the tool version, the index store, and whether
           # the scan finished (with its finding count) or failed (with its
           # exit code); a failure fails this job.
-          version="$(periphery version 2>/dev/null || echo unknown)"
-          # 7.37: the commit the findings belong to; a report of another
-          # commit is not evidence for this one.
-          commit="$(git rev-parse HEAD)"
           set +e
           periphery scan --skip-build --index-store-path "$STORE" --exclude-tests \
             --retain-objc-accessible --retain-codable-properties \

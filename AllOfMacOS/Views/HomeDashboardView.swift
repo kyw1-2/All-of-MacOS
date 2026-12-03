@@ -228,7 +228,7 @@ struct AOMHomeView: View {
         .aomPageFocusedSceneValue(\.triggerEditorCommands, TriggerEditorCommandActions(
             search: { showsOverview = false; focusDirectorySearch = true },
             newTrigger: newAutomation))
-        .onReceive(stats.$totalFired.map { $0 > 0 }.removeDuplicates()) { hasFired = $0 }
+        .onReceive(stats.hasFiredPublisher) { hasFired = $0 }
         // Polls while Workspace is the selected page and on screen.
         .aomVisibleTask {
             // Isolated previews only (`--aom-preview-panel-appearance`).

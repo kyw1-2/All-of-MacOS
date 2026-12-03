@@ -515,4 +515,12 @@ final class AOM737Tests: XCTestCase {
             .appendingPathComponent("AllOfMacOS/Views/MenuBar/MenuBarWeather+Views.swift"), encoding: .utf8)
         XCTAssertTrue(card.contains("MenuBarWeather.trend(reading)"), "the hours every reading brings are drawn")
     }
+
+    func testCodeHealthFailsWhenItsBuildFails() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let health = try String(contentsOf: root.appendingPathComponent(".github/workflows/code-health.yml"), encoding: .utf8)
+        // Both builds end in a pipe to tail; the build's own status decides.
+        XCTAssertEqual(health.components(separatedBy: "build=${PIPESTATUS[0]}").count - 1, 2)
+        XCTAssertTrue(health.contains("analysis: failed (the build failed"))
+    }
 }
