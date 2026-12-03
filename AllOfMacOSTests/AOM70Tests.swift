@@ -5,28 +5,16 @@ import XCTest
 /// 7.0 "Craft & Fluidity": native AI beside the CLI agents, the launcher's
 /// pieces and the recipe view.
 final class AOM70AITests: XCTestCase {
-    func testAnthropicStreamEvents() {
+    func testStreamPayloadLinesAndStopNotices() {
         // Shapes from the Messages API stream (event: … / data: …).
         XCTAssertEqual(AOMAISSE.payload("data: {\"type\":\"ping\"}"), "{\"type\":\"ping\"}")
         XCTAssertNil(AOMAISSE.payload("event: content_block_delta"))
         XCTAssertNil(AOMAISSE.payload(""))
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#), .text("Hi"))
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"…"}}"#), .thinking)
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#), .thinking)
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{}}"#), .stop("refusal"))
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"message_stop"}"#), .done)
-        XCTAssertEqual(AOMAISSE.anthropic(#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#), .error("Overloaded"))
-        XCTAssertEqual(AOMAISSE.anthropic("not json"), .none)
         XCTAssertEqual(AOMAISSE.stopNotice("refusal"), "The model declined to answer this.")
         XCTAssertNil(AOMAISSE.stopNotice("end_turn"))
     }
 
-    func testOpenAICompatibleStreamEvents() {
-        XCTAssertEqual(AOMAISSE.openAI(#"{"choices":[{"index":0,"delta":{"content":"Hel"}}]}"#), .text("Hel"))
-        XCTAssertEqual(AOMAISSE.openAI(#"{"choices":[{"index":0,"delta":{"reasoning_content":"hm"}}]}"#), .thinking)
-        XCTAssertEqual(AOMAISSE.openAI(#"{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}"#), .stop("length"))
-        XCTAssertEqual(AOMAISSE.openAI("[DONE]"), .done)
-        XCTAssertEqual(AOMAISSE.openAI(#"{"error":{"message":"Invalid key"}}"#), .error("Invalid key"))
+    func testErrorMessagesFromErrorBodies() {
         XCTAssertEqual(AOMAISSE.errorMessage(#"{"error":{"type":"x","message":"model not found"}}"#, status: 404), "model not found")
         XCTAssertTrue(AOMAISSE.errorMessage("", status: 401).contains("401"))
     }

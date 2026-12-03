@@ -277,55 +277,6 @@ enum FileTools {
         return result
     }
 
-    // MARK: Folder sizes
-
-    struct FolderSize: Equatable {
-        let name: String
-        let size: Int64
-        let files: Int
-    }
-
-    /// Adds file sizes up per top-level entry of the scanned folder. Paths
-    /// are relative to it ("Movies/a.mov" counts towards "Movies"); a file at
-    /// the top level is its own entry. Largest first.
-    static func aggregateSizes(_ files: [(relativePath: String, size: Int64)]) -> [FolderSize] {
-        var totals: [String: (size: Int64, files: Int)] = [:]
-        for file in files {
-            guard let top = file.relativePath.split(separator: "/", omittingEmptySubsequences: true).first else { continue }
-            let key = String(top)
-            totals[key, default: (0, 0)].size += file.size
-            totals[key, default: (0, 0)].files += 1
-        }
-        return totals.map { FolderSize(name: $0.key, size: $0.value.size, files: $0.value.files) }
-            .sorted { $0.size != $1.size ? $0.size > $1.size : $0.name < $1.name }
-    }
-
-    /// Allocated sizes under `root` per top-level item, packages included
-    /// (an .app counts with its contents), hidden items included because
-    /// they take space too.
-    static func folderSizes(in root: URL, isCancelled: () -> Bool = { false }) -> [FolderSize] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [],
-                                                              errorHandler: { _, _ in true }) else { return [] }
-        // Depth-first: every item below a level-1 entry belongs to it, so no
-        // path arithmetic (and no /private symlink surprises) is needed.
-        var top = ""
-        var files: [(relativePath: String, size: Int64)] = []
-        // 7.27: the key set once, and a pool per item, so a walk over a
-        // whole disk frees its URLs and resource values as it goes.
-        let keySet = Set(keys)
-        var finished = false
-        while !finished { autoreleasepool {
-            guard let url = enumerator.nextObject() as? URL else { finished = true; return }
-            if isCancelled() { finished = true; return }
-            if enumerator.level == 1 { top = url.lastPathComponent }
-            guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true else { return }
-            let relative = enumerator.level == 1 ? top : top + "/" + url.lastPathComponent
-            files.append((relative, Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)))
-        } }
-        return aggregateSizes(files)
-    }
-
     // MARK: Saved application state
 
     /// The folder macOS restores an app's windows from.

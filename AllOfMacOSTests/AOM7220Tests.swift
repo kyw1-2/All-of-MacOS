@@ -191,7 +191,6 @@ final class AOM7220StudioTests: XCTestCase {
         XCTAssertEqual(next.map(\.end), [2, 6, 10])
         XCTAssertEqual(AOMSilenceCutter.removedSeconds([2...3, 6...6.5], from: clips), 1.5, accuracy: 0.001)
         XCTAssertEqual(AOMSilenceCutter.boundaries(next), [2, 5])
-        XCTAssertEqual(AOMSilenceCutter.levels(samples: [Float](repeating: 0, count: 320), frameLength: 160), [-120, -120])
     }
 
     func testOneEuroSmoothsJitterAndFollowsMotion() {

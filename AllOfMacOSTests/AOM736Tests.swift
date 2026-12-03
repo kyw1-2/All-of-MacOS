@@ -60,8 +60,6 @@ final class AOM736Tests: XCTestCase {
         XCTAssertThrowsError(try vault.add(link: "otpauth://totp/Other:me?secret=GEZDGNBVGY3TQOJQ&issuer=Other"))
         XCTAssertEqual(vault.accounts.count, 1, "the account that wasn't saved isn't listed")
         XCTAssertEqual(keychain.items.count, 1, "nor kept in the keychain")
-        XCTAssertFalse(vault.rename(account, issuer: "Renamed", name: "x"))
-        XCTAssertEqual(vault.accounts.first?.issuer, "GitHub")
         XCTAssertFalse(vault.remove(account))
         XCTAssertEqual(vault.accounts.count, 1)
         XCTAssertEqual(keychain.items.count, 1, "the secret stays while the list still holds the account")

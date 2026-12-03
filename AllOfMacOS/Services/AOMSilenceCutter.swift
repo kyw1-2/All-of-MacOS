@@ -31,23 +31,6 @@ enum AOMSilenceCutter {
 
     // MARK: Pure
 
-    /// Level per frame in dBFS (−120 for digital silence).
-    static func levels(samples: [Float], frameLength: Int) -> [Float] {
-        guard frameLength > 0, !samples.isEmpty else { return [] }
-        var out: [Float] = []
-        out.reserveCapacity(samples.count / frameLength + 1)
-        var index = 0
-        while index < samples.count {
-            let end = min(samples.count, index + frameLength)
-            var sum: Float = 0
-            for i in index..<end { sum += samples[i] * samples[i] }
-            let rms = (sum / Float(end - index)).squareRoot()
-            out.append(rms > 1e-6 ? 20 * log10(rms) : -120)
-            index = end
-        }
-        return out
-    }
-
     /// The speech level: the 95th percentile of the frames above −70 dB.
     static func speechLevel(_ levels: [Float]) -> Float? {
         let voiced = levels.filter { $0 > -70 }.sorted()

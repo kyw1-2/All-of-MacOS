@@ -61,15 +61,4 @@ final class AOMCalmWorkbenchTests: XCTestCase {
         XCTAssertEqual(overflow.map(\.id), ["pin", "unpin", "clip.delete", "remove-custom"])
         XCTAssertEqual(overflow.suffix(2).map(\.buttonRole), [.destructive, .destructive])
     }
-
-    func testEditorOnlyClaimsSavedAfterAcknowledgement() {
-        let ready = AOMAutomationEditorStatus.ready
-        XCTAssertEqual(ready.presentation(saveState: .unconfirmed).text, "On")
-        XCTAssertEqual(ready.presentation(saveState: .pending).text, "Saving… · On")
-        XCTAssertEqual(ready.presentation(saveState: .saved).text, "On · Saved")
-        let failure = AOMAutomationEditorStatus.invalidSteps("Empty group").presentation(saveState: .failed("Disk full"))
-        XCTAssertEqual(failure.tone, .danger)
-        XCTAssertTrue(failure.text.contains("Disk full"))
-        XCTAssertTrue(failure.text.contains("Empty group"))
-    }
 }

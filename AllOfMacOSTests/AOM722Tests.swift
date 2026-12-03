@@ -183,7 +183,6 @@ final class AOM722Tests: XCTestCase {
         XCTAssertEqual(done.moves.count, 3)
         XCTAssertEqual(BatchRename.undo(done), 0)
         XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), ["a.txt", "b.txt", "c.txt"])
-        XCTAssertEqual(try MacMagicSystemToolService.shared.batchRename(urls: [a], pattern: "", replacement: "{n}").map(\.lastPathComponent), ["1.txt"])
     }
 
     // MARK: N02 PDF compression
@@ -268,7 +267,7 @@ final class AOM722Tests: XCTestCase {
         let capsToControl = HIDKeyMapping.pair(0x39, 0xE0)
         let changed = HIDKeyMapping.plan(current: [other, capsToControl], previouslyOwned: [capsToF18], displaced: on.displaced, desired: [])
         XCTAssertEqual(changed.pairs, [other, capsToControl], "a mapping someone set since wins")
-        XCTAssertEqual(HIDKeyMapping.merged(current: [capsToEscape], previouslyOwned: [], desired: [capsToF18]), [capsToF18])
+        XCTAssertEqual(HIDKeyMapping.plan(current: [capsToEscape], previouslyOwned: [], displaced: [], desired: [capsToF18]).pairs, [capsToF18])
     }
 
     func testGiveBackRestoresTheDisplacedPair() {

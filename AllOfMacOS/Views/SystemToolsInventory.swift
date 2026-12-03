@@ -6,12 +6,6 @@ import Foundation
 /// drift apart. Tools whose command isn't installed (Homebrew) are neither
 /// shown nor counted.
 enum SystemToolsInventory {
-    static var groups: [(name: String, toolIDs: [String])] {
-        SystemToolGroup.allCases.map { group in
-            (group.name, SystemToolCatalog.availableTools(in: group).map(\.id.rawValue))
-        }.filter { !$0.toolIDs.isEmpty }
-    }
-
     /// Counted the way the page header counts: every tool the page shows.
     static var count: Int { SystemToolCatalog.available.count }
 

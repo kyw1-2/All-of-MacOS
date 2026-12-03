@@ -13,7 +13,6 @@ final class StudioIdentityTests: XCTestCase {
         for tab in AOMMainTab.allCases {
             XCTAssertNotNil(NSImage(systemSymbolName: tab.identity.symbol, accessibilityDescription: nil),
                             "\(tab) uses a missing SF Symbol \(tab.identity.symbol)")
-            XCTAssertFalse(tab.tagline.isEmpty)
         }
     }
 

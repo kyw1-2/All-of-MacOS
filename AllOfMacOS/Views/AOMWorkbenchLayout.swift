@@ -193,15 +193,6 @@ enum AOMHeaderDedup {
         if let id, alreadyShown.contains(id) { return nil }
         return text
     }
-
-    /// Legacy callers have no semantic IDs. Keep their nonblank content.
-    static func pill(title: String, status: String?) -> String? {
-        visible(status, id: nil, alreadyShown: [])
-    }
-
-    static func subtitle(_ subtitle: String?, toolbarTitle: String, toolbarSubtitle: String?) -> String? {
-        visible(subtitle, id: nil, alreadyShown: [])
-    }
 }
 
 // MARK: - Inspector rows (D09)
@@ -430,14 +421,6 @@ struct AOMFocusFirstControl: NSViewRepresentable {
 
 // MARK: - Automation editor status (D14)
 
-/// A master preset write and the automation's runtime validity are independent.
-enum AOMAutomationSaveState: Equatable {
-    case unconfirmed
-    case pending
-    case saved
-    case failed(String)
-}
-
 /// Whether the automation can run, regardless of the last write's outcome.
 enum AOMAutomationEditorStatus: Equatable {
     case ready
@@ -451,19 +434,6 @@ enum AOMAutomationEditorStatus: Equatable {
         if stepCount == 0 { return .noSteps }
         if let stepsProblem { return .invalidSteps(stepsProblem) }
         return isEnabled ? .ready : .off
-    }
-
-    func presentation(saveState: AOMAutomationSaveState) -> AOMStatus {
-        switch saveState {
-        case .unconfirmed:
-            return AOMStatus(text, tone: tone, symbol: symbol)
-        case .pending:
-            return AOMStatus("Saving… · \(text)", tone: tone == .warning ? .warning : .neutral, symbol: "clock")
-        case .saved:
-            return AOMStatus("\(text) · Saved", tone: tone, symbol: symbol)
-        case .failed(let reason):
-            return AOMStatus("Couldn't save: \(reason) · \(text)", tone: .danger, symbol: AOMTone.danger.symbol)
-        }
     }
 
     var text: String {

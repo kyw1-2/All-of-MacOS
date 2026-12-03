@@ -132,9 +132,6 @@ final class AOM7230FilesAndRulesTests: XCTestCase {
         XCTAssertEqual(ConnectFailureReason.classify(URLError(.serverCertificateNotYetValid)), .clockSkew)
         XCTAssertEqual(ConnectFailureReason.classify(URLError(.cannotFindHost), host: "x.test"), .cannotFindServer("x.test"))
         XCTAssertEqual(ConnectFailureReason.classify(URLError(.notConnectedToInternet)), .offline)
-        XCTAssertEqual(ConnectFailureReason.classify(status: 401), .auth)
-        XCTAssertEqual(ConnectFailureReason.classify(status: 503), .serverError(503))
-        XCTAssertNil(ConnectFailureReason.classify(status: 204))
         XCTAssertNotNil(ConnectFailureReason.clockSkew.settingsURL)
         XCTAssertEqual(ConnectFailureReason.cannotFindServer("x.test").title, "Can't find x.test")
     }

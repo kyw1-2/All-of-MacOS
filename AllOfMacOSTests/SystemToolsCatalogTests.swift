@@ -25,7 +25,7 @@ final class SystemToolsCatalogTests: XCTestCase {
     }
 
     func testEveryGroupIsReachableFromTheInventory() {
-        let inventory = Set(SystemToolsInventory.groups.map(\.name))
+        let inventory = Set(SystemToolCatalog.available.map(\.group.name))
         for group in SystemToolGroup.allCases {
             // Homebrew is only listed when brew is installed; the rest always are.
             if group == .homebrew { continue }

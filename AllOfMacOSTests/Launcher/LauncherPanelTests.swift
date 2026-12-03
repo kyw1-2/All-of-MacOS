@@ -37,7 +37,6 @@ final class LauncherRoutingTests: XCTestCase {
     func testShortcutChoicesAvoidMacOSSpaceKeys() {
         XCTAssertEqual(AOMLauncherShortcut.optionSpace.displayString, "⌥Space")
         XCTAssertNil(AOMLauncherShortcut.off.carbonModifiers)
-        XCTAssertTrue(AOMLauncherShortcut.off.keycaps.isEmpty)
         for choice in AOMLauncherShortcut.allCases where choice != .off {
             XCTAssertNotNil(choice.carbonModifiers)
             XCTAssertEqual(choice.keyCode, 49)

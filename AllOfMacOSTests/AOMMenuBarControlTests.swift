@@ -19,9 +19,6 @@ final class AOMMenuBarControlTests: XCTestCase {
         let reading = WeatherReading(cityID: city.id, temperature: 18.4, feelsLike: 17.1,
                                      code: 2, isDay: true, low: 13, high: 20, rainChance: 40,
                                      fetchedAt: Date(), unit: .celsius, nextHours: [18, 17, 16], nextRain: [0, 10, 20])
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .temperature), "18°")
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .feelsLike), "17°")
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .iconOnly), "")
         XCTAssertTrue(MenuBarWeather.spoken(city: city, reading: reading, problem: nil).contains("feels like 17"))
         XCTAssertEqual(MenuBarWeather.symbol(code: reading.code, isDay: true), "cloud.sun")
     }

@@ -78,11 +78,8 @@ enum HIDKeyMapping {
     /// Everything already mapped, minus what AOM applied earlier and any
     /// other entry for a source AOM now maps, plus AOM's pairs. Entries other
     /// tools made for other keys are kept.
-    static func merged(current: [HIDMappingPair], previouslyOwned: [HIDMappingPair], desired: [HIDMappingPair]) -> [HIDMappingPair] {
-        plan(current: current, previouslyOwned: previouslyOwned, displaced: [], desired: desired).pairs
-    }
-
-    /// 7.2.2 (audit B24): as `merged`, and it remembers what AOM's pairs
+    ///
+    /// 7.2.2 (audit B24): it also remembers what AOM's pairs
     /// replaced. Someone's Caps Lock → Escape displaced by the Hyper key
     /// (Caps Lock → F18) used to be gone for good once AOM let the key go.
     /// Now it comes back when AOM stops mapping that key — but only while the

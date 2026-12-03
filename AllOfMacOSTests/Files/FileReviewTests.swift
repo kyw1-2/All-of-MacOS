@@ -268,10 +268,6 @@ final class AOM76Tests: XCTestCase {
         let reading = try MenuBarWeather.parseForecast(Data(#"{"current":{"temperature_2m":2.7,"weather_code":3,"is_day":1},"daily":{"temperature_2m_max":[4.4],"temperature_2m_min":[-4.2],"precipitation_probability_max":[10]}}"#.utf8),
                                                        city: city, unit: .celsius, now: now)
         XCTAssertNil(reading.feelsLike)
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .temperature), "3°")
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .feelsLike), "3°", "feels-like missing: the actual value")
-        XCTAssertEqual(MenuBarWeather.title(reading, display: .iconOnly), "")
-        XCTAssertEqual(MenuBarWeather.title(nil, display: .temperature), "—")
         XCTAssertEqual(reading.low, -4.2)
         XCTAssertEqual(reading.rainChance, 10)
         XCTAssertEqual(MenuBarWeather.symbol(code: 3, isDay: true), "cloud")

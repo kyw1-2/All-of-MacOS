@@ -273,22 +273,6 @@ final class TwoFactorVault: ObservableObject {
         return true
     }
 
-    @discardableResult
-    func rename(_ account: Account, issuer: String, name: String) -> Bool {
-        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return false }
-        let before = accounts[index]
-        accounts[index].issuer = issuer
-        accounts[index].name = name
-        do {
-            try save()
-            return true
-        } catch {
-            accounts[index] = before
-            message = "\(account.title) wasn't renamed: \(error.localizedDescription)"
-            return false
-        }
-    }
-
     /// Reads every QR code on the display under the pointer (AOM's own
     /// windows left out) and adds the otpauth links among them.
     func scanScreen() async -> String {

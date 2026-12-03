@@ -51,15 +51,6 @@ class AppState: ObservableObject {
         get { navigation.selected }
         set { if navigation.selected != newValue { navigation.selected = newValue } }
     }
-    /// Whether Insights is the selected page: true selects it, false leaves
-    /// it for Automation. Nothing renders from it, so it is not published.
-    var showStatistics: Bool {
-        get { selectedMainTab == .insights }
-        set {
-            if newValue { selectedMainTab = .insights }
-            else if selectedMainTab == .insights { selectedMainTab = .gestures }
-        }
-    }
     let navigation: AOMNavigation
     @Published var showTutorialRequested: Bool = false
     @Published var globalEnabled: Bool = AutomationGate.isOn

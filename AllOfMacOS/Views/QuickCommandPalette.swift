@@ -330,11 +330,5 @@ struct QuickCommandPalette: View {
             .sorted { $0.key < $1.key }
             .map(\.item)
         }
-
-        /// The action ⌘1…⌘3 or a click in the Actions panel runs, clamped.
-        static func action(at index: Int, of item: PaletteItem) -> PaletteAction? {
-            let actions = item.actions
-            return actions.indices.contains(index) ? actions[index] : nil
-        }
     }
 }

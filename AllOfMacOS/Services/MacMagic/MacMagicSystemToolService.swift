@@ -481,16 +481,6 @@ final class MacMagicSystemToolService {
 
     // MARK: - File Management
 
-    /// 7.2.2: the preview, all-or-nothing moves and Undo live in `BatchRename`.
-    func batchRename(urls: [URL], pattern: String, replacement: String, startingNumber: Int = 1) throws -> [URL] {
-        for url in urls where !url.isFileURL || !FileManager.default.fileExists(atPath: url.path) {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        let rows = BatchRename.plan(urls, find: pattern, template: replacement, startingNumber: startingNumber)
-        try BatchRename.apply(rows)
-        return rows.map(\.target)
-    }
-
     /// Empties the user Trash directory and reports what it deleted and what
     /// it could not (a locked item, an item owned by another user). Until
     /// 3.3.1 every per-item error was dropped, so "Trash emptied" could follow

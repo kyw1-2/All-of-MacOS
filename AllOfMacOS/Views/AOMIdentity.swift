@@ -66,25 +66,6 @@ extension AOMMainTab {
             dark: NSColor(srgbRed: 0.686, green: 0.580, blue: 0.765, alpha: 1)))
         }
     }
-
-    /// One short verb phrase for the action bar and Explore cards.
-    var tagline: String {
-        switch self {
-        case .home: return "Every tool, one place"
-        case .gestures: return "Inputs that run actions"
-        case .snapping: return "Place windows by gesture"
-        case .capture: return "Shoot, record, annotate"
-        case .clipboard: return "Everything you copied"
-        case .audio: return "Per-app sound and devices"
-        case .tools: return "Quick fixes for your Mac"
-        case .insights: return "What runs, and how often"
-        case .folderRules: return "Folders that tidy themselves"
-        case .textActions: return "Act on selected text"
-        case .files: return "Faster Open and Save"
-        case .focus: return "Sessions without distraction"
-        case .menuBar: return "Your menu bar, under control"
-        }
-    }
 }
 
 extension AOMModule {

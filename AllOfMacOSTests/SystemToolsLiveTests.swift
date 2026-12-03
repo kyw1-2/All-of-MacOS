@@ -140,8 +140,6 @@ final class SystemToolsLiveTests: XCTestCase {
         try blob.write(to: root.appendingPathComponent("a.bin"))
         try blob.write(to: root.appendingPathComponent("sub/b.bin"))
         try Data("x".utf8).write(to: root.appendingPathComponent("small.txt"))
-        let sizes = FileTools.folderSizes(in: root)
-        XCTAssertFalse(sizes.isEmpty)
         let large = CleanupTools.largeFiles(in: root, minimumBytes: 1_000_000)
         XCTAssertEqual(large.count, 2)
         let files = FileTools.sizedFiles(in: root, minimumBytes: 1_000_000)
@@ -167,10 +165,8 @@ final class SystemToolsLiveTests: XCTestCase {
 
     // MARK: Network
 
-    func testNetworkInfoPingAndPorts() async throws {
+    func testNetworkInfoDNSWiFiAndPublicIP() async throws {
         XCTAssertFalse(NetworkTools.dnsServers().isEmpty, "no DNS servers")
-        let ping = try NetworkTools.ping(host: "127.0.0.1")
-        XCTAssertEqual(ping.lossPercent, 0)
         _ = NetworkTools.wifiDetails()
         let address = try await NetworkTools.publicIP()
         XCTAssertTrue(NetworkTools.isIPAddress(address), address)
@@ -218,7 +214,7 @@ final class SystemToolsLiveTests: XCTestCase {
 
     func testEveryCommandEachToolRunsExists() {
         let paths = ["/usr/bin/pmset", "/usr/bin/tmutil", "/usr/sbin/diskutil", "/usr/sbin/scutil", "/usr/sbin/lsof",
-                     "/sbin/ping", "/usr/bin/networkQuality", "/usr/sbin/ipconfig", "/usr/bin/killall", "/usr/bin/mdutil",
+                     "/usr/bin/networkQuality", "/usr/sbin/ipconfig", "/usr/bin/killall", "/usr/bin/mdutil",
                      "/usr/bin/osascript", "/usr/bin/chflags", "/bin/ps", "/bin/launchctl", "/usr/sbin/system_profiler",
                      "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"]
         for path in paths { XCTAssertTrue(FileManager.default.isExecutableFile(atPath: path), path) }

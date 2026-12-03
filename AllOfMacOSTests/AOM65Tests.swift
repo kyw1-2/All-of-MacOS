@@ -69,7 +69,7 @@ final class PaletteAppActionTests: XCTestCase {
                                                     primary: .init(title: "Run") {}, secondaries: actions)
         XCTAssertEqual(row.actions.count, 6, "⌘K and the row menu reach the last action")
         XCTAssertEqual(other.actions.count, 4)
-        XCTAssertEqual(QuickCommandPalette.PaletteSearch.action(at: 5, of: row)?.title, "A4")
+        XCTAssertEqual(row.actions[5].title, "A4")
     }
 
 }

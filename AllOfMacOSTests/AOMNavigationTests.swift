@@ -5,30 +5,6 @@ import SwiftUI
 
 @MainActor
 final class AOMNavigationTests: XCTestCase {
-    func testShowStatisticsFollowsAndSelectsInsights() {
-        let navigation = AOMNavigation(history: nil, persistsLastPage: false)
-        let state = AppState(navigation: navigation)
-        XCTAssertEqual(state.selectedMainTab, .home)
-        XCTAssertFalse(state.showStatistics)
-
-        state.showStatistics = true
-        XCTAssertEqual(navigation.selected, .insights)
-        XCTAssertTrue(state.showStatistics)
-
-        state.showStatistics = false
-        XCTAssertEqual(navigation.selected, .gestures)
-        XCTAssertFalse(state.showStatistics)
-
-        state.selectedMainTab = .insights
-        XCTAssertTrue(state.showStatistics)
-        state.selectedMainTab = .audio
-        XCTAssertFalse(state.showStatistics)
-
-        // Turning it off elsewhere leaves the page alone.
-        state.showStatistics = false
-        XCTAssertEqual(navigation.selected, .audio)
-    }
-
     func testPageChangePublishesOnNavigationNotAppState() {
         let navigation = AOMNavigation(history: nil, persistsLastPage: false)
         let state = AppState(navigation: navigation)
@@ -39,7 +15,7 @@ final class AOMNavigationTests: XCTestCase {
         defer { a.cancel(); b.cancel() }
 
         state.selectedMainTab = .capture
-        state.showStatistics = true
+        state.selectedMainTab = .insights
         XCTAssertEqual(navigationChanges, 2)
         XCTAssertEqual(appStateChanges, 0)
 

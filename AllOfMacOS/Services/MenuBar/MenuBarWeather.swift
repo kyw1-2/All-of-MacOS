@@ -360,16 +360,6 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         return (shown.joined(separator: " · "), full)
     }
 
-    /// "6°", the feels-like value (or the actual one when it's missing), or nothing beside the icon.
-    nonisolated static func title(_ reading: WeatherReading?, display: Display) -> String {
-        guard let reading else { return "—" }
-        switch display {
-        case .temperature: return "\(Int(reading.temperature.rounded()))°"
-        case .feelsLike: return "\(Int((reading.feelsLike ?? reading.temperature).rounded()))°"
-        case .iconOnly: return ""
-        }
-    }
-
     /// WMO weather codes as SF Symbols.
     nonisolated static func symbol(code: Int, isDay: Bool) -> String {
         switch code {

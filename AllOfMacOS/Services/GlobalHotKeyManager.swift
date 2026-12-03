@@ -36,16 +36,6 @@ enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
         case .off: return "Off"
         }
     }
-
-    /// Keycap parts for `AOMKeycap` rows.
-    var keycaps: [String] {
-        switch self {
-        case .optionSpace: return ["⌥", "Space"]
-        case .commandShiftSpace: return ["⇧", "⌘", "Space"]
-        case .optionCommandSpace: return ["⌥", "⌘", "Space"]
-        case .off: return []
-        }
-    }
 }
 
 /// A system-wide hot key through Carbon's `RegisterEventHotKey`: it needs no

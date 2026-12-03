@@ -476,58 +476,6 @@ enum AOMAISSE {
         return String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
     }
 
-    enum Event: Equatable {
-        case text(String)
-        case thinking
-        case stop(String?)
-        case error(String)
-        case done
-        case none
-    }
-
-    /// One Anthropic Messages stream event (`content_block_delta`,
-    /// `message_delta`, `error`, `message_stop`).
-    static func anthropic(_ payload: String) -> Event {
-        guard let object = json(payload), let type = object["type"] as? String else { return .none }
-        switch type {
-        case "content_block_delta":
-            let delta = object["delta"] as? [String: Any]
-            switch delta?["type"] as? String {
-            case "text_delta": return (delta?["text"] as? String).map { .text($0) } ?? .none
-            case "thinking_delta", "signature_delta": return .thinking
-            default: return .none
-            }
-        case "content_block_start":
-            let block = object["content_block"] as? [String: Any]
-            return (block?["type"] as? String) == "thinking" ? .thinking : .none
-        case "message_delta":
-            let delta = object["delta"] as? [String: Any]
-            return .stop(delta?["stop_reason"] as? String)
-        case "message_stop":
-            return .done
-        case "error":
-            let error = object["error"] as? [String: Any]
-            return .error((error?["message"] as? String) ?? "The model reported an error.")
-        default:
-            return .none
-        }
-    }
-
-    /// One OpenAI-compatible chat-completions chunk (OpenAI, DeepSeek, Ollama).
-    static func openAI(_ payload: String) -> Event {
-        if payload == "[DONE]" { return .done }
-        guard let object = json(payload) else { return .none }
-        if let error = object["error"] as? [String: Any] {
-            return .error((error["message"] as? String) ?? "The model reported an error.")
-        }
-        guard let choice = (object["choices"] as? [[String: Any]])?.first else { return .none }
-        let delta = choice["delta"] as? [String: Any]
-        if let text = delta?["content"] as? String, !text.isEmpty { return .text(text) }
-        if let reasoning = (delta?["reasoning_content"] ?? delta?["reasoning"]) as? String, !reasoning.isEmpty { return .thinking }
-        if let reason = choice["finish_reason"] as? String { return .stop(reason) }
-        return .none
-    }
-
     /// The message of an error body (`{"error":{"message":…}}`), else the text.
     static func errorMessage(_ body: String, status: Int) -> String {
         if let object = json(body) {

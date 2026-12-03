@@ -140,12 +140,11 @@ final class AOMWorkbench2Tests: XCTestCase {
         XCTAssertEqual(AOMHeaderDedup.visible("On", id: on, alreadyShown: [off]), "On")
         XCTAssertNil(AOMHeaderDedup.visible("Localized summary", id: summary, alreadyShown: [summary]))
         XCTAssertNil(AOMHeaderDedup.visible("Folder Rules", id: .pageTitle(.folderRules), alreadyShown: [.pageTitle(.folderRules)]))
-        XCTAssertEqual(AOMHeaderDedup.pill(title: "Not Recording", status: "Recording"), "Recording")
-        XCTAssertEqual(AOMHeaderDedup.pill(title: "Folder Rules is on", status: "2 errors"), "2 errors")
-        XCTAssertNil(AOMHeaderDedup.pill(title: "Files is on", status: "  "))
-        XCTAssertEqual(AOMHeaderDedup.subtitle("3 of 5 rules on.", toolbarTitle: "Folder Rules", toolbarSubtitle: "3 of 5 rules on"),
+        XCTAssertEqual(AOMHeaderDedup.visible("Recording", id: nil, alreadyShown: []), "Recording")
+        XCTAssertNil(AOMHeaderDedup.visible("  ", id: nil, alreadyShown: []))
+        XCTAssertEqual(AOMHeaderDedup.visible("3 of 5 rules on.", id: nil, alreadyShown: [.pageTitle(.folderRules)]),
                        "3 of 5 rules on.", "unidentified text is never deduplicated by wording")
-        XCTAssertNil(AOMHeaderDedup.subtitle(nil, toolbarTitle: "Files", toolbarSubtitle: nil))
+        XCTAssertNil(AOMHeaderDedup.visible(nil, id: nil, alreadyShown: []))
     }
 
     // D01: the diagnostics controls don't use the inspector's name or symbol.

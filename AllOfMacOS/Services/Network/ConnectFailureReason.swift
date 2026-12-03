@@ -32,17 +32,6 @@ enum ConnectFailureReason: Equatable {
         }
     }
 
-    /// Nil for a success.
-    static func classify(status: Int) -> ConnectFailureReason? {
-        switch status {
-        case 200..<400: return nil
-        case 401, 403: return .auth
-        case 429: return .rateLimited
-        case 500...: return .serverError(status)
-        default: return .other("The server answered \(status).")
-        }
-    }
-
     var title: String {
         switch self {
         case .offline: "You're offline"

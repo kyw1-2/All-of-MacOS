@@ -86,60 +86,6 @@ extension NetworkTools {
                            transmitRate: wifi.transmitRate())
     }
 
-    // MARK: Ping
-
-    struct PingResult: Equatable {
-        let sent: Int
-        let received: Int
-        let minimum: Double?
-        let average: Double?
-        let maximum: Double?
-
-        var lossPercent: Int { sent > 0 ? Int((Double(sent - received) / Double(sent) * 100).rounded()) : 100 }
-    }
-
-    /// Five pings, at most 8 seconds in total.
-    static func pingArguments(host: String) -> [String] { ["-c", "5", "-t", "8", "-q", host] }
-
-    /// The two summary lines of `ping -q`:
-    /// "5 packets transmitted, 5 packets received, 0.0% packet loss" and
-    /// "round-trip min/avg/max/stddev = 5.096/5.444/5.770/0.276 ms".
-    static func parsePing(_ text: String) -> PingResult? {
-        var sent: Int?, received: Int?
-        var minimum: Double?, average: Double?, maximum: Double?
-        for line in text.split(whereSeparator: \.isNewline) {
-            if line.contains("packets transmitted") {
-                let numbers = line.split(separator: ",").compactMap { part in
-                    part.trimmingCharacters(in: .whitespaces).split(separator: " ").first.flatMap { Int($0) }
-                }
-                if numbers.count >= 2 { sent = numbers[0]; received = numbers[1] }
-            } else if line.contains("min/avg/max"), let equals = line.firstIndex(of: "=") {
-                let values = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-                    .split(separator: " ").first?.split(separator: "/").compactMap { Double($0) } ?? []
-                if values.count >= 3 { minimum = values[0]; average = values[1]; maximum = values[2] }
-            }
-        }
-        guard let sent, let received else { return nil }
-        return PingResult(sent: sent, received: received, minimum: minimum, average: average, maximum: maximum)
-    }
-
-    static func ping(host: String) throws -> PingResult {
-        // 7.3.2 (agy NEW-08): a host is letters, digits, dots, hyphens and
-        // colons only, and never starts with "-", so it can't be read as an option.
-        let trimmed = host.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.count <= 253, !trimmed.hasPrefix("-"),
-              trimmed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-:".contains($0)) }) else {
-            throw SystemToolError.commandFailed(command: "ping", status: 64, message: "“\(host)” isn't a host name or address")
-        }
-        let output = try SystemToolsCommand.run("/sbin/ping", pingArguments(host: trimmed))
-        // ping exits 2 when nothing answered; that is a result, not a failure.
-        guard let result = parsePing(output.stdout) else {
-            throw SystemToolError.commandFailed(command: "ping", status: output.status,
-                                                message: output.stderr.isEmpty ? "No reply from \(host)" : output.stderr)
-        }
-        return result
-    }
-
     // MARK: DNS
 
     /// The resolvers in use from `scutil --dns` ("nameserver[0] : 1.1.1.1"),
