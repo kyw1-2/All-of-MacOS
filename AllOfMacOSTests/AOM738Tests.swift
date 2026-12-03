@@ -219,6 +219,7 @@ final class AOM738Tests: XCTestCase {
                        CustomSnapZone.Collection.corners.layouts.filter { $0 != .nextDisplay }.count)
     }
 
+    @available(macOS 14.2, *)
     func testAudioStripsNameThePathThatPlays() {
         XCTAssertEqual(AudioChannelStrip.routing(error: nil, soundEnabled: false, status: "Processing audio", outputIsAirPlay: false),
                        "System output")
