@@ -25,7 +25,8 @@ name: AOM release-build timing
 # one runner: debug, as tests.yml builds it, clean twice each in the order
 # base, head, head, base, then three edits rebuilt in turn; release, as
 # build-and-sign.sh builds it, once each. ab '[]' runs only `refs`, and
-# refs_configs picks its halves.
+# refs_configs picks its halves; release_order sets the release builds'
+# order ("head base" is the second, reversed pair).
 on:
   push:
     branches: ['feat/**']
@@ -40,6 +41,9 @@ on:
       refs_configs:
         description: 'Which refs builds to run, as a JSON list (debug, release)'
         default: '["debug", "release"]'
+      release_order:
+        description: 'The release builds of refs, in order (base/head words, e.g. "head base")'
+        default: 'base head'
 
 permissions:
   contents: read
@@ -162,6 +166,7 @@ jobs:
         env:
           BASE_REF: ${{ inputs.base_ref }}
           CONFIG: ${{ matrix.config }}
+          RELEASE_ORDER: ${{ inputs.release_order }}
         run: |
           set -u
           N="$(sysctl -n hw.ncpu)"
@@ -217,8 +222,15 @@ jobs:
               done
             done
           else
-            for side in base head; do
-              build "release-$side" "$side" "$RUNNER_TEMP/release-$side" -c release
+            # The second build of a pair can find the first one's caches warm,
+            # so a pair in each order (two runs) cancels that out.
+            for side in ${RELEASE_ORDER:-base head}; do
+              case "$side" in base|head) ;; *) echo "release_order: unknown side '$side'"; exit 2 ;; esac
+            done
+            n=0
+            for side in ${RELEASE_ORDER:-base head}; do
+              n=$((n + 1))
+              build "release-$side-$n" "$side" "$RUNNER_TEMP/release-$side-$n" -c release
             done
           fi
           {
