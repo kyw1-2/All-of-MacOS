@@ -85,5 +85,52 @@ class SummarizeBenchTests(unittest.TestCase):
         self.assertEqual(BENCH.main(argv_ok), 0)
 
 
+COMPARE_SPEC = importlib.util.spec_from_file_location("compare_bench", os.path.join(HERE, "compare-bench.py"))
+COMPARE = importlib.util.module_from_spec(COMPARE_SPEC)
+COMPARE_SPEC.loader.exec_module(COMPARE)
+
+
+class CompareBenchTests(unittest.TestCase):
+    """7.37: a baseline measured in the same job reads as a ratio per page,
+    overall and per pair of runs."""
+
+    def measured(self, scale, runs=3):
+        folder = tempfile.mkdtemp()
+
+        def write(name, content):
+            path = os.path.join(folder, name)
+            with open(path, "w") as handle:
+                handle.write(content if isinstance(content, str) else json.dumps(content))
+            return path
+
+        rows = [dict(row, ms=row["ms"] * scale, cpu_ms=row["cpu_ms"] * scale) for row in bench_rows()]
+        groups = {"bench": [write(f"bench-{i}.json", rows) for i in range(1, runs + 1)],
+                  "reopen": [write(f"reopen-{i}.json", reopen_rows()) for i in range(1, runs + 1)],
+                  "idle": [write("idle.txt", "".join("1.5 204800\n" for _ in range(30)))]}
+        summary, _, problems = BENCH.summarize(groups, "test", runs)
+        self.assertEqual(problems, [])
+        write("summary.json", summary)
+        return folder
+
+    def test_a_build_that_costs_half_again_reads_one_and_a_half(self):
+        result, lines = COMPARE.compare(self.measured(1.0), self.measured(1.5))
+        self.assertEqual(result["cells"], 8)
+        self.assertAlmostEqual(result["cpu_ratio"], 1.5, places=6)
+        self.assertAlmostEqual(result["busy_ratio"], 1.5, places=6)
+        self.assertEqual([round(ratio, 6) for ratio in result["run_cpu_ratios"]], [1.5, 1.5, 1.5])
+        self.assertIn("Geometric mean over 8 page/switch cells: CPU 1.50, busy 1.50.", lines)
+
+    def test_only_runs_present_on_both_sides_are_paired(self):
+        base, head = self.measured(1.0), self.measured(0.8)
+        os.remove(os.path.join(head, "bench-2.json"))
+        result, lines = COMPARE.compare(base, head)
+        self.assertEqual([round(ratio, 6) for ratio in result["run_cpu_ratios"]], [0.8, 0.8])
+        self.assertTrue(any("run 1 0.80, run 3 0.80" in line for line in lines), lines)
+
+    def test_main_needs_both_summaries(self):
+        self.assertEqual(COMPARE.main(["compare-bench.py", self.measured(1.0), tempfile.mkdtemp()]), 1)
+        self.assertEqual(COMPARE.main(["compare-bench.py"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,10 @@ on:
         description: 'debug or release'
         default: 'debug'
       ref:
-        description: 'Commit, tag or branch to measure (empty: the branch run from) — run two at once for an A/B on the same runners'
+        description: 'Full 40-character commit SHA, tag or branch to measure (empty: the branch run from; a short SHA is not found)'
+        default: ''
+      baseline:
+        description: 'Commit or tag to compare with in the same job: both builds run on one runner, their runs interleaved (empty: none)'
         default: ''
 
 permissions:
@@ -51,9 +54,10 @@ jobs:
     env:
       CONFIGURATION: ${{ inputs.configuration || 'debug' }}
     steps:
-      # 7.37: `ref` measures another build (an older commit for an A/B) with
-      # the same runners and steps; the numbers of two runs started together
-      # compare, numbers from different hours on shared runners don't.
+      # 7.37: `ref` measures another build with the same steps. `baseline`
+      # builds a second commit in this job and alternates its runs with this
+      # build's: two runners started together still differ (the same build
+      # measured 14 % apart on two VMs), runs side by side on one don't.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -82,36 +86,64 @@ jobs:
             swift build -j "$(sysctl -n hw.ncpu)"
             echo "BIN=$(swift build --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
           fi
+      - name: Build the baseline
+        if: inputs.baseline != ''
+        env:
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -eu
+          git worktree add --detach "$RUNNER_TEMP/aom-baseline" "$BASELINE"
+          cd "$RUNNER_TEMP/aom-baseline"
+          echo "BASELINE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          if [ "$CONFIGURATION" = release ]; then
+            swift build -c release -j "$(sysctl -n hw.ncpu)" -Xswiftc -DAOM_INTERNAL_PREVIEWS
+            echo "BASE_BIN=$(swift build -c release --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
+          else
+            swift build -j "$(sysctl -n hw.ncpu)"
+            echo "BASE_BIN=$(swift build --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
+          fi
       - name: Run the benchmark
         env:
           RUNS: ${{ inputs.runs || '3' }}
         run: |
           set -u
           OUT="$RUNNER_TEMP/aom-bench"; mkdir -p "$OUT"
+          BASE="${BASE_BIN:-}"; BASE_OUT="$OUT/baseline"
+          if [ -n "$BASE" ]; then mkdir -p "$BASE_OUT"; fi
           defaults write AllOfMacOS AOMHasSeenTutorial -bool true
           runner="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown), $(sysctl -n hw.ncpu) cores, $(sw_vers -productVersion), $CONFIGURATION"
           echo "RUNNER_LABEL=$runner" >> "$GITHUB_ENV"
           # Stops a preview that is still running; one that quit by itself
           # after writing its file is not an error.
           stop() { kill "$1" 2>/dev/null || true; sleep 0.5; kill -9 "$1" 2>/dev/null || true; wait "$1" 2>/dev/null || true; }
-          run_one() { # output file, extra args
-            local file="$1"; shift
+          run_one() { # binary, output file, extra args
+            local bin="$1" file="$2"; shift 2
             local dir; dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMBench-XXXX")"
-            "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-bench "$file" "$@" >/dev/null 2>&1 &
+            "$bin" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-bench "$file" "$@" >/dev/null 2>&1 &
             local pid=$!
             for _ in $(seq 1 300); do sleep 1; [ -s "$file" ] && break; kill -0 "$pid" 2>/dev/null || break; done
             stop "$pid"
             rm -rf "$dir"
             if [ -s "$file" ]; then echo "$(basename "$file"): written"; else echo "$(basename "$file"): no results" | tee -a "$OUT/failures.txt"; fi
           }
-          for i in $(seq 1 "$RUNS"); do run_one "$OUT/bench-$i.json"; run_one "$OUT/reopen-$i.json" --aom-preview-bench-reopen; done
+          pair() { # run number, file name, extra args: this build and the baseline beside it; odd runs start with this build
+            local i="$1" name="$2"; shift 2
+            if [ -z "$BASE" ]; then run_one "$BIN" "$OUT/$name" "$@"; return; fi
+            if [ $((i % 2)) -eq 1 ]; then run_one "$BIN" "$OUT/$name" "$@"; run_one "$BASE" "$BASE_OUT/$name" "$@"
+            else run_one "$BASE" "$BASE_OUT/$name" "$@"; run_one "$BIN" "$OUT/$name" "$@"; fi
+          }
+          for i in $(seq 1 "$RUNS"); do pair "$i" "bench-$i.json"; pair "$i" "reopen-$i.json" --aom-preview-bench-reopen; done
           # Idle: the preview with sample data, 30 one-second samples of CPU % and RSS (KB).
-          dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMIdle-XXXX")"
-          "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate >/dev/null 2>&1 &
-          pid=$!; sleep 15
-          for _ in $(seq 1 30); do ps -o %cpu=,rss= -p "$pid" >> "$OUT/idle.txt" || true; sleep 1; done
-          stop "$pid"
-          rm -rf "$dir"
+          idle() { # binary, output file
+            local dir; dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMIdle-XXXX")"
+            "$1" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate >/dev/null 2>&1 &
+            local pid=$!; sleep 15
+            for _ in $(seq 1 30); do ps -o %cpu=,rss= -p "$pid" >> "$2" || true; sleep 1; done
+            stop "$pid"
+            rm -rf "$dir"
+          }
+          idle "$BIN" "$OUT/idle.txt"
+          if [ -n "$BASE" ]; then idle "$BASE" "$BASE_OUT/idle.txt"; fi
           ls -la "$OUT"
       - name: Profile pages
         if: inputs.profile != ''
@@ -152,6 +184,14 @@ jobs:
             "$OUT"/bench-*.json --reopen "$OUT"/reopen-*.json --idle "$OUT/idle.txt" \
             --expect-runs "$RUNS" || status=$?
           cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${BASE_BIN:-}" ]; then
+            B="$OUT/baseline"
+            python3 -I scripts/summarize-bench.py "$B/summary.md" "$B/summary.json" "$RUNNER_LABEL, baseline $BASELINE_SHA" \
+              "$B"/bench-*.json --reopen "$B"/reopen-*.json --idle "$B/idle.txt" \
+              --expect-runs "$RUNS" || status=$?
+            python3 -I scripts/compare-bench.py "$B" "$OUT" > "$OUT/compare.md" || status=$?
+            cat "$OUT/compare.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -s "$OUT/failures.txt" ]; then echo "Runs without results:"; cat "$OUT/failures.txt"; status=1; fi
           exit "$status"
       - uses: actions/upload-artifact@v4
