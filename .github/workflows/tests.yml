@@ -96,6 +96,11 @@ jobs:
             spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
             spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
             spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      # 7.38: the XPC runner, the hardware helper and the app extensions
+      # compile app sources themselves, which the app build doesn't see.
+      # Seconds here instead of failing 25 minutes into a packaged build.
+      - name: Type-check the helpers and extensions that compile app sources
+        run: bash scripts/typecheck-external-builds.sh
       - name: Core regression checks
         run: swift test -j "$JOBS"
 

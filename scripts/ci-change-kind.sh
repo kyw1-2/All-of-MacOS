@@ -27,7 +27,7 @@ while IFS= read -r path; do
     scripts/bundle-webp.sh|scripts/build-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
     scripts/package-aom-dev.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)
       echo product; exit 0 ;;
-    AllOfMacOSTests/*|.github/workflows/tests.yml|scripts/ci-change-kind.sh)
+    AllOfMacOSTests/*|.github/workflows/tests.yml|scripts/ci-change-kind.sh|scripts/typecheck-external-builds.sh)
       kind=tests ;;
   esac
 done <<< "$files"

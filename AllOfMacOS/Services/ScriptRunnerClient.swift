@@ -11,6 +11,18 @@ protocol ScriptRunnerProtocol {
 enum ScriptRunnerKinds {
     /// "javascript" is JavaScript for Automation, run by `osascript -l JavaScript`.
     static let allowed: Set<String> = ["shell", "applescript", "javascript", "swift"]
+    /// Interpreter and leading arguments; the script file path is appended.
+    /// Only the XPC helper calls it (XPC/ScriptRunnerMain.swift, built by
+    /// XPC/build-runner.sh), so a dead-code scan of the app reports it unused.
+    static func command(for kind: String) -> (executable: String, arguments: [String])? {
+        switch kind {
+        case "swift": return ("/usr/bin/xcrun", ["swift"])
+        case "shell": return ("/bin/zsh", [])
+        case "applescript": return ("/usr/bin/osascript", [])
+        case "javascript": return ("/usr/bin/osascript", ["-l", "JavaScript"])
+        default: return nil
+        }
+    }
 }
 
 /// One connection per invocation. A helper crash never retries a script that
