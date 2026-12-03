@@ -58,7 +58,6 @@ enum FileSyncPlanner {
         var uploads: Int { operations.filter { if case .upload = $0 { true } else { false } }.count }
         var downloads: Int { operations.filter { if case .download = $0 { true } else { false } }.count }
         var deletions: Int { operations.filter { if case .deleteLocal = $0 { true } else if case .deleteRemote = $0 { true } else { false } }.count }
-        var isEmpty: Bool { operations.isEmpty && conflicts.isEmpty }
         var summary: String {
             "\(uploads) up · \(downloads) down · \(deletions) to delete · \(conflicts.count) conflicts · \(unchanged) same"
                 + (held.isEmpty ? "" : " · \(held.count) held (a side wasn't read in full)")

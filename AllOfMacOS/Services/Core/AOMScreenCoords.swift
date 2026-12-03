@@ -32,7 +32,6 @@ enum AOMScreenCoords {
     /// The primary screen's height: the flip axis between the two systems.
     static var primaryHeight: CGFloat { screenFrames.first?.height ?? 0 }
 
-    static func toAppKit(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: primaryHeight - point.y) }
     static func toAppKit(_ rect: CGRect) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }

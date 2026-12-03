@@ -13,13 +13,6 @@ struct FocusSessionHeader: View {
     @ObservedObject var settings: FocusSettingsStore
     @StateObject private var tick: AOMPageObservation
 
-    init(session: FocusSessionController, ticker: FocusTicker, settings: FocusSettingsStore) {
-        self.session = session
-        self.ticker = ticker
-        self.settings = settings
-        _tick = StateObject(wrappedValue: AOMPageObservation([ticker.aomChanges]))
-    }
-
     var body: some View {
         content.aomObserving(tick)
     }

@@ -64,8 +64,6 @@ struct PressureStageTracker {
         let boundary = Self.boundaries[min(max(stage, 1), 2) - 1]
         return min(1, max(0, (level - boundary) / (1 - boundary)))
     }
-
-    mutating func reset() { level = 0; armed = [true, true] }
 }
 
 // MARK: - Targets
@@ -242,8 +240,6 @@ final class ContinuousValueEngine {
         sink.submit(level, to: target)
         return level
     }
-
-    func reset() { positions.removeAll(); peaks.removeAll() }
 }
 
 // MARK: - Live target I/O

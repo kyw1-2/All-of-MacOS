@@ -452,9 +452,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         return status
     }
 
-    /// The latency-critical activity is held (tests, diagnostics).
-    var holdsNapGuard: Bool { napGuard.isHeld }
-
     /// Deliberate stop (any thread but main): fade out over 5 ms, wait for it
     /// up to `stopFadeTimeout`, then stop IO and destroy the IOProc. The
     /// caller destroys the aggregate and the tap afterwards.

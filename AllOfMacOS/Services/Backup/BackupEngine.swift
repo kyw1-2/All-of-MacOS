@@ -243,11 +243,6 @@ enum BackupEngine {
         }
     }
 
-    /// Every regular file and symlink under `root`, relative paths.
-    static func scan(_ root: URL, skipping skip: String? = nil) -> [String: BackupEntry] {
-        scanReport(root, skipping: skip).entries
-    }
-
     /// 7.35 (P0-01): the scan with what it couldn't read — a folder the
     /// enumerator couldn't open, an item whose attributes failed — instead of
     /// quietly leaving them out.

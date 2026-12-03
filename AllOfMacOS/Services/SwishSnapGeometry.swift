@@ -373,12 +373,6 @@ enum SwishSnap {
         static let secondary = Modifiers(rawValue: 1 << 1)
         static let screen = Modifiers(rawValue: 1 << 2)
 
-        init(flags: NSEvent.ModifierFlags) {
-            self.init(rawValue: (flags.contains(.option) ? Modifiers.general.rawValue : 0)
-                | (flags.contains(.shift) ? Modifiers.secondary.rawValue : 0)
-                | (flags.contains(.command) ? Modifiers.screen.rawValue : 0))
-        }
-
         /// The gesture modifiers of the roles held (3.3.3, F05: the keys come
         /// from `ModifierRoles`; Super and Tertiary do not change a gesture's
         /// meaning, they change where it may start and the grid).

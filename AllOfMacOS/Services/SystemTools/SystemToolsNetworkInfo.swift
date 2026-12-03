@@ -96,13 +96,6 @@ extension NetworkTools {
         let maximum: Double?
 
         var lossPercent: Int { sent > 0 ? Int((Double(sent - received) / Double(sent) * 100).rounded()) : 100 }
-
-        var summary: String {
-            guard received > 0, let average else { return "No reply (\(lossPercent)% loss)" }
-            var text = String(format: "%.1f ms average", average)
-            if let minimum, let maximum { text += String(format: " (%.1f–%.1f)", minimum, maximum) }
-            return text + " · \(lossPercent)% loss"
-        }
     }
 
     /// Five pings, at most 8 seconds in total.

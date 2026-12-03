@@ -42,16 +42,6 @@ struct ScreenRulerBitmap: @unchecked Sendable {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// Wraps existing RGBA bytes (`width * height * 4`, top row first).
-    init?(width: Int, height: Int, rgba: [UInt8], colorSpace: CGColorSpace? = nil) {
-        guard width > 0, height > 0, rgba.count == width * height * 4,
-              let space = colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        self.width = width
-        self.height = height
-        self.pixels = Data(rgba)
-        self.colorSpace = space
-    }
-
     /// Copies a capture into RGBA bytes. The capture's colour space is kept
     /// (no colour matching), so this is a plain copy and a format swizzle.
     init?(image: CGImage) {

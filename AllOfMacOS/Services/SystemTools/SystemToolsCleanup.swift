@@ -87,10 +87,6 @@ enum CleanupTools {
             ("Application Scripts", "Scripts", false)
         ]
 
-        func matches(_ fileName: String, allowNameMatch: Bool) -> Bool {
-            matchKind(fileName, allowNameMatch: allowNameMatch) != nil
-        }
-
         enum MatchKind: Equatable { case bundleID, name }
 
         /// How an entry matched: by the bundle ID (it is the app's) or only

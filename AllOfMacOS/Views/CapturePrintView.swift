@@ -22,14 +22,6 @@ final class CapturePrintOptions: NSObject {
         showsPageNumbers = defaults.object(forKey: Self.pageNumbersKey) as? Bool ?? true
         super.init()
     }
-
-    /// Transient options (not persisted).
-    init(overlap: Double, showsPageNumbers: Bool) {
-        defaults = nil
-        self.overlap = overlap
-        self.showsPageNumbers = showsPageNumbers
-        super.init()
-    }
 }
 
 /// Paginates one capture across as many pages as it needs

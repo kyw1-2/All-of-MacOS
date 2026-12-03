@@ -52,12 +52,6 @@ enum AOMFormatters {
 
     /// RFC 1123 dates (HTTP, WebDAV `getlastmodified`).
     static var rfc1123: DateFormatter { date("EEE, dd MMM yyyy HH:mm:ss zzz", timeZone: TimeZone(identifier: "GMT")!) }
-
-    static let fileBytes: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter
-    }()
 }
 
 extension Data {

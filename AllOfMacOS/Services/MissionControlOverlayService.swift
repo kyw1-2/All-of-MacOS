@@ -102,8 +102,6 @@ final class MissionControlOverlayService: ObservableObject {
     /// Monotonic (`systemUptime`): a wall-clock jump must not stretch or skip a burst.
     private var fastUntil: TimeInterval = 0
 
-    static func pollInterval(burst: Bool) -> TimeInterval { burst ? burstInterval : idleInterval }
-
     private var currentInterval: TimeInterval {
         ProcessInfo.processInfo.systemUptime < fastUntil ? Self.burstInterval : Self.idleInterval
     }

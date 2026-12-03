@@ -40,7 +40,6 @@ extension SwishSnap {
         static let command = ModifierKeys(rawValue: 1 << 3)
         /// fn / 🌐.
         static let function = ModifierKeys(rawValue: 1 << 4)
-        static let known: ModifierKeys = [.control, .option, .shift, .command, .function]
 
         /// The role keys among an event's flags; Caps Lock, numeric pad and
         /// the device-dependent bits are dropped.
@@ -52,16 +51,6 @@ extension SwishSnap {
             if flags.contains(.command) { keys.insert(.command) }
             if flags.contains(.function) { keys.insert(.function) }
             self = keys
-        }
-
-        var flags: NSEvent.ModifierFlags {
-            var flags: NSEvent.ModifierFlags = []
-            if contains(.control) { flags.insert(.control) }
-            if contains(.option) { flags.insert(.option) }
-            if contains(.shift) { flags.insert(.shift) }
-            if contains(.command) { flags.insert(.command) }
-            if contains(.function) { flags.insert(.function) }
-            return flags
         }
 
         /// Apple's order ⌃⌥⇧⌘, then "fn"; "None" when empty.
@@ -252,15 +241,6 @@ extension SwishSnap {
             case .escape: return [53]
             case .backspace: return [51]
             case .`return`: return [36, 76]
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .off: return "Off"
-            case .escape: return "Esc"
-            case .backspace: return "⌫"
-            case .`return`: return "↩"
             }
         }
     }

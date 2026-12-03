@@ -43,11 +43,6 @@ final class PinnedWindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         videoLayer.backgroundColor = NSColor.clear.cgColor
     }
 
-    init(makeStream: @escaping (SCStreamConfiguration, PinnedWindowCapture) throws -> any WindowPinCaptureStream) {
-        self.makeStream = makeStream
-        super.init()
-    }
-
     func request(_ configuration: Configuration?) {
         guard !isClosed else { return }
         guard desired != configuration else { return }

@@ -244,9 +244,6 @@ final class FilesShelfStore: ObservableObject {
         return removed
     }
 
-    @discardableResult
-    func clear() -> [(index: Int, item: FilesShelfItem)] { remove(Set(items.map(\.id))) }
-
     /// Puts removed items back where they were (Undo).
     func restore(_ removed: [(index: Int, item: FilesShelfItem)], to shelfID: UUID? = nil) {
         guard let shelfIndex = index(of: shelfID) else { return }

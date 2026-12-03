@@ -25,14 +25,6 @@ enum TextCaptureShortcutAction: String, CaseIterable, Identifiable {
         }
     }
 
-    var iconName: String {
-        switch self {
-        case .captureTextToggledLineBreaks: return "text.justify"
-        case .captureTextFromClipboard: return "doc.on.clipboard"
-        case .readQRCode: return "qrcode.viewfinder"
-        }
-    }
-
     /// TextSniper ships these unassigned; only the line-break variant gets a
     /// default, one that no CleanShot/AOM default uses (⌥⇧⌘2).
     var defaultShortcut: KeyboardShortcut? {

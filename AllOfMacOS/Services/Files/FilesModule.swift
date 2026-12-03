@@ -70,8 +70,6 @@ enum FilesModule {
         status.attention = nil
     }
 
-    static var isStarted: Bool { started }
-
     /// Shows the Drop Shelf beside the pointer (hotkey, menus, Workspace).
     static func showShelf() {
         guard AOMModuleSwitches.shared.allows(.files) else { return }

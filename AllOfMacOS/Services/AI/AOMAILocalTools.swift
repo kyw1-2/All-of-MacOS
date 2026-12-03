@@ -23,12 +23,6 @@ struct AOMAIToolResult: Equatable {
 enum AOMAILocalTools {
     static let enabledKey = "AOMAILocalTools"
 
-    /// 7.2's switch; since 7.3 `AOMAIRecordsMode` (off here means "never").
-    static var isEnabled: Bool {
-        get { AOMAIRecordsMode.current != .never }
-        set { AOMAIRecordsMode.current = newValue ? .mentions : .never }
-    }
-
     enum Source: String, CaseIterable {
         case wiki, memories, claude_sessions, codex_sessions, aom_chats, shell_history, agent_docs
         /// 7.3: ~/.ssh/config and known_hosts, only with @ssh (7.2 searched
@@ -667,8 +661,6 @@ enum AOMAILocalTools {
         return AOMAIToolResult(text: "\(tilde(full, home: home)) — \(items.count) item(s)\n" + rows.joined(separator: "\n"),
                                summary: "Listed \(tilde(full, home: home))")
     }
-
-    static func findFiles(_ name: String, home: URL) -> AOMAIToolResult { findFiles(name, in: [home], home: home) }
 
     /// 7.3 (Codex 7.2.3 report, B20): mdfind's output is read line by line
     /// while it runs and every path is dated as it arrives, keeping the 40

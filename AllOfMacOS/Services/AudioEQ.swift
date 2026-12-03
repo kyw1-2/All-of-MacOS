@@ -91,11 +91,6 @@ struct AudioEQ: Equatable {
                     1 + alpha / A, -2 * cosw0, 1 - alpha / A)
     }
 
-    /// The first stage's ten bands (0 dB bands included).
-    var coefficients: [Coefficients] {
-        (0..<10).map { Self.bandCoefficients(band: $0, gainDb: gains[$0], sampleRate: sampleRate) }
-    }
-
     /// Every biquad that does something, in processing order: the curve's
     /// nonzero bands, then the device stage's.
     var sections: [Coefficients] {
@@ -154,58 +149,6 @@ struct AudioEQ: Equatable {
         }
         return maximum > 1.0001 ? Float(1 / (maximum * 1.01)) : 1
     }
-
-    /// One biquad over a deinterleaved run. Pure: state comes in and goes out.
-    static func runBiquad(_ c: Coefficients, input: [Float], state: (Float, Float)) -> ([Float], (Float, Float)) {
-        var x1 = state.0, x2 = state.1
-        var y1: Float = 0, y2: Float = 0
-        var output = [Float](repeating: 0, count: input.count)
-        for index in input.indices {
-            let x0 = input[index]
-            let y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
-            output[index] = y0
-            x2 = x1; x1 = x0; y2 = y1; y1 = y0
-        }
-        return (output, (x1, x2))
-    }
-
-    /// Whole EQ over a mono run — the unit-test surface (allocates freely).
-    /// Zero-dB bands are skipped entirely: they are identities, and running
-    /// them anyway costs float rounding for no effect.
-    func process(_ input: [Float]) -> [Float] {
-        var signal = input
-        for c in sections {
-            (signal, _) = Self.runBiquad(c, input: signal, state: (0, 0))
-        }
-        return signal
-    }
-
-    /// Realtime variant: reuses caller-owned scratch buffers, zero allocation
-    /// beyond computing the sections (callers precompute when it matters).
-    func process(into output: UnsafeMutablePointer<Float32>, input: UnsafePointer<Float32>, frames: Int,
-                 scratch: UnsafeMutablePointer<Float32>) {
-        guard isEnabled, frames > 0 else {
-            for frame in 0..<frames { output[frame] = input[frame] }
-            return
-        }
-        var source: UnsafePointer<Float32> = input
-        var usingScratch = false
-        for c in sections {
-            var x1: Float = 0, x2: Float = 0, y1: Float = 0, y2: Float = 0
-            let destination = usingScratch ? output : scratch
-            for frame in 0..<frames {
-                let x0 = source[frame]
-                let y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
-                destination[frame] = y0
-                x2 = x1; x1 = x0; y2 = y1; y1 = y0
-            }
-            source = UnsafePointer(usingScratch ? output : scratch)
-            usingScratch.toggle()
-        }
-        if source != output {
-            for frame in 0..<frames { output[frame] = source[frame] }
-        }
-    }
 }
 
 /// Each session owns two channel histories which survive IO callbacks.
@@ -256,16 +199,6 @@ final class AudioEQProcessor {
     }
 
     var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
-
-    func reset() { for i in 0..<(max(1, sectionCount) * 4) { state[i] = 0 } }
-
-    /// Per-sample entry point (tests and non-realtime callers).
-    func process(_ sample: Float, channel: Int) -> Float {
-        guard (0..<2).contains(channel) else { return 0 }
-        var value = sample.isFinite ? sample : 0
-        withUnsafeMutablePointer(to: &value) { process($0, frames: 1, channel: channel) }
-        return value
-    }
 
     /// In place over one deinterleaved channel.
     func process(_ buffer: UnsafeMutablePointer<Float>, frames: Int, channel: Int) {

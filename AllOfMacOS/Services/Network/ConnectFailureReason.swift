@@ -73,18 +73,6 @@ enum ConnectFailureReason: Equatable {
         }
     }
 
-    /// The one next step, as a button title.
-    var action: String {
-        switch self {
-        case .offline: "Open Network Settings"
-        case .timeout, .serverError, .rateLimited, .other: "Try Again"
-        case .clockSkew: "Set Date & Time Automatically"
-        case .cannotFindServer, .refused: "Check the Address"
-        case .auth: "Check the Key"
-        case .insecure: "Open Network Settings"
-        }
-    }
-
     /// The System Settings pane for actions that open one.
     var settingsURL: URL? {
         switch self {

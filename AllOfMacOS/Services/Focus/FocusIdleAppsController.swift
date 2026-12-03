@@ -158,12 +158,6 @@ final class FocusIdleAppsController: ObservableObject {
         relieving = false
     }
 
-    func tearDown() {
-        deactivate()
-        pressureSource?.cancel()
-        pressureSource = nil
-    }
-
     // MARK: Events (public for tests)
 
     func appActivated(bundleID: String?, pid: pid_t?) {

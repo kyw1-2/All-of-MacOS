@@ -39,12 +39,6 @@ enum FilesFolderLists {
     static let recentJumpLimit = 12
     static let recentLimit = 8
 
-    /// Favourites in the person's order, each folder once (the first wins),
-    /// spelled in their comparable form.
-    static func favorites(_ paths: [String], home: String = NSHomeDirectory()) -> [String] {
-        unique(paths.map { FilesPath.key($0, home: home) })
-    }
-
     /// Finder windows front to back, one entry per folder.
     static func finderFolders(_ paths: [String], home: String = NSHomeDirectory()) -> [String] {
         unique(paths.map { FilesPath.key($0, home: home) }.filter { !$0.isEmpty })
@@ -120,17 +114,6 @@ final class FilesRecentFolderStore: ObservableObject {
         save()
     }
 
-    func remove(_ path: String) {
-        let key = FilesPath.key(path)
-        jumps.removeAll { FilesPath.key($0.path) == key }
-        save()
-    }
-
-    func clear() {
-        jumps = []
-        save()
-    }
-
     static func load(from url: URL) -> [FilesRecentJump] {
         guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = JSONDecoder()
@@ -174,7 +157,4 @@ enum FilesAtomicWriter {
             }
         }
     }
-
-    /// Waits for pending writes (tests).
-    static func flush() { queue.sync {} }
 }

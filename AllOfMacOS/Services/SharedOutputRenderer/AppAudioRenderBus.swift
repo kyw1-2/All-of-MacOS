@@ -422,8 +422,6 @@ final class AppAudioRenderBus {
     /// render thread only, the one in use.
     private let limiterReleaseBits = AudioAtomicCounter()
     private var appliedReleaseBits: UInt64 = 0
-    /// 3.3.4: whether this bus levels before its limiter (a network bus).
-    var levels: Bool { leveler != nil }
     init(ceiling: Float = AppAudioRenderBus.ceiling, truePeak: Bool = false, releaseSeconds: Double = 0.025,
          leveling: Bool = false) {
         baseRelease = releaseSeconds.isFinite ? min(2, max(0.005, releaseSeconds)) : 0.025

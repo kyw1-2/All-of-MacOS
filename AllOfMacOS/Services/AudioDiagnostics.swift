@@ -193,8 +193,6 @@ final class AudioEventRing {
         free(block)
     }
 
-    var isWired: Bool { wired }
-
     @inline(__always) private func word(_ slot: Int, _ field: Int) -> UnsafeMutablePointer<UInt64> {
         words + 1 + slot * Self.fields + field
     }

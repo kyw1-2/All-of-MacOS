@@ -12,27 +12,8 @@ enum AOMAX {
     }
 
     static func string(_ element: AXUIElement, _ name: String) -> String? { attribute(element, name) as? String }
-    static func bool(_ element: AXUIElement, _ name: String) -> Bool? { attribute(element, name) as? Bool }
 
     static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? { cast(attribute(element, name)) }
-
-    static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
-        (attribute(element, name) as? [AnyObject])?.compactMap { cast($0) } ?? []
-    }
-
-    static func point(_ element: AXUIElement, _ name: String = kAXPositionAttribute) -> CGPoint? {
-        value(attribute(element, name), .cgPoint, CGPoint.zero)
-    }
-
-    static func size(_ element: AXUIElement, _ name: String = kAXSizeAttribute) -> CGSize? {
-        value(attribute(element, name), .cgSize, CGSize.zero)
-    }
-
-    /// Position and size together, in AX (top-left) coordinates.
-    static func frame(_ element: AXUIElement) -> CGRect? {
-        guard let origin = point(element), let size = size(element) else { return nil }
-        return CGRect(origin: origin, size: size)
-    }
 
     /// The app's focused window, asked with a short answer limit.
     static func focusedWindow(pid: pid_t, timeout: Float = 0.1) -> AXUIElement? {

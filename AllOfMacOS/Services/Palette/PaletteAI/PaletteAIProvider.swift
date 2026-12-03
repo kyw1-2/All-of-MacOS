@@ -19,14 +19,6 @@ enum PaletteAIProvider: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .claude: return "sparkle"
-        case .codex: return "chevron.left.forwardslash.chevron.right"
-        case .dsh: return "water.waves"
-        }
-    }
-
     /// Where the CLI is on this Mac: the user's own launcher first
     /// (~/.local/bin/claude routes like their terminal), then the installs.
     var candidates: [String] {

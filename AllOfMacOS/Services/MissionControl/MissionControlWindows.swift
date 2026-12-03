@@ -70,12 +70,6 @@ enum MissionControlWindows {
         return found
     }
 
-    /// The thumbnail under a point (Accessibility coordinates): the smallest holding it.
-    static func thumbnail(at point: CGPoint, in thumbnails: [MissionControlThumbnail]) -> MissionControlThumbnail? {
-        thumbnails.filter { $0.frame.contains(point) }
-            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
-    }
-
     /// A window a thumbnail may stand for.
     struct Candidate: Equatable {
         let pid: pid_t

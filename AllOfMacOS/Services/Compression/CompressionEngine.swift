@@ -31,15 +31,6 @@ enum CompressionEngine {
     private static let worker = DispatchQueue(label: "com.kyw.allofmacos.compress", qos: .userInitiated)
     static let packageTypes: [UTType] = [.image, .pdf, .movie]
 
-    static func image(_ data: Data, format: ImageFormat = .heic, pixels: Int = 2560, quality: Double = 0.8) async throws -> Data {
-        try await background {
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw Failure.cannotEncode }
-            let output = try encode(source, format: format, pixels: pixels, quality: quality)
-            guard output.count < data.count else { throw Failure.notSmaller }
-            return output
-        }
-    }
-
     static func compressedCopy(of source: URL, format: ImageFormat) async throws -> URL {
         let values = try source.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true, let type = values.contentType, let size = values.fileSize else { throw Failure.unsupported }

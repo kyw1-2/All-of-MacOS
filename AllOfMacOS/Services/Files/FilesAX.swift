@@ -20,10 +20,6 @@ enum FilesAX {
         value(element, attribute) as? String
     }
 
-    static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
-        value(element, attribute) as? Bool
-    }
-
     static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         guard let value = value(element, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)

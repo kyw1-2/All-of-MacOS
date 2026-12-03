@@ -154,6 +154,4 @@ final class ClipboardMeaningIndex {
         }
         return scored.sorted { $0.1 > $1.1 }.map(\.0)
     }
-
-    func forget() { vectors.removeAll() }
 }

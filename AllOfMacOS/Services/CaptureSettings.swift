@@ -429,12 +429,6 @@ enum CaptureSettings {
         }
     }
 
-    /// ScreenCaptureKit system audio is opt-in; older installations remain silent.
-    static var recordSystemAudio: Bool {
-        get { recordingAudioSource == .computer || recordingAudioSource == .computerAndMicrophone }
-        set { recordingAudioSource = newValue ? .computer : .off }
-    }
-
     static var recordingAudioSource: RecordingAudioSource {
         get {
             if let raw = d.string(forKey: Key.recordingAudioSource),

@@ -112,12 +112,6 @@ enum SystemStatus {
         let healthPercent: Int?
         /// Minutes, when macOS has an estimate.
         let minutesRemaining: Int?
-
-        var state: String {
-            if isCharging { return "Charging" }
-            if onPower { return "On power" }
-            return "On battery"
-        }
     }
 
     /// Reads the AppleSmartBattery registry properties (the same dictionary
@@ -317,7 +311,6 @@ final class SystemStatusMonitor: ObservableObject {
     var battery: SystemStatus.Battery? { snapshot.battery }
     var hasBattery: Bool { snapshot.hasBattery }
     var uptime: TimeInterval { snapshot.uptime }
-    var thermal: ProcessInfo.ThermalState { snapshot.thermal }
     var address: SystemStatus.InterfaceAddress? { snapshot.address }
     var wifiSSID: String? { snapshot.wifiSSID }
     var networkKind: String? { snapshot.networkKind }

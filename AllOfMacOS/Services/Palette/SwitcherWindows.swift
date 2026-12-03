@@ -327,8 +327,6 @@ final class SwitcherThumbnailCache: @unchecked Sendable {
         cache.setObject(CGImageBox(image), forKey: NSNumber(value: windowID), cost: image.bytesPerRow * image.height)
     }
 
-    func removeAll() { cache.removeAllObjects() }
-
     /// Twice the card size (Retina), never larger than the window.
     static let pixelSize = CGSize(width: 352, height: 224)
 

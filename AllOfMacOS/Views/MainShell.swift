@@ -752,7 +752,6 @@ enum AOMDiagnosticsNames {
     static let console = "Diagnostics Console"
     static let touchVisualizer = "Touch Visualizer"
     static let symbol = "stethoscope"
-    static let help = "Diagnostics Console and Touch Visualizer (also in the Window menu)"
     /// Words a selection inspector uses, which the diagnostics controls must not.
     static let inspectorWords = ["inspect", "inspector"]
 }

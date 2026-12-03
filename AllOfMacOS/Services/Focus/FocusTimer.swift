@@ -45,18 +45,6 @@ struct FocusPlan: Codable, Equatable {
 
     init() {}
 
-    init(focusMinutes: Int, breakMinutes: Int, longBreakMinutes: Int = 15, sessionsBeforeLongBreak: Int = 4,
-         breaksEnabled: Bool = true, longBreaksEnabled: Bool = true, autoStartsNextSession: Bool = false) {
-        self.focusMinutes = focusMinutes
-        self.breakMinutes = breakMinutes
-        self.longBreakMinutes = longBreakMinutes
-        self.sessionsBeforeLongBreak = sessionsBeforeLongBreak
-        self.breaksEnabled = breaksEnabled
-        self.longBreaksEnabled = longBreaksEnabled
-        self.autoStartsNextSession = autoStartsNextSession
-        self = normalized
-    }
-
     enum CodingKeys: String, CodingKey {
         case focusMinutes, breakMinutes, longBreakMinutes, sessionsBeforeLongBreak
         case breaksEnabled, longBreaksEnabled, autoStartsNextSession
@@ -187,14 +175,6 @@ enum FocusTimerEvent: Equatable {
     case skipped(FocusPhase, at: Date)
     case stopped(FocusPhase, at: Date)
     case logged(FocusLogEntry)
-
-    var date: Date? {
-        switch self {
-        case .started(_, let at), .paused(_, let at), .resumed(_, let at),
-             .completed(_, let at), .skipped(_, let at), .stopped(_, let at): return at
-        case .logged(let entry): return entry.end
-        }
-    }
 }
 
 /// The focus session state machine (Session, Flow, Raycast Focus): idle →

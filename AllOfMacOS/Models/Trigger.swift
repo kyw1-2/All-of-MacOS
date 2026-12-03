@@ -422,62 +422,6 @@ struct Trigger: Identifiable, Codable, Hashable {
 enum TriggerSortMode: String, CaseIterable { case manual = "Manual", alphabetical = "Alphabetical" }
 
 enum TriggerListQuery {
-    static func tokens(_ query: String) -> [String] {
-        var result: [String] = []; var token = ""; var quoted = false; var escaped = false
-        for char in query {
-            if escaped { token.append(char); escaped = false }
-            else if char == "\\" { escaped = true }
-            else if char == "\"" { quoted.toggle() }
-            else if char.isWhitespace && !quoted {
-                if !token.isEmpty { result.append(token); token = "" }
-            } else { token.append(char) }
-        }
-        if escaped { token.append("\\") }
-        if !token.isEmpty { result.append(token) }
-        return result
-    }
-    static func scopeLabel(_ trigger: Trigger, preset: Preset) -> String {
-        if let id = trigger.activationGroupID {
-            return preset.activationGroups.first { $0.id == id }?.name ?? "Missing group"
-        }
-        return preset.appTargets.first { $0.bundleID == trigger.appBundleID }?.name ?? trigger.appBundleID ?? "All Apps"
-    }
-    static func matches(_ trigger: Trigger, query: String, preset: Preset) -> Bool {
-        let actions = ActionTree.rows(trigger.actions).flatMap { [$0.action.displayName, $0.action.actionType.rawValue] }.joined(separator: " ")
-        let scope = scopeLabel(trigger, preset: preset)
-        let group = preset.activationGroups.first { $0.id == trigger.activationGroupID }
-        let app = trigger.activationGroupID == nil ? scope + " " + (trigger.appBundleID ?? "All Apps") : ""
-        let all = [trigger.displayName, trigger.input.displayName, actions, scope, trigger.notes, trigger.folder ?? ""].joined(separator: " ")
-        func contains(_ text: String, _ value: String) -> Bool { text.localizedStandardContains(value) }
-        return tokens(query).allSatisfy { token in
-            let parts = token.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard parts.count == 2 else { return contains(all, token) }
-            let value = String(parts[1]); guard !value.isEmpty else { return false }
-            switch parts[0].lowercased() {
-            case "app": return contains(app, value)
-            case "group": return contains([group?.name ?? "", trigger.folder ?? ""].joined(separator: " "), value)
-            case "folder": return contains(trigger.folder ?? "", value)
-            case "notes": return contains(trigger.notes, value)
-            case "action": return contains(actions, value)
-            case "type":
-                let alias: String
-                switch trigger.input.category {
-                case .normalMouse: alias = "mouse normal mouse"
-                case .drawings: alias = "drawing drawings mouse gestures"
-                case .otherTriggers: alias = "other named automation automations"
-                default: alias = trigger.input.category.rawValue
-                }
-                return contains(alias, value)
-            case "enabled":
-                switch value.lowercased() {
-                case "no", "false", "0": return !trigger.isEnabled
-                case "yes", "true", "1": return trigger.isEnabled
-                default: return false
-                }
-            default: return contains(all, token)
-            }
-        }
-    }
     static func sorted(_ triggers: [Trigger], mode: TriggerSortMode) -> [Trigger] {
         triggers.sorted {
             if $0.isFavorite != $1.isFavorite { return $0.isFavorite }

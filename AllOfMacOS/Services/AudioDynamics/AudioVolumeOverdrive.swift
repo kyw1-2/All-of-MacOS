@@ -67,8 +67,6 @@ final class AudioVolumeOverdrive {
     /// through untouched. Render thread.
     var latencyFrames: Int { engagement > 0 ? limiter.latencyFrames : 0 }
 
-    var isActive: Bool { engagement > 0 || current != 1 }
-
     /// Switches the limiter's release in place when the app's output becomes
     /// (or stops being) an AirPlay receiver. 3.3.2 review: MixerBox used to
     /// switch to a second Overdrive whose delay line still held whatever it

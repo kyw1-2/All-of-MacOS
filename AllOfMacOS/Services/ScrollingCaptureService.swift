@@ -193,34 +193,6 @@ final class ScrollingCaptureService {
     }
 
 
-    /// Appends the non-overlapping part of `next` below `current`.
-    nonisolated static func append(_ next: CGImage, to current: CGImage, shift: Int) -> CGImage? {
-        // 7.27: the band comes from `next`, so the shift is checked against its
-        // height (it was `current`, which only grows), and both widths match.
-        guard shift > 0, shift < next.height, current.width == next.width else { return current }
-        // Scrolling down by `shift` rows moves the content up, so the rows that
-        // were not already visible are the bottom `shift` rows of the new frame —
-        // not the remaining height, which is what an inverted reading would give.
-        let added = shift
-        let width = current.width
-        let newHeight = current.height + added
-        guard newHeight <= 16384, width <= 16384,
-              Int64(width) * Int64(newHeight) <= 100_000_000 else { return nil }
-        guard let context = CGContext(data: nil, width: width, height: current.height + added,
-                                      bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        // Draw the accumulated image at the top and the new band below it. The
-        // band is taken from the bottom `added` rows of the new frame, which is
-        // exactly the part that was not already covered.
-        context.draw(current, in: CGRect(x: 0, y: added, width: width, height: current.height))
-        guard let band = next.cropping(to: CGRect(x: 0, y: next.height - added, width: width, height: added)) else {
-            return current
-        }
-        context.draw(band, in: CGRect(x: 0, y: 0, width: width, height: added))
-        return context.makeImage()
-    }
-
     // MARK: - Band stitching (7.27)
 
     /// Keeps the first frame and each new band, and draws the final image

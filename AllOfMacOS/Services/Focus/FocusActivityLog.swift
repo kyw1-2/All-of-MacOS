@@ -100,11 +100,6 @@ final class FocusActivityStore: ObservableObject {
         save()
     }
 
-    func replace(with items: [FocusActivity]) {
-        self.items = items.sorted { $0.date > $1.date }
-        save()
-    }
-
     private func save() {
         guard problem?.blocksSaving != true else { return }
         FocusStorage.save(items, named: Self.fileName, in: directory)

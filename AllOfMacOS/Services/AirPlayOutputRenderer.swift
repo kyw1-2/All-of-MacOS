@@ -309,18 +309,6 @@ final class AirPlayOutputRenderer {
         case lost
     }
 
-    /// nil arguments are reads that failed; a failed read on a live device is
-    /// treated as transient (the health check catches a real stall).
-    /// One configured rate for both readings (kept for existing callers).
-    static func classify(alive: UInt32?, frames: UInt32?, nominalRate: Double?, deviceRate: Double?,
-                         channels: UInt32?, configuredRate: Double, configuredFrames: UInt32,
-                         configuredChannels: UInt32) -> ConfigurationChange {
-        classify(alive: alive, frames: frames, nominalRate: nominalRate, deviceRate: deviceRate, channels: channels,
-                 baseline: ConfigurationBaseline(nominalRate: configuredRate, deviceRate: configuredRate,
-                                                 channels: configuredChannels),
-                 configuredFrames: configuredFrames)
-    }
-
     /// What the device reported once the current format was applied. Each
     /// reading is compared with the same reading taken then: the device's
     /// nominal rate and the AUHAL's hardware format can legitimately differ,

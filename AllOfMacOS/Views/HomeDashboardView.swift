@@ -1420,14 +1420,6 @@ enum WorkspaceHeroState: Equatable {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .running: return "checkmark.circle.fill"
-        case .paused: return "pause.circle.fill"
-        case .blocked: return "exclamationmark.triangle.fill"
-        }
-    }
-
     var sentence: String {
         switch self {
         case .running: return "AOM is running"

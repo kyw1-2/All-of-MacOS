@@ -61,13 +61,6 @@ struct ActivationGroup: Identifiable, Codable, Hashable {
         return conditions.isSatisfied(by: ActivationConditionsContext.current(
             needsWindows: !(conditions.requiresWindowOfBundleID ?? "").isEmpty))
     }
-
-    /// App scope and conditions against a given snapshot (pure, for tests).
-    func matches(_ bundleID: String?, snapshot: ActivationConditions.Snapshot) -> Bool {
-        guard isEnabled, let bundleID,
-              (appliesToAllApps || includedBundleIDs.contains(bundleID)) && !excludedBundleIDs.contains(bundleID) else { return false }
-        return conditions?.isSatisfied(by: snapshot) ?? true
-    }
 }
 
 /// Optional drag activation zones, normalized to the pointer display's visible area.
@@ -333,19 +326,6 @@ struct Preset: Identifiable, Codable {
                 if ai != bi { return ai < bi }
                 return a.order == b.order ? a.displayName < b.displayName : a.order < b.order
             }
-    }
-
-    func triggers(for appTarget: AppTarget, category: TriggerCategory) -> [Trigger] {
-        triggers.filter { trigger in
-            trigger.input.category == category &&
-            trigger.activationGroupID == nil &&
-            trigger.appBundleID == appTarget.bundleID
-        }.sorted { $0.order < $1.order }
-    }
-
-    func triggers(forGroup id: UUID, category: TriggerCategory) -> [Trigger] {
-        triggers.filter { $0.activationGroupID == id && $0.input.category == category }
-            .sorted { $0.order < $1.order }
     }
 
     func movePeers(of trigger: Trigger) -> [Trigger] {

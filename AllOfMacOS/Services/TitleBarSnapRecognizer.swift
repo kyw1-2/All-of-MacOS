@@ -12,9 +12,6 @@ struct SwishSnapHistory {
         /// almost-maximize), so the next swipe moves on from there even when
         /// a size-limited app is not exactly the cell's size.
         var place: SwishSnap.Place? = nil
-
-        /// The tiling layout of `place`, when it has one.
-        var layout: CustomSnapZone.Layout? { place?.layout }
     }
 
     private(set) var entries: [String: Entry] = [:]

@@ -58,24 +58,6 @@ enum AOMMainTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var iconName: String {
-        switch self {
-        case .home: return "house.fill"
-        case .gestures: return "hand.tap.fill"
-        case .snapping: return "rectangle.split.2x2.fill"
-        case .capture: return "camera.viewfinder"
-        case .clipboard: return "doc.on.clipboard.fill"
-        case .audio: return "waveform"
-        case .tools: return "wrench.and.screwdriver.fill"
-        case .insights: return "chart.xyaxis.line"
-        case .folderRules: return "folder.badge.gearshape"
-        case .textActions: return "character.cursor.ibeam"
-        case .files: return "folder.fill"
-        case .focus: return "timer"
-        case .menuBar: return "menubar.rectangle"
-        }
-    }
-
     /// Outline symbol for the sidebar (the system tints it with the accent).
     var sidebarSymbol: String {
         switch self {

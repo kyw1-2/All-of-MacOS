@@ -100,12 +100,6 @@ struct AOMLauncherTheme: Identifiable, Equatable {
 
     var accentColor: Color? { accent.map { Color(nsColor: $0) } }
 
-    /// Two colours for a swatch: the base it shows in, and its accent.
-    var swatch: (base: Color, accent: Color) {
-        let base = scheme == .light ? lightBase : darkBase
-        return (Color(nsColor: base), Color(nsColor: accent ?? .controlAccentColor))
-    }
-
     var schemeLabel: String {
         switch scheme {
         case .system: return "Light or dark with macOS"

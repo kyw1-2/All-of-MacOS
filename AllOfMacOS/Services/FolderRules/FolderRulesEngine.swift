@@ -451,8 +451,6 @@ final class FolderRulesEngine: ObservableObject {
         if on { schedulePass(nil, after: 0.5) }
     }
 
-    func folder(_ id: UUID?) -> FolderRuleFolder? { id.flatMap(config.folder) }
-
     /// Adds a folder to watch. Refuses the inside of packages and duplicates.
     @discardableResult
     func addFolder(_ url: URL) -> Result<FolderRuleFolder, FolderRuleFailure> {

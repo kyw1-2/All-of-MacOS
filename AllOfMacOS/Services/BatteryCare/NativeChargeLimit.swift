@@ -76,10 +76,6 @@ final class NativeChargeLimit {
         return State(percent: Int(percent), enabled: true)
     }
 
-    func limit80(_ on: Bool) throws -> State {
-        on ? try setLimit(80) : try disableLimit()
-    }
-
     /// 6.10: any limit macOS takes (80–100 %), read back before reporting.
     func setLimit(_ percent: Int) throws -> State {
         guard (80...100).contains(percent) else {

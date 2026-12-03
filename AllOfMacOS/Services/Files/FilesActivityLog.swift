@@ -46,6 +46,4 @@ final class FilesActivityLog: ObservableObject {
         entries[index].retry = nil
         action?()
     }
-
-    func clear() { entries.removeAll() }
 }

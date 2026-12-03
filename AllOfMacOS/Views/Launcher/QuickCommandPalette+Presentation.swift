@@ -523,11 +523,6 @@ extension QuickCommandPalette {
         .accessibilityElement(children: .combine)
     }
 
-    static func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
-    }
-
     /// The result of an action that kept the screen ("Asked Safari to quit").
     private func noticeLine(_ text: String) -> some View {
         HStack(spacing: AOMSpace.x2) {

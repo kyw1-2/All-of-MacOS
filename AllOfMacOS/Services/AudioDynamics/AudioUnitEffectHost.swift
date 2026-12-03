@@ -54,7 +54,6 @@ final class AudioUnitEffectHost {
 
     /// Hosts alive (tests check that swapped-out ones are released).
     private static let liveCount = AudioAtomicCounter()
-    static var live: Int { Int(liveCount.load()) }
 
     let choice: Choice
     let maximumFrames: Int

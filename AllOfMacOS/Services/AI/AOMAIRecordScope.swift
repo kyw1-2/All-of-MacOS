@@ -46,16 +46,6 @@ enum AOMAIEgress: Equatable {
         case .agent(let processor): return "\(provider.title) · reads with its own access · answered by \(processor)"
         }
     }
-
-    /// A short word for the transcript line.
-    var short: String {
-        switch self {
-        case .onDevice: return "On device"
-        case .loopbackProxy: return "Via local proxy (external)"
-        case .external(let host): return host
-        case .agent(let processor): return "Agent → \(processor)"
-        }
-    }
 }
 
 extension AOMAIProvider {

@@ -48,12 +48,6 @@ enum ActionFlowState {
         lock.lock(); defer { lock.unlock() }
         return debounces[id] == token
     }
-
-    static func reset() {
-        lock.lock(); defer { lock.unlock() }
-        cycle.removeAll(); toggles.removeAll(); debounces.removeAll()
-        now = { ProcessInfo.processInfo.systemUptime }
-    }
 }
 
 /// Finds triggers named by Enable / Disable Trigger.

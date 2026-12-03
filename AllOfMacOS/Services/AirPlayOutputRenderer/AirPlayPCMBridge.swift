@@ -163,7 +163,6 @@ final class AirPlayPCMBridge {
         result["touchedCodeBytes"] = AudioRealtimeMemory.touchedCodeBytes
         return result
     }
-    func discard() { queue.requestClear() }
     /// Host ticks of the mix clock's last block and its size (3.3.3): the
     /// HAL callback counts that block as arriving over its period.
     private let pushTick = AudioAtomicCounter()

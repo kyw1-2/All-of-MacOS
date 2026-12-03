@@ -173,8 +173,4 @@ final class PaletteQuicklinkStore: ObservableObject {
         self.links = links
         PaletteQuicklinks.save(links, to: defaults)
     }
-
-    func reload() {
-        links = PaletteQuicklinks.load(from: defaults)
-    }
 }

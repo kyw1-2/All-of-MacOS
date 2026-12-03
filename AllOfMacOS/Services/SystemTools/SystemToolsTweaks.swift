@@ -79,9 +79,6 @@ struct SystemTweak: Equatable, Identifiable {
     static let screenshotFolder = SystemTweak(id: "shotfolder", domain: screenshots, key: "location",
                                               kind: .path(defaultValue: "~/Desktop"), apply: .nextScreenshot)
 
-    static let all: [SystemTweak] = [showAllExtensions, pathBar, statusBar, fullPathInTitle, dockActiveAppsOnly,
-                                     dockInstantAutoHide, dockRecentApps, screenshotShadows, screenshotFormat, screenshotFolder]
-
     // MARK: Reading
 
     /// The tile's on/off state for flag and number tweaks; nil for the others.

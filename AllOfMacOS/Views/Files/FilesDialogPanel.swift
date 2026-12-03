@@ -19,8 +19,6 @@ final class FilesDialogPanelController {
         self.model = model
     }
 
-    var isVisible: Bool { panel?.isVisible == true }
-
     func attach(to axFrame: CGRect) {
         hideWork?.cancel()
         dialogFrame = axFrame

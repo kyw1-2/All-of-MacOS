@@ -23,8 +23,6 @@ enum AOMRegexCache {
         return compiled
     }
 
-    static var count: Int { lock.lock(); defer { lock.unlock() }; return cache.count }
-
     /// 7.27: a user pattern that a backtracking engine can take exponential
     /// time on: a quantified group that itself repeats (`(a+)+`, `(\w*)*`,
     /// `(.+){2,}`).

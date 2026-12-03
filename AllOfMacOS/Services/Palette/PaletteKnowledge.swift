@@ -132,11 +132,6 @@ final class PaletteKnowledgeStore {
         save()
     }
 
-    func reset() {
-        knowledge = PaletteKnowledge()
-        defaults.removeObject(forKey: Self.defaultsKey)
-    }
-
     private func save() {
         if let data = try? JSONEncoder().encode(knowledge) { defaults.set(data, forKey: Self.defaultsKey) }
     }

@@ -90,10 +90,6 @@ final class FilesDragMonitor {
     private var monitor: Any?
     private weak var pressed: FilesFileDragSource.DragView?
 
-    /// How many drag views are registered (tests).
-    var count: Int { views.values.filter { $0.view != nil }.count }
-    var isMonitoring: Bool { monitor != nil }
-
     func add(_ view: FilesFileDragSource.DragView) {
         views[ObjectIdentifier(view)] = Weak(view: view)
         guard monitor == nil else { return }

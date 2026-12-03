@@ -340,7 +340,6 @@ enum StorageSunburstLayout {
         let end: Double
         let index: Int
         var id: StorageNode.ID { node.id }
-        var span: Double { end - start }
     }
 
     /// Segments under `root` to `depth` rings, skipping slivers under a

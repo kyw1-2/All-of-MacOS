@@ -277,7 +277,6 @@ enum Homebrew {
 
     enum ServiceAction: String, CaseIterable, Sendable {
         case start, stop, restart
-        var title: String { rawValue.capitalized }
         var progressive: String {
             switch self {
             case .start: return "Starting"

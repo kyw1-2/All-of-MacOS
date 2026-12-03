@@ -108,13 +108,6 @@ enum FocusAppCatalog {
         return image
     }
 
-    static func name(for bundleID: String, fallback: String) -> String {
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
-           let name = running.localizedName { return name }
-        if let url = url(for: bundleID) { return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "") }
-        return fallback
-    }
-
     /// Running regular apps (not AOM, not Finder), sorted by name, for the
     /// Add App menus.
     static func runningChoices() -> [FocusAppRef] {

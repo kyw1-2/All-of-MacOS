@@ -432,14 +432,4 @@ final class FocusSessionController: ObservableObject {
     private func persist() {
         FocusStorage.save(Persisted(timer: timer, effects: effects), named: Self.stateFileName, in: directory)
     }
-
-    /// Stops timers and observers (tests, termination).
-    func tearDown() {
-        tickTimer?.invalidate(); tickTimer = nil
-        midnightTimer?.invalidate(); midnightTimer = nil
-        for observer in sessionObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
-        sessionObservers.removeAll()
-        if let distractionObserver { NSWorkspace.shared.notificationCenter.removeObserver(distractionObserver) }
-        distractionObserver = nil
-    }
 }

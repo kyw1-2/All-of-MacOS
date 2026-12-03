@@ -13,7 +13,6 @@ struct BoundedLRUCache<Key: Hashable, Value> {
     private var entries: [Key: Entry] = [:]
     private var clock: UInt64 = 0
     private(set) var totalCost = 0
-    var count: Int { entries.count }
 
     init(countLimit: Int, costLimit: Int = .max) {
         self.countLimit = max(0, countLimit)
@@ -52,12 +51,6 @@ struct BoundedLRUCache<Key: Hashable, Value> {
         guard let removed = entries.removeValue(forKey: key) else { return nil }
         totalCost -= removed.cost
         return removed.value
-    }
-
-    mutating func removeAll() {
-        entries.removeAll()
-        totalCost = 0
-        clock = 0
     }
 
     private mutating func nextAccess() -> UInt64 {

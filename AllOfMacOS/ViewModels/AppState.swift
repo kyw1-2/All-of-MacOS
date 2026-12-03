@@ -221,14 +221,6 @@ class AppState: ObservableObject {
                                          groups: currentPreset.activationGroups)
     }
 
-    /// Scope remains independent from the selected category. `All` is a view
-    /// over the same persisted triggers, never a separate trigger scope.
-    func triggers(in category: TriggerCategory) -> [Trigger] {
-        currentPreset.overviewTriggers(for: selectedAppTarget,
-                                       groupID: selectedActivationGroupID,
-                                       category: category)
-    }
-
     func toggleFavorite(_ trigger: Trigger) {
         guard var latest = currentPreset.triggers.first(where: { $0.id == trigger.id }) else { return }
         latest.isFavorite.toggle(); updateTrigger(latest)
@@ -463,15 +455,6 @@ class AppState: ObservableObject {
         _ = ActionTree.edit(&updated.actions, id: action.id) { list, i in list.insert(copy, at: i + 1) }
         guard ActionTree.problem(updated.actions) == nil else { return }
         updateTrigger(updated); selectedAction = copy
-    }
-
-    func moveAction(in trigger: Trigger, action: TriggerAction, offset: Int) {
-        var updated = latest(trigger)
-        _ = ActionTree.edit(&updated.actions, id: action.id) { list, i in
-            let destination = i + offset
-            if list.indices.contains(destination) { list.swapAt(i, destination) }
-        }
-        updateTrigger(updated)
     }
 
     // MARK: - Monitor Registration

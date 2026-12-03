@@ -118,17 +118,6 @@ final class FocusLogStore: ObservableObject {
         save()
     }
 
-    func removeAll() {
-        entries.removeAll()
-        save()
-    }
-
-    /// Replaces the log (isolated previews only).
-    func replace(with entries: [FocusLogEntry]) {
-        self.entries = entries.sorted { $0.end < $1.end }
-        save()
-    }
-
     func stats(now: Date, calendar: Calendar = .current) -> FocusStats {
         FocusStatsCalculator.stats(for: entries, now: now, calendar: calendar)
     }

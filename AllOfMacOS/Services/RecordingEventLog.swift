@@ -39,9 +39,6 @@ enum RecordingEventLog {
         queue.async { append(String(decoding: line, as: UTF8.self), to: target) }
     }
 
-    /// Waits for queued writes (tests, and before reading the archive).
-    static func flush() { queue.sync {} }
-
     private static func append(_ line: String, to target: URL) {
         let folder = target.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,

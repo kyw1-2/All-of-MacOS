@@ -411,13 +411,6 @@ final class AudioOutputService {
 // MARK: - Absolute volume and microphone mute (1.1.4)
 
 extension AudioOutputService {
-    /// Percentage points needed to move `current` (0…1) to `target` (0…100).
-    /// nil when the target is not a usable percentage.
-    static func volumeDelta(current: Float32, targetPercent: Double) -> Double? {
-        guard targetPercent.isFinite, (0...100).contains(targetPercent), current.isFinite else { return nil }
-        return targetPercent - Double(current) * 100
-    }
-
     /// Sets the output volume to an exact percentage by stepping through
     /// `adjustVolume`, so unmute-on-increase and read-back verification apply.
     func setVolume(percent: Double, completion: @escaping (Bool) -> Void) {

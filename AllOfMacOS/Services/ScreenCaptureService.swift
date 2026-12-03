@@ -28,8 +28,6 @@ struct CaptureResult {
         self.capturedAt = capturedAt
     }
 
-    var pixelSize: CGSize { CGSize(width: image.width, height: image.height) }
-
     var pointSize: CGSize { CGSize(width: globalRect.width, height: globalRect.height) }
 }
 

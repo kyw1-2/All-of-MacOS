@@ -156,11 +156,4 @@ final class FocusReminderController {
             observers.removeAll()
         }
     }
-
-    func tearDown() {
-        for timer in timers.values { timer.invalidate() }
-        timers.removeAll()
-        clocks.removeAll()
-        updateObservers()
-    }
 }

@@ -23,13 +23,6 @@ struct BTTHUDView: View {
         self.notice = notice
     }
 
-    init(text: String) {
-        let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        self.title = lines.first.map(String.init) ?? text
-        self.detail = lines.count > 1 ? String(lines[1]) : nil
-        self.customIcon = nil
-    }
-
     private var iconName: String {
         if let customIcon, !customIcon.isEmpty { return customIcon }
         return Self.resolveIcon(title: title, detail: detail ?? "")

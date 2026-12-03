@@ -134,7 +134,6 @@ enum HIDKeyMapping {
 
 enum InputRemapSettings {
     private static let d = UserDefaults.standard
-    static let changed = Notification.Name("AOMInputRemapSettingsChanged")
 
     static var remaps: [KeyRemap] {
         get {

@@ -61,9 +61,6 @@ final class AudioLookaheadLeveler {
     private var deepest: Float = 1
     private var largestPeak: Float = 0
 
-    /// Total delay from input to output, frames (10 ms and the detector's 32).
-    var latencyFrames: Int { delayLength }
-
     init(sampleRate: Double, target: Float) {
         let rate = sampleRate.isFinite && sampleRate > 0 ? sampleRate : 48000
         // Even, so the two averages together span exactly the window.
@@ -110,17 +107,6 @@ final class AudioLookaheadLeveler {
         let value = largestPeak
         largestPeak = 0
         return value
-    }
-
-    func reset() {
-        memset(delay, 0, delayLength * 2 * MemoryLayout<Float>.size)
-        detector.reset()
-        delayIndex = 0; dequeHead = 0; dequeCount = 0; frame = 0
-        for i in 0..<firstWidth { first[i] = 1 }
-        for i in 0..<secondWidth { second[i] = 1 }
-        firstSum = Double(firstWidth); secondSum = Double(secondWidth)
-        firstIndex = 0; secondIndex = 0
-        fast = 1; slow = 1; reduction = 1
     }
 
     /// In place; `left` and `right` may alias for mono. Output lags input by `latencyFrames`.

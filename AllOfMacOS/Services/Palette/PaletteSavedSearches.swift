@@ -235,13 +235,6 @@ final class PaletteSavedSearches: ObservableObject {
         return search
     }
 
-    func rename(_ id: UUID, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let index = searches.firstIndex(where: { $0.id == id }) else { return }
-        searches[index].name = trimmed
-        persist()
-    }
-
     func delete(_ id: UUID) {
         searches.removeAll { $0.id == id }
         persist()

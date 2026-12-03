@@ -20,9 +20,6 @@ enum PaletteSnippets {
 
         var usesPlaceholders: Bool { syntax == SnippetTemplate.currentSyntax }
 
-        /// The {arg:…} fields it asks for, in order.
-        var argumentNames: [String] { fields.compactMap { $0.kind == .text ? $0.name : nil } }
-
         /// 7.5: every question it asks (fields, choices, optional sections).
         var fields: [SnippetField] {
             guard usesPlaceholders, case .success(let tokens) = SnippetTemplate.parse(text) else { return [] }

@@ -287,7 +287,6 @@ final class MenuBarHider: NSObject {
         /// Bartender Bar: they show in a bar under the menu bar.
         case bar
         var id: String { rawValue }
-        var title: String { self == .menuBar ? "In the menu bar" : "In a bar below" }
     }
 
     static let revealModeKey = "AOMMenuBarHider.revealMode"

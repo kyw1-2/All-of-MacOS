@@ -12,15 +12,6 @@ enum DiskTools {
         let available: Int64
         let isInternal: Bool
         let isEjectable: Bool
-
-        var used: Int64 { max(0, total - available) }
-        /// 0…1, for the storage bars.
-        var usedFraction: Double { DiskTools.usedFraction(total: total, available: available) }
-    }
-
-    static func usedFraction(total: Int64, available: Int64) -> Double {
-        guard total > 0 else { return 0 }
-        return min(1, max(0, Double(total - available) / Double(total)))
     }
 
     /// Browsable volumes the user sees in Finder's sidebar (no hidden

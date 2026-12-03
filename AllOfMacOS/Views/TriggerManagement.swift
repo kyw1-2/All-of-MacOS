@@ -1,7 +1,6 @@
 import SwiftUI
 
 final class TriggerClipboard: ObservableObject {
-    static let shared = TriggerClipboard()
     @Published var copied: Trigger?
     static func duplicate(_ source: Trigger) -> Trigger {
         var copy = source

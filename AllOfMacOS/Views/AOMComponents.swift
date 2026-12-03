@@ -670,13 +670,6 @@ struct AOMStatusPill: View {
         self.symbol = symbol
     }
 
-    /// 3.x initializer.
-    init(text: String, tint: Color = AOMColor.success, filled: Bool = false) {
-        self.text = text
-        self.customTint = tint
-        self.filled = filled
-    }
-
     var body: some View {
         let increased = contrast == .increased
         let onSelection = prominence == .increased
@@ -909,12 +902,6 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
 }
 
 extension AOMModuleTile where MenuItems == EmptyView {
-    init(_ module: AOMModule, metric: String, unit: String? = nil, status: String, statusTone: AOMTone? = nil,
-         active: Bool = true, running: Bool = false, open: @escaping () -> Void,
-         @ViewBuilder control: () -> Control) {
-        self.init(module, metric: metric, unit: unit, status: status, statusTone: statusTone, active: active,
-                  running: running, open: open, control: control, menu: { EmptyView() })
-    }
 }
 
 // MARK: - Destructive button

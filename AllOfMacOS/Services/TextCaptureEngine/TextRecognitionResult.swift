@@ -20,8 +20,6 @@ struct TextRecognitionResult {
     var inverted: Bool
     var liveTextTranscript: String?
 
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
     static func empty(_ size: CGSize) -> Self {
         .init(text: "", lines: [], imageSize: size, detectedLanguage: nil, passCount: 0,
               usedLiveText: false, upscale: 1, inverted: false, liveTextTranscript: nil)

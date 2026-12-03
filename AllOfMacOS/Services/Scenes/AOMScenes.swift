@@ -100,18 +100,6 @@ enum SceneStep: Hashable, Identifiable {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .launch: return "arrow.up.forward.app"
-        case .layout: return "rectangle.split.3x1"
-        case .audio: return "hifispeaker"
-        case .appearance: return "circle.lefthalf.filled"
-        case .keepAwake: return "cup.and.saucer"
-        case .focus: return "timer"
-        case .quit: return "xmark.app"
-        }
-    }
-
     var stage: String {
         switch self {
         case .launch: return "Apps"

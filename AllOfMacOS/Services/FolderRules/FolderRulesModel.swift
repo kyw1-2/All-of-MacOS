@@ -388,15 +388,6 @@ struct FolderRuleCondition: Codable, Equatable, Identifiable {
                      _ unit: FolderRuleTimeUnit) -> FolderRuleCondition {
         FolderRuleCondition(attribute: attribute, comparison: comparison, amount: amount, timeUnit: unit)
     }
-    static func size(_ comparison: FolderRuleComparison, _ amount: Double, _ unit: FolderRuleSizeUnit) -> FolderRuleCondition {
-        FolderRuleCondition(attribute: .size, comparison: comparison, amount: amount, sizeUnit: unit)
-    }
-    static func downloadedFrom(_ hosts: [String], _ comparison: FolderRuleComparison = .contains) -> FolderRuleCondition {
-        FolderRuleCondition(attribute: .downloadedFrom, comparison: comparison, values: hosts)
-    }
-    static func tags(_ comparison: FolderRuleComparison, _ tags: [String]) -> FolderRuleCondition {
-        FolderRuleCondition(attribute: .tags, comparison: comparison, values: tags)
-    }
 
     /// Values without blanks; extensions without the dot and lower-cased.
     var cleanValues: [String] {
@@ -633,10 +624,6 @@ struct FolderRuleAction: Codable, Equatable, Identifiable {
     static func move(to path: String, subfolders: String = "") -> FolderRuleAction {
         FolderRuleAction(kind: .move, folderPath: path, subfolderPattern: subfolders)
     }
-    static func copy(to path: String, subfolders: String = "") -> FolderRuleAction {
-        FolderRuleAction(kind: .copy, folderPath: path, subfolderPattern: subfolders)
-    }
-    static func rename(_ pattern: String) -> FolderRuleAction { FolderRuleAction(kind: .rename, pattern: pattern) }
     static func addTags(_ tags: [String]) -> FolderRuleAction { FolderRuleAction(kind: .addTags, tags: tags) }
     static var moveToTrash: FolderRuleAction { FolderRuleAction(kind: .moveToTrash) }
 

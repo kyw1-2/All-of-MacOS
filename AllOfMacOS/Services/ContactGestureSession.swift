@@ -121,7 +121,6 @@ struct ContactGestureSession {
         default: return nil
         }
     }
-    mutating func reset() { self = Self() }
 
     /// Maps a finger count and direction to the pinch case, or nil when the
     /// count has no pinch gesture (which is why the caller guards on it).

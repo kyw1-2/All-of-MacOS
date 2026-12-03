@@ -825,10 +825,6 @@ class PresetManager {
         }
     }
 
-    func save(_ preset: Preset) {
-        save(preset, createBackup: Self.backupsEnabled)
-    }
-
     /// The master preset could not be read at launch and no copy of it could
     /// be made, so AOM keeps it as it is for this session (3.4.0 audit).
     struct PresetWriteBlocked: LocalizedError {

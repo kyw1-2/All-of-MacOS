@@ -72,11 +72,6 @@ final class NetworkThroughput: ObservableObject {
         return Sample(received: received / seconds, sent: sent / seconds)
     }
 
-    /// Received and sent bytes summed over the up, non-loopback link interfaces.
-    nonisolated static func counters() -> (received: UInt64, sent: UInt64) {
-        interfaceCounters().values.reduce((0, 0)) { ($0.0 + UInt64($1.received), $0.1 + UInt64($1.sent)) }
-    }
-
     /// The raw 32-bit counters of each up, non-loopback link interface.
     nonisolated static func interfaceCounters() -> [String: (received: UInt32, sent: UInt32)] {
         var head: UnsafeMutablePointer<ifaddrs>?

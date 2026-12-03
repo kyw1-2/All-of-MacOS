@@ -96,8 +96,6 @@ struct ClipboardSearchQuery {
         }
     }
 
-    var isEmpty: Bool { terms.isEmpty }
-
     /// Cheap fields first; the full text and file paths are only searched
     /// when nothing shorter matched (typing searches every clip per key).
     private static func contains(_ entry: ClipboardEntry, _ value: String) -> Bool {

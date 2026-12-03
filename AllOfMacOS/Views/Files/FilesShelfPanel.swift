@@ -109,8 +109,6 @@ final class FilesShelfPanelController: NSObject {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.resize() } }
     }
 
-    var isVisible: Bool { panel?.isVisible == true }
-
     /// 7.12 (preview only): three shelves, the pinned one with a missing file.
     static func previewSample() {
         guard PresetManager.isUIPreview else { return }
@@ -255,8 +253,6 @@ final class FilesShelfPanelController: NSObject {
         }
         NSAccessibility.post(element: panel, notification: .created)
     }
-
-    func toggle() { isVisible ? hide() : show() }
 
     func hide() {
         guard let panel, panel.isVisible else { overlay.release(); return }

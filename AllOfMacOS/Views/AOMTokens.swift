@@ -367,7 +367,6 @@ enum AOMColor {
     static let selection = Color(nsColor: .selectedContentBackgroundColor)
     /// Row hover and press fills (the same values `AOMRowButtonStyle` draws).
     static let rowHover = Color(nsColor: .tertiarySystemFill).opacity(0.7)
-    static let rowPressed = Color(nsColor: .tertiarySystemFill)
     /// A drop target under a drag: an accent wash under an accent ring.
     static let dropWash = Color.accentColor.opacity(0.12)
     /// Text wells: token fields, path rows.
@@ -738,21 +737,11 @@ enum AOMTranslucency {
 
     static var pageAlphaLight: CGFloat { level.page.light }
 
-    /// The user's switch, before the accessibility settings.
-    static var userOn: Bool { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? defaultOn }
-
     /// Reduce Transparency or Increase Contrast turns the glass off for now;
     /// the user's own switch comes back when they are turned off.
     static var accessibilityForcesSolid: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
             || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    }
-
-    static var isOn: Bool {
-        guard !accessibilityForcesSolid else { return false }
-        // 7.2.2: glass again by default (the user found 7.0's opaque canvas
-        // too plain); Settings › General › Translucent window turns it off.
-        return userOn
     }
 
     /// Pure: the page tint's alpha for these settings.

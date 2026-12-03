@@ -8,10 +8,6 @@ import CryptoKit
 enum FileTools {
     // MARK: SHA-256
 
-    static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
     /// Streams the file in 1 MB chunks so a multi-gigabyte file never sits in
     /// memory. `isCancelled` is polled between chunks.
     static func sha256Hex(fileAt url: URL, isCancelled: () -> Bool = { false }) throws -> String {

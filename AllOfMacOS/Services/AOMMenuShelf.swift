@@ -264,11 +264,6 @@ enum AOMMenuShelfProbe {
         return CGRect(origin: point, size: extent)
     }
 
-    private static func title(_ element: AXUIElement, index: Int) -> String {
-        [string(element, kAXTitleAttribute as CFString), string(element, kAXDescriptionAttribute as CFString),
-         string(element, kAXHelpAttribute as CFString)].first { !$0.isEmpty } ?? "Item \(index + 1)"
-    }
-
     private static func title(_ node: AOMMenuExtraNode, element: AXUIElement, index: Int) -> String {
         if !node.title.isEmpty { return node.title }
         if !node.description.isEmpty { return node.description }

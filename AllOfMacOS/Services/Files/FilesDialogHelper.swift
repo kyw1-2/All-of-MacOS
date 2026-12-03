@@ -35,8 +35,6 @@ final class FilesDialogPanelModel: ObservableObject {
     var hideForThisDialog: () -> Void = {}
     var openFilesPage: () -> Void = {}
     var refreshClipboard: () -> Void = {}
-
-    var isEmpty: Bool { finder.isEmpty && favorites.isEmpty && recents.isEmpty && clipboard == nil }
 }
 
 /// The Open and Save dialog helper: follows the tracker, decides whether the
@@ -74,8 +72,6 @@ final class FilesDialogHelper {
     }
 
     var isRunning: Bool { running }
-    /// The helper is on but macOS doesn't allow AOM to use Accessibility.
-    var needsAccessibility: Bool { settings.dialogHelper && !AXIsProcessTrusted() }
 
     /// Starts or stops with the switch, the Accessibility permission and Pause AOM.
     /// 7.3: the Files module is switched off.

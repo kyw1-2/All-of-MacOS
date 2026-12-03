@@ -546,7 +546,6 @@ final class PaletteSnippetForm: ObservableObject {
 
         var canGoBack: Bool { !history.isEmpty }
 
-        var names: [String] { fields.map(\.name) }
         var currentField: SnippetField? { fields.indices.contains(index) ? fields[index] : nil }
         var currentName: String? { currentField?.name }
         var isComplete: Bool { index >= fields.count }

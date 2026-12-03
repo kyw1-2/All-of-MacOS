@@ -126,8 +126,4 @@ enum AnnotationToolbarItem: String, CaseIterable, Identifiable {
         let lowered = Character(character.lowercased())
         return allCases.first { $0.shortcut == lowered }
     }
-
-    static func item(for kind: AnnotationKind) -> AnnotationToolbarItem? {
-        allCases.first { $0.kinds.contains(kind) }
-    }
 }

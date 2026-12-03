@@ -78,11 +78,6 @@ class LiveTouchState: ObservableObject {
         apply(frame.points)
     }
 
-    nonisolated func update(_ points: [TouchPoint]) {
-        if Thread.isMainThread { MainActor.assumeIsolated { apply(points) } }
-        else { Task { @MainActor in self.apply(points) } }
-    }
-
     private func apply(_ points: [TouchPoint]) {
         if touches != points { touches = points }
         if points.isEmpty && isPressed { isPressed = false }

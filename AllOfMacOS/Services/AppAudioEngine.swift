@@ -74,8 +74,6 @@ final class AppAudioEngine {
         }
     }
 
-    var isSupported: Bool { true } // the type itself is 14.2-gated
-
     /// Master toggle for App Audio Engine. When disabled, all process taps and
     /// aggregate devices are destroyed, and no background audio capture will run.
     var isEnabled: Bool {
@@ -849,8 +847,6 @@ final class AppAudioEngine {
     func bundleID(for pid: pid_t) -> String? {
         sessions[pid]?.bundleID ?? bundleIDsByPID[pid]
     }
-
-    func status(pid: pid_t) -> String { status(pid: pid, bundleID: bundleID(for: pid)) }
 
     func status(pid: pid_t, bundleID: String?) -> String {
         if !isEnabled { return "Audio processing off — settings saved" }
