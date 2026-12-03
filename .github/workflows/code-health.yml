@@ -22,6 +22,10 @@ on:
       ref:
         description: 'Tag, branch or commit to scan (empty: the branch run from)'
         default: ''
+      with_tests:
+        description: 'Count what the tests use as used (dead code is then what neither the app nor the tests reach)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +82,8 @@ jobs:
       - name: Install Periphery
         run: brew install peripheryapp/periphery/periphery || brew install periphery
       - name: Scan
+        env:
+          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
         run: |
           periphery version || true
           version="$(periphery version 2>/dev/null || echo unknown)"
@@ -86,7 +92,11 @@ jobs:
           commit="$(git rev-parse HEAD)"
           # Periphery's own build ran past 50 min (7.32); index our parallel
           # debug build instead and scan that store.
-          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store 2>&1 | tee build.log | tail -3
+          # 7.38: with_tests builds and scans the tests too, so an API only the
+          # tests call is not reported (the default scan counts it as unused).
+          TESTS=(); SCOPE=(--exclude-tests)
+          if [ "$WITH_TESTS" = yes ]; then TESTS=(--build-tests); SCOPE=(); fi
+          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store ${TESTS[@]+"${TESTS[@]}"} 2>&1 | tee build.log | tail -3
           # 7.37: an index of a build that failed is missing the files it never
           # reached, so a scan of it is no evidence (7.37's first run scanned one).
           build=${PIPESTATUS[0]}
@@ -104,7 +114,7 @@ jobs:
           # the scan finished (with its finding count) or failed (with its
           # exit code); a failure fails this job.
           set +e
-          periphery scan --skip-build --index-store-path "$STORE" --exclude-tests \
+          periphery scan --skip-build --index-store-path "$STORE" ${SCOPE[@]+"${SCOPE[@]}"} \
             --retain-objc-accessible --retain-codable-properties \
             --format csv --relative-results > periphery.csv 2> periphery.err
           code=$?
@@ -116,8 +126,8 @@ jobs:
             exit 1
           fi
           findings=$(( $(wc -l < periphery.csv) > 0 ? $(wc -l < periphery.csv) - 1 : 0 ))
-          printf 'analysis: complete\nfindings: %s\ncommit: %s\ntool: periphery %s\nindex store: %s\nretained: Objective-C accessible, Codable properties (check dynamic calls before removing)\n' \
-            "$findings" "$commit" "$version" "$STORE" > periphery-status.txt
+          printf 'analysis: complete\nfindings: %s\ncommit: %s\ntool: periphery %s\nindex store: %s\ntests counted as users: %s\nretained: Objective-C accessible, Codable properties (check dynamic calls before removing)\n' \
+            "$findings" "$commit" "$version" "$STORE" "$WITH_TESTS" > periphery-status.txt
           cat periphery-status.txt
           head -60 periphery.csv
       # 7.37: up even when the scan failed — the status and stderr say why.
