@@ -56,6 +56,8 @@ public enum ClickHintsCollector {
         public var sameTargetCoverage: CGFloat = 0.5
         /// Two targets this alike (intersection over union) are one.
         public var duplicateOverlap: CGFloat = 0.9
+
+        public init() {}
     }
 
     // MARK: Roles
