@@ -1,3 +1,18 @@
+## [7.37.0] - 2026-12-03 — Results that match what's on screen, WebP on macOS 14, a keyboard way into the menu bar map
+
+From Codex's review of 7.36.0 (design, performance and orphaned code). Ledger: `docs/design-7.37.md`.
+
+- **Compare Files shows the pair you chose**: choosing another file clears the old result at once, and a comparison that finishes after a newer one (a Swap mid-comparison) changes nothing. Changed rows carry − and +, and VoiceOver reads the line numbers, the kind and both sides, so differences are found without colour; an added blank line differs from a side with no line.
+- **The two-pane browser stays responsive while a folder loads**: folders are read and sorted off the main thread and only the newest listing fills a pane; Archive does the same for archives opened one after another.
+- **The launcher types without touching the disk**: installed apps come from one snapshot built in the background (symlinks resolved there); an app moved to the Trash leaves the results at once, and Homebrew cask changes refresh them.
+- **Workspace's recent activity opens the right thing**: runs group by their automation, captures and clips by their own id, so two triggers on one input, two clips that begin alike or two captures with one name no longer merge.
+- **System Tools' CPU chart keeps real time**: each reading sits at the moment it was measured, and the line breaks across a hidden page or sleep instead of joining old readings to "now".
+- **Settings offers Appearance once**: the System, Light and Dark samples in a wide pane, a picker for the same setting in a narrow one.
+- **The menu bar map takes the keyboard**: Tab to it, ← and → walk the icons, Home and End go to the ends, Space or Return selects, Esc deselects; after a move or a rename the keyboard is back on that icon. A locked icon says "locked".
+- **WebP export on macOS 14**: the bundled codec is built for the app's minimum macOS (it needed macOS 27), a release fails if any binary needs a newer macOS than the app, and each DMG encodes and decodes a test picture on macOS 14 before it is published. Capture's settings say when WebP can't be saved on a Mac.
+- **A faster first Clipboard visit**: the newest clips are classified in the background once the history loads. Input statistics notify once per main-thread turn and keep their log as a ring.
+- Code nothing used is gone (an old instrument header and ring gauge, wrappers, a native declaration); the launcher, clipboard shelf, menu bar panel, window switcher and drop shelf give up their overlay place when they close.
+
 ## [7.36.0] - 2026-12-02 — Every screen with its own structure, and stores that keep their data when a read or write fails
 
 The rest of the redesign (docs/AOM-7.33-Redesign-Spec-KO.md, all 16 screens) and of the 7.35 review. Ledger: `docs/design-7.36.md`.
