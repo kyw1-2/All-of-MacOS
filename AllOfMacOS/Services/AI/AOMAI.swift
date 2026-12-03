@@ -892,19 +892,34 @@ extension AOMAIClient {
     /// tool_use blocks are collected with their streamed JSON input.
     static func anthropicTurn(_ request: URLRequest, yield: @escaping (AOMAIPiece) -> Void) async throws -> ToolTurn {
         let bytes = try await openStream(request)
-        var turn = ToolTurn()
-        var blocks: [Int: (type: String, id: String, name: String, json: String, text: String, signature: String)] = [:]
-        var thinkingShown = false
-        reading: for try await line in bytes.lines {
+        var reader = AnthropicStreamReader()
+        for try await line in bytes.lines {
             try Task.checkCancellation()
-            guard let payload = AOMAISSE.payload(line), let object = jsonObject(payload), let type = object["type"] as? String else { continue }
+            guard try reader.read(line, yield: yield) else { break }
+        }
+        return reader.finished()
+    }
+
+    /// Pure (7.38 review): an Anthropic Messages stream folded into a turn,
+    /// one line at a time. `anthropicTurn` hands it the network's lines;
+    /// tests hand it recorded ones, so both go through the same code.
+    struct AnthropicStreamReader {
+        private(set) var turn = ToolTurn()
+        private var blocks: [Int: (type: String, id: String, name: String, json: String, text: String, signature: String)] = [:]
+        private var thinkingShown = false
+
+        /// Reads one line, handing out text and "thinking" as they come.
+        /// False once the message has stopped; throws the model's error.
+        mutating func read(_ line: String, yield: (AOMAIPiece) -> Void) throws -> Bool {
+            guard let payload = AOMAISSE.payload(line), let object = AOMAIClient.jsonObject(payload),
+                  let type = object["type"] as? String else { return true }
             let index = object["index"] as? Int ?? 0
             switch type {
             case "content_block_start":
                 let block = object["content_block"] as? [String: Any] ?? [:]
                 let kind = block["type"] as? String ?? ""
                 var json = ""
-                if kind == "tool_use", let input = block["input"] as? [String: Any], !input.isEmpty { json = jsonString(input) }
+                if kind == "tool_use", let input = block["input"] as? [String: Any], !input.isEmpty { json = AOMAIClient.jsonString(input) }
                 blocks[index] = (kind, block["id"] as? String ?? "", block["name"] as? String ?? "", json, "", "")
                 if kind == "thinking", !thinkingShown { thinkingShown = true; yield(.thinking) }
             case "content_block_delta":
@@ -928,24 +943,30 @@ extension AOMAIClient {
             case "message_delta":
                 if let reason = (object["delta"] as? [String: Any])?["stop_reason"] as? String { turn.stopReason = reason }
             case "message_stop":
-                break reading
+                return false
             case "error":
                 let error = object["error"] as? [String: Any]
                 throw AOMAIError(message: (error?["message"] as? String) ?? "The model reported an error.")
             default:
                 break
             }
+            return true
         }
-        for index in blocks.keys.sorted() {
-            guard let block = blocks[index] else { continue }
-            if block.type == "thinking" { turn.thinking.append((block.text, block.signature)) }
-            if block.type == "tool_use" {
-                let raw = block.json.isEmpty ? "{}" : block.json
-                turn.calls.append(ToolCall(id: block.id.isEmpty ? "toolu_aom_\(index)" : block.id, name: block.name,
-                                           arguments: jsonObject(raw) ?? [:], rawArguments: raw))
+
+        /// The turn with its signed thinking and its tool calls, in block order.
+        func finished() -> ToolTurn {
+            var turn = self.turn
+            for index in blocks.keys.sorted() {
+                guard let block = blocks[index] else { continue }
+                if block.type == "thinking" { turn.thinking.append((block.text, block.signature)) }
+                if block.type == "tool_use" {
+                    let raw = block.json.isEmpty ? "{}" : block.json
+                    turn.calls.append(ToolCall(id: block.id.isEmpty ? "toolu_aom_\(index)" : block.id, name: block.name,
+                                               arguments: AOMAIClient.jsonObject(raw) ?? [:], rawArguments: raw))
+                }
             }
+            return turn
         }
-        return turn
     }
 
     // MARK: OpenAI-compatible chat
@@ -976,18 +997,31 @@ extension AOMAIClient {
     /// One streamed chat-completions turn, tool_calls collected by index.
     static func openAITurn(_ request: URLRequest, yield: @escaping (AOMAIPiece) -> Void) async throws -> ToolTurn {
         let bytes = try await openStream(request)
-        var turn = ToolTurn()
-        var calls: [Int: (id: String, name: String, arguments: String)] = [:]
-        var thinkingShown = false
-        reading: for try await line in bytes.lines {
+        var reader = OpenAIStreamReader()
+        for try await line in bytes.lines {
             try Task.checkCancellation()
-            guard let payload = AOMAISSE.payload(line) else { continue }
-            if payload == "[DONE]" { break reading }
-            guard let object = jsonObject(payload) else { continue }
+            guard try reader.read(line, yield: yield) else { break }
+        }
+        return reader.finished()
+    }
+
+    /// Pure (7.38 review): a chat-completions stream folded into a turn, one
+    /// line at a time — `openAITurn`'s code, fed recorded lines in tests.
+    struct OpenAIStreamReader {
+        private(set) var turn = ToolTurn()
+        private var calls: [Int: (id: String, name: String, arguments: String)] = [:]
+        private var thinkingShown = false
+
+        /// Reads one line, handing out text and "thinking" as they come.
+        /// False at `[DONE]`; throws the provider's error.
+        mutating func read(_ line: String, yield: (AOMAIPiece) -> Void) throws -> Bool {
+            guard let payload = AOMAISSE.payload(line) else { return true }
+            if payload == "[DONE]" { return false }
+            guard let object = AOMAIClient.jsonObject(payload) else { return true }
             if let error = object["error"] as? [String: Any] {
                 throw AOMAIError(message: (error["message"] as? String) ?? "The model reported an error.")
             }
-            guard let choice = (object["choices"] as? [[String: Any]])?.first else { continue }
+            guard let choice = (object["choices"] as? [[String: Any]])?.first else { return true }
             let delta = choice["delta"] as? [String: Any] ?? [:]
             if let text = delta["content"] as? String, !text.isEmpty {
                 turn.text += text
@@ -1007,13 +1041,20 @@ extension AOMAIClient {
                 calls[index] = entry
             }
             if let reason = choice["finish_reason"] as? String { turn.stopReason = reason }
+            return true
         }
-        turn.calls = calls.keys.sorted().compactMap { index in
-            guard let call = calls[index], !call.name.isEmpty else { return nil }
-            let raw = call.arguments.isEmpty ? "{}" : call.arguments
-            return ToolCall(id: call.id.isEmpty ? "call_aom_\(index)" : call.id, name: call.name, arguments: jsonObject(raw) ?? [:], rawArguments: raw)
+
+        /// The turn with its tool calls in index order (nameless ones dropped).
+        func finished() -> ToolTurn {
+            var turn = self.turn
+            turn.calls = calls.keys.sorted().compactMap { index in
+                guard let call = calls[index], !call.name.isEmpty else { return nil }
+                let raw = call.arguments.isEmpty ? "{}" : call.arguments
+                return ToolCall(id: call.id.isEmpty ? "call_aom_\(index)" : call.id, name: call.name,
+                                arguments: AOMAIClient.jsonObject(raw) ?? [:], rawArguments: raw)
+            }
+            return turn
         }
-        return turn
     }
 
     /// The growing message list a tool conversation sends each round.

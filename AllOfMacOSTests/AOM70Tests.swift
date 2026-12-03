@@ -19,6 +19,98 @@ final class AOM70AITests: XCTestCase {
         XCTAssertTrue(AOMAISSE.errorMessage("", status: 401).contains("401"))
     }
 
+    // 7.38 (review): recorded streams go through the readers the app streams
+    // with. The test-only decoder these lines were checked against is gone,
+    // and with it the check that the app's own code reads them.
+    func testAnthropicStreamThroughTheAppsReader() throws {
+        var reader = AOMAIClient.AnthropicStreamReader()
+        var pieces: [AOMAIPiece] = []
+        let lines = [
+            "event: message_start",
+            #"data: {"type":"message_start","message":{"id":"msg_1","role":"assistant"}}"#,
+            #"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me "}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"check."}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}"#,
+            #"data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
+            #"data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hi"}}"#,
+            #"data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" there"}}"#,
+            #"data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"search","input":{}}}"#,
+            #"data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"q\":"}}"#,
+            #"data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"\"aom\"}"}}"#,
+            #"data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{}}"#,
+            "data: not json",
+            #"data: {"type":"message_stop"}"#,
+            #"data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"after the stop"}}"#,
+        ]
+        var stoppedAt: Int?
+        for (number, line) in lines.enumerated() where stoppedAt == nil {
+            if try !reader.read(line, yield: { pieces.append($0) }) { stoppedAt = number }
+        }
+        XCTAssertEqual(stoppedAt, lines.count - 2, "message_stop ends the turn")
+        XCTAssertEqual(pieces, [.thinking, .text("Hi"), .text(" there")], "one “thinking” per stretch of reasoning")
+        let turn = reader.finished()
+        XCTAssertEqual(turn.text, "Hi there")
+        XCTAssertEqual(turn.stopReason, "tool_use")
+        XCTAssertEqual(turn.thinking.map { $0.text }, ["Let me check."])
+        XCTAssertEqual(turn.thinking.map { $0.signature }, ["sig"])
+        XCTAssertEqual(turn.calls.map(\.id), ["toolu_1"])
+        XCTAssertEqual(turn.calls.first?.name, "search")
+        XCTAssertEqual(turn.calls.first?.rawArguments, #"{"q":"aom"}"#)
+        XCTAssertEqual(turn.calls.first?.arguments["q"] as? String, "aom")
+
+        var refused = AOMAIClient.AnthropicStreamReader()
+        let goesOn = try refused.read(#"data: {"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{}}"#, yield: { _ in })
+        XCTAssertTrue(goesOn, "a stop reason is not yet the end")
+        XCTAssertEqual(AOMAISSE.stopNotice(refused.finished().stopReason), "The model declined to answer this.")
+        var failing = AOMAIClient.AnthropicStreamReader()
+        do {
+            _ = try failing.read(#"data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#, yield: { _ in })
+            XCTFail("an error event ends the turn with its message")
+        } catch {
+            XCTAssertEqual((error as? AOMAIError)?.message, "Overloaded")
+        }
+    }
+
+    func testChatCompletionsStreamThroughTheAppsReader() throws {
+        var reader = AOMAIClient.OpenAIStreamReader()
+        var pieces: [AOMAIPiece] = []
+        let lines = [
+            #"data: {"choices":[{"index":0,"delta":{"reasoning_content":"hm"}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{"reasoning_content":"m"}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{"content":"Hel"}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{"content":"lo"}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read_","arguments":"{\"pa"}}]}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"file","arguments":"th\":\"/a\"}"}}]}}]}"#,
+            #"data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}"#,
+            ": keep-alive",
+            "data: [DONE]",
+            #"data: {"choices":[{"index":0,"delta":{"content":" after done"}}]}"#,
+        ]
+        var stopped = false
+        for line in lines where !stopped {
+            stopped = try !reader.read(line, yield: { pieces.append($0) })
+        }
+        XCTAssertTrue(stopped, "[DONE] ends the turn")
+        XCTAssertEqual(pieces, [.thinking, .text("Hel"), .text("lo")])
+        let turn = reader.finished()
+        XCTAssertEqual(turn.text, "Hello", "nothing after [DONE]")
+        XCTAssertEqual(turn.stopReason, "length")
+        XCTAssertEqual(AOMAISSE.stopNotice(turn.stopReason), "The answer reached its length limit.")
+        XCTAssertEqual(turn.calls.map(\.name), ["read_file"])
+        XCTAssertEqual(turn.calls.first?.id, "call_1")
+        XCTAssertEqual(turn.calls.first?.rawArguments, #"{"path":"/a"}"#)
+        XCTAssertEqual(turn.calls.first?.arguments["path"] as? String, "/a")
+
+        var failing = AOMAIClient.OpenAIStreamReader()
+        do {
+            _ = try failing.read(#"data: {"error":{"message":"Invalid key"}}"#, yield: { _ in })
+            XCTFail("an error body ends the turn with its message")
+        } catch {
+            XCTAssertEqual((error as? AOMAIError)?.message, "Invalid key")
+        }
+    }
+
     func testAnthropicBodyUsesEffortAndFallbacksOnlyWhereSupported() {
         let turns = [AOMAITurn(role: .user, text: "Hi")]
         let opus = AOMAIClient.anthropicBody(model: "claude-opus-5-5", system: "S", turns: turns, effort: .low, firstParty: true)

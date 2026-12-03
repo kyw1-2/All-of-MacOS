@@ -192,6 +192,9 @@ final class FileCompareModel: ObservableObject {
         }
     }
 
+    /// Pure: the row the list opens at, a few lines above the first change.
+    nonisolated static func scrollTarget(firstChange: Int) -> Int { max(0, firstChange - 3) }
+
     /// Pure: rows, counts, summary and first change of an edit script.
     nonisolated static func textResult(_ lines: [TextDiff.Line]) -> TextResult {
         let counts = TextDiff.counts(lines)
@@ -236,10 +239,21 @@ enum FileCompareRows {
     }
 }
 
+/// The rows a comparison's list has made (on screen, or about to be); not
+/// published, so nothing redraws for it.
+@MainActor
+final class FileCompareShownRows: ObservableObject {
+    var rows = Set<Int>()
+}
+
 struct FileCompareView: View {
     @ObservedObject var model: FileCompareModel
     @State private var overlay = 0.5
     @State private var showDifference = false
+    /// 7.38 (review): the result whose list was opened at its first change —
+    /// once per result, so a list you scrolled stays where you left it.
+    @State private var scrolledGeneration: Int?
+    @StateObject private var shownRows = FileCompareShownRows()
 
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
@@ -383,21 +397,44 @@ struct FileCompareView: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(FileCompareRows.description(row))
                         .id(index)
+                        .onAppear { shownRows.rows.insert(index) }
+                        .onDisappear { shownRows.rows.remove(index) }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .environment(\.defaultMinListRowHeight, 1)
                     // 7.30: open at the first change, with a few lines above it
                     // (a new result always comes after the list was taken down).
-                    .onAppear { scrollToFirstChange(proxy) }
+                    .task(id: model.generation) { await scrollToFirstChange(proxy) }
                 }
             }
         }
     }
 
-    private func scrollToFirstChange(_ proxy: ScrollViewProxy) {
-        guard let first = model.text?.firstChange else { return }
-        DispatchQueue.main.async { proxy.scrollTo(max(0, first - 3), anchor: .top) }
+    /// 7.38 (review): the list makes its rows on a later layout pass, and a
+    /// scroll asked for before that was dropped — the window opened at line 1
+    /// with its first change at line 40. So: wait for the list's first rows,
+    /// scroll, and scroll again (twice at most) only if the first change's
+    /// row still hasn't been made; then never again for this result.
+    private func scrollToFirstChange(_ proxy: ScrollViewProxy) async {
+        let generation = model.generation
+        guard scrolledGeneration != generation, let rows = model.text?.rows.count,
+              let first = model.text?.firstChange else { return }
+        let target = FileCompareModel.scrollTarget(firstChange: first)
+        var waited = 0
+        while shownRows.rows.isEmpty, waited < 50 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            guard !Task.isCancelled, model.generation == generation else { return }
+            waited += 1
+        }
+        for attempt in 0..<3 {
+            proxy.scrollTo(target, anchor: .top)
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, model.generation == generation else { return }
+            if shownRows.rows.contains(first) || attempt == 2 { break }
+        }
+        scrolledGeneration = generation
+        AOMPreviewLayoutReport.note("Compare", ["firstChange": first, "target": target, "rows": rows])
     }
 
     private func columnTitle(_ name: String) -> some View {

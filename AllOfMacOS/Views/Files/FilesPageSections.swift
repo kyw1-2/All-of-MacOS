@@ -456,7 +456,8 @@ struct FilesRecentRow: View {
     // accessibility). One chain took 3–6 s to type-check on every clean build.
     var body: some View {
         interactiveRow
-                .accessibilityLabel(file.name)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(file.name)
             .accessibilityValue(detail)
             .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             .accessibilityAction(.default, select)

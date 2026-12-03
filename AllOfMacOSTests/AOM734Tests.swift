@@ -101,7 +101,9 @@ final class AOM734Tests: XCTestCase {
     func testWorkspaceLeadsWithRecentWorkBeforeTheTools() throws {
         let home = try String(contentsOf: Self.root.appendingPathComponent("Views/HomeDashboardView.swift"), encoding: .utf8)
         let body = home.components(separatedBy: "var body: some View {")[1]
-        let resume = try XCTUnwrap(body.range(of: "if showsOverview { resumeRow(snapshot) }"))
+        // 7.38 (review): stacked below the rail's width; with the rail,
+        // recent activity heads the main column (AOM738Tests).
+        let resume = try XCTUnwrap(body.range(of: "if showsOverview && !usesRail { resumeRow(snapshot) }"))
         let tools = try XCTUnwrap(body.range(of: "mainColumn(snapshot)"))
         XCTAssertLessThan(resume.lowerBound, tools.lowerBound)
         let column = home.components(separatedBy: "private func mainColumn(")[1].components(separatedBy: "private func resumeRow(")[0]

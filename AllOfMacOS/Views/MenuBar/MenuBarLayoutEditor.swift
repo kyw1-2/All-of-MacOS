@@ -200,7 +200,8 @@ struct MenuBarLayoutEditor: View {
                 Text("\(items.count)").font(AOMFont.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(AOMColor.textTertiary)
                 Spacer()
-                Text(section.caption).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                // 7.38 (review): a condition, read at 4.5:1 (was about 2:1).
+                Text(section.caption).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             GeometryReader { geometry in
                 ScrollView(.horizontal, showsIndicators: true) {
@@ -209,7 +210,7 @@ struct MenuBarLayoutEditor: View {
                         Spacer(minLength: 0)
                         if items.isEmpty {
                             Text(isTarget ? "Drop here" : "Drag icons here")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                                 .padding(.horizontal, 12)
                         } else {
                             // 7.19: the bar's own colour only behind the icons — a

@@ -299,6 +299,13 @@ enum AOMColor {
     static let text = Color(nsColor: .labelColor)
     static let textSecondary = Color(nsColor: .secondaryLabelColor)
     static let textTertiary = Color(nsColor: .tertiaryLabelColor)
+    /// 7.38 (review): words that say how to do something or under which
+    /// condition ("Drag icons here", "Always in the menu bar") — 4.5:1 on a
+    /// well or a card in both appearances. `textTertiary` is about 2:1 there
+    /// and, in light mode, `textSecondary` 3.9:1.
+    static let textGuide = Color.aomDynamic(light: AOMGuideInk.light, dark: AOMGuideInk.dark,
+                                            highContrastLight: AOMGuideInk.highContrastLight,
+                                            highContrastDark: AOMGuideInk.highContrastDark)
 
     // Surfaces (opaque; glass is reserved for chrome)
     /// Every page background. 7.0: a warm neutral (#F7F6F3 light, #18181A
@@ -672,6 +679,14 @@ enum AOMColorVariant {
 /// #0058D0/#00449F). The plain ones keep 4.5:1 on white and on a 12 % tone
 /// wash; the darker ones on the 22 % wash Increase Contrast draws. Dark mode
 /// uses the system colours, which bring their own high-contrast variants.
+/// 7.38 (review): `AOMColor.textGuide`'s inks, apart so a test measures them.
+enum AOMGuideInk {
+    static let light = NSColor(white: 0, alpha: 0.62)
+    static let dark = NSColor(white: 1, alpha: 0.64)
+    static let highContrastLight = NSColor(white: 0, alpha: 0.85)
+    static let highContrastDark = NSColor(white: 1, alpha: 0.85)
+}
+
 enum AOMStatusInk {
     static let success = (light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1),
                           highContrast: NSColor(srgbRed: 0.078, green: 0.361, blue: 0.149, alpha: 1))

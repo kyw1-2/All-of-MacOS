@@ -80,6 +80,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # 7.38 (review): the helpers and extensions that compile app sources,
+      # type-checked before the 25-minute build that would otherwise be the
+      # first to find one broken (7.38's packaged test build did).
+      - name: Type-check the helpers and extensions that compile app sources
+        run: bash scripts/typecheck-external-builds.sh
+
       - name: Ensure signing secrets exist
         env:
           CERT: ${{ secrets.AOM_DEV_P12_BASE64 }}

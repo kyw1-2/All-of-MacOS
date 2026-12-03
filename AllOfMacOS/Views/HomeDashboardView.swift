@@ -143,9 +143,9 @@ struct AOMHomeView: View {
                     setupCard(snapshot)
                 }
                 // 7.34 (spec §01, review): Now returns you to your work
-                // before the tools: what you did last beside the actions
-                // you run most.
-                if showsOverview { resumeRow(snapshot) }
+                // before the tools: what you did last, then the actions you
+                // run most. Beside each other only where the rail is (below).
+                if showsOverview && !usesRail { resumeRow(snapshot) }
                 // Dashboard: what you operate on the left, what happened on
                 // the right rail (Xcode Organizer, Activity summary), so the
                 // whole state reads in one screen at the default window size.
@@ -156,12 +156,23 @@ struct AOMHomeView: View {
                     if !snapshot.attention.isEmpty { needsAttention(snapshot.attention) }
                     utilities
                 } else if usesRail {
+                    // 7.38 (review): recent activity heads the main column and
+                    // the quick actions the rail, so the next section comes up
+                    // under the last record. Side by side in one row of their
+                    // own, the activity card was stretched to the actions'
+                    // height, empty below its three records.
                     HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { mainColumn(snapshot) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        overviewRail(snapshot)
-                            .frame(width: Self.railWidth)
-                            .environment(\.aomStationLine, nil)
+                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                            if layout.shows(.recent) { recentActivity(snapshot.recent) }
+                            mainColumn(snapshot)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                            if layout.shows(.quickActions) { quickActions }
+                            overviewRail(snapshot)
+                        }
+                        .frame(width: Self.railWidth)
+                        .environment(\.aomStationLine, nil)
                     }
                 } else {
                     mainColumn(snapshot)
@@ -478,27 +489,14 @@ struct AOMHomeView: View {
         utilities
     }
 
-    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §01): where you left off, two
-    /// thirds, beside the quick actions, one third; stacked when narrow.
+    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §01): where you left off, then
+    /// the quick actions. 7.38 (review): stacked below the rail's width, each
+    /// as tall as its content; with the rail they head its two columns.
     @ViewBuilder
     private func resumeRow(_ snapshot: WorkspaceSnapshot) -> some View {
-        let recent = layout.shows(.recent), actions = layout.shows(.quickActions)
-        if recent && actions && contentWidth >= Self.resumeSideBySide {
-            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                recentActivity(snapshot.recent)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                quickActions
-                    .frame(width: (contentWidth - AOMSpace.sectionGap) / 3)
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-            if recent { recentActivity(snapshot.recent) }
-            if actions { quickActions }
-        }
+        if layout.shows(.recent) { recentActivity(snapshot.recent) }
+        if layout.shows(.quickActions) { quickActions }
     }
-
-    static let resumeSideBySide: CGFloat = 760
 
     /// Today, This Mac and Recent activity stacked in the rail.
     /// D11: the rail shows one of Today, This Mac and Recent at a time,
@@ -942,10 +940,11 @@ struct AOMHomeView: View {
     // MARK: Quick actions
 
 
-    /// Launch tiles (Shortcuts gallery, Control Center): the built-in actions
-    /// in the order chosen in Customize Workspace, then the automations you
-    /// pinned. Drag a tile onto another to move it; the context menu moves
-    /// and removes it too; every change is undoable.
+    /// Launch tiles (Shortcuts gallery, Control Center): the automations you
+    /// pinned (7.38 review: first, so they aren't below a long column of
+    /// built-ins), then the built-in actions in the order chosen in
+    /// Customize Workspace. Drag a tile onto another to move it; the context
+    /// menu moves and removes it too; every change is undoable.
     private var quickActions: some View {
         let kinds = layout.visibleQuickActions
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
@@ -960,9 +959,6 @@ struct AOMHomeView: View {
                 AOMGlassGroup {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: AOMSpace.x1, alignment: .top)],
                           alignment: .leading, spacing: AOMSpace.x1) {
-                    ForEach(kinds) { kind in
-                        quickActionTile(kind)
-                    }
                     ForEach(pinned) { trigger in
                         let canRun = trigger.isEnabled && !trigger.actions.isEmpty && !trigger.aomTypesText
                         WorkspaceQuickAction(trigger.displayName, symbol: canRun ? "bolt.fill" : "bolt",
@@ -978,6 +974,9 @@ struct AOMHomeView: View {
                             Divider()
                             Button("Unpin from Workspace") { appState.toggleFavorite(trigger) }
                         }
+                    }
+                    ForEach(kinds) { kind in
+                        quickActionTile(kind)
                     }
                 }
                 .padding(AOMSpace.x1 + AOMSpace.x0_5)
@@ -1147,7 +1146,7 @@ struct AOMHomeView: View {
     }
 
     private func recentActivity(_ events: [WorkspaceActivity]) -> some View {
-        AOMSectionCard("Recent Activity", fillsHeight: true, contentPadding: 0, accessory: {
+        AOMSectionCard("Recent Activity", contentPadding: 0, accessory: {
             AOMCardLink("View All") { appState.selectedMainTab = .insights }
         }) {
             if events.isEmpty {

@@ -382,12 +382,20 @@ final class MenuBarLayoutModel: ObservableObject {
 
     // MARK: Reading the menu bar
 
+    /// An isolated preview showing the 18-item sample
+    /// (`--aom-preview-menubar-sample`). 7.38 (review): it never reads the
+    /// real menu bar — a read the page started before the sample finished
+    /// after it and replaced the sample with the runner's own items.
+    static var showsSample: Bool {
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-menubar-sample")
+    }
+
     /// Shows everything for a moment if the Hider has items hidden, reads
     /// every item's place, takes their pictures and puts the Hider back.
     func refresh(quietly: Bool = false, reveal allowReveal: Bool = true) {
         // Gemini 7.9: one read at a time — a second one used to end the first's
         // reveal while it was still reading, and could cut into a move.
-        guard !isSample, !busy else { return }
+        guard !isSample, !busy, !Self.showsSample else { return }
         guard AXIsProcessTrusted() else {
             items = []
             lastRefresh = nil
@@ -409,15 +417,22 @@ final class MenuBarLayoutModel: ObservableObject {
         if reveal { lastReveal = Date() }
         if reveal { hider.revealForInspection() }
         DispatchQueue.main.asyncAfter(deadline: .now() + (reveal ? (hider.native ? 0.9 : 0.45) : 0)) { [weak self] in
-            self?.scan(ticket: ticket) { [weak self] in
+            self?.scan(ticket: ticket) { [weak self] current in
+                // The Hider is put back whichever read this was; busy and the
+                // time are the current read's (7.38 review: a read the sample
+                // had replaced still cleared them).
                 if reveal { MenuBarHider.shared.endInspection() }
+                guard current else { return }
                 self?.busy = false
                 self?.lastRefresh = Date()
             }
         }
     }
 
-    private func scan(ticket: Int, then done: @escaping @MainActor () -> Void) {
+    /// Reads the menu bar; `done(current)` runs once, `current` false when a
+    /// newer read or the sample took over (`generation` moved on), in which
+    /// case the read changed nothing.
+    private func scan(ticket: Int, then done: @escaping @MainActor (_ current: Bool) -> Void) {
         let apps = AOMMenuShelfPolicy.orderedApps(NSWorkspace.shared.runningApplications)
         let hiderFrames = MenuBarHider.shared.axFrames()
         let own = ProcessInfo.processInfo.processIdentifier
@@ -425,12 +440,12 @@ final class MenuBarLayoutModel: ObservableObject {
             let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, ticket == self.generation else { done(); return }
+                    guard let self, ticket == self.generation else { done(false); return }
                     guard AXIsProcessTrusted() else {
                         self.items = []
                         self.lastScanComplete = false
                         self.status = "Allow Accessibility so AOM can read the menu bar."
-                        done(); return
+                        done(true); return
                     }
                     self.lastScanComplete = snapshot.appsLeft == 0
                     // AOM's own icons (its menu, weather) are items like any other;
@@ -475,7 +490,7 @@ final class MenuBarLayoutModel: ObservableObject {
                     let displays = MenuBarItemImager.displays()
                     Task { @MainActor [weak self] in
                         let pictures = await MenuBarItemImager.capture(frames, displays: displays)
-                        guard let self, ticket == self.generation else { done(); return }
+                        guard let self, ticket == self.generation else { done(false); return }
                         // Pictures stay from earlier reads (an item behind the notch keeps its last one).
                         var merged = self.images.merging(pictures.images) { _, new in new }
                         // 7.27: bounded. Past the limit only today's items and
@@ -490,7 +505,7 @@ final class MenuBarLayoutModel: ObservableObject {
                             self.barColor = color
                             MenuBarLaneColor.store(color)
                         }
-                        done()
+                        done(true)
                     }
                 }
             }
@@ -558,11 +573,11 @@ final class MenuBarLayoutModel: ObservableObject {
                         self.generation &+= 1
                         let ticket = self.generation
                         self.busy = true
-                        self.scan(ticket: ticket) { [weak self] in
-                            guard let self else { return }
+                        self.scan(ticket: ticket) { [weak self] current in
+                            hider.endInspection()
+                            guard let self, current else { return }
                             self.busy = false
                             self.lastRefresh = Date()
-                            hider.endInspection()
                             let landed = self.items.first { $0.item.stableKey != nil && $0.item.stableKey == target.stableKey }
                                 ?? self.items.first { $0.item.pid == target.pid && $0.item.baseName == target.baseName }
                             if landed?.section == section {
@@ -627,6 +642,10 @@ final class MenuBarLayoutModel: ObservableObject {
     /// `--aom-preview-menubar-sample`: 18 items with long Korean names, as a
     /// full menu bar looks, so the page is checked with real-looking data.
     func loadSample() {
+        // 7.38 (review): a read still running belongs to the real menu bar;
+        // a new generation makes it change nothing when it finishes.
+        generation &+= 1
+        busy = false
         isSample = true
         let entries: [(String, String, String, String, MenuBarSection, String?)] = [
             ("com.kakao.KakaoTalkMac", "카카오톡", "카카오톡 새 메시지 3개", "message.fill", .shown, nil),

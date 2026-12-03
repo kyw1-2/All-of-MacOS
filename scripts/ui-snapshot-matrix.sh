@@ -2,9 +2,15 @@
 # Renders AOM's preview windows with AOM's own renderer (--aom-preview-snapshot),
 # so no Screen Recording permission is needed. Used by .github/workflows/ui-snapshots.yml.
 # usage: scripts/ui-snapshot-matrix.sh <AllOfMacOS binary> <output dir> [sizes] [tabs]
+#
+# 7.38 (review): a size is the main window's frame, title bar and toolbar
+# included, and a picture is named for the frame it really has. A frame below
+# the window's minimum (980x600: the page needs 600 pt of content under a
+# 52 pt toolbar) is drawn at the minimum and named for it; the size asked is
+# kept in sizes.txt. The default asks for that minimum, 980x652.
 set -u
 BIN="$1"; OUT="$2"
-SIZES="${3:-980x600 1320x860}"
+SIZES="${3:-980x652 1320x860}"
 TABS="${4:-$(seq 1 13)}"
 mkdir -p "$OUT"
 DOMAIN=AllOfMacOS
@@ -65,20 +71,35 @@ shot() { # name, extra args...
 # 7.37 (D6): a main window drawn smaller than the size asked for leaves that
 # size unverified — named in unverified.txt — instead of passing as if it had
 # been drawn (7.36's "1320×860" pictures were 1024×674 on CI's screen).
+# 7.38 (review): a window drawn at another frame (larger: held at its minimum;
+# smaller: fitted to the screen) is renamed for that frame, and the size
+# asked is written beside it in sizes.txt.
 check_size() { # name
   python3 -I - "$OUT" "$1" <<'PY'
-import glob, json, sys
+import glob, json, os, sys
 out, name = sys.argv[1], sys.argv[2]
 for path in sorted(glob.glob(f"{out}/{name}-w*.json")):
     info = json.load(open(path))
     if "requested" not in info:
         continue
     frame, asked, png, scale = info["frame"], info["requested"], info["png"], info["backingScaleFactor"]
-    line = (f"{name}: asked {asked[0]:.0f}×{asked[1]:.0f} pt, window {frame[0]:.0f}×{frame[1]:.0f} pt, "
+    fit = info.get("fit", "asked" if info.get("reached") else "smaller")
+    line = (f"{name}: frame asked {asked[0]:.0f}×{asked[1]:.0f} pt, window {frame[0]:.0f}×{frame[1]:.0f} pt, "
             f"content {info['contentLayoutRect'][0]:.0f}×{info['contentLayoutRect'][1]:.0f} pt, "
             f"PNG {png[0]}×{png[1]} px at {scale:g}x")
     print(line)
-    if not info.get("reached"):
+    if fit == "asked":
+        continue
+    label, drawn = f"-{asked[0]:.0f}x{asked[1]:.0f}-", f"-{frame[0]:.0f}x{frame[1]:.0f}-"
+    renamed = name.replace(label, drawn) if label in name else name
+    if renamed != name and not glob.glob(f"{out}/{renamed}-w*"):
+        for old in glob.glob(f"{out}/{name}-w*"):
+            os.rename(old, old.replace(f"/{name}-w", f"/{renamed}-w"))
+    why = ("held at the window's minimum, the frame asked being below it" if fit == "minimum"
+           else "smaller than asked (the screen?)")
+    with open(f"{out}/sizes.txt", "a") as handle:
+        handle.write(f"{renamed}: {why}; {line}\n")
+    if fit == "smaller":
         with open(f"{out}/unverified.txt", "a") as handle:
             handle.write(line + " — not verified at this size\n")
 PY
@@ -104,6 +125,51 @@ sys.exit(1)
 PY
 }
 
+# 7.38 (review): Compare Files opens at its first change (line 40 of the
+# sample). The app notes the row it scrolled to and reports the rows its list
+# shows; a picture taken before the scroll says so instead of passing.
+check_compare() { # name
+  python3 -I - "$OUT" "$1" <<'PY' || echo "$1: Compare Files did not open at its first change" >> "$OUT/failures.txt"
+import glob, json, sys
+out, name = sys.argv[1], sys.argv[2]
+noted = False
+for path in sorted(glob.glob(f"{out}/{name}-w*.json")):
+    info = json.load(open(path))
+    compare = info.get("layout", {}).get("Compare")
+    if not compare:
+        continue
+    noted = True
+    tables = [t for t in info.get("tables", []) if t.get("rows") == compare["rows"] and "visible" in t]
+    if not tables:
+        continue
+    first, visible = compare["firstChange"], tables[0]["visible"]
+    print(f"{name}: first change at row {first} (line {first + 1}), the list shows rows {visible[0]}–{visible[1]}")
+    sys.exit(0 if visible[0] <= first <= visible[1] else 1)
+print(f"{name}: " + ("no list of the compared rows on screen" if noted
+                     else "the list had not scrolled to the first change when the picture was taken"))
+sys.exit(1)
+PY
+}
+
+# 7.38 (review): every tab shows the same 18 sample menu bar items, 9 shown,
+# 6 hidden and 3 always hidden, in one order — a read of the runner's own
+# menu bar used to replace them in some pictures.
+check_menubar_sample() { # mode
+  python3 -I - "$OUT" "$1" <<'PY' || echo "menu bar sample ($1): not 9 · 6 · 3 in one order on every tab" >> "$OUT/failures.txt"
+import glob, json, sys
+out, mode = sys.argv[1], sys.argv[2]
+lanes = {}
+for path in sorted(glob.glob(f"{out}/tab*-{mode}-w*.json")):
+    sample = json.load(open(path)).get("menuBarSample")
+    if sample:
+        lanes[path.rsplit("/", 1)[-1]] = tuple(tuple(sample[lane]) for lane in ("shown", "hidden", "alwaysHidden"))
+orders = set(lanes.values())
+counts = sorted({tuple(len(lane) for lane in order) for order in orders})
+print(f"menu bar sample ({mode}): {len(lanes)} pictures, lanes {counts}, {len(orders)} order(s)")
+sys.exit(0 if lanes and len(orders) == 1 and counts == [(9, 6, 3)] else 1)
+PY
+}
+
 # 7.32: SNAPSHOT_MODES picks the appearances (the workflow runs one per runner).
 for mode in ${SNAPSHOT_MODES:-light dark}; do
   defaults write "$DOMAIN" AOMAppearance "$mode"
@@ -113,6 +179,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
         --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data
     done
   done
+  check_menubar_sample "$mode"
   MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
   MIN_WINDOWS=2 shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
   MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
@@ -129,6 +196,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   MIN_WINDOWS=2 shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
+  check_compare "tool-compare-${mode}"
   MIN_WINDOWS=2 shot "tool-twofactor-${mode}" --aom-preview-file-tool "twofactor:sample" --aom-preview-activate
 done
 defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true
@@ -137,4 +205,5 @@ status=0
 if [ -s "$OUT/failures.txt" ]; then echo "Missing windows:"; cat "$OUT/failures.txt"; status=1; fi
 if [ -s "$OUT/runtime-issues.txt" ]; then echo "SwiftUI runtime issues:"; cat "$OUT/runtime-issues.txt"; status=1; fi
 if [ -s "$OUT/unverified.txt" ]; then echo "Sizes not verified (window smaller than asked):"; cat "$OUT/unverified.txt"; fi
+if [ -s "$OUT/sizes.txt" ]; then echo "Pictures named for the frame drawn, not the one asked:"; cat "$OUT/sizes.txt"; fi
 exit "$status"

@@ -48,7 +48,7 @@ enum AOMPreviewSnapshot {
             view.cacheDisplay(in: view.bounds, to: rep)
             // 7.37 (D6): beside each picture, the size it was asked for and
             // the size it is (written first: the matrix waits for a PNG).
-            if let data = try? JSONSerialization.data(withJSONObject: report(window, rep), options: [.prettyPrinted, .sortedKeys]) {
+            if let data = try? JSONSerialization.data(withJSONObject: report(window, rep, view), options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: folder.appendingPathComponent("window-\(number).json"))
             }
             try? rep.representation(using: .png, properties: [:])?
@@ -57,22 +57,55 @@ enum AOMPreviewSnapshot {
     }
 
     /// Requested size, NSWindow frame and content layout rect (pt), backing
-    /// scale and PNG size (px); for the main window whether it has the size
-    /// asked for, and the layout the pages chose.
-    private static func report(_ window: NSWindow, _ rep: NSBitmapImageRep) -> [String: Any] {
+    /// scale and PNG size (px); for the main window whether it has the frame
+    /// asked for (the contract: the window's frame, title bar and toolbar
+    /// included) or was held at its minimum. For every window the layout the
+    /// pages chose and noted, and where its lists are scrolled.
+    private static func report(_ window: NSWindow, _ rep: NSBitmapImageRep, _ view: NSView) -> [String: Any] {
         var info: [String: Any] = [
             "title": window.title,
             "frame": [Double(window.frame.width), Double(window.frame.height)],
             "contentLayoutRect": [Double(window.contentLayoutRect.width), Double(window.contentLayoutRect.height)],
             "backingScaleFactor": Double(window.backingScaleFactor),
             "png": [rep.pixelsWide, rep.pixelsHigh],
+            "contract": "frame",
+            "layout": AOMPreviewLayoutReport.pages,
+            "tables": tables(in: view),
         ]
         if let requested = AOMPreviewWindowFrame.requested(for: window) {
             info["requested"] = [Double(requested.width), Double(requested.height)]
             info["reached"] = AOMPreviewWindowFrame.reached(frame: window.frame.size, requested: requested)
-            info["layout"] = AOMPreviewLayoutReport.pages
+            info["fit"] = AOMPreviewWindowFrame.fit(frame: window.frame.size, requested: requested).rawValue
+        }
+        // 7.38 (review): the menu bar sample's lanes, so every tab can be
+        // checked for the same 18 items (a real read used to replace them).
+        if MenuBarLayoutModel.showsSample {
+            let lanes = MenuBarLayoutModel.shared.lanes
+            info["menuBarSample"] = [
+                "shown": (lanes[.shown] ?? []).map(\.id),
+                "hidden": (lanes[.hidden] ?? []).map(\.id),
+                "alwaysHidden": (lanes[.alwaysHidden] ?? []).map(\.id),
+            ]
         }
         return info
+    }
+
+    /// Every table's row count and the rows inside its visible rect (a
+    /// SwiftUI List on macOS is a table), so a check reads where a list is
+    /// scrolled instead of reading the picture.
+    private static func tables(in root: NSView) -> [[String: Any]] {
+        var found: [[String: Any]] = []
+        func walk(_ view: NSView) {
+            if let table = view as? NSTableView {
+                var facts: [String: Any] = ["rows": table.numberOfRows]
+                let visible = table.rows(in: table.visibleRect)
+                if visible.length > 0 { facts["visible"] = [visible.location, visible.location + visible.length - 1] }
+                found.append(facts)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
     }
 }
 

@@ -35,9 +35,28 @@ enum AOMPreviewWindowFrame {
         window === self.window ? requested : nil
     }
 
-    /// Pure: the window has at least the size asked for.
+    /// Pure: the window has the size asked for. 7.38 (review): "at least"
+    /// passed a window asked to be 980 × 600 that was 980 × 652, its minimum.
     nonisolated static func reached(frame: CGSize, requested: CGSize) -> Bool {
-        frame.width >= requested.width - 0.5 && frame.height >= requested.height - 0.5
+        abs(frame.width - requested.width) <= 0.5 && abs(frame.height - requested.height) <= 0.5
+    }
+
+    /// What a snapshot's window is against the frame asked for (the
+    /// contract is the window's frame, title bar and toolbar included).
+    enum Fit: String {
+        /// The frame asked for.
+        case asked
+        /// Larger: the frame asked for is below the window's minimum, which
+        /// it keeps; the snapshot is named for the frame it really has.
+        case minimum
+        /// Smaller: fitted to a smaller screen; the size asked is unverified.
+        case smaller
+    }
+
+    nonisolated static func fit(frame: CGSize, requested: CGSize) -> Fit {
+        if reached(frame: frame, requested: requested) { return .asked }
+        let short = frame.width < requested.width - 0.5 || frame.height < requested.height - 0.5
+        return short ? .smaller : .minimum
     }
 
     private static func matches(_ size: CGSize, _ requested: CGSize) -> Bool {
@@ -72,5 +91,13 @@ enum AOMPreviewLayoutReport {
         facts["width"] = Double(width)
         facts["arrangement"] = "\(arrangement)"
         pages[page] = facts
+    }
+
+    /// 7.38 (review): what a window did that its picture can't prove — the
+    /// row Compare opened at — read by the snapshot's checks. Numbers,
+    /// strings and arrays of them only (the report is JSON).
+    static func note(_ page: String, _ facts: [String: Any]) {
+        guard PresetManager.isUIPreview else { return }
+        pages[page, default: [:]].merge(facts) { _, new in new }
     }
 }

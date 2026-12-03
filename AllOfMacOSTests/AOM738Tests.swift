@@ -1,0 +1,186 @@
+import AppKit
+import XCTest
+@testable import AllOfMacOS
+
+/// 7.38: the code-and-design review of the 7.38 candidate — what splitting
+/// the slowest SwiftUI bodies dropped, Compare's first change, the menu bar
+/// sample, guide text contrast, Workspace's resume row, the snapshot frame
+/// contract and the signed release's early check.
+@MainActor
+final class AOM738Tests: XCTestCase {
+    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+
+    private func source(_ path: String) throws -> String {
+        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    // MARK: Files — one VoiceOver stop per recent file
+
+    func testRecentFileRowsAreOneVoiceOverElementAgain() throws {
+        let files = try source("AllOfMacOS/Views/Files/FilesPageSections.swift")
+        let row = files.components(separatedBy: "struct FilesRecentRow: View {")[1]
+            .components(separatedBy: "private var interactiveRow: some View {")[0]
+        let body = row.components(separatedBy: "var body: some View {")[1]
+        let combine = try XCTUnwrap(body.range(of: ".accessibilityElement(children: .combine)"),
+                                    "the row's name, detail and thumbnail are one element (lost when the body was split)")
+        let label = try XCTUnwrap(body.range(of: ".accessibilityLabel(file.name)"))
+        XCTAssertLessThan(combine.lowerBound, label.lowerBound, "the element first, then its label and actions")
+        for action in ["Open", "Quick Look", "Show in Finder", "Move to Trash"] {
+            XCTAssertTrue(body.contains("accessibilityAction(named: \"\(action)\""), action)
+        }
+    }
+
+    // MARK: Compare Files — open at the first change, once per result
+
+    func testCompareOpensAFewLinesAboveTheFirstChangeOncePerResult() throws {
+        // The snapshot's sample: line 40 changed, 80–82 removed, a line added after 120.
+        let old = (1...160).map { "let value = \($0)" }
+        var new = old
+        new[39] = "let value = 40 // changed"
+        new.removeSubrange(79...81)
+        new.insert("let added = true", at: 117)
+        let lines = try XCTUnwrap(TextDiff.diff(old, new))
+        let result = FileCompareModel.textResult(lines)
+        XCTAssertEqual(result.firstChange, 39, "line 40 is the first change")
+        XCTAssertEqual(FileCompareModel.scrollTarget(firstChange: 39), 36, "it opens with three lines above it")
+        XCTAssertEqual(FileCompareModel.scrollTarget(firstChange: 1), 0)
+        let view = try source("AllOfMacOS/Views/Files/FileCompareView.swift")
+        XCTAssertTrue(view.contains(".task(id: model.generation) { await scrollToFirstChange(proxy) }"))
+        XCTAssertFalse(view.contains("DispatchQueue.main.async { proxy.scrollTo"),
+                       "a scroll asked for before the list has rows is dropped")
+        XCTAssertTrue(view.contains("guard scrolledGeneration != generation"), "once per result: a list you scrolled stays")
+        XCTAssertTrue(view.contains("AOMPreviewLayoutReport.note(\"Compare\""), "the snapshot check reads where it opened")
+    }
+
+    // MARK: Menu Bar — the sample stays the sample
+
+    func testTheMenuBarSampleIsNineSixThreeAndNothingIsReading() {
+        let model = MenuBarLayoutModel.shared
+        model.loadSample()
+        let lanes = model.lanes
+        XCTAssertEqual([lanes[.shown]?.count, lanes[.hidden]?.count, lanes[.alwaysHidden]?.count], [9, 6, 3])
+        XCTAssertFalse(model.busy, "a read still running is dropped, so nothing is busy")
+        XCTAssertTrue(model.isSample)
+        // Outside an isolated preview the sample flag means nothing.
+        XCTAssertFalse(MenuBarLayoutModel.showsSample)
+        let before = model.items.map(\.id)
+        model.refresh()
+        XCTAssertEqual(model.items.map(\.id), before, "a refresh never replaces the sample")
+    }
+
+    func testAReadTheSampleReplacedChangesNothingWhenItFinishes() throws {
+        let layout = try source("AllOfMacOS/Services/MenuBar/MenuBarLayout.swift")
+        let sample = layout.components(separatedBy: "func loadSample() {")[1].components(separatedBy: "let entries")[0]
+        XCTAssertTrue(sample.contains("generation &+= 1"), "the sample starts a generation of its own")
+        XCTAssertTrue(layout.contains("guard !isSample, !busy, !Self.showsSample else { return }"),
+                      "a preview showing the sample never reads the real menu bar")
+        XCTAssertFalse(layout.contains("done(); return"), "every completion says whether it is the current read")
+        XCTAssertTrue(layout.contains("guard current else { return }"))
+    }
+
+    // MARK: Guide text — 4.5:1
+
+    private func luminance(_ color: NSColor) -> Double {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        func channel(_ value: CGFloat) -> Double {
+            let v = Double(value)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(rgb.redComponent) + 0.7152 * channel(rgb.greenComponent) + 0.0722 * channel(rgb.blueComponent)
+    }
+
+    private func contrast(_ a: NSColor, _ b: NSColor) -> Double {
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    /// `top` drawn over the opaque `bottom`.
+    private func over(_ top: NSColor, _ bottom: NSColor) -> NSColor {
+        let t = top.usingColorSpace(.sRGB) ?? top, b = bottom.usingColorSpace(.sRGB) ?? bottom
+        let a = t.alphaComponent
+        return NSColor(srgbRed: t.redComponent * a + b.redComponent * (1 - a),
+                       green: t.greenComponent * a + b.greenComponent * (1 - a),
+                       blue: t.blueComponent * a + b.blueComponent * (1 - a), alpha: 1)
+    }
+
+    private func resolved(_ color: NSColor, _ appearance: NSAppearance.Name) -> NSColor {
+        var out = color
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance { out = color.usingColorSpace(.sRGB) ?? color }
+        return out
+    }
+
+    func testGuideTextHoldsFourAndAHalfToOneOnWellsCardsAndThePage() {
+        let looks: [(String, NSAppearance.Name, NSColor, [NSColor])] = [
+            ("light", .aqua, AOMGuideInk.light,
+             [.white, NSColor(srgbRed: 0.969, green: 0.965, blue: 0.953, alpha: 1)]),
+            ("dark", .darkAqua, AOMGuideInk.dark,
+             [NSColor(srgbRed: 0.133, green: 0.133, blue: 0.145, alpha: 1), NSColor(srgbRed: 0.094, green: 0.094, blue: 0.102, alpha: 1)]),
+        ]
+        for (look, appearance, ink, grounds) in looks {
+            let fill = resolved(.tertiarySystemFill, appearance)
+            for ground in grounds + grounds.map({ over(fill, $0) }) {
+                XCTAssertGreaterThanOrEqual(contrast(over(ink, ground), ground), 4.5, "\(look) guide text on \(ground)")
+            }
+        }
+        XCTAssertGreaterThan(AOMGuideInk.highContrastLight.alphaComponent, AOMGuideInk.light.alphaComponent)
+        XCTAssertGreaterThan(AOMGuideInk.highContrastDark.alphaComponent, AOMGuideInk.dark.alphaComponent)
+        let editor = try? source("AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift")
+        XCTAssertEqual(editor?.components(separatedBy: "foregroundStyle(AOMColor.textGuide)").count, 3,
+                       "the lane's condition and its empty-lane hint")
+    }
+
+    // MARK: Workspace — no empty activity card beside a long column
+
+    func testWorkspaceRecentActivityIsAsTallAsItsRecords() throws {
+        let home = try source("AllOfMacOS/Views/HomeDashboardView.swift")
+        XCTAssertTrue(home.contains("AOMSectionCard(\"Recent Activity\", contentPadding: 0"), "no fillsHeight")
+        let body = home.components(separatedBy: "var body: some View {")[1]
+        let wide = body.components(separatedBy: "} else if usesRail {")[1].components(separatedBy: "} else {")[0]
+        let recent = try XCTUnwrap(wide.range(of: "recentActivity(snapshot.recent)"))
+        let tools = try XCTUnwrap(wide.range(of: "mainColumn(snapshot)"))
+        XCTAssertLessThan(recent.lowerBound, tools.lowerBound, "the next section comes up under the last record")
+        let actions = try XCTUnwrap(wide.range(of: "quickActions"))
+        let rail = try XCTUnwrap(wide.range(of: "overviewRail(snapshot)"))
+        XCTAssertLessThan(actions.lowerBound, rail.lowerBound, "the quick actions head the rail")
+        let tiles = home.components(separatedBy: "private var quickActions: some View {")[1]
+        let pinned = try XCTUnwrap(tiles.range(of: "ForEach(pinned)"))
+        let builtIn = try XCTUnwrap(tiles.range(of: "ForEach(kinds)"))
+        XCTAssertLessThan(pinned.lowerBound, builtIn.lowerBound, "your pinned automations first")
+    }
+
+    // MARK: Snapshots name the frame they have
+
+    func testSnapshotsNameTheFrameTheyReallyHave() throws {
+        let asked = CGSize(width: 980, height: 600)
+        XCTAssertFalse(AOMPreviewWindowFrame.reached(frame: CGSize(width: 980, height: 652), requested: asked),
+                       "a window held at its minimum is not the size asked for")
+        XCTAssertEqual(AOMPreviewWindowFrame.fit(frame: CGSize(width: 980, height: 652), requested: asked), .minimum)
+        XCTAssertEqual(AOMPreviewWindowFrame.fit(frame: CGSize(width: 1024, height: 674),
+                                                 requested: CGSize(width: 1320, height: 860)), .smaller)
+        XCTAssertEqual(AOMPreviewWindowFrame.fit(frame: CGSize(width: 1320, height: 860.2),
+                                                 requested: CGSize(width: 1320, height: 860)), .asked)
+        let matrix = try source("scripts/ui-snapshot-matrix.sh")
+        XCTAssertTrue(matrix.contains("SIZES=\"${3:-980x652 1320x860}\""), "the default asks for frames the window can have")
+        XCTAssertTrue(matrix.contains("sizes.txt"), "the size asked is kept beside a renamed picture")
+        XCTAssertTrue(matrix.contains("check_compare \"tool-compare-${mode}\""))
+        XCTAssertTrue(matrix.contains("check_menubar_sample \"$mode\""))
+        let snapshot = try source("AllOfMacOS/App/AOMPreviewSnapshot.swift")
+        for key in ["\"contract\": \"frame\"", "\"fit\"", "\"tables\"", "\"menuBarSample\""] {
+            XCTAssertTrue(snapshot.contains(key), key)
+        }
+        let workflow = try source(".github/workflows/ui-snapshots.yml")
+        XCTAssertFalse(workflow.contains("980x600"), "a frame below the window's minimum is not asked for")
+    }
+
+    // MARK: CI — the signed release checks the helpers first
+
+    func testTheSignedReleaseTypeChecksTheHelpersBeforeItBuilds() throws {
+        let release = try source(".github/workflows/release.yml")
+        let check = try XCTUnwrap(release.range(of: "run: bash scripts/typecheck-external-builds.sh"))
+        let build = try XCTUnwrap(release.range(of: "Import AOM Dev signing identity"))
+        XCTAssertLessThan(check.lowerBound, build.lowerBound)
+        let kind = try source("scripts/ci-change-kind.sh")
+        XCTAssertTrue(kind.contains("scripts/ci-change-kind.sh|scripts/typecheck-external-builds.sh)"),
+                      "changing the check alone runs the tests, not a release")
+    }
+}
