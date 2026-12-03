@@ -193,6 +193,10 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     --aom-preview-sample-data
   defaults delete "$DOMAIN" AOMFolderRulesInspector 2>/dev/null || true
   check_wide "folderrules-inspector-${mode}" "Folder Rules" list detail inspector
+  # 7.38 (review): Files folds its inspector while nothing is selected (the
+  # tab pictures); here a favorite is selected and the inspector is beside it.
+  shot "files-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 11 --aom-preview-activate \
+    --aom-preview-sample-data --aom-preview-files-selection
   MIN_WINDOWS=2 shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate

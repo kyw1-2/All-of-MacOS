@@ -68,7 +68,15 @@ struct AOMMonitorCanvas: View {
     var onEditZones: (Int) -> Void
     /// 7.36 (spec §03): Window Tiling gives the map over half its height.
     var height: CGFloat = AOMMonitorCanvas.canvasHeight
+    /// 7.38: while there are no zones, the sets to start from, offered on
+    /// the selected display itself (the review: the guide inside the empty
+    /// display and the starter cards under the map were a screen apart).
+    /// Empty: no offer.
+    var starters: [CustomSnapZone.Collection] = []
+    var onStarter: (CustomSnapZone.Collection) -> Void = { _ in }
     @State private var monitors: [AOMMonitorInfo] = []
+    /// The starter set under the pointer; the empty display outlines it.
+    @State private var previewedStarter: CustomSnapZone.Collection? = nil
     static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
@@ -111,6 +119,12 @@ struct AOMMonitorCanvas: View {
                         if placed.count == monitors.count {
                             ForEach(monitors.indices, id: \.self) { index in
                                 display(monitors[index], placed[index])
+                            }
+                            // Over the display, not inside it: the display is
+                            // one VoiceOver element, and these are buttons.
+                            if !starters.isEmpty, !zones.contains(where: \.isEnabled),
+                               let index = monitors.firstIndex(where: { $0.id == selectedID }) {
+                                starterOffer(in: placed[index].visibleFrame)
                             }
                         }
                     }
@@ -201,16 +215,19 @@ struct AOMMonitorCanvas: View {
         return CGRect(x: (frameSize.width - width) / 2, y: usable.maxY + (strip - height) / 2, width: width, height: height)
     }
 
-    /// The zones a first set would add, outlined, for a display with none.
-    static let ghostZones: [CustomSnapZone] = CustomSnapZone.Collection.essentials.layouts
-        .filter { $0 != .nextDisplay }
-        .map { $0.zone() }
+    /// The zones `set` would add (Next Display has no place), outlined on a
+    /// display with none.
+    static func ghostZones(_ set: CustomSnapZone.Collection = .essentials) -> [CustomSnapZone] {
+        set.layouts.filter { $0 != .nextDisplay }.map { $0.zone() }
+    }
 
     /// 7.36 (frontend-design: an empty screen is an invitation to act): no
-    /// zones yet — the halves a first set adds, dashed, and where to pick one.
+    /// zones yet — the zones a first set adds, dashed. 7.38: the set under
+    /// the pointer in the offer, else the first one offered.
     private func emptyZones(in usable: CGRect) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array(Self.ghostZones.enumerated()), id: \.offset) { _, zone in
+        let zones = Self.ghostZones(previewedStarter ?? starters.first ?? .essentials)
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
                 let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                          height: zone.targetHeight, in: usable).insetBy(dx: 3, dy: 3)
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -218,24 +235,75 @@ struct AOMMonitorCanvas: View {
                     .frame(width: max(0, rect.width), height: max(0, rect.height))
                     .offset(x: rect.minX, y: rect.minY)
             }
-            VStack(spacing: AOMSpace.x0_5) {
-                Text("No zones on this display")
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary)
-                Text("Choose a set below to add them")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textTertiary)
+            // With no offer (a snap profile is active), where the sets are.
+            if starters.isEmpty {
+                VStack(spacing: AOMSpace.x0_5) {
+                    Text("No zones on this display")
+                        .font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(AOMColor.textSecondary)
+                    Text("Choose a set below to add them")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textGuide)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, AOMSpace.x3)
+                .padding(.vertical, AOMSpace.x2)
+                .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .frame(width: usable.width, height: usable.height)
+                .offset(x: usable.minX, y: usable.minY)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x2)
-            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .frame(width: usable.width, height: usable.height)
-            .offset(x: usable.minX, y: usable.minY)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// 7.38: the empty display says so and holds the sets a first click
+    /// adds (Drag to Snap turns on with them); a display too small for three
+    /// buttons offers them as one menu.
+    private func starterOffer(in usable: CGRect) -> some View {
+        VStack(spacing: AOMSpace.x2) {
+            Text("No zones on this display")
+                .font(AOMFont.callout.weight(.medium))
+                .foregroundStyle(AOMColor.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            ViewThatFits {
+                HStack(spacing: AOMSpace.x2) {
+                    ForEach(starters) { set in
+                        Button { onStarter(set) } label: {
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(set.rawValue)
+                                Text("\(set.layouts.count)")
+                                    .foregroundStyle(AOMColor.textSecondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .onHover { inside in
+                            if inside { previewedStarter = set } else if previewedStarter == set { previewedStarter = nil }
+                        }
+                        .help("Adds \(set.layouts.count) zones and turns on Drag to Snap")
+                        .accessibilityLabel("Add \(set.rawValue), \(set.layouts.count) zones")
+                    }
+                }
+                Menu("Add Zones") {
+                    ForEach(starters) { set in
+                        Button("\(set.rawValue), \(set.layouts.count) zones") { onStarter(set) }
+                    }
+                }
+                .fixedSize()
+                .help("Adds a set of zones and turns on Drag to Snap")
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
+        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .frame(width: usable.width, height: usable.height)
+        .offset(x: usable.minX, y: usable.minY)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("No zones on this display")
     }
 
     /// "1024 × 677 pt (menu bar 31, Dock 60)": what the menu bar and the Dock

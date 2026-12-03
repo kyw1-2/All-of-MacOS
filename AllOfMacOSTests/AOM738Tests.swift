@@ -206,4 +206,73 @@ final class AOM738Tests: XCTestCase {
         let health = try source(".github/workflows/code-health.yml")
         XCTAssertTrue(health.contains("compiler-warnings.txt"), "a clean build counts the compiler's warnings")
     }
+
+    // MARK: Design review — six screens
+
+    func testTheEmptyMapHoldsTheStarterSets() throws {
+        let canvas = try source("AllOfMacOS/Views/AOMMonitorCanvas.swift")
+        XCTAssertTrue(canvas.contains("starterOffer(in: placed[index].visibleFrame)"),
+                      "on the selected display, outside the display's one VoiceOver element")
+        XCTAssertTrue(canvas.contains("Menu(\"Add Zones\")"), "a display too small for three buttons offers one menu")
+        XCTAssertEqual(SnapZoneStarters.sets, [.essentials, .corners, .complete])
+        XCTAssertEqual(AOMMonitorCanvas.ghostZones(.corners).count,
+                       CustomSnapZone.Collection.corners.layouts.filter { $0 != .nextDisplay }.count)
+    }
+
+    func testAudioStripsNameThePathThatPlays() {
+        XCTAssertEqual(AudioChannelStrip.routing(error: nil, soundEnabled: false, status: "Processing audio", outputIsAirPlay: false),
+                       "System output")
+        XCTAssertEqual(AudioChannelStrip.routing(error: nil, soundEnabled: false, status: "Processing audio", outputIsAirPlay: true),
+                       "AirPlay by macOS", "App Audio off: macOS's own AirPlay carries it")
+        XCTAssertEqual(AudioChannelStrip.routing(error: nil, soundEnabled: true, status: "Queued stream → HomePod", outputIsAirPlay: true),
+                       "Queued stream → HomePod")
+        XCTAssertEqual(AudioChannelStrip.routing(error: "Can't reach the output device", soundEnabled: false, status: "",
+                                                 outputIsAirPlay: false), "Can't reach the output device")
+        XCTAssertEqual(AppAudioEngine.airPlayPath(direct: true), "Direct stream → HomePod")
+        XCTAssertEqual(AppAudioEngine.airPlayPath(direct: false), "Queued stream → HomePod")
+    }
+
+    func testAudioStripsMarkSavedValuesWhileAppAudioIsOff() throws {
+        let view = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
+        XCTAssertTrue(view.contains("Text(\"Saved\")"))
+        XCTAssertTrue(view.contains("muted || !live ? AOMColor.textTertiary"), "a quiet fader")
+        XCTAssertEqual(view.components(separatedBy: "app.isPlaying && service.soundEnabled) && !app.muted").count - 1, 2,
+                       "no preview meter on a strip or a row while App Audio is off (nor is there one for real)")
+    }
+
+    func testFilesInspectorFoldsWhileNothingIsSelected() throws {
+        let page = try source("AllOfMacOS/Views/Files/FilesPage.swift")
+        XCTAssertTrue(page.contains("let inspectorURL = showsInspector ? selection?.url : nil"))
+        XCTAssertFalse(page.contains("currentSelection"), "the samples no longer pick a favorite for a first visit")
+        XCTAssertTrue(page.contains("close: { selection = nil }"), "Close Inspector clears the selection; the toolbar switch stays")
+        XCTAssertTrue(page.contains(".onKeyPress(.escape)"))
+        XCTAssertNil(FilesPageSamples.preselected, "only the files-inspector picture selects a path")
+        XCTAssertTrue(try source("scripts/ui-snapshot-matrix.sh").contains("--aom-preview-files-selection"))
+    }
+
+    func testCompactScopeBarsNameEveryChoice() throws {
+        let kit = try source("AllOfMacOS/Views/AOMDesignKit.swift")
+        let bar = kit.components(separatedBy: "struct AOMScopeBar<ID: Hashable>: View {")[1]
+            .components(separatedBy: "private struct AOMScopeChip")[0]
+        XCTAssertEqual(bar.components(separatedBy: "namesMenu\n").count - 1, 2, "after the glyph row and after the scrolling row")
+        XCTAssertTrue(bar.contains("Picker(accessibilityLabel, selection: $selection)"))
+    }
+
+    func testActivityToolbarHoldsOnlyItsTwoChoices() throws {
+        let view = try source("AllOfMacOS/Views/StatisticsView.swift")
+        let toolbar = view.components(separatedBy: ".aomPageToolbar {")[1].components(separatedBy: ".confirmationDialog(")[0]
+        XCTAssertTrue(toolbar.contains("Picker(\"Show\""))
+        XCTAssertTrue(toolbar.contains("Picker(\"Period\""))
+        XCTAssertFalse(toolbar.contains("Button"), "Reset Statistics is under Totals")
+        XCTAssertTrue(view.contains("Button(\"Reset Statistics…\") { confirmingReset = true }"))
+    }
+
+    func testTextActionsDimsTheRowsNotTheirExplanation() throws {
+        let details = try source("AllOfMacOS/Views/TextActions/TextActionsDetails.swift")
+        let section = details.components(separatedBy: "AOMSection(\"Show the Bar When\"")[1]
+            .components(separatedBy: "AOMSection(\"Timing and Position\")")[0]
+        XCTAssertTrue(section.contains("footer: settings.isOn ? nil :"))
+        XCTAssertTrue(section.contains("                }\n                .aomDependentRows(enabled: settings.isOn)\n            }"),
+                      "inside the section, so the title and the footer keep full contrast")
+    }
 }

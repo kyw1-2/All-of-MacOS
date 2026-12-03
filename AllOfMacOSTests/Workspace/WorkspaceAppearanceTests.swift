@@ -77,7 +77,7 @@ final class AOM724Tests: XCTestCase {
     }
 
     func testStarterSnapSetsAreValid() {
-        for set in SnapZoneStarterCards.sets {
+        for set in SnapZoneStarters.sets {
             let zones = set.replacing([])
             XCTAssertEqual(zones.count, set.layouts.count)
             XCTAssertTrue(zones.allSatisfy(\.isValid), set.rawValue)

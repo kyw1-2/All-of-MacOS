@@ -265,7 +265,8 @@ final class AudioOutputService {
         verify(20)
     }
 
-    private static func isAirPlayOutput() -> Bool {
+    /// Whether the system output is an AirPlay receiver (a HomePod).
+    static func isAirPlayOutput() -> Bool {
         guard let id = currentDeviceID() else { return false }
         var property = address(kAudioDevicePropertyTransportType)
         var type: UInt32 = 0; var size: UInt32 = 4

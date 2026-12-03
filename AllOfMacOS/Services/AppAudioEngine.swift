@@ -907,10 +907,17 @@ final class AppAudioEngine {
         sessions[pid]?.bundleID ?? bundleIDsByPID[pid]
     }
 
+    /// AOM's path to a HomePod: its own direct stream, or the queue it mixes
+    /// apps into (`AOMAudioAirPlayDirect` off).
+    static func airPlayPath(direct: Bool) -> String {
+        direct ? "Direct stream → HomePod" : "Queued stream → HomePod"
+    }
+
     func status(pid: pid_t, bundleID: String?) -> String {
         if !isEnabled { return "Audio processing off — settings saved" }
         if bypassedPIDs.contains(pid) || (airPlayBypassed && sessions[pid] == nil) {
-            return "AirPlay direct — volume, EQ and boost saved for local output"
+            // 7.38 (review): macOS's own AirPlay, not AOM's direct stream.
+            return "AirPlay by macOS — volume, EQ and boost saved for local output"
         }
         if pendingAirPlayPIDs.contains(pid) { return "Preparing HomePod output — current playback continues" }
         if !recoveringAirPlayUIDs.isEmpty, let bundleID,
@@ -931,7 +938,8 @@ final class AppAudioEngine {
         if session.isAirPlay {
             if session.muted { return "Muted · HomePod" }
             // 6.5: name what makes a HomePod crackle when it is not AOM.
-            return AudioSystemLoad.summary(AudioSystemLoad.current()) ?? "Processing locally → HomePod / AirPlay"
+            // 7.38 (review): else which of AOM's two paths carries it.
+            return AudioSystemLoad.summary(AudioSystemLoad.current()) ?? Self.airPlayPath(direct: session.isDirect)
         }
         return session.muted ? "Muted" : "Processing audio"
     }

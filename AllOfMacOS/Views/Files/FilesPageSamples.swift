@@ -40,6 +40,14 @@ enum FilesPageSamples {
         }
         return FilesItemInfo(kind: "Folder", exists: url.path != favorites.last)
     }
+
+    /// 7.38: the path selected in the `files-inspector` picture. Otherwise
+    /// the sample selects nothing, as a first visit doesn't, so the page has
+    /// its whole width and the inspector stays folded.
+    static var preselected: FilesLocationSelection? {
+        enabled && CommandLine.arguments.contains("--aom-preview-files-selection")
+            ? favorites.first.map(FilesLocationSelection.favorite) : nil
+    }
     #else
     static var enabled: Bool { false }
     static let downloadsFolder = URL.downloadsDirectory
@@ -48,6 +56,7 @@ enum FilesPageSamples {
     static let downloads: [FilesRecentFile] = []
     static let screenshots: [FilesRecentFile] = []
     static func info(for url: URL) -> FilesItemInfo? { nil }
+    static var preselected: FilesLocationSelection? { nil }
     #endif
 
 }

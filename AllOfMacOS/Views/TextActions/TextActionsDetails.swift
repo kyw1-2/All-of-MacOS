@@ -71,13 +71,19 @@ struct TextActionsBarDetail: View {
             if let stage { stage }
             TextActionsStatusNotices(isOn: settings.isOn)
 
-            AOMSection("Show the Bar When") {
-                AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
-                AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
-                AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
-                             isOn: $settings.showsOnKeyboardSelection)
+            // 7.38 (review): the rows dim while Text Actions is off (inside the
+            // section, as `aomDependentRows` asks); the title and the line
+            // that tells them from the preview keep their contrast.
+            AOMSection("Show the Bar When",
+                       footer: settings.isOn ? nil : "These apply once Text Actions is on. The preview above works while it's off.") {
+                Group {
+                    AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
+                    AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
+                    AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
+                                 isOn: $settings.showsOnKeyboardSelection)
+                }
+                .aomDependentRows(enabled: settings.isOn)
             }
-            .aomDependentRows(enabled: settings.isOn)
 
             AOMSection("Timing and Position") {
                 AOMSettingRow("Show after") {

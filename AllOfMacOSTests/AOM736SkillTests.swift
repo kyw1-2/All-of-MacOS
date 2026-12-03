@@ -112,16 +112,20 @@ final class AOM736SkillTests: XCTestCase {
     }
 
     func testAnEmptyDisplayOutlinesTheZonesAFirstSetAdds() {
-        XCTAssertEqual(AOMMonitorCanvas.ghostZones.count, CustomSnapZone.Collection.essentials.layouts.filter { $0 != .nextDisplay }.count)
-        XCTAssertFalse(AOMMonitorCanvas.ghostZones.isEmpty)
+        XCTAssertEqual(AOMMonitorCanvas.ghostZones().count, CustomSnapZone.Collection.essentials.layouts.filter { $0 != .nextDisplay }.count)
+        XCTAssertFalse(AOMMonitorCanvas.ghostZones().isEmpty)
+        // 7.38: the set under the pointer in the map's offer is the one outlined.
+        for set in SnapZoneStarters.sets {
+            XCTAssertEqual(AOMMonitorCanvas.ghostZones(set).count, set.layouts.filter { $0 != .nextDisplay }.count, set.rawValue)
+        }
     }
 
     func testTheZoneSetsAreNotOfferedTwice() throws {
         let page = try String(contentsOf: Self.app.appendingPathComponent("Views/ModernWindowSnappingView.swift"), encoding: .utf8)
-        let cards = try XCTUnwrap(page.range(of: "SnapZoneStarterCards()"))
-        let strip = try XCTUnwrap(page.range(of: "zoneSetStrip\n", range: cards.upperBound..<page.endIndex))
-        XCTAssertTrue(page[cards.upperBound..<strip.lowerBound].contains("} else {"),
-                      "the chips show only when the starter cards don't")
+        // 7.38: the starter sets are on the empty display; the chips wait for zones.
+        XCTAssertTrue(page.contains("starters: startsEmpty ? SnapZoneStarters.sets : []"))
+        XCTAssertTrue(page.contains("if !startsEmpty { zoneSetStrip }"), "the chips show only when the map offers no sets")
+        XCTAssertFalse(page.contains("SnapZoneStarterCards"), "no second set of cards under the map")
         XCTAssertFalse(page.contains("\\(collection.rawValue) · \\(collection.layouts.count)"))
     }
 

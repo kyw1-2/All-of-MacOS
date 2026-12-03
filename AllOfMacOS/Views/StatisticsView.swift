@@ -122,13 +122,10 @@ struct StatisticsView: View {
                 }
                 .aomSegmented()
                 .help("The period every figure on this page covers")
-                if mode == .gestures {
-                    Button { confirmingReset = true } label: {
-                        Label("Reset Statistics", systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(stats.totalGestures == 0)
-                    .help("Start counting again from zero")
-                }
+                // 7.38 (review): Reset Statistics is under Totals; in the
+                // toolbar it sent the toolbar into its overflow menu at
+                // 980 pt. The two choices stay, and the header and section
+                // titles name the period again if the toolbar is cut.
             }
         }
         .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
@@ -162,6 +159,10 @@ struct StatisticsView: View {
                             if periodIsTruncated(now: now) {
                                 AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
                             }
+                            Button("Reset Statistics…") { confirmingReset = true }
+                                .controlSize(.small)
+                                .disabled(stats.totalGestures == 0)
+                                .help("Start counting again from zero")
                         } content: {
                             overviewStrip(figures, columns: geometry.size.width >= Self.stripSingleRowWidth ? nil : 2)
                         }

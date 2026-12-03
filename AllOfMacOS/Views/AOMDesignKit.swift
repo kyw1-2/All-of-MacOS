@@ -266,23 +266,58 @@ struct AOMScopeBar<ID: Hashable>: View {
     /// Full labels when they fit; then glyph-and-count chips (the selected one
     /// keeps its title, the rest name themselves in a tooltip and to
     /// VoiceOver); only then a sideways scroll that fades at its trailing edge,
-    /// so a cut-off chip never reads as the last one.
+    /// so a cut-off chip never reads as the last one. 7.38 (review: System
+    /// Tools at 980 pt was "All" and ten glyphs): once the chips are glyphs,
+    /// a menu at the end lists every choice by name.
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row(compact: false)
-            row(compact: true)
-            ScrollView(.horizontal, showsIndicators: false) {
-                row(compact: true).padding(.trailing, AOMSpace.x4)
+            HStack(spacing: AOMSpace.x1) {
+                row(compact: true)
+                namesMenu
             }
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86),
-                                       .init(color: .clear, location: 1)],
-                               startPoint: .leading, endPoint: .trailing)
+            HStack(spacing: AOMSpace.x1) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    row(compact: true).padding(.trailing, AOMSpace.x4)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86),
+                                           .init(color: .clear, location: 1)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+                namesMenu
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
+    }
+
+    /// Every choice by name and glyph, the current one checked.
+    private var namesMenu: some View {
+        Menu {
+            Picker(accessibilityLabel, selection: $selection) {
+                ForEach(items) { item in
+                    Group {
+                        if let symbol = item.symbol {
+                            Label(item.count.map { "\(item.title)  \($0)" } ?? item.title, systemImage: symbol)
+                        } else {
+                            Text(item.count.map { "\(item.title)  \($0)" } ?? item.title)
+                        }
+                    }
+                    .tag(item.id)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(accessibilityLabel)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .font(AOMFont.callout)
+        .help("Choose by name")
+        .accessibilityLabel("\(accessibilityLabel) names")
     }
 
     private func row(compact: Bool) -> some View {

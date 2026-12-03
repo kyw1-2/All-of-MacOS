@@ -29,7 +29,9 @@ struct FilesPage: View {
 
     private var isOn: Bool { settings.dialogHelper || settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf }
 
-    @State private var selection: FilesLocationSelection?
+    /// 7.38 (review): the inspector shows what was selected and folds while
+    /// nothing is; Esc or Close Inspector clears the selection.
+    @State private var selection: FilesLocationSelection? = FilesPageSamples.preselected
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var available: CGFloat = 0
     @State private var illustrationExpanded: Bool?
@@ -52,8 +54,9 @@ struct FilesPage: View {
 
     private var favorites: [String] { FilesPageSamples.enabled ? FilesPageSamples.favorites : settings.favorites }
 
-    private var currentSelection: FilesLocationSelection? {
-        selection ?? (FilesPageSamples.enabled ? FilesPageSamples.favorites.first.map(FilesLocationSelection.favorite) : nil)
+    /// The recent files the lists show (eight each); the samples never change.
+    private var recentShown: [URL] {
+        FilesPageSamples.enabled ? [] : (recent.downloads.prefix(8) + recent.screenshots.prefix(8)).map(\.url)
     }
 
     private var illustrationBinding: Binding<Bool> {
@@ -89,7 +92,7 @@ struct FilesPage: View {
                               quickLook: quickLook)
             favoritesSection
             FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
-                               selection: currentSelection, onSelect: { selection = $0 })
+                               selection: selection, onSelect: { selection = $0 })
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FilesAdaptiveColumns(minimumColumnWidth: 440) {
@@ -107,7 +110,7 @@ struct FilesPage: View {
     }
 
     var body: some View {
-        let inspectorURL = showsInspector ? currentSelection?.url : nil
+        let inspectorURL = showsInspector ? selection?.url : nil
         let width = AOMPaneWidth.effective(stored: inspectorWidth, range: Self.inspectorRange,
                                            fallback: Double(AOMSize.inspectorIdeal),
                                            available: available, reserved: inspectorReserved)
@@ -132,6 +135,20 @@ struct FilesPage: View {
             updateArrangement()
         }
         .onChange(of: showsInspector) { _, _ in updateArrangement() }
+        // Esc from the lists clears the selection, which folds the inspector.
+        .onKeyPress(.escape) {
+            guard selection != nil else { return .ignored }
+            selection = nil
+            return .handled
+        }
+        // A recent file that left its list (moved, trashed, or past the
+        // eight shown) is no longer selected; the inspector folds.
+        .onChange(of: recentShown) { _, shown in
+            switch selection {
+            case .download(let url), .screenshot(let url): if !shown.contains(url) { selection = nil }
+            case .favorite, nil: break
+            }
+        }
         .aomPage("Files")
         .aomPageToolbar {
             ToolbarItem(placement: .automatic) {
@@ -180,7 +197,7 @@ struct FilesPage: View {
 
     private func inspector(_ url: URL) -> some View {
         FilesInfoInspector(url: url, sampleInfo: FilesPageSamples.info(for: url),
-                           quickLook: { quickLook([url], 0) }, close: { showsInspector = false })
+                           quickLook: { quickLook([url], 0) }, close: { selection = nil })
             .id(url)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected Path Inspector")
@@ -343,7 +360,7 @@ struct FilesPage: View {
                                     exists: !FilesPageSamples.enabled || path != FilesPageSamples.favorites.last),
                                  index: index, count: favorites.count,
                                  shortcut: settings.favoriteShortcuts && index < 9 ? "⌘⌥\(index + 1)" : nil,
-                                 selected: currentSelection == .favorite(path), select: { selection = .favorite(path) },
+                                 selected: selection == .favorite(path), select: { selection = .favorite(path) },
                                  move: { if !FilesPageSamples.enabled { settings.moveFavorite(from: index, to: $0) } },
                                  insert: { folders in insertFavorites(folders, at: index) },
                                  remove: { removeFavorite(path) },

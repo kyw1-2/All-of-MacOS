@@ -141,16 +141,17 @@ struct ModernWindowSnappingView: View {
                     // tool cards below hold Display Profiles, Saved Windows,
                     // Scenes and Window Switcher (no "Zones & Layouts" rows).
                     mapToolbar
+                    // 7.24: no zones yet — three starter sets instead of an empty screen.
+                    // 7.38: offered on the empty display itself; the chips of
+                    // every set wait under the map until there are zones.
+                    let startsEmpty = appState.effectiveSnapZones.filter(\.isEnabled).isEmpty
+                        && appState.activeSnapProfile == nil
                     AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
                                      onEditZones: { editZones(for: $0) },
-                                     height: Self.mapHeight(for: geometry.size.height))
-                    // 7.24: no zones yet — three starter sets instead of an empty screen.
-                    // 7.36: then the same three sets aren't repeated as chips above them.
-                    if appState.effectiveSnapZones.filter(\.isEnabled).isEmpty, appState.activeSnapProfile == nil {
-                        SnapZoneStarterCards()
-                    } else {
-                        zoneSetStrip
-                    }
+                                     height: Self.mapHeight(for: geometry.size.height),
+                                     starters: startsEmpty ? SnapZoneStarters.sets : [],
+                                     onStarter: { SnapZoneStarters.apply($0, to: appState) })
+                    if !startsEmpty { zoneSetStrip }
                     quickZonesBar
                     if wide {
                         HStack(alignment: .top, spacing: AOMSpace.sectionGap) {

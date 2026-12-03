@@ -329,10 +329,14 @@ struct AudioWorkspaceView: View {
     /// when there are more than fit. Only the strips on screen exist, so only
     /// their meters update.
     private func channelBank(_ apps: [AppAudioState]) -> some View {
-        ScrollView(.horizontal) {
+        // 7.38: read only while App Audio is off, when macOS's own path is
+        // the one to name; on, the engine names AOM's path for each app.
+        let outputIsAirPlay = !service.soundEnabled && AudioOutputService.isAirPlayOutput()
+        return ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 0) {
                 ForEach(apps, id: \.bundleID) { app in
                     AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
+                                      outputIsAirPlay: outputIsAirPlay,
                                       onSelect: { selectedBundleID = app.bundleID })
                     if app.bundleID != apps.last?.bundleID {
                         AOMDivider(axis: .vertical)
@@ -1030,7 +1034,7 @@ private struct ApplicationAudioRow: View {
                 // 7.32 (Audio Hijack's on-face meters, SoundSource 6): the
                 // app's live level runs inside its own volume track.
                 .overlay {
-                    if (app.tapped || PresetManager.isUIPreview && app.isPlaying) && !app.muted {
+                    if (app.tapped || PresetManager.isUIPreview && app.isPlaying && service.soundEnabled) && !app.muted {
                         AppAudioOnFaceMeter(pid: app.pid, volume: Double(gain) * Double(app.overdrive),
                                             previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
                     }
@@ -1040,8 +1044,11 @@ private struct ApplicationAudioRow: View {
                 .disabled(app.bundleID.isEmpty)
                 .accessibilityLabel("Volume for \(app.name)")
                 // 7.33: the figure is text, so the slider's amber becomes the 4.5:1 warning text.
-                RowValue(text: volumeLabel, tint: app.overdrive > 1.0001 ? AOMColor.warningText : AOMColor.textSecondary)
-                    .help(app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
+                // 7.38 (review): with App Audio off the figure is saved, not heard.
+                RowValue(text: volumeLabel,
+                         tint: service.soundEnabled && app.overdrive > 1.0001 ? AOMColor.warningText : AOMColor.textSecondary)
+                    .help(!service.soundEnabled ? "Saved; applies when App Audio is on"
+                          : app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
                 MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
                     service.toggleMagicBoost(bundleID: app.bundleID)
                 }
@@ -1460,7 +1467,7 @@ private struct EqualizerSheet: View {
 /// fader on AOM's volume scale (the lower 60 % up to 100 %, the rest
 /// Overdrive to 400 %, with the 100 % line at the same height on every
 /// strip), its live peak beside the track, the figure, and Mute.
-private struct AudioChannelStrip: View {
+struct AudioChannelStrip: View {
     static let width: CGFloat = 112
     /// 7.34 (review): short enough that the strips' Mute buttons show at the
     /// window's smallest size without scrolling.
@@ -1471,12 +1478,15 @@ private struct AudioChannelStrip: View {
     @ObservedObject private var service = AppAudioMixerService.shared
     let app: AppAudioState
     let isSelected: Bool
+    /// The system output is a HomePod (read by the bank while App Audio is off).
+    let outputIsAirPlay: Bool
     let onSelect: () -> Void
     @State private var volume: Double
 
-    init(app: AppAudioState, isSelected: Bool, onSelect: @escaping () -> Void) {
+    init(app: AppAudioState, isSelected: Bool, outputIsAirPlay: Bool = false, onSelect: @escaping () -> Void) {
         self.app = app
         self.isSelected = isSelected
+        self.outputIsAirPlay = outputIsAirPlay
         self.onSelect = onSelect
         _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
     }
@@ -1485,8 +1495,18 @@ private struct AudioChannelStrip: View {
 
     /// Where the sound goes, or why it can't.
     private var routing: String {
-        if let error = app.error { return error }
-        return service.soundEnabled ? app.processingStatus : "System output"
+        Self.routing(error: app.error, soundEnabled: service.soundEnabled, status: app.processingStatus,
+                     outputIsAirPlay: outputIsAirPlay)
+    }
+
+    /// 7.38 (review: "App audio is off" over strips reading 150 %): with App
+    /// Audio off macOS plays every app itself — to the system output, or by
+    /// its own AirPlay to a HomePod — and the figures are saved, not heard.
+    /// On, the engine's status names AOM's path (direct or queued stream).
+    static func routing(error: String?, soundEnabled: Bool, status: String, outputIsAirPlay: Bool) -> String {
+        if let error { return error }
+        if soundEnabled { return status }
+        return outputIsAirPlay ? "AirPlay by macOS" : "System output"
     }
 
     var body: some View {
@@ -1513,16 +1533,26 @@ private struct AudioChannelStrip: View {
                                   volume = newValue
                                   _ = service.setVolume(newValue, bundleID: app.bundleID)
                               }),
-                              muted: app.muted, pid: app.pid,
-                              metered: (app.tapped || PresetManager.isUIPreview && app.isPlaying) && !app.muted,
+                              muted: app.muted, live: service.soundEnabled, pid: app.pid,
+                              metered: (app.tapped || PresetManager.isUIPreview && app.isPlaying && service.soundEnabled) && !app.muted,
                               previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil,
                               name: app.name)
                 .frame(height: Self.faderHeight)
                 .disabled(app.bundleID.isEmpty)
-            Text(app.muted ? "Muted" : "\(Int((volume * 100).rounded()))%")
-                .font(AOMFont.metricLarge)
-                .foregroundStyle(app.muted ? AOMColor.textSecondary : (volume > 1.0001 ? AOMColor.warningText : AOMColor.text))
-                .contentTransition(.numericText())
+            VStack(spacing: 0) {
+                Text(app.muted ? "Muted" : "\(Int((volume * 100).rounded()))%")
+                    .font(AOMFont.metricLarge)
+                    .foregroundStyle(!service.soundEnabled || app.muted ? AOMColor.textSecondary
+                                     : (volume > 1.0001 ? AOMColor.warningText : AOMColor.text))
+                    .contentTransition(.numericText())
+                if !service.soundEnabled {
+                    Text("Saved")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .help(service.soundEnabled ? "" : "Saved; applies when App Audio is on")
             Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
                 .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
         }
@@ -1550,6 +1580,8 @@ private struct AudioChannelStrip: View {
 private struct AudioChannelFader: View {
     @Binding var volume: Double
     let muted: Bool
+    /// False while App Audio is off: the fader sets a saved value, drawn quiet.
+    let live: Bool
     let pid: pid_t
     let metered: Bool
     let previewLevel: Double?
@@ -1557,7 +1589,7 @@ private struct AudioChannelFader: View {
     @Environment(\.isEnabled) private var isEnabled
 
     private var fill: Color {
-        muted ? AOMColor.textTertiary : (volume > 1.0001 ? AOMColor.warning : AOMColor.accent)
+        muted || !live ? AOMColor.textTertiary : (volume > 1.0001 ? AOMColor.warning : AOMColor.accent)
     }
 
     var body: some View {
@@ -1604,7 +1636,7 @@ private struct AudioChannelFader: View {
         .onKeyPress(.end) { volume = 1; return .handled }
         .accessibilityElement()
         .accessibilityLabel("Volume for \(name)")
-        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+        .accessibilityValue("\(Int((volume * 100).rounded())) percent\(live ? "" : ", saved")")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: volume = AOMVolumeScale.clamped(volume + 0.05)
