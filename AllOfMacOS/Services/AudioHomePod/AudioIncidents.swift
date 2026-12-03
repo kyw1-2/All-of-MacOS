@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 // AOM 7.38 — the HomePod report of 2026-12-03, phases 1 and 2, recorded only.

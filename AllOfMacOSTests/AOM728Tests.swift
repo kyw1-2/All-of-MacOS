@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.28: the roadmap-16 features (docs/design-7.28.md).

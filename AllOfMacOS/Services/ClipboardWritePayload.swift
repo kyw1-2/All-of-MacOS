@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Prepare data before touching the pasteboard; rich-text composition may take

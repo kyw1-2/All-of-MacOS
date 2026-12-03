@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// 7.28 (DeepSeek roadmap-16 §2.3, Hookmark): two-way links between the

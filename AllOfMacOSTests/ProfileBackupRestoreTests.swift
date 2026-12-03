@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Audit 2026-10-28 F07: back up a profile and restore it into a new one

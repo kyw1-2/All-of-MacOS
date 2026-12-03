@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.0 "Craft & Fluidity": native AI beside the CLI agents, the launcher's

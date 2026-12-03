@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §14): Settings › General opens on a

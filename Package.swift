@@ -17,18 +17,27 @@ let package = Package(
             // 7.29 (DeepSeek R4): the system libarchive (AOMArchive.h).
             linkerSettings: [.linkedLibrary("archive")]
         ),
-        .executableTarget(
-            name: "AllOfMacOS",
+        // 7.38: the layer that names no window, panel, view model or app
+        // delegate — models, stores, parsers, audio and hardware policy. The
+        // app imports it and it can't import the app, so the compiler keeps
+        // this layer free of cycles through the UI.
+        .target(
+            name: "AOMCore",
             dependencies: ["AOMMenuBarNative"],
-            path: "AllOfMacOS",
-            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"],
+            path: "AOMCore",
             // 7.29: HardwareController / SMCWriteSession belong to the helper;
             // debug builds keep them for AllOfMacOSTests.
             swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
         ),
+        .executableTarget(
+            name: "AllOfMacOS",
+            dependencies: ["AOMCore", "AOMMenuBarNative"],
+            path: "AllOfMacOS",
+            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]
+        ),
         .testTarget(
             name: "AllOfMacOSTests",
-            dependencies: ["AllOfMacOS"],
+            dependencies: ["AllOfMacOS", "AOMCore"],
             path: "AllOfMacOSTests"
         ),
     ]

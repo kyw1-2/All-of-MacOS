@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.35: the review of 7.34 (Codex, docs: AOM-7.35 종합 개선 명세서) — data kept

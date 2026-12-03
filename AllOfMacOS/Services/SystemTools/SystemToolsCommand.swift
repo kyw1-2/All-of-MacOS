@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Runs the helper commands behind the 3.3.5 System Tools. Every command is a

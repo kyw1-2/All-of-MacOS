@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// The UGREEN side buttons arrive as ⌃fn← / ⌃fn→ with a single-press and a

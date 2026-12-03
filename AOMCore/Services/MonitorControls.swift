@@ -1,0 +1,265 @@
+import CoreGraphics
+import Foundation
+import CoreFoundation
+
+public protocol MonitorBus {
+    func ports(for ids: [CGDirectDisplayID]) -> [CGDirectDisplayID: CFTypeRef]
+    func probe(_ feature: MonitorVCP, on port: CFTypeRef) -> MonitorVCP.Reading?
+    func send(_ packet: [UInt8], to port: CFTypeRef) -> Bool
+}
+
+/// Capabilities are learned once per topology. UI reads only the snapshot.
+public final class MonitorControls {
+    public static let shared = MonitorControls()
+    private let bus: MonitorBus?
+    private let discovery = DispatchQueue(label: "aom.monitor.discovery", qos: .utility)
+    private var queues: [CGDirectDisplayID: DispatchQueue] = [:]
+    private let lock = NSLock()
+    private var generation = 0
+
+    public init(bus: MonitorBus? = MonitorI2C()) {
+        self.bus = bus
+    }
+
+    private struct Key: Hashable {
+        let id: CGDirectDisplayID
+        let feature: MonitorVCP
+    }
+    public enum WriteResult { case applied, failed, cancelled }
+
+    private final class Pending {
+        let target: UInt16
+        let completion: ((WriteResult) -> Void)?
+
+        init(target: UInt16, completion: ((WriteResult) -> Void)?) {
+            self.target = target
+            self.completion = completion
+        }
+
+        func cancel() {
+            if let completion { DispatchQueue.main.async { completion(.cancelled) } }
+        }
+    }
+    private struct Control {
+        let port: CFTypeRef
+        let queue: DispatchQueue
+        var reading: MonitorVCP.Reading
+        let readable: Bool
+        var pending: Pending?
+        var inFlight: Pending?
+        /// 7.27: consecutive failed writes; the control is dropped at the third.
+        var failures = 0
+    }
+    public static let failuresBeforeDropping = 3
+    private var controls: [Key: Control] = [:]
+    /// Write-only monitors cannot confirm a switch. Keep the last requested
+    /// input for a clearly *unverified* menu hint, not as a readback.
+    private var requestedInputs: [CGDirectDisplayID: UInt16] = [:]
+    private var output: (device: UInt32, display: CGDirectDisplayID)?
+
+    public func bindOutput(device: UInt32, display: CGDirectDisplayID?) {
+        lock.lock(); defer { lock.unlock() }
+        output = display.map { (device, $0) }
+    }
+
+    public func outputLevel(device: UInt32) -> Float? {
+        lock.lock(); defer { lock.unlock() }
+        guard let output, output.device == device else { return nil }
+        return cachedLevel(output.display, .volume)
+    }
+
+    public func reset(displays: [CGDirectDisplayID], ready: @escaping () -> Void) {
+        lock.lock()
+        generation += 1
+        let revision = generation
+        for control in controls.values { control.pending?.cancel() }
+        controls.removeAll()
+        requestedInputs.removeAll()
+        output = nil
+        queues = queues.filter { displays.contains($0.key) }
+        for id in displays where queues[id] == nil {
+            queues[id] = DispatchQueue(label: "aom.monitor.ddc.\(id)", qos: .userInitiated)
+        }
+        let activeQueues = queues
+        lock.unlock()
+        guard let bus, !displays.isEmpty else { ready(); return }
+        discovery.async {
+            guard self.isCurrent(revision) else { return }
+            let ports = bus.ports(for: displays)
+            let notify = {
+                DispatchQueue.main.async { if self.isCurrent(revision) { ready() } }
+            }
+            if ports.isEmpty { notify() }
+            for (id, port) in ports {
+                guard let queue = activeQueues[id] else { continue }
+                queue.async {
+                    // Probe every VCP first. A read failure on 0x60 does not
+                    // prove that Set VCP is unsupported, but an I2C port alone
+                    // is not proof of any DDC/CI support either.
+                    var probed: [MonitorVCP: MonitorVCP.Reading] = [:]
+                    for feature in MonitorVCP.allCases {
+                        guard self.isCurrent(revision) else { return }
+                        if let reading = bus.probe(feature, on: port) { probed[feature] = reading }
+                    }
+                    let confirmedDDC = !probed.isEmpty
+                    for feature in MonitorVCP.allCases {
+                        guard self.isCurrent(revision) else { return }
+                        guard let reading = probed[feature] ?? (feature == .inputSource && confirmedDDC
+                            ? MonitorVCP.Reading(current: 0, maximum: 0) : nil) else { continue }
+                        let value = MonitorVCP.Reading(
+                            current: MonitorVCP.normalizedRawValue(reading.current, for: feature),
+                            maximum: reading.maximum)
+                        // An unrecognized input code should not be shown as a
+                        // confirmed active input, even when Get VCP responds.
+                        let readable = probed[feature] != nil &&
+                            (feature != .inputSource || MonitorVCP.validInputSource(value.current))
+                        self.lock.lock()
+                        if self.generation == revision {
+                            self.controls[Key(id: id, feature: feature)] = Control(
+                                port: port, queue: queue, reading: value, readable: readable)
+                        }
+                        self.lock.unlock()
+                    }
+                    notify()
+                }
+            }
+        }
+    }
+
+    private func isCurrent(_ revision: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return generation == revision
+    }
+
+    public func level(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> Float? {
+        lock.lock(); defer { lock.unlock() }
+        return cachedLevel(id, feature)
+    }
+
+    private func cachedLevel(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> Float? {
+        guard let control = controls[Key(id: id, feature: feature)] else { return nil }
+        guard control.reading.maximum > 0 else { return nil }
+        return Float(control.pending?.target ?? control.reading.current) / Float(control.reading.maximum)
+    }
+
+    public func rawValue(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> UInt16? {
+        lock.lock(); defer { lock.unlock() }
+        guard let control = controls[Key(id: id, feature: feature)], control.readable else { return nil }
+        return control.reading.current
+    }
+
+    public func unverifiedRequestedInput(_ id: CGDirectDisplayID) -> UInt16? {
+        lock.lock(); defer { lock.unlock() }
+        guard controls[Key(id: id, feature: .inputSource)]?.readable == false else { return nil }
+        return requestedInputs[id]
+    }
+
+    public func supports(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return controls[Key(id: id, feature: feature)] != nil
+    }
+
+    /// Enum VCP values must be passed as raw hardware codes, not percentages.
+    @discardableResult
+    public func requestRaw(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ raw: UInt16,
+                    completion: ((WriteResult) -> Void)? = nil) -> Bool {
+        // Validate exact write codes. Flagged readbacks may be normalized,
+        // but sending arbitrary vendor status bits to hardware is unsafe.
+        guard (feature == .inputSource && MonitorVCP.validInputSource(raw))
+            || (feature == .mute && MonitorVCP.validMuteCode(raw)) else { return false }
+        return requestTarget(id, feature, raw, completion: completion)
+    }
+
+    /// Every accepted request completes on main, including superseded writes.
+    @discardableResult
+    public func request(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ level: Float,
+                 completion: ((WriteResult) -> Void)? = nil) -> Bool {
+        guard level.isFinite, feature != .inputSource, feature != .mute else { return false }
+        lock.lock()
+        let target = controls[Key(id: id, feature: feature)]?.reading.scaled(level)
+        lock.unlock()
+        guard let target else { return false }
+        return requestTarget(id, feature, target, completion: completion)
+    }
+
+    @discardableResult
+    private func requestTarget(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ target: UInt16,
+                               completion: ((WriteResult) -> Void)?) -> Bool {
+        let key = Key(id: id, feature: feature)
+        lock.lock(); defer { lock.unlock() }
+        guard var control = controls[key] else { return false }
+        let schedule = control.pending == nil
+        control.pending?.cancel()
+        control.pending = Pending(target: target, completion: completion)
+        controls[key] = control
+        if schedule { enqueue(key, generation, control.queue) }
+        return true
+    }
+
+    private func enqueue(_ key: Key, _ revision: Int, _ queue: DispatchQueue) {
+        queue.asyncAfter(deadline: .now() + .milliseconds(45)) { self.flush(key, revision) }
+    }
+
+    private func flush(_ key: Key, _ revision: Int) {
+        lock.lock()
+        guard generation == revision, let control = controls[key], let pending = control.pending else {
+            lock.unlock(); return
+        }
+        controls[key]?.inFlight = pending
+        lock.unlock()
+        // IOAVService exposes no cancellation API. A stuck driver must not
+        // strand the audio action queue, even if the kernel call returns late.
+        let timeout = DispatchWorkItem {
+            self.lock.lock()
+            guard self.generation == revision, let control = self.controls[key],
+                  control.inFlight === pending else { self.lock.unlock(); return }
+            self.controls[key] = nil
+            self.lock.unlock()
+            DispatchQueue.main.async {
+                control.pending?.completion?(self.isCurrent(revision) ? .failed : .cancelled)
+            }
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(250), execute: timeout)
+        let ok = bus?.send(key.feature.request(value: pending.target), to: control.port) == true
+        timeout.cancel()
+        lock.lock()
+        guard generation == revision, let latest = controls[key]?.pending else { lock.unlock(); return }
+        controls[key]?.inFlight = nil
+        if ok {
+            controls[key]?.reading = .init(current: pending.target, maximum: control.reading.maximum)
+            if key.feature == .inputSource && !control.readable {
+                requestedInputs[key.id] = pending.target
+            }
+            if latest !== pending {
+                enqueue(key, revision, control.queue)
+                lock.unlock()
+                return
+            }
+            controls[key]?.pending = nil
+            controls[key]?.failures = 0
+        } else {
+            if key.feature == .inputSource { requestedInputs.removeValue(forKey: key.id) }
+            // 7.27: one transient I2C failure no longer disables the control
+            // for good; three in a row do. A newer request that arrived
+            // meanwhile is still sent instead of being dropped with this one.
+            let failures = (controls[key]?.failures ?? 0) + 1
+            if failures >= Self.failuresBeforeDropping {
+                controls[key] = nil
+            } else {
+                controls[key]?.failures = failures
+                if latest !== pending {
+                    enqueue(key, revision, control.queue)
+                    lock.unlock()
+                    DispatchQueue.main.async { pending.completion?(self.isCurrent(revision) ? .failed : .cancelled) }
+                    return
+                }
+                controls[key]?.pending = nil
+            }
+        }
+        lock.unlock()
+        DispatchQueue.main.async {
+            let result: WriteResult = self.isCurrent(revision) ? (ok ? .applied : .failed) : .cancelled
+            latest.completion?(result)
+        }
+    }
+}

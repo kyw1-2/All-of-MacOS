@@ -135,7 +135,7 @@ case "$cmd" in
     if [[ "$remote_sha" != "$local_sha" ]]; then
       while IFS= read -r path; do
         case "$path" in
-          AllOfMacOS/*|XPC/*|Package.swift|Package.resolved|build-and-sign.sh|scripts/resolve-signing-identity.sh|scripts/package-aom-dev.sh|.github/workflows/release.yml)
+          AllOfMacOS/*|AOMCore/*|XPC/*|Package.swift|Package.resolved|build-and-sign.sh|scripts/resolve-signing-identity.sh|scripts/package-aom-dev.sh|.github/workflows/release.yml)
             release_paths=true ;;
         esac
       done < <(git -C "$REPO_DIR" diff --name-only "$remote_sha" "$local_sha")

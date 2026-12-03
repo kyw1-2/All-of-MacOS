@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import IOKit.pwr_mgt
 import IOKit.ps

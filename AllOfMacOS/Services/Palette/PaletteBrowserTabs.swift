@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// 7.4 (Raycast "Search Browser Tabs"): the open tabs of every running

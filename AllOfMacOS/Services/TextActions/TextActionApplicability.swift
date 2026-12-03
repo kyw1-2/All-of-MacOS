@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// Whether the selected text can be changed where it is.

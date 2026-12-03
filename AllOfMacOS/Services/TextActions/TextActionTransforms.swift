@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// The six case styles of Change Case.

@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// 7.22: two large live figures (down, up) over a 60-second sparkline.

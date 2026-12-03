@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.38: the code-and-design review of the 7.38 candidate — what splitting

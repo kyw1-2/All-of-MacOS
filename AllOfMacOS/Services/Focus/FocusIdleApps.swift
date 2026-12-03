@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// An app chosen by bundle identifier (distracting apps, rules).

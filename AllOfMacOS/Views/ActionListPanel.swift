@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// One step of an automation as an opaque card: a row in the shared row

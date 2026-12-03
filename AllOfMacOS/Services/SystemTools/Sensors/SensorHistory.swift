@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 enum SensorMenuMetric: String, CaseIterable, Identifiable {

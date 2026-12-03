@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.36: the screens of docs/AOM-7.33-Redesign-Spec-KO.md §14–§16 and the
@@ -13,9 +14,7 @@ final class AOM736ScreensTests: XCTestCase {
 
     /// Every app source with line comments removed, keyed by path.
     private func sources(under folder: String = "") throws -> [(String, String)] {
-        let root = folder.isEmpty ? Self.app : Self.app.appendingPathComponent(folder)
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = AOMSourceTree.swiftFiles(under: folder)
         XCTAssertGreaterThan(files.count, 50)
         return try files.map { url in
             let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in

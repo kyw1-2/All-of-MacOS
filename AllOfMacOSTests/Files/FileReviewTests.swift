@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import XCTest
 import zlib
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.6: Codex's audit of 7.5 (DT, FC, Z, SM, F07a, MB, BT, SEC) and the

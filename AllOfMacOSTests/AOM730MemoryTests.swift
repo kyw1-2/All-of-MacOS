@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.30 memory and modularization pass (docs/design-7.30.md § 6): the blob

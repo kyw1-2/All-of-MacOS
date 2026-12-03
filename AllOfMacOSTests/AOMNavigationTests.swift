@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 import SwiftUI
+@testable import AOMCore
 @testable import AllOfMacOS
 
 @MainActor

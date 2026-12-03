@@ -1,0 +1,63 @@
+import AppKit
+
+/// 7.27: NSEvent monitors that are removed when their owner goes away.
+/// Nine files paired global and local monitors by hand and some forgot to
+/// remove them in deinit.
+public final class EventMonitorBag {
+    private var monitors: [Any] = []
+
+    public init() {}
+
+    /// A global monitor (other apps' events).
+    public func addGlobal(_ mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) {
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) { monitors.append(monitor) }
+    }
+
+    /// A local monitor (AOM's own events); return nil to swallow.
+    public func addLocal(_ mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) {
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: handler) { monitors.append(monitor) }
+    }
+
+    public func removeAll() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+    }
+
+    deinit { removeAll() }
+}
+
+/// 7.27: a CGEvent tap whose teardown is complete and happens exactly once:
+/// disabled, invalidated (the mach port and the WindowServer registration go
+/// now) and its source removed from the run loop it joined. Several taps
+/// skipped the invalidate.
+public final class ManagedEventTap {
+    public private(set) var port: CFMachPort?
+    private var source: CFRunLoopSource?
+
+    /// nil when macOS refuses the tap (no Accessibility or Input Monitoring).
+    public init?(location: CGEventTapLocation = .cgSessionEventTap, place: CGEventTapPlacement = .headInsertEventTap,
+          options: CGEventTapOptions = .defaultTap, mask: CGEventMask,
+          callback: @escaping CGEventTapCallBack, userInfo: UnsafeMutableRawPointer? = nil) {
+        guard let port = CGEvent.tapCreate(tap: location, place: place, options: options,
+                                           eventsOfInterest: mask, callback: callback, userInfo: userInfo) else { return nil }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
+            CFMachPortInvalidate(port)
+            return nil
+        }
+        self.port = port
+        self.source = source
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+    }
+
+    public func invalidate() {
+        if let port {
+            CGEvent.tapEnable(tap: port, enable: false)
+            CFMachPortInvalidate(port)
+        }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        port = nil; source = nil
+    }
+
+    deinit { invalidate() }
+}

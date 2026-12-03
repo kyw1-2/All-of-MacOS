@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// The one notice the Automation list shows when none of its automations can

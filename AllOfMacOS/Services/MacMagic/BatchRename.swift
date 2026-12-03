@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// 7.2.2 (audit N01, B02, B07): Batch Rename shows every new name before

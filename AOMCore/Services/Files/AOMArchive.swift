@@ -1,0 +1,401 @@
+import AOMMenuBarNative
+import Foundation
+
+/// 7.29 (DeepSeek R4, BetterZip / Keka): 7z, RAR, tar and password-protected
+/// ZIP archives through the libarchive macOS ships. The ZIP sheet (7.5)
+/// refused encrypted entries and read nothing else.
+///
+/// Reading: every format libarchive reads (zip incl. AES/ZipCrypto, 7z, rar,
+/// rar5, tar with gz/bz2/xz/zstd, cpio, iso9660, xar …). Writing: ZIP (AES-256
+/// when a password is given), 7z and tar.xz. Passwords go through the API,
+/// never a command line (where any process could read them).
+///
+/// Extraction writes only regular files and folders, and only under the
+/// chosen folder: absolute paths, `..`, NUL and links are skipped and named.
+///
+/// 7.29 security review (docs/security-review-7.29.md, S1–S3): what comes
+/// out keeps the archive's download mark (`com.apple.quarantine`, so
+/// Gatekeeper still checks a package or disk image that arrived inside a
+/// downloaded archive), a link already in the chosen folder is never
+/// followed on the way to a file, and an archive that unpacks to more than
+/// the volume has free stops instead of filling the disk.
+public enum AOMArchive {
+    public enum Format: String, CaseIterable, Identifiable {
+        case zip, sevenZip = "7z", tarXZ = "tar.xz"
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .zip: return "ZIP"
+            case .sevenZip: return "7z"
+            case .tarXZ: return "tar.xz"
+            }
+        }
+        public var pathExtension: String { rawValue }
+        /// libarchive's 7-Zip and tar writers have no encryption.
+        public var supportsPassword: Bool { self == .zip }
+    }
+
+    /// File names the Archives window offers to open (Files shelf menu).
+    public static let openableExtensions: Set<String> = ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz",
+                                                  "cpio", "xar", "iso", "cab", "lha", "lzh"]
+    /// Compression alone: libarchive's readers need an archive inside, so
+    /// only "x.tar.gz" opens; a lone "x.txt.gz" fails ("Unrecognized archive
+    /// format", measured 7.29.1 — security review O7) and isn't offered.
+    public static let tarCompressions: Set<String> = ["gz", "bz2", "xz", "zst", "lzma", "lz4"]
+
+    public static func isArchive(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if openableExtensions.contains(ext) { return true }
+        return tarCompressions.contains(ext) && url.deletingPathExtension().pathExtension.lowercased() == "tar"
+    }
+
+    public struct Entry: Equatable, Identifiable {
+        public var path: String
+        public var size: Int64
+        public var isDirectory: Bool
+        public var encrypted: Bool
+        public var id: String { path }
+    }
+
+    public enum Failure: LocalizedError, Equatable {
+        case open(String), read(String), write(String), needsPassword, passwordNotSupported(String), cancelled
+        /// The archive unpacks to more than the folder's volume has free.
+        case noRoom(String)
+        public var errorDescription: String? {
+            switch self {
+            case .open(let reason): return "The archive couldn't be opened: \(reason)"
+            case .read(let reason): return "The archive couldn't be read: \(reason)"
+            case .write(let reason): return "The archive couldn't be written: \(reason)"
+            case .noRoom(let folder): return "This archive unpacks to more than “\(folder)” has free. Extraction stopped; what was already written is still there."
+            case .needsPassword: return "This archive is protected; enter its password."
+            case .passwordNotSupported(let format): return "\(format) archives can't have a password here; choose ZIP."
+            case .cancelled: return "Stopped."
+            }
+        }
+    }
+
+    /// What `listing` read: the entries, and whether it stopped at the limit.
+    public struct Listing: Equatable {
+        public var entries: [Entry] = []
+        public var truncated = false
+    }
+
+    public struct ExtractResult: Equatable {
+        public var written: [URL] = []
+        /// "path: reason" for entries left out (unsafe paths, links).
+        public var skipped: [String] = []
+    }
+
+    // MARK: Pure
+
+    /// A safe relative path for an entry, or nil: no absolute path, no `..`
+    /// component, no NUL, nothing empty after cleaning.
+    public static func safeRelativePath(_ path: String) -> String? {
+        guard !path.contains("\0"), !path.hasPrefix("/"), !path.hasPrefix("~") else { return nil }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
+        guard !parts.isEmpty, !parts.contains("..") else { return nil }
+        return parts.joined(separator: "/")
+    }
+
+    /// Pure: how many bytes one extraction may write when `free` bytes are
+    /// free there: all but a twentieth (at most 1 GB), the reserve the ZIP
+    /// sheet keeps too. Nil (no limit) when the free space is unknown.
+    public static func writeAllowance(free: Int64?) -> Int64? {
+        guard let free else { return nil }
+        return max(0, free - min(free / 20, 1_000_000_000))
+    }
+
+    /// Makes the folders `parts` under `root`, one level at a time. A link
+    /// or a file where a folder would go is refused (nil), never followed:
+    /// the chosen folder may already hold a link that leads elsewhere, and
+    /// `createDirectory(withIntermediateDirectories:)` walks through it.
+    /// Folders made here get the archive's download mark.
+    public static func makeFolders(_ parts: [String], in root: URL, mark: Data?, known: inout Set<String>) -> URL? {
+        var folder = root
+        for part in parts {
+            folder.appendPathComponent(part, isDirectory: true)
+            if known.contains(folder.path) { continue }
+            var status = stat()
+            if lstat(folder.path, &status) == 0 {
+                guard (status.st_mode & S_IFMT) == S_IFDIR else { return nil }
+            } else {
+                guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)) != nil else { return nil }
+                AOMQuarantine.apply(mark, to: folder)
+            }
+            known.insert(folder.path)
+        }
+        return folder
+    }
+
+    public static func isPasswordError(_ message: String) -> Bool {
+        let lowered = message.lowercased()
+        return lowered.contains("passphrase") || lowered.contains("password") || lowered.contains("decrypt")
+    }
+
+    // MARK: Reading
+
+    private static func openReader(_ url: URL, passphrase: String?) throws -> OpaquePointer {
+        guard let reader = archive_read_new() else { throw Failure.open("no memory") }
+        archive_read_support_filter_all(reader)
+        archive_read_support_format_all(reader)
+        if let passphrase, !passphrase.isEmpty { archive_read_add_passphrase(reader, passphrase) }
+        guard archive_read_open_filename(reader, url.path, 64 * 1024) == AOM_ARCHIVE_OK else {
+            let reason = errorString(reader)
+            archive_read_free(reader)
+            throw Failure.open(reason)
+        }
+        return reader
+    }
+
+    private static func errorString(_ archive: OpaquePointer?) -> String {
+        archive.flatMap { archive_error_string($0) }.map { String(cString: $0) } ?? "unknown error"
+    }
+
+    /// The entries, in archive order. Blocking; call off the main thread.
+    public static func list(_ url: URL, passphrase: String? = nil, limit: Int = 100_000) throws -> [Entry] {
+        try listing(url, passphrase: passphrase, limit: limit).entries
+    }
+
+    /// The first `limit` entries, and whether more follow (7.29.2: the
+    /// window said nothing when it stopped at 100,000).
+    public static func listing(_ url: URL, passphrase: String? = nil, limit: Int = 100_000) throws -> Listing {
+        let reader = try openReader(url, passphrase: passphrase)
+        defer { archive_read_free(reader) }
+        var entries: [Entry] = []
+        var header: OpaquePointer?
+        while true {
+            let status = archive_read_next_header(reader, &header)
+            if status == AOM_ARCHIVE_EOF { break }
+            if entries.count >= limit { return Listing(entries: entries, truncated: true) }
+            guard status >= AOM_ARCHIVE_WARN, let header else {
+                let reason = errorString(reader)
+                throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
+            }
+            let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
+            let type = Int32(archive_entry_filetype(header)) & 0o170000
+            entries.append(Entry(path: path, size: archive_entry_size(header), isDirectory: type == AOM_AE_IFDIR,
+                                 encrypted: archive_entry_is_encrypted(header) != 0))
+            archive_read_data_skip(reader)
+        }
+        return Listing(entries: entries)
+    }
+
+    /// Extracts the entries (all, or `only`) under `folder`. Blocking.
+    public static func extract(_ url: URL, to folder: URL, passphrase: String? = nil, only: Set<String>? = nil,
+                        freeSpace: ((URL) -> Int64?)? = nil,
+                        isCancelled: () -> Bool = { false }) throws -> ExtractResult {
+        let reader = try openReader(url, passphrase: passphrase)
+        defer { archive_read_free(reader) }
+        var result = ExtractResult()
+        let root = folder.standardizedFileURL
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // S1: the mark a browser or Mail put on the archive.
+        let mark = AOMQuarantine.mark(of: url)
+        // S3: headers can understate sizes, so the bytes written are counted.
+        let allowance = writeAllowance(free: (freeSpace ?? ZipArchive.availableSpace)(root))
+        var written: Int64 = 0
+        var knownFolders = Set<String>()
+        // Cleaned entry path → the file written for it, for hard links.
+        var extracted: [String: URL] = [:]
+        var header: OpaquePointer?
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: 256 * 1024, alignment: 16)
+        defer { buffer.deallocate() }
+        while true {
+            if isCancelled() { throw Failure.cancelled }
+            let status = archive_read_next_header(reader, &header)
+            if status == AOM_ARCHIVE_EOF { break }
+            guard status >= AOM_ARCHIVE_WARN, let header else {
+                let reason = errorString(reader)
+                throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
+            }
+            let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
+            if let only, !only.contains(path) { archive_read_data_skip(reader); continue }
+            let type = Int32(archive_entry_filetype(header)) & 0o170000
+            guard let relative = safeRelativePath(path) else {
+                result.skipped.append("\(path): outside the folder"); archive_read_data_skip(reader); continue
+            }
+            // `safeRelativePath` already refused ".." and absolute paths. Not
+            // standardized: once the file exists, standardizing turns
+            // "/private/tmp/…" into "/tmp/…" and a second entry of the same
+            // name looked outside (7.29.2, measured).
+            let target = root.appendingPathComponent(relative)
+            guard target.path.hasPrefix(root.path + "/") else {
+                result.skipped.append("\(path): outside the folder"); archive_read_data_skip(reader); continue
+            }
+            let parts = relative.split(separator: "/").map(String.init)
+            // 7.29.2: a tar or cpio hard link carries no data of its own;
+            // written as a plain file it came out empty. It becomes a copy of
+            // the file it names when that one was unpacked here, else it's
+            // left out. (One that carries the data is unpacked as usual.)
+            let hardlink = archive_entry_hardlink_utf8(header).map { String(cString: $0) } ?? ""
+            let linkCarriesData = archive_entry_size_is_set(header) != 0 && archive_entry_size(header) > 0
+            if !hardlink.isEmpty, !linkCarriesData {
+                guard let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }) else {
+                    result.skipped.append("\(path): a hard link to a file that wasn't unpacked"); archive_read_data_skip(reader); continue
+                }
+                guard let destination = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
+                                                    path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
+                let size = Int64((try? original.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                written += size
+                if let allowance, written > allowance { throw Failure.noRoom(root.lastPathComponent) }
+                do { try FileManager.default.copyItem(at: original, to: destination) } catch {
+                    result.skipped.append("\(path): \(error.localizedDescription)"); archive_read_data_skip(reader); continue
+                }
+                AOMQuarantine.apply(mark, to: destination)
+                extracted[relative] = destination
+                result.written.append(destination)
+                archive_read_data_skip(reader)
+                continue
+            }
+            if type == AOM_AE_IFDIR {
+                // S2: level by level, never through a link already there.
+                if makeFolders(parts, in: root, mark: mark, known: &knownFolders) == nil {
+                    result.skipped.append("\(path): a link or a file is where this folder would go")
+                }
+                continue
+            }
+            guard type == AOM_AE_IFREG else {
+                result.skipped.append("\(path): links and special files aren't extracted"); archive_read_data_skip(reader); continue
+            }
+            guard let unique = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
+                                           path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
+            // A new file or nothing: O_EXCL and O_NOFOLLOW refuse a file or a
+            // link put at this name after the checks above. A protected
+            // entry stays readable by the owner only (7.29.2; was 0644).
+            let permissions: mode_t = archive_entry_is_encrypted(header) != 0 ? 0o600 : 0o644
+            let descriptor = open(unique.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, permissions)
+            // 7.29.2: one entry that can't be created (a name too long, a
+            // character the volume refuses) is left out, not the whole rest.
+            guard descriptor >= 0 else {
+                let reason = String(cString: strerror(errno))
+                result.skipped.append("\(path): \(reason)"); archive_read_data_skip(reader); continue
+            }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            defer { try? handle.close() }
+            while true {
+                if isCancelled() { try? handle.close(); try? FileManager.default.removeItem(at: unique); throw Failure.cancelled }
+                let read = archive_read_data(reader, buffer, 256 * 1024)
+                if read == 0 { break }
+                guard read > 0 else {
+                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
+                    let reason = errorString(reader)
+                    throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
+                }
+                written += Int64(read)
+                if let allowance, written > allowance {
+                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
+                    throw Failure.noRoom(root.lastPathComponent)
+                }
+                do { try handle.write(contentsOf: Data(bytes: buffer, count: read)) } catch {
+                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
+                    throw Failure.write("\(unique.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            AOMQuarantine.apply(mark, to: unique)
+            // cpio (newc) puts a hard-linked file's data on its last name; the
+            // names before it came with none and were written empty.
+            if !hardlink.isEmpty, let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }),
+               (try? original.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 0,
+               !AOMPathPolicy.isSymlink(atPath: original.path) {
+                try? FileManager.default.removeItem(at: original)
+                if (try? FileManager.default.copyItem(at: unique, to: original)) != nil {
+                    AOMQuarantine.apply(mark, to: original)
+                } else {
+                    result.written.removeAll { $0 == original }
+                    result.skipped.append("\(hardlink): its data came with \(path) and couldn't be copied back")
+                }
+            }
+            extracted[relative] = unique
+            result.written.append(unique)
+        }
+        return result
+    }
+
+    /// Where a file entry goes: its folders made level by level (S2), never
+    /// through a link at the name, a fresh name when one is taken. Nil, with
+    /// the reason added to `skipped`, when it can't go anywhere safe.
+    private static func destination(for target: URL, parts: [String], root: URL, mark: Data?, known: inout Set<String>,
+                                    path: String, skipped: inout [String]) -> URL? {
+        guard makeFolders(Array(parts.dropLast()), in: root, mark: mark, known: &known) != nil else {
+            skipped.append("\(path): a link or a file is where its folder would go"); return nil
+        }
+        if AOMPathPolicy.isSymlink(atPath: target.path) {
+            skipped.append("\(path): a link is in the way"); return nil
+        }
+        return FileManager.default.fileExists(atPath: target.path) ? AOMPathPolicy.uniqueURL(target) : target
+    }
+
+    /// Pure: `file`'s path under `base`, by components (7.29.2: dropping
+    /// `base.path.count + 1` characters cut "/Users" to "sers" when the base
+    /// was the disk's top "/"). Nil when `file` isn't under `base`.
+    public static func relativePath(of file: URL, under base: URL) -> String? {
+        let baseParts = base.standardizedFileURL.pathComponents
+        let parts = file.standardizedFileURL.pathComponents
+        guard parts.count > baseParts.count, Array(parts.prefix(baseParts.count)) == baseParts else { return nil }
+        return parts.dropFirst(baseParts.count).joined(separator: "/")
+    }
+
+    // MARK: Writing
+
+    /// Makes an archive of `items` (files and folders, kept under their own
+    /// names) at `destination`. Blocking.
+    public static func create(_ items: [URL], format: Format, passphrase: String? = nil, to destination: URL,
+                       isCancelled: () -> Bool = { false }) throws {
+        let password = passphrase?.isEmpty == false ? passphrase : nil
+        if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
+        guard let writer = archive_write_new() else { throw Failure.write("no memory") }
+        defer { archive_write_free(writer) }
+        switch format {
+        case .zip: archive_write_set_format_zip(writer)
+        case .sevenZip: archive_write_set_format_7zip(writer)
+        case .tarXZ: archive_write_set_format_pax_restricted(writer); archive_write_add_filter_xz(writer)
+        }
+        if let password {
+            guard archive_write_set_options(writer, "zip:encryption=aes256") == AOM_ARCHIVE_OK,
+                  archive_write_set_passphrase(writer, password) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        }
+        guard archive_write_open_filename(writer, destination.path) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        // 7.29.2: a protected archive is the owner's alone (ZIP keeps the
+        // names readable; umask made it 0644). Set while it's still empty.
+        if password != nil { chmod(destination.path, 0o600) }
+        var completed = false
+        defer { if !completed { try? FileManager.default.removeItem(at: destination) } }
+        for item in items {
+            let base = item.deletingLastPathComponent()
+            var files: [URL] = [item]
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
+                for case let url as URL in walker { files.append(url) }
+            }
+            for file in files {
+                if isCancelled() { throw Failure.cancelled }
+                let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
+                if values?.isSymbolicLink == true { continue }
+                // An archive saved inside a folder it packs would read itself while it grows.
+                if file.standardizedFileURL.path == destination.standardizedFileURL.path { continue }
+                guard let relative = relativePath(of: file, under: base) else { continue }
+                guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
+                defer { archive_entry_free(entry) }
+                archive_entry_set_pathname_utf8(entry, relative)
+                archive_entry_set_mtime(entry, time_t(values?.contentModificationDate?.timeIntervalSince1970 ?? 0), 0)
+                if values?.isDirectory == true {
+                    archive_entry_set_filetype(entry, UInt32(AOM_AE_IFDIR)); archive_entry_set_perm(entry, 0o755)
+                    guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+                    continue
+                }
+                archive_entry_set_filetype(entry, UInt32(AOM_AE_IFREG)); archive_entry_set_perm(entry, 0o644)
+                archive_entry_set_size(entry, Int64(values?.fileSize ?? 0))
+                guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+                let handle = try FileHandle(forReadingFrom: file)
+                defer { try? handle.close() }
+                while let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+                    if isCancelled() { throw Failure.cancelled }
+                    let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
+                    guard written == chunk.count else { throw Failure.write(errorString(writer)) }
+                }
+            }
+        }
+        guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        completed = true
+    }
+}

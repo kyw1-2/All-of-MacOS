@@ -1,6 +1,7 @@
 import AppKit
 import Security
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.36: the rest of the 7.35 review (Codex, AOM-7.35 종합 개선 명세서) —

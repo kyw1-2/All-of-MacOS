@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 @MainActor

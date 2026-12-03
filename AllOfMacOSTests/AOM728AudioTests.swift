@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.28: the audio review's fixes (docs/design-7.28.md § 5).

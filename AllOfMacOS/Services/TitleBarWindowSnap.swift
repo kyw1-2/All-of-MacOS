@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 // Swish-style window snapping: rest the pointer over a window's title bar and

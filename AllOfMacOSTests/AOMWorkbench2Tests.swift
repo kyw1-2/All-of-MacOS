@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Native Workbench 2 (AOM-7.16.1 design binary review, D01–D32): the shared

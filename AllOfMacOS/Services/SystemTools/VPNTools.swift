@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// VPN for the System Tools page: the VPN services macOS knows

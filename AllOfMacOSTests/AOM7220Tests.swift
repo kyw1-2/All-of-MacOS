@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.22.0 — DeepSeek's 2026-11-26 commercial-app report applied:

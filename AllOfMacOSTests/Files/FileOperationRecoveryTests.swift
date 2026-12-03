@@ -2,6 +2,7 @@ import JavaScriptCore
 import PDFKit
 import XCTest
 import zlib
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.5: the Codex 7.4 audit's defects D01–D06, each with the failing case

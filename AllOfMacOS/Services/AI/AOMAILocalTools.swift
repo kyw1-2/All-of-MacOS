@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 // AOM 7.2.1: read-only tools for Ask AI's native models. Asked "다른 AI들 기록에

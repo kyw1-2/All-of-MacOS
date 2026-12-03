@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Translucent pins temporarily park the opaque source outside the desktop.

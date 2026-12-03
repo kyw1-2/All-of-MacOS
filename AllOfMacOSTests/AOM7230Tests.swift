@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.23.0 — DeepSeek's design reference of 2026-11-25 (on Drive,

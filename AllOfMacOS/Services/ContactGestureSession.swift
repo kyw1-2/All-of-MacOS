@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// One independent state machine per physical device. Raw contact states have

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Shares one event tap for scroll direction and discrete-wheel smoothing.

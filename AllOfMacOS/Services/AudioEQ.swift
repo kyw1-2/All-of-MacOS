@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// SoundSource-style 10-band equalizer, applied inside the per-app tap's

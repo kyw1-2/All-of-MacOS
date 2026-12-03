@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.27: the refactoring and fixes of the three 7.26 audits (docs/refactor-7.27.md).

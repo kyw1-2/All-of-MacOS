@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// Shared by the sidebar, feature directory and command search. Persisted tab IDs stay stable.

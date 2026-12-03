@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.8: Codex's menu bar & window UI spec (MB-01/02, ME-01…03, HB-01,

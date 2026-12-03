@@ -1,5 +1,6 @@
 import XCTest
 import CoreAudio
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// The AirPlay direct path's pure pieces, without audio hardware or taps:

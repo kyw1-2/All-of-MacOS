@@ -1,5 +1,6 @@
 import PDFKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.2.2: DeepSeek Harness in Ask AI, the System Tools cleanup, and the

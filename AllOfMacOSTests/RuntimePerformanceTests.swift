@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class RuntimePerformanceTests: XCTestCase {

@@ -1,5 +1,6 @@
 import XCTest
 import CoreAudio
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// The audio control gather/apply split, without audio hardware: the gate's

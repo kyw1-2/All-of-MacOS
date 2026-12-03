@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.4: @screen / @window, system toggles, desktops, menu bar hider,

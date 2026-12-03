@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Codex's 2026-11-18 audit reproduced each defect with a probe test that
@@ -192,10 +193,7 @@ final class CodexAuditMiscTests: XCTestCase {
 
     /// F05: nothing reaches AppState through NSApp.delegate any more.
     func testNoCodeCastsNSAppDelegate() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AllOfMacOS")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = AOMSourceTree.swiftFiles()
         XCTAssertFalse(files.isEmpty)
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)

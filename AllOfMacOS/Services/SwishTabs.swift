@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 // Two-finger tab gestures over a window's tab bar, and macOS's own window

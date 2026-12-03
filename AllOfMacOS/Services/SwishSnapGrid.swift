@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 // The snapping grid's extra options: thirds, sixths, ninths, almost-maximize,

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.31.0 (docs/design-7.31.md): unfinished items from the ledgers and the

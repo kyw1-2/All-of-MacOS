@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// Why a Shortcuts call failed, in words for the activity log and HUD.

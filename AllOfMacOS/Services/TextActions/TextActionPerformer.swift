@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Runs one action on the selection and reports how it went. Each result is

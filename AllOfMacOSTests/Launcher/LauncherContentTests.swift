@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// AOM 7.2: the launcher's new screens (Oracle report 05 and the Codex 7.2

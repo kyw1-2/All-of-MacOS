@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.37: the Codex 7.36.0 spec (AOM-7.36.0-디자인-성능-고아코드-개선명세서) —
@@ -381,7 +382,7 @@ final class AOM737Tests: XCTestCase {
                             // Capture settings storage nothing on that page reads.
                             "private var ocrKeepsLineBreaks = true"]
         var found: [String] = []
-        for folder in ["AllOfMacOS", "AOMMenuBarNative"] {
+        for folder in ["AllOfMacOS", "AOMCore", "AOMMenuBarNative"] {
             let base = root.appendingPathComponent(folder)
             guard let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { continue }
             for case let file as URL in files where ["swift", "h", "m"].contains(file.pathExtension) {

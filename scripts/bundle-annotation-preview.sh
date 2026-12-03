@@ -8,10 +8,10 @@ mkdir -p "$preview/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationPreview -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationPreview/PreviewViewController.swift" \
-  "$root"/AllOfMacOS/Models/Annotation*.swift \
-  "$root"/AllOfMacOS/Models/AnnotationDocument/*.swift \
-  "$root/AllOfMacOS/Services/Core/AOMPathPolicy.swift" \
-  "$root/AllOfMacOS/Services/AnnotationProject.swift" \
+  "$root"/AOMCore/Models/Annotation*.swift \
+  "$root"/AOMCore/Models/AnnotationDocument/*.swift \
+  "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
+  "$root/AOMCore/Services/AnnotationProject.swift" \
   -framework Quartz -o "$preview/MacOS/AOMAnnotationPreview"
 cp "$root/Extensions/AnnotationPreview/Info.plist" "$preview/Info.plist"
 
@@ -20,10 +20,10 @@ mkdir -p "$thumbnail/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationThumbnail -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" \
-  "$root"/AllOfMacOS/Models/Annotation*.swift \
-  "$root"/AllOfMacOS/Models/AnnotationDocument/*.swift \
-  "$root/AllOfMacOS/Services/Core/AOMPathPolicy.swift" \
-  "$root/AllOfMacOS/Services/AnnotationProject.swift" \
+  "$root"/AOMCore/Models/Annotation*.swift \
+  "$root"/AOMCore/Models/AnnotationDocument/*.swift \
+  "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
+  "$root/AOMCore/Services/AnnotationProject.swift" \
   -framework QuickLookThumbnailing -o "$thumbnail/MacOS/AOMAnnotationThumbnail"
 cp "$root/Extensions/AnnotationThumbnail/Info.plist" "$thumbnail/Info.plist"
 
@@ -32,7 +32,7 @@ mkdir -p "$share/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
   -module-name AOMAnnotationShare -target "$(uname -m)-apple-macosx14.0" \
   "$root/Extensions/AnnotationShare/ShareViewController.swift" \
-  "$root/AllOfMacOS/Services/AOMSharedImageStaging.swift" \
+  "$root/AOMCore/Services/AOMSharedImageStaging.swift" \
   -o "$share/MacOS/AOMAnnotationShare"
 cp "$root/Extensions/AnnotationShare/Info.plist" "$share/Info.plist"
 

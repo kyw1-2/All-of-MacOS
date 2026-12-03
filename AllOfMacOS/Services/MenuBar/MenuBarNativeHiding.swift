@@ -1,3 +1,4 @@
+import AOMCore
 import AOMMenuBarNative
 import AppKit
 

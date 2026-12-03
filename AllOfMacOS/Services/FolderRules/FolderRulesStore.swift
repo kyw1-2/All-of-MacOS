@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// One line of the activity log: which rule did what to which file, when,

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.29: DeepSeek's 7.28.0 review (D1–D10) and the whole-codebase audit

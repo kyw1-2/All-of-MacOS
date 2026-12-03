@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.25.0 — DeepSeek's 2026-11-28 spec (five paid-app features) and the HUD frame.

@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// AOM 5.0 "Studio": every destination has a distinct identity, and the

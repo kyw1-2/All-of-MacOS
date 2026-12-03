@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// The menu bar panel's layout. 7.24 (menu bar spec 2026-11-28, §2.3): a

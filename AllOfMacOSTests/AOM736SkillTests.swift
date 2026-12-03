@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import SystemConfiguration
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.36, the agent design skills pass: Anthropic's frontend-design (structure

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import LocalAuthentication
 import ScreenCaptureKit

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Direction-sensitive $1-style recognizer. No ML, network, or idle timers.

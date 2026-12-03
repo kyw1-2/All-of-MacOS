@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// The two optional break reminders: 20-20-20 eye breaks (every 20 minutes

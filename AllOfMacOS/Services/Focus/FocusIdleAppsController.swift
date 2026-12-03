@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// One rule as the page shows it: the app if it runs, how long it has been

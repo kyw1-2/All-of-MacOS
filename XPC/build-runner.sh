@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 BINARIES=()
 for ARCH in $ARCHES; do
     xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx14.0" -sdk "$SDK" \
-        "$ROOT/AllOfMacOS/Services/ScriptRunnerClient.swift" "$ROOT/XPC/ScriptRunnerMain.swift" -o "$WORK/$ARCH"
+        "$ROOT/AOMCore/Services/ScriptRunnerClient.swift" "$ROOT/XPC/ScriptRunnerMain.swift" -o "$WORK/$ARCH"
     BINARIES+=("$WORK/$ARCH")
 done
 xcrun lipo -create "${BINARIES[@]}" -output "$HELPER/Contents/MacOS/ScriptRunner"

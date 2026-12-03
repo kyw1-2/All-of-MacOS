@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Swish keeps each window's frame from before its first snap so the window

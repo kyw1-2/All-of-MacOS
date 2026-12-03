@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// Human-readable metadata for every action: a one-line description for the

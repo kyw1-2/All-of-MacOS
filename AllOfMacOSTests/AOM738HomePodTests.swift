@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.38: the HomePod report of 2026-12-03, phases 1 and 2 — direct gaps on

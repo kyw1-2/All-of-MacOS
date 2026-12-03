@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// The idle-app rules (Quitter): one row per app with its live idle time,

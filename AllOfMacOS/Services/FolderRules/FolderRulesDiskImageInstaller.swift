@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// Install App from Disk Image (Rapidmg-style, with hdiutil): mount the image

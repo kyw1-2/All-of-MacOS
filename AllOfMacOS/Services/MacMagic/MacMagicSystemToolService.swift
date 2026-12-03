@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 import AppKit
 import PDFKit

@@ -1,4 +1,5 @@
 #if DEBUG || AOM_INTERNAL_PREVIEWS
+import AOMCore
 import AppKit
 import ScreenCaptureKit
 

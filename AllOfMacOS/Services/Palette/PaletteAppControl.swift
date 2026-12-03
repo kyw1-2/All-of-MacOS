@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// ⌘K's app row actions (6.5, after Raycast's Applications): Open, Show in

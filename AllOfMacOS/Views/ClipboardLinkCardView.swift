@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// The body of a link card in the shelf. With link cards off (the default)

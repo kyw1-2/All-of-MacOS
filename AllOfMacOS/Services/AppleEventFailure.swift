@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// What a failed AppleScript or JavaScript for Automation run means for the

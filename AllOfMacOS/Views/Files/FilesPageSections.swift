@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI

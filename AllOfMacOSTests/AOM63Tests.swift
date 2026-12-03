@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class AudioEffectsIdlePolicyTests: XCTestCase {

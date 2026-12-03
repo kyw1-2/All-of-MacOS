@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §12, UX-07): Focus is the session.

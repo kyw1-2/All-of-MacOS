@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 // MARK: - Pure recognition (unit-tested)

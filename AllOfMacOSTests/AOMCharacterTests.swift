@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.32 "Character" (docs/design-7.32.md): week lines from real history,

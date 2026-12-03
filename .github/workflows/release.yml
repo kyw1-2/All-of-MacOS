@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "AllOfMacOS/**"
+      # 7.38: the app's UI-free layer, its own module since 7.38.
+      - "AOMCore/**"
       - "XPC/**"
       - "HardwareHelper/**"
       - "Extensions/**"

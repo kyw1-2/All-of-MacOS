@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class FeatureDiscoveryTests: XCTestCase {

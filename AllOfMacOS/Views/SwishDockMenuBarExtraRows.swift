@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// 3.3.3 settings rows for the Dock, menu-bar and Mission Control gestures

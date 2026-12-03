@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import ServiceManagement
 import SwiftUI
@@ -54,10 +55,6 @@ enum SettingsSearch {
         let haystack = ([title, subtitle] + keywords).joined(separator: " ").lowercased()
         return trimmed.split(whereSeparator: { $0 == " " }).allSatisfy { haystack.contains($0) }
     }
-}
-
-extension Notification.Name {
-    static let aomSettingChanged = Notification.Name("AOMSettingChanged")
 }
 
 // MARK: - Item model

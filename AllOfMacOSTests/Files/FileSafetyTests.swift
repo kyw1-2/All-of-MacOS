@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.3: the Codex 7.2.3 report (file safety, Ask AI's record scope, the

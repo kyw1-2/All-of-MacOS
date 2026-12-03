@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 6.7: the launcher's screens (Kill Apps, Uninstall App, Sound Devices,

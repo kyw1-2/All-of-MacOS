@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// B.3 copy rules for the action catalog's user-visible strings: one factual

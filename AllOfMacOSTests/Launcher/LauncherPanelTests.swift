@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 6.5 second round: the ⌥Space launcher, the glass design rules, the HomePod

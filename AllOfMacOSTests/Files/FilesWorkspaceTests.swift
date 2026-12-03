@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.14: Codex's review of 7.13.0 (S1–S3, cache lifetimes) and the main

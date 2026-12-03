@@ -1,0 +1,152 @@
+import AVFoundation
+import Speech
+
+@MainActor
+public protocol DictationSpeechSession {
+    func start(input: AVAudioInputNode, format: AVAudioFormat) async throws
+    func finish()
+    func cancel()
+}
+
+public enum DictationError: LocalizedError {
+    case microphone, speech, noInput
+
+    public var errorDescription: String? {
+        switch self {
+        case .microphone: "Allow microphone access to dictate."
+        case .speech: "On-device recognition is unavailable for this language."
+        case .noInput: "The Mac has no available microphone input."
+        }
+    }
+}
+
+@MainActor
+public final class LegacyDictationSpeech: DictationSpeechSession {
+    private let recognizer: SFSpeechRecognizer
+    private let request = SFSpeechAudioBufferRecognitionRequest()
+    private let update: (String, Bool) -> Void
+    private let fail: (Error) -> Void
+    private var task: SFSpeechRecognitionTask?
+
+    public init(locale: Locale, vocabulary: [String], update: @escaping (String, Bool) -> Void,
+         fail: @escaping (Error) -> Void) throws {
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition,
+              recognizer.isAvailable else { throw DictationError.speech }
+        self.recognizer = recognizer
+        self.update = update
+        self.fail = fail
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        request.contextualStrings = vocabulary
+        request.taskHint = .dictation
+    }
+
+    public func start(input: AVAudioInputNode, format: AVAudioFormat) async throws {
+        let request = request
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 50), format: format) { buffer, _ in
+            request.append(buffer)
+        }
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            Task { @MainActor in
+                if let result { self?.update(result.bestTranscription.formattedString, result.isFinal) }
+                if let error, result?.isFinal != true { self?.fail(error) }
+            }
+        }
+    }
+
+    public func finish() { request.endAudio() }
+    public func cancel() { task?.cancel(); task = nil }
+}
+
+@available(macOS 26, *)
+@MainActor
+public final class AnalyzerDictationSpeech: DictationSpeechSession {
+    private let analyzer: SpeechAnalyzer
+    private let transcriber: SpeechTranscriber
+    private let analyzerFormat: AVAudioFormat
+    private let update: (String, Bool) -> Void
+    private let fail: (Error) -> Void
+    private var continuation: AsyncStream<AnalyzerInput>.Continuation?
+    private var collector: Task<Void, Never>?
+    private var finalized: [String] = []
+
+    public static func prepare(locale: Locale, vocabulary: [String], update: @escaping (String, Bool) -> Void,
+                        fail: @escaping (Error) -> Void) async throws -> AnalyzerDictationSpeech {
+        guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw DictationError.speech }
+        let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            try await installation.downloadAndInstall()
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw DictationError.speech }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        if !vocabulary.isEmpty {
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = vocabulary
+            try await analyzer.setContext(context)
+        }
+        try await analyzer.prepareToAnalyze(in: format)
+        return AnalyzerDictationSpeech(analyzer: analyzer, transcriber: transcriber, format: format, update: update, fail: fail)
+    }
+
+    private init(analyzer: SpeechAnalyzer, transcriber: SpeechTranscriber, format: AVAudioFormat,
+                 update: @escaping (String, Bool) -> Void, fail: @escaping (Error) -> Void) {
+        self.analyzer = analyzer
+        self.transcriber = transcriber
+        analyzerFormat = format
+        self.update = update
+        self.fail = fail
+    }
+
+    public func start(input: AVAudioInputNode, format: AVAudioFormat) async throws {
+        guard let converter = AVAudioConverter(from: format, to: analyzerFormat) else { throw DictationError.noInput }
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(250))
+        self.continuation = continuation
+        try await analyzer.start(inputSequence: stream)
+        try Task.checkCancellation()
+        let outputFormat = analyzerFormat
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 50), format: format) { buffer, _ in
+            let capacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * outputFormat.sampleRate / format.sampleRate)) + 32
+            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return }
+            var supplied = false
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, inputStatus in
+                inputStatus.pointee = supplied ? .noDataNow : .haveData
+                if supplied { return nil }
+                supplied = true
+                return buffer
+            }
+            if status != .error, output.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: output)) }
+        }
+        collector = Task { [weak self, transcriber] in
+            do {
+                for try await result in transcriber.results {
+                    guard let self, !Task.isCancelled else { return }
+                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if result.isFinal, !text.isEmpty { self.finalized.append(text) }
+                    self.update((self.finalized + (result.isFinal ? [] : [text])).joined(separator: " "), false)
+                }
+                guard !Task.isCancelled, let self else { return }
+                self.update(self.finalized.joined(separator: " "), true)
+            } catch {
+                if !Task.isCancelled { self?.fail(error) }
+            }
+        }
+    }
+
+    public func finish() {
+        continuation?.finish()
+        continuation = nil
+        Task { [weak self, analyzer] in
+            do { try await analyzer.finalizeAndFinishThroughEndOfInput() }
+            catch { self?.fail(error) }
+        }
+    }
+
+    public func cancel() {
+        collector?.cancel()
+        continuation?.finish()
+        continuation = nil
+        Task { [analyzer] in await analyzer.cancelAndFinishNow() }
+    }
+}

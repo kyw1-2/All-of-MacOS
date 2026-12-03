@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// 7.3: Settings › General › Modules — each module's switch, what it does,

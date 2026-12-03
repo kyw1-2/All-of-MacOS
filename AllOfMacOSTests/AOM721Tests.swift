@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.21: agent pipe reader (race + lost last line) and the design pass.
@@ -39,10 +40,7 @@ final class AOM721Tests: XCTestCase {
 
     /// Every segmented picker goes through the neutral-selection helper.
     func testSegmentedPickersUseTheNeutralHelper() throws {
-        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
-        let files = FileManager.default.enumerator(at: views, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = AOMSourceTree.swiftFiles()
         var offenders: [String] = []
         for file in files where file.lastPathComponent != "AOMDesignKit.swift" {
             let source = try String(contentsOf: file, encoding: .utf8)

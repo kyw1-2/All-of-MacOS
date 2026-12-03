@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.24.1 — the Codex orphan/half-wired audit and agy's §6 review of 7.24

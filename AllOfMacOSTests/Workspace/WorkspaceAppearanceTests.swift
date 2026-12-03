@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.24.0 — the menu bar spec of 2026-11-28 (Downloads), checked against the

@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// Read-only fixtures for CI. The page displays this configuration without

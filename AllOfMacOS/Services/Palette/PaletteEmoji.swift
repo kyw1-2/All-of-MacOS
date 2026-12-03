@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 // AOM 7.2 (Oracle report 05 §3-A): emoji and symbols by name in the

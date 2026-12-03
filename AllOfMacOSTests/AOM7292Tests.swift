@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.29.2 (outside review of 7.29.1): Compare Files memory, archive paths

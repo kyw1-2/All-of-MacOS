@@ -2,7 +2,7 @@
 # 7.35 (P1-09): what a push changed, by path — never by its commit title.
 #   ci-change-kind.sh BASE HEAD   (or file paths on stdin with -)
 # prints one word:
-#   product  app, helpers, extensions, the native module, the bundled CLI, the
+#   product  app (AllOfMacOS, AOMCore), helpers, extensions, the native module, the bundled CLI, the
 #            package or the build/sign scripts: the signed release runs the
 #            suite and signs (release.yml)
 #   tests    only AllOfMacOSTests: the suite runs (tests.yml)
@@ -22,7 +22,7 @@ kind=other
 while IFS= read -r path; do
   [ -n "$path" ] || continue
   case "$path" in
-    AllOfMacOS/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
+    AllOfMacOS/*|AOMCore/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
     Package.swift|Package.resolved|build-and-sign.sh|scripts/aomctl.py|\
     scripts/bundle-webp.sh|scripts/build-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
     scripts/package-aom-dev.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)

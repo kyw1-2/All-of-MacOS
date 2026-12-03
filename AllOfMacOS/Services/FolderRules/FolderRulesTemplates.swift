@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// A ready-made rule. One click adds it to its folder, switched off, where it

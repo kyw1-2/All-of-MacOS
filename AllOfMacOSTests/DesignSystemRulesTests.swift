@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.32.2 design-system audit (docs/design-7.32.md §7): the type rules
@@ -13,15 +14,14 @@ final class DesignSystemRulesTests: XCTestCase {
 
     /// Every view source, line comments removed, keyed by its path under Views.
     private func viewSources() throws -> [(String, String)] {
-        let views = Self.root.appendingPathComponent("Views")
-        let files = FileManager.default.enumerator(at: views, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = AOMSourceTree.swiftFiles(under: "Views")
         XCTAssertGreaterThan(files.count, 100, "the view sources were found")
+        let folders = AOMSourceTree.modules.map { $0.appendingPathComponent("Views").path + "/" }
         return try files.map { url in
             let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in
                 line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
             }.joined(separator: "\n")
-            return (url.path.replacingOccurrences(of: views.path + "/", with: ""), text)
+            return (folders.reduce(url.path) { $0.replacingOccurrences(of: $1, with: "") }, text)
         }
     }
 
@@ -123,8 +123,7 @@ final class DesignSystemRulesTests: XCTestCase {
 
     /// Every app source, line comments removed.
     private func appSources() throws -> [(String, String)] {
-        let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = AOMSourceTree.swiftFiles()
         return try files.map { url in
             let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in
                 line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line

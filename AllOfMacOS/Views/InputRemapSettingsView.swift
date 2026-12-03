@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// Settings rows for the Hyper key, key remapping and wheel reversal. Each

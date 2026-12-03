@@ -1,3 +1,4 @@
+import AOMCore
 import CoreData
 
 /// Versioned interchange, rejecting partial decodes rather than silently losing bindings.

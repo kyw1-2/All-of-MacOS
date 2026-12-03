@@ -79,9 +79,8 @@ final class DesignSpecV2Tests: XCTestCase {
     /// Copy (design spec v2): no caption sentence over 60 characters
     /// anywhere in the views; longer help goes behind ⓘ (`AOMFootnote`).
     func testNoCaptionSentencesOverSixtyCharacters() throws {
-        let enumerator = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
         var found: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
+        for url in AOMSourceTree.swiftFiles(under: "Views") {
             let text = try String(contentsOf: url, encoding: .utf8)
             found += Self.longCaptions(text, styles: "caption").map { "\(url.lastPathComponent): \($0.prefix(50))" }
         }
@@ -90,8 +89,7 @@ final class DesignSpecV2Tests: XCTestCase {
         // The short line of every footnote keeps to the same limit.
         let footnote = try NSRegularExpression(pattern: #"AOMFootnote\("((?:[^"\\]|\\.)*)""#)
         var longFootnotes: [String] = []
-        let walker = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
-        for case let url as URL in walker where url.pathExtension == "swift" {
+        for url in AOMSourceTree.swiftFiles(under: "Views") {
             let text = try String(contentsOf: url, encoding: .utf8) as NSString
             for match in footnote.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
                 let visible = Self.visibleText(text.substring(with: match.range(at: 1)))
@@ -103,8 +101,7 @@ final class DesignSpecV2Tests: XCTestCase {
         // 60 to 75 characters"); longer explanations go behind ⓘ.
         let tooltip = try NSRegularExpression(pattern: #"\.help\("((?:[^"\\]|\\.)*)"\)"#)
         var longTooltips: [String] = []
-        let tips = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
-        for case let url as URL in tips where url.pathExtension == "swift" {
+        for url in AOMSourceTree.swiftFiles(under: "Views") {
             let text = try String(contentsOf: url, encoding: .utf8) as NSString
             for match in tooltip.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
                 let visible = Self.visibleText(text.substring(with: match.range(at: 1)))
@@ -137,10 +134,9 @@ final class DesignSpecV2Tests: XCTestCase {
     /// sidebar's, where each tool's line starts. Everything else draws marks
     /// neutral.
     func testBrandAndModuleHueStayWhereTheSpecPutsThem() throws {
-        let enumerator = FileManager.default.enumerator(at: Self.views, includingPropertiesForKeys: nil)!
         var brand: [String] = [], colored: [String] = []
         let colouredAllowed: Set<String> = ["AOMComponents.swift", "HomeDashboardView.swift", "AOMModuleKit.swift", "MainShell.swift"]
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
+        for url in AOMSourceTree.swiftFiles(under: "Views") {
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
             // 7.30.0 review: no file is exempt (the pair is no longer a token).

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.27.1: the defects a review of 7.27.0 found (docs/refactor-7.27.md, "7.27.1").

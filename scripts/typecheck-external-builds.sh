@@ -19,26 +19,26 @@ check() {
 }
 
 check "XPC script runner" -swift-version 5 \
-    "$root/AllOfMacOS/Services/ScriptRunnerClient.swift" "$root/XPC/ScriptRunnerMain.swift"
+    "$root/AOMCore/Services/ScriptRunnerClient.swift" "$root/XPC/ScriptRunnerMain.swift"
 
-sensors="$root/AllOfMacOS/Services/SystemTools/Sensors"
-battery="$root/AllOfMacOS/Services/BatteryCare"
+sensors="$root/AOMCore/Services/SystemTools/Sensors"
+battery="$root/AOMCore/Services/BatteryCare"
 check "hardware helper" -swift-version 5 -D AOM_HELPER \
-    "$root/AllOfMacOS/Services/AOMPerformance.swift" \
+    "$root/AOMCore/Services/AOMPerformance.swift" \
     "$sensors/SMCValue.swift" "$sensors/SMCTransport.swift" "$sensors/HardwareReader.swift" \
     "$battery/BatteryCarePolicy.swift" "$battery/HardwareHelperProtocol.swift" \
     "$battery/SMCWriteSession.swift" "$battery/HardwareController.swift" \
     "$root/HardwareHelper/main.swift"
 
-annotation=("$root"/AllOfMacOS/Models/Annotation*.swift
-            "$root"/AllOfMacOS/Models/AnnotationDocument/*.swift
-            "$root/AllOfMacOS/Services/Core/AOMPathPolicy.swift"
-            "$root/AllOfMacOS/Services/AnnotationProject.swift")
+annotation=("$root"/AOMCore/Models/Annotation*.swift
+            "$root"/AOMCore/Models/AnnotationDocument/*.swift
+            "$root/AOMCore/Services/Core/AOMPathPolicy.swift"
+            "$root/AOMCore/Services/AnnotationProject.swift")
 check "annotation preview extension" -parse-as-library -application-extension -module-name AOMAnnotationPreview \
     "$root/Extensions/AnnotationPreview/PreviewViewController.swift" "${annotation[@]}"
 check "annotation thumbnail extension" -parse-as-library -application-extension -module-name AOMAnnotationThumbnail \
     "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" "${annotation[@]}"
 check "annotation share extension" -parse-as-library -application-extension -module-name AOMAnnotationShare \
     "$root/Extensions/AnnotationShare/ShareViewController.swift" \
-    "$root/AllOfMacOS/Services/AOMSharedImageStaging.swift"
+    "$root/AOMCore/Services/AOMSharedImageStaging.swift"
 echo "type-check: all helper and extension source sets compile"

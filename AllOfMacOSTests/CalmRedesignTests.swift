@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// AOM 6.0 "Calm": bounded page retention, contextual action-bar keys and

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 // The configurable modifier roles and the ⌃⌥ hotkey extensions.

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.9: the Bartender-style menu bar layout, the Bar, and the weather card.

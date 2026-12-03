@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 // AOM 7.32 "Character" (docs/design-7.32.md): the pieces that let a page show

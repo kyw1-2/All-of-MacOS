@@ -1,5 +1,6 @@
 import AVFoundation
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.2.3: the integrated audit's P1/P2 file and record bugs that 7.2.2 left

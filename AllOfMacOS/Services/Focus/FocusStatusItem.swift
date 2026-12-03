@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Focus's own menu bar item: the countdown while a session runs. It exists

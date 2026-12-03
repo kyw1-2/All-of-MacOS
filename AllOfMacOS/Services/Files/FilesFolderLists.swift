@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 
 /// One folder the dialog helper offers.

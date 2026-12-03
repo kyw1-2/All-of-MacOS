@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.29 security review (docs/security-review-7.29.md): S1 download mark,

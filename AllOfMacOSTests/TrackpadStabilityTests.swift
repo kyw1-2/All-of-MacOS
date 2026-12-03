@@ -1,5 +1,6 @@
 import XCTest
 import SQLite3
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class TrackpadStabilityTests: XCTestCase {

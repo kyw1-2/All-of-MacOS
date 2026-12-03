@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// The Screen Ruler on the Capture page: Measure Now with its shortcut, then
