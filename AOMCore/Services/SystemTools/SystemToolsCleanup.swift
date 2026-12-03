@@ -23,7 +23,7 @@ public enum CleanupTools {
         public var failures: [String] = []
 
         public var summary: String {
-            let base = "Moved \(moved.count) item\(moved.count == 1 ? "" : "s") (\(SystemStatus.size(freed))) to the Trash"
+            let base = "Moved \(moved.count) item\(moved.count == 1 ? "" : "s") (\(AOMFormatters.fileSize(freed))) to the Trash"
             guard !failures.isEmpty else { return base }
             return base + "; \(failures.count) could not be moved: " + failures.prefix(3).joined(separator: "; ")
                 + (failures.count > 3 ? "; …" : "")

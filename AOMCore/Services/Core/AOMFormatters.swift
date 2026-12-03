@@ -7,6 +7,13 @@ import Foundation
 /// thread-safe on macOS 10.9+, so one per configuration is shared.
 public enum AOMFormatters {
     private static let lock = NSLock()
+
+    /// File sizes the way Finder shows them (decimal units). 7.38: here, not
+    /// in the app's System Tools status, so the core's archive and cleanup
+    /// messages can say sizes too.
+    public static func fileSize(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
     private static var dateFormatters: [String: DateFormatter] = [:]
 
     /// A POSIX-locale formatter for `format` in `timeZone` (and `calendar`).

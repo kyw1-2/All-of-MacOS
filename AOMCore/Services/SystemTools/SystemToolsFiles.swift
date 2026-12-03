@@ -229,7 +229,7 @@ public enum FileTools {
         /// 7.6 (Codex DT02): done only when nothing failed or was held.
         public var succeeded: Bool { held.isEmpty && failures.isEmpty }
         public var summary: String {
-            var text = "Moved \(moved.count) cop\(moved.count == 1 ? "y" : "ies") (\(SystemStatus.size(freed))) to the Trash"
+            var text = "Moved \(moved.count) cop\(moved.count == 1 ? "y" : "ies") (\(AOMFormatters.fileSize(freed))) to the Trash"
             if !keptLast.isEmpty { text += "; kept \(keptLast.prefix(3).joined(separator: ", ")) (every copy in its set was checked)" }
             if !failures.isEmpty { text += "; \(failures.count) couldn't be moved: " + failures.prefix(3).joined(separator: "; ") }
             if !held.isEmpty { text += "; \(held.count) set\(held.count == 1 ? "" : "s") held back — " + held.prefix(3).joined(separator: "; ") }

@@ -235,7 +235,7 @@ enum SystemStatus {
 
     /// File sizes the way Finder shows them (decimal units).
     static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        AOMFormatters.fileSize(bytes)
     }
 
     /// Memory sizes the way Activity Monitor shows them (binary units).

@@ -205,11 +205,11 @@ public enum ZipArchive {
             return outcome
         }
         if let budget, total > budget {
-            outcome.failures = ["The picked files unpack to \(SystemStatus.size(total)), over the \(SystemStatus.size(budget)) this can hold; nothing was extracted"]
+            outcome.failures = ["The picked files unpack to \(AOMFormatters.fileSize(total)), over the \(AOMFormatters.fileSize(budget)) this can hold; nothing was extracted"]
             return outcome
         }
         if let free = (freeSpace ?? availableSpace)(root), total > free - min(free / 20, 1_000_000_000) {
-            outcome.failures = ["The picked files need \(SystemStatus.size(total)); \(SystemStatus.size(max(0, free))) is free there. Nothing was extracted"]
+            outcome.failures = ["The picked files need \(AOMFormatters.fileSize(total)); \(AOMFormatters.fileSize(max(0, free))) is free there. Nothing was extracted"]
             return outcome
         }
         guard let handle = try? FileHandle(forReadingFrom: archive) else {
