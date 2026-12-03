@@ -81,7 +81,13 @@ jobs:
             local frontends; frontends=$(grep -cE "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" || true)
             local flags; flags=$(grep -E "swift-frontend.* -module-name AllOfMacOS " "report/$name.log" | head -1 \
               | grep -oE -- " -(Osize|O|Onone|whole-module-optimization|no-whole-module-optimization|num-threads [0-9]+|enable-testing)( |$)" | sort -u | tr -d '\n')
-            echo "$name: ${seconds} s, exit ${status}, binary ${bytes} bytes, ${frontends} frontend invocations, flags:${flags}" | tee -a report/ab.txt
+            # 7.38 (review): a failed build has no binary, frontends or flags to
+            # count; it says so instead of reading as 0 and an empty list.
+            if [ "$status" -eq 0 ]; then
+              echo "$name: ${seconds} s, exit 0, binary ${bytes} bytes, ${frontends} frontend invocations, flags:${flags}" | tee -a report/ab.txt
+            else
+              echo "$name: ${seconds} s, exit ${status}, failed: binary, frontends and flags not measured" | tee -a report/ab.txt
+            fi
             grep -E "error:" "report/$name.log" | sort -u | head -10
           }
           build base
@@ -106,9 +112,12 @@ jobs:
           else
             build "$VARIANT" "${EXTRA[@]}"
           fi
-          base=$(awk '/^base:/{print $2}' report/ab.txt | tr -d s)
-          variant=$(awk -v v="$VARIANT" '$1 == v":" {print $2}' report/ab.txt | tr -d s)
-          if [ -n "$base" ] && [ -n "$variant" ] && [ "$base" -gt 0 ]; then
+          # Only two builds that finished have a ratio.
+          base=$(awk '/^base:/ && /exit 0,/ {print $2}' report/ab.txt | tr -d s)
+          variant=$(awk -v v="$VARIANT" '$1 == v":" && /exit 0,/ {print $2}' report/ab.txt | tr -d s)
+          if [ -z "$base" ] || [ -z "$variant" ]; then
+            echo "ratio ${VARIANT}/base: not measured (a build failed)" | tee -a report/ab.txt
+          elif [ "$base" -gt 0 ]; then
             echo "ratio ${VARIANT}/base: $(python3 -c "print(round($variant / $base, 3))")" | tee -a report/ab.txt
           fi
           {
