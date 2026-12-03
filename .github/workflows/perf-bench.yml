@@ -27,6 +27,9 @@ on:
       configuration:
         description: 'debug or release'
         default: 'debug'
+      ref:
+        description: 'Commit, tag or branch to measure (empty: the branch run from) — run two at once for an A/B on the same runners'
+        default: ''
 
 permissions:
   contents: read
@@ -48,12 +51,20 @@ jobs:
     env:
       CONFIGURATION: ${{ inputs.configuration || 'debug' }}
     steps:
+      # 7.37: `ref` measures another build (an older commit for an A/B) with
+      # the same runners and steps; the numbers of two runs started together
+      # compare, numbers from different hours on shared runners don't.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
       - name: Restore source modification times
         run: bash scripts/ci-restore-mtimes.sh
       - name: Cache the build
+        # Another ref builds clean: a newer commit's cache can look up to date
+        # to an older checkout whose sources carry older times.
+        if: ${{ !inputs.ref }}
         uses: actions/cache@v4
         with:
           path: .build

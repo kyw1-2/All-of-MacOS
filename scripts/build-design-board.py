@@ -294,9 +294,20 @@ def snapshot_file(snapshot_dir, screen, mode):
     return snapshot_dir / f"aom-ui-snapshots-{mode}" / f'{screen["snapshot"]}-{mode}-w{screen.get("window", 0)}.png'
 
 
+def requested_width(screen):
+    """7.37 (D6): the width a main-window snapshot asks for ("tab01-1320x860"),
+    which the window now really has; a tool window's picture has its own
+    window's width (`width`)."""
+    import re
+    found = re.search(r"-(\d+)x\d+$", screen["snapshot"])
+    return int(found.group(1)) if found and not screen.get("aux") else screen["width"]
+
+
 def import_snapshots(snapshot_dir, json_path):
     """All or nothing (P1-08): every screen's light and dark picture must be
-    there and as wide as the screen's window, or nothing changes."""
+    there and as wide as the window it shows, or nothing changes. 7.37: the
+    after pictures' width is kept apart (`afterWidth`) — 7.33's before
+    pictures stay 1024 wide; a 1320 pt window is 1320 since 7.37 (D6)."""
     import shutil
     import tempfile
     doc = load(json_path)
@@ -310,9 +321,10 @@ def import_snapshots(snapshot_dir, json_path):
                     problems.append(f'{screen["id"]}/{mode}: {png.name} is missing')
                     continue
                 width, _ = png_size(png)
-                if width != screen["width"]:
-                    problems.append(f'{screen["id"]}/{mode}: {png.name} is {width} px wide, the screen is {screen["width"]}'
-                                    " (a different window?)")
+                expected = requested_width(screen)
+                if width != expected:
+                    problems.append(f'{screen["id"]}/{mode}: {png.name} is {width} px wide, the window is {expected}'
+                                    " (a different window, or a size the runner's screen didn't hold?)")
                     continue
                 out = pathlib.Path(temporary) / f'{screen["id"]}-after-{mode}.webp'
                 subprocess.run(["cwebp", "-quiet", "-q", "80", "-m", "6", str(png), "-o", str(out)], check=True)
@@ -323,6 +335,10 @@ def import_snapshots(snapshot_dir, json_path):
             shutil.move(str(out), board / out.name)
     for screen in doc["screens"]:
         screen["images"]["after"] = {mode: f'images/board/{screen["id"]}-after-{mode}.webp' for mode in ("light", "dark")}
+        if requested_width(screen) != screen["width"]:
+            screen["afterWidth"] = requested_width(screen)
+        else:
+            screen.pop("afterWidth", None)
     json_path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f'{len(doc["screens"])} screens: after images from {snapshot_dir}')
 

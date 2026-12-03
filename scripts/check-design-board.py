@@ -69,9 +69,12 @@ def main():
                     continue
                 # P1-08: a picture of another window (the main window in place
                 # of Settings) has another width; the screen's own is in the JSON.
+                # 7.37 (D6): the after pictures of a 1320 pt window are 1320 wide
+                # (`afterWidth`); 7.33's before pictures stay at `width`.
+                expected = s.get("afterWidth", s.get("width")) if group == "after" else s.get("width")
                 width, _ = board.webp_size(DOCS / path)
-                if width != s.get("width"):
-                    problems.append(f"{where}: {group}/{mode} image is {width} px wide, the screen is {s.get('width')}")
+                if width != expected:
+                    problems.append(f"{where}: {group}/{mode} image is {width} px wide, the window is {expected}")
         for path in re.findall(r'src="(images/[^"]+)"', s.get("design", "")):
             if not (DOCS / path).exists():
                 problems.append(f"{where}: mockup image {path} is missing")

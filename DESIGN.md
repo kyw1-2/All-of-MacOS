@@ -91,6 +91,10 @@ actions, then one column of modules with their state.
   an interface string; a section's detail moves under its title rather than being cut; the network figure names
   the interface's kind; Edit Snap Zones… and Show Drop Shelf are offered once (`AOM736SkillTests`); Caches is
   scanned and reviewed, never deleted in one step (`AOM736ScreensTests`).
+- since 7.37 (`AOM737Tests`): Appearance is one Settings item (samples in a wide pane, a picker for the same key
+  in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
+  carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
+  closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
 
 ## Retired rules (and why)
 
@@ -107,6 +111,10 @@ Contrast 4.5:1 for text (`*Text` status colours on small text; `blueText` for bl
 variants for custom surfaces — the `*Text` colours darken further so they hold 4.5:1 on that mode's stronger tone
 washes — Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons,
 decorative marks hidden. Under Increase Contrast the band tint weakens and the rail doubles in strength.
+Colour is never the only cue: Compare Files marks a changed row − on the left and + on the right, and VoiceOver
+reads its line numbers, its kind and both sides ("a blank line" is not "nothing"). Nothing is pointer-only: the
+menu bar map takes Tab, ← →, Home and End, Space or Return and Esc, draws its cursor in the system's focus colour,
+announces where it is, and gets the keyboard back after a move, a rename or Deselect.
 
 ## Rows
 
@@ -125,10 +133,13 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
   reads "None"; an empty section of the menu bar map says "Empty".
 - **Repeated** entries fold: a run of the same input with the same result is one line with a count, and a log sits
   under its days ("Today", "Yesterday") with times only (Activity's event log, Workspace's recent activity).
+  Lines fold by what they open — an automation's id, a capture's or a clip's — never by a title two things share.
 - **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a
   folder rule's sentence in its list: `AOMListRow(detailLines: 2)`); "…" and curly quotes, never "..." or straight
   quotes around a value in a sentence.
-- **Data** wears the page's line colour (Activity's bars, Focus's week); the accent marks the chosen bar.
+- **Data** wears the page's line colour (Activity's bars, Focus's week); the accent marks the chosen bar. A reading
+  sits at the time it was measured, and a line breaks where nothing was measured (System Tools' processor line
+  across a hidden page or sleep) instead of joining old readings to "now".
 - The same choice is offered once: the starter zone sets show as cards while there are no zones, as chips after;
   Edit Snap Zones… sits beside the chosen display under the map (not in the map's toolbar, a tool card or a
   "Zones & Layouts" list as well); Show Drop Shelf is the Files header's button, not the shelf section's too.
@@ -148,9 +159,12 @@ information, empty states invite, the generated-design tells), Vercel's Web Inte
 headings, focus and motion) and UI UX Pro Max (`--stack swiftui`, `--domain ux`).
 
 CI only (never build on the MacBook): `gh workflow run tests.yml --ref <branch>` for the suite, and
-`gh workflow run ui-snapshots.yml --ref <branch>` for 82 light and dark screenshots of every page, the launcher,
+`gh workflow run ui-snapshots.yml --ref <branch>` for 84 light and dark screenshots of every page, the launcher,
 the menu bar panel and the tool windows. Compare them side by side with the previous release's set before
-calling a design change done.
+calling a design change done. Each main-window picture has a `<name>-wN.json` beside it: the size asked for, the
+window's frame and content rect in points, the scale and the PNG's pixels. A size the window didn't reach is listed
+in `unverified.txt`, never passed as checked (7.36's "1320×860" pictures were 1024×674), and the 1320 pt
+Automation and Folder Rules shots fail unless their list, detail and inspector are on screen (`failures.txt`).
 
 The design review board is generated, never edited: `docs/design-board.json` holds each screen's status
 (`implemented`, `verified`, `partial` with what is missing, `unstarted`); `python3 scripts/build-design-board.py
