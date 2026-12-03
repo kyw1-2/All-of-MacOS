@@ -1,11 +1,18 @@
 name: AOM page benchmark
 
 # 7.35 (P1-12): AOM's page benchmark (--aom-preview-bench) run several times
-# on one runner — first visits and revisits per page, window reopening, and
-# the idle CPU and memory — summed up as medians, the 90th percentile and the
-# sample count, with the runner named. No thresholds yet: they are set from
-# the spread these runs show. Runs on request, or on a feat/** push whose head
-# commit contains [perf].
+# on one runner — first visits, rebuilt and cached revisits per page, window
+# reopening, and the idle CPU and memory — summed up as medians, the 90th
+# percentile and the sample count, with the runner named. No thresholds yet:
+# they are set from the spread these runs show. Runs on request, or on a
+# feat/** push whose head commit contains [perf].
+#
+# 7.37 (B1): the app writes its results and quits by itself, so stopping a
+# process that already ended is not a failure (the 7.36 run stopped after its
+# first file on exactly that `kill`). A run that leaves no results, too few
+# samples per page, no reopen or no idle samples fails the summary. `profile`
+# names pages to sample(1) while each is built again on every switch, and
+# `configuration: release` measures an optimised build.
 on:
   push:
     branches: ['feat/**']
@@ -14,49 +21,77 @@ on:
       runs:
         description: 'Benchmark runs'
         default: '3'
+      profile:
+        description: 'Pages to profile with sample(1), comma-separated titles (empty: none)'
+        default: ''
+      configuration:
+        description: 'debug or release'
+        default: 'debug'
 
 permissions:
   contents: read
 
 jobs:
+  summarizer:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[perf]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the summary refuses incomplete runs
+        run: python3 -I scripts/test_summarize_bench.py
+
   bench:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[perf]')
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      CONFIGURATION: ${{ inputs.configuration || 'debug' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Restore source modification times
         run: bash scripts/ci-restore-mtimes.sh
-      - name: Cache the debug build
+      - name: Cache the build
         uses: actions/cache@v4
         with:
           path: .build
-          key: spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-bench-${{ env.CONFIGURATION }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
             spm-snapdebug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
-      - name: Build debug binary
-        run: swift build -j "$(sysctl -n hw.ncpu)"
+      - name: Build
+        run: |
+          if [ "$CONFIGURATION" = release ]; then
+            swift build -c release -j "$(sysctl -n hw.ncpu)" -Xswiftc -DAOM_INTERNAL_PREVIEWS
+            echo "BIN=$(swift build -c release --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
+          else
+            swift build -j "$(sysctl -n hw.ncpu)"
+            echo "BIN=$(swift build --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
+          fi
       - name: Run the benchmark
         env:
           RUNS: ${{ inputs.runs || '3' }}
         run: |
           set -u
-          BIN="$(swift build --show-bin-path)/AllOfMacOS"
           OUT="$RUNNER_TEMP/aom-bench"; mkdir -p "$OUT"
           defaults write AllOfMacOS AOMHasSeenTutorial -bool true
-          runner="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown), $(sysctl -n hw.ncpu) cores"
+          runner="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown), $(sysctl -n hw.ncpu) cores, $(sw_vers -productVersion), $CONFIGURATION"
           echo "RUNNER_LABEL=$runner" >> "$GITHUB_ENV"
+          # Stops a preview that is still running; one that quit by itself
+          # after writing its file is not an error.
+          stop() { kill "$1" 2>/dev/null || true; sleep 0.5; kill -9 "$1" 2>/dev/null || true; wait "$1" 2>/dev/null || true; }
           run_one() { # output file, extra args
             local file="$1"; shift
             local dir; dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMBench-XXXX")"
             "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-bench "$file" "$@" >/dev/null 2>&1 &
             local pid=$!
-            for _ in $(seq 1 180); do sleep 1; [ -s "$file" ] && break; kill -0 "$pid" 2>/dev/null || break; done
-            kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
+            for _ in $(seq 1 300); do sleep 1; [ -s "$file" ] && break; kill -0 "$pid" 2>/dev/null || break; done
+            stop "$pid"
             rm -rf "$dir"
+            if [ -s "$file" ]; then echo "$(basename "$file"): written"; else echo "$(basename "$file"): no results" | tee -a "$OUT/failures.txt"; fi
           }
           for i in $(seq 1 "$RUNS"); do run_one "$OUT/bench-$i.json"; run_one "$OUT/reopen-$i.json" --aom-preview-bench-reopen; done
           # Idle: the preview with sample data, 30 one-second samples of CPU % and RSS (KB).
@@ -64,17 +99,44 @@ jobs:
           "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate >/dev/null 2>&1 &
           pid=$!; sleep 15
           for _ in $(seq 1 30); do ps -o %cpu=,rss= -p "$pid" >> "$OUT/idle.txt" || true; sleep 1; done
-          kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
+          stop "$pid"
+          rm -rf "$dir"
           ls -la "$OUT"
+      - name: Profile pages
+        if: inputs.profile != ''
+        env:
+          PAGES: ${{ inputs.profile }}
+        run: |
+          set -u
+          OUT="$RUNNER_TEMP/aom-bench"; mkdir -p "$OUT"
+          IFS=',' read -r -a pages <<< "$PAGES"
+          for page in "${pages[@]}"; do
+            page="$(echo "$page" | sed 's/^ *//; s/ *$//')"
+            slug="$(echo "$page" | tr ' A-Z' '-a-z')"
+            dir="$(mktemp -d "${TMPDIR:-/tmp}/AOMProfile-XXXX")"
+            "$BIN" --aom-ui-preview "$dir" --aom-preview-sample-data --aom-preview-activate --aom-preview-keep-alive 1 \
+              --aom-preview-bench "$OUT/profile-$slug.json" --aom-preview-bench-only "$page" >/dev/null 2>&1 &
+            pid=$!
+            sleep 4
+            sample "$pid" 25 1 -mayDie -file "$OUT/sample-$slug.txt" >/dev/null 2>&1 || echo "sample of $page failed"
+            for _ in $(seq 1 120); do sleep 1; [ -s "$OUT/profile-$slug.json" ] && break; kill -0 "$pid" 2>/dev/null || break; done
+            kill "$pid" 2>/dev/null || true; sleep 0.5; kill -9 "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+            rm -rf "$dir"
+            ls -la "$OUT/sample-$slug.txt" "$OUT/profile-$slug.json" 2>/dev/null || true
+          done
       - name: Summarise
         run: |
           OUT="$RUNNER_TEMP/aom-bench"
-          python3 scripts/summarize-bench.py "$OUT/summary.md" "$OUT/summary.json" "$RUNNER_LABEL" \
-            "$OUT"/bench-*.json --reopen "$OUT"/reopen-*.json --idle "$OUT/idle.txt"
+          status=0
+          python3 -I scripts/summarize-bench.py "$OUT/summary.md" "$OUT/summary.json" "$RUNNER_LABEL" \
+            "$OUT"/bench-*.json --reopen "$OUT"/reopen-*.json --idle "$OUT/idle.txt" \
+            --expect-runs "${{ inputs.runs || '3' }}" || status=$?
           cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$OUT/failures.txt" ]; then echo "Runs without results:"; cat "$OUT/failures.txt"; status=1; fi
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: aom-page-bench
+          name: aom-page-bench-${{ env.CONFIGURATION }}
           path: ${{ runner.temp }}/aom-bench
           retention-days: 30

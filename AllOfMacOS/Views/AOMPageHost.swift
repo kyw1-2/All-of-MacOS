@@ -104,7 +104,18 @@ struct AOMPageHost<Page: View>: View {
 
 /// How many main-window pages stay built (see `AOMPageHost.live`).
 enum AOMPageRetention {
-    static let keepAlive = 5
+    /// 7.37 (B1): an isolated preview may keep fewer (`--aom-preview-keep-alive 1`
+    /// builds the page again on every switch, for profiling one page's build).
+    static let keepAlive: Int = {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        let args = ProcessInfo.processInfo.arguments
+        if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-keep-alive"), args.indices.contains(index + 1),
+           let value = Int(args[index + 1]), (1...5).contains(value) {
+            return value
+        }
+        #endif
+        return 5
+    }()
 }
 
 /// How a page kept alive behind the selected one is hidden. Isolated previews
