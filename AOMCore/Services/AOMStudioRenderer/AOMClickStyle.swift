@@ -9,7 +9,7 @@ import ImageIO
 
 /// Click marks drawn at export from the recorded click track: shape, a colour
 /// for left and for right clicks, size and how long each mark lasts.
-public struct AOMClickStyle: Codable, Equatable {
+public struct AOMClickStyle: Codable, Equatable, Sendable {
     public var shape: AOMClickRingStyle = .ring
     public var leftColor = AOMClickStyle.defaultLeftColor
     /// Right clicks, and ⌃-clicks, which macOS treats as right clicks.

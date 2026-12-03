@@ -4,8 +4,8 @@ import Foundation
 
 /// An item preserves each pasteboard representation so pasting an image, file,
 /// or formatted document does not silently turn it into its text preview.
-public struct ClipboardEntry: Identifiable, Codable, Equatable {
-    public enum Kind: String, Codable, CaseIterable, Identifiable {
+public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
         case text, link, image, file, color
         public var id: String { rawValue }
         public var displayName: String { rawValue.capitalized }
@@ -177,7 +177,7 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable {
     }
 }
 
-public struct ClipboardPinboard: Identifiable, Codable, Equatable {
+public struct ClipboardPinboard: Identifiable, Codable, Equatable, Sendable {
     public var id: UUID = UUID()
     public var name: String
     public var color: String = "blue"
@@ -191,7 +191,7 @@ public struct ClipboardPinboard: Identifiable, Codable, Equatable {
 
 /// One line of text recognised in an image item. `box` is normalised to the
 /// image (0…1) with a top-left origin, independent of any preview size.
-public struct ClipboardOCRLine: Codable, Equatable {
+public struct ClipboardOCRLine: Codable, Equatable, Sendable {
     public var text: String
     public var box: CGRect
 

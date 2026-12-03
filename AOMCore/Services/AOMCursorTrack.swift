@@ -4,7 +4,7 @@ import Foundation
 /// Local cursor metadata saved alongside an AOM-owned screen recording.
 /// Screen coordinates are normalized into the video frame; raw app/window titles
 /// or ordinary typed text are never collected.
-public struct AOMCursorPoint: Codable, Equatable {
+public struct AOMCursorPoint: Codable, Equatable, Sendable {
     public var time: Double
     public var x: Double
     public var y: Double
@@ -16,7 +16,7 @@ public struct AOMCursorPoint: Codable, Equatable {
     }
 }
 
-public struct AOMCursorTrack: Codable {
+public struct AOMCursorTrack: Codable, Sendable {
     public var points: [AOMCursorPoint]
     // Optional fields preserve compatibility with pre-Studio sidecars.
     public var clicks: [AOMClickEvent]? = nil
@@ -216,7 +216,7 @@ public struct AOMCursorSampler {
     }
 }
 
-public struct AOMClickEvent: Codable, Equatable {
+public struct AOMClickEvent: Codable, Equatable, Sendable {
     public var time: Double
     public var x: Double
     public var y: Double
@@ -226,7 +226,7 @@ public struct AOMClickEvent: Codable, Equatable {
     public init(time: Double, x: Double, y: Double, button: Int = 0) { self.time = time; self.x = x; self.y = y; self.button = button }
 }
 
-public struct AOMKeystrokeEvent: Codable, Equatable, Identifiable {
+public struct AOMKeystrokeEvent: Codable, Equatable, Identifiable, Sendable {
     public var id = UUID()
     public var time: Double
     public var label: String

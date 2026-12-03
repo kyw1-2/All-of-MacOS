@@ -9,7 +9,7 @@ import ImageIO
 
 /// A soft halo under the pointer, drawn from the recorded cursor track, also
 /// when the pointer itself is hidden or already in the video (C06).
-public struct AOMCursorHighlight: Codable, Equatable {
+public struct AOMCursorHighlight: Codable, Equatable, Sendable {
     public var color = AOMCursorHighlight.defaultColor
     /// A multiple of a 32 px radius.
     public var size: Double = 1

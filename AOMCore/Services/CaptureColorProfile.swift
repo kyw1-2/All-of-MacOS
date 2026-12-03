@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-public enum CaptureColorProfile: String, CaseIterable, Identifiable {
+public enum CaptureColorProfile: String, CaseIterable, Identifiable, Sendable {
     case display, sRGB
     public var id: String { rawValue }
     public var title: String { self == .display ? "Preserve Display Profile" : "Convert to sRGB" }

@@ -144,7 +144,7 @@ public final class ClickHintsLiveReader: ClickHintsTreeReader {
 /// One read of the front app for hint mode: the focused window, and
 /// optionally the app's menu bar and the Dock.
 public enum ClickHintsScanner {
-    public struct Request {
+    public struct Request: Sendable {
         public var pid: pid_t
         public var includesMenuBar = false
         public var includesDock = false

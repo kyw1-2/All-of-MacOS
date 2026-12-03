@@ -2,7 +2,7 @@ import Foundation
 
 /// Source-video seconds throughout the editor, preview and export. Trimming
 /// changes the playback range, never the meaning of an existing edit.
-public struct AOMStudioZoomKeyframe: Codable, Equatable, Identifiable {
+public struct AOMStudioZoomKeyframe: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var time: Double
     public var magnification: Double
@@ -207,7 +207,7 @@ public enum AOMStudioTimeline {
 }
 
 /// Ordered, non-destructive source ranges. Reordering never rewrites telemetry.
-public struct AOMStudioClip: Codable, Equatable, Identifiable {
+public struct AOMStudioClip: Codable, Equatable, Identifiable, Sendable {
     public var id = UUID()
     public var start: Double
     public var end: Double

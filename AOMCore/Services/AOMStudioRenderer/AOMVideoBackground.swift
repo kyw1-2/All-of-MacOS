@@ -11,7 +11,7 @@ import ImageIO
 /// colour, a gradient, an image or the desktop picture, with uniform padding,
 /// rounded corners and a drop shadow. Laid out on the output canvas, so the
 /// aspect presets fill with the background instead of black bars.
-public struct AOMVideoBackground: Codable, Equatable {
+public struct AOMVideoBackground: Codable, Equatable, Sendable {
     public var kind: AOMVideoBackgroundKind = .none
     public var color = AOMRGBAColor(red: 0.12, green: 0.12, blue: 0.13)
     public var gradient: AOMGradientPreset = .ocean

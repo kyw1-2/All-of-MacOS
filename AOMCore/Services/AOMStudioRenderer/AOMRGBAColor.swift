@@ -9,7 +9,7 @@ import ImageIO
 
 /// An sRGB colour kept as plain numbers, so Studio projects and settings stay
 /// readable JSON (3.3.3: video backgrounds, click and highlight colours).
-public struct AOMRGBAColor: Codable, Equatable, Hashable {
+public struct AOMRGBAColor: Codable, Equatable, Hashable, Sendable {
     public var red: Double
     public var green: Double
     public var blue: Double

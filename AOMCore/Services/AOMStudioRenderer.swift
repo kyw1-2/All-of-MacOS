@@ -325,4 +325,4 @@ public enum AOMStudioRenderer {
     }()
 }
 
-public enum AOMStudioCursorStyle: String, Codable, CaseIterable { case arrow, dot, hidden }
+public enum AOMStudioCursorStyle: String, Codable, CaseIterable, Sendable { case arrow, dot, hidden }

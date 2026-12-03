@@ -5,7 +5,7 @@ import AppKit
 // `backedUpKeys` puts them in the settings backup.
 
 /// The characters labels are made of, best keys first.
-public enum ClickHintsAlphabet: String, CaseIterable, Identifiable {
+public enum ClickHintsAlphabet: String, CaseIterable, Identifiable, Sendable {
     /// The nine home-row keys; more letters join only when a window has more
     /// than 81 targets, so labels stay at two letters.
     case homeRow
@@ -55,7 +55,7 @@ public enum ClickHintsAlphabet: String, CaseIterable, Identifiable {
 
 /// How large the pills are. Each size follows a macOS text style, never a
 /// fixed point size, so the system text size applies.
-public enum ClickHintsSize: String, CaseIterable, Identifiable {
+public enum ClickHintsSize: String, CaseIterable, Identifiable, Sendable {
     case small, regular, large
 
     public var id: String { rawValue }

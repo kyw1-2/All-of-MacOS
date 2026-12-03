@@ -21,7 +21,7 @@ public enum RecordingAudioSource: String, CaseIterable, Identifiable {
     }
 }
 
-public enum CaptureFormat: String, CaseIterable, Identifiable, Codable {
+public enum CaptureFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     case png, jpeg, heic, tiff, webp
 
     public var id: String { rawValue }

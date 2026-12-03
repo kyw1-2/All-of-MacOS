@@ -7,7 +7,7 @@ import Foundation
 
 /// Everything the user set up: the master switch, the watched folders and
 /// their rules. Rules run in array order within their folder.
-public struct FolderRulesConfig: Codable, Equatable {
+public struct FolderRulesConfig: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
     public var version = FolderRulesConfig.currentVersion
@@ -49,7 +49,7 @@ public struct FolderRulesConfig: Codable, Equatable {
 
 /// 7.23 (DeepSeek design reference §2.3): Hazel's two choices for files
 /// whose content is only in iCloud or a file provider.
-public enum FolderRuleCloudPolicy: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleCloudPolicy: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Download first, then apply the rules (the default: rules see every file).
     case download
     /// Leave them as they are; they are counted as skipped.
@@ -67,7 +67,7 @@ public enum FolderRuleCloudPolicy: String, Codable, CaseIterable, Identifiable {
 
 /// A folder the user picked to watch (Downloads, Desktop, or one added with
 /// Add Folder…). Rules only ever act on items inside it.
-public struct FolderRuleFolder: Codable, Equatable, Identifiable {
+public struct FolderRuleFolder: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     /// Absolute, standardized path.
     public var path: String
@@ -90,13 +90,13 @@ public struct FolderRuleFolder: Codable, Equatable, Identifiable {
 }
 
 /// How a rule's conditions combine: "If [all] of the following are true".
-public enum FolderRuleMatch: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleMatch: String, Codable, CaseIterable, Identifiable, Sendable {
     case all, any, none
     public var id: String { rawValue }
 }
 
 /// One rule: conditions, then actions run in order on each matching item.
-public struct FolderRule: Codable, Equatable, Identifiable {
+public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var folderID: UUID
     public var name: String
@@ -200,7 +200,7 @@ public struct FolderRule: Codable, Equatable, Identifiable {
 
 // MARK: - Conditions
 
-public enum FolderRuleAttribute: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleAttribute: String, Codable, CaseIterable, Identifiable, Sendable {
     case name
     case fileExtension = "extension"
     case kind, dateAdded, dateCreated, dateModified, dateLastOpened, size, downloadedFrom, tags
@@ -241,7 +241,7 @@ public enum FolderRuleAttribute: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-public enum FolderRuleComparison: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleComparison: String, Codable, CaseIterable, Identifiable, Sendable {
     case contains, doesNotContain, startsWith, endsWith, matchesRegex
     case `is`, isNot
     case olderThan, newerThan
@@ -274,7 +274,7 @@ public enum FolderRuleComparison: String, Codable, CaseIterable, Identifiable {
 
 /// The kinds a rule can test, by UTType conformance (plus the screenshot flag
 /// macOS writes, `kMDItemIsScreenCapture`).
-public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case image, screenshot, movie, audio, pdf, archive, diskImage, installerPackage, document, folder, application
 
     public var id: String { rawValue }
@@ -313,7 +313,7 @@ public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case minutes, hours, days
     public var id: String { rawValue }
     public var seconds: Double {
@@ -334,7 +334,7 @@ public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable {
 }
 
 /// Sizes in Finder's decimal units (1 MB = 1,000,000 bytes).
-public enum FolderRuleSizeUnit: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleSizeUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case kilobytes = "KB", megabytes = "MB", gigabytes = "GB"
     public var id: String { rawValue }
     public var bytes: Double {
@@ -346,7 +346,7 @@ public enum FolderRuleSizeUnit: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-public struct FolderRuleCondition: Codable, Equatable, Identifiable {
+public struct FolderRuleCondition: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var attribute: FolderRuleAttribute
     public var comparison: FolderRuleComparison
@@ -435,7 +435,7 @@ public struct FolderRuleCondition: Codable, Equatable, Identifiable {
 
 // MARK: - Actions
 
-public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable {
+public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case move, copy, rename, addTags, setColorLabel, moveToTrash, compress, extract, optimizeImage, installApp
     case openWith, notify, runAutomation, runShortcut
 
@@ -485,7 +485,7 @@ public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable {
 
 /// Finder's colour labels, in `URLResourceValues.labelNumber` order
 /// (NSWorkspace.fileLabels: None, Gray, Green, Purple, Blue, Yellow, Red, Orange).
-public enum FolderRuleColorLabel: Int, Codable, CaseIterable, Identifiable {
+public enum FolderRuleColorLabel: Int, Codable, CaseIterable, Identifiable, Sendable {
     case none = 0, gray, green, purple, blue, yellow, red, orange
     public var id: Int { rawValue }
     public var title: String {
@@ -505,8 +505,8 @@ public enum FolderRuleColorLabel: Int, Codable, CaseIterable, Identifiable {
 /// Optimize Image (Clop-style): resize above a maximum side, re-encode JPEG
 /// and HEIC at a quality, strip location, optionally turn PNG screenshots
 /// into JPEG or HEIC.
-public struct FolderRuleImageOptions: Codable, Equatable {
-    public enum Output: String, Codable, CaseIterable, Identifiable {
+public struct FolderRuleImageOptions: Codable, Equatable, Sendable {
+    public enum Output: String, Codable, CaseIterable, Identifiable, Sendable {
         case keep, jpeg, heic
         public var id: String { rawValue }
         public var title: String {
@@ -517,7 +517,7 @@ public struct FolderRuleImageOptions: Codable, Equatable {
             }
         }
     }
-    public enum Original: String, Codable, CaseIterable, Identifiable {
+    public enum Original: String, Codable, CaseIterable, Identifiable, Sendable {
         case trash, overwrite
         public var id: String { rawValue }
         public var title: String { self == .trash ? "Keep in the Trash" : "Overwrite" }
@@ -556,7 +556,7 @@ public struct FolderRuleImageOptions: Codable, Equatable {
 }
 
 /// Install App from Disk Image (Rapidmg-style).
-public struct FolderRuleInstallOptions: Codable, Equatable {
+public struct FolderRuleInstallOptions: Codable, Equatable, Sendable {
     public var trashDiskImage = true
     public var openAfterInstall = false
 
@@ -574,7 +574,7 @@ public struct FolderRuleInstallOptions: Codable, Equatable {
     }
 }
 
-public struct FolderRuleAction: Codable, Equatable, Identifiable {
+public struct FolderRuleAction: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var kind: FolderRuleActionKind
     /// Move and Copy: the destination folder (absolute path).

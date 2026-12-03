@@ -7,7 +7,7 @@ import ImageIO
 
 // 7.27: split out of AOMStudioRenderer.swift (one type per file).
 
-public struct AOMStudioSettings: Codable, Equatable {
+public struct AOMStudioSettings: Codable, Equatable, Sendable {
     public var keyframes: [AOMStudioZoomKeyframe] = []
     public var backdrop: AOMStudioBackdrop = .none
     public var paddingFraction: Double = 0
