@@ -35,8 +35,13 @@ jobs:
         run: bash scripts/ci-restore-mtimes.sh
       # 7.38: the same debug build as the tests (tests.yml), so a snapshot run
       # after a test run of the branch compiles only what changed since.
-      - name: Cache the debug build
-        uses: actions/cache@v4
+      # 7.38 (review): restored, never saved. The light and dark jobs, a test
+      # run and a live check of one commit raced to save one key, and the
+      # first to finish kept it: a snapshot job's build has no test products,
+      # so the next test run rebuilt its tests. Only the suite (tests.yml,
+      # release.yml) saves the debug build.
+      - name: Restore the tests' debug build
+        uses: actions/cache/restore@v4
         with:
           path: .build
           key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}

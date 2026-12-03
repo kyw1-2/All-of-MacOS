@@ -29,8 +29,10 @@ jobs:
           fetch-depth: 0
       - name: Restore source modification times
         run: bash scripts/ci-restore-mtimes.sh
-      - name: Cache the debug build
-        uses: actions/cache@v4
+      # 7.38 (review): restored, never saved (one key per commit; the suite
+      # saves it — see ui-snapshots.yml).
+      - name: Restore the tests' debug build
+        uses: actions/cache/restore@v4
         with:
           path: .build
           key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}

@@ -62,11 +62,27 @@ jobs:
             | sort -rn > compile-timing.txt || true
           wc -l compile-timing.txt
           head -80 compile-timing.txt
+      # 7.38 (review): the compiler's other warnings, counted on this clean
+      # build (an incremental build only repeats the files it compiled again,
+      # so a test run's log under-counts them).
+      - name: Compiler warnings
+        run: |
+          perl -pe 's/\e\[[0-9;]*m//g; s/\e\]8;;[^\e]*\e\\//g' "$RUNNER_TEMP/build.log" \
+            | grep -E '\.swift:[0-9]+:[0-9]+: warning: ' | grep -vE 'took [0-9]+ms to type-check' \
+            | sed -E 's#^.*/All-of-MacOS/##' | sort -u > compiler-warnings.txt || true
+          {
+            echo "## Compiler warnings: $(wc -l < compiler-warnings.txt | tr -d ' ') (clean debug build, type-check timing excluded)"
+            echo ""
+            sed -E 's/^[^ ]+ warning: //; s/ \[#.*$//' compiler-warnings.txt \
+              | sed -E "s/'[^']*'/'…'/g" | sort | uniq -c | sort -rn | head -15 | sed 's/^/    /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: aom-compile-timing
-          path: compile-timing.txt
+          path: |
+            compile-timing.txt
+            compiler-warnings.txt
           retention-days: 14
           if-no-files-found: warn
 

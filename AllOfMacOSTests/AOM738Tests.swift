@@ -183,4 +183,26 @@ final class AOM738Tests: XCTestCase {
         XCTAssertTrue(kind.contains("scripts/ci-change-kind.sh|scripts/typecheck-external-builds.sh)"),
                       "changing the check alone runs the tests, not a release")
     }
+
+    // MARK: CI — one debug cache per commit, saved by the suite
+
+    func testOnlyTheSuiteSavesTheDebugBuild() throws {
+        // The snapshot jobs, a test run and a live check of one commit raced to
+        // save one key; a snapshot job's build (no test products) could win it.
+        for workflow in ["ui-snapshots", "live-checks"] {
+            let text = try source(".github/workflows/\(workflow).yml")
+            XCTAssertTrue(text.contains("uses: actions/cache/restore@v4"), workflow)
+            XCTAssertFalse(text.contains("uses: actions/cache@v4"), "\(workflow) restores the tests' build and never saves it")
+        }
+        for workflow in ["tests", "release"] {
+            XCTAssertTrue(try source(".github/workflows/\(workflow).yml").contains("uses: actions/cache@v4"), workflow)
+        }
+        let bench = try source(".github/workflows/perf-bench.yml")
+        XCTAssertFalse(bench.contains("uses: actions/cache@v4"))
+        let condition = try XCTUnwrap(bench.range(of: "env.CONFIGURATION == 'release' && steps.build-cache.outputs.cache-hit != 'true'"))
+        let save = try XCTUnwrap(bench.range(of: "uses: actions/cache/save@v4"))
+        XCTAssertLessThan(condition.lowerBound, save.lowerBound, "only an optimised bench build is saved, under its own family")
+        let health = try source(".github/workflows/code-health.yml")
+        XCTAssertTrue(health.contains("compiler-warnings.txt"), "a clean build counts the compiler's warnings")
+    }
 }

@@ -68,11 +68,15 @@ jobs:
           persist-credentials: false
       - name: Restore source modification times
         run: bash scripts/ci-restore-mtimes.sh
-      - name: Cache the build
+      - name: Restore the build
         # Another ref builds clean: a newer commit's cache can look up to date
         # to an older checkout whose sources carry older times.
+        # 7.38 (review): restored here; only an optimised build is saved, under
+        # its own family (below). A debug bench reuses the tests' build and
+        # never saves it: one key per commit, the suite's (see ui-snapshots.yml).
         if: ${{ !inputs.ref }}
-        uses: actions/cache@v4
+        id: build-cache
+        uses: actions/cache/restore@v4
         with:
           path: .build
           key: ${{ env.CACHE_FAMILY }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -89,6 +93,12 @@ jobs:
             swift build -j "$(sysctl -n hw.ncpu)"
             echo "BIN=$(swift build --show-bin-path)/AllOfMacOS" >> "$GITHUB_ENV"
           fi
+      - name: Save the optimised build
+        if: ${{ !inputs.ref && env.CONFIGURATION == 'release' && steps.build-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
       - name: Build the baseline
         if: inputs.baseline != ''
         env:
