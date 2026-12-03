@@ -9,21 +9,27 @@ import os
 // 7.27: split out of AppAudioEngine.swift (one type per file).
 
 /// Five-millisecond, sample-counted ramps stay continuous across callback sizes.
+///
+/// 7.38 (AOMCore): the app's mixer calls `next()` three times a frame on the
+/// render thread. `@inlinable` keeps it inlined in that loop across the module
+/// boundary, as it was while both lived in one module.
 public struct AudioGainRamp {
-    public private(set) var current: Float
-    private var target: Float
-    private var remaining = 0
-    public init(_ value: Float) { current = value; target = value }
+    @usableFromInline var value: Float
+    @usableFromInline var target: Float
+    @usableFromInline var remaining = 0
+    public var current: Float { value }
+    public init(_ value: Float) { self.value = value; target = value }
     public mutating func setTarget(_ value: Float) {
         guard value != target else { return }
         target = value
         remaining = 240
     }
+    @inlinable
     public mutating func next() -> Float {
         if remaining > 0 {
-            current += (target - current) / Float(remaining)
+            value += (target - value) / Float(remaining)
             remaining -= 1
         }
-        return current
+        return value
     }
 }

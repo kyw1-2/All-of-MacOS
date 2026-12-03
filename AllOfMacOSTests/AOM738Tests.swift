@@ -275,4 +275,29 @@ final class AOM738Tests: XCTestCase {
         XCTAssertTrue(section.contains("                }\n                .aomDependentRows(enabled: settings.isOn)\n            }"),
                       "inside the section, so the title and the footer keep full contrast")
     }
+
+    // MARK: AOMCore — the mixer's gain ramp across the module boundary
+
+    func testTheGainRampReachesItsTargetIn240EvenSteps() {
+        var ramp = AudioGainRamp(0)
+        ramp.setTarget(1)
+        var previous: Float = 0
+        for step in 1...240 {
+            let value = ramp.next()
+            XCTAssertEqual(value - previous, 1 / 240, accuracy: 1e-5, "step \(step)")
+            previous = value
+        }
+        XCTAssertEqual(ramp.current, 1, accuracy: 1e-5)
+        XCTAssertEqual(ramp.next(), ramp.current, "holds once it arrives")
+        ramp.setTarget(1)
+        XCTAssertEqual(ramp.next(), ramp.current, "the same target starts no ramp")
+    }
+
+    func testTheMixersRampStaysInlinedFromAOMCore() throws {
+        // The app's mixer calls next() three times a frame on the render
+        // thread; across a module boundary only @inlinable code is inlined.
+        let ramp = try source("AOMCore/Services/AppAudioEngine/AudioGainRamp.swift")
+        XCTAssertTrue(ramp.contains("@inlinable\n    public mutating func next() -> Float {"))
+        XCTAssertTrue(try source("AllOfMacOS/Services/AppAudioEngine/Mixer.swift").contains("let gain = box.gainRamp.next()"))
+    }
 }
