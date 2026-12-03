@@ -692,6 +692,11 @@ final class ClipboardIntelligence {
         ClipboardDestinationReader.read(pid: pid, bundleID: bundleID, appName: name, isolated: isolated)
     }
     var secureInputProbe: () -> Bool = { IsSecureEventInputEnabled() }
+    /// Classifies one entry: on the main thread for a card (`itemClass`), in
+    /// the background for the history's newest entries (`prewarmClasses`),
+    /// the suggestion ranking and paste learning. A seam, so tests see where
+    /// it runs; every verdict lands in the same cache.
+    var classifier: @Sendable (ClipboardEntry) -> ClipboardItemClass = { ClipboardItemClassifier.classify($0) }
 
     func log(for store: ClipboardStore) -> ClipboardPasteLog {
         if let log = logs.object(forKey: store) { return log }
@@ -709,8 +714,9 @@ final class ClipboardIntelligence {
     func prewarmClasses(_ entries: [ClipboardEntry], limit: Int = 120) {
         let pending = entries.prefix(limit).filter { classCache[$0.id]?.digest != Self.verdictKey($0) }
         guard !pending.isEmpty else { return }
+        let classify = classifier
         Task.detached(priority: .utility) { [weak self] in
-            let verdicts = pending.map { (id: $0.id, digest: Self.verdictKey($0), value: ClipboardItemClassifier.classify($0)) }
+            let verdicts = pending.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
             await MainActor.run {
                 guard let self else { return }
                 for verdict in verdicts where self.classCache[verdict.id] == nil {
@@ -724,7 +730,7 @@ final class ClipboardIntelligence {
     func itemClass(_ entry: ClipboardEntry) -> ClipboardItemClass {
         let digest = Self.verdictKey(entry)
         if let cached = classCache[entry.id], cached.digest == digest { return cached.value }
-        let value = ClipboardItemClassifier.classify(entry)
+        let value = classifier(entry)
         classCache[entry.id] = (digest, value)
         pruneCachesIfNeeded()
         return value
@@ -892,6 +898,7 @@ final class ClipboardIntelligence {
         let cache = classCache
         let excluded = store.settings.excludedBundleIDs
         let reader = destinationReader
+        let classify = classifier
         let wantsModel = readsDestinationScreen && Self.destinationModelAvailable && ScreenCaptureService.hasPermission && !isolated
         Self.suggestionQueue.async {
             let context = reader(pid, bundleID, appName, isolated)
@@ -899,7 +906,7 @@ final class ClipboardIntelligence {
             let classes: (ClipboardEntry) -> ClipboardItemClass = { entry in
                 let digest = Self.verdictKey(entry)
                 if let cached = cache[entry.id], cached.digest == digest { return cached.value }
-                let value = ClipboardItemClassifier.classify(entry)
+                let value = classify(entry)
                 fresh[entry.id] = (digest, value)
                 return value
             }
@@ -1006,13 +1013,14 @@ final class ClipboardIntelligence {
         guard !entries.isEmpty else { completion?(); return }
         let destinationKind = sameDestination ? lastContext.kind : .unknown
         let cache = classCache
+        let classify = classifier
         // Classification (regexes, data detectors, NLTagger) runs off the main
         // thread so the paste and the shelf animation never wait for it.
         Self.suggestionQueue.async {
             let classified: [(ClipboardEntry, Int, ClipboardItemClass)] = entries.map { entry in
                 let digest = Self.verdictKey(entry)
                 if let cached = cache[entry.id], cached.digest == digest { return (entry, digest, cached.value) }
-                return (entry, digest, ClipboardItemClassifier.classify(entry))
+                return (entry, digest, classify(entry))
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in

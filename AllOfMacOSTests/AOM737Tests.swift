@@ -470,7 +470,13 @@ final class AOM737Tests: XCTestCase {
         XCTAssertFalse(release.contains("brew install webp"), "Homebrew's bottle is built for the runner's macOS")
         XCTAssertTrue(release.contains("bash scripts/build-webp.sh"))
         XCTAssertTrue(release.contains("Binaries needing a newer macOS than the app's"), "a newer binary fails the release")
-        XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-macos14]"), "publishing waits for macOS 14")
+        XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-oldest-macos]"), "publishing waits for the oldest macOS")
+        // GitHub retired its macOS 14 runners: a job asking for one never starts, and publishing would wait forever.
+        for workflow in ["release.yml", "tests.yml"] {
+            let text = try String(contentsOf: root.appendingPathComponent(".github/workflows/\(workflow)"), encoding: .utf8)
+            let asks = text.split(separator: "\n").filter { $0.contains("runs-on:") && $0.contains("macos-14") }
+            XCTAssertEqual(asks, [], "\(workflow) asks for a retired runner")
+        }
         let bundle = try String(contentsOf: root.appendingPathComponent("scripts/bundle-webp.sh"), encoding: .utf8)
         XCTAssertTrue(bundle.contains("loads libraries from outside the app"))
     }
@@ -571,5 +577,45 @@ final class AOM737Tests: XCTestCase {
         // "−1  +2" on screen; VoiceOver reads the result's own sentence.
         XCTAssertTrue(view.contains("focusLabel: model.content == .text ? model.text?.summary : nil"))
         XCTAssertTrue(scaffold.contains(".accessibilityLabel(focusLabel ?? focus)"))
+    }
+
+    // MARK: Clipboard's first visit — classified before it (ledger §3)
+
+    /// Once the history has loaded, its newest clips are classified in the
+    /// background; a card the main thread classified meanwhile keeps that
+    /// verdict, and showing the cards afterwards classifies nothing again.
+    func testTheNewestClipsAreClassifiedOffTheMainThread() async throws {
+        let intelligence = ClipboardIntelligence.shared
+        let original = intelligence.classifier
+        defer { intelligence.classifier = original }
+        let gate = Gate()
+        gate.hold("p737 clip 1")
+        defer { gate.release() }
+        // The main thread's verdict and the background's differ, to tell whose stayed.
+        intelligence.classifier = { entry in
+            if Thread.isMainThread { gate.pass("main " + entry.title); return .code }
+            gate.pass(entry.title)
+            return .other
+        }
+        let entries = (0..<4).map {
+            ClipboardEntry(title: "p737 clip \($0)", items: [[NSPasteboard.PasteboardType.string.rawValue: Data("clip \($0)".utf8)]])
+        }
+        // Only this test's clips: another store's classifications may pass through too.
+        let ours = { gate.calls.filter { $0.contains("p737 clip") } }
+        XCTAssertEqual(intelligence.itemClass(entries[0]), .code, "a card shown before the history loaded")
+
+        intelligence.prewarmClasses(entries)
+        try await waitUntil("the background reaching clip 1") { ours().contains("p737 clip 1") }
+        XCTAssertEqual(intelligence.itemClass(entries[1]), .code, "a card shown while the background holds clip 1")
+        gate.release()
+        try await waitUntil("the background finishing") { ours().contains("p737 clip 3") }
+        try await Task.sleep(nanoseconds: 300_000_000) // its verdicts land on the main actor
+
+        let classified = ours()
+        XCTAssertEqual(entries.map { intelligence.itemClass($0) }, [.code, .code, .other, .other],
+                       "the main thread's verdicts stay; the background's fill the rest")
+        XCTAssertEqual(ours(), classified, "showing the cards classifies nothing again")
+        XCTAssertEqual(classified, ["main p737 clip 0", "p737 clip 1", "main p737 clip 1", "p737 clip 2", "p737 clip 3"],
+                       "clip 0 was classified already, so the background skipped it; nothing else ran on the main thread")
     }
 }

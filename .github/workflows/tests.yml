@@ -66,7 +66,8 @@ jobs:
     if: >-
       github.event_name != 'push' || vars.AOM_SIGNING_READY != 'true' ||
       needs.changes.outputs.kind == 'tests'
-    runs-on: ${{ startsWith(github.ref, 'refs/heads/release/') && 'macos-14' || 'xcode-27' }}
+    # 7.37: macOS 15, the oldest macOS GitHub still runs (its macOS 14 runners are retired).
+    runs-on: ${{ startsWith(github.ref, 'refs/heads/release/') && 'macos-15' || 'xcode-27' }}
     timeout-minutes: 55
     steps:
       # Full history: the mtime restore below needs each file's last commit.
@@ -135,27 +136,28 @@ jobs:
           path: All-of-MacOS-CI.dmg
           retention-days: 7
 
-  webp-macos14:
-    # 7.37 (R1): the packaged app on the oldest macOS it supports: the
-    # bundled WebP codec loads, encodes a picture with transparency, and
-    # ImageIO decodes it to the same size and alpha.
+  webp-oldest-macos:
+    # 7.37 (R1): the packaged app on the oldest macOS GitHub runs (15; its
+    # macOS 14 runners are retired): the bundled WebP codec loads, encodes a
+    # picture with transparency, and ImageIO decodes it to the same size and
+    # alpha.
     needs: test-and-package
     if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: All-of-MacOS-ci-testing-only
           path: dmg
-      - name: WebP from the DMG on macOS 14
+      - name: WebP from the DMG on the oldest macOS
         run: |
           set -euo pipefail
           sw_vers
           mount="$(mktemp -d)"
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" dmg/All-of-MacOS-CI.dmg >/dev/null
           status=0
-          "$mount/All of MacOS.app/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$RUNNER_TEMP/webp-macos14.json" || status=$?
+          "$mount/All of MacOS.app/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$RUNNER_TEMP/webp-oldest-macos.json" || status=$?
           hdiutil detach "$mount" >/dev/null || true
-          cat "$RUNNER_TEMP/webp-macos14.json" 2>/dev/null || echo "no report"
+          cat "$RUNNER_TEMP/webp-oldest-macos.json" 2>/dev/null || echo "no report"
           exit "$status"

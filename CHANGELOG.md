@@ -1,4 +1,4 @@
-## [7.37.0] - 2026-12-03 — Results that match what's on screen, WebP on macOS 14, a keyboard way into the menu bar map
+## [7.37.0] - 2026-12-03 — Results that match what's on screen, WebP built for macOS 14, a keyboard way into the menu bar map
 
 From Codex's review of 7.36.0 (design, performance and orphaned code). Ledger: `docs/design-7.37.md`.
 
@@ -9,8 +9,8 @@ From Codex's review of 7.36.0 (design, performance and orphaned code). Ledger: `
 - **System Tools' CPU chart keeps real time**: each reading sits at the moment it was measured, and the line breaks across a hidden page or sleep instead of joining old readings to "now".
 - **Settings offers Appearance once**: the System, Light and Dark samples in a wide pane, a picker for the same setting in a narrow one.
 - **The menu bar map takes the keyboard**: Tab to it, ← and → walk the icons, Home and End go to the ends, Space or Return selects, Esc deselects; after a move or a rename the keyboard is back on that icon. A locked icon says "locked".
-- **WebP export on macOS 14**: the bundled codec is built for the app's minimum macOS (it needed macOS 27), a release fails if any binary needs a newer macOS than the app, and each DMG encodes and decodes a test picture on macOS 14 before it is published. Capture's settings say when WebP can't be saved on a Mac.
-- **A faster first Clipboard visit**: the newest clips are classified in the background once the history loads. Input statistics notify once per main-thread turn and keep their log as a ring.
+- **WebP export before macOS 27**: the bundled codec is built for the app's minimum macOS, 14 (it needed macOS 27); a release fails if any binary needs a newer macOS than the app, and each DMG encodes and decodes a test picture on macOS 15, the oldest macOS GitHub still runs, before it is published. Capture's settings say when WebP can't be saved on a Mac.
+- **Clipboard classifies its newest clips before you open it**: once the history loads they are classified in the background, so the first visit reads their verdicts instead of starting the language and data detectors on the main thread. Input statistics notify once per main-thread turn and keep their log as a ring.
 - Code nothing used is gone (an old instrument header and ring gauge, wrappers, a native declaration); the launcher, clipboard shelf, menu bar panel, window switcher and drop shelf give up their overlay place when they close.
 
 ## [7.36.0] - 2026-12-02 — Every screen with its own structure, and stores that keep their data when a read or write fails

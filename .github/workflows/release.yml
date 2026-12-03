@@ -240,7 +240,7 @@ jobs:
           echo "sha256=$checksum" >> "$GITHUB_OUTPUT"
 
       - name: Encode and decode WebP with the bundled codec (this runner's macOS)
-        # 7.37 (R1): the same check runs from the DMG on macOS 14 below.
+        # 7.37 (R1): the same check runs from the DMG on the oldest macOS below.
         shell: bash
         run: |
           set -euo pipefail
@@ -270,20 +270,23 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-  webp-macos14:
-    # 7.37 (R1): the signed DMG on the oldest macOS the app supports (Apple
+  webp-oldest-macos:
+    # 7.37 (R1): the signed DMG on the oldest macOS GitHub runs (Apple
     # silicon): its WebP codec loads, encodes a picture with transparency,
     # and ImageIO decodes it to the same size and alpha. Publishing waits
-    # for it.
+    # for it. GitHub retired its macOS 14 runners ("The configuration
+    # 'macos-14-arm64-us-default' is not supported", 2026-12-03), so macOS
+    # 14 itself is held by the minimum-OS check of every binary above; 7.36's
+    # codec, built for macOS 27, fails to load on 15 as it did on 14.
     needs: signed-release
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: aom-signed-dmg
           path: dmg
-      - name: WebP from the DMG on macOS 14
+      - name: WebP from the DMG on the oldest macOS
         env:
           NAME: ${{ needs.signed-release.outputs.dmg }}
           SHA256: ${{ needs.signed-release.outputs.sha256 }}
@@ -295,13 +298,13 @@ jobs:
           mount="$(mktemp -d)"
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" "dmg/$NAME" >/dev/null
           status=0
-          "$mount/All of MacOS.app/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$RUNNER_TEMP/webp-macos14.json" || status=$?
+          "$mount/All of MacOS.app/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$RUNNER_TEMP/webp-oldest-macos.json" || status=$?
           hdiutil detach "$mount" >/dev/null || true
-          cat "$RUNNER_TEMP/webp-macos14.json" 2>/dev/null || echo "no report"
+          cat "$RUNNER_TEMP/webp-oldest-macos.json" 2>/dev/null || echo "no report"
           exit "$status"
 
   publish:
-    needs: [tests, signed-release, webp-macos14]
+    needs: [tests, signed-release, webp-oldest-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -357,7 +360,7 @@ jobs:
           - Gatekeeper may require manual approval; no separate .sha256 asset is needed.
           - Debug symbols: $(basename "$DSYM") (for symbolicating crash reports).
           - Runs on: $ARCH, macOS $MINOS or later (read from every binary in the app; list below).
-          - WebP export: the bundled codec encoded and decoded a test picture from this DMG on macOS 14 and on the build runner.
+          - WebP export: the bundled codec encoded and decoded a test picture from this DMG on macOS 15 (the oldest macOS GitHub runs) and on the build runner.
 
           <details><summary>Architectures of each binary</summary>
 
