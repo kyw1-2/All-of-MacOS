@@ -427,7 +427,7 @@ final class FolderRulesEngine: ObservableObject {
         let config = self.config
         let runner = self.runner
         let store = self.store
-        runner.queue.async {
+        runner.queue.async { [self] in
             runner.markSkipped(approval.requests, config: config)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }
@@ -606,7 +606,7 @@ final class FolderRulesEngine: ObservableObject {
     func forgetHandledItems(of id: UUID) {
         let runner = self.runner
         let store = self.store
-        runner.queue.async {
+        runner.queue.async { [self] in
             runner.forget(rule: id)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }

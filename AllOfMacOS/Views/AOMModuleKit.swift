@@ -167,6 +167,17 @@ struct AOMFlowLayout: Layout {
 
 // MARK: - List + detail + inspector
 
+/// What an inspector that was asked for does when it doesn't fit beside the
+/// detail. 7.38: outside the generic type, so a page without an inspector
+/// infers `EmptyView` from its default (nested, this depended on it).
+enum AOMListDetailNarrowInspector {
+    /// Legacy spelling: presents a sheet when a side column won't fit.
+    case overlay
+    /// Isn't drawn; the page shows the same content in its detail
+    /// (`onArrangementChange` says when).
+    case inDetail
+}
+
 /// The template for rule and editor pages (design-3.4.0 b.3): a list column
 /// on the leading side, a resizable hairline, the detail for the selection,
 /// and an optional trailing inspector (toggled with a toolbar button or
@@ -190,15 +201,7 @@ struct AOMFlowLayout: Layout {
 /// page's selection to drill-in navigation without mutating it on Back.
 /// An inspector that doesn't fit beside the detail can open as a sheet.
 struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: View {
-    /// What an inspector that was asked for does when it doesn't fit beside
-    /// the detail.
-    enum NarrowInspector {
-        /// Legacy spelling: presents a sheet when a side column won't fit.
-        case overlay
-        /// Isn't drawn; the page shows the same content in its detail
-        /// (`onArrangementChange` says when).
-        case inDetail
-    }
+    typealias NarrowInspector = AOMListDetailNarrowInspector
 
     @Binding var listWidth: Double
     var showsInspector: Binding<Bool>?
@@ -223,7 +226,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
     }
 
     init(listWidth: Binding<Double>, showsInspector: Binding<Bool>? = nil,
-         narrowInspector: NarrowInspector = .overlay,
+         narrowInspector: AOMListDetailNarrowInspector = .overlay,
          onArrangementChange: ((AOMWorkbenchArrangement) -> Void)? = nil,
          @ViewBuilder list: () -> ListContent,
          @ViewBuilder detail: () -> Detail,

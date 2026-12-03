@@ -17,7 +17,12 @@ struct GestureLogEntry: Identifiable {
 
 @MainActor
 class GestureLog: ObservableObject {
-    static let shared = GestureLog()
+    /// 7.38: nonisolated, so engine callbacks reach `logFromAnyThread`
+    /// without reading a main-actor static; `log` still runs on the main
+    /// actor (66 warnings were this one reference).
+    nonisolated static let shared = GestureLog()
+
+    nonisolated init() {}
 
     @Published var entries: [GestureLogEntry] = []
 

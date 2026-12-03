@@ -678,8 +678,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     // MARK: Pointer
 
     private func observePointer() {
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged]) { [weak self] _ in
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged], handler: { [weak self] _ in
             self?.send(.pointer(NSEvent.mouseLocation))
-        } { pointerMonitors.append(monitor) }
+        }) { pointerMonitors.append(monitor) }
     }
 }

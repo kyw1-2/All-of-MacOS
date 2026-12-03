@@ -984,19 +984,24 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
 
 // MARK: - Notice
 
+/// The severity of an `AOMNotice`. 7.38: outside the generic notice, so a
+/// notice without actions infers `EmptyView` from its default (nested, the
+/// tone depended on `Actions`).
+enum AOMNoticeTone { case warning, error, info }
+
 /// The inline warning or error banner (e.6): a severity glyph, a `.primary`
 /// sentence covering the problem and its consequence, an optional detail line
 /// and one verb button, on the severity colour at 12%. Only shown when
 /// something is wrong; at most two per page, at the top of the affected section.
 struct AOMNotice<Actions: View>: View {
-    enum Tone { case warning, error, info }
+    typealias Tone = AOMNoticeTone
     let tone: Tone
     let title: String
     var detail: String?
     @ViewBuilder var actions: Actions
     @Environment(\.colorSchemeContrast) private var contrast
 
-    init(_ tone: Tone, _ title: String, detail: String? = nil, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+    init(_ tone: AOMNoticeTone, _ title: String, detail: String? = nil, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.tone = tone
         self.title = title
         self.detail = detail

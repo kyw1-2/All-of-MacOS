@@ -158,7 +158,11 @@ enum StorageMap {
         var skipped = 0
         var counter = Progress()
         var lastReport = Date.distantPast
-        var cancelled = false
+        // 7.38: a reference, not a captured `var` — the compiler folded
+        // `!cancelled` to true across the nested `read` calls and called
+        // the nil return unreachable (AOM75Tests' stop cases reach it).
+        final class Stop { var requested = false }
+        let stop = Stop()
 
         func report(_ folder: URL) {
             let now = Date()
@@ -170,7 +174,7 @@ enum StorageMap {
 
         func read(_ folder: URL, name: String) -> StorageNode {
             let node = StorageNode(name: name, url: folder, kind: .folder)
-            if cancelled || isCancelled() { cancelled = true; return node }
+            if stop.requested || isCancelled() { stop.requested = true; return node }
             report(folder)
             let contents: [URL]
             do {
@@ -183,7 +187,7 @@ enum StorageMap {
             var unreadableHere = 0
             // In name order, so which path of a hard link counts is the same every time.
             for (number, item) in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
-                if cancelled || (number % 512 == 511 && isCancelled()) { cancelled = true; break }
+                if stop.requested || (number % 512 == 511 && isCancelled()) { stop.requested = true; break }
                 guard let values = try? item.resourceValues(forKeys: keySet) else { unreadableHere += 1; continue }
                 counter.items += 1
                 let allocated = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
@@ -215,7 +219,7 @@ enum StorageMap {
         }
 
         let top = read(root, name: root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent)
-        guard !cancelled else { return nil }
+        guard !stop.requested else { return nil }
         return Scan(root: top, hardLinksSkipped: skipped, elapsed: Date().timeIntervalSince(started))
     }
 

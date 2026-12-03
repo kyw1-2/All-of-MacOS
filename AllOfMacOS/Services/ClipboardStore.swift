@@ -1329,7 +1329,7 @@ final class ClipboardStore: ObservableObject {
             indexingImages = true
             defer { indexingImages = false; indexingTask = nil }
             while !Task.isCancelled,
-                  let entry = entries.first(where: { $0.kind == .image && $0.recognizedImageDigest == nil && !attemptedImages.contains($0.id) }) {
+                  let entry = entries.first(where: { $0.kind == .image && $0.recognizedImageDigest == nil && !self.attemptedImages.contains($0.id) }) {
                 attemptedImages.insert(entry.id)
                 // 7.31 (efficiency audit #5): the blob is read and decrypted off
                 // the main thread, and read through — a backlog of images no

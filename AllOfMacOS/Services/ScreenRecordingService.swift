@@ -5,7 +5,7 @@ import CoreGraphics
 import CoreImage
 import Carbon
 import Foundation
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 import SwiftUI
 
 /// Captures each intersecting display into a shared, pause-aware movie timeline.

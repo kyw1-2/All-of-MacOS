@@ -42,7 +42,7 @@ final class ClipboardMCPSettings: ObservableObject {
 
     /// The only source of token entropy. Injectable so a test can prove the
     /// fail-closed path; production always reads `SecRandomCopyBytes`.
-    static func secureRandomBytes(_ count: Int) -> [UInt8]? {
+    nonisolated static func secureRandomBytes(_ count: Int) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: count)
         guard SecRandomCopyBytes(kSecRandomDefault, count, &bytes) == errSecSuccess else { return nil }
         return bytes

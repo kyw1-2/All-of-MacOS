@@ -61,7 +61,7 @@ final class FileCompareModel: ObservableObject {
         self.textWork = textWork
     }
 
-    static let textLimit = 8 << 20
+    nonisolated static let textLimit = 8 << 20
     /// Pictures with more pixels than this are compared at `previewSide`
     /// on their longer side (24 MP: a 6K screen fits whole).
     nonisolated static let pixelBudget = 24_000_000

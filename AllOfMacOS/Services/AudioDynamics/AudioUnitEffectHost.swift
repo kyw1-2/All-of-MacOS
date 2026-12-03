@@ -151,8 +151,11 @@ final class AudioUnitEffectHost {
     private func restore(_ data: Data) {
         guard let list = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) else { return }
         var info: CFPropertyList = list as CFPropertyList
-        let status = AudioUnitSetProperty(unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &info,
-                                          UInt32(MemoryLayout<CFPropertyList>.size))
+        // 7.38: a typed pointer to the reference (ClassInfo takes a CFPropertyListRef*).
+        let status = withUnsafePointer(to: &info) {
+            AudioUnitSetProperty(unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, $0,
+                                 UInt32(MemoryLayout<CFPropertyList>.size))
+        }
         // 7.3.1 (audit AUD-10): a refused restore was silent.
         if status != noErr {
             GestureLog.shared.logFromAnyThread("An audio effect's saved settings weren't restored (OSStatus \(status))", level: .error)

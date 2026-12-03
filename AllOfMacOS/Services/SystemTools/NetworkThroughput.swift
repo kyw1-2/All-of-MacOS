@@ -23,7 +23,7 @@ final class NetworkThroughput: ObservableObject {
     private var lastRaw: [String: (received: UInt32, sent: UInt32)] = [:]
     private var totals: (received: UInt64, sent: UInt64) = (0, 0)
 
-    static let window = 60
+    nonisolated static let window = 60
 
     deinit { timer?.invalidate() }
 

@@ -178,7 +178,7 @@ final class FilesShelfPanelController: NSObject {
             model.show(text, undoTitle: "Undo") { [weak self] in self?.store.restoreShelf(entry); self?.followActiveShelf() }
             return
         }
-        Task {
+        Task { [self] in
             let trash = await FilesFileActions.trash(received)
             // 7.13 (GPT F18): the message counts what really went to the Trash.
             let shown = Self.trashSummary(trash.failures, moved: trash.trashed.count,
@@ -464,7 +464,7 @@ final class FilesShelfPanelController: NSObject {
     func runTransfer(_ items: [FilesShelfItem], to folder: URL, move: Bool) {
         model.progress = move ? "Moving…" : "Copying…"
         let shelfID = store.activeID
-        Task {
+        Task { [self] in
             let result = await FilesFileActions.transfer(items.map(\.url), to: folder, move: move)
             model.progress = nil
             let folderName = FileManager.default.displayName(atPath: folder.path)
@@ -614,7 +614,7 @@ final class FilesShelfPanelController: NSObject {
             model.show(text, undoTitle: "Undo") { [weak self] in self?.store.restore(removed, to: shelfID) }
             return
         }
-        Task {
+        Task { [self] in
             let trash = await FilesFileActions.trash(received)
             // 7.13 (Gemini 7.12.1 #14): a file the Trash refused is named, not hidden.
             let shown = Self.trashSummary(trash.failures, moved: trash.trashed.count, success: text)

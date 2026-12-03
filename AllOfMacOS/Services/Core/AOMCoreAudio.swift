@@ -28,8 +28,9 @@ enum AOMCoreAudio {
     static func set<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: T,
                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> Bool {
         var address = address(selector, scope: scope)
-        var copy = value
-        return AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<T>.size), &copy) == noErr
+        return withUnsafePointer(to: value) {
+            AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<T>.size), $0)
+        } == noErr
     }
 
     /// A CFString property ("" when absent).

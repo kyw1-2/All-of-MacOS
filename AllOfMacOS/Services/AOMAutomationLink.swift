@@ -47,7 +47,7 @@ enum AOMLinkConsent {
     private static var asking = false
 
     /// Runs the Named Trigger a link names, asking first unless allowed.
-    static func run(_ name: String, ask: (Trigger) -> Answer = askUser) {
+    static func run(_ name: String, ask: @MainActor (Trigger) -> Answer = askUser) {
         // 7.27: a link obeys AOM's switch and pause like any trigger.
         guard AutomationGate.isOn, !TriggerSuppression.shared.isPaused else {
             GestureHUD.shared.show(title: "Link Ignored", detail: "All of MacOS automation is off or paused.")

@@ -366,14 +366,14 @@ class KeyboardMonitor: ObservableObject {
             CGEvent.tapEnable(tap: tap, enable: true)
         } else {
             // Listen-only fallback cannot consume the original shortcut.
-            if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged], handler: { [weak self] event in
                 guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
                 if event.type == .flagsChanged {
                     self?.handleSequenceModifierEvent(keyCode: event.keyCode, flags: event.cgEvent?.flags ?? [])
                 } else {
                     _ = self?.handleInput(keyCode: event.keyCode, modifiers: event.modifierFlags, isDown: event.type == .keyDown, isRepeat: event.isARepeat, text: event.type == .keyDown ? event.characters : nil)
                 }
-            } { globalMonitors.append(monitor) }
+            }) { globalMonitors.append(monitor) }
             GestureLog.shared.logFromAnyThread("Keyboard uses listen-only fallback; check Accessibility permission", level: .error)
         }
     }

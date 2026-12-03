@@ -521,7 +521,7 @@ final class AOM75Tests: XCTestCase {
         }
         var reports = 0
         let started = Date()
-        let scan = try XCTUnwrap(StorageMap.scan(root) { _ in reports += 1 })
+        let scan = try XCTUnwrap(StorageMap.scan(root, progress: { _ in reports += 1 }))
         let elapsed = Date().timeIntervalSince(started)
         XCTAssertEqual(scan.root.fileCount, 10_000)
         XCTAssertEqual(scan.root.children.count, 100)

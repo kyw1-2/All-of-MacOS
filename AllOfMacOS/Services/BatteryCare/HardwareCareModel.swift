@@ -449,8 +449,8 @@ final class HardwareCareModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
             let code = battery == .discharge ? "discharge-\(target ?? 80)" : battery.rawValue
             let fanCode = fan == .curve ? Self.savedFanCurve.wireValue : fan.rawValue
-            proxy.configure(battery: code, fan: fanCode) { error in
-                DispatchQueue.main.async {
+            proxy.configure(battery: code, fan: fanCode) { [self] error in
+                DispatchQueue.main.async { [self] in
                     guard self.generation == request, !self.terminating else { return }
                     self.timeout?.cancel(); self.timeout = nil
                     self.busy = false

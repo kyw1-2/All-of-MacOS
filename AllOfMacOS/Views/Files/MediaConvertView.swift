@@ -45,7 +45,7 @@ final class MediaConvertModel: ObservableObject {
                 if Task.isCancelled { break }
                 let source = self.jobs[index].source
                 do {
-                    let output = try await MediaConverter.convert(source, preset: preset) { value in
+                    let output = try await MediaConverter.convert(source, preset: preset) { [self] value in
                         Task { @MainActor [weak self] in
                             guard let self, self.jobs.indices.contains(index) else { return }
                             self.jobs[index].progress = value

@@ -456,6 +456,7 @@ enum AdvancedSheet: String, Identifiable {
     }
 }
 
+@MainActor
 enum SettingsCatalog {
     static func items(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         generalItems(sheet: sheet) + captureItems() + clipboardItems(sheet: sheet)

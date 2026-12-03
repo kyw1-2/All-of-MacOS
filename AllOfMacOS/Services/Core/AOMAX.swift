@@ -31,6 +31,7 @@ enum AOMAX {
     private static func value<T>(_ ref: CFTypeRef?, _ type: AXValueType, _ empty: T) -> T? {
         guard let ref, CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
         var out = empty
-        return AXValueGetValue(unsafeBitCast(ref, to: AXValue.self), type, &out) ? out : nil
+        let read = withUnsafeMutablePointer(to: &out) { AXValueGetValue(unsafeBitCast(ref, to: AXValue.self), type, $0) }
+        return read ? out : nil
     }
 }

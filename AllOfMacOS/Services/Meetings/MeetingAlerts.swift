@@ -298,7 +298,7 @@ final class MeetingAlertPanel: NSPanel {
 @MainActor
 final class MeetingRecordOffer {
     static let shared = MeetingRecordOffer()
-    static let defaultsKey = "AOMMeetingRecordOffer"
+    nonisolated static let defaultsKey = "AOMMeetingRecordOffer"
     nonisolated static var isEnabled: Bool {
         get { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }

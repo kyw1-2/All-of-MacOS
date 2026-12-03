@@ -198,7 +198,7 @@ final class DictationController: ObservableObject {
                                                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.targetIsCurrent == false { self?.cancel() } }
         }
-        preparation = Task {
+        preparation = Task { [self] in
             do {
                 let pid = app.processIdentifier
                 let anchor = await withCheckedContinuation { continuation in

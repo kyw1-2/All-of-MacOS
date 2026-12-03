@@ -501,7 +501,6 @@ struct AOMHomeView: View {
     static let resumeSideBySide: CGFloat = 760
 
     /// Today, This Mac and Recent activity stacked in the rail.
-    @ViewBuilder
     /// D11: the rail shows one of Today, This Mac and Recent at a time,
     /// picked above it, so the others aren't built or refreshed meanwhile.
     private func overviewRail(_ snapshot: WorkspaceSnapshot) -> some View {

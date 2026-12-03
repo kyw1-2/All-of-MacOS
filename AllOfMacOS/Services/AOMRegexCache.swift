@@ -41,7 +41,7 @@ enum AOMRegexCache {
         var stack: [(start: Int, risky: Bool)] = []
         var index = 0
         /// The length of a repeat (`+`, `*`, `{n,}`, `{n,m}` with m > 1) at `at`, 0 if none.
-        func repeatLength(at at: Int) -> Int {
+        func repeatLength(at: Int) -> Int {
             guard at < chars.count else { return 0 }
             if chars[at] == "+" || chars[at] == "*" { return 1 }
             guard chars[at] == "{" else { return 0 }

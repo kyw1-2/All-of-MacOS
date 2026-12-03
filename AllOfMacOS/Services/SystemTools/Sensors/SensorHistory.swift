@@ -49,11 +49,11 @@ final class SensorHistory: ObservableObject {
     }
 
     static let shared = SensorHistory()
-    static let menuKey = "AOMSensorMenu"
-    static let alertsKey = "AOMSensorAlerts"
-    static let thresholdKey = "AOMSensorAlertTemperature"
-    static let durationKey = "AOMSensorAlertDuration"
-    static let snapshotKey = "AOMSensorLatestSnapshot"
+    nonisolated static let menuKey = "AOMSensorMenu"
+    nonisolated static let alertsKey = "AOMSensorAlerts"
+    nonisolated static let thresholdKey = "AOMSensorAlertTemperature"
+    nonisolated static let durationKey = "AOMSensorAlertDuration"
+    nonisolated static let snapshotKey = "AOMSensorLatestSnapshot"
     @Published private(set) var entries: [Entry] = []
     private var timer: Timer?
     private var menuItem: NSStatusItem?

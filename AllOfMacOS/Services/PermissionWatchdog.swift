@@ -16,8 +16,8 @@ import AppKit
 ///      app restart.
 @MainActor
 final class PermissionWatchdog {
-    static let accessibilityLost = Notification.Name("AOMAccessibilityLost")
-    static let accessibilityRecovered = Notification.Name("AOMAccessibilityRecovered")
+    nonisolated static let accessibilityLost = Notification.Name("AOMAccessibilityLost")
+    nonisolated static let accessibilityRecovered = Notification.Name("AOMAccessibilityRecovered")
 
     /// Called on the main thread when Accessibility goes from missing to granted.
     var onRecovered: (() -> Void)?

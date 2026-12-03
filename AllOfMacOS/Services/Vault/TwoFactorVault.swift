@@ -19,7 +19,7 @@ extension AOMKeychain: TwoFactorSecretStore {}
 @MainActor
 final class TwoFactorVault: ObservableObject {
     static let shared = TwoFactorVault()
-    static let keychain = AOMKeychain(service: "com.kyw.allofmacos.totp")
+    nonisolated static let keychain = AOMKeychain(service: "com.kyw.allofmacos.totp")
     /// How long an unlock lasts without the window open.
     static let unlockLifetime: TimeInterval = 300
     static let clipboardSeconds: Double = 30
