@@ -136,41 +136,53 @@ struct AOMSourceWell: View {
     @State private var hovering = false
     @Environment(\.colorSchemeContrast) private var contrast
 
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-        Button(action: choose) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: url == nil ? symbol : (url!.hasDirectoryPath ? "folder" : symbol))
+    // 7.38: the name, symbol, border and texts as typed values, the label on
+    // its own (0.7–1.2 s to type-check as one chain).
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous) }
+    private var name: String { url?.lastPathComponent ?? placeholder }
+    private var iconName: String { url == nil ? symbol : (url!.hasDirectoryPath ? "folder" : symbol) }
+    private var border: Color { contrast == .increased ? AOMColor.strongLine : AOMColor.hairline }
+    private var borderWidth: CGFloat { contrast == .increased ? CGFloat(1) : CGFloat(0.5) }
+    private var accessibilityText: LocalizedStringKey { "\(role): \(name)" }
+    private var tooltip: String { url?.path ?? "Choose the \(role.lowercased())" }
+
+    private var label: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: iconName)
+                .font(AOMFont.body)
+                .foregroundStyle(AOMColor.textSecondary)
+                .frame(width: AOMIcon.row)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
+                Text(name)
                     .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(width: AOMIcon.row)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
-                    Text(url?.lastPathComponent ?? placeholder)
-                        .font(AOMFont.body)
-                        .foregroundStyle(url == nil ? AOMColor.textSecondary : AOMColor.text)
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(AOMFont.badge)
-                    .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
+                    .foregroundStyle(url == nil ? AOMColor.textSecondary : AOMColor.text)
+                    .lineLimit(1).truncationMode(.middle)
             }
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // 7.30.0 review: a well on the surface with a hairline, not the
-            // default bezel (which read as an oversized push button).
-            .background(AOMColor.surface, in: shape)
-            .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
-                                          lineWidth: contrast == .increased ? CGFloat(1) : CGFloat(0.5)) }
-            .contentShape(shape)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(AOMFont.badge)
+                .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
+        }
+        .padding(.horizontal, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // 7.30.0 review: a well on the surface with a hairline, not the
+        // default bezel (which read as an oversized push button).
+        .background(AOMColor.surface, in: shape)
+        .overlay { shape.strokeBorder(border, lineWidth: borderWidth) }
+        .contentShape(shape)
+    }
+
+    var body: some View {
+        Button(action: choose) {
+            label
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
-        .accessibilityLabel("\(role): \(url?.lastPathComponent ?? placeholder)")
-        .help(url?.path ?? "Choose the \(role.lowercased())")
+        .accessibilityLabel(accessibilityText)
+        .help(tooltip)
     }
 }
 

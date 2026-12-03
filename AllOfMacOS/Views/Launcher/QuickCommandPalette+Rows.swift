@@ -449,35 +449,7 @@ extension QuickCommandPalette {
                 .padding(.top, AOMSpace.x2 + 2)
                 .padding(.bottom, AOMSpace.x1)
             ForEach(Array(panelActions(item).enumerated()), id: \.offset) { index, action in
-                let isCurrent = index == actionIndex
-                Button {
-                    showsActions = false
-                    perform(action, of: item)
-                } label: {
-                    HStack(spacing: AOMSpace.x2 + 2) {
-                        Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
-                            .frame(width: AOMIcon.row)
-                            .accessibilityHidden(true)
-                        Text(action.title)
-                            .font(.body)
-                            .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
-                            .lineLimit(1)
-                        Spacer(minLength: AOMSpace.x3)
-                        if index == 0 { AOMCraftKeycap(text: "↩") }
-                        if index == 1 { AOMCraftKeycap(text: "⌘↩") }
-                        if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
-                    }
-                    .padding(.horizontal, AOMSpace.x2 + 2)
-                    .frame(height: 32)
-                    .background(isCurrent ? launcherSelection : .clear,
-                                in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, AOMSpace.x1 + 2)
-                .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
+                actionPanelRow(action, index: index, of: item)
             }
             .padding(.bottom, AOMSpace.x0_5)
         }
@@ -492,5 +464,39 @@ extension QuickCommandPalette {
         .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")
+    }
+
+    // 7.38: one action row is a method of its own; inside the panel it made
+    // the panel take 0.29 s to type-check.
+    private func actionPanelRow(_ action: PaletteAction, index: Int, of item: PaletteItem) -> some View {
+        let isCurrent = index == actionIndex
+        return Button {
+            showsActions = false
+            perform(action, of: item)
+        } label: {
+            HStack(spacing: AOMSpace.x2 + 2) {
+                Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
+                    .frame(width: AOMIcon.row)
+                    .accessibilityHidden(true)
+                Text(action.title)
+                    .font(.body)
+                    .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .lineLimit(1)
+                Spacer(minLength: AOMSpace.x3)
+                if index == 0 { AOMCraftKeycap(text: "↩") }
+                if index == 1 { AOMCraftKeycap(text: "⌘↩") }
+                if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
+            }
+            .padding(.horizontal, AOMSpace.x2 + 2)
+            .frame(height: 32)
+            .background(isCurrent ? launcherSelection : .clear,
+                        in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, AOMSpace.x1 + 2)
+        .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
     }
 }

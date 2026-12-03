@@ -534,54 +534,64 @@ struct CaptureStudioView: View {
         }
     }
 
+    // 7.38: the button and the More menu are methods of their own; as one
+    // method the toolbar took 0.33 s to type-check.
     private func captureToolbar(titles: Bool, shortcuts: Bool) -> some View {
         let all = tools
         return HStack(spacing: AOMSpace.x1) {
             ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
-                Button(action: tool.action) {
-                    HStack(spacing: AOMSpace.x1) {
-                        // 7.32.3: controls never take a module hue; only Record keeps its red.
-                        Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
-                        if titles {
-                            Text(tool.title).font(AOMFont.callout.weight(.medium)).lineLimit(1).fixedSize()
-                        }
-                        if shortcuts, let shortcut = tool.shortcut {
-                            Text(shortcut).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1).fixedSize()
-                        }
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(height: 32)
-                    .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-                }
-                .buttonStyle(.plain)
-                .disabled(tool.disabled)
-                .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
-                .accessibilityLabel(tool.title)
+                toolbarButton(tool, titles: titles, shortcuts: shortcuts)
             }
-            Menu {
-                ForEach(all.filter { !Self.toolbarIDs.contains($0.id) }) { tool in
-                    Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
-                }
-                Divider()
-                Button { AnnotationEditorController.shared.chooseImageOrProject() } label: { Label("Open & Annotate…", systemImage: "pencil.and.outline") }
-                Button { CaptureHistoryWindowController.shared.present() } label: { Label("History Overlay", systemImage: "clock.arrow.circlepath") }
-                Button {
-                    CaptureCoordinator.shared.toggleDesktopIcons()
-                    toast.show("Desktop icons toggled")
-                } label: { Label("Toggle Desktop Icons", systemImage: "menubar.dock.rectangle") }
-                Toggle("Append OCR Text", isOn: Binding(get: { textCapture.additiveClipboard }, set: { textCapture.additiveClipboard = $0 }))
-                Divider()
-                Button { showingSettingsSheet = true } label: { Label("Capture Settings…", systemImage: "slider.horizontal.3") }
-            } label: {
-                Label("More", systemImage: "ellipsis.circle").font(AOMFont.callout)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Self-Timer, Text, QR Code, Measure, Open & Annotate, settings")
-            .fixedSize()
+            moreMenu(all)
             Spacer(minLength: 0)
         }
+    }
+
+    private func toolbarButton(_ tool: Tool, titles: Bool, shortcuts: Bool) -> some View {
+        Button(action: tool.action) {
+            HStack(spacing: AOMSpace.x1) {
+                // 7.32.3: controls never take a module hue; only Record keeps its red.
+                Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
+                if titles {
+                    Text(tool.title).font(AOMFont.callout.weight(.medium)).lineLimit(1).fixedSize()
+                }
+                if shortcuts, let shortcut = tool.shortcut {
+                    Text(shortcut).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1).fixedSize()
+                }
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(height: 32)
+            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(tool.disabled)
+        .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
+        .accessibilityLabel(tool.title)
+    }
+
+    private func moreMenu(_ all: [Tool]) -> some View {
+        Menu {
+            ForEach(all.filter { !Self.toolbarIDs.contains($0.id) }) { tool in
+                Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
+            }
+            Divider()
+            Button { AnnotationEditorController.shared.chooseImageOrProject() } label: { Label("Open & Annotate…", systemImage: "pencil.and.outline") }
+            Button { CaptureHistoryWindowController.shared.present() } label: { Label("History Overlay", systemImage: "clock.arrow.circlepath") }
+            Button {
+                CaptureCoordinator.shared.toggleDesktopIcons()
+                toast.show("Desktop icons toggled")
+            } label: { Label("Toggle Desktop Icons", systemImage: "menubar.dock.rectangle") }
+            Toggle("Append OCR Text", isOn: Binding(get: { textCapture.additiveClipboard }, set: { textCapture.additiveClipboard = $0 }))
+            Divider()
+            Button { showingSettingsSheet = true } label: { Label("Capture Settings…", systemImage: "slider.horizontal.3") }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle").font(AOMFont.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Self-Timer, Text, QR Code, Measure, Open & Annotate, settings")
+        .fixedSize()
     }
 
     /// What the gallery shows, with the thumbnail size at the trailing end of
@@ -937,70 +947,29 @@ private struct CaptureCard: View {
 
     private var isVideo: Bool { entry.kind == .videoRecording }
 
+    // 7.38: built in typed steps (picture, footer, card, accessibility); one
+    // chain took 1.2–1.9 s to type-check.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                // A quiet well like every other inset surface on the sheet.
-                AOMColor.sunken
-                Image(nsImage: entry.thumbnail)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .padding(AOMSpace.x2)
-            }
-            .aspectRatio(16 / 10, contentMode: .fit)
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: AOMSpace.x1) {
-                    if isVideo { badge("Video", "play.fill", AOMColor.recording) }
-                    if entry.isPinned { badge("Kept in History", "bookmark.fill", AOMColor.warning) }
-                }
-                .padding(AOMSpace.x2)
-            }
-            .overlay(alignment: .bottom) {
-                // Accelerators only: every one of these is also in the ⋯ menu
-                // and the context menu (b.4, nothing exists only on hover).
-                if isHovered {
-                    HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                        hoverButton("doc.on.doc", "Copy", action: onCopy)
-                        hoverButton(isVideo ? "scissors" : "pencil", isVideo ? "Edit Recording" : "Edit", action: onEdit)
-                        if let onShowInFinder { hoverButton("folder", "Show in Finder", action: onShowInFinder) }
-                        hoverButton("pin", "Pin to Screen", action: onPin)
-                        Spacer(minLength: 0)
-                        hoverButton("trash", "Remove from History", role: .destructive, action: onDelete)
-                    }
-                    .padding(AOMSpace.x2)
-                    .transition(.opacity)
-                }
-            }
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.card, topTrailingRadius: AOMRadius.card,
-                                              style: .continuous))
+        card
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityAddTraits(.aomSelected(isSelected))
+            .accessibilityAction(named: "Copy", onCopy)
+            .accessibilityAction(named: isVideo ? "Edit Recording" : "Edit", onEdit)
+            .accessibilityAction(named: "Preview", onPreview)
+            .accessibilityAction(named: "Remove from History", onDelete)
+    }
 
-            // One line under the picture: the name, the time and the menu.
-            // The kind and pixel size are in the tooltip and the VoiceOver label.
-            HStack(spacing: AOMSpace.x2) {
-                Text(entry.displayName)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: AOMSpace.x1)
-                Text(AOMRelativeTime.string(entry.capturedAt))
-                    .font(AOMFont.timestamp)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
-                Menu {
-                    menuItems
-                } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                .tint(AOMColor.textSecondary)
-                .help("Actions")
-                .accessibilityLabel("Actions for \(entry.displayName)")
-            }
-            .padding(.leading, AOMSpace.x3)
-            .padding(.trailing, AOMSpace.x1)
-            .frame(height: AOMSize.rowSingle + AOMSpace.x1)
+    /// The literal the label always was (a localized key, as before).
+    private var accessibilityText: LocalizedStringKey {
+        "\(entry.displayName), \(entry.kind.displayName), \(pixelSizeText)\(entry.isPinned ? ", kept in history" : "")"
+    }
+
+    /// The picture and footer as a card, with selection, clicks, drag and menu.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            picture
+            footer
         }
         // Hover shifts the fill only; cards never lift or outline (c.6).
         .aomCardStyle(.paper, radius: AOMRadius.card, padding: 0, hovering: isHovered)
@@ -1022,13 +991,74 @@ private struct CaptureCard: View {
         .onDrag { CaptureItemActions.dragProvider(entry) }
         .help(details)
         .contextMenu { menuItems }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.displayName), \(entry.kind.displayName), \(pixelSizeText)\(entry.isPinned ? ", kept in history" : "")")
-        .accessibilityAddTraits(.aomSelected(isSelected))
-        .accessibilityAction(named: "Copy", onCopy)
-        .accessibilityAction(named: isVideo ? "Edit Recording" : "Edit", onEdit)
-        .accessibilityAction(named: "Preview", onPreview)
-        .accessibilityAction(named: "Remove from History", onDelete)
+    }
+
+    /// The thumbnail in its well, the badges, and the hover actions.
+    private var picture: some View {
+        ZStack {
+            // A quiet well like every other inset surface on the sheet.
+            AOMColor.sunken
+            Image(nsImage: entry.thumbnail)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .padding(AOMSpace.x2)
+        }
+        .aspectRatio(16 / 10, contentMode: .fit)
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: AOMSpace.x1) {
+                if isVideo { badge("Video", "play.fill", AOMColor.recording) }
+                if entry.isPinned { badge("Kept in History", "bookmark.fill", AOMColor.warning) }
+            }
+            .padding(AOMSpace.x2)
+        }
+        .overlay(alignment: .bottom) {
+            // Accelerators only: every one of these is also in the ⋯ menu
+            // and the context menu (b.4, nothing exists only on hover).
+            if isHovered {
+                HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                    hoverButton("doc.on.doc", "Copy", action: onCopy)
+                    hoverButton(isVideo ? "scissors" : "pencil", isVideo ? "Edit Recording" : "Edit", action: onEdit)
+                    if let onShowInFinder { hoverButton("folder", "Show in Finder", action: onShowInFinder) }
+                    hoverButton("pin", "Pin to Screen", action: onPin)
+                    Spacer(minLength: 0)
+                    hoverButton("trash", "Remove from History", role: .destructive, action: onDelete)
+                }
+                .padding(AOMSpace.x2)
+                .transition(.opacity)
+            }
+        }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.card, topTrailingRadius: AOMRadius.card,
+                                          style: .continuous))
+    }
+
+    /// One line under the picture: the name, the time and the menu. The kind
+    /// and pixel size are in the tooltip and the VoiceOver label.
+    private var footer: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text(entry.displayName)
+                .font(AOMFont.headline)
+                .foregroundStyle(AOMColor.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: AOMSpace.x1)
+            Text(AOMRelativeTime.string(entry.capturedAt))
+                .font(AOMFont.timestamp)
+                .foregroundStyle(AOMColor.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+            Menu {
+                menuItems
+            } label: { Image(systemName: "ellipsis") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+            .tint(AOMColor.textSecondary)
+            .help("Actions")
+            .accessibilityLabel("Actions for \(entry.displayName)")
+        }
+        .padding(.leading, AOMSpace.x3)
+        .padding(.trailing, AOMSpace.x1)
+        .frame(height: AOMSize.rowSingle + AOMSpace.x1)
     }
 
     /// Flat, no shortcuts, unavailable items hidden (b.4, #126–#128).

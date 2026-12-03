@@ -1575,35 +1575,45 @@ private struct WorkspaceQuickAction: View {
         self.action = action
     }
 
+    // 7.38: the row, its shape, colours and tooltip as typed values; as one
+    // chain the body took 0.33 s to type-check.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous) }
+    private var fill: Color { hovering && active ? AOMColor.rowHover : Color.clear }
+    private var titleColor: Color { active ? AOMColor.text : AOMColor.textSecondary }
+    private var tooltip: String { help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title) }
+
+    private var row: some View {
+        HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+            badge
+            Text(title)
+                .font(AOMFont.body.weight(.medium))
+                .foregroundStyle(titleColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: AOMSpace.x1)
+            if let keys {
+                Text(keys)
+                    .font(AOMFont.caption.monospacedDigit())
+                    .foregroundStyle(AOMColor.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
+        .frame(height: 44)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: shape)
+        .contentShape(shape)
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-                badge
-                Text(title)
-                    .font(AOMFont.body.weight(.medium))
-                    .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: AOMSpace.x1)
-                if let keys {
-                    Text(keys)
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .frame(height: 44)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering && active ? AOMColor.rowHover : Color.clear,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
+            row
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
-        .help(help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title))
+        .help(tooltip)
         .accessibilityLabel(title)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")
         .accessibilityAddTraits(.aomIf(live, .updatesFrequently))

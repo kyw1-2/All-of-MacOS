@@ -856,55 +856,63 @@ struct SettingsHubView: View {
     /// System Settings arrangement: a system sidebar (Liquid Glass on
     /// macOS 26) with search at its top, the selected pane titled in the
     /// window toolbar, grouped boxes on the system canvas.
+    // 7.38: built in typed steps (sidebar, detail, the split view, then its
+    // notifications and sheet); one chain took 1.8–4.2 s to type-check.
     var body: some View {
-        NavigationSplitView {
-            List(selection: sidebarSelection) {
-                ForEach(SettingsCategory.allCases) { cat in
-                    HStack(spacing: AOMSpace.x2) {
-                        // 5.0: System Settings' coloured row icons, like the main sidebar.
-                        Label { Text(cat.title) } icon: {
-                            AOMAppIcon(cat.identity, size: AOMIcon.identityRow)
-                        }
-                        Spacer(minLength: 0)
-                        if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
+        splitView
+            .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in flashSaved() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomImportBTTPreset)) { _ in importBTTPreset() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomRestartTutorial)) { _ in startTutorial() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomResetPreferences)) { _ in confirmReset() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomOpenCaptureOptions)) { _ in sheet = .captureDetail }
+            .onReceive(NotificationCenter.default.publisher(for: .aomShowSettingsCategory)) { note in
+                if let raw = note.object as? String {
+                    if raw.hasPrefix("sheet:"), let targetSheet = AdvancedSheet(rawValue: String(raw.dropFirst(6))) {
+                        query = ""
+                        category = .general
+                        sheet = targetSheet
+                    } else if let target = SettingsCategory(rawValue: raw) {
+                        query = ""
+                        category = target
                     }
-                    .tag(cat)
                 }
             }
-            .listStyle(.sidebar)
-            // Row size and text follow the system sidebar size (design-336 b.10).
-            .navigationSplitViewColumnWidth(min: AOMSize.sidebarMin, ideal: AOMSize.sidebarIdeal, max: AOMSize.sidebarMax)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            content
-                .aomButtonDefaults()
-                // The Settings window is not under MainShell, so it sets the
-                // shell's content default itself: Body text, regular controls.
-                .font(AOMFont.body)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(AOMColor.canvas)
-                .navigationTitle(isSearching ? "Search Results" : category.title)
-                .toolbar {
-                    ToolbarItem(placement: .navigation) {
-                        if let returnQuery, !isSearching {
-                            Button { backToResults() } label: {
-                                Label("Back to Results", systemImage: "chevron.backward")
-                            }
-                            .help("Back to the results for “\(returnQuery)”")
-                            .accessibilityLabel("Back to the results for \(returnQuery)")
-                        }
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        if savedFlash {
-                            Label("Saved", systemImage: "checkmark.circle.fill")
-                                .labelStyle(.titleAndIcon)
-                                .font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMColor.successText)
-                                .transition(.opacity)
-                                .accessibilityLabel("Settings saved")
-                        }
-                    }
+            .onAppear {
+                // Isolated previews can open one pane for review (`--aom-preview-settings-pane permissions`).
+                let args = ProcessInfo.processInfo.arguments
+                if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-pane"),
+                   args.indices.contains(index + 1), let pane = SettingsCategory(rawValue: args[index + 1]) {
+                    category = pane
                 }
+                // …and one of its sheets (`--aom-preview-settings-sheet linkRules`).
+                if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-sheet"),
+                   args.indices.contains(index + 1), let preview = AdvancedSheet(rawValue: args[index + 1]) {
+                    sheet = preview
+                }
+            }
+            .sheet(item: $sheet) { sheet in
+                // Resizable from a sensible minimum, so long lists and editors
+                // (shortcuts, presets) can use a larger Settings window.
+                SettingsSheetHost(sheet: sheet)
+                    .environmentObject(appState)
+                    .frame(minWidth: AOMSize.readableWidth, idealWidth: AOMSize.readableWidth, maxWidth: .infinity,
+                           minHeight: SettingsHubMetrics.sheetMinHeight, idealHeight: SettingsHubMetrics.sheetIdealHeight,
+                           maxHeight: .infinity)
+            }
+    }
+
+    /// The window's own colour scheme when Appearance is not System.
+    private var colorScheme: ColorScheme? {
+        appearance == "system" ? nil : (appearance == "dark" ? .dark : .light)
+    }
+
+    /// Sidebar and pane with search, the remembered pane and the window size.
+    private var splitView: some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            detailPane
         }
         .searchable(text: $query, placement: .sidebar, prompt: "Search")
         .onAppear { if catalog.isEmpty { catalog = SettingsCatalog.items(sheet: $sheet) } }
@@ -924,47 +932,59 @@ struct SettingsHubView: View {
         .frame(minWidth: SettingsHubMetrics.windowMinWidth, idealWidth: SettingsHubMetrics.windowIdealWidth,
                maxWidth: .infinity, minHeight: SettingsHubMetrics.windowMinHeight,
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
-        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
-        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in flashSaved() }
-        .onReceive(NotificationCenter.default.publisher(for: .aomImportBTTPreset)) { _ in importBTTPreset() }
-        .onReceive(NotificationCenter.default.publisher(for: .aomRestartTutorial)) { _ in startTutorial() }
-        .onReceive(NotificationCenter.default.publisher(for: .aomResetPreferences)) { _ in confirmReset() }
-        .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }
-        .onReceive(NotificationCenter.default.publisher(for: .aomOpenCaptureOptions)) { _ in sheet = .captureDetail }
-        .onReceive(NotificationCenter.default.publisher(for: .aomShowSettingsCategory)) { note in
-            if let raw = note.object as? String {
-                if raw.hasPrefix("sheet:"), let targetSheet = AdvancedSheet(rawValue: String(raw.dropFirst(6))) {
-                    query = ""
-                    category = .general
-                    sheet = targetSheet
-                } else if let target = SettingsCategory(rawValue: raw) {
-                    query = ""
-                    category = target
+        .preferredColorScheme(colorScheme)
+    }
+
+    private var sidebar: some View {
+        List(selection: sidebarSelection) {
+            ForEach(SettingsCategory.allCases) { cat in
+                HStack(spacing: AOMSpace.x2) {
+                    // 5.0: System Settings' coloured row icons, like the main sidebar.
+                    Label { Text(cat.title) } icon: {
+                        AOMAppIcon(cat.identity, size: AOMIcon.identityRow)
+                    }
+                    Spacer(minLength: 0)
+                    if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
+                }
+                .tag(cat)
+            }
+        }
+        .listStyle(.sidebar)
+        // Row size and text follow the system sidebar size (design-336 b.10).
+        .navigationSplitViewColumnWidth(min: AOMSize.sidebarMin, ideal: AOMSize.sidebarIdeal, max: AOMSize.sidebarMax)
+        .toolbar(removing: .sidebarToggle)
+    }
+
+    private var detailPane: some View {
+        content
+            .aomButtonDefaults()
+            // The Settings window is not under MainShell, so it sets the
+            // shell's content default itself: Body text, regular controls.
+            .font(AOMFont.body)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(AOMColor.canvas)
+            .navigationTitle(isSearching ? "Search Results" : category.title)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    if let returnQuery, !isSearching {
+                        Button { backToResults() } label: {
+                            Label("Back to Results", systemImage: "chevron.backward")
+                        }
+                        .help("Back to the results for “\(returnQuery)”")
+                        .accessibilityLabel("Back to the results for \(returnQuery)")
+                    }
+                }
+                ToolbarItem(placement: .automatic) {
+                    if savedFlash {
+                        Label("Saved", systemImage: "checkmark.circle.fill")
+                            .labelStyle(.titleAndIcon)
+                            .font(AOMFont.caption.weight(.medium))
+                            .foregroundStyle(AOMColor.successText)
+                            .transition(.opacity)
+                            .accessibilityLabel("Settings saved")
+                    }
                 }
             }
-        }
-        .onAppear {
-            // Isolated previews can open one pane for review (`--aom-preview-settings-pane permissions`).
-            let args = ProcessInfo.processInfo.arguments
-            if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-pane"),
-               args.indices.contains(index + 1), let pane = SettingsCategory(rawValue: args[index + 1]) {
-                category = pane
-            }
-            // …and one of its sheets (`--aom-preview-settings-sheet linkRules`).
-            if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-sheet"),
-               args.indices.contains(index + 1), let preview = AdvancedSheet(rawValue: args[index + 1]) {
-                sheet = preview
-            }
-        }
-        .sheet(item: $sheet) { sheet in
-            // Resizable from a sensible minimum, so long lists and editors
-            // (shortcuts, presets) can use a larger Settings window.
-            SettingsSheetHost(sheet: sheet)
-                .environmentObject(appState)
-                .frame(minWidth: AOMSize.readableWidth, idealWidth: AOMSize.readableWidth, maxWidth: .infinity,
-                       minHeight: SettingsHubMetrics.sheetMinHeight, idealHeight: SettingsHubMetrics.sheetIdealHeight,
-                       maxHeight: .infinity)
-        }
     }
 
     @ViewBuilder

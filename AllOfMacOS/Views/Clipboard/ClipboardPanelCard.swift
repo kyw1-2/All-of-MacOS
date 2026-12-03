@@ -93,122 +93,27 @@ struct ClipboardCardView: View, Equatable {
         ClipboardCardText.automaticTitle(text)
     }
 
+    // 7.38: built in typed steps (header, content, card, accessibility); one
+    // 200-line chain took 0.6–1.2 s to type-check.
     var body: some View {
-        VStack(spacing: 0) {
-            // Paste's header (design-3.4.0 b.17, as AOM had it before the 3.3.5
-            // restyle): the source app's colour, the title over the time, and
-            // the app's icon drawn large at the trailing edge, cut by the card.
-            HStack(alignment: .top, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if isEditingTitle {
-                        TextField("Title", text: $editedTitle)
-                            .textFieldStyle(.plain).focused($titleFocused)
-                            .font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title)
-                            .onSubmit { commitTitle() }.onExitCommand { cancelTitle() }
-                            .onChange(of: titleFocused) { _, focused in
-                                if !focused && isEditingTitle { commitTitle() }
-                            }
-                    } else {
-                        HStack(spacing: AOMSpace.x1) {
-                            if isSuggested {
-                                Image(systemName: "sparkles").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
-                                    .help("Suggested for the app you are pasting into")
-                                    .accessibilityLabel("Suggested")
-                            }
-                            Text(headerTitle).font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title).lineLimit(1)
-                        }
-                    }
-                    // "16 minutes ago", refreshed while the shelf is open.
-                    TimelineView(.everyMinute) { context in
-                        Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
-                             + Self.lifetimeSuffix(entry, now: context.date))
-                            .font(compact ? Font.caption : AOMFont.callout).opacity(0.85).lineLimit(1)
-                    }
-                }
-                .padding(.leading, AOMSpace.x3)
-                .padding(.top, compact ? AOMSpace.x1 + AOMSpace.x0_5 : AOMSpace.x2)
-                // Room for the app icon drawn over the trailing edge.
-                Spacer(minLength: compact ? ShelfCardMetrics.iconCompact - 5 : ShelfCardMetrics.icon - 4)
-            }
-            .foregroundStyle(headerText)
-            .frame(height: compact ? ShelfCardMetrics.headerCompact : ShelfCardMetrics.header, alignment: .top)
-            // 7.0: Paste 7's header — the source colour with a faint top light.
-            .background(accent.overlay(LinearGradient(colors: [Color.white.opacity(0.16), .clear],
-                                                      startPoint: .top, endPoint: .bottom)))
-            .overlay(alignment: .trailing) {
-                if let appIcon {
-                    Image(nsImage: appIcon).resizable().scaledToFill()
-                        .frame(width: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon,
-                               height: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon)
-                        .offset(x: 3).help(entry.sourceName ?? "Source App")
-                        .accessibilityHidden(true)
-                }
-            }
-            .clipped()
+        card
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityAddTraits(.aomSelected(isSelected))
+            .accessibilityIdentifier("PasteStyleClipCard_\(entry.id.uuidString)")
+    }
 
-            ZStack(alignment: .bottom) {
-                if entry.kind == .image || entry.kind == .color { TransparencyGrid() }
-                else { AOMColor.raised }
-                previewContent
-                    .overlay(alignment: .bottomLeading) {
-                        if !concealed, let ocr = entry.recognizedText, !searchQuery.isEmpty,
-                           ClipboardSearchQuery(searchQuery).highlightValues.contains(where: { ocr.localizedStandardContains($0) }) {
-                            Text(ClipboardSearchQuery(searchQuery).highlighted(ocr, limit: 220))
-                                .font(AOMFont.caption).lineLimit(3).padding(AOMSpace.x1 + AOMSpace.x0_5)
-                                .aomMediaBadge(radius: AOMRadius.control)
-                                .padding(AOMSpace.x1 + AOMSpace.x0_5).allowsHitTesting(false)
-                        }
-                    }
-                    .padding(entry.kind == .image || entry.kind == .color ? 0 : compact ? AOMSpace.x2 : AOMSpace.x3)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .clipped()
-                    .overlay(alignment: .bottom) {
-                        // A solid-colour fade is far cheaper than a per-card mask.
-                        if entry.kind == .text || entry.kind == .link {
-                            LinearGradient(colors: [AOMColor.raised.opacity(0), AOMColor.raised],
-                                           startPoint: .top, endPoint: .bottom)
-                                .frame(height: AOMSpace.x8).allowsHitTesting(false)
-                        }
-                    }
-                if entry.kind == .image, !compact || side >= 150 {
-                    HStack {
-                        Spacer()
-                        Text(metadataLabel).font(AOMFont.caption.weight(.medium)).monospacedDigit().lineLimit(1)
-                            .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5).frame(height: AOMIcon.row)
-                            .aomMediaBadge()
-                    }.padding(AOMSpace.x2).allowsHitTesting(false)
-                } else if ![.color, .image, .link].contains(entry.kind) {
-                    HStack(spacing: AOMSpace.x1) {
-                        Spacer(minLength: 0)
-                        Text(metadataLabel).font(compact ? AOMFont.badge : AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
-                            .truncationMode(entry.kind == .file ? .head : .tail)
-                        if entry.kind != .image { Spacer(minLength: 0) }
-                        if isHovered && entry.kind != .image {
-                            Button { beginTitleEdit() } label: { Image(systemName: "pencil").font(AOMFont.badge) }
-                                .buttonStyle(.plain).help("Rename Item")
-                        }
-                    }
-                    .padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5).padding(.bottom, AOMSpace.x2).padding(.top, AOMSpace.x4)
-                    .background {
-                        if entry.kind != .image {
-                            LinearGradient(colors: [AOMColor.raised.opacity(0), AOMColor.raised],
-                                           startPoint: .top, endPoint: .bottom)
-                        }
-                    }
-                    .allowsHitTesting(isHovered)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .modifier(ClipboardCardDrag(entry: entry, provider: { dragProvider(entry) }))
-            .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: nil) { providers in
-                guard let board = state.board, let provider = providers.first else { return false }
-                provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) { data, _ in
-                    guard let data, let raw = String(data: data, encoding: .utf8), let moved = UUID(uuidString: raw) else { return }
-                    Task { @MainActor in store.moveItem(moved, before: entry.id, in: board) }
-                }
-                return true
-            }
+    /// The label the card always had (a localized key, as before).
+    private var accessibilityText: LocalizedStringKey {
+        concealed ? "Hidden secret item, \(entry.sourceName ?? "Unknown app")"
+            : "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")"
+    }
+
+    /// Header over content, with the quick number, rings, clicks, previews and menu.
+    private var card: some View {
+        VStack(spacing: 0) {
+            header
+            contentArea
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -278,11 +183,126 @@ struct ClipboardCardView: View, Equatable {
             DispatchQueue.main.async { if state.renameRequestID == id { state.renameRequestID = nil } }
             beginTitleEdit()
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(concealed ? "Hidden secret item, \(entry.sourceName ?? "Unknown app")"
-                            : "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")")
-        .accessibilityAddTraits(.aomSelected(isSelected))
-        .accessibilityIdentifier("PasteStyleClipCard_\(entry.id.uuidString)")
+    }
+
+    private var header: some View {
+        // Paste's header (design-3.4.0 b.17, as AOM had it before the 3.3.5
+        // restyle): the source app's colour, the title over the time, and
+        // the app's icon drawn large at the trailing edge, cut by the card.
+        HStack(alignment: .top, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            VStack(alignment: .leading, spacing: 1) {
+                if isEditingTitle {
+                    TextField("Title", text: $editedTitle)
+                        .textFieldStyle(.plain).focused($titleFocused)
+                        .font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title)
+                        .onSubmit { commitTitle() }.onExitCommand { cancelTitle() }
+                        .onChange(of: titleFocused) { _, focused in
+                            if !focused && isEditingTitle { commitTitle() }
+                        }
+                } else {
+                    HStack(spacing: AOMSpace.x1) {
+                        if isSuggested {
+                            Image(systemName: "sparkles").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
+                                .help("Suggested for the app you are pasting into")
+                                .accessibilityLabel("Suggested")
+                        }
+                        Text(headerTitle).font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title).lineLimit(1)
+                    }
+                }
+                // "16 minutes ago", refreshed while the shelf is open.
+                TimelineView(.everyMinute) { context in
+                    Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
+                         + Self.lifetimeSuffix(entry, now: context.date))
+                        .font(compact ? Font.caption : AOMFont.callout).opacity(0.85).lineLimit(1)
+                }
+            }
+            .padding(.leading, AOMSpace.x3)
+            .padding(.top, compact ? AOMSpace.x1 + AOMSpace.x0_5 : AOMSpace.x2)
+            // Room for the app icon drawn over the trailing edge.
+            Spacer(minLength: compact ? ShelfCardMetrics.iconCompact - 5 : ShelfCardMetrics.icon - 4)
+        }
+        .foregroundStyle(headerText)
+        .frame(height: compact ? ShelfCardMetrics.headerCompact : ShelfCardMetrics.header, alignment: .top)
+        // 7.0: Paste 7's header — the source colour with a faint top light.
+        .background(accent.overlay(LinearGradient(colors: [Color.white.opacity(0.16), .clear],
+                                                  startPoint: .top, endPoint: .bottom)))
+        .overlay(alignment: .trailing) {
+            if let appIcon {
+                Image(nsImage: appIcon).resizable().scaledToFill()
+                    .frame(width: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon,
+                           height: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon)
+                    .offset(x: 3).help(entry.sourceName ?? "Source App")
+                    .accessibilityHidden(true)
+            }
+        }
+        .clipped()
+    }
+
+    /// The clip's preview, its search match, metadata and drop target.
+    private var contentArea: some View {
+        ZStack(alignment: .bottom) {
+            if entry.kind == .image || entry.kind == .color { TransparencyGrid() }
+            else { AOMColor.raised }
+            previewContent
+                .overlay(alignment: .bottomLeading) {
+                    if !concealed, let ocr = entry.recognizedText, !searchQuery.isEmpty,
+                       ClipboardSearchQuery(searchQuery).highlightValues.contains(where: { ocr.localizedStandardContains($0) }) {
+                        Text(ClipboardSearchQuery(searchQuery).highlighted(ocr, limit: 220))
+                            .font(AOMFont.caption).lineLimit(3).padding(AOMSpace.x1 + AOMSpace.x0_5)
+                            .aomMediaBadge(radius: AOMRadius.control)
+                            .padding(AOMSpace.x1 + AOMSpace.x0_5).allowsHitTesting(false)
+                    }
+                }
+                .padding(entry.kind == .image || entry.kind == .color ? 0 : compact ? AOMSpace.x2 : AOMSpace.x3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    // A solid-colour fade is far cheaper than a per-card mask.
+                    if entry.kind == .text || entry.kind == .link {
+                        LinearGradient(colors: [AOMColor.raised.opacity(0), AOMColor.raised],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: AOMSpace.x8).allowsHitTesting(false)
+                    }
+                }
+            if entry.kind == .image, !compact || side >= 150 {
+                HStack {
+                    Spacer()
+                    Text(metadataLabel).font(AOMFont.caption.weight(.medium)).monospacedDigit().lineLimit(1)
+                        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5).frame(height: AOMIcon.row)
+                        .aomMediaBadge()
+                }.padding(AOMSpace.x2).allowsHitTesting(false)
+            } else if ![.color, .image, .link].contains(entry.kind) {
+                HStack(spacing: AOMSpace.x1) {
+                    Spacer(minLength: 0)
+                    Text(metadataLabel).font(compact ? AOMFont.badge : AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                        .truncationMode(entry.kind == .file ? .head : .tail)
+                    if entry.kind != .image { Spacer(minLength: 0) }
+                    if isHovered && entry.kind != .image {
+                        Button { beginTitleEdit() } label: { Image(systemName: "pencil").font(AOMFont.badge) }
+                            .buttonStyle(.plain).help("Rename Item")
+                    }
+                }
+                .padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5).padding(.bottom, AOMSpace.x2).padding(.top, AOMSpace.x4)
+                .background {
+                    if entry.kind != .image {
+                        LinearGradient(colors: [AOMColor.raised.opacity(0), AOMColor.raised],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                }
+                .allowsHitTesting(isHovered)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .modifier(ClipboardCardDrag(entry: entry, provider: { dragProvider(entry) }))
+        .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: nil) { providers in
+            guard let board = state.board, let provider = providers.first else { return false }
+            provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) { data, _ in
+                guard let data, let raw = String(data: data, encoding: .utf8), let moved = UUID(uuidString: raw) else { return }
+                Task { @MainActor in store.moveItem(moved, before: entry.id, in: board) }
+            }
+            return true
+        }
     }
 
     private var metadataLabel: String {

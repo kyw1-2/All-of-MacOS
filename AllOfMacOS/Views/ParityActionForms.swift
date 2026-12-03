@@ -14,6 +14,8 @@ struct ParityActionForm: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) { content }
     }
 
+    // 7.38: the longer forms are properties of their own; as one switch this
+    // took 0.38 s to type-check.
     @ViewBuilder private var content: some View {
         let p = action.parameters
         switch action.actionType {
@@ -21,38 +23,13 @@ struct ParityActionForm: View {
             variableField(default: "selection")
             note("Reads the selection through Accessibility. Apps that do not expose it get ⌘C, and your clipboard is put back. Use {{var:\(p.variableName ?? "selection")}} in later steps. Variables hold up to 512 characters.")
         case .transformSelectedText, .transformClipboardText:
-            Picker("Transform", selection: string(\.textTransform, default: TextTransform.uppercase.rawValue)) {
-                ForEach(TextTransform.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            if let transform = TextTransform(rawValue: p.textTransform ?? TextTransform.uppercase.rawValue) {
-                Text("Example: “\(transform.apply("hello world. second LINE"))”")
-                    .font(AOMFont.mono).foregroundStyle(AOMColor.textSecondary)
-            }
-            note(action.actionType == .transformSelectedText
-                 ? "Pastes the result over the selection, then restores your clipboard."
-                 : "Replaces the text on the clipboard. Rich formatting is dropped.")
+            transformForm
         case .searchSelectedText:
-            TextField("Search URL — {query} is replaced", text: string(\.url, default: TextActionSupport.defaultSearchURL))
-                .textFieldStyle(.roundedBorder)
-            Menu("Search Engine") {
-                ForEach(TextActionSupport.searchPresets, id: \.name) { preset in
-                    Button(preset.name) { save { $0.parameters.url = preset.url } }
-                }
-            }.fixedSize()
-            note("Any URL scheme works, including app links. The selection is percent-encoded.")
+            searchForm
         case .speakSelectedText:
             note("Uses the system voice. Running the step again while it speaks stops it.")
         case .pasteClipboardItem:
-            Stepper(value: int(\.clipboardItemIndex, default: 1), in: 1...500) {
-                Text("Item \(p.clipboardItemIndex ?? 1)\((p.clipboardItemIndex ?? 1) == 1 ? " (most recent)" : "")")
-            }.accessibilityLabel("Clipboard item number")
-            Picker("From", selection: string(\.pinboardName, default: "")) {
-                Text("Clipboard History").tag("")
-                ForEach(pinboards, id: \.self) { Text($0).tag($0) }
-            }
-            Toggle("Paste as plain text", isOn: Binding(get: { p.pastePlainText ?? false },
-                                                        set: { value in save { $0.parameters.pastePlainText = value ? true : nil } }))
-            note("Item 1 is the newest. Pinboards keep their own order.")
+            pasteItemForm
         case .saveClipboard, .restoreClipboard:
             note("One saved copy, in every format, kept in memory until AOM quits. Pair Save before a step that changes the clipboard with Restore after it.")
         case .clearClipboard:
@@ -119,50 +96,15 @@ struct ParityActionForm: View {
         case .markAudioGlitch:
             note("Playback isn't touched. The record goes to Application Support/AllOfMacOS/Diagnostics/audio-marks.")
         case .bluetoothDevice:
-            HStack {
-                TextField("Device name or address", text: string(\.bluetoothDevice, default: "")).textFieldStyle(.roundedBorder)
-                Menu("Paired") {
-                    ForEach(bluetoothNames, id: \.self) { name in Button(name) { save { $0.parameters.bluetoothDevice = name } } }
-                }.fixedSize().disabled(bluetoothNames.isEmpty)
-            }
-            modePicker(on: "Connect", off: "Disconnect")
+            bluetoothForm
         case .showEmojiPicker:
             note("Uses Edit › Emoji & Symbols, or ⌃⌘Space when the app has no such item.")
         case .recognizeScreenText:
-            TextField("Text to find (empty = read all text)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
-            variableField(default: "screenText")
-            if !(p.text ?? "").isEmpty {
-                Toggle("Click the first match", isOn: Binding(get: { p.imageMatchClick ?? false },
-                                                              set: { value in save { $0.parameters.imageMatchClick = value } }))
-            }
-            note((p.text ?? "").isEmpty
-                 ? "Stores the text of the pointer's display in the variable (up to 512 characters)."
-                 : "Sets the variable to true or false, plus _x and _y for the match. Use If / Else on it to branch. Runs on-device; needs Screen Recording permission.")
+            screenTextForm
         case .sendMIDI:
-            Picker("Message", selection: string(\.midiMessage, default: MIDIMessage.Kind.noteOn.rawValue)) {
-                ForEach(MIDIMessage.Kind.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            Stepper(value: int(\.midiChannel, default: 1), in: 1...16) { Text("Channel \(p.midiChannel ?? 1)") }
-            Stepper(value: int(\.midiNumber, default: 60), in: 0...127) {
-                Text("\(midiNumberTitle) \(p.midiNumber ?? 60)")
-            }
-            if (p.midiMessage ?? "noteOn") != MIDIMessage.Kind.programChange.rawValue {
-                Stepper(value: int(\.midiValue, default: 100), in: 0...127) {
-                    Text("\((p.midiMessage ?? "noteOn") == "controlChange" ? "Value" : "Velocity") \(p.midiValue ?? 100)")
-                }
-            }
-            note("Sent from AOM's virtual source “All of MacOS”; choose it as a MIDI input in the receiving app.")
+            midiForm
         case .sendOSC:
-            HStack {
-                TextField("Host", text: string(\.oscHost, default: "127.0.0.1")).textFieldStyle(.roundedBorder)
-                TextField("Port", value: Binding(get: { p.oscPort ?? 8000 },
-                                                 set: { value in save { $0.parameters.oscPort = min(65_535, max(1, value)) } }),
-                          format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
-            }
-            TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.roundedBorder)
-            TextField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
-            note("Integers, decimals, true/false and \"quoted text\" become i, f, T/F and s arguments. Sent once over UDP.")
+            oscForm
         case .pickScreenColor:
             variableField(default: "color")
             note("Copies the color as #RRGGBB. Escape cancels and fails the step.")
@@ -179,20 +121,7 @@ struct ParityActionForm: View {
             note("Discards the take and records the same area with the same options. The recording bar has the same button.")
         // 7.22
         case .runScene:
-            let scenes = SceneStore.shared.scenes
-            Picker("Scene", selection: Binding(
-                get: { action.parameters.sceneID ?? "" },
-                set: { id in
-                    save {
-                        $0.parameters.sceneID = id.isEmpty ? nil : id
-                        $0.parameters.sceneName = scenes.first { $0.id.uuidString == id }?.name
-                    }
-                })) {
-                Text("Choose a Scene").tag("")
-                ForEach(scenes) { Text($0.name).tag($0.id.uuidString) }
-            }
-            note(scenes.isEmpty ? "Make a scene on the Focus page first."
-                 : "Pair it with Microphone turns on, App becomes active or Wi-Fi connects to set up by itself. One scene runs at a time.")
+            sceneForm
         case .convertKeyboardLayout:
             note("With nothing selected, the word before the caret is used. “dkssud” becomes “안녕” and back, then the input source switches to the one you meant. Needs Accessibility permission.")
         case .toggleMeetingRecording:
@@ -203,6 +132,124 @@ struct ParityActionForm: View {
         default:
             EmptyView()
         }
+    }
+
+    @ViewBuilder
+    private var transformForm: some View {
+        let p = action.parameters
+        Picker("Transform", selection: string(\.textTransform, default: TextTransform.uppercase.rawValue)) {
+            ForEach(TextTransform.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        if let transform = TextTransform(rawValue: p.textTransform ?? TextTransform.uppercase.rawValue) {
+            Text("Example: “\(transform.apply("hello world. second LINE"))”")
+                .font(AOMFont.mono).foregroundStyle(AOMColor.textSecondary)
+        }
+        note(action.actionType == .transformSelectedText
+             ? "Pastes the result over the selection, then restores your clipboard."
+             : "Replaces the text on the clipboard. Rich formatting is dropped.")
+    }
+
+    @ViewBuilder
+    private var searchForm: some View {
+        TextField("Search URL — {query} is replaced", text: string(\.url, default: TextActionSupport.defaultSearchURL))
+            .textFieldStyle(.roundedBorder)
+        Menu("Search Engine") {
+            ForEach(TextActionSupport.searchPresets, id: \.name) { preset in
+                Button(preset.name) { save { $0.parameters.url = preset.url } }
+            }
+        }.fixedSize()
+        note("Any URL scheme works, including app links. The selection is percent-encoded.")
+    }
+
+    @ViewBuilder
+    private var pasteItemForm: some View {
+        let p = action.parameters
+        Stepper(value: int(\.clipboardItemIndex, default: 1), in: 1...500) {
+            Text("Item \(p.clipboardItemIndex ?? 1)\((p.clipboardItemIndex ?? 1) == 1 ? " (most recent)" : "")")
+        }.accessibilityLabel("Clipboard item number")
+        Picker("From", selection: string(\.pinboardName, default: "")) {
+            Text("Clipboard History").tag("")
+            ForEach(pinboards, id: \.self) { Text($0).tag($0) }
+        }
+        Toggle("Paste as plain text", isOn: Binding(get: { p.pastePlainText ?? false },
+                                                    set: { value in save { $0.parameters.pastePlainText = value ? true : nil } }))
+        note("Item 1 is the newest. Pinboards keep their own order.")
+    }
+
+    @ViewBuilder
+    private var screenTextForm: some View {
+        let p = action.parameters
+        TextField("Text to find (empty = read all text)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        variableField(default: "screenText")
+        if !(p.text ?? "").isEmpty {
+            Toggle("Click the first match", isOn: Binding(get: { p.imageMatchClick ?? false },
+                                                          set: { value in save { $0.parameters.imageMatchClick = value } }))
+        }
+        note((p.text ?? "").isEmpty
+             ? "Stores the text of the pointer's display in the variable (up to 512 characters)."
+             : "Sets the variable to true or false, plus _x and _y for the match. Use If / Else on it to branch. Runs on-device; needs Screen Recording permission.")
+    }
+
+    @ViewBuilder
+    private var midiForm: some View {
+        let p = action.parameters
+        Picker("Message", selection: string(\.midiMessage, default: MIDIMessage.Kind.noteOn.rawValue)) {
+            ForEach(MIDIMessage.Kind.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        Stepper(value: int(\.midiChannel, default: 1), in: 1...16) { Text("Channel \(p.midiChannel ?? 1)") }
+        Stepper(value: int(\.midiNumber, default: 60), in: 0...127) {
+            Text("\(midiNumberTitle) \(p.midiNumber ?? 60)")
+        }
+        if (p.midiMessage ?? "noteOn") != MIDIMessage.Kind.programChange.rawValue {
+            Stepper(value: int(\.midiValue, default: 100), in: 0...127) {
+                Text("\((p.midiMessage ?? "noteOn") == "controlChange" ? "Value" : "Velocity") \(p.midiValue ?? 100)")
+            }
+        }
+        note("Sent from AOM's virtual source “All of MacOS”; choose it as a MIDI input in the receiving app.")
+    }
+
+    @ViewBuilder
+    private var oscForm: some View {
+        let p = action.parameters
+        HStack {
+            TextField("Host", text: string(\.oscHost, default: "127.0.0.1")).textFieldStyle(.roundedBorder)
+            TextField("Port", value: Binding(get: { p.oscPort ?? 8000 },
+                                             set: { value in save { $0.parameters.oscPort = min(65_535, max(1, value)) } }),
+                      format: .number.grouping(.never))
+                .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
+        }
+        TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.roundedBorder)
+        TextField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        note("Integers, decimals, true/false and \"quoted text\" become i, f, T/F and s arguments. Sent once over UDP.")
+    }
+
+    @ViewBuilder
+    private var sceneForm: some View {
+        let scenes = SceneStore.shared.scenes
+        Picker("Scene", selection: Binding(
+            get: { action.parameters.sceneID ?? "" },
+            set: { id in
+                save {
+                    $0.parameters.sceneID = id.isEmpty ? nil : id
+                    $0.parameters.sceneName = scenes.first { $0.id.uuidString == id }?.name
+                }
+            })) {
+            Text("Choose a Scene").tag("")
+            ForEach(scenes) { Text($0.name).tag($0.id.uuidString) }
+        }
+        note(scenes.isEmpty ? "Make a scene on the Focus page first."
+             : "Pair it with Microphone turns on, App becomes active or Wi-Fi connects to set up by itself. One scene runs at a time.")
+    }
+
+    @ViewBuilder
+    private var bluetoothForm: some View {
+        HStack {
+            TextField("Device name or address", text: string(\.bluetoothDevice, default: "")).textFieldStyle(.roundedBorder)
+            Menu("Paired") {
+                ForEach(bluetoothNames, id: \.self) { name in Button(name) { save { $0.parameters.bluetoothDevice = name } } }
+            }.fixedSize().disabled(bluetoothNames.isEmpty)
+        }
+        modePicker(on: "Connect", off: "Disconnect")
     }
 
     private var midiNumberTitle: String {

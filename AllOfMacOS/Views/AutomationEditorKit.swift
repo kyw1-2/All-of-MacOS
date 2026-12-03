@@ -257,38 +257,50 @@ struct AOMShortcutRecorderField: View {
     @State private var hovering = false
     @Environment(\.colorSchemeContrast) private var contrast
 
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 1, style: .continuous) }
+
+    // 7.38: the fill and border as typed values, the label on its own (the
+    // nested ternaries took 1.5–1.9 s to type-check as one expression).
+    private var fill: Color {
+        recording ? AOMTone.recording.wash(increasedContrast: contrast == .increased)
+            : (hovering ? AOMColor.surfaceHover : AOMColor.field)
+    }
+
+    private var borderWidth: CGFloat { recording ? 1.5 : (contrast == .increased ? 1 : 0.5) }
+
+    private var label: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: recording ? "record.circle.fill" : "keyboard")
+                .foregroundStyle(recording ? AOMColor.recording : AOMColor.textSecondary)
+                .symbolEffect(.pulse, options: .repeating, isActive: recording)
+            if recording {
+                Text("Press the keys…")
+                    .font(AOMFont.headline)
+                    .foregroundStyle(AOMColor.dangerText)
+            } else if let shortcut {
+                AOMShortcutKeys(shortcut: shortcut)
+            } else {
+                Text("Click to record a shortcut")
+                    .foregroundStyle(AOMColor.textSecondary)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            Text(recording ? "Esc to stop" : (shortcut == nil ? "Record" : "Change"))
+                .font(AOMFont.caption)
+                .foregroundStyle(AOMColor.textTertiary)
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(minHeight: 34)
+        .background(fill, in: shape)
+        .overlay {
+            shape.strokeBorder(recording ? AOMColor.recording : AOMColor.hairline, lineWidth: borderWidth)
+        }
+        .contentShape(shape)
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well + 1, style: .continuous)
         HStack(spacing: AOMSpace.x2) {
             Button(action: recording ? stop : start) {
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: recording ? "record.circle.fill" : "keyboard")
-                        .foregroundStyle(recording ? AOMColor.recording : AOMColor.textSecondary)
-                        .symbolEffect(.pulse, options: .repeating, isActive: recording)
-                    if recording {
-                        Text("Press the keys…")
-                            .font(AOMFont.headline)
-                            .foregroundStyle(AOMColor.dangerText)
-                    } else if let shortcut {
-                        AOMShortcutKeys(shortcut: shortcut)
-                    } else {
-                        Text("Click to record a shortcut")
-                            .foregroundStyle(AOMColor.textSecondary)
-                    }
-                    Spacer(minLength: AOMSpace.x2)
-                    Text(recording ? "Esc to stop" : (shortcut == nil ? "Record" : "Change"))
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textTertiary)
-                }
-                .padding(.horizontal, AOMSpace.x3)
-                .frame(minHeight: 34)
-                .background(recording ? AOMTone.recording.wash(increasedContrast: contrast == .increased)
-                            : (hovering ? AOMColor.surfaceHover : AOMColor.field), in: shape)
-                .overlay {
-                    shape.strokeBorder(recording ? AOMColor.recording : AOMColor.hairline,
-                                       lineWidth: recording ? 1.5 : (contrast == .increased ? 1 : 0.5))
-                }
-                .contentShape(shape)
+                label
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }

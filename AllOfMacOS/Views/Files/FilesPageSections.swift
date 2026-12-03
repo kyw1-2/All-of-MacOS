@@ -28,7 +28,45 @@ struct FilesFavoriteRow: View {
     private var name: String { info.name }
     private var exists: Bool { info.exists }
 
+    // 7.38: built in typed steps, as FilesRecentRow (1.3–1.9 s as one chain).
     var body: some View {
+        interactiveRow
+            .accessibilityElement(children: .contain)
+            .accessibilityValue(accessibilityDetail)
+            .accessibilityAction(named: "Move Up") { if index > 0 { move(index - 1) } }
+            .accessibilityAction(named: "Move Down") { if index < count - 1 { move(index + 2) } }
+            .accessibilityAction(named: "Remove", remove)
+    }
+
+    /// "Missing" and the shortcut, for VoiceOver.
+    private var accessibilityDetail: String {
+        let parts: [String?] = [exists ? nil : "Missing", shortcut.map { "Shortcut \($0)" }]
+        return parts.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The row with its divider, drop target and menu.
+    private var interactiveRow: some View {
+        rowContent
+            .overlay(alignment: .top) { if index > 0 { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x1) } }
+            .contentShape(Rectangle())
+            .aomDropTarget(targeted, radius: AOMRadius.well)
+            .dropDestination(for: URL.self) { urls, _ in insert(urls) } isTargeted: { targeted = $0 }
+            .contextMenu { menu }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: path)]) }
+            .disabled(!exists || FilesPageSamples.enabled)
+        Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
+        Divider()
+        Button("Move Up") { move(index - 1) }.disabled(index == 0)
+        Button("Move Down") { move(index + 2) }.disabled(index >= count - 1)
+        Divider()
+        Button("Remove", role: .destructive, action: remove)
+    }
+
+    /// The folder button, missing state, shortcut and Remove.
+    private var rowContent: some View {
         HStack(spacing: AOMSpace.x2) {
             Button(action: select) {
                 HStack(spacing: AOMSpace.x2) {
@@ -70,25 +108,6 @@ struct FilesFavoriteRow: View {
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)
         .frame(minHeight: AOMSize.rowDetail)
-        .overlay(alignment: .top) { if index > 0 { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x1) } }
-        .contentShape(Rectangle())
-        .aomDropTarget(targeted, radius: AOMRadius.well)
-        .dropDestination(for: URL.self) { urls, _ in insert(urls) } isTargeted: { targeted = $0 }
-        .contextMenu {
-            Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: path)]) }
-                .disabled(!exists || FilesPageSamples.enabled)
-            Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
-            Divider()
-            Button("Move Up") { move(index - 1) }.disabled(index == 0)
-            Button("Move Down") { move(index + 2) }.disabled(index >= count - 1)
-            Divider()
-            Button("Remove", role: .destructive, action: remove)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityValue([exists ? nil : "Missing", shortcut.map { "Shortcut \($0)" }].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: "Move Up") { if index > 0 { move(index - 1) } }
-        .accessibilityAction(named: "Move Down") { if index < count - 1 { move(index + 2) } }
-        .accessibilityAction(named: "Remove", remove)
     }
 }
 
@@ -433,7 +452,42 @@ struct FilesRecentRow: View {
         (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
 
+    // 7.38: built in three typed steps (the content, its interaction, its
+    // accessibility). One chain took 3–6 s to type-check on every clean build.
     var body: some View {
+        interactiveRow
+                .accessibilityLabel(file.name)
+            .accessibilityValue(detail)
+            .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+            .accessibilityAction(.default, select)
+            .accessibilityAction(named: "Open", open)
+            .accessibilityAction(named: "Quick Look", quickLook)
+            .accessibilityAction(named: "Show in Finder") { FilesFileActions.reveal([file.url]) }
+            .accessibilityAction(named: "Move to Trash", trash)
+    }
+
+    /// The row with its selection, divider, hover, drag source, clicks and menu.
+    private var interactiveRow: some View {
+        rowContent
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selection)
+                        .padding(.horizontal, AOMSpace.x1)
+                }
+            }
+            .overlay(alignment: .top) { if showsDivider && !selected { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) } }
+            .aomHoverHighlight(radius: AOMRadius.well, enabled: !selected)
+            .contentShape(Rectangle())
+            .background { FilesFileDragSource(urls: { [file.url] }) }
+            .onTapGesture {
+                if NSApp.currentEvent?.clickCount == 2 { open() } else { select() }
+            }
+            .help(file.url.path)
+            .contextMenu { menu }
+    }
+
+    /// Thumbnail, name and detail.
+    private var rowContent: some View {
         HStack(spacing: AOMSpace.x2) {
             if FilesPageSamples.enabled {
                 Image(systemName: file.url.pathExtension == "png" ? "photo" : "doc.text")
@@ -460,38 +514,16 @@ struct FilesRecentRow: View {
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)
         .frame(minHeight: AOMSize.rowDetail)
-        .background {
-            if selected {
-                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selection)
-                    .padding(.horizontal, AOMSpace.x1)
-            }
-        }
-        .overlay(alignment: .top) { if showsDivider && !selected { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) } }
-        .aomHoverHighlight(radius: AOMRadius.well, enabled: !selected)
-        .contentShape(Rectangle())
-        .background { FilesFileDragSource(urls: { [file.url] }) }
-        .onTapGesture {
-            if NSApp.currentEvent?.clickCount == 2 { open() } else { select() }
-        }
-        .help(file.url.path)
-        .contextMenu {
-            Button("Open", action: open)
-            Button("Quick Look", action: quickLook)
-            Button("Show in Finder") { FilesFileActions.reveal([file.url]) }
-            Button("Copy") { FilesFileActions.copyFiles([file.url]) }
-            Button("Copy Path") { FilesFileActions.copyPaths([file.url]) }
-            Divider()
-            Button("Move to Trash", role: .destructive, action: trash)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(file.name)
-        .accessibilityValue(detail)
-        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-        .accessibilityAction(.default, select)
-        .accessibilityAction(named: "Open", open)
-        .accessibilityAction(named: "Quick Look", quickLook)
-        .accessibilityAction(named: "Show in Finder") { FilesFileActions.reveal([file.url]) }
-        .accessibilityAction(named: "Move to Trash", trash)
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Open", action: open)
+        Button("Quick Look", action: quickLook)
+        Button("Show in Finder") { FilesFileActions.reveal([file.url]) }
+        Button("Copy") { FilesFileActions.copyFiles([file.url]) }
+        Button("Copy Path") { FilesFileActions.copyPaths([file.url]) }
+        Divider()
+        Button("Move to Trash", role: .destructive, action: trash)
     }
 }
 

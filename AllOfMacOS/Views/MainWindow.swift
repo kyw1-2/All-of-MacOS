@@ -18,70 +18,83 @@ struct MainWindow: View {
     static var persistsLastPage: Bool { !PresetManager.isUIPreview && !PresetManager.isRunningTests }
     private static var restoredLastPage = false
 
+    // 7.38: the shell, the page switch and the scene commands as typed
+    // parts; as one chain the body took 0.46 s to type-check.
     var body: some View {
+        shell
+            .overlay {
+                if showTutorial {
+                    TutorialOverlayView(isPresented: $showTutorial)
+                        .environmentObject(appState)
+                }
+            }
+            .overlay {
+                if appState.showingCommandPalette {
+                    QuickCommandPalette(isPresented: $appState.showingCommandPalette)
+                        .environmentObject(appState)
+                        .transition(.opacity)
+                }
+            }
+            .animation(AOMMotion.quick, value: appState.showingCommandPalette)
+            // The master switch and the diagnostics drawer, for Controls › Pause
+            // AOM and the Window menu (they left the sidebar footer in 3.3.3).
+            .focusedSceneValue(\.aomShellCommands, shellCommands)
+            .onAppear {
+                restoreLastPage()
+                // Isolated previews can open Settings for review (`--aom-preview-settings`),
+                // once the main window is on screen — the way a person would.
+                if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-settings") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { openSettings() }
+                }
+            }
+            .onChange(of: appState.showTutorialRequested) { _, requested in
+                if requested {
+                    showTutorial = true
+                    appState.showTutorialRequested = false
+                }
+            }
+    }
+
+    private var shell: some View {
         AOMMainShell(showingCommandPalette: $appState.showingCommandPalette,
                      showLog: $showLog,
                      showTouchVisualizer: $showTouchVisualizer,
                      appearance: appearance) {
             // Pages are kept once visited; the host observes the selection,
             // so this window body does not re-render on a page change.
-            AOMPageHost { tab in
-                switch tab {
-                case .home: AOMHomeView()
-                // 7.0: the two heaviest pages draw a skeleton first and build
-                // on the next turn of the run loop, so the sidebar answers at once.
-                case .gestures: AOMProgressiveHydration { AOMPageSkeleton() } content: { ModernGesturesWorkspace() }
-                case .snapping: ModernWindowSnappingView()
-                case .capture: CaptureStudioView()
-                case .clipboard: ClipboardStudioView()
-                case .audio: AOMProgressiveHydration { AOMPageSkeleton() } content: { AudioWorkspaceView() }
-                case .tools: SystemToolsView()
-                case .insights: StatisticsView()
-                case .folderRules: FolderRulesPage()
-                case .textActions: TextActionsPage()
-                case .files: FilesPage()
-                case .focus: FocusPage()
-                case .menuBar: MenuBarControlPage()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            AOMPageHost { tab in Self.page(tab) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .overlay {
-            if showTutorial {
-                TutorialOverlayView(isPresented: $showTutorial)
-                    .environmentObject(appState)
-            }
-        }
-        .overlay {
-            if appState.showingCommandPalette {
-                QuickCommandPalette(isPresented: $appState.showingCommandPalette)
-                    .environmentObject(appState)
-                    .transition(.opacity)
-            }
-        }
-        .animation(AOMMotion.quick, value: appState.showingCommandPalette)
-        // The master switch and the diagnostics drawer, for Controls › Pause
-        // AOM and the Window menu (they left the sidebar footer in 3.3.3).
-        .focusedSceneValue(\.aomShellCommands, AOMShellCommandActions(
+    }
+
+    private var shellCommands: AOMShellCommandActions {
+        AOMShellCommandActions(
             engineOn: appState.globalEnabled,
             toggleEngine: { appState.toggleGlobalEnabled() },
             showLog: showLog,
             setShowLog: { showLog = $0 },
             showTouchVisualizer: showTouchVisualizer,
-            setShowTouchVisualizer: { showTouchVisualizer = $0 }))
-        .onAppear {
-            restoreLastPage()
-            // Isolated previews can open Settings for review (`--aom-preview-settings`),
-            // once the main window is on screen — the way a person would.
-            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-settings") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { openSettings() }
-            }
-        }
-        .onChange(of: appState.showTutorialRequested) { _, requested in
-            if requested {
-                showTutorial = true
-                appState.showTutorialRequested = false
-            }
+            setShowTouchVisualizer: { showTouchVisualizer = $0 })
+    }
+
+    @ViewBuilder
+    private static func page(_ tab: AOMMainTab) -> some View {
+        switch tab {
+        case .home: AOMHomeView()
+        // 7.0: the two heaviest pages draw a skeleton first and build
+        // on the next turn of the run loop, so the sidebar answers at once.
+        case .gestures: AOMProgressiveHydration { AOMPageSkeleton() } content: { ModernGesturesWorkspace() }
+        case .snapping: ModernWindowSnappingView()
+        case .capture: CaptureStudioView()
+        case .clipboard: ClipboardStudioView()
+        case .audio: AOMProgressiveHydration { AOMPageSkeleton() } content: { AudioWorkspaceView() }
+        case .tools: SystemToolsView()
+        case .insights: StatisticsView()
+        case .folderRules: FolderRulesPage()
+        case .textActions: TextActionsPage()
+        case .files: FilesPage()
+        case .focus: FocusPage()
+        case .menuBar: MenuBarControlPage()
         }
     }
 }

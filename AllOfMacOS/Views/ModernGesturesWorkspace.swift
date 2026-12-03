@@ -608,30 +608,7 @@ struct ModernGesturesWorkspace: View {
                     ForEach(["Ulanzi Deck", "UGREEN Mouse"], id: \.self) { group in
                         if let members = groups[group], !members.isEmpty {
                             let expanded = searching || expandedDeviceGroups.contains(group)
-                            Button {
-                                if searching { return }
-                                if expanded {
-                                    expandedDeviceGroups.remove(group)
-                                    if let selected = explicitTrigger, Self.deviceGroup(for: selected) == group {
-                                        selection.wrappedValue = nil
-                                    }
-                                } else { expandedDeviceGroups.insert(group) }
-                            } label: {
-                                HStack(spacing: AOMSpace.x2) {
-                                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                        .font(AOMFont.caption).frame(width: 12)
-                                    Image(systemName: group == "Ulanzi Deck" ? "square.grid.3x3" : "computermouse")
-                                    Text(group).font(AOMFont.callout.weight(.semibold))
-                                    Spacer()
-                                    Text("\(members.filter(\.isEnabled).count)/\(members.count)")
-                                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, AOMSpace.x2).frame(height: 32)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help(expanded ? "Collapse device automations" : "Expand device automations")
-                            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                            deviceGroupHeader(group, members: members, expanded: expanded, searching: searching)
                             if expanded {
                                 ForEach(members) { trigger in
                                     automationListRow(trigger, selectedID: selectedID, scope: scope(trigger), stats: stats, sharedInputs: sharedInputs)
@@ -664,6 +641,35 @@ struct ModernGesturesWorkspace: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Automations")
+    }
+
+    // 7.38: the group header is a method of its own; inside the list it made
+    // the list take 0.33 s to type-check.
+    private func deviceGroupHeader(_ group: String, members: [Trigger], expanded: Bool, searching: Bool) -> some View {
+        Button {
+            if searching { return }
+            if expanded {
+                expandedDeviceGroups.remove(group)
+                if let selected = explicitTrigger, Self.deviceGroup(for: selected) == group {
+                    selection.wrappedValue = nil
+                }
+            } else { expandedDeviceGroups.insert(group) }
+        } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(AOMFont.caption).frame(width: 12)
+                Image(systemName: group == "Ulanzi Deck" ? "square.grid.3x3" : "computermouse")
+                Text(group).font(AOMFont.callout.weight(.semibold))
+                Spacer()
+                Text("\(members.filter(\.isEnabled).count)/\(members.count)")
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, AOMSpace.x2).frame(height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(expanded ? "Collapse device automations" : "Expand device automations")
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
     }
 
     private func automationListRow(_ trigger: Trigger, selectedID: UUID?, scope: String?, stats: GestureStatistics,

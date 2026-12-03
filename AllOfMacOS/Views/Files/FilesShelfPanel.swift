@@ -941,10 +941,33 @@ struct FilesShelfView: View {
         }
     }
 
+    // 7.38: the row's content and its menu are methods of their own; as one
+    // method the row took 0.31 s to type-check.
     private func row(_ item: FilesShelfItem) -> some View {
         let selected = model.selection.contains(item.id)
         let exists = item.exists
-        return HStack(spacing: AOMSpace.x2) {
+        return shelfRowContent(item, selected: selected, exists: exists)
+            .aomHoverHighlight(radius: AOMRadius.control, enabled: !selected)
+            .contentShape(Rectangle())
+            .background { FilesFileDragSource(urls: { controller.dragURLs(from: item) }, onEnd: { controller.dragEnded(delivered: $0) }) }
+            .onTapGesture {
+                // One tap handler: a second click of a double-click opens, so a
+                // single click selects at once instead of waiting.
+                if NSApp.currentEvent?.clickCount == 2 { FilesFileActions.open([item.url]) }
+                else { controller.select(item, modifiers: NSEvent.modifierFlags) }
+            }
+            .help(item.path)
+            .contextMenu { shelfRowMenu(item, exists: exists) }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(item.name)
+            .accessibilityValue(exists ? (selected ? "Selected" : "") : "Not found")
+            .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+            .accessibilityAction(named: "Quick Look") { model.selection = [item.id]; controller.quickLook() }
+            .accessibilityAction(named: "Remove from Shelf") { controller.remove([item.id]) }
+    }
+
+    private func shelfRowContent(_ item: FilesShelfItem, selected: Bool, exists: Bool) -> some View {
+        HStack(spacing: AOMSpace.x2) {
             Image(nsImage: FilesIcons.icon(item.path))
                 .resizable()
                 .interpolation(.high)
@@ -971,33 +994,19 @@ struct FilesShelfView: View {
             RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                 .fill(selected ? AOMColor.selection : .clear)
         }
-        .aomHoverHighlight(radius: AOMRadius.control, enabled: !selected)
-        .contentShape(Rectangle())
-        .background { FilesFileDragSource(urls: { controller.dragURLs(from: item) }, onEnd: { controller.dragEnded(delivered: $0) }) }
-        .onTapGesture {
-            // One tap handler: a second click of a double-click opens, so a
-            // single click selects at once instead of waiting.
-            if NSApp.currentEvent?.clickCount == 2 { FilesFileActions.open([item.url]) }
-            else { controller.select(item, modifiers: NSEvent.modifierFlags) }
+    }
+
+    @ViewBuilder
+    private func shelfRowMenu(_ item: FilesShelfItem, exists: Bool) -> some View {
+        Button("Open") { FilesFileActions.open([item.url]) }.disabled(!exists)
+        Button("Quick Look") { model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
+        Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
+        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
+        if item.url.pathExtension.lowercased() == "zip" {
+            Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
         }
-        .help(item.path)
-        .contextMenu {
-            Button("Open") { FilesFileActions.open([item.url]) }.disabled(!exists)
-            Button("Quick Look") { model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
-            Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
-            Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
-            if item.url.pathExtension.lowercased() == "zip" {
-                Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
-            }
-            Divider()
-            Button("Remove from Shelf") { controller.remove([item.id]) }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(item.name)
-        .accessibilityValue(exists ? (selected ? "Selected" : "") : "Not found")
-        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-        .accessibilityAction(named: "Quick Look") { model.selection = [item.id]; controller.quickLook() }
-        .accessibilityAction(named: "Remove from Shelf") { controller.remove([item.id]) }
+        Divider()
+        Button("Remove from Shelf") { controller.remove([item.id]) }
     }
 
     static func detail(_ item: FilesShelfItem) -> String {

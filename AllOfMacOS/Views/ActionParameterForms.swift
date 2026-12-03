@@ -83,6 +83,8 @@ struct ActionParameterForm: View {
         }
     }
 
+    // 7.38: the longer forms are properties of their own; as one switch this
+    // took 0.41 s to type-check.
     @ViewBuilder private func content(_ kind: Kind) -> some View {
         let p = action.parameters
         switch kind {
@@ -105,65 +107,19 @@ struct ActionParameterForm: View {
             numberRow("Move down (points)", \.mouseDeltaY, default: 0, range: -10_000...10_000)
             footnote("Negative values move left and up. The pointer stays on a display.")
         case .textPayload:
-            ActionTextEditor(initial: p.text ?? "", label: "Text") { value in save { $0.parameters.text = value.isEmpty ? nil : value } }
-                .id(action.id)
-            footnote(action.actionType == .pasteString
-                ? "Pastes with ⌘V through the clipboard, then restores what was there. Up to 1 MB."
-                : "Replaces the clipboard with this text. Up to 1 MB.")
+            textPayloadForm
         case .functionKey:
-            Picker("Key", selection: intBinding(\.functionKeyNumber, default: 1)) {
-                ForEach(1...20, id: \.self) { Text("F\($0)").tag($0) }
-            }
-            footnote("macOS defines key codes for F1–F20 only; F21–F24 are not available.")
+            functionKeyForm
         case .modifier:
-            Picker("Modifier", selection: stringBinding(\.modifierKey, default: "command")) {
-                ForEach(ActionParameterValidation.modifierNames, id: \.self) { Text(Self.modifierTitle($0)).tag($0) }
-            }
-            footnote(action.actionType == .modifierKeyDown
-                ? "Stays held until a Release Modifier Key or Release All Modifier Keys step."
-                : "Releases a modifier held by Hold Modifier Key Down.")
+            modifierForm
         case .arrow:
-            Picker("Direction", selection: stringBinding(\.arrowDirection, default: "down")) {
-                Text("Up").tag("up"); Text("Down").tag("down"); Text("Left").tag("left"); Text("Right").tag("right")
-            }.aomSegmented()
-            Stepper(value: intBinding(\.keyRepeatCount, default: 1), in: 1...100) {
-                Text("Press \(p.keyRepeatCount ?? 1) time(s)")
-            }.accessibilityLabel("Key press count")
+            arrowForm
         case .level:
-            let isVolume = action.actionType == .setVolume
-            Slider(value: doubleBinding(\.levelPercent, default: isVolume ? 50 : 70), in: 0...100, step: 1) {
-                Text(isVolume ? "Volume" : "Brightness")
-            } minimumValueLabel: { Text("0") } maximumValueLabel: { Text("100") }
-            Text("\(Int(p.levelPercent ?? (isVolume ? 50 : 70))) %").font(AOMFont.callout.monospacedDigit())
-            footnote(isVolume ? "Unmutes the output when raising from 0."
-                              : "Uses the display under the pointer. Displays without a hardware control get a software dim that never goes fully black.")
+            levelForm
         case .appAudio:
-            TextField("App bundle ID (empty = frontmost app)", text: stringBinding(\.targetApplicationBundleID, default: ""))
-                .textFieldStyle(.roundedBorder)
-            if action.actionType == .setAppVolume {
-                numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
-            }
-            if action.actionType == .setAppAudioOutput {
-                Picker("Output", selection: stringBinding(\.audioOutputUID, default: "")) {
-                    Text("System Default").tag("")
-                    ForEach(AudioOutputService.devices()) { Text($0.name).tag($0.uid) }
-                }
-            }
-            footnote("Settings are saved by application and also apply the next time the app plays audio.")
+            appAudioForm
         case .keepAwake:
-            Picker("Duration", selection: Binding(
-                get: { action.parameters.keepAwakeMinutes },
-                set: { newValue in save { $0.parameters.keepAwakeMinutes = newValue } })) {
-                Text("Until turned off").tag(Double?.none)
-                Text("30 minutes").tag(Double?.some(30))
-                Text("1 hour").tag(Double?.some(60))
-                Text("2 hours").tag(Double?.some(120))
-                Text("8 hours").tag(Double?.some(480))
-            }
-            Toggle("Also keep the display awake", isOn: Binding(
-                get: { action.parameters.keepDisplayOn ?? false },
-                set: { newValue in save { $0.parameters.keepDisplayOn = newValue } }))
-            footnote("The assertion releases itself when the duration ends.")
+            keepAwakeForm
         case .filePath: filePath
         case .speak: speak
         case .notification:
@@ -175,43 +131,20 @@ struct ActionParameterForm: View {
             timeout(default: 60)
             footnote("Runs /usr/bin/shortcuts in AOM's script helper. A failing shortcut fails this step.")
         case .imageTemplate:
-            TextField("Template image path", text: stringBinding(\.imageTemplatePath, default: ""))
-            Button("Choose Template Image…") {
-                let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg, .tiff]; panel.allowsMultipleSelection = false
-                if panel.runModal() == .OK { save { $0.parameters.imageTemplatePath = panel.url?.path } }
-            }
-            numberRow("Similarity (0.8–1.0)", \.imageMatchThreshold, default: 0.98, range: 0.8...1)
-            Toggle("Click center of the first match", isOn: Binding(get: { p.imageMatchClick ?? false }, set: { value in save { $0.parameters.imageMatchClick = value } }))
-            TextField("Result variable (optional)", text: stringBinding(\.imageMatchVariable, default: ""))
-            footnote("Searches the pointer display locally using the current image scale and appearance. Result is true/false plus _x, _y, _score. Needs Screen Recording permission and Accessibility for clicking. Templates up to 1 million pixels; bounded search at up to 1600 pixels per display edge. No rotation or scale inference.")
+            imageTemplateForm
         case .accessibility:
-            TextField("Application bundle ID (empty = frontmost)", text: stringBinding(\.targetApplicationBundleID, default: ""))
-            TextField("Exact element title", text: stringBinding(\.uiElementTitle, default: ""))
-            TextField("Accessibility identifier", text: stringBinding(\.uiElementIdentifier, default: ""))
-            TextField("Role (e.g. AXButton; empty = any)", text: stringBinding(\.uiElementRole, default: ""))
-            if action.actionType == .setAccessibilityValue { TextField("New value", text: stringBinding(\.uiElementValue, default: "")) }
-            footnote("Requires Accessibility permission. Matches both title and identifier when both are supplied; first matching element in the running app is used. Some applications require focus.")
+            accessibilityForm
         case .floatingMenu:
             TextField("Menu name or UUID", text: stringBinding(\.floatingMenuName, default: ""))
             Button("Open Menu & Widget Editor") { FloatingMenuController.shared.edit() }
         case .javascript:
-            ActionTextEditor(initial: p.scriptContent ?? "", label: action.actionType.rawValue, monospaced: true) { value in
-                save { $0.parameters.scriptContent = value.isEmpty ? nil : value }
-            }.id(action.id)
-            timeout(default: 30)
-            TextField("Output variable (optional)", text: stringBinding(\.scriptResultVariable, default: ""))
-            footnote("Captures output, plus _exitCode and _timedOut variables. Swift requires Apple command line tools; script execution uses the separate helper.")
+            javascriptForm
         case .repeatLoop:
             Stepper(value: intBinding(\.loopCount, default: 2), in: 1...100) { Text("Repeat \(p.loopCount ?? 2) times") }
                 .accessibilityLabel("Loop count")
             footnote("Use + inside this step to add what repeats. Break Loop leaves early. A sequence may expand to at most 1,000 steps.")
         case .cycle:
-            Toggle("Start over after idle time", isOn: Binding(get: { p.cycleResetSeconds != nil },
-                set: { on in save { $0.parameters.cycleResetSeconds = on ? 10 : nil } }))
-            if p.cycleResetSeconds != nil {
-                numberRow("Idle seconds", \.cycleResetSeconds, default: 10, range: 1...86_400)
-            }
-            footnote("Each run executes the next inner action and wraps around. Add each variation as its own inner action; use a Group for several steps. The position resets when AOM restarts.")
+            cycleForm
         case .toggle:
             footnote("First run does the ON list, the next the OFF list, and so on. Use + inside this step to fill ON, and the OFF button for the second list. The position resets when AOM restarts.")
         case .variableStep:
@@ -233,6 +166,136 @@ struct ActionParameterForm: View {
             numberRow("Seconds", \.pauseSeconds, default: 5, range: 0.1...86_400)
             footnote("Pauses every trigger, including this one. They resume by themselves, or earlier with Resume Triggers.")
         }
+    }
+
+    @ViewBuilder
+    private var textPayloadForm: some View {
+        let p = action.parameters
+        ActionTextEditor(initial: p.text ?? "", label: "Text") { value in save { $0.parameters.text = value.isEmpty ? nil : value } }
+            .id(action.id)
+        footnote(action.actionType == .pasteString
+            ? "Pastes with ⌘V through the clipboard, then restores what was there. Up to 1 MB."
+            : "Replaces the clipboard with this text. Up to 1 MB.")
+    }
+
+    @ViewBuilder
+    private var functionKeyForm: some View {
+        Picker("Key", selection: intBinding(\.functionKeyNumber, default: 1)) {
+            ForEach(1...20, id: \.self) { Text("F\($0)").tag($0) }
+        }
+        footnote("macOS defines key codes for F1–F20 only; F21–F24 are not available.")
+    }
+
+    @ViewBuilder
+    private var modifierForm: some View {
+        Picker("Modifier", selection: stringBinding(\.modifierKey, default: "command")) {
+            ForEach(ActionParameterValidation.modifierNames, id: \.self) { Text(Self.modifierTitle($0)).tag($0) }
+        }
+        footnote(action.actionType == .modifierKeyDown
+            ? "Stays held until a Release Modifier Key or Release All Modifier Keys step."
+            : "Releases a modifier held by Hold Modifier Key Down.")
+    }
+
+    @ViewBuilder
+    private var arrowForm: some View {
+        let p = action.parameters
+        Picker("Direction", selection: stringBinding(\.arrowDirection, default: "down")) {
+            Text("Up").tag("up"); Text("Down").tag("down"); Text("Left").tag("left"); Text("Right").tag("right")
+        }.aomSegmented()
+        Stepper(value: intBinding(\.keyRepeatCount, default: 1), in: 1...100) {
+            Text("Press \(p.keyRepeatCount ?? 1) time(s)")
+        }.accessibilityLabel("Key press count")
+    }
+
+    @ViewBuilder
+    private var levelForm: some View {
+        let p = action.parameters
+        let isVolume = action.actionType == .setVolume
+        Slider(value: doubleBinding(\.levelPercent, default: isVolume ? 50 : 70), in: 0...100, step: 1) {
+            Text(isVolume ? "Volume" : "Brightness")
+        } minimumValueLabel: { Text("0") } maximumValueLabel: { Text("100") }
+        Text("\(Int(p.levelPercent ?? (isVolume ? 50 : 70))) %").font(AOMFont.callout.monospacedDigit())
+        footnote(isVolume ? "Unmutes the output when raising from 0."
+                          : "Uses the display under the pointer. Displays without a hardware control get a software dim that never goes fully black.")
+    }
+
+    @ViewBuilder
+    private var appAudioForm: some View {
+        TextField("App bundle ID (empty = frontmost app)", text: stringBinding(\.targetApplicationBundleID, default: ""))
+            .textFieldStyle(.roundedBorder)
+        if action.actionType == .setAppVolume {
+            numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
+        }
+        if action.actionType == .setAppAudioOutput {
+            Picker("Output", selection: stringBinding(\.audioOutputUID, default: "")) {
+                Text("System Default").tag("")
+                ForEach(AudioOutputService.devices()) { Text($0.name).tag($0.uid) }
+            }
+        }
+        footnote("Settings are saved by application and also apply the next time the app plays audio.")
+    }
+
+    @ViewBuilder
+    private var keepAwakeForm: some View {
+        Picker("Duration", selection: Binding(
+            get: { action.parameters.keepAwakeMinutes },
+            set: { newValue in save { $0.parameters.keepAwakeMinutes = newValue } })) {
+            Text("Until turned off").tag(Double?.none)
+            Text("30 minutes").tag(Double?.some(30))
+            Text("1 hour").tag(Double?.some(60))
+            Text("2 hours").tag(Double?.some(120))
+            Text("8 hours").tag(Double?.some(480))
+        }
+        Toggle("Also keep the display awake", isOn: Binding(
+            get: { action.parameters.keepDisplayOn ?? false },
+            set: { newValue in save { $0.parameters.keepDisplayOn = newValue } }))
+        footnote("The assertion releases itself when the duration ends.")
+    }
+
+    @ViewBuilder
+    private var imageTemplateForm: some View {
+        let p = action.parameters
+        TextField("Template image path", text: stringBinding(\.imageTemplatePath, default: ""))
+        Button("Choose Template Image…") {
+            let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg, .tiff]; panel.allowsMultipleSelection = false
+            if panel.runModal() == .OK { save { $0.parameters.imageTemplatePath = panel.url?.path } }
+        }
+        numberRow("Similarity (0.8–1.0)", \.imageMatchThreshold, default: 0.98, range: 0.8...1)
+        Toggle("Click center of the first match", isOn: Binding(get: { p.imageMatchClick ?? false }, set: { value in save { $0.parameters.imageMatchClick = value } }))
+        TextField("Result variable (optional)", text: stringBinding(\.imageMatchVariable, default: ""))
+        footnote("Searches the pointer display locally using the current image scale and appearance. Result is true/false plus _x, _y, _score. Needs Screen Recording permission and Accessibility for clicking. Templates up to 1 million pixels; bounded search at up to 1600 pixels per display edge. No rotation or scale inference.")
+    }
+
+    @ViewBuilder
+    private var accessibilityForm: some View {
+        TextField("Application bundle ID (empty = frontmost)", text: stringBinding(\.targetApplicationBundleID, default: ""))
+        TextField("Exact element title", text: stringBinding(\.uiElementTitle, default: ""))
+        TextField("Accessibility identifier", text: stringBinding(\.uiElementIdentifier, default: ""))
+        TextField("Role (e.g. AXButton; empty = any)", text: stringBinding(\.uiElementRole, default: ""))
+        if action.actionType == .setAccessibilityValue { TextField("New value", text: stringBinding(\.uiElementValue, default: "")) }
+        footnote("Requires Accessibility permission. Matches both title and identifier when both are supplied; first matching element in the running app is used. Some applications require focus.")
+    }
+
+    @ViewBuilder
+    private var javascriptForm: some View {
+        let p = action.parameters
+        ActionTextEditor(initial: p.scriptContent ?? "", label: action.actionType.rawValue, monospaced: true) { value in
+            save { $0.parameters.scriptContent = value.isEmpty ? nil : value }
+        }.id(action.id)
+        timeout(default: 30)
+        TextField("Output variable (optional)", text: stringBinding(\.scriptResultVariable, default: ""))
+        footnote("Captures output, plus _exitCode and _timedOut variables. Swift requires Apple command line tools; script execution uses the separate helper.")
+    }
+
+    @ViewBuilder
+    private var cycleForm: some View {
+        let p = action.parameters
+        Toggle("Start over after idle time", isOn: Binding(get: { p.cycleResetSeconds != nil },
+            set: { on in save { $0.parameters.cycleResetSeconds = on ? 10 : nil } }))
+        if p.cycleResetSeconds != nil {
+            numberRow("Idle seconds", \.cycleResetSeconds, default: 10, range: 1...86_400)
+        }
+        footnote("Each run executes the next inner action and wraps around. Add each variation as its own inner action; use a Group for several steps. The position resets when AOM restarts.")
     }
 
     // MARK: Compound forms
