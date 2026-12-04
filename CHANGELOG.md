@@ -1,3 +1,17 @@
+## [7.38.0] - 2026-12-04 — Settings that say whether they apply, a record of every HomePod dropout, and a smaller, faster-building app
+
+Code that nothing used is gone, the build is faster to check, and the review of 7.37 is fixed. Ledger: `docs/design-7.38.md`.
+
+- **Audio says when its mix is only saved**: with App Audio off, the faders and their values are dimmed and marked "Saved" instead of drawn as if they applied. The route line names the path the sound really takes: "System output" or "AirPlay by macOS" when macOS carries it, "Direct stream → HomePod" or "Queued stream → HomePod" when AOM does.
+- **HomePod dropouts are recorded on one clock**: each dropout keeps the frames lost, the gap between callbacks and its cause, without a lock on the audio thread. Dropouts within a second are one event, and two events within 30 minutes leave a suggestion to steady the stream (nothing is changed yet).
+- **Window Tiling offers starter sets on the empty display**: hovering a set draws its zones in place, a narrow display offers them as one Add Zones menu, and once there are zones only the chips stay under the map.
+- **Files opens its inspector only for a selection**: Esc or Close clears it, and so does a download or screenshot that leaves the list.
+- **Text Actions dims only the rows that wait for it to be on**: the section title keeps its contrast, and a note says the rows apply once Text Actions is on while the preview above works either way.
+- **System Tools names every category in a narrow window**: a menu at the end of the glyph row lists them with their counts. **Activity** keeps only Show and Period in the toolbar; Reset Statistics… moved into Overview.
+- **Workspace fills its page**: beside the rail, recent activity leads the page and quick actions sit on the rail; a narrow window stacks each at its own height. Pinned automations come before the defaults.
+- **Fixed from the review**: Compare Files scrolls to the first change, and guide text such as "Drag icons here" reaches 4.5:1 contrast in light and dark.
+- Unused code is gone (181 declarations), and the layer below the interface builds as its own module, so it can't reach into windows and panels by mistake.
+
 ## [7.37.0] - 2026-12-03 — Results that match what's on screen, WebP built for macOS 14, a keyboard way into the menu bar map
 
 From Codex's review of 7.36.0 (design, performance and orphaned code). Ledger: `docs/design-7.37.md`.
