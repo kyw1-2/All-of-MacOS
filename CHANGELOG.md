@@ -1,3 +1,11 @@
+## [7.39.0] - 2026-12-04 — Quieter pages: colour in the sidebar, one big title, an Audio bar that belongs
+
+Redesigned against the Oracle design reports (AOM 7.21 상용앱 역공학 UI 분석 §5, the design-apps reference spec): the app had started to look generated again. Ledger: `docs/design-7.39.md`.
+
+- **No more coloured bands on every page**: the stripe and tint across the top of each page, the rail down the left and the circles beside each section are gone. A tool's colour stays where it helps you find it — its mark in the sidebar — and on Workspace.
+- **One big title per window**: Workspace keeps its large "Ready to work" header; every other page starts with its state in a smaller title ("App audio is off", "12 captures in history") with its controls beside it, since the page's name is already in the toolbar.
+- **Audio's output bar matches the rest**: the black bar above the channel strips is now a card in the page's own colours, light or dark.
+
 ## [7.38.0] - 2026-12-04 — Settings that say whether they apply, a record of every HomePod dropout, and a smaller, faster-building app
 
 Code that nothing used is gone, the build is faster to check, and the review of 7.37 is fixed. Ledger: `docs/design-7.38.md`.
