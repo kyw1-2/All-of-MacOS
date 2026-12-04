@@ -259,7 +259,6 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertEqual(AOMColorVariant.pick(.aqua, light: light, dark: dark, highContrastLight: high, highContrastDark: nil), light)
         XCTAssertEqual(AOMColorVariant.pick(.accessibilityHighContrastDarkAqua, light: light, dark: dark,
                                             highContrastLight: high, highContrastDark: nil), dark, "dark keeps the system colour")
-        XCTAssertGreaterThan(AOMLine.railOpacity(increasedContrast: true), AOMLine.railOpacity(increasedContrast: false))
     }
 
     // MARK: Review P2-02 — the largest files split by feature

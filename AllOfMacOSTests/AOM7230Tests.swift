@@ -254,7 +254,7 @@ final class AOM7230StudioMeetingTests: XCTestCase {
 
     func testPageArchetypes() {
         XCTAssertTrue(AOMMainTab.home.headerShowsMark)
-        XCTAssertTrue(AOMMainTab.tools.headerShowsMark, "7.34: every page shows its line's mark")
+        XCTAssertFalse(AOMMainTab.tools.headerShowsMark, "7.39: the hero mark is Workspace's alone")
         XCTAssertEqual(AOMMainTab.audio.archetype, .instrument)
         XCTAssertEqual(AOMMainTab.snapping.archetype.maxWidth, 960)
         XCTAssertEqual(AOMSize.rowStandard, 30)

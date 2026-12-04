@@ -239,7 +239,6 @@ struct CaptureStudioView: View {
         .padding(.top, AOMSpace.pageTop)
         .padding(.bottom, AOMSpace.x3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .aomLineBand(.capture)
         .background(AOMPageTint())
         .focusable()
         .focusEffectDisabled()

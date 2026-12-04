@@ -2,175 +2,11 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 7.34 "Line colours" (DESIGN.md). Every tool owns a line colour, as a
-// transit line does, and carries it from its sidebar mark into its page: a
-// coloured rule and band at the top of the page, and the page's sections as
-// stations on the tool's line. Workspace is the hub where every line meets.
-// Instrument pages (Audio) open on a display plate of live figures, and the
-// page title is set bold at Large Title size.
-//
-// The world lends type, palette, density and this one signature move; the
-// sidebar, toolbar and controls stay the system's (Impeccable, Operate mode).
-
-enum AOMLine {
-    /// Pure (UX-12): the rail's strength — quiet, or twice as strong with
-    /// Increase Contrast so it still reads against the canvas.
-    static func railOpacity(increasedContrast: Bool) -> Double { increasedContrast ? 0.64 : 0.32 }
-
-    /// The coordinate space of a page's content column (`AOMPage`, Workspace).
-    static let space = "aomLineColumn"
-    /// The rail's centre, measured from the content column's leading edge
-    /// (it runs in the page margin, beside the sections).
-    static let railX: CGFloat = -12
-    static let railWidth: CGFloat = 3
-    static let stationSize: CGFloat = 11
-    static let ruleHeight: CGFloat = 4
-    static let bandHeight: CGFloat = 170
-
-    /// A page's line: its tool's hue. Workspace, the hub, carries every line.
-    static func colors(for tab: AOMMainTab) -> [Color] {
-        tab == .home ? AOMModule.allCases.map(\.hue) : [tab.identity.color]
-    }
-
-    /// The colour a page's stations are drawn in.
-    static func stationColor(for tab: AOMMainTab) -> Color {
-        tab == .home ? AOMColor.textSecondary : tab.identity.color
-    }
-}
-
-// MARK: - Environment
-
-private struct AOMStationLineKey: EnvironmentKey {
-    static let defaultValue: Color? = nil
-}
-
-extension EnvironmentValues {
-    /// Set by a page that lays its sections out on one column; a titled
-    /// `AOMSection` at the column's leading edge draws its station.
-    var aomStationLine: Color? {
-        get { self[AOMStationLineKey.self] }
-        set { self[AOMStationLineKey.self] = newValue }
-    }
-}
-
-/// The topmost station of a page, so the rail starts there (and never runs
-/// through the page header).
-struct AOMStationTopKey: PreferenceKey {
-    static let defaultValue: CGFloat? = nil
-
-    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
-        guard let next = nextValue() else { return }
-        value = min(value ?? next, next)
-    }
-}
-
-// MARK: - The band at the top of a page
-
-/// The line's rule across the top of the page, then a tint of its colour
-/// fading into the canvas behind the page title. The hub's rule is every
-/// line side by side.
-struct AOMLineBand: View {
-    let colors: [Color]
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(colors.indices, id: \.self) { index in
-                    Rectangle().fill(colors[index])
-                }
-            }
-            .frame(height: AOMLine.ruleHeight)
-            LinearGradient(colors: [tint.opacity(tintStrength), tint.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: AOMLine.bandHeight)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// One line tints the band in its colour; the hub stays neutral.
-    private var tint: Color { colors.count == 1 ? colors[0] : AOMColor.textSecondary }
-
-    private var tintStrength: Double {
-        let base = scheme == .dark ? 0.22 : 0.13
-        let strength = colors.count == 1 ? base : base * 0.6
-        return contrast == .increased ? strength * 0.7 : strength
-    }
-}
-
-// MARK: - The rail and its stations
-
-/// Draws the page's line in the margin from its first station to the end of
-/// the column. Apply to the content column, inside its coordinate space.
-struct AOMLineRail: ViewModifier {
-    let colors: [Color]
-    @State private var firstStation: CGFloat?
-    /// 7.36 (UX-12): with Increase Contrast the rail is drawn twice as strong.
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        content
-            .onPreferenceChange(AOMStationTopKey.self) { top in
-                if firstStation != top { firstStation = top }
-            }
-            .background(alignment: .topLeading) {
-                if !colors.isEmpty, let top = firstStation {
-                    Rectangle()
-                        .fill(LinearGradient(colors: colors.count == 1 ? [colors[0], colors[0]] : colors,
-                                             startPoint: .top, endPoint: .bottom))
-                        .opacity(AOMLine.railOpacity(increasedContrast: contrast == .increased))
-                        .frame(width: AOMLine.railWidth)
-                        .padding(.top, top + AOMSize.sectionTitleHeight / 2)
-                        .offset(x: AOMLine.railX - AOMLine.railWidth / 2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-    }
-}
-
-/// A section's station: a ring on the rail, level with its title. Only a
-/// section at the column's leading edge draws one, so sections laid side by
-/// side never put a station in the gutter.
-struct AOMStation: View {
-    let color: Color
-
-    var body: some View {
-        GeometryReader { proxy in
-            let frame = proxy.frame(in: .named(AOMLine.space))
-            if frame.minX < 1 {
-                Circle()
-                    .strokeBorder(color, lineWidth: 3)
-                    .background(Circle().fill(AOMColor.canvas))
-                    .frame(width: AOMLine.stationSize, height: AOMLine.stationSize)
-                    .position(x: AOMLine.railX, y: AOMSize.sectionTitleHeight / 2)
-                    .preference(key: AOMStationTopKey.self, value: frame.minY)
-            }
-        }
-        .frame(height: AOMSize.sectionTitleHeight)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-extension View {
-    /// The line world on a page's content column: its coordinate space, its
-    /// stations' colour and the rail. The band goes behind the full-width
-    /// frame (`aomLineBand`).
-    func aomLineColumn(_ tab: AOMMainTab?) -> some View {
-        coordinateSpace(.named(AOMLine.space))
-            .environment(\.aomStationLine, tab.map(AOMLine.stationColor(for:)))
-            .modifier(AOMLineRail(colors: tab.map(AOMLine.colors(for:)) ?? []))
-    }
-
-    /// The page's band, behind the top of its full-width content frame.
-    func aomLineBand(_ tab: AOMMainTab?) -> some View {
-        background(alignment: .top) {
-            if let tab { AOMLineBand(colors: AOMLine.colors(for: tab)) }
-        }
-    }
-}
+// 7.39 (Oracle design report, AOM 7.21 상용앱 역공학 §5.3): colour is one
+// meaning. A tool's colour lives in its sidebar mark (and Workspace's hero),
+// never as a band, rail or stations across the page; 7.34's "Line colours"
+// decoration is retired. What stays here: Workspace's launcher field, the
+// instrument plate (now a surface like any card) and the automation flow line.
 
 // MARK: - Workspace: the launcher field
 
@@ -222,7 +58,6 @@ struct AOMDisplayPlate<Content: View>: View {
     /// One line (a master strip) instead of stacked figures.
     var compact = false
     let content: Content
-    @Environment(\.colorScheme) private var scheme
 
     init(compact: Bool = false, @ViewBuilder content: () -> Content) {
         self.compact = compact
@@ -230,20 +65,14 @@ struct AOMDisplayPlate<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        // 7.39: a card surface in both appearances (the black plate read as a
+        // foreign object on the light canvas).
         HStack(alignment: compact ? .center : .bottom, spacing: AOMSpace.x5) { content }
             .padding(.horizontal, compact ? AOMSpace.x4 : AOMSpace.x5)
             .padding(.vertical, compact ? AOMSpace.x2 + AOMSpace.x0_5 : AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Self.ground(dark: scheme == .dark), in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(scheme == .dark ? 0.08 : 0), lineWidth: 1))
-            .environment(\.colorScheme, .dark)
+            .aomCard(padding: 0)
             .accessibilityElement(children: .contain)
-    }
-
-    static func ground(dark: Bool) -> Color {
-        dark ? Color(nsColor: NSColor(srgbRed: 0.133, green: 0.133, blue: 0.145, alpha: 1))
-             : Color(nsColor: NSColor(srgbRed: 0.110, green: 0.110, blue: 0.118, alpha: 1))
     }
 }
 
@@ -258,15 +87,14 @@ struct AOMPlateReading: View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             if let live {
                 Circle().fill(live).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                    .shadow(color: live.opacity(0.8), radius: 3)
                     .accessibilityHidden(true)
             }
             Text(label)
                 .font(AOMFont.caption)
-                .foregroundStyle(Color.white.opacity(0.68))
+                .foregroundStyle(AOMColor.textSecondary)
             Text(value)
                 .font(emphasized ? AOMFont.headline : AOMFont.metric)
-                .foregroundStyle(.white)
+                .foregroundStyle(AOMColor.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .contentTransition(.numericText())

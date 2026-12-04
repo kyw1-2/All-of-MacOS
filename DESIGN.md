@@ -1,4 +1,4 @@
-# AOM design — Line colours (since 7.34)
+# AOM design — Quiet tools (since 7.39)
 
 The durable visual decisions for All of MacOS. Read this before changing any UI; agents load it through
 `AGENTS.md`. Ledgers with the reasoning behind each pass live in `docs/design-7.*.md`; this file is the
@@ -6,56 +6,56 @@ current rulebook. Where an older ledger disagrees, this file wins.
 
 ## The world
 
-**Thesis.** AOM is a dozen Mac utilities in one place. Like a transit network, every tool owns a line colour, and
-the colour is how you find your way: it starts on the tool's mark in the sidebar and runs into its page — the
-page's top band, its title mark, and its sections as stations on the line. Workspace is the hub where every line
-meets.
+**Thesis.** AOM is a dozen Mac utilities in one place, and each page should read as the tool it is — a mixer, a
+board, a darkroom — not as a slide that introduces it. The source is the Oracle design reports
+(`/data/work/rea/aom-killer-20261126` "AOM 7.21 상용앱 역공학 기능·UI 적용 분석" §5,
+`/data/work/rea/design-apps` reference spec, `/data/work/rea/aom-ux-20261117` 01–08): one title per window,
+a structure per page, cards with edges, and colour that means one thing.
 
 **Scene.** Mac power users at a desk, in daylight and in the evening, opening the main window to check or set up
 something and leaving again. The app follows the system appearance; both are first-class.
 
-**What the world lends** (Impeccable, Operate mode): type, palette, density and one signature move. Navigation,
-toolbars and controls stay the system's: the sidebar keeps its material, controls are native, glass is only for
-floating chrome. A grey screen with one accent colour is not restraint; it is the category default.
+**What changed in 7.39.** 7.34's "Line colours" (a coloured band and rule on top of every page, a rail with
+stations beside the sections, a mark and Large Title on every page, a black plate on Audio) is retired: the user
+found it "too unpretty again", and the reports name exactly that — identity colour used as decoration, every page
+opening like an introduction.
 
 ## Palette
 
 | Role | Token | Use |
 |---|---|---|
-| Line colours | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` | the tool's sidebar mark, page band and rule, title mark, stations and rail, the tool's own data series |
-| Hub | `AOMLine.colors(for: .home)` (every line) | Workspace's rule and rail |
-| Ground | `AOMColor.canvas`, cards `AOMColor.surface` | pages and grouped content |
+| Identity | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` | the tool's sidebar mark, Workspace's hero, and the tool's own data series — nothing else |
+| Ground | `AOMColor.canvas`, cards `AOMColor.surface` with a hairline edge | pages and grouped content |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
-| Display plate | `AOMDisplayPlate` ground (dark in both appearances) | an instrument page's master line (Audio's output control) |
 
-Controls never take a line colour; the shell (marks, band, rail, stations) and data do.
+Controls and page chrome never take an identity colour.
 
 ## Type
 
 - System fonts. SF Pro for text, SF Pro Rounded for figures (`AOMFont.metric`, `metricLarge`, `focusNumber`,
   `gaugeValue`).
-- A page's title: `AOMFont.pageDisplay` (Large Title, 26 pt, bold), once per page, beside its line mark.
+- One large title per window: Workspace's hero (`AOMFont.pageDisplay`, Large Title, bold, beside its mark).
+  A tool page starts with its state at `AOMFont.pageTitle` (Title 2, semibold), no mark; the page's name is in the
+  toolbar.
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
-- Text styles, not fixed sizes: a `.system(size:)` that equals a macOS text style is written as that style.
+- Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
 - Nothing in a sentence is below 11 pt (`AOMFont.caption`).
 - Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
   headers ("Recent Searches", "Show the Bar When"); articles, conjunctions and short prepositions stay lower case
   inside a title. Row labels, descriptions and sentences stay sentence case.
 
-## The signature move: the line
+## Surfaces
 
-- `AOMLineBand`: a 4 pt rule in the line's colour across the top of the page and a tint of it fading into the
-  canvas behind the title (the hub's rule is every line side by side).
-- `AOMStation` and `AOMLineRail`: a titled `AOMSection` at the content column's leading edge is a station (a ring
-  in the line colour), and a rail in the margin joins the stations from the first one down. Sections laid side by
-  side draw no station in the gutter.
-- Standard pages get all of it from `AOMPage`; pages with their own scroll view call `aomLineColumn(_:)` on the
-  content column and `aomLineBand(_:)` behind the full-width frame (Workspace does).
+- Cards (`aomCard`, `AOMSection`) are opaque `surface` with a 0.5 pt hairline edge (1 pt with Increase Contrast or
+  Show Borders), so they read as surfaces and not wireframes.
+- An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
+  appearances.
+- No page-wide tints, bands or rails. The canvas is `AOMPageTint` (the window's glass level) and nothing on top.
 
 ## Page structures (archetypes)
 
-Pages share the world, not a template. `AOMMainTab.archetype` names each page's structure.
+Pages share the rules, not a template. `AOMMainTab.archetype` names each page's structure.
 
 | Archetype | Pages | Structure |
 |---|---|---|
@@ -76,9 +76,10 @@ actions, then one column of modules with their state.
 
 `AllOfMacOSTests/DesignSystemRulesTests.swift`, `DesignSpecV2Tests.swift`, `DesignTokenHygieneTests.swift`:
 
-- every page has a line and shows its mark; the sidebar draws solid coloured marks; `AOMPage` draws the band,
-  rail and stations; Audio opens on its master line, then its channels; Workspace on the launcher field, with
-  recent work before the tools; Capture's stage fits without upscaling and pans within the capture;
+- only Workspace shows the hero mark; tool pages start at Title 2; the sidebar draws solid coloured marks and no
+  page draws a band, rail or stations; Audio opens on its master line (a card), then its channels; Workspace on
+  the launcher field, with recent work before the tools; Capture's stage fits without upscaling and pans within
+  the capture;
 - no 10 pt secondary sentences; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
 - page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);
@@ -102,15 +103,18 @@ actions, then one column of modules with their state.
   as Music and the App Store set theirs, and macOS sets sheet titles bold.
 - **Neutral sidebar glyphs** (7.30): the sidebar was the one place the tools' colours could guide the eye. System
   Settings draws its panes as coloured marks; AOM's line colours start there.
-- **The mark only on Workspace** (7.23): every page shows its line's mark beside its title, as a station sign shows
-  its line.
+- **Line colours** (7.34–7.38): a band and rule in the tool's colour on top of every page, a rail with stations
+  beside its sections, a mark and Large Title on every page, a black display plate on Audio. Retired in 7.39: the
+  Oracle design report (§5.2) names identity colour as decoration and every page opening like an introduction as
+  what makes the app look generated, and the user found it "too unpretty again". The mark stays on Workspace and
+  in the sidebar.
 
 ## Accessibility floor
 
 Contrast 4.5:1 for text (`*Text` status colours on small text; `blueText` for blue numbers), Increase Contrast
 variants for custom surfaces — the `*Text` colours darken further so they hold 4.5:1 on that mode's stronger tone
 washes — Reduce Motion through `AOMMotion.resolve` and `aomAnimation`, VoiceOver labels on icon buttons,
-decorative marks hidden. Under Increase Contrast the band tint weakens and the rail doubles in strength.
+decorative marks hidden.
 Colour is never the only cue: Compare Files marks a changed row − on the left and + on the right, and VoiceOver
 reads its line numbers, its kind and both sides ("a blank line" is not "nothing"). Nothing is pointer-only: the
 menu bar map takes Tab, ← →, Home and End, Space or Return and Esc, draws its cursor in the system's focus colour,

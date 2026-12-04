@@ -173,15 +173,12 @@ struct AOMHomeView: View {
                             overviewRail(snapshot)
                         }
                         .frame(width: Self.railWidth)
-                        .environment(\.aomStationLine, nil)
                     }
                 } else {
                     mainColumn(snapshot)
                     overview(snapshot)
                 }
             }
-            // 7.34: Workspace is the hub where every line meets.
-            .aomLineColumn(.home)
             .frame(maxWidth: Self.maximumContentWidth, alignment: .leading)
             // 7.37 (B1 profile): the width is read where it is measured. A
             // preference read on this column was combined through the whole
@@ -199,7 +196,6 @@ struct AOMHomeView: View {
             .padding(.top, AOMSpace.pageTop)
             .padding(.bottom, AOMSpace.x6)
             .frame(maxWidth: .infinity)
-            .aomLineBand(.home)
         }
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)

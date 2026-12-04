@@ -547,14 +547,14 @@ private struct AudioMasterLine: View {
     @State private var isMuted = false
     @State private var canAdjustVolume = false
 
-    private static let muted = Color(nsColor: NSColor(srgbRed: 1, green: 0.42, blue: 0.40, alpha: 1))
+    private static let muted = AOMColor.dangerText
 
     var body: some View {
         let playing = service.apps.filter(\.isPlaying).count
         AOMDisplayPlate(compact: true) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "hifispeaker.fill")
-                    .foregroundStyle(Color.white.opacity(0.68))
+                    .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Picker("Output device", selection: deviceSelection) {
                     ForEach(devices) { Text($0.name).tag($0.uid) }
@@ -569,7 +569,7 @@ private struct AudioMasterLine: View {
                     AudioOutputService.shared.toggleOutputMute { _ in refresh() }
                 } label: {
                     Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(isMuted ? Self.muted : Color.white.opacity(0.85))
+                        .foregroundStyle(isMuted ? Self.muted : AOMColor.text)
                         .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
                         .contentShape(Rectangle())
                 }
@@ -588,7 +588,7 @@ private struct AudioMasterLine: View {
                 .help(canAdjustVolume ? "Output volume" : "Fixed-volume output: set the level on the device")
                 Text(canAdjustVolume ? "\(Int(volume.rounded()))%" : "—")
                     .font(AOMFont.metric)
-                    .foregroundStyle(isMuted ? Color.white.opacity(0.5) : .white)
+                    .foregroundStyle(isMuted ? AOMColor.textSecondary : AOMColor.text)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .frame(minWidth: 44, alignment: .trailing)

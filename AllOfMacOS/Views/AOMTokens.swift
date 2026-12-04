@@ -804,5 +804,6 @@ extension AOMMainTab {
 
     /// 7.34 (Line colours): every page shows its line's mark beside its title,
     /// as a station sign shows its line (7.23 kept it to Workspace).
-    var headerShowsMark: Bool { true }
+    /// 7.39 (Oracle §5.3.1): the hero mark is Workspace's alone.
+    var headerShowsMark: Bool { self == .home }
 }

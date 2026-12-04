@@ -56,28 +56,32 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertEqual(Self.typeProblems(#"Text("Clipboard").font(AOMFont.pageDisplay)"#), [], "7.34: a bold page title is the rule")
     }
 
-    // MARK: 7.34 — Line colours (DESIGN.md)
+    // MARK: 7.39 — colour is one meaning (Oracle design report §5.3, DESIGN.md)
 
-    /// Every tool has a line colour; Workspace, the hub, carries all of them.
-    func testEveryPageHasALine() {
-        XCTAssertEqual(AOMLine.colors(for: .home).count, AOMModule.allCases.count)
-        for tab in AOMMainTab.allCases where tab != .home {
-            XCTAssertEqual(AOMLine.colors(for: tab).count, 1, "\(tab)")
-            XCTAssertTrue(tab.headerShowsMark, "\(tab) shows its mark beside its title")
+    /// One large title per window: Workspace's hero. Tool pages start with
+    /// their state at Title 2 and show no mark beside it.
+    func testOnlyWorkspaceShowsTheHeroMark() {
+        for tab in AOMMainTab.allCases {
+            XCTAssertEqual(tab.headerShowsMark, tab == .home, "\(tab)")
         }
     }
 
-    /// The line starts in the sidebar (solid coloured marks), runs through
-    /// every standard page (band, rail, stations), and instrument pages open
-    /// on a display plate.
-    func testTheLineRunsFromTheSidebarIntoThePages() throws {
+    /// A tool's colour lives in its sidebar mark; pages draw no band, rail or
+    /// stations, and an instrument plate is a surface like any card.
+    func testColourStaysInTheSidebarMarks() throws {
         let views = Self.root.appendingPathComponent("Views")
         func read(_ name: String) throws -> String { try String(contentsOf: views.appendingPathComponent(name), encoding: .utf8) }
         XCTAssertTrue(try read("MainShell.swift").contains("style: .solid, colored: true"))
+        for (path, text) in try viewSources() {
+            for retired in ["aomLineBand(", "aomLineColumn(", "AOMStation(", "AOMLineRail("] {
+                XCTAssertFalse(text.contains(retired), "\(path): \(retired)")
+            }
+        }
         let components = try read("AOMComponents.swift")
-        XCTAssertTrue(components.contains(".aomLineColumn(pageTab)"))
-        XCTAssertTrue(components.contains(".aomLineBand(pageTab)"))
-        XCTAssertTrue(components.contains("AOMStation(color: stationLine)"))
+        XCTAssertTrue(components.contains("headline(font: AOMFont.pageTitle)"), "tool pages start at Title 2")
+        let plate = try read("AOMLineWorld.swift").components(separatedBy: "struct AOMDisplayPlate")[1]
+        XCTAssertTrue(plate.contains(".aomCard(padding: 0)"))
+        XCTAssertFalse(plate.contains(".environment(\\.colorScheme, .dark)"))
         XCTAssertTrue(try read("AudioWorkspaceView.swift").contains("AudioMasterLine(service: service, devicesShown: $devicesShown)"))
         XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }
