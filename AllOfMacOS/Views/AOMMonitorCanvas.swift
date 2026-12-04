@@ -77,6 +77,9 @@ struct AOMMonitorCanvas: View {
     @State private var monitors: [AOMMonitorInfo] = []
     /// The starter set under the pointer; the empty display outlines it.
     @State private var previewedStarter: CustomSnapZone.Collection? = nil
+    /// The starter row's own width, read once it is laid out. A display
+    /// narrower than this gets the one menu instead.
+    @State private var starterRowWidth: CGFloat? = nil
     static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
@@ -260,40 +263,49 @@ struct AOMMonitorCanvas: View {
 
     /// 7.38: the empty display says so and holds the sets a first click
     /// adds (Drag to Snap turns on with them); a display too small for three
-    /// buttons offers them as one menu.
+    /// buttons offers them as one menu. The menu is built only for such a
+    /// display: the row's width, once read, decides (`starterRowWidth`).
+    /// A `ViewThatFits` holding both made Window Tiling's first switch about
+    /// 17% slower in the page benchmark (run 47249745280, four of four runs).
     private func starterOffer(in usable: CGRect) -> some View {
-        VStack(spacing: AOMSpace.x2) {
+        let rowFits = starterRowWidth.map { $0 <= usable.width - 2 * AOMSpace.x3 } ?? true
+        return VStack(spacing: AOMSpace.x2) {
             Text("No zones on this display")
                 .font(AOMFont.callout.weight(.medium))
                 .foregroundStyle(AOMColor.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            ViewThatFits {
-                HStack(spacing: AOMSpace.x2) {
-                    ForEach(starters) { set in
-                        Button { onStarter(set) } label: {
-                            HStack(spacing: AOMSpace.x1) {
-                                Text(set.rawValue)
-                                Text("\(set.layouts.count)")
-                                    .foregroundStyle(AOMColor.textSecondary)
-                                    .monospacedDigit()
+            Group {
+                if rowFits {
+                    HStack(spacing: AOMSpace.x2) {
+                        ForEach(starters) { set in
+                            Button { onStarter(set) } label: {
+                                HStack(spacing: AOMSpace.x1) {
+                                    Text(set.rawValue)
+                                    Text("\(set.layouts.count)")
+                                        .foregroundStyle(AOMColor.textSecondary)
+                                        .monospacedDigit()
+                                }
                             }
+                            .buttonStyle(AOMSoftButtonStyle())
+                            .onHover { inside in
+                                if inside { previewedStarter = set } else if previewedStarter == set { previewedStarter = nil }
+                            }
+                            .help("Adds \(set.layouts.count) zones and turns on Drag to Snap")
+                            .accessibilityLabel("Add \(set.rawValue), \(set.layouts.count) zones")
                         }
-                        .buttonStyle(AOMSoftButtonStyle())
-                        .onHover { inside in
-                            if inside { previewedStarter = set } else if previewedStarter == set { previewedStarter = nil }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { starterRowWidth = $0 }
+                } else {
+                    Menu("Add Zones") {
+                        ForEach(starters) { set in
+                            Button("\(set.rawValue), \(set.layouts.count) zones") { onStarter(set) }
                         }
-                        .help("Adds \(set.layouts.count) zones and turns on Drag to Snap")
-                        .accessibilityLabel("Add \(set.rawValue), \(set.layouts.count) zones")
                     }
+                    .fixedSize()
+                    .help("Adds a set of zones and turns on Drag to Snap")
                 }
-                Menu("Add Zones") {
-                    ForEach(starters) { set in
-                        Button("\(set.rawValue), \(set.layouts.count) zones") { onStarter(set) }
-                    }
-                }
-                .fixedSize()
-                .help("Adds a set of zones and turns on Drag to Snap")
             }
             .controlSize(.small)
         }
