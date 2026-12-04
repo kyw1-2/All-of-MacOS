@@ -188,7 +188,8 @@ jobs:
             [ "$status" -eq 0 ] || failed=1
             # The build system prints "[done / planned] target" progress lines,
             # not a line per compiled file; the last one shows the build's size.
-            progress=$(grep -oE '^\[[0-9]+ / [0-9]+\]' "report/$label.log" | tail -1 || true)
+            # The spaces around the slash are thin spaces (U+2009).
+            progress=$(LC_ALL=C sed $'s/\xe2\x80\x89/ /g' "report/$label.log" | grep -oE '^\[[0-9]+ / [0-9]+\]' | tail -1 || true)
             printf '%-22s %8.1f s  exit %s  last progress %s\n' "$label" "$(python3 -c "print($end - $start)")" \
               "$status" "${progress:-none}" | tee -a report/refs.txt
             grep -E "error:" "report/$label.log" | sort -u | head -5 || true
