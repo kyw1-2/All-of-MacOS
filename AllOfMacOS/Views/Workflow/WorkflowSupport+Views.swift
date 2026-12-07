@@ -275,6 +275,7 @@ struct CheatSheetView: View {
 
                                 // App badge
                                 Text(trigger.appBundleID.map(AOMAppDisplayName.name) ?? "All Apps")
+                                    .help(trigger.appBundleID ?? "All Apps")
                                     .font(AOMFont.caption.weight(.medium))
                                     .foregroundStyle(AOMColor.textSecondary)
                                     .padding(.horizontal, 6)

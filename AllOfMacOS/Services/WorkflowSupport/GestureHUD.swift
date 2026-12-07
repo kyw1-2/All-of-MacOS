@@ -236,7 +236,7 @@ final class GestureHUD {
         sheet = panel
         panel.allowsKey = true
         panel.onEscape = { [weak panel] in panel?.orderOut(nil) }
-        panel.contentView = NSHostingView(
+        let hosting = NSHostingView(
             rootView: CheatSheetView(
                 triggers: triggers,
                 app: bundleID.map(AOMAppDisplayName.name) ?? "All Apps",
@@ -244,6 +244,9 @@ final class GestureHUD {
                 close: { [weak panel] in panel?.orderOut(nil) }
             )
         )
+        hosting.sizingOptions = []
+        panel.contentView = hosting
+        panel.setContentSize(size)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))

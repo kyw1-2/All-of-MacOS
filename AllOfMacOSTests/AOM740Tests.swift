@@ -44,6 +44,7 @@ final class AOM740Tests: XCTestCase {
         defer { panel.orderOut(nil) }
         XCTAssertTrue(panel.isVisible)
         XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertEqual(panel.frame.size, NSSize(width: 680, height: 520))
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
@@ -145,7 +146,11 @@ final class AOM740Tests: XCTestCase {
 
     func testSheetsAnswerEscapeAndReturn() throws {
         let snap = try view("SnapEditors.swift")
-        XCTAssertFalse(snap.contains(".keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())"), "one style, once")
+        let save = try XCTUnwrap(snap.range(of: "Button(\"Save Changes\")"))
+        let end = try XCTUnwrap(snap.range(of: ".disabled(", range: save.upperBound..<snap.endIndex))
+        let saveButton = String(snap[save.lowerBound..<end.lowerBound])
+        XCTAssertEqual(saveButton.components(separatedBy: ".buttonStyle(AOMPrimaryButtonStyle())").count - 1, 1)
+        XCTAssertTrue(saveButton.contains(".keyboardShortcut(.defaultAction)"))
         XCTAssertEqual(snap.components(separatedBy: ".keyboardShortcut(.cancelAction)").count - 1, 2)
         XCTAssertTrue(try view("DrawingGestureEditor.swift").contains(".keyboardShortcut(.cancelAction)"))
         XCTAssertTrue(try view("AnnotationEditor.swift").contains(".keyboardShortcut(.cancelAction)"))
