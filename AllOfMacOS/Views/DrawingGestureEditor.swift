@@ -48,8 +48,8 @@ struct DrawingStrokePreview: View {
             context.fill(Path(ellipseIn: start), with: .color(.green))
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.secondary.opacity(0.25)))
     }
 }
 
@@ -59,7 +59,7 @@ struct DrawingStrokePad: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                     .fill(Color(nsColor: .textBackgroundColor))
                 Path { path in
                     path.move(to: CGPoint(x: geometry.size.width / 2, y: 0))
@@ -118,12 +118,12 @@ struct DrawingPatternComposer: View {
                             VStack(spacing: 4) {
                                 DrawingStrokePreview(sample: template.samples)
                                     .frame(width: 78, height: 62)
-                                Text(template.name).font(.caption.weight(.medium))
+                                Text(template.name).font(AOMFont.caption.weight(.medium))
                             }
                             .padding(6)
-                            .background(RoundedRectangle(cornerRadius: 10)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(name == template.name ? Color.accentColor.opacity(0.12) : Color.clear))
-                            .overlay(RoundedRectangle(cornerRadius: 10)
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(name == template.name ? Color.accentColor : Color.clear))
                         }.buttonStyle(.plain)
                     }
@@ -133,7 +133,7 @@ struct DrawingPatternComposer: View {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
                     .font(AOMFont.section)
                 Spacer()
-                Text("\(samples.count)/3 saved").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(samples.count)/3 saved").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
             }
             HStack(spacing: 8) {
                 Button("Record variations") { testing = false; testFeedback = nil }
@@ -167,7 +167,7 @@ struct DrawingPatternComposer: View {
                 } else { warning = "Draw one continuous, larger stroke (at least 8 points)." }
             }
             .frame(height: 195)
-            if let testFeedback { Text(testFeedback).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            if let testFeedback { Text(testFeedback).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary) }
             if let warning { Text(warning).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             HStack(spacing: 10) {
                 ForEach(Array(samples.enumerated()), id: \.offset) { i, sample in
@@ -175,7 +175,7 @@ struct DrawingPatternComposer: View {
                         .frame(width: 80, height: 55)
                         .overlay(alignment: .topTrailing) {
                             Button { samples.remove(at: i) } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                                .buttonStyle(.plain).foregroundStyle(AOMColor.textSecondary)
                                 .help("Remove this sample")
                                 .accessibilityLabel("Remove sample \(i + 1)")
                         }
@@ -191,7 +191,7 @@ struct DrawingPatternComposer: View {
                     .font(AOMFont.caption)
                 Slider(value: $certainty, in: 0.5...0.9, step: 0.05)
                 Text("\(Int(certainty * 100))%")
-                    .font(.caption.monospacedDigit()).frame(width: 35)
+                    .font(AOMFont.caption.monospacedDigit()).frame(width: 35)
             }
             Toggle("Drawing direction does not matter", isOn: $ignoreDirection)
                 .font(AOMFont.caption)
@@ -253,15 +253,17 @@ private struct DrawingEditorSheet: View {
             ScrollView(showsIndicators: false) {
                 DrawingPatternComposer(name: $name, samples: $samples,
                                        certainty: $certainty, ignoreDirection: $ignoreDirection)
-                    .padding(4)
+                    .padding(AOMSpace.x1)
             }
             HStack {
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Save Drawing") {
                     save(name, samples, certainty, ignoreDirection)
                     dismiss()
                 }.buttonStyle(AOMPrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || samples.isEmpty)
             }
         }

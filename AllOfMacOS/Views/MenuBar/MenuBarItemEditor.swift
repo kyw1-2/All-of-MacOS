@@ -63,7 +63,7 @@ struct MenuBarItemAliasEditor: View {
                         Image(systemName: choice)
                             .frame(width: 26, height: 24)
                             .background(symbol == choice ? AOMColor.accent.opacity(0.22) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .help(choice)

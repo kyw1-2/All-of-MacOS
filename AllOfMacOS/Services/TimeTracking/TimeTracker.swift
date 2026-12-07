@@ -1,13 +1,14 @@
 import AOMCore
 import AppKit
 import ApplicationServices
+import Darwin
 
 /// 7.25 (DeepSeek 2026-11-28 §5.3, Qbserve): automatic time tracking — which
 /// app (and window) was in front, for how long, idle time left out, rated
 /// productive / neutral / distracting, grouped into billable projects.
 ///
 /// Off until the user turns it on. Everything stays in
-/// ~/Library/Application Support/All of MacOS/TimeTracking (one JSON file a
+/// ~/Library/Application Support/AllOfMacOS/TimeTracking (one JSON file a
 /// day, 90 days kept); window titles only when "Record window titles" is on.
 struct TimeSegment: Codable, Equatable, Identifiable {
     var id = UUID()
@@ -124,7 +125,7 @@ enum TimeReport {
 
     /// CSV: start, end, app, title, project, minutes, amount.
     static func csv(_ segments: [TimeSegment], projects: [TimeProject]) -> String {
-        let formatter = ISO8601DateFormatter()
+        let formatter = AOMFormatters.iso8601
         func field(_ value: String) -> String {
             value.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
         }
@@ -250,9 +251,34 @@ final class TimeTracker: ObservableObject {
 
     // MARK: Storage
 
-    nonisolated static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("All of MacOS/TimeTracking", isDirectory: true)
+    /// 7.40: in the app's own support folder. Earlier builds wrote to
+    /// "Application Support/All of MacOS/TimeTracking", a second top-level
+    /// folder beside every other store; its days move over once, unread days
+    /// are never overwritten.
+    nonisolated static let directory: URL = {
+        let preview = PresetManager.previewDirectory
+        let folder = AOMSupportDirectory.resolve("TimeTracking", preview: preview)
+        if preview == nil && !AOMSupportDirectory.isRunningTests {
+            let legacy = AOMSupportDirectory.root.deletingLastPathComponent()
+                .appendingPathComponent("All of MacOS/TimeTracking", isDirectory: true)
+            migrateLegacyFolder(from: legacy, to: folder)
+        }
+        return folder
+    }()
+
+    nonisolated static func migrateLegacyFolder(from legacy: URL, to folder: URL) {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) else { return }
+        if !files.isEmpty {
+            do { try fm.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return }
+            for file in files {
+                let destination = folder.appendingPathComponent(file.lastPathComponent)
+                // moveItem refuses to replace an existing day. Failed moves stay for the next launch.
+                try? fm.moveItem(at: file, to: destination)
+            }
+        }
+        // rmdir only removes empty directories, even if a writer adds a file during cleanup.
+        if rmdir(legacy.path) == 0 { _ = rmdir(legacy.deletingLastPathComponent().path) }
     }
 
     nonisolated static func dayKey(_ date: Date) -> String {

@@ -108,7 +108,16 @@ extension AnnotationEditorView {
     var layers: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
-                if document.objects.isEmpty { Text("No annotations yet").foregroundStyle(.secondary) }
+                if document.objects.isEmpty {
+                    // 7.40: says what to do, not only that the list is empty.
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Label("No annotations yet", systemImage: "square.on.square.dashed")
+                            .font(AOMFont.headline)
+                        Text("Pick a tool and drag on the image.")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 if !document.objects.isEmpty {
                     section("Layers") {
                         ForEach(document.objects) { object in
@@ -130,8 +139,9 @@ extension AnnotationEditorView {
                             // shape, not a square fill against the list's edge.
                             .background(selectedID == object.id ? Color.accentColor.opacity(0.12) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                            .onTapGesture { selectTool(.move); selectedID = object.id; style = object.style }
+                            .aomTapTarget(cornerRadius: AOMRadius.control, isSelected: selectedID == object.id) {
+                                selectTool(.move); selectedID = object.id; style = object.style
+                            }
                         }
                     }
                 }

@@ -1,5 +1,8 @@
 import Foundation
 import AppKit
+import os
+
+private let watchdogLog = AOMApp.log("permissions")
 
 /// Watches the Accessibility (TCC) permission state while the app runs.
 ///
@@ -67,7 +70,8 @@ public final class PermissionWatchdog {
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
-        NSLog("[AOM] PermissionWatchdog started (accessibility: %@)", granted ? "granted" : "missing")
+        let accessState = granted ? "granted" : "missing"
+        watchdogLog.info("Started (accessibility: \(accessState, privacy: .public))")
     }
 
     public func stop() {
@@ -98,7 +102,7 @@ public final class PermissionWatchdog {
             if !granted {
                 granted = true
                 promptedForCurrentLoss = false
-                NSLog("[AOM] PermissionWatchdog: Accessibility recovered — re-registering monitors")
+                watchdogLog.notice("Accessibility recovered — re-registering monitors")
                 notifications.post(name: Self.accessibilityRecovered, object: nil)
                 onRecovered?()
             }
@@ -111,7 +115,7 @@ public final class PermissionWatchdog {
 
         if granted {
             granted = false
-            NSLog("[AOM] PermissionWatchdog: Accessibility lost — prompting to re-grant")
+            watchdogLog.notice("Accessibility lost — prompting to re-grant")
             notifications.post(name: Self.accessibilityLost, object: nil)
             promptIfNeeded()
         } else if !promptedForCurrentLoss {

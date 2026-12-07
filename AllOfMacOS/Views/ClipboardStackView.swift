@@ -161,7 +161,7 @@ struct ClipboardStackView: View {
                 let moved = state.stack.remove(at: index)
                 if state.stackReversed { state.stack.append(moved) } else { state.stack.insert(moved, at: 0) }
             }
-            Button("Remove from Stack") { if state.stack.indices.contains(index) { state.stack.remove(at: index) } }
+            Button("Remove from Stack", role: .destructive) { if state.stack.indices.contains(index) { state.stack.remove(at: index) } }
         }
     }
 }

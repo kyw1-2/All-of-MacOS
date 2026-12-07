@@ -9,10 +9,10 @@ struct LiveTouchView: View {
         GeometryReader { geo in
             ZStack {
                 // Trackpad outline — border changes on press
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
                     .fill(Color(nsColor: .darkGray).opacity(touchState.isPressed ? 0.25 : 0.15))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14)
+                        RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
                             .stroke(
                                 touchState.isPressed
                                     ? appState.accentColorChoice.color.opacity(0.5)
@@ -84,10 +84,11 @@ struct LiveTouchView: View {
                     VStack(spacing: 6) {
                         Image(systemName: "hand.point.up")
                             .font(.system(.title2))
-                            .foregroundColor(.secondary.opacity(0.4))
-                        Text("Touch trackpad")
-                            .font(.caption2)
-                            .foregroundColor(.secondary.opacity(0.4))
+                            .foregroundStyle(AOMColor.textTertiary)
+                            .accessibilityHidden(true)
+                        Text("Touch the trackpad")
+                            .font(AOMFont.caption)
+                            .foregroundStyle(AOMColor.textSecondary)
                     }
                 }
             }

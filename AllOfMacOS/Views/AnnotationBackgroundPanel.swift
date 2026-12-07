@@ -364,8 +364,8 @@ struct AnnotationBackgroundPanel: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .overlay(content())
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                     .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
                                   lineWidth: selected ? 2.5 : 0.5))
                 .contentShape(Rectangle())
@@ -380,10 +380,10 @@ struct AnnotationBackgroundPanel: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
             ForEach(AnnotationColor.allCases) { choice in
                 Button { choose(choice) } label: {
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
                         .fill(Color(nsColor: choice.nsColor))
                         .frame(height: 18)
-                        .overlay(RoundedRectangle(cornerRadius: 4)
+                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
                             .strokeBorder(selection == choice ? Color.accentColor : Color.primary.opacity(0.15),
                                           lineWidth: selection == choice ? 2 : 0.5))
                 }

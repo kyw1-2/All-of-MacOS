@@ -1,6 +1,9 @@
 import AOMCore
 import AppKit
 import Carbon
+import os
+
+private let remapLog = AOMApp.log("key-remap")
 
 // BetterTouchTool-style keyboard remapping, a Hyper key and wheel-only scroll
 // reversal. Remaps go through `hidutil` (Apple TN2450): they work at the HID
@@ -294,7 +297,7 @@ final class InputRemapService {
             finished.signal()
         }
         guard finished.wait(timeout: .now() + timeout) == .success else {
-            NSLog("[AOM] Key remap give-back did not finish within %.1f s", timeout)
+            remapLog.error("Key remap give-back did not finish within \(timeout, format: .fixed(precision: 1)) s")
             return false
         }
         if succeeded.value { saveOwned([]); saveDisplaced([]) }

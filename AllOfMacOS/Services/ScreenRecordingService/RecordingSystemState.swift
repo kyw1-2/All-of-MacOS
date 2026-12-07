@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import AVFoundation
 import CoreMedia
@@ -15,12 +16,7 @@ import SwiftUI
 /// after a crash or force quit. Tests use a temporary folder.
 enum RecordingSystemState {
     static var directory: URL {
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory.appendingPathComponent(
-                "AOMTestRecordingState-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS", isDirectory: true)
+        PresetManager.isRunningTests ? AOMSupportDirectory.testFolder("RecordingState") : AOMSupportDirectory.root
     }
 
     @discardableResult

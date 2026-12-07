@@ -2,6 +2,9 @@ import AOMCore
 import AppKit
 import ServiceManagement
 import SwiftUI
+import os
+
+private let settingsLog = AOMApp.log("settings")
 
 // MARK: - Categories
 
@@ -396,7 +399,7 @@ struct LaunchAtLoginRow: View {
                         if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                         NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
                     } catch {
-                        NSLog("[AOM] Failed to update login item: %@", error.localizedDescription)
+                        settingsLog.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
                         enabled = SMAppService.mainApp.status == .enabled
                     }
                 }
@@ -628,16 +631,16 @@ enum SettingsCatalog {
             item("playsSound", .capture, "Play sound", "Play a sound when capturing", ["소리", "사운드"], AnyView(HubToggleRow(icon: "speaker.wave.2", tint: .green, title: "Play sound", subtitle: "", key: "AOMCapturePlaysSound", fallback: true))),
             item("selfTimer", .capture, "Delay every capture", "Delay before each capture", ["타이머", "지연", "딜레이"], AnyView(HubIntChoiceRow(icon: "timer.circle", tint: .orange, title: "Delay every capture", subtitle: "", key: "AOMCaptureSelfTimer", fallback: 0, options: [("Off", 0), ("3 s", 3), ("5 s", 5), ("10 s", 10)], width: 100))),
             item("historyCapacity", .capture, "History capacity", "Maximum number of saved captures", ["히스토리", "개수"], AnyView(HubIntChoiceRow(icon: "tray.full", tint: .brown, title: "History capacity", subtitle: "Maximum number of saved captures", key: "AOMCaptureHistoryCapacity", fallback: 40, options: [("20", 20), ("40", 40), ("100", 100), ("200", 200)], width: 110))),
-            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: "AOMCaptureHistoryRetentionDays", fallback: 30, options: [("7 days", 7), ("30 days", 30), ("90 days", 90), ("Forever", 0)], width: 130))),
+            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: CaptureSettings.PreferenceKey.historyRetentionDays, fallback: 30, options: [("7 days", 7), ("30 days", 30), ("90 days", 90), ("Forever", 0)], width: 130))),
             item("recordingFPS", .capture, "Recording frame rate", "Lower frame rates use less space", ["녹화", "fps"], AnyView(HubIntChoiceRow(icon: "speedometer", tint: .indigo, title: "Recording frame rate", subtitle: "Lower frame rates use less space", key: "AOMCaptureRecordingFPS", fallback: 30, options: [("15 fps", 15), ("30 fps", 30), ("60 fps", 60)], width: 110))),
-            item("recordingFormat", .capture, "Recording format", "GIF does not include audio", ["녹화", "gif", "mp4"], AnyView(HubChoiceRow(icon: "film", tint: .blue, title: "Recording format", subtitle: "GIF does not include audio", key: "AOMCaptureRecordingOutputFormat", fallback: "mp4", options: [("MP4", "mp4"), ("GIF", "gif")], width: 110))),
+            item("recordingFormat", .capture, "Recording format", "GIF does not include audio", ["녹화", "gif", "mp4"], AnyView(HubChoiceRow(icon: "film", tint: .blue, title: "Recording format", subtitle: "GIF does not include audio", key: CaptureSettings.PreferenceKey.recordingOutputFormat, fallback: "mp4", options: [("MP4", "mp4"), ("GIF", "gif")], width: 110))),
             item("recordingAudio", .capture, "Audio source", "System audio, microphone, or both", ["오디오", "마이크", "소리"], AnyView(HubChoiceRow(icon: "speaker.wave.2.fill", tint: .blue, title: "Audio source", subtitle: "", key: "AOMCaptureRecordingAudioSource", fallback: RecordingAudioSource.off.rawValue, options: audio, width: 190))),
             item("recordingScaleTo1x", .capture, "Scale Retina videos to 1x", "Half the width and height on Retina displays; smaller files", ["retina", "레티나", "1x", "scale", "크기", "해상도", "resolution", "파일 크기", "녹화", "recording"], AnyView(HubToggleRow(icon: "arrow.down.right.and.arrow.up.left", tint: .blue, title: "Scale Retina videos to 1x", subtitle: "Half the width and height on Retina displays; smaller files", key: CaptureSettings.RecordingKey.scalesTo1x, fallback: false))),
             item("recordingHidesDesktopIcons", .capture, "Hide desktop icons while recording", "Restarts Finder when a recording starts and ends; if AOM quits unexpectedly, the icons come back at the next launch", ["desktop", "데스크탑", "바탕화면", "icons", "아이콘", "hide", "숨기기", "finder", "녹화", "recording"], AnyView(HubToggleRow(icon: "eye.slash", tint: .gray, title: "Hide desktop icons while recording", subtitle: "Restarts Finder when a recording starts and ends", key: CaptureSettings.RecordingKey.hidesDesktopIcons, fallback: false))),
             item("clickIndicators", .capture, "Show mouse clicks", "Highlight clicks in recordings", ["클릭", "마우스"], AnyView(HubToggleRow(icon: "cursorarrow.click.2", tint: .orange, title: "Show mouse clicks", subtitle: "Highlight clicks in recordings", key: "AOMCaptureRecordingClickIndicators", fallback: false))),
             item("recordingCursorHighlight", .capture, "Highlight cursor", "A soft circle around the pointer in the saved video", ["cursor", "커서", "highlight", "강조", "하이라이트", "pointer", "포인터", "녹화", "recording"], AnyView(HubToggleRow(icon: "cursorarrow.rays", tint: .yellow, title: "Highlight cursor", subtitle: "A soft circle around the pointer in the saved video", key: CaptureSettings.RecordingKey.cursorHighlight, fallback: false))),
-            item("cameraOverlay", .capture, "Camera overlay", "Save an editable camera layer", ["카메라", "얼굴"], AnyView(HubToggleRow(icon: "video.fill", tint: .green, title: "Camera overlay", subtitle: "Save an editable camera layer", key: "AOMCaptureRecordingCameraOverlay", fallback: false))),
-            item("keystrokeOverlay", .capture, "Show keystrokes", "Display keystrokes in recordings", ["키보드", "단축키", "녹화", "키스트로크"], AnyView(HubToggleRow(icon: "keyboard", tint: .purple, title: "Show keystrokes", subtitle: "", key: "AOMCaptureRecordingKeystrokeOverlay", fallback: false))),
+            item("cameraOverlay", .capture, "Camera overlay", "Save an editable camera layer", ["카메라", "얼굴"], AnyView(HubToggleRow(icon: "video.fill", tint: .green, title: "Camera overlay", subtitle: "Save an editable camera layer", key: CaptureSettings.PreferenceKey.recordingCameraOverlay, fallback: false))),
+            item("keystrokeOverlay", .capture, "Show keystrokes", "Display keystrokes in recordings", ["키보드", "단축키", "녹화", "키스트로크"], AnyView(HubToggleRow(icon: "keyboard", tint: .purple, title: "Show keystrokes", subtitle: "", key: CaptureSettings.PreferenceKey.recordingKeystrokeOverlay, fallback: false))),
             item("overlay", .capture, "Floating overlay", "Show a preview after capturing", ["오버레이", "미리보기"], AnyView(HubToggleRow(icon: "rectangle.on.rectangle.angled", tint: .purple, title: "Floating overlay", subtitle: "Show a preview after capturing", key: "AOMCaptureOverlayEnabled", fallback: true))),
             item("ocrLineBreaks", .capture, "Keep OCR line breaks", "Preserve line breaks in recognized text", ["ocr", "텍스트"], AnyView(HubToggleRow(icon: "text.viewfinder", tint: .teal, title: "Keep OCR line breaks", subtitle: "", key: "AOMOCRKeepsLineBreaks", fallback: true))),
             item("captureDetail", .capture, "All capture options", "Quick Access, save location, file names, text recognition and shortcuts",

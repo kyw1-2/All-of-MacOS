@@ -116,12 +116,13 @@ struct CustomSnapZonesEditor: View {
                 footerNote
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Save Changes") {
                     appState.updateSnapSettings(zones: zones, enabled: enabled, requiresOption: requiresOption,
                         showsPreview: showsPreview, profileID: profileID)
                     dismiss()
                 }
-                    .buttonStyle(AOMPrimaryButtonStyle()).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    .buttonStyle(AOMPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
                     .disabled(!zones.allSatisfy(\.isValid))
             }
         }
@@ -629,6 +630,7 @@ struct WindowLayoutsEditor: View {
                 HStack {
                     Spacer()
                     Button("Cancel") { previewing = nil }
+                        .keyboardShortcut(.cancelAction)
                     Button("Restore") {
                         previewing = nil
                         manager.restoreLayout(name: layout.name) { _ in }

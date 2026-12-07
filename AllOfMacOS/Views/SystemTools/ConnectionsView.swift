@@ -31,36 +31,36 @@ struct ConnectionsView: View {
                     Section {
                         ForEach(map.events.prefix(20)) { event in
                             HStack {
-                                Text(event.date, style: .time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                Text(event.process).font(.callout.weight(.medium))
-                                Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
-                                Text(event.remote).font(.callout.monospaced())
+                                Text(event.date, style: .time).font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
+                                Text(event.process).font(AOMFont.callout.weight(.medium))
+                                Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
+                                Text(event.remote).font(AOMFont.mono)
                                 Spacer()
                                 Button("Quit") { map.quit(pid: event.pid) }.controlSize(.small)
                             }
                         }
                     } header: {
-                        HStack { Text("New since watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(.borderless) }
+                        HStack { Text("New Since Watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(.borderless) }
                     }
                 }
-                Section("Open connections") {
+                Section("Open Connections") {
                     ForEach(shown) { process in
                         DisclosureGroup(isExpanded: Binding(get: { expanded.contains(process.pid) },
                                                             set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
                             ForEach(process.connections) { connection in
                                 HStack {
-                                    Text(connection.proto).font(.caption.monospaced()).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
-                                    Text("\(connection.remoteHost):\(connection.remotePort)").font(.callout.monospaced()).textSelection(.enabled)
+                                    Text(connection.proto).font(AOMFont.caption.monospaced()).foregroundStyle(AOMColor.textSecondary).frame(width: 46, alignment: .leading)
+                                    Text("\(connection.remoteHost):\(connection.remotePort)").font(AOMFont.mono).textSelection(.enabled)
                                     Spacer()
                                     if !connection.state.isEmpty { Text(connection.state).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
                                 }
                             }
                         } label: {
                             HStack {
-                                Text(process.name).font(.callout.weight(.medium))
-                                Text("\(process.pid)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(process.name).font(AOMFont.callout.weight(.medium))
+                                Text("\(process.pid)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
                                 Spacer()
-                                Text("\(process.connections.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
                                     .accessibilityLabel("\(process.connections.count) connections")
                                 Button("Quit") { map.quit(pid: process.pid) }.controlSize(.small)
                                     .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
@@ -98,13 +98,13 @@ struct BluetoothBatteriesView: View {
             }
             if batteries.devices.isEmpty {
                 Text(batteries.lastRead == nil ? "Reading…" : "No Bluetooth devices report a battery level.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             }
             ForEach(batteries.devices) { device in
                 HStack(spacing: 10) {
                     Image(systemName: BluetoothBatteries.symbol(device.kind)).frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(device.name).font(.callout.weight(.medium))
+                        Text(device.name).font(AOMFont.callout.weight(.medium))
                         Text(device.connected ? "Connected" : "Last seen").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                     }
                     Spacer()
@@ -116,7 +116,7 @@ struct BluetoothBatteriesView: View {
                                 .scaleEffect(0.6)
                                 .frame(width: 34, height: 34)
                             Text(level.part.isEmpty ? "\(level.percent)%" : "\(level.part.prefix(1)) \(level.percent)%")
-                                .font(.caption2.monospacedDigit())
+                                .font(AOMFont.caption.monospacedDigit())
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(level.part.isEmpty ? "Battery" : level.part) \(level.percent) percent")

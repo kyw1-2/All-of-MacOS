@@ -200,7 +200,8 @@ struct AOMMenuBarCraftPanel: View {
                     .accessibilityHidden(true)
                 Text("All of MacOS").font(AOMFont.headline.weight(.semibold))
                 Text(isEngineRunning ? "Running" : "Paused")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(isEngineRunning ? AOMColor.textSecondary : AOMColor.warningText)
             }
             .accessibilityElement(children: .combine)
             Spacer()
@@ -208,6 +209,7 @@ struct AOMMenuBarCraftPanel: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .help(isEngineRunning ? "Pause All of MacOS" : "Resume All of MacOS")
         }
     }
 
@@ -244,7 +246,7 @@ struct AOMMenuBarCraftPanel: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(AOMMenuBarPanelStyle.controlFill, in: AOMMenuBarPanelStyle.row)
     }
 
     private func move(_ delta: Int) {
@@ -276,11 +278,11 @@ struct AOMMenuBarCraftPanel: View {
                         query = ""
                     } label: {
                         row(symbol: result.symbol, title: result.title, subtitle: result.subtitle)
-                            .background(index == selectedResult ? Color.accentColor.opacity(0.16) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(index == selectedResult ? AOMMenuBarPanelStyle.selectionFill : .clear,
+                                        in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.selectionRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .aomCalmHover(radius: 8)
+                    .aomCalmHover(radius: AOMMenuBarPanelStyle.selectionRadius)
                 }
             }
         }
@@ -309,6 +311,7 @@ struct AOMMenuBarCraftPanel: View {
     /// still slide in under their row, as since 7.24.1).
     private var mainBody: some View {
         VStack(spacing: 10) {
+            if !isEngineRunning { pausedLine }
             sessionsOrChips
             if let sound { soundStrip(sound) }
             if !pinnedActions.isEmpty { quickActionRow }
@@ -322,10 +325,36 @@ struct AOMMenuBarCraftPanel: View {
                     }
                 }
             }
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
         }
+    }
+
+    /// 7.40 (design-7.39 §5.4, left open): with AOM paused the panel says so
+    /// on its first line, with the way back beside it — before, only the
+    /// header's small "Paused" and a switch said it.
+    private var pausedLine: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "pause.circle.fill")
+                .font(AOMFont.callout.weight(.semibold))
+                .foregroundStyle(AOMColor.warning)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("All of MacOS is paused").font(AOMFont.callout.weight(.semibold))
+                Text("Gestures, snapping, clipboard and automations are off")
+                    .font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Button("Resume", action: onToggleMaster)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .accessibilityHint("Turns gestures, snapping, clipboard and automations back on")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(AOMMenuBarPanelStyle.wash(AOMColor.warning), in: AOMMenuBarPanelStyle.row)
     }
 
     /// The pinned actions without the ones a tool row already runs.
@@ -383,7 +412,7 @@ struct AOMMenuBarCraftPanel: View {
             .accessibilityValue(Text(tile.subtitle))
         }
         .padding(.horizontal, 8)
-        .aomCalmHover(radius: 10)
+        .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
     }
 
     @ViewBuilder private var sessionsOrChips: some View {
@@ -396,7 +425,8 @@ struct AOMMenuBarCraftPanel: View {
                             .foregroundStyle(session.tint)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(session.title).font(AOMFont.callout.weight(.semibold))
-                            Text(session.detail).font(Font.caption).foregroundStyle(AOMCraftColor.inkSecondary)
+                            // 7.40: Caption is 10 pt; nothing in a sentence goes below 11 (DESIGN.md, Type).
+                            Text(session.detail).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
                         }
                         Spacer()
                         Button(session.stopLabel, action: session.onStop)
@@ -405,7 +435,7 @@ struct AOMMenuBarCraftPanel: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
-                    .background(session.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(AOMMenuBarPanelStyle.wash(session.tint), in: AOMMenuBarPanelStyle.row)
                 }
             }
         } else if !idleChips.isEmpty {
@@ -416,7 +446,7 @@ struct AOMMenuBarCraftPanel: View {
                             .font(AOMFont.caption.weight(.medium))
                             .padding(.horizontal, 10)
                             .frame(height: 26)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .aomCalmHover(radius: 13)
@@ -481,7 +511,7 @@ struct AOMMenuBarCraftPanel: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
     private var clipStrip: some View {
@@ -528,7 +558,7 @@ struct AOMMenuBarCraftPanel: View {
             }
         }
         .padding(6)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
     private var quickActionRow: some View {
@@ -544,10 +574,10 @@ struct AOMMenuBarCraftPanel: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.row)
                 }
                 .buttonStyle(.plain)
-                .aomCalmHover(radius: 10)
+                .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
                 .help(item.title)
             }
         }
@@ -562,7 +592,7 @@ struct AOMMenuBarCraftPanel: View {
                     .font(AOMFont.caption.weight(.semibold))
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
             }
             .buttonStyle(.plain)
             .keyboardShortcut("o", modifiers: .command)
@@ -651,7 +681,28 @@ struct AOMMenuBarCraftPanel: View {
             }
         }
         .padding(8)
-        .background(tile.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AOMMenuBarPanelStyle.wash(tile.tint), in: AOMMenuBarPanelStyle.group)
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
+}
+
+/// 7.40: the panel's surfaces, named once. Twelve fills and corners were
+/// written in place, with five near-identical opacities (0.04 to 0.07) and
+/// three tint washes (0.10, 0.13); a group, a control and a wash are one each.
+enum AOMMenuBarPanelStyle {
+    /// Groups of rows: the module list, the sound strip, recent copies, the battery.
+    static let groupRadius: CGFloat = AOMRadius.card
+    static let groupFill = Color.primary.opacity(0.05)
+    /// Fields and chips: the search field, the idle chips, Open All of MacOS.
+    static let controlFill = Color.primary.opacity(0.065)
+    /// A row inside the panel: a live session, a quick action, a module row's hover.
+    static let rowRadius: CGFloat = AOMCraftRadius.row
+    /// The selected search result.
+    static let selectionFill = Color.accentColor.opacity(0.16)
+    static let selectionRadius: CGFloat = AOMCraftRadius.control
+
+    static var group: RoundedRectangle { RoundedRectangle(cornerRadius: groupRadius, style: .continuous) }
+    static var row: RoundedRectangle { RoundedRectangle(cornerRadius: rowRadius, style: .continuous) }
+    /// A tool's or a state's colour behind its own row.
+    static func wash(_ tint: Color) -> Color { tint.opacity(0.12) }
 }

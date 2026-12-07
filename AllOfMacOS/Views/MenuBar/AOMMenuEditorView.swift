@@ -338,8 +338,8 @@ struct AOMMenuEditorView: View {
                         .padding(.vertical, 5).padding(.horizontal, 8)
                         .background(panelSelection == id ? AOMColor.accent.opacity(0.16) : .clear,
                                     in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .onTapGesture { panelSelection = id }
+                        .aomTapTarget(cornerRadius: AOMRadius.control, isSelected: panelSelection == id) { panelSelection = id }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .padding(4)
@@ -406,11 +406,12 @@ struct AOMMenuEditorView: View {
                 switch entry.kind {
                 case .separator: Divider().padding(.vertical, 3)
                 case .group:
-                    previewLine(entry.title ?? "Group", symbol: "folder", trailing: "chevron.right").onTapGesture { selection = entry.id }
+                    previewLine(entry.title ?? "Group", symbol: "folder", trailing: "chevron.right")
+                        .aomTapTarget(isSelected: selection == entry.id) { selection = entry.id }
                 case .command:
                     let command = entry.command.flatMap { index[$0] }
                     previewLine(entry.title ?? command?.title ?? "", symbol: command?.symbol ?? "circle", trailing: nil)
-                        .onTapGesture { selection = entry.id }
+                        .aomTapTarget(isSelected: selection == entry.id) { selection = entry.id }
                 }
             }
             if !shown.isEmpty { Divider().padding(.vertical, 3) }

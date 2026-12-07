@@ -583,8 +583,7 @@ final class PaletteAIChat: ObservableObject {
         let cli = agent ?? .claude
         let session = agent != nil ? sessions[cli] : nil
         let command = cli.terminalCommand(session: session, prompt: session == nil ? lastQuestion : nil, model: model.model)
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/AllOfMacOS/AI", isDirectory: true)
+        let folder = AOMSupportDirectory.folder("AI")
         let file = folder.appendingPathComponent("continue-\(cli.rawValue).command")
         // 7.27: the file (which quotes the last question) removes itself once
         // Terminal has read it, and the AI folder is private to the user.

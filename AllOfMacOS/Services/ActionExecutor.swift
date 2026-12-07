@@ -2,6 +2,7 @@ import AOMCore
 import Foundation
 import AppKit
 import Carbon
+import os
 
 class ActionExecutor {
     // Hook for testing — when set, actions call this instead of performing real work
@@ -352,7 +353,7 @@ class ActionExecutor {
                                       isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         guard !isCancelled() else { completion(false); return }
         let action = WorkflowVariables.interpolated(action)
-        NSLog("[ActionExecutor] Executing: %@", action.actionType.rawValue)
+        ActionExecutor.log.debug("Executing \(action.actionType.rawValue, privacy: .public)")
         GestureLog.shared.logFromAnyThread("Executing: \(action.actionType.rawValue)\(actionDetail(action))", level: .action)
 
         // If test hook is set, call it and return
@@ -877,6 +878,8 @@ class ActionExecutor {
                        y: (point.y - visible.minY) / visible.height)
     }
 
+    /// Debug-level only: these lines describe what the user triggers.
+    nonisolated static let log = AOMApp.log("actions")
     private static let navigationMenuQueue = DispatchQueue(label: "com.kyw.allofmacos.navigation-menu", qos: .userInitiated)
 
     private static func sendNavigationShortcut(keyCode: UInt16, flags: NSEvent.ModifierFlags,
@@ -948,9 +951,9 @@ class ActionExecutor {
         keyDown.post(tap: tapPoint)
         // Posting order is preserved by the event queue; no UI-thread sleep.
         keyUp.post(tap: tapPoint)
-        NSLog("[ActionExecutor] CGEvent[%@] posted keyCode=%d flags=%llu front=%@",
-              label, keyCode, cgFlags.rawValue,
-              NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "nil")
+        // 7.40: was NSLog, which wrote every synthesized key code, its
+        // modifiers and the app in front to the persistent system log.
+        ActionExecutor.log.debug("CGEvent[\(label, privacy: .public)] posted keyCode=\(keyCode, privacy: .private) flags=\(cgFlags.rawValue, privacy: .private)")
         GestureLog.shared.logFromAnyThread("CGEvent[\(label)] posted keyCode=\(keyCode)", level: .fire)
         guard ActionPermissions.canPostEvents else {
             GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error)
@@ -1147,8 +1150,7 @@ class ActionExecutor {
     private static func sendMediaKey(keyCode: Int32) -> Bool {
         #if DEBUG
         // Test hosts can inspect both events without sending them to the desktop.
-        guard !PresetManager.isRunningTests,
-              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return false }
+        guard !PresetManager.isRunningTests else { return false }
         #endif
         guard ActionPermissions.canPostEvents else {
             GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error)

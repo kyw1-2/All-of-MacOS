@@ -420,7 +420,7 @@ final class CaptureCoordinator {
         }
     }
 
-    static let textLog = Logger(subsystem: "com.kyw.allofmacos", category: "capture-text")
+    static let textLog = AOMApp.log("capture-text")
 
     /// Shared tail of every screen text capture (menu, shortcut, All-In-One).
     private func deliverRecognizedText(_ result: CaptureResult, keepsLineBreaks: Bool) async throws {

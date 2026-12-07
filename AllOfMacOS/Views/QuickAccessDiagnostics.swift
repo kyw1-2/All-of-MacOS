@@ -140,23 +140,23 @@ private struct QuickAccessDiagnosticsView: View {
                         didSwipe: {},
                         isLeftCorner: false)
                         .frame(width: 170, height: 120)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                     Text("Drag this PNG").font(AOMFont.caption)
                 }
                 Image(systemName: "arrow.right")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AOMColor.textSecondary)
                 VStack(spacing: 6) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                             .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [8, 4]))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AOMColor.textSecondary)
                         VStack {
                             Image(systemName: receivedURL == nil ? "square.and.arrow.down" : "checkmark.circle.fill")
                                 .font(.title2)
                             Text(receivedURL == nil ? "Drop here" : "Received valid file")
                                 .font(.callout)
                         }
-                        .foregroundStyle(receivedURL == nil ? Color.secondary : Color.green)
+                        .foregroundStyle(receivedURL == nil ? AOMColor.textSecondary : AOMColor.successText)
                     }
                     .overlay {
                         QuickAccessDropReceiver { url in
@@ -196,7 +196,7 @@ private struct QuickAccessDiagnosticsView: View {
             }
             AOMFootnote("To test other apps, attach to a draft and don’t send it", detail: "For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
                 .font(AOMFont.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AOMColor.textSecondary)
         }
         .padding(20)
         .onAppear(perform: refreshPermissions)

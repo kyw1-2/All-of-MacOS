@@ -94,19 +94,44 @@ public enum PaletteTextDiff {
             // start it when superseded, or convert/publish its cancelled result.
             return myers(a, b, shouldStop: shouldStop)
         }
-        var table = [[Int]](repeating: [Int](repeating: 0, count: m + 1), count: n + 1)
+        // Each distinct line gets a number once and the table compares
+        // numbers (a Dictionary keys lines by the same equality as ==), in one
+        // flat buffer instead of an array per row. Same script, row for row.
+        var numbers: [String: Int32] = [:]
+        numbers.reserveCapacity(n + m)
+        var x = [Int32](), y = [Int32]()
+        x.reserveCapacity(n)
+        y.reserveCapacity(m)
+        for line in a {
+            if let known = numbers[line] { x.append(known) } else {
+                let next = Int32(numbers.count)
+                numbers[line] = next
+                x.append(next)
+            }
+        }
+        for line in b {
+            if let known = numbers[line] { y.append(known) } else {
+                let next = Int32(numbers.count)
+                numbers[line] = next
+                y.append(next)
+            }
+        }
+        let width = m + 1
+        var table = [Int32](repeating: 0, count: (n + 1) * width)
         for i in stride(from: n - 1, through: 0, by: -1) {
             // 7.16 (GPT V15): a superseded comparison stops between rows.
             if i % 64 == 0, shouldStop() { return [] }
+            let row = i * width, below = row + width
+            let line = x[i]
             for j in stride(from: m - 1, through: 0, by: -1) {
-                table[i][j] = a[i] == b[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
+                table[row + j] = line == y[j] ? table[below + j + 1] + 1 : max(table[below + j], table[row + j + 1])
             }
         }
         var ops: [LineChange] = []
         var i = 0, j = 0
         while i < n, j < m {
-            if a[i] == b[j] { ops.append(.same(a[i])); i += 1; j += 1 }
-            else if table[i + 1][j] >= table[i][j + 1] { ops.append(.removed(a[i])); i += 1 }
+            if x[i] == y[j] { ops.append(.same(a[i])); i += 1; j += 1 }
+            else if table[(i + 1) * width + j] >= table[i * width + j + 1] { ops.append(.removed(a[i])); i += 1 }
             else { ops.append(.added(b[j])); j += 1 }
         }
         while i < n { ops.append(.removed(a[i])); i += 1 }

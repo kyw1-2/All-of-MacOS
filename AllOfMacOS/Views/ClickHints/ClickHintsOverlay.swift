@@ -236,7 +236,7 @@ final class ClickHintsSession {
             views[display.id] = view
             panelOrigins[display.id] = area.origin
         }
-        if keyDisplay == nil || panels[keyDisplay!] == nil { keyDisplay = panels.keys.sorted().first }
+        if keyDisplay.map({ panels[$0] == nil }) ?? true { keyDisplay = panels.keys.min() }
 
         translator = ClickHintsLayoutTranslator()
         redraw()

@@ -83,7 +83,7 @@ final class PaletteShortcutSheet {
 
     /// At launch (PaletteModule.start): installs the monitors when the switch is on.
     func start() {
-        guard isEnabled, monitors.isEmpty, !PresetManager.isUIPreview, NSClassFromString("XCTestCase") == nil else { return }
+        guard isEnabled, monitors.isEmpty, !PresetManager.isUIPreview, !AOMSupportDirectory.isRunningTests else { return }
         install()
     }
 

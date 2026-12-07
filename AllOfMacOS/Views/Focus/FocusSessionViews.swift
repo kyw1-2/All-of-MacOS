@@ -240,7 +240,7 @@ struct FocusWeekChart: View {
             // colour — today in full, earlier days lighter (as documented).
             BarMark(x: .value("Day", day.day, unit: .day), y: .value("Minutes", day.minutes), width: .ratio(0.55))
                 .foregroundStyle(day.day == today ? AOMModule.focus.hue : AOMModule.focus.hue.opacity(0.45))
-                .cornerRadius(3)
+                .cornerRadius(AOMRadius.keycap)
         }
         .chartYScale(domain: 0...max(30, peak))
         .chartXAxis {

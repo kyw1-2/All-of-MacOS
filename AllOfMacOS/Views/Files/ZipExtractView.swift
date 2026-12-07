@@ -227,8 +227,9 @@ struct ZipExtractView: View {
                                 Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
                             }
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.toggle(entry) }
+                        .aomTapTarget(isSelected: model.picked.contains(entry.id)) { model.toggle(entry) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
                     }
                     TableColumn("Folder in the Archive") { entry in
                         Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textSecondary)

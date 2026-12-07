@@ -33,8 +33,7 @@ public final class ScratchpadStore: ObservableObject {
     private var saveWork: DispatchWorkItem?
 
     public init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/Scratchpad/notes.json")
+        self.fileURL = fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json")
         load()
         selection = notes.first?.id
     }

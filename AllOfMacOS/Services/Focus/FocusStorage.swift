@@ -1,4 +1,8 @@
+import AOMCore
 import Foundation
+import os
+
+private let focusLog = AOMApp.log("focus")
 
 /// Where Focus keeps its files, and small JSON helpers.
 ///
@@ -18,13 +22,8 @@ enum FocusStorage {
         if let preview = PresetManager.previewDirectory {
             return preview.appendingPathComponent(folderName, isDirectory: true)
         }
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory
-                .appendingPathComponent("AOMTestFocus-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("AllOfMacOS", isDirectory: true)
-            .appendingPathComponent(folderName, isDirectory: true)
+        if PresetManager.isRunningTests { return AOMSupportDirectory.testFolder("Focus") }
+        return AOMSupportDirectory.folder(folderName)
     }
 
     /// For files that hold no history (the timer's state): anything that
@@ -92,7 +91,7 @@ enum FocusStorage {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
             } catch {
-                NSLog("[AOM] Focus could not save %@: %@", name, error.localizedDescription)
+                focusLog.error("Focus could not save \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -127,7 +126,7 @@ enum AOMCheckedFile {
         }
         if let value = try? decode(data) { return .loaded(value) }
         let directory = url.deletingLastPathComponent()
-        let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
+        let stamp = AOMFormatters.iso8601.string(from: now).replacingOccurrences(of: ":", with: "-")
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension.isEmpty ? "json" : (name as NSString).pathExtension
         var aside = directory.appendingPathComponent("\(base).unreadable-\(stamp).\(ext)")
@@ -138,7 +137,7 @@ enum AOMCheckedFile {
         }
         do {
             try files.moveItem(at: url, to: aside)
-            NSLog("[AOM] %@ couldn't read %@; kept it as %@", owner, name, aside.lastPathComponent)
+            focusLog.notice("\(owner, privacy: .public) couldn't read \(name, privacy: .public); kept it as \(aside.lastPathComponent, privacy: .public)")
             return .setAside(aside)
         } catch {
             return .blocked(url, "\(name) couldn't be read or set aside, so \(owner) won't save over it.")

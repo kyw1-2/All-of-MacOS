@@ -51,7 +51,7 @@ final class PaletteSession: ObservableObject {
             loadPreviewSamples()
             return
         }
-        guard NSClassFromString("XCTestCase") == nil else { return }
+        guard !AOMSupportDirectory.isRunningTests else { return }
         if let app = Self.previousApp() {
             let version = app.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
             let target = TargetApp(pid: app.processIdentifier, name: app.localizedName ?? "App", bundleID: app.bundleIdentifier,

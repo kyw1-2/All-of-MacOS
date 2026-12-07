@@ -148,6 +148,18 @@ enum FocusModule {
     /// the status board changes at every transition, so observing it is enough.
     static var isSessionActive: Bool { environment.session.timer.run != nil }
 
+    /// 7.40: the menu bar panel's line for the live session — "18 min left",
+    /// "Paused, 18 min left", "Short Break, 4 min left" — in minutes, since the
+    /// panel reads it every 5 s (it said "Running" whatever the state).
+    static var sessionPanelDetail: String? {
+        let session = environment.session
+        guard let run = session.timer.run else { return nil }
+        let left = FocusDurationFormat.short(run.remaining(at: session.now))
+        if run.isPaused { return "Paused, \(left) left" }
+        if run.phase.isBreak { return "\(run.phase.title), \(left) left" }
+        return "\(left) left"
+    }
+
     /// This module's items in the status menu's Productivity section:
     /// "Start Focus · 25 min" or "Stop Focus · 18:22 left", and "Quit Idle
     /// Apps Now" while there are idle-app rules.

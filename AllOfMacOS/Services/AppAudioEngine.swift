@@ -137,7 +137,7 @@ final class AppAudioEngine {
             } else {
                 scheduleSync()
             }
-            NotificationCenter.default.post(name: NSNotification.Name("AOMAudioAppsChanged"), object: nil)
+            NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
         }
     }
 
@@ -379,7 +379,7 @@ final class AppAudioEngine {
                 : "Audio output stopped consuming app audio. Native playback restored; use Reconnect to retry."
             if session.isAirPlay { failAirPlay(session, message: message, recover: failure == .output) }
             else { fail(session, message: message) }
-            NotificationCenter.default.post(name: NSNotification.Name("AOMAudioAppsChanged"), object: nil)
+            NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
         }
     }
 
@@ -532,7 +532,7 @@ final class AppAudioEngine {
                 sessionsBefore != Self.sessionSignature(sessions) || errorsBefore != errors
             let watched = isEnabled && !systemSleeping && MainActor.assumeIsolated { AOMUIVisibility.shared.anyWindowVisible }
             if snapshot.announce || changed || watched {
-                NotificationCenter.default.post(name: NSNotification.Name("AOMAudioAppsChanged"), object: nil)
+                NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
             }
         }
         airPlayBypassed = Self.shouldBypassAirPlayCapture(defaultTransport: snapshot.defaultOutputTransport,
@@ -641,7 +641,7 @@ final class AppAudioEngine {
                 }
             }
         }
-        if let affectedUID = cracklingAirPlayUIDs.sorted().first,
+        if let affectedUID = cracklingAirPlayUIDs.min(),
            restartAppAudioAfterCrackle(uid: affectedUID) { return }
         // Playback/process-object disappearance is not application termination.
         for pid in Array(sessions.keys) where snapshot.terminatedPIDs.contains(pid) { stop(pid: pid) }
@@ -1201,7 +1201,7 @@ final class AppAudioEngine {
         // or assumptions about the tap being the last buffer in a mixed device.
         let aggregateDict: [String: Any] = [
             kAudioAggregateDeviceNameKey: "AOM App Audio \(pid)",
-            kAudioAggregateDeviceUIDKey: "com.kyw.allofmacos.tap.\(pid).\(UUID().uuidString)",
+            kAudioAggregateDeviceUIDKey: "\(AOMApp.tapAggregatePrefix)\(pid).\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: tapUID,
@@ -1321,7 +1321,7 @@ final class AppAudioEngine {
         }
         let aggregateDict: [String: Any] = [
             kAudioAggregateDeviceNameKey: "AOM App Audio \(pid)",
-            kAudioAggregateDeviceUIDKey: "com.kyw.allofmacos.tap.\(pid).\(UUID().uuidString)",
+            kAudioAggregateDeviceUIDKey: "\(AOMApp.tapAggregatePrefix)\(pid).\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceMainSubDeviceKey: device.uid,
@@ -1670,4 +1670,12 @@ final class AppAudioEngine {
         AudioHardwareDestroyAggregateDevice(session.aggregateID)
         AudioHardwareDestroyProcessTap(session.tapID)
     }
+}
+
+extension Notification.Name {
+    /// The app-audio rows changed (posted by the engine, observed by the mixer).
+    /// 7.40: one name instead of the string in four places.
+    static let aomAudioAppsChanged = Notification.Name("AOMAudioAppsChanged")
+    /// macOS switched between light and dark (a distributed notification).
+    static let appleInterfaceThemeChanged = Notification.Name("AppleInterfaceThemeChangedNotification")
 }

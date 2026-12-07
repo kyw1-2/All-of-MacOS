@@ -8,6 +8,16 @@ import Foundation
 public enum AOMFormatters {
     private static let lock = NSLock()
 
+    /// 7.40: a running timer's clock — "05:03" under an hour, "1:15:03" past
+    /// it. Recording, Workspace and Capture each wrote "%02d:%02d" and showed
+    /// an hour as "75:00".
+    public static func clock(_ seconds: Int) -> String {
+        let total = max(0, seconds)
+        let hours = total / 3_600, minutes = total / 60 % 60, secs = total % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs)
+                         : String(format: "%02d:%02d", minutes, secs)
+    }
+
     /// File sizes the way Finder shows them (decimal units). 7.38: here, not
     /// in the app's System Tools status, so the core's archive and cleanup
     /// messages can say sizes too.
@@ -54,6 +64,15 @@ public enum AOMFormatters {
     public static let iso8601Fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    /// The same with fractional seconds in the local zone (diagnostic marks;
+    /// 7.40: two files built their own).
+    public static let iso8601FractionalLocal: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.timeZone = .current
         return formatter
     }()
 

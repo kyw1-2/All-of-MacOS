@@ -1,3 +1,45 @@
+## [7.40.0] - 2026-12-05 — One name for the app's folder and identity, logs that keep private things private, and rows VoiceOver can press
+
+An overhaul pass over hard-coded values, logging, formatting and accessibility. No feature changes; Time Tracking's data moves once into the app's own folder.
+
+### Screens (the four §5.4 items 7.39 left open, and more)
+
+- **Capture: Record Screen is the primary button**: it is the one filled red button among the capture modes, so the capture that keeps running reads apart from the one-shot ones; while recording it goes back to plain and disabled.
+- **Timers past an hour**: the recording bar, Capture's banner and Workspace's recording card showed an hour as "75:00"; one clock (`AOMFormatters.clock`) says "1:15:00", and VoiceOver reads "1 hour 15 minutes" instead of digits.
+- **Recording bar on the design tokens**: the system red and fixed fonts became `AOMColor.recording` and `AOMFont`; Pause, Resume and Discard have VoiceOver names.
+- **Menu bar panel says when AOM is paused**: a first line "All of MacOS is paused" with Resume beside it, instead of only a small grey "Paused" in the header (now in warning colour). A focus session reads "18 min left", "Paused, 18 min left" or "Short Break, 4 min left" instead of "Running".
+- **Menu bar panel surfaces named once**: twelve fills and corners written in place (five opacities between 0.04 and 0.07, three tint washes) are `AOMMenuBarPanelStyle`'s group, control, row and wash; the battery row uses the same group surface; a session's detail is no longer below 11 pt.
+- **Clipboard: search by meaning is a switch you can see**: a sparkle button beside the search field turns it on and off (it writes the "~" the field always understood); the placeholder no longer has to explain "~".
+- **Empty states invite**: Scratchpad and Floating Menus use the shared empty state with their New Note and New Menu actions; the annotation layer list says to pick a tool and drag.
+- **Storage map**: the Map and Rings choices have names VoiceOver reads.
+- **Corners, one set of names**: 46 corners written as numbers in the views (4, 5, 6, 12, 14) are `AOMRadius` keycap, control, well, card and panel, and 37 that were drawn as plain circular arcs are continuous like the rest of macOS (36 files; `AOM740Tests` keeps it so).
+- **Status colours from the palette**: the "Copied" tick in the launcher's code blocks and the drop check in Quick Access diagnostics use `AOMColor.successText` (readable in light mode and high contrast) instead of `Color.green`; the meeting prompt's microphone uses `AOMColor.recording`.
+- **Loading is a spinner**: Recent Files and a folder rule's preview showed a grey "…" while loading; both show the small system progress indicator.
+- **Searches that find nothing look alike**: the gesture search says so with the system's search empty state, as Settings does.
+- **Storage map: empty and unreadable folders explain themselves**: the map and the rings show the shared empty state ("Nothing here takes space", "Couldn't be read" with the reason) instead of a grey line, and tile labels are 11 pt with a soft shadow so they stay legible on light tiles.
+- **Files shelf menus**: "Delete “Shelf”" lost its ellipsis (it asks nothing more and offers Undo), is marked destructive and is off for the last shelf instead of answering with a refusal; Clear Shelf is destructive and off when the shelf is empty.
+
+- **Lists name apps, not bundle identifiers**: Window Dimmer's exclusions, Window Pinning's excluded apps and the cheat sheet's app badge said "com.apple.Safari"; they say "Safari" (the identifier stays in the tooltip). `AOMAppDisplayName` looks each one up once, and an app that isn't installed keeps its identifier.
+- **Sheets answer Esc and Return**: the snap zone editor, Restore Layout, the drawing gesture sheet and Highlight Matching Text cancel with Esc and confirm with Return; the cheat sheet's close button has a name and closes with Esc. A doubled button style in the snap editor is gone.
+- **Deleting on a server asks first**: a server has no Trash, so Remote Files' Delete… names the file and asks before anything is removed. Items that only remove ("Remove", "Remove from Shelf", "Remove from Stack", "Remove from Favorites", "Remove from Quick Actions") are destructive in their menus.
+- **Double-click is never the only way**: opening a file in the two-pane browser or Remote Files and copying a Clipboard Studio card are VoiceOver actions too; the two-pane browser's Enclosing Folder and Reload buttons have names.
+- **Empty sides invite**: an empty side of PDF Compare and the cheat sheet for an app with no triggers use the shared empty state with their action.
+- **Capture's recording banner says Discard**, as the recording bar does, marked destructive; its toast says "Recording discarded".
+- **Small text from the type scale**: Connections, the drawing gesture sheet, the gesture preview, Live Touch and the cheat sheet drew 10 pt sentences and faded secondary text; they use `AOMFont` and `AOMColor` (11 pt and up, full secondary contrast), and section titles are title style ("Open Connections").
+
+Not verified on a Mac: the 84-picture `ui-snapshots.yml` set should be compared with 7.39's before release.
+
+- **One Application Support folder**: `AOMSupportDirectory` builds every store's folder (it was built in 27 places, each with its own preview and test fallback). Time Tracking had drifted to an "All of MacOS" folder beside the real one; its files move over once on first launch, and a file already in the new folder is never overwritten.
+- **The app's identity is said once**: `AOMApp` holds the bundle identifier, the preview identifier, the folder and display names and the process-tap device prefix. "Is this app ours" is one check (`AOMApp.isOwn`), so the preview build no longer counts as a foreign app in about 15 places, and output lists hide every tap device.
+- **Logs keep typed keys and paths private**: macro key codes, modifiers and the app in front were written to the system log at the default level and kept; they are debug-level now with the values redacted. 39 `NSLog` calls in 18 files became unified-logging `Logger` channels with private file paths, and gesture logs no longer persist on every swipe or tap.
+- **Capture settings keys in one place**: 17 recording and capture preference keys are constants in `CaptureSettings.PreferenceKey` instead of strings repeated across 8 files (66 uses); the recorder reads the GIF frame rate once.
+- **Times read in your language**: capture history said "5m ago" in English whatever the language and never updated; it is localised and refreshes every minute. Automation rows' "Ran 3 min ago" is localised and never shows a negative time after the clock moves back. The two relative-time helpers are one.
+- **Date formatters are made once**: 11 places built a formatter on every call (one switched a single formatter through 12 formats for each capture file name); they use the shared `AOMFormatters` cache, and the menu bar calendar card's unguarded cache is locked.
+- **One test-host check**: five separate "are tests running" checks are one, evaluated once.
+- **Rows you can press without a mouse**: notes, the menu bar editor, ZIP entries, the storage map, menu bar icons, automation rows, capture history and Capture Studio lists, clipboard cards, drop-shelf rows and annotation layers were click-only. They are buttons to VoiceOver and Full Keyboard Access now, and say which one is selected.
+- **Reduce Motion everywhere**: the folder-rule tester, the annotation background panel and the menu bar setup guide fade instead of sliding, and page buttons no longer animate hover and press.
+- **Smaller fixes**: `min()` instead of sorting for one element (3 places), `contains` instead of filtering to test for emptiness (3), a force unwrap removed, and two notification names repeated in six places are constants.
+
 ## [7.39.0] - 2026-12-04 — Quieter pages: colour in the sidebar, one big title, an Audio bar that belongs
 
 Redesigned against the Oracle design reports (AOM 7.21 상용앱 역공학 UI 분석 §5, the design-apps reference spec): the app had started to look generated again. Ledger: `docs/design-7.39.md`.

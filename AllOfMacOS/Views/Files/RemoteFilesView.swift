@@ -270,6 +270,8 @@ struct RemoteFilesView: View {
     @State private var editingSecret = ""
     @State private var newFolderName = ""
     @State private var askingFolder = false
+    /// 7.40: a server has no Trash, so a delete asks first.
+    @State private var pendingDelete: RemoteItem?
 
     var body: some View {
         HSplitView {
@@ -325,6 +327,14 @@ struct RemoteFilesView: View {
             Button("Create") { model.newFolder(newFolderName); newFolderName = "" }
             Button("Cancel", role: .cancel) {}
         }
+        .confirmationDialog(pendingDelete.map { "Delete “\($0.name)” from the server?" } ?? "",
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { item in
+            Button("Delete", role: .destructive) { model.delete(item) }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: { _ in
+            Text("It's removed from the server, which has no Trash to restore it from.")
+        }
     }
 
     private var browser: some View {
@@ -353,7 +363,7 @@ struct RemoteFilesView: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 .padding(8)
                 .frame(maxWidth: .infinity)
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .dropDestination(for: URL.self) { files, _ in
                     let local = files.filter(\.isFileURL)
                     guard model.busy == nil, !local.isEmpty else { return false }
@@ -377,9 +387,10 @@ struct RemoteFilesView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { item.isFolder ? model.enter(item) : model.download(item) }
+                .accessibilityAction(named: item.isFolder ? "Open" : "Download") { item.isFolder ? model.enter(item) : model.download(item) }
                 .contextMenu {
                     if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
-                    Button("Delete", role: .destructive) { model.delete(item) }
+                    Button("Delete…", role: .destructive) { pendingDelete = item }
                 }
             }
             .frame(minHeight: 200)

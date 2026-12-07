@@ -683,7 +683,7 @@ struct ModernGesturesWorkspace: View {
             .equatable()
             .modifier(FiredFlash(triggerID: trigger.id))
             .id(trigger.id)
-            .onTapGesture { selection.wrappedValue = trigger.id; listFocused = true }
+            .aomTapTarget(isSelected: selectedID == trigger.id) { selection.wrappedValue = trigger.id; listFocused = true }
             .contextMenu { triggerMenu(trigger) }
     }
 
@@ -1563,7 +1563,7 @@ private struct FiredFlash: ViewModifier {
     @Environment(\.aomPageActivity) private var pageActivity
     func body(content: Content) -> some View {
         content
-            .background(AOMColor.success.opacity(flashing ? 0.18 : 0), in: RoundedRectangle(cornerRadius: AOMRadius.control))
+            .background(AOMColor.success.opacity(flashing ? 0.18 : 0), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .onReceive(LiveTouchState.shared.$lastFiredTriggerID.removeDuplicates()) { id in
                 let value = pageActivity.isActive && id == triggerID
                 if flashing != value { flashing = value }

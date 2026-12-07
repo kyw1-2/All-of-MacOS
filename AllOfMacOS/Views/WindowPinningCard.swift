@@ -124,7 +124,7 @@ private struct WindowPinningOptionsView: View {
                     Toggle("Show windows without a title", isOn: $service.options.showUntitledWindows)
                     ForEach(service.options.excludedBundleIDs, id: \.self) { bundle in
                         HStack {
-                            Text(bundle).lineLimit(1)
+                            Text(AOMAppDisplayName.name(bundle)).lineLimit(1).help(bundle)
                             Spacer()
                             Button("Remove") { service.options.excludedBundleIDs.removeAll { $0 == bundle } }
                         }

@@ -27,9 +27,9 @@ struct HardwareCareCard: View {
                 }
                 HStack {
                     if model.sample.fanCount == 0 {
-                        Text("This Mac has no fans.").foregroundStyle(.secondary)
+                        Text("This Mac has no fans.").foregroundStyle(AOMColor.textSecondary)
                     } else if model.sample.fans.isEmpty {
-                        Text("Fan telemetry unavailable.").foregroundStyle(.secondary)
+                        Text("Fan telemetry unavailable.").foregroundStyle(AOMColor.textSecondary)
                     } else {
                         ForEach(model.sample.fans) { fan in
                             Text("Fan \(fan.id + 1): \(fan.rpm, specifier: "%.0f") RPM").monospacedDigit()

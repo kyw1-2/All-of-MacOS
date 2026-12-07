@@ -297,7 +297,7 @@ struct MenuBarHotkeysPane: View {
         HStack(spacing: 8) {
             if let entry = entry(for: key) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 5).fill(model.laneColor)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(model.laneColor)
                     MenuBarItemPicture(entry: entry, height: 14, ink: model.ink)
                 }
                 .frame(width: 34, height: 22)
@@ -512,7 +512,7 @@ struct MenuBarWeatherPane: View {
                     }
                     .font(.body.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     .help(MenuBarWeather.line(previewReading, fields: weather.fields).full)
                     // No reading yet: the line shows sample values, and says so (review 7.11).
                     if weather.current == nil {

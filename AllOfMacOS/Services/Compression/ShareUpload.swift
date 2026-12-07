@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import UniformTypeIdentifiers
 
@@ -107,8 +108,7 @@ enum ShareUpload {
 @MainActor
 final class ClipboardImageOptimizer {
     static let shared = ClipboardImageOptimizer()
-    nonisolated static let originals = URL.applicationSupportDirectory
-        .appendingPathComponent("AllOfMacOS/Compressed Originals", isDirectory: true)
+    nonisolated static let originals = AOMSupportDirectory.folder("Compressed Originals")
     nonisolated static let originalsLifetime: TimeInterval = 7 * 24 * 60 * 60
 
     /// Only a plain image copy is rewritten. An item that also carries other

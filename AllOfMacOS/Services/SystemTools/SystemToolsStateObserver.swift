@@ -21,7 +21,7 @@ final class SystemToolsStateObserver {
                      Notification.Name.NSProcessInfoPowerStateDidChange] {
             observe(.default, name)
         }
-        observe(DistributedNotificationCenter.default(), Notification.Name("AppleInterfaceThemeChangedNotification"))
+        observe(DistributedNotificationCenter.default(), .appleInterfaceThemeChanged)
         bindAudio()
     }
 

@@ -50,7 +50,7 @@ final class WindowManager: ObservableObject {
         // 7.20: one window-server call names the processes that own any
         // ordinary window (any Space); apps without one are not asked over AX.
         let owners = Self.windowOwnerPIDs()
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.bundleIdentifier != "com.kyw.allofmacos" && !app.isHidden {
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !AOMApp.isOwn(app.bundleIdentifier) && !app.isHidden {
             guard let bundle = app.bundleIdentifier, owners?.contains(app.processIdentifier) ?? true else { continue }
             var list: CFTypeRef?
             guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &list) == .success,

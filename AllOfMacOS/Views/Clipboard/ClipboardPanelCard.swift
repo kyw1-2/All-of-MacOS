@@ -101,6 +101,9 @@ struct ClipboardCardView: View, Equatable {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.aomSelected(isSelected))
+            // 7.40: selecting and pasting were click and double-click only.
+            .accessibilityAction(.default) { selectCard() }
+            .accessibilityAction(named: "Paste") { pasteByDoubleClick() }
             .accessibilityIdentifier("PasteStyleClipCard_\(entry.id.uuidString)")
     }
 
@@ -142,7 +145,7 @@ struct ClipboardCardView: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Self.radius))
+        .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         // Paste selects on the first click immediately. An exclusive
         // double-tap gesture made every single click wait for the system
         // double-click interval (~0.5 s) before selecting; both recognisers

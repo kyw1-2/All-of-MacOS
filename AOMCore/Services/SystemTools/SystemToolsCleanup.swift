@@ -140,7 +140,7 @@ public enum CleanupTools {
         guard resolved.pathExtension.lowercased() == "app", let bundle = Bundle(url: resolved),
               let id = bundle.bundleIdentifier else { throw UninstallRefusal.notAnApp }
         if resolved.path.hasPrefix("/System/") || id.hasPrefix("com.apple.") { throw UninstallRefusal.systemApp }
-        if id.hasPrefix("com.kyw.allofmacos") { throw UninstallRefusal.isAOM }
+        if id.hasPrefix(AOMApp.bundleID) { throw UninstallRefusal.isAOM }
         let name = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
         return (id, name ?? app.deletingPathExtension().lastPathComponent)
     }
@@ -308,7 +308,7 @@ extension CleanupTools {
                                              "dev", "us", "uk", "ai", "tv", "eu", "fr", "cc", "pl", "info", "ch", "nl", "se"]
 
     /// Never listed: macOS's own data and AOM's.
-    public static let orphanIgnoredPrefixes = ["com.apple.", "com.kyw.allofmacos"]
+    public static let orphanIgnoredPrefixes = ["com.apple.", AOMApp.bundleID]
 
     /// The bundle ID an entry in ~/Library is named after, without a file
     /// extension, a "group." prefix or a ten-character team prefix; nil when

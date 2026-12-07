@@ -1,5 +1,8 @@
 import AppKit
 import IOKit.hid
+import os
+
+private let sideButtonLog = AOMApp.log("mouse")
 
 /// Some composite receivers (including UGREEN 2b89:0912) expose mouse and
 /// Consumer AC Back/Forward on a vendor-primary HID collection. Do not match
@@ -60,7 +63,7 @@ public final class MouseSideButtonHID {
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         let result = openManager(manager)
         if result != kIOReturnSuccess {
-            NSLog("[MouseSideButtonHID] Cannot observe side buttons (%d); check Input Monitoring permission", result)
+            sideButtonLog.error("Cannot observe side buttons (\(result)); check Input Monitoring permission")
             // Do not retain a failed manager: start() must be able to retry.
             stop()
         }

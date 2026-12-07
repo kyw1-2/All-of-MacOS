@@ -84,7 +84,7 @@ struct FilesFavoriteRow: View {
                 }
                 .padding(AOMSpace.x1)
                 .foregroundStyle(selected ? Color.white : AOMColor.text)
-                .background(selected ? AOMColor.selection : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well))
+                .background(selected ? AOMColor.selection : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -196,7 +196,7 @@ struct FilesShelfSection: View {
                 }
                 HStack(spacing: AOMSpace.x2) {
                     Spacer()
-                    Button("Clear Shelf") { remove(shelf.items) }
+                    Button("Clear Shelf", role: .destructive) { remove(shelf.items) }
                 }
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x2)
@@ -264,11 +264,13 @@ struct FilesShelfItemRow: View {
             }
             Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
             Divider()
-            Button("Remove from Shelf", action: remove)
+            Button("Remove from Shelf", role: .destructive, action: remove)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(item.name)
         .accessibilityValue(exists ? FilesShelfView.detail(item) : "Not found")
+        // 7.40: opening took a double-click, which assistive technology can't send.
+        .accessibilityAction(named: "Open") { FilesFileActions.open([item.url]) }
         .accessibilityAction(named: "Quick Look", quickLook)
         .accessibilityAction(named: "Remove from Shelf", remove)
     }
@@ -352,9 +354,8 @@ struct FilesRecentList: View {
     var body: some View {
         VStack(spacing: 0) {
             if !loaded {
-                Text("…")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
+                ProgressView()
+                    .controlSize(.small)
                     .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                     .accessibilityLabel("Loading")
             } else if !readable {

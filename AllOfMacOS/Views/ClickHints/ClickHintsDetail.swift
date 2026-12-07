@@ -472,7 +472,7 @@ struct ClickHintsAppRow: View {
         .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
         .contentShape(Rectangle())
         .contextMenu {
-            Button("Remove") { remove() }
+            Button("Remove", role: .destructive) { remove() }
             if let url = ClickHintsAppInfo.url(bundleID) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }

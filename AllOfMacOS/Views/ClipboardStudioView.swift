@@ -531,7 +531,7 @@ struct ClipboardStudioView: View {
 
     /// AOM itself: items it makes (text it writes, edited images) carry the
     /// release bundle ID; copies from its own windows carry the running one.
-    private static let ownBundleIDs = Set(["com.kyw.allofmacos", Bundle.main.bundleIdentifier].compactMap { $0 })
+    private static let ownBundleIDs = AOMApp.ownBundleIDs.union([Bundle.main.bundleIdentifier].compactMap { $0 })
 
     /// The source a list row names. AOM's own items name none, so rows don't
     /// all repeat "All of MacOS"; the preview pane still shows the source.
@@ -798,7 +798,7 @@ struct ClipboardStudioView: View {
             }, onDelete: { if let now = liveEntry(addressedTo: entry.id) { delete(now) } })
             .overlay {
                 if target.selected == entry.id {
-                    RoundedRectangle(cornerRadius: AOMRadius.card).strokeBorder(AOMColor.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -898,7 +898,7 @@ struct ClipboardStudioView: View {
                 }
             }
             .padding(AOMSpace.x0_5)
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control))
+            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .fixedSize()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Clipboard type filter")
@@ -959,7 +959,7 @@ struct ClipboardStudioView: View {
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
             .background(selected ? AOMColor.surface : (iconOnly ? Color.clear : AOMColor.track),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control))
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1226,6 +1226,7 @@ private struct ClipboardStudioCard: View {
         .aomAnimation(.quick, value: isHovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.kind.displayName): \(ClipboardSecretDisplay.title(entry))")
+        .accessibilityAction(named: "Copy", onCopy)
     }
 
     fileprivate static func isLikelyCode(_ text: String) -> Bool {

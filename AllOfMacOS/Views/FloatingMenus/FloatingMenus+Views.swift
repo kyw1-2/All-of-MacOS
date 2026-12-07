@@ -98,7 +98,7 @@ struct FloatingMenuEditor: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(menu.name).font(AOMFont.body).lineLimit(1)
                             Text("\(menu.items.count) item\(menu.items.count == 1 ? "" : "s") · \(Self.placementTitle(menu.placement))")
-                                .font(AOMFont.callout).foregroundStyle(.secondary).lineLimit(1)
+                                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                         }
                         .padding(.vertical, AOMSpace.x0_5)
                         .tag(menu.id)
@@ -115,7 +115,11 @@ struct FloatingMenuEditor: View {
                 .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
                 .overlay {
                     if store.menus.isEmpty {
-                        Text("No menus yet").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                        // 7.40: an invitation with its action, not a grey line.
+                        AOMEmptyState("No menus yet", systemImage: "filemenu.and.selection",
+                                      message: "A menu of your actions that opens anywhere.") {
+                            Button("New Menu") { select(nil, makingNew: true) }
+                        }
                     }
                 }
             }, footer: {
@@ -192,7 +196,7 @@ struct FloatingMenuEditor: View {
                     AOMSettingRow("Columns") {
                         // The row hides control labels, so the value sits beside the stepper.
                         HStack(spacing: AOMSpace.x2) {
-                            Text(draft.columns.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                            Text(draft.columns.formatted()).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
                             Stepper("Columns", value: $draft.columns, in: 1...6).labelsHidden()
                                 .accessibilityValue(draft.columns.formatted())
                         }
@@ -426,7 +430,7 @@ struct FloatingSliderBindingFields: View {
         Picker("Drives", selection: field(\.target)) {
             ForEach(ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
         }
-        Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(.secondary)
+        Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
         if binding?.target == .appVolume {
             TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
         }

@@ -226,10 +226,7 @@ enum SystemTriggerKind: Codable, Hashable {
         return sorted.map { symbols[$0] }.joined(separator: ", ")
     }
 
-    private static func appName(_ bundleID: String) -> String {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
-        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-    }
+    private static func appName(_ bundleID: String) -> String { AOMAppDisplayName.name(bundleID) }
 }
 
 enum TriggerInput: Codable, Hashable {

@@ -676,17 +676,14 @@ enum CaptureNaming {
         guard !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return ""
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = utc ? TimeZone(secondsFromGMT: 0)! : .current
-        f.dateFormat = "yyyy-MM-dd"
-        let dateString = f.string(from: date)
-        f.dateFormat = "HH.mm.ss"
-        let timeString = f.string(from: date)
+        // 7.40: cached formatters, one per pattern and zone, instead of a new
+        // one re-pointed at a dozen patterns for every capture.
+        let zone = utc ? TimeZone(secondsFromGMT: 0)! : TimeZone.current
         func datePart(_ format: String) -> String {
-            f.dateFormat = format
-            return f.string(from: date)
+            AOMFormatters.date(format, timeZone: zone).string(from: date)
         }
+        let dateString = datePart("yyyy-MM-dd")
+        let timeString = datePart("HH.mm.ss")
         let substitutions: [String: String] = [
             "{prefix}": prefix, "{date}": dateString, "{time}": timeString,
             "{datetime}": dateString + " at " + timeString,
@@ -713,14 +710,14 @@ enum CaptureNaming {
     }
 
     static func defaultName(for result: CaptureResult, prefix: String = "Screenshot") -> String {
-        let pattern = UserDefaults.standard.string(forKey: "AOMCaptureFilenameTemplate") ?? ""
+        let pattern = UserDefaults.standard.string(forKey: CaptureSettings.PreferenceKey.filenameTemplate) ?? ""
         if !pattern.isEmpty {
             let named = templateName(pattern, date: result.capturedAt,
                                      kind: result.kind.displayName,
                                      windowTitle: result.windowTitle,
                                      width: result.image.width, height: result.image.height,
                                      prefix: prefix,
-                                     utc: UserDefaults.standard.bool(forKey: "AOMCaptureFilenameUTC"))
+                                     utc: UserDefaults.standard.bool(forKey: CaptureSettings.PreferenceKey.filenameUTC))
             if !named.isEmpty { return named }
         }
         let stamp = formatter.string(from: result.capturedAt)

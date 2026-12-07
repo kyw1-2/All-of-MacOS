@@ -22,7 +22,7 @@ public enum CaptureColorProfile: String, CaseIterable, Identifiable, Sendable {
 
 extension CaptureSettings {
     public static var colorProfile: CaptureColorProfile {
-        get { CaptureColorProfile(rawValue: UserDefaults.standard.string(forKey: "AOMCaptureColorProfile") ?? "") ?? .display }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "AOMCaptureColorProfile") }
+        get { CaptureColorProfile(rawValue: UserDefaults.standard.string(forKey: PreferenceKey.colorProfile) ?? "") ?? .display }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: PreferenceKey.colorProfile) }
     }
 }

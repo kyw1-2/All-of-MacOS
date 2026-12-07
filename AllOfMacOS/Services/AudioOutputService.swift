@@ -68,7 +68,7 @@ final class AudioOutputService {
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &output, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
             let uid = string(id, kAudioDevicePropertyDeviceUID)
-            guard !uid.isEmpty, !uid.hasPrefix("com.kyw.allofmacos.tap.") else { return nil }
+            guard !uid.isEmpty, !uid.hasPrefix(AOMApp.tapAggregatePrefix) else { return nil }
             return AudioOutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName))
         }
     }
@@ -543,7 +543,7 @@ extension AudioOutputService {
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &input, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
             let uid = string(id, kAudioDevicePropertyDeviceUID)
-            guard !uid.isEmpty, !uid.hasPrefix("com.kyw.allofmacos.tap.") else { return nil }
+            guard !uid.isEmpty, !uid.hasPrefix(AOMApp.tapAggregatePrefix) else { return nil }
             return AudioOutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName))
         }
     }

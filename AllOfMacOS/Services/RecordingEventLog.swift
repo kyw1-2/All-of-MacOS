@@ -1,4 +1,8 @@
+import AOMCore
 import Foundation
+import os
+
+private let recordingEventLogger = AOMApp.log("recording")
 
 /// A small persistent record of how screen recordings ended, added with the
 /// 2026-10-28 audit's recording work (F06). Until 3.3.1 a failed,
@@ -17,13 +21,7 @@ enum RecordingEventLog {
 
     /// Tests and UI previews never write into the real Application Support.
     static var defaultDirectory: URL {
-        if let preview = PresetManager.previewDirectory { return preview.appendingPathComponent("Diagnostics", isDirectory: true) }
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory.appendingPathComponent(
-                "AOMTestDiagnostics-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/Diagnostics", isDirectory: true)
+        AOMSupportDirectory.resolve("Diagnostics", preview: PresetManager.previewDirectory)
     }
 
     static func record(_ event: String, file: URL?, detail: String = "",
@@ -51,7 +49,7 @@ enum RecordingEventLog {
             try (lines.joined(separator: "\n") + "\n").write(to: target, atomically: true, encoding: .utf8)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         } catch {
-            NSLog("[AOM] Recording event log not written: %@", error.localizedDescription)
+            recordingEventLogger.error("Recording event log not written: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

@@ -358,9 +358,7 @@ struct AddTriggerSheet: View {
                 }
                 .overlay {
                     if filteredGestures.isEmpty {
-                        Text("No gesture matches “\(gestureSearch)”.")
-                            .font(AOMFont.body)
-                            .foregroundStyle(AOMColor.textSecondary)
+                        ContentUnavailableView.search(text: gestureSearch)
                     }
                 }
             }

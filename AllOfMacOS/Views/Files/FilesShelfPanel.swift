@@ -888,7 +888,10 @@ struct FilesShelfView: View {
                 }
                 .disabled(store.items.isEmpty)
                 Divider()
-                Button("Delete “\(active.name)”…") { controller.deleteShelf(active.id) }
+                // 7.40: no ellipsis — deleting asks nothing more and offers Undo;
+                // the last shelf can't go, so the item is off rather than a refusal toast.
+                Button("Delete “\(active.name)”", role: .destructive) { controller.deleteShelf(active.id) }
+                    .disabled(store.shelves.count < 2)
             }
         } label: {
             // One Text with inline symbols: a borderless menu's label draws a
@@ -959,6 +962,9 @@ struct FilesShelfView: View {
             .accessibilityLabel(item.name)
             .accessibilityValue(exists ? (selected ? "Selected" : "") : "Not found")
             .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+            // 7.40: select and open without the pointer (both were click-only).
+            .accessibilityAction(.default) { controller.select(item, modifiers: []) }
+            .accessibilityAction(named: "Open") { FilesFileActions.open([item.url]) }
             .accessibilityAction(named: "Quick Look") { model.selection = [item.id]; controller.quickLook() }
             .accessibilityAction(named: "Remove from Shelf") { controller.remove([item.id]) }
     }
@@ -1003,7 +1009,7 @@ struct FilesShelfView: View {
             Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
         }
         Divider()
-        Button("Remove from Shelf") { controller.remove([item.id]) }
+        Button("Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
     }
 
     static func detail(_ item: FilesShelfItem) -> String {
@@ -1106,7 +1112,7 @@ struct FilesShelfView: View {
                 }
                 Divider()
                 Button("Remove from Shelf") { controller.remove() }.disabled(model.selection.isEmpty)
-                Button("Clear Shelf") { controller.clear() }
+                Button("Clear Shelf", role: .destructive) { controller.clear() }.disabled(store.items.isEmpty)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(AOMFont.body.weight(.medium))

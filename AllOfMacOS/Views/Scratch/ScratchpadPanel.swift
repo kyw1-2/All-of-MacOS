@@ -145,14 +145,11 @@ struct ScratchpadView: View {
             if let note = selected {
                 editor(note)
             } else {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Text("No notes yet").font(AOMFont.headline)
-                    Text("⌘N for a new note. A line ending in = shows its answer.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                // 7.40: the shared empty state (glyph, title, one line, the action).
+                AOMEmptyState("No notes yet", systemImage: "note.text",
+                              message: "⌘N for a new note. A line ending in = shows its answer.") {
                     Button("New Note") { store.add(); editorFocused = true }
-                    Spacer()
                 }
-                .frame(maxWidth: .infinity)
             }
         }
         .background(.regularMaterial)
@@ -160,7 +157,7 @@ struct ScratchpadView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "note.text").foregroundStyle(.secondary)
+            Image(systemName: "note.text").foregroundStyle(AOMColor.textSecondary)
             Text("Scratchpad").font(AOMFont.section)
             Spacer()
             Button { store.add(); editorFocused = true } label: { Image(systemName: "square.and.pencil") }
@@ -186,14 +183,14 @@ struct ScratchpadView: View {
                         Circle().fill(Self.color(note.color)).frame(width: 8, height: 8)
                         Text(note.title).lineLimit(1).font(.callout)
                         Spacer()
-                        if note.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary) }
+                        if note.pinned { Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("Pinned") }
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(note.id == store.selection ? Color.accentColor.opacity(0.18) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                    .onTapGesture { store.selection = note.id }
+                                in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                    .aomTapTarget(isSelected: note.id == store.selection) { store.selection = note.id }
+                    .accessibilityElement(children: .combine)
                     .onDrag {
                         guard let url = store.exportFile(note) else { return NSItemProvider() }
                         return NSItemProvider(contentsOf: url) ?? NSItemProvider()
@@ -236,7 +233,7 @@ struct ScratchpadView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(answers, id: \.line) { answer in
                         HStack {
-                            Text(answer.expression).foregroundStyle(.secondary).lineLimit(1)
+                            Text(answer.expression).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                             Spacer()
                             Text("= " + answer.answer).font(.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
                         }

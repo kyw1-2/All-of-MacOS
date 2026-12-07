@@ -2,6 +2,10 @@ import AppKit
 import CryptoKit
 import Darwin
 import Foundation
+import os
+import AOMCore
+
+private let mcpLog = AOMApp.log("mcp")
 
 // 7.27: split out of ClipboardMCP.swift (one type per file).
 
@@ -85,7 +89,8 @@ final class ClipboardMCPServer {
 
     private func adopt(_ fd: Int32) {
         guard listenFD >= 0, connections.count < Self.maximumConnections else {
-            NSLog("[AOM MCP] Refusing a connection (%d open)", connections.count)
+            let openCount = connections.count
+            mcpLog.notice("Refusing a connection (\(openCount) open)")
             Darwin.close(fd); return
         }
         let connection = Connection(fd: fd, queue: queue)
@@ -260,7 +265,8 @@ final class ClipboardMCPServer {
             }
             outbox.append(data)
             guard outbox.count - outboxOffset <= Self.maximumPendingBytes else {
-                NSLog("[AOM MCP] Closing a connection whose client stopped reading (%d bytes pending)", outbox.count - outboxOffset)
+                let pendingBytes = outbox.count - outboxOffset
+                mcpLog.notice("Closing a connection whose client stopped reading (\(pendingBytes) bytes pending)")
                 fail(); return
             }
             flush()
@@ -302,8 +308,8 @@ final class ClipboardMCPServer {
             guard !shutDown, outboxOffset < outbox.count else { return }
             let idle = Double(DispatchTime.now().uptimeNanoseconds &- lastProgress.uptimeNanoseconds) / 1e9
             guard idle >= stallTimeout else { armStallCheck(); return }
-            NSLog("[AOM MCP] Closing a connection whose client read nothing for %.1f s (%d bytes pending)",
-                  idle, outbox.count - outboxOffset)
+            let pendingBytes = outbox.count - outboxOffset
+            mcpLog.notice("Closing a connection whose client read nothing for \(idle, format: .fixed(precision: 1)) s (\(pendingBytes) bytes pending)")
             fail()
         }
 

@@ -188,7 +188,7 @@ struct AOMMarkdownView: View {
             }
         case .quote(let body):
             HStack(alignment: .top, spacing: 10) {
-                RoundedRectangle(cornerRadius: 1.5).fill(AOMCraftColor.inkTertiary).frame(width: 3)
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(AOMCraftColor.inkTertiary).frame(width: 3)
                 Text(AOMMarkdown.inline(body))
                     .font(.system(size: fontSize))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
@@ -239,7 +239,7 @@ private struct AOMCodeBlock: View {
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(copied ? Color.green : AOMCraftColor.inkSecondary)
+                        .foregroundStyle(copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
                 }
                 .buttonStyle(.plain)
                 .help("Copy the code")

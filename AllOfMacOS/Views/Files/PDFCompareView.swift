@@ -238,11 +238,10 @@ private struct PDFComparePane: View {
                             .padding(.top, AOMSpace.x3)
                     }
                 } else {
-                    VStack(spacing: AOMSpace.x3) {
-                        Text("No PDF on this side").foregroundStyle(AOMColor.textSecondary)
+                    AOMEmptyState("No PDF on this side", systemImage: "doc.richtext",
+                                  message: "Open one to compare it page by page.") {
                         Button("Open a PDF…") { model.choose(side) }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

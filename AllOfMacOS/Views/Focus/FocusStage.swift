@@ -126,7 +126,7 @@ struct FocusTodayBand: View {
                 GeometryReader { proxy in
                     let width = proxy.size.width
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(AOMColor.track)
+                        RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous).fill(AOMColor.track)
                         ForEach(today) { entry in
                             let frame = Self.span(entry, axis: axis, width: width)
                             RoundedRectangle(cornerRadius: 3, style: .continuous)

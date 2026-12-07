@@ -14,7 +14,7 @@ struct ClipboardNativeDragView: NSViewRepresentable {
         entry.fileURLs.map { url in
             let writer = NSPasteboardItem()
             writer.setString(url.absoluteString, forType: .fileURL)
-            writer.setString(entry.id.uuidString, forType: NSPasteboard.PasteboardType("com.kyw.allofmacos.clipboard-pinboard-entry"))
+            writer.setString(entry.id.uuidString, forType: NSPasteboard.PasteboardType(PasteClipboardDrag.entryType))
             return writer
         }
     }

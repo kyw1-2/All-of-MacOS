@@ -114,6 +114,10 @@ enum AOMFileToolsLauncher {
                                     types: ["pdf"], multiple: files.isEmpty) else { return }
             files += picked
         }
+        showPDFComparison(files)
+    }
+
+    private static func showPDFComparison(_ files: [URL]) {
         let model = PDFCompareModel()
         if let first = files.first { model.open(first, side: .left) }
         if files.count > 1 { model.open(files[1], side: .right) }
@@ -140,6 +144,8 @@ enum AOMFileToolsLauncher {
                 TwoFactorView(vault: TwoFactorVault.previewSample())
             }
         case "pdfs": comparePDFs(urls)
+        case "pdf-empty": showPDFComparison([])
+        case "cheat-empty": GestureHUD.shared.showCheatSheet(triggers: [], bundleID: "com.apple.Safari")
         case "folders": compareFolders(urls)
         case "storageMap":
             guard let root = urls.first else { return }

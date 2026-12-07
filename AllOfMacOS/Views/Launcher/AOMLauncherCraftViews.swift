@@ -114,10 +114,10 @@ struct AOMWindowLayoutMiniPreview: View {
                     let inset: CGFloat = 5
                     let usableW = w - inset * 2
                     let usableH = h - 10 - inset * 2
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                         .fill(Color.accentColor.opacity(0.24))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .strokeBorder(Color.accentColor, lineWidth: 1.5)
                         )
                         .frame(

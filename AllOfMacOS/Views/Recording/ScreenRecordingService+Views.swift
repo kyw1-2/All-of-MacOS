@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import AVFoundation
 import CoreMedia
@@ -15,36 +16,34 @@ struct ScreenRecordingBarView: View {
     @ObservedObject var service = ScreenRecordingService.shared
     @State private var isPulsing = false
 
-    private var formattedTime: String {
-        let mins = service.elapsedSeconds / 60
-        let secs = service.elapsedSeconds % 60
-        return String(format: "%02d:%02d", mins, secs)
-    }
+    private var formattedTime: String { AOMFormatters.clock(service.elapsedSeconds) }
 
     var body: some View {
         HStack(spacing: 10) {
             // Pulsing Red REC indicator
             HStack(spacing: 5) {
                 Circle()
-                    .fill(Color.red)
+                    .fill(AOMColor.recording)
                     .frame(width: 9, height: 9)
                     .opacity(isPulsing ? 1.0 : 0.3)
                     .animation(AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)), value: isPulsing)
                 Text(service.isPaused ? "PAUSED" : "REC")
-                    .font(.subheadline.weight(.bold))
+                    .font(AOMFont.caption.weight(.bold))
                     .foregroundStyle(AOMColor.dangerText)
             }
             .onAppear { isPulsing = true }
 
             Text(formattedTime)
-                .font(.system(.body, design: .monospaced).weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(AOMFont.section.monospacedDigit())
+                .foregroundStyle(AOMColor.text)
+                .contentTransition(.numericText())
+                .accessibilityLabel("\(service.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(service.elapsedSeconds)))")
 
             Spacer(minLength: 0)
 
             Button { service.restartRecording() } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.callout.weight(.semibold))
+                    .font(AOMFont.callout.weight(.semibold))
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
@@ -53,10 +52,11 @@ struct ScreenRecordingBarView: View {
             .accessibilityLabel("Restart recording")
             Button { service.togglePause() } label: {
                 Image(systemName: service.isPaused ? "play.fill" : "pause.fill")
-                    .font(.body.weight(.semibold))
+                    .font(AOMFont.body.weight(.semibold))
             }
             .buttonStyle(.plain)
             .help(service.isPaused ? "Resume Recording" : "Pause Recording")
+            .accessibilityLabel(service.isPaused ? "Resume Recording" : "Pause Recording")
 
             // Finish Recording button
             Button {
@@ -67,12 +67,12 @@ struct ScreenRecordingBarView: View {
                         .font(.caption)
                         .foregroundStyle(.white)
                     Text("Stop")
-                        .font(.subheadline.weight(.bold))
+                        .font(AOMFont.caption.weight(.bold))
                         .foregroundStyle(.white)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4.5)
-                .background(Color.red, in: Capsule())
+                .background(AOMColor.recording, in: Capsule())
             }
             .buttonStyle(.plain)
             .help("Stop Recording (Esc)")
@@ -89,6 +89,7 @@ struct ScreenRecordingBarView: View {
             }
             .buttonStyle(.plain)
             .help("Discard Recording")
+            .accessibilityLabel("Discard Recording")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

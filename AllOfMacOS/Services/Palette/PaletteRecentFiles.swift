@@ -57,7 +57,7 @@ final class PaletteRecentFiles: ObservableObject {
     private var observers: [NSObjectProtocol] = []
 
     func start() {
-        guard queries.isEmpty, !PresetManager.isUIPreview, NSClassFromString("XCTestCase") == nil else { return }
+        guard queries.isEmpty, !PresetManager.isUIPreview, !AOMSupportDirectory.isRunningTests else { return }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let now = Date()
 

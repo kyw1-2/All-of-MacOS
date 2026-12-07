@@ -114,7 +114,7 @@ struct MicMuteSection: View {
         }
         .disabled(!mic.autoMuteEnabled)
         .contextMenu {
-            Button("Remove") { mic.removeAutoMuteApp(app) }
+            Button("Remove", role: .destructive) { mic.removeAutoMuteApp(app) }
         }
     }
 

@@ -431,7 +431,7 @@ final class DictationHUDModel: ObservableObject {
 }
 
 enum DictationHistory {
-    static let directory = URL.applicationSupportDirectory.appendingPathComponent("AllOfMacOS/Dictation")
+    static let directory = AOMSupportDirectory.folder("Dictation")
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
 
     static func prune(now: Date = Date()) {

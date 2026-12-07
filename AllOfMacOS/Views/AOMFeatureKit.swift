@@ -716,7 +716,7 @@ extension View {
 struct AOMPageSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(AOMCraftColor.well).frame(width: 220, height: 22)
+            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMCraftColor.well).frame(width: 220, height: 22)
             RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 120)
             RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMCraftColor.well).frame(height: 220)
             Spacer(minLength: 0)

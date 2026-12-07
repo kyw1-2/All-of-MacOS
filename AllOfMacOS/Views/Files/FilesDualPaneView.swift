@@ -313,7 +313,7 @@ struct FilesPaneColumn: View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x1) {
                 Button { model.up() } label: { Image(systemName: "chevron.up") }
-                    .buttonStyle(.borderless).help("Enclosing folder")
+                    .buttonStyle(.borderless).help("Enclosing Folder").accessibilityLabel("Enclosing Folder")
                 Text(FolderRulesSafety.display(model.folder))
                     .font(AOMFont.callout).lineLimit(1).truncationMode(.head)
                 Spacer()
@@ -322,7 +322,7 @@ struct FilesPaneColumn: View {
                         .accessibilityLabel("Reading the folder")
                 }
                 Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Reload")
+                    .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
                 Button("Choose…") { model.choose() }.controlSize(.small)
             }
             .padding(.horizontal, AOMSpace.x2)
@@ -337,7 +337,7 @@ struct FilesPaneColumn: View {
                     HStack(spacing: AOMSpace.x2) {
                         // 7.37 (F2): the shared icon cache, not a lookup per redraw.
                         Image(nsImage: AOMIconCache.file(item.url.path))
-                            .resizable().frame(width: 16, height: 16)
+                            .resizable().frame(width: AOMIcon.row, height: AOMIcon.row)
                         Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer()
                         if !item.isFolder {
@@ -348,6 +348,9 @@ struct FilesPaneColumn: View {
                     .tag(item.id)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
+                        if item.isFolder { model.open(item.url) } else { NSWorkspace.shared.open(item.url) }
+                    }
+                    .accessibilityAction(named: "Open") {
                         if item.isFolder { model.open(item.url) } else { NSWorkspace.shared.open(item.url) }
                     }
                     .onDrag { NSItemProvider(object: item.url as NSURL) }

@@ -25,7 +25,7 @@ struct MenuBarStripView: View {
                         }
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             icon(entry, selected: index == controller.selection, hovered: controller.hovered == entry.id)
-                                .onTapGesture { controller.open(index) }
+                                .aomTapTarget(isSelected: index == controller.selection) { controller.open(index) }
                                 .onHover { inside in controller.setHovered(inside ? entry.id : nil) }
                                 .help(entry.item.displayName)
                         }
@@ -71,7 +71,7 @@ struct MenuBarStripView: View {
     }
 
     private func icon(_ entry: MenuBarLayoutItem, selected: Bool, hovered: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         return Group {
             if let image = model.images[entry.imageKey] {
                 Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)

@@ -63,15 +63,18 @@ struct AOMAutomationRow: View, Equatable {
             && lhs.lastRun == rhs.lastRun && lhs.showsDetail == rhs.showsDetail && lhs.scope == rhs.scope
     }
 
-    /// "Ran 3 min ago", "Ran yesterday" — nil when it never ran.
+    /// "Ran 3 min ago", "Ran yesterday" — nil when it never ran. 7.40: the
+    /// phrases go through the string catalogue like the rest of the row (they
+    /// were the only plain English literals left in it), and a clock set back
+    /// says "just now" rather than a negative count.
     static func lastRunText(_ date: Date?, now: Date = Date()) -> String? {
         guard let date else { return nil }
-        let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "Ran just now" }
-        if seconds < 3600 { return "Ran \(Int(seconds / 60)) min ago" }
-        if seconds < 86_400 { return "Ran \(Int(seconds / 3600)) h ago" }
-        if seconds < 172_800 { return "Ran yesterday" }
-        return "Ran \(Int(seconds / 86_400)) days ago"
+        let seconds = max(0, now.timeIntervalSince(date))
+        if seconds < 60 { return String(localized: "Ran just now") }
+        if seconds < 3600 { return String(localized: "Ran \(Int(seconds / 60)) min ago") }
+        if seconds < 86_400 { return String(localized: "Ran \(Int(seconds / 3600)) h ago") }
+        if seconds < 172_800 { return String(localized: "Ran yesterday") }
+        return String(localized: "Ran \(Int(seconds / 86_400)) days ago")
     }
 
     private var detail: String? {

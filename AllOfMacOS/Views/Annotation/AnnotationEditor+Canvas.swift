@@ -224,7 +224,7 @@ extension AnnotationEditorView {
                 }
             }.stroke(Color.white.opacity(0.65), lineWidth: 1).allowsHitTesting(false)
             ForEach(ResizeHandle.allCases, id: \.self) { handle in
-                RoundedRectangle(cornerRadius: 2).fill(.white)
+                RoundedRectangle(cornerRadius: 2, style: .continuous).fill(.white)
                     .frame(width: 12, height: 7).position(handle.position(in: rect))
                     .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("annotationCanvas"))
                         .onChanged { value in

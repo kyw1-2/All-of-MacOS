@@ -927,8 +927,8 @@ private struct SelectionView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+            .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
             .position(cursorLabelPosition())
             .allowsHitTesting(false)
     }
@@ -950,7 +950,7 @@ private struct SelectionView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
-                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
                 .position(x: pointer.x + 52, y: pointer.y + 16)
         }
         .allowsHitTesting(false)
@@ -1255,8 +1255,8 @@ private struct AllInOneToolbar: View {
             .foregroundStyle(locked ? Color.white : Color.primary)
             .padding(.horizontal, 7).frame(height: 26)
             .background(locked ? Color.accentColor : Color.white.opacity(state.ratioMenuOpen ? 0.16 : 0.08),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         }
         .buttonStyle(.plain)
         .padding(.leading, 4)
@@ -1354,7 +1354,7 @@ private struct SelectionRatioList: View {
             .foregroundStyle(highlighted ? Color.white : Color.primary)
             .padding(.horizontal, 6).frame(height: 22)
             .background(highlighted ? Color.accentColor : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

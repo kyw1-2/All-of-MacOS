@@ -16,22 +16,22 @@ struct CaptureSettingsView: View {
     @AppStorage("AOMCaptureQuality") private var quality = 0.9
     @AppStorage("AOMCaptureShowsCursor") private var showsCursor = false
     @AppStorage("AOMCaptureRecordingAudioSource") private var recordingAudioSourceRaw = RecordingAudioSource.off.rawValue
-    @AppStorage("AOMCaptureRecordingCameraOverlay") private var recordingCameraOverlay = false
-    @AppStorage("AOMCaptureRecordingCameraBubble") private var recordingCameraBubble = true
-    @AppStorage("AOMCaptureRecordingKeystrokeOverlay") private var recordingKeystrokeOverlay = false
-    @AppStorage("AOMCaptureRecordingKeystrokeAllKeys") private var keystrokeAllKeys = false
-    @AppStorage("AOMCaptureRecordingKeystrokePosition") private var keystrokePosition = KeystrokeOverlayPosition.bottom.rawValue
-    @AppStorage("AOMCaptureRecordingKeystrokeSize") private var keystrokeSize = KeystrokeOverlaySize.medium.rawValue
-    @AppStorage("AOMCaptureRecordingKeystrokeStyle") private var keystrokeStyle = AOMKeystrokeStyle.dark.rawValue
-    @AppStorage("AOMCaptureRecordingOutputFormat") private var recordingOutputFormat = "mp4"
-    @AppStorage("AOMCaptureRecordingGIFFPS") private var recordingGIFFPS = 10
+    @AppStorage(CaptureSettings.PreferenceKey.recordingCameraOverlay) private var recordingCameraOverlay = false
+    @AppStorage(CaptureSettings.PreferenceKey.recordingCameraBubble) private var recordingCameraBubble = true
+    @AppStorage(CaptureSettings.PreferenceKey.recordingKeystrokeOverlay) private var recordingKeystrokeOverlay = false
+    @AppStorage(CaptureSettings.PreferenceKey.recordingKeystrokeAllKeys) private var keystrokeAllKeys = false
+    @AppStorage(CaptureSettings.PreferenceKey.recordingKeystrokePosition) private var keystrokePosition = KeystrokeOverlayPosition.bottom.rawValue
+    @AppStorage(CaptureSettings.PreferenceKey.recordingKeystrokeSize) private var keystrokeSize = KeystrokeOverlaySize.medium.rawValue
+    @AppStorage(CaptureSettings.PreferenceKey.recordingKeystrokeStyle) private var keystrokeStyle = AOMKeystrokeStyle.dark.rawValue
+    @AppStorage(CaptureSettings.PreferenceKey.recordingOutputFormat) private var recordingOutputFormat = "mp4"
+    @AppStorage(CaptureSettings.PreferenceKey.recordingGIFFPS) private var recordingGIFFPS = 10
     @AppStorage("AOMCaptureRecordingFPS") private var recordingFPS = 30
     @AppStorage("AOMCaptureRecordingQuality") private var recordingQuality = 2
     @AppStorage("AOMCaptureRecordingClickIndicators") private var recordingClickIndicators = false
     @AppStorage("AOMCaptureRecordingCursorMotion") private var recordingCursorMotion = false
-    @AppStorage("AOMCaptureRecordingFocus") private var recordingFocus = false
-    @AppStorage("AOMCaptureRecordingFocusOn") private var recordingFocusOn = CaptureSettings.defaultRecordingFocusOnShortcut
-    @AppStorage("AOMCaptureRecordingFocusOff") private var recordingFocusOff = CaptureSettings.defaultRecordingFocusOffShortcut
+    @AppStorage(CaptureSettings.PreferenceKey.recordingFocus) private var recordingFocus = false
+    @AppStorage(CaptureSettings.PreferenceKey.recordingFocusOn) private var recordingFocusOn = CaptureSettings.defaultRecordingFocusOnShortcut
+    @AppStorage(CaptureSettings.PreferenceKey.recordingFocusOff) private var recordingFocusOff = CaptureSettings.defaultRecordingFocusOffShortcut
     @State private var focusTestResult: String?
     @AppStorage("AOMCaptureWindowShadow") private var windowShadow = true
     @AppStorage("AOMCaptureHidesDesktopIcons") private var hidesDesktopIcons = false
@@ -56,13 +56,13 @@ struct CaptureSettingsView: View {
     @AppStorage("AOMCaptureShowsMagnifier") private var showsMagnifier = false
     @AppStorage("AOMCaptureSelfTimerInterval") private var selfTimerInterval = 2
     @AppStorage("AOMCaptureHistoryCapacity") private var historyCapacity = 40
-    @AppStorage("AOMCaptureHistoryRetentionDays") private var historyRetentionDays = 30
+    @AppStorage(CaptureSettings.PreferenceKey.historyRetentionDays) private var historyRetentionDays = 30
     @AppStorage("AOMPinnedShadow") private var pinnedShadow = true
     @AppStorage("AOMPinnedCorners") private var pinnedCorners = true
     @AppStorage("AOMPinnedBorder") private var pinnedBorder = false
-    @AppStorage("AOMCaptureFilenameTemplate") private var filenameTemplate = ""
-    @AppStorage("AOMCaptureFilenameUTC") private var filenameUTC = false
-    @AppStorage("AOMCaptureColorProfile") private var colorProfile = CaptureColorProfile.display.rawValue
+    @AppStorage(CaptureSettings.PreferenceKey.filenameTemplate) private var filenameTemplate = ""
+    @AppStorage(CaptureSettings.PreferenceKey.filenameUTC) private var filenameUTC = false
+    @AppStorage(CaptureSettings.PreferenceKey.colorProfile) private var colorProfile = CaptureColorProfile.display.rawValue
 
     // 3.3.3 recording options (CaptureSettings.RecordingKey). The optional
     // ones are unset until the user picks a value, so CaptureSettings keeps

@@ -153,7 +153,7 @@ struct AOMPasteCraftCard: View {
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
                     }
                     Text("\(width) × \(height) · \(format)")
                         .font(.caption.weight(.semibold))

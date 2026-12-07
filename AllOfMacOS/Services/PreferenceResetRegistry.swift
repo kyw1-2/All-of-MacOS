@@ -46,7 +46,7 @@ enum PreferenceResetRegistry {
             // record apps the user excluded.
             ("AOMClipboardSettings.v1", "clipboard history limits and the apps it never records"),
             ("AOMCaptureHistoryCapacity", "how many captures the history keeps"),
-            ("AOMCaptureHistoryRetentionDays", "how long the capture history keeps captures"),
+            (CaptureSettings.PreferenceKey.historyRetentionDays, "how long the capture history keeps captures"),
             ("AOMWindowLayoutsV1", "\(made) (saved window layouts)"),
             ("AOMFloatingMenusV1", "\(made) (floating menus)"),
             ("AOMWorkflowVariables", "\(made) (automation variables)"),

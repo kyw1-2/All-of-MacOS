@@ -78,6 +78,6 @@ struct AOMMenuShelfView: View {
         }
         .padding(16)
         .frame(width: 550, height: 398)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
     }
 }

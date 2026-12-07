@@ -65,7 +65,7 @@ enum TextActionsBlock: Equatable, CustomStringConvertible {
 /// The privacy rules, in the order they are taken: before anything is read,
 /// then on what Accessibility returned, then before ⌘C is pressed.
 enum TextActionsGate {
-    static let ownBundleIDs: Set<String> = ["com.kyw.allofmacos", "com.kyw.allofmacos.preview"]
+    static let ownBundleIDs: Set<String> = AOMApp.ownBundleIDs
     /// File views: a drag there selects files, and ⌘C would copy files.
     static let fileListRoles: Set<String> = ["AXList", "AXOutline", "AXTable", "AXBrowser", "AXGrid", "AXImage"]
     /// ChatGPT desktop is Chromium-backed and its native "Ask ChatGPT"

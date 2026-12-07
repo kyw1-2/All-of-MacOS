@@ -287,9 +287,9 @@ struct ContactGestureSession {
                 holdSince = timestamp
                 holdAnchors = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             } else if let long = TrackpadGesture.longTouch(fingers: next.count), enabled.contains(long) {
-                let due = longTouchDurations(long).sorted().first {
+                let due = longTouchDurations(long).filter {
                     !longTouchFired.contains("\(next.count):\(Int(($0 * 1000).rounded()))") && timestamp - holdSince >= $0 - 1e-6
-                }
+                }.min()
                 if let due {
                     longTouchFired.insert("\(next.count):\(Int((due * 1000).rounded()))")
                     lastLongTouchDuration = due

@@ -307,17 +307,8 @@ struct ClipboardFilesPreview: View {
 /// Paste-style relative dates: "Just now", "16 minutes ago", "2 hours ago",
 /// "Yesterday", then "5 days ago".
 enum ClipboardRelativeDate {
-    private static let formatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        formatter.dateTimeStyle = .named
-        return formatter
-    }()
-
     static func string(_ date: Date, now: Date = Date()) -> String {
-        let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return String(localized: "Just now") }
-        return formatter.localizedString(for: min(date, now), relativeTo: now)
+        AOMRelativeTime.string(date, now: now, style: .full)
     }
 }
 

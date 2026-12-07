@@ -62,7 +62,7 @@ struct MeetingRecordOfferView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "waveform.badge.mic").font(.title2).foregroundStyle(.red)
+            Image(systemName: "waveform.badge.mic").font(.title2).foregroundStyle(AOMColor.recording)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Record “\(title)”?").font(AOMFont.section).lineLimit(1)
@@ -77,7 +77,7 @@ struct MeetingRecordOfferView: View {
         }
         .padding(12)
         .frame(width: 380)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Record \(title)?")
     }

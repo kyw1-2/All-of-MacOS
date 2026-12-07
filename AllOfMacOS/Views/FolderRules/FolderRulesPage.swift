@@ -135,7 +135,7 @@ struct FolderRulesPage: View {
                         .frame(maxHeight: .infinity)
                         .disabled(FolderRulesPageSamples.enabled)
                 }
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                .transition(.aomSlide(.trailing))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Inspector")
             }

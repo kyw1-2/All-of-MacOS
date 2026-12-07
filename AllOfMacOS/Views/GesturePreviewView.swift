@@ -56,10 +56,10 @@ private struct GesturePreviewContent: View {
         VStack(spacing: 8) {
             ZStack {
                 // Trackpad body
-                RoundedRectangle(cornerRadius: 11)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(Color(nsColor: .darkGray).opacity(0.3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 11)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .stroke(Color.gray.opacity(0.4), lineWidth: 1)
                     )
 
@@ -88,8 +88,8 @@ private struct GesturePreviewContent: View {
             .onDisappear { autoPhase = false; hovering = false }
 
             Text(gesture.rawValue)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .font(AOMFont.caption)
+                .foregroundStyle(AOMColor.textSecondary)
         }
         .padding(8)
         .environment(\.themeColor, appState.accentColorChoice.color)
@@ -578,7 +578,7 @@ struct EdgeDragAnimation: View {
 
         ZStack {
             // Edge zone highlight
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
                 .fill(themeColor.opacity(0.08))
                 .frame(width: 24, height: 110)
                 .offset(x: edgeX)
@@ -614,7 +614,7 @@ struct PositionClickAnimation: View {
     var body: some View {
         ZStack {
             // Zone highlight
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
                 .fill(themeColor.opacity(pressing ? 0.25 : 0.08))
                 .frame(width: zoneW, height: zoneH)
                 .offset(x: zoneX, y: zoneY)

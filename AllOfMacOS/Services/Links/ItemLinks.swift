@@ -45,8 +45,7 @@ final class ItemLinks: ObservableObject {
     private let fileURL: URL
 
     init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/Links/links.json")
+        self.fileURL = fileURL ?? AOMSupportDirectory.file("Links/links.json")
         load()
     }
 

@@ -1,6 +1,9 @@
 import AOMCore
 import AOMMenuBarNative
 import AppKit
+import os
+
+private let menuBarLog = AOMApp.log("menu-bar")
 
 // 7.10: hiding that works on macOS 27. The user's 7.9 report: the chevron
 // hid nothing and the Bar didn't work. Measured on this Mac (27.3): macOS 27
@@ -97,7 +100,7 @@ final class MenuBarNativeHiding {
         let placed = MenuBarTriggerPolicy.sections(running: running, stored: MenuBarSectionStore.all, seen: MenuBarPrefs.seenApps,
                                                    newItems: MenuBarPrefs.newItemsSection)
         let list = MenuBarSectionStore.allowed(running: running, sections: placed, hiding: sections,
-                                               own: Bundle.main.bundleIdentifier ?? "com.kyw.allofmacos")
+                                               own: Bundle.main.bundleIdentifier ?? AOMApp.bundleID)
         // The same list again (a helper process started) changes nothing.
         if isHolding, list == allowed { completion?(true) } else { activate(list, completion: completion) }
         watchLaunches()
@@ -134,7 +137,7 @@ final class MenuBarNativeHiding {
                     completion?(true)
                 } else {
                     // Fail open: never leave icons hidden after an error.
-                    NSLog("AOM menu bar: macOS refused the hide list: \(error?.localizedDescription ?? "unknown")")
+                    menuBarLog.error("macOS refused the hide list: \(error?.localizedDescription ?? "unknown", privacy: .public)")
                     if let old = self.assertion { AOMMenuBarNativeInvalidate(old) }
                     self.assertion = nil
                     self.allowed = nil

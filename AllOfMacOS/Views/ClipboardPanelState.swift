@@ -146,11 +146,31 @@ final class ClipboardPanelState: ObservableObject {
     /// asks to search by meaning.
     nonisolated static func meaningQuery(_ query: String) -> String? {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        for prefix in ["~", "meaning:", "의미:"] where trimmed.lowercased().hasPrefix(prefix) {
-            let rest = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
-            return rest.isEmpty ? nil : rest
-        }
-        return nil
+        guard let prefix = meaningPrefix(of: trimmed) else { return nil }
+        let rest = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? nil : rest
+    }
+
+    /// The prefixes that ask for a search by meaning; "~" is what the switch writes.
+    nonisolated static let meaningPrefixes = ["~", "meaning:", "의미:"]
+
+    nonisolated private static func meaningPrefix(of trimmed: String) -> String? {
+        let lowered = trimmed.lowercased()
+        return meaningPrefixes.first { lowered.hasPrefix($0) }
+    }
+
+    /// 7.40: the search field's By Meaning switch is on (also while the words
+    /// after "~" are still empty). Reads the query as `meaningQuery` does.
+    nonisolated static func asksForMeaning(_ query: String) -> Bool {
+        meaningPrefix(of: query.trimmingCharacters(in: .whitespaces)) != nil
+    }
+
+    /// 7.40: the switch adds or removes the "~" in front of the query, the
+    /// same prefix the field always understood when typed.
+    nonisolated static func togglingMeaning(_ query: String) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard let prefix = meaningPrefix(of: trimmed) else { return "~ " + trimmed }
+        return trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
     }
 
     /// Memoised per store revision and filter state: the panel, every card and

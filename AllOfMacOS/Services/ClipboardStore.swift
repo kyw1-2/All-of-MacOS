@@ -357,8 +357,7 @@ final class ClipboardStore: ObservableObject {
         self.isolated = isolated || pasteboard != nil
         self.directory = directory ?? (isolated
             ? FileManager.default.temporaryDirectory.appendingPathComponent("AOMClipboard-\(token)", isDirectory: true)
-            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("AllOfMacOS/Clipboard", isDirectory: true))
+            : AOMSupportDirectory.folder("Clipboard"))
         self.pasteboard = pasteboard ?? (isolated ? NSPasteboard(name: .init("AOMClipboard.\(token)")) : .general)
         self.defaults = defaults ?? (isolated ? UserDefaults(suiteName: "AOMClipboard.\(token)")! : .standard)
         self.now = now
@@ -603,7 +602,7 @@ final class ClipboardStore: ObservableObject {
         }
         let entry = ClipboardEntry.captured(
             items: [Self.textRepresentations(text, rtfData: rtfData)],
-            sourceName: "All of MacOS", sourceBundleID: "com.kyw.allofmacos",
+            sourceName: AOMApp.displayName, sourceBundleID: AOMApp.bundleID,
             at: now())
         entries.insert(entry, at: 0)
         let task = Task { [weak self] in
@@ -1283,7 +1282,7 @@ final class ClipboardStore: ObservableObject {
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
         guard data.count <= Self.maximumEntryBytes else { lastError = StoreError.tooLarge.localizedDescription; return nil }
         var entry = ClipboardEntry.captured(items: [[NSPasteboard.PasteboardType.png.rawValue: data]],
-                                            sourceName: "All of MacOS", sourceBundleID: "com.kyw.allofmacos", at: now())
+                                            sourceName: AOMApp.displayName, sourceBundleID: AOMApp.bundleID, at: now())
         entry.pinboardIDs = source?.pinboardIDs ?? []
         entries.insert(entry, at: 0)
         let inserted = entry

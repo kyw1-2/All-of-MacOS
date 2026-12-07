@@ -316,7 +316,7 @@ final class MenuBarLayoutModel: ObservableObject {
         // Pictures from earlier reads, so the bar has real icons from the start
         // (Bartender keeps them on disk too; keys are identities, never places).
         // A new look (dark/light, wallpaper) gets new pictures at the next read.
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { _ in
+        DistributedNotificationCenter.default().addObserver(forName: .appleInterfaceThemeChanged, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { MenuBarLayoutModel.shared.lastReveal = .distantPast }
         }
         // 7.24 (menu bar spec §3.2): the bar's colour is kept with its
@@ -337,9 +337,8 @@ final class MenuBarLayoutModel: ObservableObject {
 
     /// Application Support/AllOfMacOS/MenuBarImages (never in previews or tests).
     private static var cacheFolder: URL? {
-        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests,
-              let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let folder = base.appendingPathComponent("AllOfMacOS/MenuBarImages", isDirectory: true)
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return nil }
+        let folder = AOMSupportDirectory.folder("MenuBarImages")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }

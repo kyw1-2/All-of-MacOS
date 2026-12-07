@@ -466,9 +466,7 @@ final class MeetingRecorder: NSObject, ObservableObject {
     }
 
     nonisolated static func folderName(title: String?, at date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        let formatter = AOMFormatters.date("yyyy-MM-dd HHmm")
         let cleaned = (title ?? "").components(separatedBy: CharacterSet(charactersIn: "/:\\\n\r\t")).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
         return formatter.string(from: date) + (cleaned.isEmpty ? "" : " " + String(cleaned.prefix(60)))

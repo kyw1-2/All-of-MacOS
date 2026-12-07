@@ -24,7 +24,7 @@ struct WindowDimSettingsView: View {
             }
             ForEach(excluded, id: \.self) { bundleID in
                 HStack {
-                    Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)?.deletingPathExtension().lastPathComponent ?? bundleID)
+                    Text(AOMAppDisplayName.name(bundleID)).help(bundleID)
                     Spacer()
                     Button("Remove") { excluded.removeAll { $0 == bundleID }; WindowDimmer.shared.excluded = excluded }
                 }

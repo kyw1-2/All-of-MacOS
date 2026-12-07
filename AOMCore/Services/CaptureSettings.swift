@@ -238,14 +238,14 @@ public enum CaptureSettings {
          Key.recordingAudioSource, Key.recordingFPS, Key.recordingQuality, Key.recordingClickIndicators,
          Key.recordingCursorMotion, Key.pinnedShadow, Key.pinnedCorners, Key.pinnedBorder,
          Key.recognizeKeepsLineBreaks, Key.crosshairMode, Key.showsMagnifier,
-         // Kept next to the views that own them.
-         "AOMCaptureHistoryRetentionDays", "AOMCaptureColorProfile", "AOMCaptureFilenameTemplate",
-         "AOMCaptureFilenameUTC", "AOMCaptureGridDensity", "AOMCaptureRecordingOutputFormat",
-         "AOMCaptureRecordingGIFFPS", "AOMCaptureRecordingCameraOverlay", "AOMCaptureRecordingCameraBubble",
-         "AOMCaptureRecordingKeystrokeOverlay", "AOMCaptureRecordingKeystrokeStyle",
-         "AOMCaptureRecordingKeystrokeSize", "AOMCaptureRecordingKeystrokePosition",
-         "AOMCaptureRecordingKeystrokeAllKeys", "AOMCaptureRecordingFocus", "AOMCaptureRecordingFocusOn",
-         "AOMCaptureRecordingFocusOff", "AOMAnnotationStylePresets", "AOMAnnotationMyColors",
+         // Kept next to the views that own them (7.40: named in PreferenceKey).
+         PreferenceKey.historyRetentionDays, PreferenceKey.colorProfile, PreferenceKey.filenameTemplate,
+         PreferenceKey.filenameUTC, PreferenceKey.gridDensity, PreferenceKey.recordingOutputFormat,
+         PreferenceKey.recordingGIFFPS, PreferenceKey.recordingCameraOverlay, PreferenceKey.recordingCameraBubble,
+         PreferenceKey.recordingKeystrokeOverlay, PreferenceKey.recordingKeystrokeStyle,
+         PreferenceKey.recordingKeystrokeSize, PreferenceKey.recordingKeystrokePosition,
+         PreferenceKey.recordingKeystrokeAllKeys, PreferenceKey.recordingFocus, PreferenceKey.recordingFocusOn,
+         PreferenceKey.recordingFocusOff, "AOMAnnotationStylePresets", "AOMAnnotationMyColors",
          "AOMAnnotationBackgroundPresets", "AOMAnnotationBackgroundAutoPresetID"]
             + recording333BackedUpKeys + AnnotationSettings.backedUpKeys
     }
@@ -443,55 +443,55 @@ public enum CaptureSettings {
     }
 
     public static var recordingCameraOverlay: Bool {
-        get { d.bool(forKey: "AOMCaptureRecordingCameraOverlay") }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingCameraOverlay") }
+        get { d.bool(forKey: PreferenceKey.recordingCameraOverlay) }
+        set { d.set(newValue, forKey: PreferenceKey.recordingCameraOverlay) }
     }
     /// CleanShot's live webcam bubble while recording (with Camera Overlay on).
     public static var recordingCameraBubble: Bool {
-        get { d.object(forKey: "AOMCaptureRecordingCameraBubble") as? Bool ?? true }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingCameraBubble") }
+        get { d.object(forKey: PreferenceKey.recordingCameraBubble) as? Bool ?? true }
+        set { d.set(newValue, forKey: PreferenceKey.recordingCameraBubble) }
     }
     /// CleanShot's keystroke-overlay options for recordings.
     public static var recordingKeystrokePosition: KeystrokeOverlayPosition {
-        get { KeystrokeOverlayPosition(rawValue: d.string(forKey: "AOMCaptureRecordingKeystrokePosition") ?? "") ?? .bottom }
-        set { d.set(newValue.rawValue, forKey: "AOMCaptureRecordingKeystrokePosition") }
+        get { KeystrokeOverlayPosition(rawValue: d.string(forKey: PreferenceKey.recordingKeystrokePosition) ?? "") ?? .bottom }
+        set { d.set(newValue.rawValue, forKey: PreferenceKey.recordingKeystrokePosition) }
     }
     public static var recordingKeystrokeSize: KeystrokeOverlaySize {
-        get { KeystrokeOverlaySize(rawValue: d.string(forKey: "AOMCaptureRecordingKeystrokeSize") ?? "") ?? .medium }
-        set { d.set(newValue.rawValue, forKey: "AOMCaptureRecordingKeystrokeSize") }
+        get { KeystrokeOverlaySize(rawValue: d.string(forKey: PreferenceKey.recordingKeystrokeSize) ?? "") ?? .medium }
+        set { d.set(newValue.rawValue, forKey: PreferenceKey.recordingKeystrokeSize) }
     }
     public static var recordingKeystrokeStyle: AOMKeystrokeStyle {
-        get { AOMKeystrokeStyle(rawValue: d.string(forKey: "AOMCaptureRecordingKeystrokeStyle") ?? "") ?? .dark }
-        set { d.set(newValue.rawValue, forKey: "AOMCaptureRecordingKeystrokeStyle") }
+        get { AOMKeystrokeStyle(rawValue: d.string(forKey: PreferenceKey.recordingKeystrokeStyle) ?? "") ?? .dark }
+        set { d.set(newValue.rawValue, forKey: PreferenceKey.recordingKeystrokeStyle) }
     }
     /// Off (default): shortcuts and navigation keys only. On: every key,
     /// except while a password field has Secure Input.
     public static var recordingKeystrokesAllKeys: Bool {
-        get { d.bool(forKey: "AOMCaptureRecordingKeystrokeAllKeys") }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingKeystrokeAllKeys") }
+        get { d.bool(forKey: PreferenceKey.recordingKeystrokeAllKeys) }
+        set { d.set(newValue, forKey: PreferenceKey.recordingKeystrokeAllKeys) }
     }
 
     public static var recordingKeystrokeOverlay: Bool {
-        get { d.bool(forKey: "AOMCaptureRecordingKeystrokeOverlay") }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingKeystrokeOverlay") }
+        get { d.bool(forKey: PreferenceKey.recordingKeystrokeOverlay) }
+        set { d.set(newValue, forKey: PreferenceKey.recordingKeystrokeOverlay) }
     }
 
     /// CleanShot's "Do Not Disturb while recording". macOS has no public Focus
     /// API, so AOM runs two user-owned Shortcuts (each a single "Set Focus"
     /// action) when a recording starts and when it ends.
     public static var recordingFocus: Bool {
-        get { d.bool(forKey: "AOMCaptureRecordingFocus") }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingFocus") }
+        get { d.bool(forKey: PreferenceKey.recordingFocus) }
+        set { d.set(newValue, forKey: PreferenceKey.recordingFocus) }
     }
     public static let defaultRecordingFocusOnShortcut = "AOM Focus On"
     public static let defaultRecordingFocusOffShortcut = "AOM Focus Off"
     public static var recordingFocusOnShortcut: String {
-        get { d.string(forKey: "AOMCaptureRecordingFocusOn").flatMap { $0.isEmpty ? nil : $0 } ?? defaultRecordingFocusOnShortcut }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingFocusOn") }
+        get { d.string(forKey: PreferenceKey.recordingFocusOn).flatMap { $0.isEmpty ? nil : $0 } ?? defaultRecordingFocusOnShortcut }
+        set { d.set(newValue, forKey: PreferenceKey.recordingFocusOn) }
     }
     public static var recordingFocusOffShortcut: String {
-        get { d.string(forKey: "AOMCaptureRecordingFocusOff").flatMap { $0.isEmpty ? nil : $0 } ?? defaultRecordingFocusOffShortcut }
-        set { d.set(newValue, forKey: "AOMCaptureRecordingFocusOff") }
+        get { d.string(forKey: PreferenceKey.recordingFocusOff).flatMap { $0.isEmpty ? nil : $0 } ?? defaultRecordingFocusOffShortcut }
+        set { d.set(newValue, forKey: PreferenceKey.recordingFocusOff) }
     }
 
     public static var recordingFPS: Int {
@@ -811,5 +811,52 @@ extension AOMStudioSettings {
         style.keystrokeY = CaptureSettings.recordingKeystrokePosition.studioY
         style.keystrokeStyle = CaptureSettings.recordingKeystrokeStyle
         return style
+    }
+}
+
+extension CaptureSettings {
+    /// 7.40: the capture and recording keys the Settings views write through
+    /// `@AppStorage`. Each was typed in up to five files (the view, the hub,
+    /// the accessors above, the backup list, the recorder); a typo in one
+    /// would have split a setting in two without a compiler error.
+    public enum PreferenceKey {
+        public static let historyRetentionDays = "AOMCaptureHistoryRetentionDays"
+        public static let colorProfile = "AOMCaptureColorProfile"
+        public static let filenameTemplate = "AOMCaptureFilenameTemplate"
+        public static let filenameUTC = "AOMCaptureFilenameUTC"
+        public static let gridDensity = "AOMCaptureGridDensity"
+        public static let recordingOutputFormat = "AOMCaptureRecordingOutputFormat"
+        public static let recordingGIFFPS = "AOMCaptureRecordingGIFFPS"
+        public static let recordingCameraOverlay = "AOMCaptureRecordingCameraOverlay"
+        public static let recordingCameraBubble = "AOMCaptureRecordingCameraBubble"
+        public static let recordingKeystrokeOverlay = "AOMCaptureRecordingKeystrokeOverlay"
+        public static let recordingKeystrokeStyle = "AOMCaptureRecordingKeystrokeStyle"
+        public static let recordingKeystrokeSize = "AOMCaptureRecordingKeystrokeSize"
+        public static let recordingKeystrokePosition = "AOMCaptureRecordingKeystrokePosition"
+        public static let recordingKeystrokeAllKeys = "AOMCaptureRecordingKeystrokeAllKeys"
+        public static let recordingFocus = "AOMCaptureRecordingFocus"
+        public static let recordingFocusOn = "AOMCaptureRecordingFocusOn"
+        public static let recordingFocusOff = "AOMCaptureRecordingFocusOff"
+
+        /// Every key above, in the order the profile backup lists them.
+        public static let all: [String] = [
+            historyRetentionDays,
+            colorProfile,
+            filenameTemplate,
+            filenameUTC,
+            gridDensity,
+            recordingOutputFormat,
+            recordingGIFFPS,
+            recordingCameraOverlay,
+            recordingCameraBubble,
+            recordingKeystrokeOverlay,
+            recordingKeystrokeStyle,
+            recordingKeystrokeSize,
+            recordingKeystrokePosition,
+            recordingKeystrokeAllKeys,
+            recordingFocus,
+            recordingFocusOn,
+            recordingFocusOff
+        ]
     }
 }

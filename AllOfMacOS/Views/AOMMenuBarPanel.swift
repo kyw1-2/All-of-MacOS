@@ -34,6 +34,8 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var keepAwake = false
     @Published var hud = true
     @Published var focusRunning = false
+    /// 7.40: the session's time left and phase, for its live row.
+    @Published var focusDetail: String?
     @Published var micMuted = false
     /// 6.7: sessions that are running now, shown as rows with their control.
     @Published var recording = false
@@ -79,6 +81,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
         set(\.hud, UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true)
         set(\.focusRunning, FocusModule.isSessionActive)
+        set(\.focusDetail, FocusModule.sessionPanelDetail)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
         refreshSound()
@@ -220,6 +223,8 @@ struct AOMMenuBarPanel: View {
         // only while something counts down or records.
         .onAppear { model.refresh(); battery.refreshBattery() }
         .onChange(of: model.hasActiveSessions) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        // 7.40: the paused line comes and goes with the master switch.
+        .onChange(of: model.engineOn) { _, _ in DispatchQueue.main.async { actions.resized() } }
         .onChange(of: clipboard.entries.isEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.30: only while something counts down or records (the timer used
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
@@ -316,7 +321,7 @@ struct AOMMenuBarPanel: View {
                                   stopLabel: "Turn Off", onStop: model.toggleKeepAwake))
         }
         if model.focusRunning {
-            sessions.append(.init(id: "focus", symbol: "timer", title: "Focus session", detail: "Running",
+            sessions.append(.init(id: "focus", symbol: "timer", title: "Focus session", detail: model.focusDetail ?? "Running",
                                   tint: AOMModule.focus.hue, stopLabel: "End", onStop: model.endFocus))
         }
         if model.micMuted {
@@ -393,7 +398,8 @@ struct AOMMenuBarPanel: View {
         }
         .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
         .frame(height: 40)
-        .background(AOMColor.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        // 7.40: the same group surface as the panel's other groups (it was its own 60 % surface).
+        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
 }

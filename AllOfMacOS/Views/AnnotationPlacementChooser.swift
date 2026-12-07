@@ -39,8 +39,8 @@ struct AnnotationPlacementChooser: View {
                     button(.left, key: .leftArrow)
                     Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
                         .frame(width: 96, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
                     button(.right, key: .rightArrow)
                 }
@@ -88,7 +88,7 @@ struct AnnotationDropZoneOverlay: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
                     .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 ForEach(AnnotationCombinePlacement.allCases) { placement in
                     arrow(placement, highlighted: placement == active)

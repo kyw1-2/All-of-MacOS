@@ -187,7 +187,7 @@ private struct ScrollSessionView: View {
                 }.aomSegmented().disabled(!session.canChangeDirection)
             }
             ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.12))
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.12))
                 if let preview = session.preview {
                     Image(nsImage: preview).resizable().scaledToFit().padding(8)
                 } else { ProgressView() }

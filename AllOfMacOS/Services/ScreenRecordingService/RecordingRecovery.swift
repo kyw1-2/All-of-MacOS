@@ -24,8 +24,7 @@ enum RecordingRecovery {
     static var folderOverride: URL?
 
     private static var folder: URL {
-        folderOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS", isDirectory: true)
+        folderOverride ?? AOMSupportDirectory.root
     }
     private static var journalURL: URL { folder.appendingPathComponent("interrupted-recordings.json") }
     private static var registrations: URL { folder.appendingPathComponent("interrupted-recordings", isDirectory: true) }

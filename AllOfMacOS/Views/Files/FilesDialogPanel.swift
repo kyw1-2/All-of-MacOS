@@ -278,7 +278,7 @@ struct FilesDialogPanelView: View {
             Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: entry.path)]) }
             Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: entry.path)]) }
             if entry.source == .favorite {
-                Button("Remove from Favorites") { FilesSettings.shared.removeFavorite(entry.path) }
+                Button("Remove from Favorites", role: .destructive) { FilesSettings.shared.removeFavorite(entry.path) }
             } else if !FilesSettings.shared.isFavorite(entry.path) {
                 Button("Add to Favorites") { FilesSettings.shared.addFavorite(URL(fileURLWithPath: entry.path)) }
             }

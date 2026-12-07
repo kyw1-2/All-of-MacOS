@@ -117,11 +117,8 @@ enum AudioGlitchMarker {
     private static func save(markedAt: Date, routes: [[String: Any]], load: String, routesAfter: [[String: Any]], loadAfter: String,
                              events: [AudioEventLog.Event], summary: Summary, incidents: [AudioIncident], heard: [AudioIncident],
                              proposals: [AudioStableModeProposal], latency: [String: TimeInterval]) -> URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let folder = base.appendingPathComponent("AllOfMacOS/Diagnostics/audio-marks", isDirectory: true)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = .current
+        let folder = AOMSupportDirectory.folder("Diagnostics/audio-marks")
+        let formatter = AOMFormatters.iso8601FractionalLocal
         let object: [String: Any] = [
             "markedAt": formatter.string(from: markedAt),
             "windowSeconds": window,

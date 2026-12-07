@@ -77,7 +77,12 @@ private struct AOMButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+
+    /// 7.40: the hover and press fades were literals that ignored Reduce Motion.
+    private static let hoverCurve = Animation.easeOut(duration: 0.12)
+    private static let pressCurve = Animation.easeOut(duration: 0.08)
 
     private var destructive: Bool { configuration.role == .destructive }
 
@@ -115,8 +120,8 @@ private struct AOMButtonBody: View {
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.42)
             .onHover { inside in if isEnabled { hovering = inside } else { hovering = false } }
-            .animation(.easeOut(duration: 0.12), value: hovering)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : Self.hoverCurve, value: hovering)
+            .animation(reduceMotion ? nil : Self.pressCurve, value: configuration.isPressed)
     }
 }
 

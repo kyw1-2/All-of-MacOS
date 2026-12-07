@@ -162,7 +162,7 @@ enum PaletteLinkRouting {
     static func destination(for url: URL, settings: PaletteLinkRouterSettings, ownBundleID: String?,
                             isInstalled: (String) -> Bool) -> Destination {
         func available(_ id: String) -> Bool {
-            id != ownBundleID && !id.hasPrefix("com.kyw.allofmacos") && isInstalled(id)
+            id != ownBundleID && !AOMApp.isOwn(id) && isInstalled(id)
         }
         if settings.isEnabled, let rule = settings.rules.first(where: { $0.matches(url) }) {
             if let app = rule.appBundleID, available(app), let target = rule.appURL(for: url) {
@@ -194,7 +194,7 @@ enum PaletteLinkRouting {
         var seen = Set<String>()
         return NSWorkspace.shared.urlsForApplications(toOpen: probe).compactMap { url in
             guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, id != own,
-                  !id.hasPrefix("com.kyw.allofmacos"), seen.insert(id).inserted else { return nil }
+                  !AOMApp.isOwn(id), seen.insert(id).inserted else { return nil }
             let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
             return Browser(bundleID: id, name: name, url: url)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -231,7 +231,7 @@ final class PaletteLinkRouter {
         guard let probe = URL(string: "https://example.com"),
               let handler = NSWorkspace.shared.urlForApplication(toOpen: probe),
               let id = Bundle(url: handler)?.bundleIdentifier,
-              id != Bundle.main.bundleIdentifier, !id.hasPrefix("com.kyw.allofmacos") else { return nil }
+              !AOMApp.isOwn(id) else { return nil }
         return id
     }
 
@@ -286,7 +286,7 @@ final class PaletteLinkRouter {
     }
 
     private func open(_ url: URL, in bundleID: String, profile: String? = nil) {
-        let isAOM = bundleID == Bundle.main.bundleIdentifier || bundleID.hasPrefix("com.kyw.allofmacos")
+        let isAOM = AOMApp.isOwn(bundleID)
         let selected = isAOM ? "com.apple.Safari" : bundleID
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selected) {
             BrowserProfileLauncher.open(url, app: app, bundleID: selected, profile: profile) { error in

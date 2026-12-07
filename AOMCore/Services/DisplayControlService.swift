@@ -1,6 +1,9 @@
 import AppKit
 import CoreGraphics
 import IOKit
+import os
+
+private let displayLog = AOMApp.log("display")
 
 /// One connected display, keyed by the same UUID that `DisplayTopology` uses
 /// for snap profiles so a binding survives a reconnect.
@@ -486,7 +489,7 @@ public enum DisplayControlService {
                         refreshRate: Double? = nil,
                         hiDPI: Bool? = nil) -> Bool {
         guard canReturnToCurrentMode(id) else {
-            NSLog("[DisplayControl] refusing mode change: current mode is not re-selectable")
+            displayLog.notice("Refusing mode change: current mode is not re-selectable")
             return false
         }
         let candidates = modes(id).filter { $0.pointWidth == pointWidth && $0.pointHeight == pointHeight }

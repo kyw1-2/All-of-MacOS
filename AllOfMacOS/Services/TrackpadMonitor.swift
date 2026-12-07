@@ -1,6 +1,7 @@
 import AOMCore
 import Foundation
 import AppKit
+import os
 
 class TrackpadMonitor {
     typealias Binding = (id: UUID, gesture: TrackpadGesture, actions: [TriggerAction], appBundleID: String?, suppressClick: Bool, hapticFeedback: Bool, requiredModifiers: UInt?, activationGroupID: UUID?)
@@ -629,7 +630,7 @@ class TrackpadMonitor {
             suppressedDrawingGesture = gesture
             return
         }
-        NSLog("[TrackpadMonitor] mouse suppression ON")
+        Self.log.debug("Mouse suppression on")
 
         let eventMask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
             | (1 << CGEventType.leftMouseDragged.rawValue)
@@ -673,7 +674,7 @@ class TrackpadMonitor {
         if TrackpadMonitor.mouseSuppressionOwner === self { TrackpadMonitor.mouseSuppressionOwner = nil }
         suppressionDeadline = 0
         suppressedDrawingGesture = nil
-        NSLog("[TrackpadMonitor] mouse suppression OFF")
+        Self.log.debug("Mouse suppression off")
         if let tap = mouseEventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             // 7.27: invalidated too, so the mach port and WindowServer
@@ -1413,10 +1414,13 @@ class TrackpadMonitor {
 
     // MARK: - Fire
 
+    /// 7.40: gesture lines were NSLog, persisted for every swipe and tap.
+    private static let log = AOMApp.log("trackpad")
+
     private func fireGesture(_ gesture: TrackpadGesture, targets: [Binding]? = nil) {
         recentDetections.append(gesture.rawValue)
         if recentDetections.count > 20 { recentDetections.removeFirst() }
-        NSLog("[TrackpadMonitor] Detected gesture: %@", gesture.rawValue)
+        Self.log.debug("Detected gesture \(gesture.rawValue, privacy: .public)")
 
         // Record every detected gesture for statistics (always, even when paused)
         if systemMonitoringEnabled { GestureStatistics.shared.recordDetectionFromAnyThread(gesture.rawValue) }

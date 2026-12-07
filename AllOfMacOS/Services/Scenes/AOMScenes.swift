@@ -236,8 +236,7 @@ final class SceneStore: ObservableObject {
     static var defaultURL: URL? {
         if PresetManager.isRunningTests { return nil }
         if let preview = PresetManager.previewDirectory { return preview.appendingPathComponent("Scenes/scenes.json") }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/Scenes/scenes.json")
+        return AOMSupportDirectory.file("Scenes/scenes.json")
     }
 
     init(url: URL?) {

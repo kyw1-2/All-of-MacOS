@@ -84,7 +84,7 @@ struct CaptureStudioView: View {
     }
 
     /// Library thumbnail size: 0 small, 1 medium, 2 large (Bear, Nova).
-    @AppStorage("AOMCaptureGridDensity") private var density = 1
+    @AppStorage(CaptureSettings.PreferenceKey.gridDensity) private var density = 1
 
     private var gridMinimum: CGFloat { CaptureGalleryMetrics.columnMinimum[min(2, max(0, density))] }
 
@@ -547,22 +547,34 @@ struct CaptureStudioView: View {
         }
     }
 
+    /// A capture mode button's corner (it was `AOMRadius.control + 3` twice).
+    private static let toolRadius: CGFloat = AOMRadius.control + 3
+
     private func toolbarButton(_ tool: Tool, titles: Bool, shortcuts: Bool) -> some View {
-        Button(action: tool.action) {
+        // 7.40 (design-7.39 §5.4, left open): Record Screen is the one filled
+        // button, so the capture that keeps running reads apart from the
+        // one-shot modes. While it records it is disabled and plain again.
+        let primary = tool.id == "record" && !tool.disabled
+        let shape = RoundedRectangle(cornerRadius: Self.toolRadius, style: .continuous)
+        let glyph: Color = primary ? .white : (tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
+        return Button(action: tool.action) {
             HStack(spacing: AOMSpace.x1) {
                 // 7.32.3: controls never take a module hue; only Record keeps its red.
-                Image(systemName: tool.symbol).foregroundStyle(tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
+                Image(systemName: tool.symbol).foregroundStyle(glyph)
                 if titles {
-                    Text(tool.title).font(AOMFont.callout.weight(.medium)).lineLimit(1).fixedSize()
+                    Text(tool.title).font(AOMFont.callout.weight(primary ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        .foregroundStyle(primary ? Color.white : AOMColor.text)
                 }
                 if shortcuts, let shortcut = tool.shortcut {
-                    Text(shortcut).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1).fixedSize()
+                    Text(shortcut).font(AOMFont.caption)
+                        .foregroundStyle(primary ? Color.white.opacity(0.85) : AOMColor.textTertiary)
+                        .lineLimit(1).fixedSize()
                 }
             }
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: 32)
-            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .background(primary ? AOMColor.dangerText : AOMColor.surface, in: shape)
+            .overlay(shape.strokeBorder(primary ? Color.clear : AOMColor.hairline, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
         .disabled(tool.disabled)
@@ -632,11 +644,11 @@ struct CaptureStudioView: View {
                 .foregroundStyle(recordingService.isPaused ? AOMColor.paused : AOMColor.recording)
                 .symbolEffect(.pulse, options: .repeating, isActive: !recordingService.isPaused)
                 .accessibilityHidden(true)
-            Text(formatElapsed(recordingService.elapsedSeconds))
+            Text(AOMFormatters.clock(recordingService.elapsedSeconds))
                 .font(AOMFont.headline.monospacedDigit())
                 .foregroundStyle(AOMColor.text)
                 .contentTransition(.numericText())
-                .accessibilityLabel("\(recordingService.isPaused ? "Paused" : "Recording"), \(formatElapsed(recordingService.elapsedSeconds))")
+                .accessibilityLabel("\(recordingService.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(recordingService.elapsedSeconds)))")
             Spacer(minLength: AOMSpace.x3)
             Button {
                 recordingService.togglePause()
@@ -644,10 +656,13 @@ struct CaptureStudioView: View {
                 Label(recordingService.isPaused ? "Resume" : "Pause",
                       systemImage: recordingService.isPaused ? "play.fill" : "pause.fill")
             }
-            Button("Cancel") {
+            // 7.40: the recording bar's verb, marked destructive — the take
+            // is thrown away without saving.
+            Button("Discard", role: .destructive) {
                 recordingService.cancelRecording()
-                toast.show("Recording cancelled", tone: .neutral)
+                toast.show("Recording discarded", tone: .neutral)
             }
+            .help("Discard the recording without saving it")
             Button {
                 Task {
                     do {
@@ -803,6 +818,9 @@ struct CaptureStudioView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+        // 7.40: select and preview without the pointer (VO-Space did nothing).
+        .accessibilityAction(.default) { selectedEntryID = entry.id; galleryFocused = true }
+        .accessibilityAction(named: "Preview") { QuickAccessExpandedPreview.shared.open(entry: entry) }
     }
 
     private func card(_ entry: CaptureHistoryEntry) -> some View {
@@ -917,14 +935,6 @@ struct CaptureStudioView: View {
             copy(selected)
             return .handled
         }
-    }
-
-    // MARK: - Helpers
-
-    private func formatElapsed(_ seconds: Int) -> String {
-        let m = seconds / 60
-        let s = seconds % 60
-        return String(format: "%02d:%02d", m, s)
     }
 }
 

@@ -93,8 +93,7 @@ class GestureStatistics: ObservableObject {
     init(defaults: UserDefaults?, fileURL: URL? = nil) {
         self.defaults = defaults
         self.fileURL = fileURL ?? (defaults === UserDefaults.standard
-            ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("AllOfMacOS/gesture-stats-v2.json") : nil)
+            ? AOMSupportDirectory.file("gesture-stats-v2.json") : nil)
         load()
     }
 

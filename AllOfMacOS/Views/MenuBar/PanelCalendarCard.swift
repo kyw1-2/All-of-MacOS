@@ -139,17 +139,10 @@ struct PanelCalendarCard: View {
         }
     }
 
-    /// 7.29 (audit §4.2): one formatter per zone, not a new one every 30 s.
-    private static var formatters: [String: DateFormatter] = [:]
-
     static func time(_ date: Date, _ zone: TimeZone, local: TimeZone = .current) -> String {
-        let formatter = formatters[zone.identifier] ?? {
-            let made = DateFormatter()
-            made.timeZone = zone
-            made.dateFormat = "HH:mm"
-            formatters[zone.identifier] = made
-            return made
-        }()
+        // One formatter per zone, not a new one every 30 s (7.29); 7.40: from
+        // the shared, locked cache instead of an unguarded static dictionary.
+        let formatter = AOMFormatters.date("HH:mm", timeZone: zone)
         let day = Calendar.current.dateComponents(in: zone, from: date).day != Calendar.current.dateComponents(in: local, from: date).day
         let offset = offsetText(seconds: zone.secondsFromGMT(for: date) - local.secondsFromGMT(for: date))
         return formatter.string(from: date) + (offset.isEmpty ? "" : " " + offset) + (day ? " ·" : "")

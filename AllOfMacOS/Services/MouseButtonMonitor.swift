@@ -1,6 +1,9 @@
 import AOMCore
 import Foundation
 import AppKit
+import os
+
+private let mouseLog = AOMApp.log("mouse")
 
 /// One normalized mouse event, decoupled from CGEvent so the whole pipeline
 /// (recognizer → resolver → suppression verdict) can be driven by tests.
@@ -113,7 +116,7 @@ class MouseButtonMonitor {
             case .mouse(let value):
                 if let problem = TriggerValidation.problem(for: trigger) {
                     // A left/right/scroll trigger without a modifier would capture the whole system's input.
-                    NSLog("[MouseButtonMonitor] Ignoring '%@': %@", trigger.displayName, problem)
+                    mouseLog.notice("Ignoring '\(trigger.displayName, privacy: .public)': \(problem, privacy: .public)")
                     continue
                 }
                 spec = value; legacy = false
@@ -378,10 +381,10 @@ class MouseButtonMonitor {
                 CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
-            NSLog("[MouseButtonMonitor] Registered %d triggers with a %@ event tap",
-                  entries.count, needsSuppression ? "active" : "listen-only")
+            let registered = entries.count, tapKind = needsSuppression ? "active" : "listen-only"
+            mouseLog.info("Registered \(registered) triggers with a \(tapKind, privacy: .public) event tap")
         } else {
-            NSLog("[MouseButtonMonitor] Failed to create CGEventTap — check Accessibility permissions")
+            mouseLog.error("Failed to create CGEventTap — check Accessibility permissions")
         }
     }
 

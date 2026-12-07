@@ -71,8 +71,7 @@ struct PaletteScript: Identifiable, Hashable {
 
 enum PaletteScripts {
     static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/AllOfMacOS/Script Commands", isDirectory: true)
+        AOMSupportDirectory.folder("Script Commands")
     }
 
     /// Every script with a title in `folder` (not in subfolders), by title.

@@ -31,7 +31,7 @@ struct FolderRulesInspector: View {
     @ViewBuilder private func preview(_ rule: FolderRule) -> some View {
         HStack {
             if model.previewLoading, model.preview == nil {
-                Text("…").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                ProgressView().controlSize(.small).accessibilityLabel("Loading the preview")
             } else if model.preview == nil {
                 Text("No preview yet.").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             }

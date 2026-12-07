@@ -157,7 +157,7 @@ struct FocusIdleContext {
 enum FocusIdlePolicy {
     static let finderBundleID = "com.apple.finder"
     static let aomBundleIDs: Set<String> = {
-        var ids: Set<String> = ["com.kyw.allofmacos", "com.kyw.allofmacos.preview"]
+        var ids = AOMApp.ownBundleIDs
         if let own = Bundle.main.bundleIdentifier { ids.insert(own) }
         return ids
     }()

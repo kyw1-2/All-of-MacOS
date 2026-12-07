@@ -311,7 +311,7 @@ struct ClipboardPanelView: View {
                             }
                         }.frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
                     }
-                    TextField("Search Clipboard · ~ by meaning", text: Binding(
+                    TextField("Search Clipboard", text: Binding(
                         get: { ClipboardSearchQuery.editableText(in: state.query) },
                         set: { state.query = ClipboardSearchQuery.updatingEditableText($0, in: state.query) }))
                         .textFieldStyle(.plain)
@@ -326,6 +326,23 @@ struct ClipboardPanelView: View {
                             searchFocused = false
                             if let first = entries.first { state.select(first.id, in: entries) }
                         }
+                    // 7.40 (design-7.39 §5.4, left open): searching by meaning is a
+                    // switch you can see; it writes the "~" the field always understood.
+                    Button {
+                        state.query = ClipboardPanelState.togglingMeaning(state.query)
+                        state.searchFocusToken = UUID()
+                    } label: {
+                        Image(systemName: "sparkle.magnifyingglass")
+                            .foregroundStyle(ClipboardPanelState.asksForMeaning(state.query) ? AOMColor.accent : AOMColor.textSecondary)
+                            .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(ClipboardPanelState.asksForMeaning(state.query) ? "Searching by meaning; click to match words"
+                                                                         : "Search by meaning")
+                    .accessibilityLabel("Search by meaning")
+                    .accessibilityValue(ClipboardPanelState.asksForMeaning(state.query) ? "On" : "Off")
+                    .accessibilityAddTraits(.aomIf(ClipboardPanelState.asksForMeaning(state.query), .isSelected))
                     if store.indexingImages {
                         ProgressView().controlSize(.mini).help("Indexing image text…")
                             .accessibilityLabel("Indexing image text")

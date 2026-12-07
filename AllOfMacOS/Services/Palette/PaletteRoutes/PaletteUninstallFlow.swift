@@ -152,7 +152,7 @@ final class PaletteUninstallFlow: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let result = Result { () throws -> CleanupTools.TrashOutcome in
                 let isRunning: (String) -> Bool = {
-                    !NSRunningApplication.runningApplications(withBundleIdentifier: $0).filter { !$0.isTerminated }.isEmpty
+                    NSRunningApplication.runningApplications(withBundleIdentifier: $0).contains { !$0.isTerminated }
                 }
                 if includesApp || FileManager.default.fileExists(atPath: app.path) {
                     _ = try CleanupTools.checkUninstallTarget(app, expectedID: review.bundleID, isRunning: isRunning)

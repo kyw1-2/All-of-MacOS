@@ -39,7 +39,7 @@ enum PaletteAppControl {
 
     static func isOwn(_ bundleID: String?) -> Bool {
         guard let bundleID, !bundleID.isEmpty else { return false }
-        return bundleID.hasPrefix("com.kyw.allofmacos") || FocusIdlePolicy.aomBundleIDs.contains(bundleID)
+        return AOMApp.isOwn(bundleID)
     }
 
     /// Never quit or force quit from a search row: AOM, the system hosts

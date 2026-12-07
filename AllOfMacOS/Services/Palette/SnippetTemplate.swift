@@ -195,7 +195,7 @@ enum SnippetTemplate {
                         defaultIndex = marked
                         options[marked] = String(options[marked].dropFirst()).trimmingCharacters(in: .whitespaces)
                     }
-                    guard options.filter({ $0.hasPrefix("*") }).isEmpty else {
+                    guard !options.contains(where: { $0.hasPrefix("*") }) else {
                         return .failure(SnippetTemplateError(offset: index, message: "Mark only one option with * as the default"))
                     }
                     if let problem = register(label, .choice(options, defaultIndex: defaultIndex), at: index) { return .failure(problem) }

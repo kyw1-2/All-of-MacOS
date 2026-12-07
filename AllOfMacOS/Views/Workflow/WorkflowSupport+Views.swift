@@ -172,6 +172,7 @@ struct BTTHUDView: View {
 struct CheatSheetView: View {
     let triggers: [Trigger]
     let app: String
+    let bundleID: String?
     let close: () -> Void
 
     var body: some View {
@@ -181,22 +182,26 @@ struct CheatSheetView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "command.square.fill")
                         .font(.title2)
-                        .foregroundColor(.accentColor)
+                        .foregroundStyle(AOMColor.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AOM Cheat Sheet")
                             .font(AOMFont.section)
                         Text("Scope: \(app)")
+                            .help(bundleID ?? app)
                             .font(AOMFont.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(AOMColor.textSecondary)
                     }
                 }
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(AOMColor.textSecondary)
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .help("Close (Esc)")
+                .accessibilityLabel("Close")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -206,17 +211,15 @@ struct CheatSheetView: View {
 
             // Triggers list
             if triggers.isEmpty {
-                VStack(spacing: 10) {
-                    Spacer()
-                    Image(systemName: "hand.tap")
-                        .font(.system(size: AOMDisplaySize.glyph))
-                        .foregroundColor(.secondary.opacity(0.6))
-                    Text("No configured triggers for \(app)")
-                        .font(.callout)
-                        .foregroundColor(.secondary)
-                    Spacer()
+                // 7.40: the shared empty state instead of a faded glyph and line.
+                AOMEmptyState("No triggers for \(app)", systemImage: "hand.tap",
+                              message: "Gestures and keys you set for this app show here.") {
+                    Button("Open Automation") {
+                        close()
+                        AppDelegate.current?.appState?.selectedMainTab = .gestures
+                        AppDelegate.current?.showMainWindow()
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 8) {
@@ -226,43 +229,44 @@ struct CheatSheetView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: triggerIcon(for: trigger))
                                         .font(.title3)
-                                        .foregroundColor(.accentColor)
+                                        .foregroundStyle(AOMColor.accent)
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(trigger.input.displayName)
-                                            .font(.body.weight(.semibold))
+                                            .font(AOMFont.section)
                                         if trigger.input.category == .keyboard {
                                             Text(trigger.keyboardPhase.rawValue)
                                                 .font(AOMFont.caption)
-                                                .foregroundColor(.secondary)
+                                                .foregroundStyle(AOMColor.textSecondary)
                                         } else if !trigger.modifierLabel.isEmpty {
                                             Text(trigger.modifierLabel)
-                                                .font(.caption2)
-                                                .foregroundColor(.secondary)
+                                                .font(AOMFont.caption)
+                                                .foregroundStyle(AOMColor.textSecondary)
                                         }
                                     }
                                 }
                                 .frame(width: 200, alignment: .leading)
 
                                 Image(systemName: "arrow.right")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary.opacity(0.6))
+                                    .font(AOMFont.badge)
+                                    .foregroundStyle(AOMColor.textTertiary)
+                                    .accessibilityHidden(true)
 
                                 // Actions
                                 HStack(spacing: 6) {
                                     ForEach(Array(trigger.actions.filter(\.isEnabled).enumerated()), id: \.offset) { idx, action in
                                         if idx > 0 {
                                             Image(systemName: "chevron.right")
-                                                .font(.caption2)
-                                                .foregroundColor(.secondary)
+                                                .font(AOMFont.badge)
+                                                .foregroundStyle(AOMColor.textSecondary)
                                         }
                                         Text(action.displayName)
-                                            .font(.subheadline.weight(.medium))
+                                            .font(AOMFont.caption.weight(.medium))
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(
-                                                RoundedRectangle(cornerRadius: 4)
-                                                    .fill(Color.primary.opacity(0.08))
+                                                RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+                                                    .fill(AOMColor.track)
                                             )
                                     }
                                 }
@@ -270,17 +274,17 @@ struct CheatSheetView: View {
                                 Spacer()
 
                                 // App badge
-                                Text(trigger.appBundleID ?? "All Apps")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundColor(.secondary)
+                                Text(trigger.appBundleID.map(AOMAppDisplayName.name) ?? "All Apps")
+                                    .font(AOMFont.caption.weight(.medium))
+                                    .foregroundStyle(AOMColor.textSecondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                                    .background(Capsule().fill(AOMColor.track))
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(
-                                RoundedRectangle(cornerRadius: 8)
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(Color.primary.opacity(0.04))
                             )
                         }

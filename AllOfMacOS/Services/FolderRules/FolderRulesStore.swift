@@ -90,15 +90,7 @@ final class FolderRulesStore: Sendable {
     }
 
     static var defaultDirectory: URL {
-        if let preview = PresetManager.previewDirectory {
-            return preview.appendingPathComponent("FolderRules", isDirectory: true)
-        }
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory
-                .appendingPathComponent("AOMTestFolderRules-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/FolderRules", isDirectory: true)
+        AOMSupportDirectory.resolve("FolderRules", preview: PresetManager.previewDirectory)
     }
 
     var configURL: URL { directory.appendingPathComponent("rules.json") }
@@ -146,7 +138,7 @@ final class FolderRulesStore: Sendable {
             return LoadedConfig(config: defaults(), existed: true, setAside: nil,
                                 savesBlocked: "rules.json is there but couldn't be read, so Folder Rules won't save over it. Check its permissions, then reopen All of MacOS.")
         }
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let stamp = AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         if let config = try? Self.decoder().decode(FolderRulesConfig.self, from: data) {
             guard config.decodeLosses > 0 else { return LoadedConfig(config: config, existed: true, setAside: nil) }
             let copy = directory.appendingPathComponent("rules.damaged-\(stamp).json")
@@ -201,7 +193,7 @@ final class FolderRulesStore: Sendable {
         do {
             return LoadedMemory(memory: try Self.decoder().decode(FolderRuleMemory.self, from: data))
         } catch {
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let stamp = AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
             let copy = directory.appendingPathComponent("state.damaged-\(stamp).json")
             try? files.copyItem(at: stateURL, to: copy)
             return LoadedMemory(memory: FolderRuleMemory(),

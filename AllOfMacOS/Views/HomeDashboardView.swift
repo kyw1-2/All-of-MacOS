@@ -581,12 +581,10 @@ struct AOMHomeView: View {
                     in: RoundedRectangle(cornerRadius: AOMRadius.concentric(AOMRadius.card, inset: AOMSpace.x2),
                                          style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Recording, \(Self.elapsed(recording.elapsedSeconds))")
+        .accessibilityLabel("Recording, \(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))")
     }
 
-    static func elapsed(_ seconds: Int) -> String {
-        String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
+    static func elapsed(_ seconds: Int) -> String { AOMFormatters.clock(seconds) }
 
     private func setupCard(_ snapshot: WorkspaceSnapshot) -> some View {
         let accessibility = snapshot.status(.accessibility)
@@ -1081,7 +1079,7 @@ struct AOMHomeView: View {
             Divider()
             if layout.canMove(kind, by: -1) { Button("Move Left") { move(kind, by: -1) } }
             if layout.canMove(kind, by: 1) { Button("Move Right") { move(kind, by: 1) } }
-            Button("Remove from Quick Actions") { hide(kind.layoutID, name: "Quick Action", title: kind.title) }
+            Button("Remove from Quick Actions", role: .destructive) { hide(kind.layoutID, name: "Quick Action", title: kind.title) }
             Button("Customize Workspace…") { showsCustomize = true }
         }
     }

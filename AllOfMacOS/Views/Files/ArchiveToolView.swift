@@ -274,7 +274,7 @@ struct ArchiveToolView: View {
                             .font(AOMFont.callout).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
                     }
                     .frame(minHeight: AOMSize.rowStandard)
-                    .contextMenu { Button("Remove") { model.sources.removeAll { $0 == url } } }
+                    .contextMenu { Button("Remove", role: .destructive) { model.sources.removeAll { $0 == url } } }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)

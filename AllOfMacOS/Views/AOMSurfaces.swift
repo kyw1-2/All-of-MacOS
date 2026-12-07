@@ -726,15 +726,33 @@ final class AOMToastModel: ObservableObject {
 
 // MARK: - Relative time
 
+/// 7.40: the one relative-date helper. The clipboard shelf, the capture
+/// history overlay and the automation rows each had their own copy; the
+/// overlay's said "5m ago" in English whatever the system language.
 enum AOMRelativeTime {
-    private static let formatter: RelativeDateTimeFormatter = {
+    enum Style {
+        /// "5 min. ago" — lists and accessories.
+        case abbreviated
+        /// "16 minutes ago", "yesterday" — the clipboard shelf's cards.
+        case full
+    }
+
+    private static let abbreviated: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter
     }()
 
-    static func string(_ date: Date, now: Date = Date()) -> String {
+    private static let full: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        return formatter
+    }()
+
+    static func string(_ date: Date, now: Date = Date(), style: Style = .abbreviated) -> String {
         if now.timeIntervalSince(date) < 60 { return String(localized: "Just now") }
+        let formatter = style == .full ? full : abbreviated
         return formatter.localizedString(for: min(date, now), relativeTo: now)
     }
 }

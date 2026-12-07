@@ -255,7 +255,7 @@ enum PaletteApplications {
             if name.range(of: needle, options: [.caseInsensitive, .anchored, .diacriticInsensitive]) != nil { return 0 }
             if name.split(separator: " ").contains(where: { $0.range(of: needle, options: [.caseInsensitive, .anchored]) != nil }) { return 1 }
             if name.localizedCaseInsensitiveContains(needle) { return 2 }
-            guard let score = PaletteFuzzy.score(fuzzyQuery, PaletteFuzzy.Candidate(name)),
+            guard let score = PaletteFuzzy.score(fuzzyQuery, text: name),
                   score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
             return 3 + PaletteFuzzy.exactScore - score
         }

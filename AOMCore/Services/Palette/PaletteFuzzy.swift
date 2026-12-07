@@ -109,13 +109,21 @@ public enum PaletteFuzzy {
     /// Higher is better; nil when `query` does not match `candidate`.
     public static func score(_ query: String, _ candidate: String) -> Int? {
         guard let prepared = Query(query) else { return nil }
-        return score(prepared, Candidate(candidate))
+        return score(prepared, text: candidate)
+    }
+
+    /// The score of a text that hasn't been folded yet. A text that can't
+    /// match (most of them, on any keystroke) is turned away by one in-order
+    /// pass over its scalars, before its folded copy and word starts are built.
+    public static func score(_ query: Query, text: String) -> Int? {
+        guard inOrder(query.needle, inText: text) else { return nil }
+        return score(query, Candidate(text))
     }
 
     public static func bestScore(_ query: Query, fields: [(String, Int)]) -> Int? {
         var best: Int?
         for (field, penalty) in fields {
-            guard let value = score(query, Candidate(field)) else { continue }
+            guard let value = score(query, text: field) else { continue }
             best = max(best ?? Int.min, value - penalty)
         }
         return best
@@ -168,6 +176,20 @@ public enum PaletteFuzzy {
             index += 1
         }
         return true
+    }
+
+    /// The in-order test above, read straight from the text: the same
+    /// folding and the same leftmost match, without the arrays.
+    private static func inOrder(_ needle: [UInt32], inText text: String) -> Bool {
+        var index = 0
+        for scalar in text.unicodeScalars {
+            guard let folded = fold(scalar) else { continue }
+            if matches(needle[index], folded) {
+                index += 1
+                if index == needle.count { return true }
+            }
+        }
+        return false
     }
 
     private static func firstIndex(of needle: [UInt32], in haystack: [UInt32]) -> Int? {

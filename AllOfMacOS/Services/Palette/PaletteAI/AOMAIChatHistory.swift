@@ -24,8 +24,7 @@ final class AOMAIChatHistory: ObservableObject {
 
     static var defaultURL: URL? {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return nil }
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/AllOfMacOS/AI/chats.json")
+        return AOMSupportDirectory.file("AI/chats.json")
     }
 
     convenience init() { self.init(url: Self.defaultURL) }

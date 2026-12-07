@@ -510,10 +510,42 @@ private struct AOMLabelTap: ViewModifier {
 
     func body(content: Content) -> some View {
         if let action {
-            content.contentShape(Rectangle()).onTapGesture(perform: action)
+            content.aomTapTarget(perform: action)
         } else {
             content
         }
+    }
+}
+
+/// 7.40: `.onTapGesture` alone is invisible to VoiceOver and Full Keyboard
+/// Access — a row that selects or expands on a click read as static text and
+/// could not be pressed with VO-Space. This gives the shape a hit area, the
+/// button trait and the default action in one call.
+private struct AOMTapTarget<S: Shape>: ViewModifier {
+    let shape: S
+    let isSelected: Bool?
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(shape)
+            .onTapGesture(perform: action)
+            .accessibilityAddTraits(isSelected == true ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, action)
+    }
+}
+
+extension View {
+    /// A click target that is a button to assistive technology too. Pass
+    /// `isSelected` for rows in a list a click selects.
+    func aomTapTarget(isSelected: Bool? = nil, perform action: @escaping () -> Void) -> some View {
+        modifier(AOMTapTarget(shape: Rectangle(), isSelected: isSelected, action: action))
+    }
+
+    /// The same, with a rounded hit area that matches the row's highlight.
+    func aomTapTarget(cornerRadius: CGFloat, isSelected: Bool? = nil, perform action: @escaping () -> Void) -> some View {
+        modifier(AOMTapTarget(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                              isSelected: isSelected, action: action))
     }
 }
 

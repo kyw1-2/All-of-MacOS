@@ -35,7 +35,7 @@ struct AutomationStepDropTarget<Row: View>: View {
         } isTargeted: { targeted = $0 }
         .overlay {
             if targeted {
-                RoundedRectangle(cornerRadius: AOMRadius.control).strokeBorder(AOMColor.accent, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 1.5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

@@ -1,6 +1,9 @@
 import AOMCore
 import AppKit
 import IOKit.hid
+import os
+
+private let wheelLog = AOMApp.log("mouse-wheel")
 
 /// Pure HID/scroll translation. The UGREEN receiver exposes relative
 /// Consumer AC Pan (0x0C:0x0238). Some revisions also expose Zoom/Z/Dial,
@@ -86,7 +89,7 @@ final class MouseWheelInterceptor {
             completion(); return
         }
         AudioOutputService.shared.adjustVolume(percentagePoints: delta) { ok in
-            if !ok { NSLog("[MouseWheelInterceptor] UGREEN side wheel: output volume write failed") }
+            if !ok { wheelLog.error("UGREEN side wheel: output volume write failed") }
             completion()
         }
     }
@@ -149,7 +152,7 @@ final class MouseWheelInterceptor {
         let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         guard opened == kIOReturnSuccess else {
             IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-            NSLog("[MouseWheelInterceptor] UGREEN HID observation unavailable (%d)", opened)
+            wheelLog.error("UGREEN HID observation unavailable (\(opened))")
             return
         }
         self.manager = manager
@@ -168,7 +171,8 @@ final class MouseWheelInterceptor {
             self.pendingWork = nil
         } }
         isRunning = true
-        NSLog("[MouseWheelInterceptor] UGREEN AC Pan mode: %@", volumeMode ? "output-volume" : "horizontal-scroll")
+        let panMode = volumeMode ? "output-volume" : "horizontal-scroll"
+        wheelLog.info("UGREEN AC Pan mode: \(panMode, privacy: .public)")
     }
 
     private func receiveVolume(_ ticks: Int) {

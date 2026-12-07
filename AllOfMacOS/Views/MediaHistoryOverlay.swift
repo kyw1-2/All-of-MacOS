@@ -775,6 +775,16 @@ private struct CaptureHistoryCard: View {
         }
         .onDrag { dragItemProvider() }
         .contextMenu { cardMenu }
+        // 7.40: the card was not an element: VoiceOver read its parts as loose
+        // text and could neither select it nor open it. Its hover buttons stay
+        // reachable inside (the Capture Studio card does the same).
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(entry.displayName)
+        .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
+        .accessibilityAction(.default, onSelect)
+        .accessibilityAction(named: entry.kind == .videoRecording ? "Edit Recording" : "Annotate", onAnnotate)
+        .accessibilityAction(named: "Copy", onCopy)
+        .accessibilityAction(named: "Remove from History", onDelete)
     }
 
     @ViewBuilder private var selectionOutline: some View {
@@ -848,9 +858,12 @@ private struct CaptureHistoryCard: View {
                 .truncationMode(.middle)
             }
             HStack(spacing: AOMSpace.x1) {
-                Text(relativeTimeString(entry.capturedAt))
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                // 7.40: refreshed each minute; was "5m ago" frozen at first render.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(AOMRelativeTime.string(entry.capturedAt, now: context.date))
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                }
                 Spacer(minLength: AOMSpace.x0_5)
                 Text("\(entry.image.width) × \(entry.image.height)")
                     .font(AOMFont.badge.monospacedDigit())
@@ -924,26 +937,6 @@ private struct CaptureHistoryCard: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
-    }
-
-    /// Built once: every visible card formats its date on each render.
-    private static let olderDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, HH:mm"
-        return formatter
-    }()
-
-    private func relativeTimeString(_ date: Date) -> String {
-        let diff = Date().timeIntervalSince(date)
-        if diff < 60 {
-            return "Just now"
-        } else if diff < 3600 {
-            return "\(Int(diff / 60))m ago"
-        } else if diff < 86400 {
-            return "\(Int(diff / 3600))h ago"
-        } else {
-            return Self.olderDateFormatter.string(from: date)
-        }
     }
 
     private func dragItemProvider() -> NSItemProvider {

@@ -112,6 +112,8 @@ struct AOMEditorGroup<Content: View, Accessory: View>: View {
         .frame(minHeight: AOMSize.rowStandard)
         .contentShape(Rectangle())
         .onTapGesture { if let isExpanded { toggle(isExpanded) } }
+        // The chevron button inside is the one control VoiceOver reads.
+        .accessibilityElement(children: .contain)
     }
 
     private func toggle(_ binding: Binding<Bool>) {

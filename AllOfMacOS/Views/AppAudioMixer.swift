@@ -124,7 +124,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
                 MainActor.assumeIsolated { self?.updateCompetingMixer() }
             })
         }
-        audioObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("AOMAudioAppsChanged"), object: nil, queue: .main) { [weak self] _ in
+        audioObserver = NotificationCenter.default.addObserver(forName: .aomAudioAppsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 if #available(macOS 14.2, *) {
                     if let self, self.soundEnabled != AppAudioEngine.shared.isEnabled {
@@ -668,7 +668,7 @@ private struct AppAudioMixerView: View {
                         .help(service.soundEnabled ? "Turn off app audio processing" : "Turn on app audio processing")
                         .accessibilityLabel("App audio processing")
                 }
-                Button { service.hide() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Button { service.hide() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
                     .buttonStyle(.plain)
                     .help("Close the mixer")
                     .accessibilityLabel("Close mixer")

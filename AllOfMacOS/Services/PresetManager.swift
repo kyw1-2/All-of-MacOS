@@ -1,10 +1,12 @@
 import AOMCore
 import Foundation
+import os
+
+private let presetLog = AOMApp.log("presets")
 
 class PresetManager {
     private static let defaultDirectory: URL = {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSupport.appendingPathComponent("AllOfMacOS", isDirectory: true)
+        let dir = AOMSupportDirectory.root
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()
@@ -16,9 +18,7 @@ class PresetManager {
     /// because the decision has to hold for every path into this type —
     /// `loadPreset`, `save`, and the trackpad database all resolve their
     /// location here.
-    static var isRunningTests: Bool {
-        NSClassFromString("XCTestCase") != nil
-    }
+    static var isRunningTests: Bool { AOMSupportDirectory.isRunningTests }
 
     #if DEBUG || AOM_INTERNAL_PREVIEWS
     static let previewDirectory: URL? = {
@@ -128,7 +128,7 @@ class PresetManager {
     private let presetsDirectory: URL
     private lazy var trackpadStore: TrackpadPresetStore? = {
         do { return try TrackpadPresetStore(url: presetsDirectory.appendingPathComponent("trackpad-v1.sqlite")) }
-        catch { NSLog("[AOM] Trackpad database unavailable: %@", error.localizedDescription); return nil }
+        catch { presetLog.error("Trackpad database unavailable: \(error.localizedDescription, privacy: .public)"); return nil }
     }()
     private var masterPresetURL: URL {
         presetsDirectory.appendingPathComponent("master_preset.json")
@@ -357,10 +357,7 @@ class PresetManager {
             saveUserDefaultsBackup(from: defaults, to: directory)
             return newest
         }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let timestamp = formatter.string(from: Date())
+        let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
         let suffix = reason.map { "-\($0)" } ?? ""
         var backupURL = directory.appendingPathComponent("preset_backup_\(timestamp)\(suffix).json")
         // Two saves in one second used to overwrite each other.
@@ -370,7 +367,7 @@ class PresetManager {
         var saved: URL?
         do {
             try data.write(to: backupURL, options: .atomic)
-            NSLog("[AOM] Backup saved to %@", backupURL.path)
+            presetLog.info("Backup saved to \(backupURL.path, privacy: .private)")
             saved = backupURL
             // Each backup keeps the settings of its own moment, so restoring
             // an older backup restores older settings too. (The single
@@ -378,7 +375,7 @@ class PresetManager {
             saveUserDefaultsBackup(from: defaults, toFile: settingsURL(forBackup: backupURL))
             pruneOldBackups(in: directory, protecting: protecting)
         } catch {
-            NSLog("[AOM] Failed to save backup: %@", error.localizedDescription)
+            presetLog.error("Failed to save backup: \(error.localizedDescription, privacy: .public)")
         }
         // The latest settings, kept for older tools that read this file.
         saveUserDefaultsBackup(from: defaults, to: directory)
@@ -468,7 +465,7 @@ class PresetManager {
         dict[backupUnsetKeysKey] = unset.sorted()
         dict[backupFamiliesKey] = backedUpSettingPrefixes
         let written = (dict as NSDictionary).write(to: url, atomically: true)
-        if !written { NSLog("[AOM] Settings backup could not be written to %@", url.path) }
+        if !written { presetLog.error("Settings backup could not be written to \(url.path, privacy: .private)") }
         return written
     }
 
@@ -638,10 +635,10 @@ class PresetManager {
             where file.resolvingSymlinksInPath().path != kept {
                 try? FileManager.default.removeItem(at: file)
                 try? FileManager.default.removeItem(at: settingsURL(forBackup: file))
-                NSLog("[AOM] Pruned old backup: %@", file.lastPathComponent)
+                presetLog.debug("Pruned old backup: \(file.lastPathComponent, privacy: .public)")
             }
         } catch {
-            NSLog("[AOM] Failed to prune backups: %@", error.localizedDescription)
+            presetLog.error("Failed to prune backups: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -659,15 +656,15 @@ class PresetManager {
                 }
             for file in files {
                 guard let data = try? Data(contentsOf: file), let preset = try? PresetCodec.decode(data) else {
-                    NSLog("[AOM] Backup could not be read, trying an older one: %@", file.lastPathComponent)
+                    presetLog.notice("Backup could not be read, trying an older one: \(file.lastPathComponent, privacy: .public)")
                     continue
                 }
-                NSLog("[AOM] Restoring from backup: %@", file.path)
+                presetLog.notice("Restoring from backup: \(file.lastPathComponent, privacy: .public)")
                 return preset
             }
             return nil
         } catch {
-            NSLog("[AOM] Failed to load backup: %@", error.localizedDescription)
+            presetLog.error("Failed to load backup: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -741,8 +738,8 @@ class PresetManager {
 
     private static func noteUnreadable(kept: URL?) {
         unreadableLock.lock(); unreadableCopy = (kept, Date()); unreadableLock.unlock()
-        NSLog("[AOM] The preset file could not be read; %@", kept.map { "a copy was kept as \($0.lastPathComponent)" }
-              ?? "no copy could be made, so AOM will not overwrite it")
+        let outcome = kept.map { "a copy was kept as \($0.lastPathComponent)" } ?? "no copy could be made, so AOM will not overwrite it"
+        presetLog.error("The preset file could not be read; \(outcome, privacy: .public)")
     }
 
     func flushPendingWrites() {
@@ -821,7 +818,7 @@ class PresetManager {
             }
             persistErrorLock.lock(); persistError = nil; persistErrorLock.unlock()
         } catch {
-            NSLog("[AOM] Failed to save preset: %@", error.localizedDescription)
+            presetLog.error("Failed to save preset: \(error.localizedDescription, privacy: .public)")
             persistErrorLock.lock(); persistError = error.localizedDescription; persistErrorLock.unlock()
         }
     }

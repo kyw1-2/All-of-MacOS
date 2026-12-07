@@ -2,6 +2,7 @@ import AOMCore
 import Foundation
 import SwiftUI
 import Combine
+import os
 
 enum AccentColorChoice: String, CaseIterable, Identifiable {
     case blue, purple, pink, red, orange, yellow, green, cyan
@@ -97,7 +98,7 @@ class AppState: ObservableObject {
         let preset = PresetManager.loadPreset() ?? Preset(name: "Master Preset", isMaster: true)
         self.currentPreset = preset
         self.selectedAppTarget = preset.appTargets.first ?? .allApps
-        NSLog("[AOM] Loaded preset with %d triggers", preset.triggers.count)
+        AppState.log.info("Loaded preset with \(preset.triggers.count) triggers")
         // 3.4.0 audit: a preset file AOM could not read used to open as an
         // empty or older set of automations without a word.
         if let unreadable = PresetManager.takeUnreadablePresetReport() {
@@ -110,7 +111,7 @@ class AppState: ObservableObject {
             }
         }
         // Create a backup on startup so there's always a recent copy
-        if preset.triggers.count > 0 {
+        if !preset.triggers.isEmpty {
             presetManager.saveInBackground(preset)
         }
         // Isolated UI previews can open on a given page (`--aom-preview-tab <1-12>`,
@@ -149,7 +150,7 @@ class AppState: ObservableObject {
         }
         // Schedule monitor start for next runloop iteration (self must be fully initialized first)
         // Skip automatic monitoring when running inside the unit-test host
-        guard NSClassFromString("XCTestCase") == nil, !PresetManager.isUIPreview else { return }
+        guard !AOMSupportDirectory.isRunningTests, !PresetManager.isUIPreview else { return }
         // Re-register every event tap once Accessibility is granted again, so gestures
         // resume without an app restart.
         permissionWatchdog.onRecovered = { [weak self] in
@@ -195,8 +196,10 @@ class AppState: ObservableObject {
         }
     }
 
+    nonisolated static let log = AOMApp.log("app-state")
+
     func startMonitoring() {
-        NSLog("[AOM] startMonitoring called")
+        AppState.log.debug("Start monitoring")
         refreshMonitors()
     }
 

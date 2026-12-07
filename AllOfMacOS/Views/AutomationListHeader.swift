@@ -80,7 +80,7 @@ struct AutomationListHeader: View {
                     .frame(height: 24)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .fill(AOMColor.surface)
                                 .shadow(color: .black.opacity(0.10), radius: 1.5, y: 0.5)
                                 .matchedGeometryEffect(id: "selection", in: segment)

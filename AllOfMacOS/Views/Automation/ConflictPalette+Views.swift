@@ -19,7 +19,7 @@ struct ConflictPaletteView: View {
                         HStack(spacing: AOMSpace.x2) {
                             Text("\(index + 1)").font(AOMFont.caption.weight(.semibold)).monospacedDigit()
                                 .frame(width: 20, height: 20)
-                                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                             Text(name).font(AOMFont.body).lineLimit(1)
                             Spacer(minLength: 0)
                         }

@@ -8,7 +8,7 @@ import IOKit.ps
 final class GestureHUD {
     static let shared = GestureHUD()
     private var panel: NSPanel?
-    private var sheet: NSPanel?
+    private var sheet: FilesFloatingPanel?
     private var notchPanel: NSPanel?
     private var observer: NSObjectProtocol?
     private var generation = UUID()
@@ -24,7 +24,7 @@ final class GestureHUD {
         }
     }
 
-    private func makePanel(size: NSSize, interactive: Bool) -> NSPanel {
+    private func makePanel(size: NSSize) -> NSPanel {
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -38,7 +38,7 @@ final class GestureHUD {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.ignoresMouseEvents = !interactive
+        panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         return panel
     }
@@ -74,7 +74,7 @@ final class GestureHUD {
         let notice = Self.isNotice(detail)
         let card = notice ? NSSize(width: 320, height: 210) : NSSize(width: 200, height: 160)
         let size = AOMHUDWindow.windowSize(card: card)
-        let panel = panel ?? makePanel(size: size, interactive: false)
+        let panel = panel ?? makePanel(size: size)
         AOMHUDWindow.configure(panel)
         // White type on the dark HUD material in every appearance: in Light
         // mode `.hudWindow` turned light grey under white text (7.25).
@@ -165,7 +165,7 @@ final class GestureHUD {
     private func showAtNotch(title: String, detail: String?, icon: String?, screen: NSScreen, notch: CGRect) {
         let wings: CGFloat = 130
         let size = NSSize(width: notch.width + wings * 2, height: notch.height + 40)
-        let panel = notchPanel ?? makePanel(size: size, interactive: false)
+        let panel = notchPanel ?? makePanel(size: size)
         panel.hasShadow = false
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
         notchPanel = panel
@@ -225,15 +225,22 @@ final class GestureHUD {
             sheet.orderOut(nil)
             return
         }
-        let size = NSSize(width: 680, height: 520)
-        let panel = sheet ?? makePanel(size: size, interactive: true)
-        sheet = panel
         let front = ActionExecutor.externalBundleID
-        let triggers = ActionExecutor.cheatSheetTriggers()
+        showCheatSheet(triggers: ActionExecutor.cheatSheetTriggers(), bundleID: front)
+    }
+
+    @discardableResult
+    func showCheatSheet(triggers: [Trigger], bundleID: String?) -> NSPanel {
+        let size = NSSize(width: 680, height: 520)
+        let panel = sheet ?? FilesFloatingPanel(size: size, label: "AOM Cheat Sheet")
+        sheet = panel
+        panel.allowsKey = true
+        panel.onEscape = { [weak panel] in panel?.orderOut(nil) }
         panel.contentView = NSHostingView(
             rootView: CheatSheetView(
                 triggers: triggers,
-                app: front ?? "All Apps",
+                app: bundleID.map(AOMAppDisplayName.name) ?? "All Apps",
+                bundleID: bundleID,
                 close: { [weak panel] in panel?.orderOut(nil) }
             )
         )
@@ -242,6 +249,7 @@ final class GestureHUD {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }
         panel.alphaValue = 1
-        panel.orderFrontRegardless()
+        panel.makeKeyAndOrderFront(nil)
+        return panel
     }
 }

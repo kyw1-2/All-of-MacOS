@@ -54,8 +54,7 @@ final class TwoFactorVault: ObservableObject {
 
     init(fileURL: URL? = nil, keychain: TwoFactorSecretStore = TwoFactorVault.keychain,
          writeFile: @escaping (Data, URL) throws -> Void = { try AOMAtomicFileStore.write($0, to: $1) }) {
-        self.fileURL = fileURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/TwoFactor/accounts.json")
+        self.fileURL = fileURL ?? AOMSupportDirectory.file("TwoFactor/accounts.json")
         self.keychain = keychain
         self.writeFile = writeFile
         load()

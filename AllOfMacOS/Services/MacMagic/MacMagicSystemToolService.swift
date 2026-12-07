@@ -162,7 +162,7 @@ final class MacMagicSystemToolService {
         try? await Task.sleep(nanoseconds: 300_000_000)
         // If Finder does not auto-relaunch immediately, open it
         // 7.27: the current API (launchApplication(withBundleIdentifier:) is deprecated).
-        if NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == "com.apple.finder" }).isEmpty,
+        if !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.apple.finder" }),
            let finder = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder") {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false

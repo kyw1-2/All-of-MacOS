@@ -366,7 +366,7 @@ struct AnnotationEditorView: View {
                                               beginChange: { document.beginChange() },
                                               screenshotThumbnail: backgroundThumbnail,
                                               onClose: { backgroundPanelOpen = false })
-                        .transition(.move(edge: .leading))
+                        .transition(.aomSlide(.leading, fading: false))
                     Divider()
                 }
                 canvas
@@ -427,22 +427,24 @@ struct AnnotationEditorView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Highlight Matching Text").font(AOMFont.headline)
                 AOMFootnote("Finds text on this Mac and highlights it", detail: "Finds text in this screenshot locally with Apple's Vision OCR and adds editable highlights.")
-                    .font(AOMFont.caption).foregroundStyle(.secondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                 TextField("Words to highlight", text: $smartHighlightQuery)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Text to highlight")
                 HStack {
                     Spacer()
                     Button("Cancel") { showingSmartHighlight = false }
+                        .keyboardShortcut(.cancelAction)
                         .disabled(smartHighlightBusy)
                     Button("Highlight") { highlightMatchingText() }
                         .buttonStyle(AOMPrimaryButtonStyle())
+                        .keyboardShortcut(.defaultAction)
                         .disabled(smartHighlightBusy ||
                             smartHighlightQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if smartHighlightBusy { ProgressView("Recognizing text…").controlSize(.small) }
             }
-            .padding(20)
+            .padding(AOMSpace.x5)
             .frame(width: 430)
         }
     }

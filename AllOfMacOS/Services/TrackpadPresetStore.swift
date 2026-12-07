@@ -1,5 +1,8 @@
 import AOMCore
 import CoreData
+import os
+
+private let trackpadStoreLog = AOMApp.log("presets")
 
 /// Versioned interchange, rejecting partial decodes rather than silently losing bindings.
 enum PresetCodec {
@@ -122,7 +125,7 @@ final class TrackpadPresetStore {
     func saveAsync(_ preset: Preset) {
         context.perform {
             do { try self.replace(preset) }
-            catch { self.context.rollback(); NSLog("[AOM] Trackpad database save failed: %@", error.localizedDescription) }
+            catch { self.context.rollback(); trackpadStoreLog.error("Trackpad database save failed: \(error.localizedDescription, privacy: .public)") }
         }
     }
     private func replace(_ preset: Preset) throws {

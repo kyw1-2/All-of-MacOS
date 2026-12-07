@@ -201,6 +201,8 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
   check_compare "tool-compare-${mode}"
+  MIN_WINDOWS=2 shot "tool-pdf-empty-${mode}" --aom-preview-file-tool "pdf-empty:sample" --aom-preview-activate
+  MIN_WINDOWS=2 shot "tool-cheat-empty-${mode}" --aom-preview-file-tool "cheat-empty:sample" --aom-preview-activate
   MIN_WINDOWS=2 shot "tool-twofactor-${mode}" --aom-preview-file-tool "twofactor:sample" --aom-preview-activate
 done
 defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true

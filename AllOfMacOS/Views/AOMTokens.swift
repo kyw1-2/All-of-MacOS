@@ -606,6 +606,15 @@ extension View {
     }
 }
 
+extension AnyTransition {
+    /// 7.40: a panel that slides in from `edge`, or only fades under Reduce
+    /// Motion. Three panels slid whatever the setting.
+    static func aomSlide(_ edge: Edge, fading: Bool = true) -> AnyTransition {
+        if AOMMotion.systemReduceMotion { return .opacity }
+        return fading ? .move(edge: edge).combined(with: .opacity) : .move(edge: edge)
+    }
+}
+
 // MARK: - Icons
 
 enum AOMIcon {

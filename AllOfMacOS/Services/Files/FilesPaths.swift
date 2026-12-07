@@ -6,15 +6,7 @@ import Foundation
 /// isolated folder in UI previews and a per-process temp folder in tests.
 enum FilesStorage {
     static var directory: URL {
-        if let preview = PresetManager.previewDirectory {
-            return preview.appendingPathComponent("Files", isDirectory: true)
-        }
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory
-                .appendingPathComponent("AOMTestFiles-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/Files", isDirectory: true)
+        AOMSupportDirectory.resolve("Files", preview: PresetManager.previewDirectory)
     }
 
     static var shelfFile: URL { directory.appendingPathComponent("shelf.json") }

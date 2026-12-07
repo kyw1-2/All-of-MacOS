@@ -8,6 +8,9 @@ import Carbon
 import Foundation
 @preconcurrency import ScreenCaptureKit
 import SwiftUI
+import os
+
+private let recordingLog = AOMApp.log("recording")
 
 /// Captures each intersecting display into a shared, pause-aware movie timeline.
 @MainActor
@@ -99,9 +102,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private override init() { super.init() }
 
     static func uniqueRecordingURL(in directory: URL, at date: Date = Date()) -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let formatter = AOMFormatters.date("yyyy-MM-dd 'at' HH.mm.ss")
         let stem = "Screen Recording \(formatter.string(from: date))"
         return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-")
     }
@@ -154,8 +155,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         capturesSystemPointer = Self.capturesSystemPointer(editableTrack: recordsEditableCursor,
                                                            showsCursor: CaptureSettings.recordingShowsCursor)
         recordsPointerPath = recordsEditableCursor || CaptureSettings.recordingCursorHighlight
-        outputGIF = UserDefaults.standard.string(forKey: "AOMCaptureRecordingOutputFormat") == "gif"
-        gifFPS = max(1, min(30, UserDefaults.standard.integer(forKey: "AOMCaptureRecordingGIFFPS") == 0 ? 10 : UserDefaults.standard.integer(forKey: "AOMCaptureRecordingGIFFPS")))
+        outputGIF = UserDefaults.standard.string(forKey: CaptureSettings.PreferenceKey.recordingOutputFormat) == "gif"
+        let storedGIFFPS = UserDefaults.standard.integer(forKey: CaptureSettings.PreferenceKey.recordingGIFFPS)
+        gifFPS = max(1, min(30, storedGIFFPS == 0 ? 10 : storedGIFFPS))
         let source = outputGIF ? RecordingAudioSource.off : CaptureSettings.recordingAudioSource
         let wantsMic = source == .microphone || source == .computerAndMicrophone
         let wantsComputer = source == .computer || source == .computerAndMicrophone
@@ -573,7 +575,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 else { input = self.audioInput }
                 guard let input, input.isReadyForMoreMediaData,
                       let adjusted = Self.adjustedAudio(buffer, subtracting: self.pausedDuration) else { return }
-                if !input.append(adjusted) { NSLog("[Recording] Audio error: %@", self.writer?.error?.localizedDescription ?? "unknown") }
+                if !input.append(adjusted) {
+                    let reason = self.writer?.error?.localizedDescription ?? "unknown"
+                    recordingLog.error("Audio error: \(reason, privacy: .public)")
+                }
             }
         }
     }

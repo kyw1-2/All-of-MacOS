@@ -96,6 +96,15 @@ actions, then one column of modules with their state.
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+- since 7.40 (`AOM740Tests`): a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
+  Record Screen is Capture's one filled button; the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and
+  says "paused" on its first line with Resume; Clipboard's By Meaning is a visible switch; empty lists use
+  `AOMEmptyState` with their action; corners in the views are `AOMRadius` names drawn `.continuous`; status
+  colours come from `AOMColor` (no `Color.green` or `.red`); loading is a `ProgressView`, not "…"; a search with
+  no match is `ContentUnavailableView.search`; a menu item that only removes is `role: .destructive` and is
+  disabled rather than refused; a list names an app, not its bundle identifier (`AOMAppDisplayName`); a sheet's
+  Cancel answers Esc and its primary button Return; a delete that can't be undone (a server has no Trash) asks
+  first; an action reached only by double-click is an accessibility action too.
 
 ## Retired rules (and why)
 

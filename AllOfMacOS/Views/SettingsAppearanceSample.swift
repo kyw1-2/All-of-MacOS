@@ -202,8 +202,8 @@ private struct SampleWindow: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(page.opacity(alpha))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(edge, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(edge, lineWidth: 0.5))
             .padding(EdgeInsets(top: 8, leading: 10, bottom: 0, trailing: 0))
         }
     }

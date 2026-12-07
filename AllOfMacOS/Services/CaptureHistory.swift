@@ -4,6 +4,9 @@ import AppKit
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
+import os
+
+private let historyLog = AOMApp.log("capture-history")
 
 /// One capture kept in the session history.
 ///
@@ -311,15 +314,7 @@ final class CaptureHistory: ObservableObject {
     /// Test hosts and `--aom-ui-preview` runs must never read, trim or delete
     /// the installed app's real history cache.
     static var defaultDirectory: URL {
-        if let preview = PresetManager.previewDirectory {
-            return preview.appendingPathComponent("CaptureHistory", isDirectory: true)
-        }
-        if PresetManager.isRunningTests {
-            return FileManager.default.temporaryDirectory.appendingPathComponent(
-                "AOMTestCaptureHistory-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AllOfMacOS/CaptureHistory", isDirectory: true)
+        AOMSupportDirectory.resolve("CaptureHistory", preview: PresetManager.previewDirectory)
     }
 
     @Published private(set) var entries: [CaptureHistoryEntry] = []
@@ -476,7 +471,7 @@ final class CaptureHistory: ObservableObject {
             preservedManifestURL = preserved
         } catch {
             // Without a preserved copy, never write over the only one.
-            NSLog("[CaptureHistory] Unreadable manifest could not be preserved: %@", error.localizedDescription)
+            historyLog.error("Unreadable manifest could not be preserved: \(error.localizedDescription, privacy: .public)")
             manifestWritesBlocked = true
             return
         }
@@ -510,8 +505,8 @@ final class CaptureHistory: ObservableObject {
             rebuilt.append(entry)
         }
         entries = rebuilt.sorted { $0.capturedAt > $1.capturedAt }
-        NSLog("[CaptureHistory] Rebuilt %d entries from the cache (kept pinned); unreadable manifest kept as %@",
-              entries.count, preserved.lastPathComponent)
+        let rebuiltCount = entries.count
+        historyLog.notice("Rebuilt \(rebuiltCount) entries from the cache (kept pinned); unreadable manifest kept as \(preserved.lastPathComponent, privacy: .public)")
         persistIndex()
     }
 
@@ -570,7 +565,7 @@ final class CaptureHistory: ObservableObject {
                     wrote = CGImageDestinationFinalize(destination)
                 }
             } catch {
-                NSLog("[CaptureHistory] Could not save history cache: %@", error.localizedDescription)
+                historyLog.error("Could not save history cache: \(error.localizedDescription, privacy: .public)")
             }
             guard let self else { return }
             Task { @MainActor in
@@ -652,11 +647,11 @@ final class CaptureHistory: ObservableObject {
     /// count or age cleanup. Removing them remains available in the history UI.
     var retentionDays: Int {
         get {
-            guard UserDefaults.standard.object(forKey: "AOMCaptureHistoryRetentionDays") != nil else { return 30 }
-            return max(0, UserDefaults.standard.integer(forKey: "AOMCaptureHistoryRetentionDays"))
+            guard UserDefaults.standard.object(forKey: CaptureSettings.PreferenceKey.historyRetentionDays) != nil else { return 30 }
+            return max(0, UserDefaults.standard.integer(forKey: CaptureSettings.PreferenceKey.historyRetentionDays))
         }
         set {
-            UserDefaults.standard.set(max(0, newValue), forKey: "AOMCaptureHistoryRetentionDays")
+            UserDefaults.standard.set(max(0, newValue), forKey: CaptureSettings.PreferenceKey.historyRetentionDays)
             trim()
             objectWillChange.send()
         }

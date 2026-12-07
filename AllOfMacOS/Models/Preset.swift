@@ -2,6 +2,9 @@ import AOMCore
 import Foundation
 import AppKit
 import ColorSync
+import os
+
+private let presetFileLog = AOMApp.log("presets")
 
 /// Absorbs any JSON value — used to skip broken entries during resilient decoding.
 private struct AnyCodable: Codable {
@@ -295,7 +298,7 @@ struct Preset: Identifiable, Codable {
         // Counted while reading (6.5): the whole array was decoded a second
         // time only for this line.
         if skipped > 0 {
-            NSLog("[PresetManager] Warning: some triggers were skipped due to decode errors")
+            presetFileLog.warning("\(skipped) triggers were skipped due to decode errors")
         }
     }
 

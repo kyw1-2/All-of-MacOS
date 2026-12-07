@@ -89,8 +89,7 @@ final class ClipboardMCPSettings: ObservableObject {
     nonisolated static var socketURL: URL {
         let base = PresetManager.previewDirectory ?? (PresetManager.isRunningTests
             ? FileManager.default.temporaryDirectory
-            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("AllOfMacOS", isDirectory: true))
+            : AOMSupportDirectory.root)
         return base.appendingPathComponent("mcp.sock")
     }
 

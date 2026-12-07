@@ -4,6 +4,9 @@ import Combine
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
+import os
+
+private let appDelegateLog = AOMApp.log("app")
 
 /// AOM's own link namespace; never claims cleanshot:// or executes arbitrary URLs.
 /// A URL is a request to show native UI or perform an already user-initiated capture.
@@ -974,7 +977,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                                bundlePath: Bundle.main.bundleURL.path)
         // Never launch the replacement until the original has finished cleanup.
         do { try task.run() }
-        catch { NSLog("[AOM] Could not schedule restart: %@", error.localizedDescription); return }
+        catch { appDelegateLog.error("Could not schedule restart: \(error.localizedDescription, privacy: .public)"); return }
         NSApp.terminate(nil)
     }
 
@@ -1187,9 +1190,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !trusted {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
-            NSLog("[AOM] Accessibility NOT granted — prompt requested")
+            AppState.log.notice("Accessibility not granted; prompt requested")
         } else {
-            NSLog("[AOM] Accessibility already granted")
+            AppState.log.debug("Accessibility already granted")
         }
     }
 }

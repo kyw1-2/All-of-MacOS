@@ -21,8 +21,8 @@ struct RecordingExportEditor: View {
     @State private var end = 0.0
     @State private var fps = 8
     /// GIF options (3.3.3); shared with the recording settings.
-    @AppStorage("AOMCaptureRecordingGIFSize") private var gifSize = 960
-    @AppStorage("AOMCaptureRecordingGIFLoop") private var gifLoops = true
+    @AppStorage(CaptureSettings.RecordingKey.gifMaxDimension) private var gifSize = 960
+    @AppStorage(CaptureSettings.RecordingKey.gifLoops) private var gifLoops = true
     @State private var muteAudio = false
     @State private var quality: RecordingExportService.StudioQuality = .high
     @State private var previewPlayer: AVPlayer?

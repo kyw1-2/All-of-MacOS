@@ -145,8 +145,9 @@ struct StorageMapView: View {
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .help("Colour the map by folder, by kind of file, or by when files last changed")
             Picker("View", selection: $model.showsRings) {
-                Image(systemName: "square.grid.2x2").help("Map").tag(false)
-                Image(systemName: "circle.circle").help("Rings").tag(true)
+                // 7.40: labels, not bare symbols, so VoiceOver reads "Map" and "Rings".
+                Label("Map", systemImage: "square.grid.2x2").labelStyle(.iconOnly).help("Map").tag(false)
+                Label("Rings", systemImage: "circle.circle").labelStyle(.iconOnly).help("Rings").tag(true)
             }
             .labelsHidden().aomSegmented().fixedSize()
             .accessibilityLabel("Map or rings")
@@ -257,30 +258,35 @@ struct StorageTreemap: View {
                 ForEach(Array(children.enumerated()), id: \.element.id) { index, child in
                     let rect = rects[index].insetBy(dx: 1, dy: 1)
                     if rect.width > 1, rect.height > 1 {
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(Self.color(child, index: index, coloring: coloring))
-                            .overlay(RoundedRectangle(cornerRadius: 3)
+                            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 .stroke(child.id == selection ? AOMColor.focusRing : Color.clear, lineWidth: 2))
                             .overlay(alignment: .topLeading) {
                                 if rect.width > 64, rect.height > 30 {
                                     VStack(alignment: .leading, spacing: 0) {
-                                        Text(child.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                                        Text(Self.sizeText(child)).font(.caption).monospacedDigit().opacity(0.8)
+                                        Text(child.name).font(AOMFont.caption.weight(.medium)).lineLimit(1)
+                                        Text(Self.sizeText(child)).font(AOMFont.badge).monospacedDigit().opacity(0.85)
                                     }
                                     .foregroundStyle(.white)
+                                    // White labels sit on every tile colour; a soft shadow keeps them legible on the light ones.
+                                    .shadow(color: .black.opacity(0.35), radius: 1, y: 0.5)
                                     .padding(4)
                                 }
                             }
                             .frame(width: rect.width, height: rect.height)
                             .offset(x: rect.minX, y: rect.minY)
-                            .onTapGesture { tapped(child) }
+                            .aomTapTarget(isSelected: child.id == selection) { tapped(child) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(child.name), \(Self.sizeText(child))")
+                            .accessibilityHint(child.canOpen ? "Opens the folder" : "")
                             .help("\(child.name) · \(Self.sizeText(child))\(child.canOpen ? " · click to open" : "")")
                     }
                 }
             }
             .overlay {
                 if children.isEmpty {
-                    Text(node.unreadable ? "Couldn't be read" : "Nothing here takes space").foregroundStyle(AOMColor.textSecondary)
+                    StorageEmptyState(unreadable: node.unreadable)
                 }
             }
         }
@@ -430,7 +436,7 @@ struct StorageSunburst: View {
             .animation(AOMMotion.quick, value: node.id)
             .overlay {
                 if segments.isEmpty {
-                    Text(node.unreadable ? "Couldn't be read" : "Nothing here takes space").foregroundStyle(AOMColor.textSecondary)
+                    StorageEmptyState(unreadable: node.unreadable)
                 }
             }
         }
@@ -522,6 +528,22 @@ enum StorageColoring: String, CaseIterable, Identifiable {
         case .year: "This year"
         case .older: "Older"
         case .unknown: "Unknown"
+        }
+    }
+}
+
+/// 7.40: an empty or unreadable folder in the map or the rings says why,
+/// in the shared empty-state layout, instead of one grey line.
+struct StorageEmptyState: View {
+    let unreadable: Bool
+
+    var body: some View {
+        if unreadable {
+            AOMEmptyState("Couldn't be read", systemImage: "lock.circle",
+                          message: "macOS didn't let AOM look inside this folder.")
+        } else {
+            AOMEmptyState("Nothing here takes space", systemImage: "square.dashed",
+                          message: "This folder is empty or holds only empty files.")
         }
     }
 }

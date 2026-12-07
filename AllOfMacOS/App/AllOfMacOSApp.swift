@@ -11,7 +11,7 @@ enum AOMLauncher {
         // bridges to the running app and never starts a second UI instance.
         if args.contains("--mcp") { ClipboardMCPBridge.run(arguments: args) }
         // A malformed preview launch must never fall back to the real preset.
-        if (args.contains("--aom-ui-preview") || Bundle.main.bundleIdentifier == "com.kyw.allofmacos.preview") && !PresetManager.isUIPreview {
+        if (args.contains("--aom-ui-preview") || Bundle.main.bundleIdentifier == AOMApp.previewBundleID) && !PresetManager.isUIPreview {
             fputs("UI preview requires an isolated temporary directory.\n", stderr); exit(2)
         }
         if let i = args.firstIndex(of: "--aom-restore-audio"), args.indices.contains(i + 1) {
@@ -90,13 +90,13 @@ enum AOMLauncher {
         if !PresetManager.isUIPreview && !PresetManager.isRunningTests {
             let path = FileManager.default.temporaryDirectory.appendingPathComponent("allofmacos-input-owner.lock").path
             guard let lease = SingleInstanceLease(path: path) else {
-                NSRunningApplication.runningApplications(withBundleIdentifier: "com.kyw.allofmacos")
+                NSRunningApplication.runningApplications(withBundleIdentifier: AOMApp.bundleID)
                     .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?.activate(options: [])
                 return
             }
             instanceLease = lease
             // Older builds did not take the lease, so also honor a running older copy.
-            if let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.kyw.allofmacos")
+            if let other = NSRunningApplication.runningApplications(withBundleIdentifier: AOMApp.bundleID)
                 .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && $0.isFinishedLaunching }) {
                 other.activate(options: []); return
             }

@@ -1,5 +1,8 @@
 import AppKit
 import Combine
+import os
+
+private let writerLog = AOMApp.log("storage")
 
 // 7.27: split out of PaletteAI.swift (one type per file).
 
@@ -30,7 +33,8 @@ public final class AOMLatestWriter: @unchecked Sendable {
                 // 7.27: chats quote clipboard, window and screen text: 0700 / 0600.
                 try AOMAtomicFileStore.write(data, to: url)
             } catch {
-                NSLog("[AOM] Couldn't save %@: %@", url.lastPathComponent, error.localizedDescription)
+                let fileName = url.lastPathComponent
+                writerLog.error("Couldn't save \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
     }

@@ -104,10 +104,10 @@ struct AnnotationColorPickerView: View {
             Divider()
 
             HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                     .fill(Color(nsColor: currentColor))
                     .frame(width: 34, height: 34)
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {

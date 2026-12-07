@@ -342,16 +342,16 @@ struct MenuBarLayoutEditor: View {
         return MenuBarItemPicture(entry: entry, height: 22, ink: laneInk)
             .padding(.horizontal, 6)
             .frame(height: 32)
-            .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .opacity(entry.lockedReason == nil ? 1 : 0.5)
             .overlay {
                 if selectedID == entry.id {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
                 }
             }
-            .contentShape(Rectangle())
             // D23: a click selects the icon; its settings show under the lanes.
-            .onTapGesture { selectedID = entry.id }
+            .aomTapTarget(isSelected: selectedID == entry.id) { selectedID = entry.id }
+            .accessibilityLabel(entry.item.displayName)
             .onHover { inside in
                 hovered = inside ? entry.id : (hovered == entry.id ? nil : hovered)
                 hoveredApp = inside ? entry.item.ownerBundleID : (hovered == nil ? nil : hoveredApp)
@@ -527,8 +527,9 @@ struct MenuBarItemSettingsList: View {
                         .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { toggle(app.bundle) }
+                .aomTapTarget { toggle(app.bundle) }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if let locked = lead.lockedReason {
                     Text(locked).font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
                 } else {
@@ -551,7 +552,7 @@ struct MenuBarItemSettingsList: View {
     private func itemRow(_ entry: MenuBarLayoutItem) -> some View {
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(model.laneColor)
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(model.laneColor)
                 MenuBarItemPicture(entry: entry, height: 16, ink: model.ink)
             }
             .frame(width: 40, height: 24)
@@ -776,7 +777,7 @@ struct MenuBarMap: View {
             .opacity(Self.faintness(section))
             .overlay {
                 if selected {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
                 }
             }
             // 7.37 (D4): where the keyboard is, in the system's focus colour

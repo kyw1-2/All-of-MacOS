@@ -207,8 +207,8 @@ struct MenuBarSetupIllustration: View {
                 }
                 .font(.callout)
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 5))
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .transition(.aomSlide(.trailing))
             }
             Image(systemName: expanded ? "chevron.right" : "chevron.left")
                 .font(.callout.weight(.bold))

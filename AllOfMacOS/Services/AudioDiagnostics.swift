@@ -76,8 +76,7 @@ enum AudioDiagnostics {
         // main inside the audio control apply.
         writer.async {
             guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
-            guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-            let directory = base.appendingPathComponent("AllOfMacOS/Diagnostics", isDirectory: true)
+            let directory = AOMSupportDirectory.folder("Diagnostics")
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                     attributes: [.posixPermissions: 0o700])
@@ -284,12 +283,7 @@ final class AudioEventLog {
         var receiver: String = ""
         var session: UInt64 = 0
 
-        private static let formatter: ISO8601DateFormatter = {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            formatter.timeZone = .current
-            return formatter
-        }()
+        private static let formatter = AOMFormatters.iso8601FractionalLocal
 
         static func timeString(_ date: Date) -> String { formatter.string(from: date) }
 

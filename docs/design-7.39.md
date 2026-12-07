@@ -37,3 +37,4 @@
 
 - 실기기 확인: computer use가 AOM(메뉴 막대 전용 앱)을 찾지 못해 사람이 봐야 한다.
 - 보고서의 나머지 화면별 안(§5.4: Capture 녹화 주 버튼, System Tools 선버스트, Clipboard 의미 검색 토글, 메뉴 막대 패널 마스터 스위치)은 이번 범위 밖.
+  - 7.40: Capture 녹화 주 버튼, Clipboard 의미 검색 토글, 메뉴 막대 패널의 일시정지 줄(마스터 스위치 옆 Resume)은 반영. System Tools 선버스트는 7.22.0부터 있는 Rings 보기로 대신하고, 이번에는 VoiceOver 이름만 더함.
