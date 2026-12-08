@@ -105,6 +105,10 @@ actions, then one column of modules with their state.
   disabled rather than refused; a list names an app, not its bundle identifier (`AOMAppDisplayName`); a sheet's
   Cancel answers Esc and its primary button Return; a delete that can't be undone (a server has no Trash) asks
   first; an action reached only by double-click is an accessibility action too.
+- since 7.40.1 (`AOM7401Tests`): an action on a listed server row runs on the server and folder it was listed
+  from, and a question about one is withdrawn when they change; a destructive step with no undo asks (a dialog,
+  or a second click in a floating panel); both clipboard searches hide a concealed secret's value alike, and a toast or activity line names it by the lock label; a side
+  of PDF Compare never ends blank.
 
 ## Retired rules (and why)
 

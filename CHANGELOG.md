@@ -1,3 +1,26 @@
+## [7.40.1] - 2026-12-07 — A server delete that stays on its server, erased time that stays erased, and secrets a search by meaning can't find
+
+Fixes from the review of 7.40.0 (build 2026120501). No new tools.
+
+### Safety
+
+- **Remote Files deletes only where you asked**: after switching servers the previous server's rows stayed listed until the new listing arrived, and a Delete… on one ran against whichever server was selected when you confirmed, at the same path. The list empties the moment the server, the folder or the connection's settings change; the question holds the server, folder and row it was asked about, names the server and the full path, and is withdrawn when any of them changes or a refresh no longer lists the row. A confirmation that no longer matches deletes nothing and says why. Download…, Open, Upload… and New Folder are pinned the same way, and a folder name with "/" is refused.
+- **Erase Time Records reaches the old folder**: a day that collided during 7.40's one-time move stayed in "All of MacOS/TimeTracking" and moved back in on the next launch, undoing the erase. Erase removes the day records there too (anything else stays, and the folder goes only when empty), and the 90-day pruning covers it.
+- **A hidden secret isn't found by a search by meaning**: plain search stopped matching a concealed secret's value in 7.23, but the words-only branch of a search by meaning still did. Both use the same rule, including secrets you revealed.
+- **A hidden secret isn't named by its value elsewhere**: Workspace's recent activity ("Copied “…”"), Clipboard's Copied, Deleted and Added toasts and the launcher's Compare header used the item's title, which for a secret is the start of its value; they use the lock label, as the list does. The menu bar panel's search leaves hidden secrets out before taking its four clips, so they no longer push other matches off.
+- **A recording isn't thrown away by one click**: Capture's banner says Discard… and asks, with the time recorded so far; the recording bar's ✕ turns into "Discard?" and discards only on a second click within three seconds.
+
+### Screens
+
+- **Search by meaning on Clipboard's own page**: the sparkle switch the shelf has is on the library's toolbar too.
+- **Search by meaning stays off the main thread**: ranking (up to 5,000 items) ran on every key on the main thread; it runs in the search's background task and stops when you type on. Its cache held 1,500 vectors and emptied itself mid-ranking on a larger history, so every search embedded everything again; it holds 6,000 single-precision vectors and drops only items no longer compared.
+- **Find a menu bar icon by its app**: a field above the layout map finds icons by app or name (case and accents ignored); a click or Return selects the icon, opens its settings and puts the map's keyboard on it.
+- **PDF Compare never shows a blank side**: a PDF with no pages said nothing, and a locked PDF that PDFKit couldn't reopen showed a password field no password could satisfy; both say why instead.
+- **Weather in AOM's icon keeps its contrast**: the combined temperature is drawn like the separate weather item, never as disabled.
+- **Headphone EQ says what you hear**: a "Now" line says whether the chosen curve is in use on the output playing now or switches in when that output plays.
+
+`AOM7401Tests` holds these. Not verified on a Mac: build, tests and the `ui-snapshots.yml` set (weather in light and dark, the layout finder, the recording bar's "Discard?") should run on CI before release.
+
 ## [7.40.0] - 2026-12-05 — One name for the app's folder and identity, logs that keep private things private, and rows VoiceOver can press
 
 An overhaul pass over hard-coded values, logging, formatting and accessibility. No feature changes; Time Tracking's data moves once into the app's own folder.

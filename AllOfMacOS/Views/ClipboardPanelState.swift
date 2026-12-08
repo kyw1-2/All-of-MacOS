@@ -115,6 +115,7 @@ final class ClipboardPanelState: ObservableObject {
     private struct ResultsKey: Equatable {
         let store: ObjectIdentifier, revision: Int, query: String, kind: ClipboardEntry.Kind?
         let source: String?, board: UUID?, recentDays: Int, day: Date, suggested: [UUID]
+        let concealSecrets: Bool, revealedSecrets: Set<UUID>
     }
     private var resultsCache: (key: ResultsKey, value: [ClipboardEntry])?
 
@@ -139,7 +140,8 @@ final class ClipboardPanelState: ObservableObject {
     private func resultsKey(_ store: ClipboardStore) -> ResultsKey {
         ResultsKey(store: ObjectIdentifier(store), revision: store.revision, query: query, kind: kind,
                    source: source, board: scopeBoard(in: store), recentDays: recentDays,
-                   day: Calendar.current.startOfDay(for: Date()), suggested: suggestedIDs)
+                   day: Calendar.current.startOfDay(for: Date()), suggested: suggestedIDs,
+                   concealSecrets: ClipboardPreferences.shared.concealSecrets, revealedSecrets: revealedSecrets)
     }
 
     /// 7.22: the words after a leading "~" (or "의미:"/"meaning:"), when the query
@@ -207,17 +209,6 @@ final class ClipboardPanelState: ObservableObject {
             searchTask?.cancel(); searchTask = nil; pendingSearchKey = nil
             return resultsCache.value
         }
-        // 7.22: "~ words" searches by meaning (on-device sentence embeddings),
-        // within the same kind, app, pinboard and date filters.
-        if let meaning = Self.meaningQuery(query) {
-            searchTask?.cancel(); searchTask = nil; pendingSearchKey = nil
-            let range = Self.dateRange(for: recentDays)
-            let scope = store.filtered(kind: kind, source: source, board: key.board, since: range.since)
-                .filter { range.before == nil || $0.lastCopiedAt < range.before! }
-            let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope)
-            resultsCache = (key, ranked)
-            return ranked
-        }
         if pendingSearchKey != key {
             searchTask?.cancel()
             pendingSearchKey = key
@@ -227,40 +218,59 @@ final class ClipboardPanelState: ObservableObject {
             // part of its value — the card stayed hidden but still showed up
             // as a match, which told an onlooker the text was there. It is
             // still found by app, type, pinboard, date or `is:secret`.
-            let conceal = ClipboardPreferences.shared.concealSecrets
-            let revealed = revealedSecrets
+            // 7.40.1: the same rule for a search by meaning.
+            let hidden: @Sendable (ClipboardEntry) -> Bool = { entry in
+                key.concealSecrets && !key.revealedSecrets.contains(entry.id) && ClipboardItemClassifier.classify(entry) == .secret
+            }
+            let inFilters: @Sendable (ClipboardEntry) -> Bool = { entry in
+                (key.kind == nil || entry.kind == key.kind) &&
+                (key.source == nil || entry.sourceBundleID == key.source || entry.sourceName == key.source) &&
+                (key.board == nil || entry.pinboardIDs.contains(key.board!)) &&
+                (range.since == nil || entry.lastCopiedAt >= range.since!) &&
+                (range.before == nil || entry.lastCopiedAt < range.before!)
+            }
+            // 7.22: "~ words" searches by meaning (on-device sentence
+            // embeddings), within the same kind, app, pinboard and date
+            // filters. 7.40.1: in this background task like a plain search;
+            // it ranked up to 5,000 items on the main thread on every key.
+            if let meaning = Self.meaningQuery(query) {
+                searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
+                    let scope = ClipboardStore.ordered(snapshot.filter(inFilters), board: key.board, boards: boards)
+                    guard !Task.isCancelled,
+                          let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope, hidden: hidden),
+                          !Task.isCancelled else { return }
+                    await MainActor.run { self?.finishSearch(key, ranked, store: store) }
+                }
+                return []
+            }
             searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
                 let search = ClipboardSearchQuery(key.query, boards: boards)
                 var matches: [ClipboardEntry] = []
                 for entry in snapshot {
                     guard !Task.isCancelled else { return }
-                    if (key.kind == nil || entry.kind == key.kind) &&
-                       (key.source == nil || entry.sourceBundleID == key.source || entry.sourceName == key.source) &&
-                       (key.board == nil || entry.pinboardIDs.contains(key.board!)) &&
-                       (range.since == nil || entry.lastCopiedAt >= range.since!) &&
-                       (range.before == nil || entry.lastCopiedAt < range.before!) &&
-                       search.matches(entry, boards: boards, contentHidden: { entry in
-                           conceal && !revealed.contains(entry.id) && ClipboardItemClassifier.classify(entry) == .secret
-                       }) {
+                    if inFilters(entry) && search.matches(entry, boards: boards, contentHidden: hidden) {
                         matches.append(entry)
                     }
                 }
                 guard !Task.isCancelled else { return }
                 let found = ClipboardStore.ordered(matches, board: key.board, boards: boards)
-                await MainActor.run {
-                    guard let self, let store, self.pendingSearchKey == key,
-                          self.query == key.query, store.revision == key.revision else { return }
-                    self.resultsCache = (key, found)
-                    self.pendingSearchKey = nil
-                    if let pending = self.selectionAfterSearch, pending.key == key {
-                        self.selectionAfterSearch = nil
-                        self.selectNeighbor(at: pending.index, from: found)
-                    }
-                    self.searchCompletion &+= 1
-                }
+                await MainActor.run { self?.finishSearch(key, found, store: store) }
             }
         }
         return []
+    }
+
+    /// A finished background search, kept only while it is still the one
+    /// asked for (the query, filters and history unchanged).
+    private func finishSearch(_ key: ResultsKey, _ found: [ClipboardEntry], store: ClipboardStore?) {
+        guard let store, pendingSearchKey == key, resultsKey(store) == key else { return }
+        resultsCache = (key, found)
+        pendingSearchKey = nil
+        if let pending = selectionAfterSearch, pending.key == key {
+            selectionAfterSearch = nil
+            selectNeighbor(at: pending.index, from: found)
+        }
+        searchCompletion &+= 1
     }
 
     func selectNeighbor(at index: Int, in store: ClipboardStore) {

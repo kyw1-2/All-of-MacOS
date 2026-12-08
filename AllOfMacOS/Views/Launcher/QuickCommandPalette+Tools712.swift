@@ -129,7 +129,7 @@ extension QuickCommandPalette {
             let pair = first.lastCopiedAt <= entry.lastCopiedAt ? (id, entry.id) : (entry.id, id)
             return screenRow("clipcompare.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
                       [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
-                      icon: entry.kind.symbol, group: "Compare “\(first.title.prefix(40))” with", section: .clipboard,
+                      icon: entry.kind.symbol, group: "Compare “\(ClipboardSecretDisplay.title(first).prefix(40))” with", section: .clipboard,
                       primary: PaletteAction(title: "Compare", symbol: "arrow.left.arrow.right.square", effect: .push(.clipboardDiff(pair.0, pair.1))) {})
         }
     }

@@ -50,7 +50,8 @@ enum AOMMenuBarPanelSearch {
                                         symbol: "menubar.arrow.up.rectangle",
                                         run: later { MenuBarStripController.shared.openItem(item, section: section) })))
         }
-        for entry in ClipboardStore.shared.filtered(query: trimmed).prefix(4) where !ClipboardSecretDisplay.conceals(entry) {
+        // 7.40.1: hidden secrets are left out before the four are taken.
+        for entry in ClipboardStore.shared.filtered(query: trimmed).lazy.filter({ !ClipboardSecretDisplay.conceals($0) }).prefix(4) {
             let id = entry.id
             scored.append((3, .init(id: "p." + id.uuidString, title: entry.title.replacingOccurrences(of: "\n", with: " "),
                                     subtitle: "Copied \(AOMMenuBarPanel.ago(entry.lastCopiedAt)) ago · pastes it",

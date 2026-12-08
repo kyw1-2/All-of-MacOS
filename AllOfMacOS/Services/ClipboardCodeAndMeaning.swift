@@ -86,72 +86,117 @@ enum ClipboardCodeHighlighter {
 /// language) is computed once and kept in memory; a query ranks items by
 /// cosine similarity blended with the plain text match. Items that look
 /// like a credential are never embedded. Nothing is stored or sent.
-@MainActor
-final class ClipboardMeaningIndex {
+///
+/// 7.40.1: ranking runs in the search field's background task, not on the
+/// main thread (up to 5,000 items were embedded and compared there while
+/// typing); one ranking at a time, under a lock, since NLEmbedding isn't
+/// documented as thread-safe. A hidden secret isn't matched by its words
+/// here either — the words-only branch found it, which plain search hasn't
+/// done since 7.23.
+final class ClipboardMeaningIndex: @unchecked Sendable {
     static let shared = ClipboardMeaningIndex()
 
-    private var vectors: [UUID: (revision: UUID, language: NLLanguage, vector: [Double])] = [:]
-    private var embeddings: [NLLanguage: NLEmbedding] = [:]
+    /// Guards the two caches; held for a whole ranking.
+    private let lock = NSLock()
+    /// Per item: the content revision it was read at and its vector, or nil
+    /// when it has none (too short, a credential, no model for its language).
+    private var vectors: [UUID: (revision: UUID, value: (language: NLLanguage, vector: [Float])?)] = [:]
+    private var embeddings: [NLLanguage: NLEmbedding?] = [:]
 
     static let threshold = 0.35
+    /// The newest items a query is compared with.
+    static let compared = 5_000
+    /// 7.40.1: room for every compared item. The cap was 1,500 and emptied
+    /// the cache in the middle of a ranking once more items had text, so
+    /// every query embedded thousands of items again. Vectors are kept in
+    /// single precision (512 floats, 2 KB an item).
+    static let cachedLimit = 6_000
 
-    func embedding(for language: NLLanguage) -> NLEmbedding? {
+    private func embedding(for language: NLLanguage) -> NLEmbedding? {
         if let cached = embeddings[language] { return cached }
         let made = NLEmbedding.sentenceEmbedding(for: language)
-        embeddings[language] = made
+        embeddings[language] = .some(made)
         return made
     }
 
-    nonisolated static func language(of text: String) -> NLLanguage {
+    static func language(of text: String) -> NLLanguage {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [.korean, .english]
         recognizer.processString(String(text.prefix(500)))
         return recognizer.dominantLanguage ?? .english
     }
 
-    private func vector(for entry: ClipboardEntry) -> (NLLanguage, [Double])? {
-        if let cached = vectors[entry.id], cached.revision == entry.contentVersion { return (cached.language, cached.vector) }
-        guard let text = (entry.text ?? entry.recognizedText)?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 2,
-              ClipboardIntelligence.shared.itemClass(entry) != .secret else { return nil }
-        let language = Self.language(of: text)
-        guard let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) else { return nil }
-        vectors[entry.id] = (entry.contentVersion, language, vector)
-        // 7.27: vectors of items no longer in history go once the index passes
-        // 1,500 (it kept every item ever embedded).
-        if vectors.count > 1_500 {
-            let live = Set(ClipboardStore.shared.entries.map(\.id))
-            vectors = vectors.filter { live.contains($0.key) }
-            if vectors.count > 1_500 { vectors.removeAll() }
+    /// The item's vector, from the cache while its content is unchanged.
+    private func vector(for entry: ClipboardEntry) -> (language: NLLanguage, vector: [Float])? {
+        if let cached = vectors[entry.id], cached.revision == entry.contentVersion { return cached.value }
+        var value: (language: NLLanguage, vector: [Float])?
+        if let text = (entry.text ?? entry.recognizedText)?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 2,
+           ClipboardItemClassifier.classify(entry) != .secret {
+            let language = Self.language(of: text)
+            if let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) {
+                value = (language, vector.map { Float($0) })
+            }
         }
-        return (language, vector)
+        vectors[entry.id] = (entry.contentVersion, value)
+        return value
     }
 
-    nonisolated static func cosine(_ a: [Double], _ b: [Double]) -> Double {
+    static func cosine(_ a: [Double], _ b: [Double]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 0 }
         var dot = 0.0, na = 0.0, nb = 0.0
         for i in a.indices { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
         return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
     }
 
-    /// Pure: 0.6 × meaning + 0.4 × text match.
-    nonisolated static func blended(cosine: Double, lexical: Bool) -> Double { 0.6 * cosine + (lexical ? 0.4 : 0) }
+    /// `cosine` for the cached single-precision vectors.
+    private static func similarity(_ a: [Float], _ b: [Float]) -> Double {
+        guard a.count == b.count, !a.isEmpty else { return 0 }
+        var dot = 0.0, na = 0.0, nb = 0.0
+        for i in a.indices {
+            let x = Double(a[i]), y = Double(b[i])
+            dot += x * y; na += x * x; nb += y * y
+        }
+        return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
+    }
 
-    /// `entries` ranked by meaning for `query`, best first, above the threshold.
-    /// The newest 5,000 text items are compared (embedding is cached per item).
-    func rank(_ query: String, in entries: [ClipboardEntry]) -> [ClipboardEntry] {
+    /// Pure: 0.6 × meaning + 0.4 × text match.
+    static func blended(cosine: Double, lexical: Bool) -> Double { 0.6 * cosine + (lexical ? 0.4 : 0) }
+
+    /// Pure (7.40.1): whether an item matches the query's words, for both
+    /// branches of `rank`. A hidden item never does, as in plain search;
+    /// `hidden` is asked only when the words are there.
+    static func matchesWords(_ entry: ClipboardEntry, _ words: String, hidden: (ClipboardEntry) -> Bool) -> Bool {
+        entry.text?.localizedCaseInsensitiveContains(words) == true && !hidden(entry)
+    }
+
+    /// `entries` ranked by meaning for `query`, best first, above the
+    /// threshold; nil when the task running it was cancelled. The newest
+    /// 5,000 items are compared (embedding is cached per item). `hidden`:
+    /// items whose content the search must not give away (a concealed secret).
+    func rank(_ query: String, in entries: [ClipboardEntry],
+              hidden: (ClipboardEntry) -> Bool = { _ in false }) -> [ClipboardEntry]? {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return entries }
+        lock.lock()
+        defer { lock.unlock() }
         let language = Self.language(of: trimmed)
-        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed) else { return [] }
+        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed)?.map({ Float($0) }) else { return [] }
+        let compared = entries.prefix(Self.compared)
         var scored: [(ClipboardEntry, Double)] = []
-        for entry in entries.prefix(5_000) {
-            guard let (itemLanguage, vector) = vector(for: entry), itemLanguage == language else {
-                if entry.text?.localizedCaseInsensitiveContains(trimmed) == true { scored.append((entry, 0.4)) }
+        for (offset, entry) in compared.enumerated() {
+            if offset % 64 == 0, Task.isCancelled { return nil }
+            let lexical = Self.matchesWords(entry, trimmed, hidden: hidden)
+            guard let item = vector(for: entry), item.language == language else {
+                if lexical { scored.append((entry, Self.blended(cosine: 0, lexical: true))) }
                 continue
             }
-            let lexical = entry.text?.localizedCaseInsensitiveContains(trimmed) == true
-            let score = Self.blended(cosine: Self.cosine(wanted, vector), lexical: lexical)
+            let score = Self.blended(cosine: Self.similarity(wanted, item.vector), lexical: lexical)
             if score >= Self.threshold { scored.append((entry, score)) }
+        }
+        // Vectors of items no longer compared go once the cache passes its limit.
+        if vectors.count > Self.cachedLimit {
+            let live = Set(compared.map(\.id))
+            vectors = vectors.filter { live.contains($0.key) }
         }
         return scored.sorted { $0.1 > $1.1 }.map(\.0)
     }

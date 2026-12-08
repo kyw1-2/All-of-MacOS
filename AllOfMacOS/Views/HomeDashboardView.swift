@@ -1233,8 +1233,10 @@ struct AOMHomeView: View {
         }
         for entry in clipboard.entries.prefix(Self.recentLimit) {
             let source = entry.sourceName.map { " from \($0)" } ?? ""
+            // 7.40.1: a hidden secret's title is the start of its value; the
+            // activity line names it by the lock label, as Clipboard's list does.
             events.append(WorkspaceActivity(id: "clip.\(entry.id)", module: .clipboard,
-                                            title: "Copied “\(entry.title.prefix(48))”\(source)", date: entry.lastCopiedAt,
+                                            title: "Copied “\(ClipboardSecretDisplay.title(entry).prefix(48))”\(source)", date: entry.lastCopiedAt,
                                             open: { copy(entry) },
                                             menu: [("Copy Again", { copy(entry) }),
                                                    ("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
@@ -1250,7 +1252,7 @@ struct AOMHomeView: View {
         Task {
             do {
                 _ = try await clipboard.writeAsync(entryIDs: [entry.id], plainText: false, playSound: true)
-                toast.show("Copied “\(entry.title.prefix(40))”")
+                toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
             } catch {
                 toast.show("Could not copy: \(error.localizedDescription)")
             }

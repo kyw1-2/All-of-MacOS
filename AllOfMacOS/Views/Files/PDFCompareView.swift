@@ -97,6 +97,10 @@ final class PDFCompareModel: ObservableObject {
         } catch {
             pane.problem = error.localizedDescription
         }
+        // 7.40.1: a side never ends blank. A PDF with no pages showed an
+        // empty grey pane, and a locked one PDFKit then couldn't reopen
+        // showed a password field no password could satisfy.
+        pane = Self.checked(pane)
         panes[side] = pane
         sync.counts[side] = pane.locked ? nil : pane.document?.pageCount
         sync.pages[side] = 0
@@ -111,10 +115,27 @@ final class PDFCompareModel: ObservableObject {
     func unlock(_ side: PDFCompareSync.Side, password: String) -> Bool {
         guard var pane = panes[side], let document = pane.document, document.unlock(withPassword: password) else { return false }
         pane.locked = false
+        pane = Self.checked(pane)
         panes[side] = pane
-        sync.counts[side] = document.pageCount
+        sync.counts[side] = pane.document?.pageCount
         sync.pages[side] = 0
         return true
+    }
+
+    /// 7.40.1: a pane that has something to show — pages, a password field
+    /// that can open it, or a sentence saying why not.
+    static func checked(_ pane: Pane) -> Pane {
+        var pane = pane
+        guard pane.problem == nil else { pane.document = nil; pane.locked = false; return pane }
+        let name = pane.url?.lastPathComponent ?? "This PDF"
+        if pane.document == nil, pane.url != nil {
+            pane.locked = false
+            pane.problem = PDFTools.Failure.unreadable(name).localizedDescription
+        } else if let document = pane.document, !pane.locked, document.pageCount == 0 {
+            pane.document = nil
+            pane.problem = "“\(name)” has no pages to compare."
+        }
+        return pane
     }
 
     func swap() {

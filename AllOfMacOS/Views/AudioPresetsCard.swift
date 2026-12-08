@@ -111,6 +111,8 @@ struct HeadphoneEQCard: View {
     @State private var deviceUID = ""
     @State private var names: [String] = []
     @State private var assigned = ""
+    /// 7.40.1: the output playing now, to say whether the curve is in use.
+    @State private var playingUID = ""
     @State private var message: String?
     @Environment(\.aomPageActivity) private var pageActivity
 
@@ -145,6 +147,9 @@ struct HeadphoneEQCard: View {
         AOMSection("Headphone EQ", help: Self.help, footer: message) {
             AOMSettingRow("Output", symbol: "headphones") { outputPicker.frame(maxWidth: AOMSize.tileMin) }
             AOMSettingRow("Curve", symbol: "slider.vertical.3") { curvePicker.frame(maxWidth: AOMSize.tileMin) }
+            AOMSettingRow("Now", symbol: "speaker.wave.2") {
+                Text(appliedStatus).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+            }
             AOMSettingRow("AutoEQ file", symbol: "doc.text",
                           help: "AutoEQ publishes ParametricEQ.txt files for many headphones. AOM fits the file to its 10-band EQ and uses it for the output above.") {
                 HStack(spacing: AOMSpace.x2) {
@@ -168,6 +173,7 @@ struct HeadphoneEQCard: View {
                 outputPicker.frame(maxWidth: AOMSize.tileMin)
                 curvePicker.frame(maxWidth: AOMSize.tileMin)
             }
+            Text(appliedStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
             HStack(spacing: AOMSpace.x2) {
                 importButton
                 if canDelete { deleteButton }
@@ -213,10 +219,27 @@ struct HeadphoneEQCard: View {
         .aomDestructive()
     }
 
+    /// 7.40.1: whether the chosen curve is what you hear now. The picker
+    /// shows any output's curve, and only the playing output's is in use.
+    private var appliedStatus: String {
+        let name = devices.first(where: { $0.uid == deviceUID })?.name ?? "this output"
+        return Self.appliedStatus(curve: assigned, output: name, playing: !deviceUID.isEmpty && deviceUID == playingUID)
+    }
+
+    nonisolated static func appliedStatus(curve: String, output: String, playing: Bool) -> String {
+        switch (curve.isEmpty, playing) {
+        case (true, true): return "No curve in use — \(output) is playing now"
+        case (true, false): return "No curve for \(output)"
+        case (false, true): return "“\(curve)” is in use — \(output) is playing now"
+        case (false, false): return "“\(curve)” switches in when \(output) plays"
+        }
+    }
+
     private func reload() {
         devices = AudioOutputService.devices()
+        let current = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
+        playingUID = current ?? ""
         if deviceUID.isEmpty || !devices.contains(where: { $0.uid == deviceUID }) {
-            let current = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
             deviceUID = devices.first(where: { $0.uid == current })?.uid ?? devices.first?.uid ?? ""
         }
         names = AudioDeviceEQ.presetNames()
@@ -229,6 +252,8 @@ struct HeadphoneEQCard: View {
         if storedNames != names { names = storedNames }
         let stored = AudioDeviceEQ.assignment(uid: deviceUID) ?? ""
         if stored != assigned { assigned = stored }
+        let playing = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) } ?? ""
+        if playing != playingUID { playingUID = playing }
     }
 
     private func apply(_ name: String?) {

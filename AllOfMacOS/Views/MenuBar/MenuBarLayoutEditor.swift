@@ -36,6 +36,8 @@ struct MenuBarLayoutEditor: View {
     /// arrow keys are on, and whether it has the keyboard.
     @State private var cursorID: String?
     @FocusState private var mapFocused: Bool
+    /// 7.40.1: find an icon by its app or name instead of by its shape.
+    @State private var findText = ""
 
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
@@ -52,6 +54,7 @@ struct MenuBarLayoutEditor: View {
                 permissionNotice
             } else {
                 let lanes = model.lanes
+                finder(lanes)
                 // 7.34 (spec §13): the real menu bar's order across the
                 // full width first, each section bracketed under it.
                 MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
@@ -71,6 +74,55 @@ struct MenuBarLayoutEditor: View {
         .onChange(of: renaming) { old, new in
             if let old, new == nil, old == selectedID { returnToMap(old) }
         }
+    }
+
+    /// 7.40.1: type part of an app's or an icon's name; Return or a click
+    /// selects the icon, opens its settings and puts the map's keyboard on it.
+    @ViewBuilder private func finder(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> some View {
+        let found = MenuBarMapCursor.matches(findText, in: lanes)
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x1) {
+                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+                TextField("Find an icon by app or name", text: $findText)
+                    .textFieldStyle(.plain)
+                    .accessibilityLabel("Find a menu bar icon")
+                    .onSubmit { if let first = found.first { jump(to: first) } }
+                if !findText.isEmpty {
+                    AOMIconButton("xmark.circle.fill", label: "Clear") { findText = "" }
+                }
+            }
+            if !findText.trimmingCharacters(in: .whitespaces).isEmpty {
+                if found.isEmpty {
+                    Text("No icon matches “\(findText)”.").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                } else {
+                    ForEach(found.prefix(MenuBarMapCursor.findLimit)) { entry in
+                        Button { jump(to: entry) } label: {
+                            HStack(spacing: AOMSpace.x2) {
+                                MenuBarItemGlyph(item: entry.item, size: 16)
+                                Text(entry.item.displayName).font(AOMFont.body)
+                                Text(entry.item.ownerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                                Spacer(minLength: AOMSpace.x2)
+                                Text(entry.section.title).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Select it on the map")
+                        .accessibilityLabel(MenuBarMap.accessibilityName(entry, in: lanes))
+                    }
+                    if found.count > MenuBarMapCursor.findLimit {
+                        Text("\(found.count - MenuBarMapCursor.findLimit) more — keep typing to narrow it.")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func jump(to entry: MenuBarLayoutItem) {
+        selectedID = entry.id
+        findText = ""
+        returnToMap(entry.id)
     }
 
     /// 7.37 (D4): after a move, a rename or Deselect in the selected item's
@@ -846,6 +898,28 @@ struct MenuBarMap: View {
 /// 7.37 (D4): the map's keyboard cursor. Pure, so it is tested without a window.
 enum MenuBarMapCursor {
     enum Step { case left, right, first, last }
+
+    /// 7.40.1: how many matches the layout's finder lists.
+    static let findLimit = 6
+
+    /// 7.40.1: icons whose name or app contains every word typed, ignoring
+    /// case and accents, in the map's order; names that start with the text
+    /// come first.
+    @MainActor static func matches(_ text: String, in lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> [MenuBarLayoutItem] {
+        let fold: (String) -> String = { $0.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
+        let words = fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
+        let hits = order(lanes).filter { entry in
+            let haystack = fold(entry.item.displayName + " " + entry.item.ownerName)
+            return words.allSatisfy { haystack.contains($0) }
+        }
+        let first = words[0]
+        let leading = hits.filter { entry in
+            fold(entry.item.displayName).hasPrefix(first) || fold(entry.item.ownerName).hasPrefix(first)
+        }
+        let ids = Set(leading.map(\.id))
+        return leading + hits.filter { !ids.contains($0.id) }
+    }
 
     /// Left to right, as in the menu bar and the map.
     static func order(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> [MenuBarLayoutItem] {

@@ -1148,6 +1148,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         button.title = title
+        // 7.40.1: the combined weather keeps the separate item's contrast
+        // (MenuBarWeather sets the same); a disabled-looking button washes
+        // the temperature out.
+        button.appearsDisabled = false
         button.toolTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
     }
 

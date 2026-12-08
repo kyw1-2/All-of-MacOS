@@ -15,6 +15,10 @@ import SwiftUI
 struct ScreenRecordingBarView: View {
     @ObservedObject var service = ScreenRecordingService.shared
     @State private var isPulsing = false
+    /// 7.40.1: the ✕ was clicked once and is waiting for a second click.
+    @State private var confirmingDiscard = false
+    @State private var discardToken = UUID()
+    static let discardWindow: Double = 3
 
     private var formattedTime: String { AOMFormatters.clock(service.elapsedSeconds) }
 
@@ -77,19 +81,42 @@ struct ScreenRecordingBarView: View {
             .buttonStyle(.plain)
             .help("Stop Recording (Esc)")
 
-            // Cancel button
+            // Cancel button. 7.40.1: the first click asks ("Discard?") and a
+            // second within a few seconds discards; one stray click near Stop
+            // threw the take away. The bar is a floating panel, so it asks in
+            // place rather than with a dialog.
             Button {
-                service.cancelRecording()
+                if confirmingDiscard {
+                    confirmingDiscard = false
+                    service.cancelRecording()
+                } else {
+                    confirmingDiscard = true
+                    let token = UUID(); discardToken = token
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(Self.discardWindow))
+                        if discardToken == token { confirmingDiscard = false }
+                    }
+                }
             } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                    .background(Color.primary.opacity(0.06), in: Circle())
+                if confirmingDiscard {
+                    Text("Discard?")
+                        .font(AOMFont.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
+                        .background(AOMColor.danger, in: Capsule())
+                } else {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
             }
             .buttonStyle(.plain)
-            .help("Discard Recording")
-            .accessibilityLabel("Discard Recording")
+            .help(confirmingDiscard ? "Click again to discard the recording" : "Discard Recording")
+            .accessibilityLabel(confirmingDiscard ? "Confirm Discard Recording" : "Discard Recording")
+            .onChange(of: service.isRecording) { _, recording in if !recording { confirmingDiscard = false } }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

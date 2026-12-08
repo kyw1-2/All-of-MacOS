@@ -11,10 +11,21 @@ final class RemoteFilesModel: ObservableObject {
     static let connectionsKey = "AOMRemoteConnections"
     static let baselineKey = "AOMRemoteSyncBaselines"
 
-    @Published var connections: [RemoteConnection] = [] { didSet { saveConnections(); dropStalePlan() } }
-    @Published var selected: RemoteConnection.ID? { didSet { dropStalePlan() } }
-    @Published var path = "/" { didSet { dropStalePlan() } }
+    @Published var connections: [RemoteConnection] = [] {
+        // 7.40.1: rows listed with settings that were edited or removed since go.
+        didSet { saveConnections(); if listedLocation != nil, listedLocation != location { items = []; listedLocation = nil }; dropStalePlan() }
+    }
+    @Published var selected: RemoteConnection.ID? {
+        didSet { if selected != oldValue { items = []; listedLocation = nil }; dropStalePlan() }
+    }
+    @Published var path = "/" {
+        didSet { if path != oldValue { items = []; listedLocation = nil }; dropStalePlan() }
+    }
     @Published private(set) var items: [RemoteItem] = []
+    /// 7.40.1: the server (its settings) and folder `items` were listed from.
+    /// The list is emptied the moment either changes, so a row on screen
+    /// never belongs to another server or folder.
+    @Published private(set) var listedLocation: Location?
     @Published private(set) var busy: String?
     @Published var error: String?
     // Sync
@@ -36,6 +47,39 @@ final class RemoteFilesModel: ObservableObject {
         /// The two-way baseline's key, as before 7.35.
         var baselineKey: String { "\(connection.id.uuidString)|\(localFolder.path)|\(remoteFolder)" }
     }
+
+    /// 7.40.1: a server, with the settings it had, and a folder on it.
+    struct Location: Equatable {
+        var connection: RemoteConnection
+        var folder: String
+    }
+
+    var location: Location? { connection.map { Location(connection: $0, folder: path) } }
+
+    /// Pure (7.40.1): an action on a listed row runs only where the row was
+    /// listed — the place pinned when it was asked for is still the place on
+    /// screen, and the row is still in that listing.
+    nonisolated static func acts(on item: RemoteItem, pinned: Location, current: Location?, listed: Location?,
+                                 items: [RemoteItem]) -> Bool {
+        pinned == current && pinned == listed && items.contains(item)
+    }
+
+    /// The row and the place it was listed in, kept from the moment a
+    /// destructive action is asked for until it runs.
+    struct PinnedItem: Identifiable, Equatable {
+        var item: RemoteItem
+        var location: Location
+        var id: String { location.connection.id.uuidString + "|" + item.path }
+    }
+
+    /// The row pinned to where it is listed now; nil when the list on screen
+    /// is not the current folder's yet.
+    func pin(_ item: RemoteItem) -> PinnedItem? {
+        guard let location, location == listedLocation, items.contains(item) else { return nil }
+        return PinnedItem(item: item, location: location)
+    }
+
+    static let movedMessage = "The server or folder changed, so nothing was done. Check the list and try again."
 
     var currentContext: SyncContext? {
         guard let connection, let localFolder else { return nil }
@@ -68,13 +112,13 @@ final class RemoteFilesModel: ObservableObject {
         selected = id
         plan = nil
         planContext = nil
+        // 7.40.1: the old server's rows go at once (they stayed until the new
+        // listing arrived, and a Delete… on one ran against the new server).
+        items = []
+        listedLocation = nil
+        error = nil
         path = connection?.rootPath.isEmpty == false ? connection!.rootPath : "/"
         refresh()
-    }
-
-    private func client() throws -> RemoteClient {
-        guard let connection else { throw RemoteError.badAddress }
-        return try RemoteClients.make(connection)
     }
 
     private func work(_ label: String, _ body: @escaping () async throws -> Void) {
@@ -87,30 +131,36 @@ final class RemoteFilesModel: ObservableObject {
     }
 
     func compressAndShare(_ files: [URL]) {
-        guard let connection, busy == nil, !files.isEmpty else { return }
-        let folder = path
+        guard let location, busy == nil, !files.isEmpty else { return }
         work("Compressing and uploading…") {
-            _ = await ShareUpload.compressFiles(files, to: connection, folder: folder)
-            guard self.selected == connection.id, self.path == folder else { return }
-            let items = try await RemoteClients.make(connection).list(folder)
-            if self.selected == connection.id, self.path == folder { self.items = items }
+            _ = await ShareUpload.compressFiles(files, to: location.connection, folder: location.folder)
+            guard self.location == location else { return }
+            self.refresh()
         }
     }
 
     func refresh() {
-        guard let connection else { items = []; return }
-        let path = self.path
+        guard let location else { items = []; listedLocation = nil; return }
         work("Listing…") {
-            let listed = try await RemoteClients.make(connection).list(path)
+            let listed = try await RemoteClients.make(location.connection).list(location.folder)
             // 7.35 (P0-02): a listing that comes back after the folder or the
-            // connection changed belongs to neither; it is dropped.
-            guard self.selected == connection.id, self.path == path else { return }
-            self.items = listed.sorted { ($0.isFolder ? 0 : 1, $0.name.lowercased()) < ($1.isFolder ? 0 : 1, $1.name.lowercased()) }
+            // connection changed belongs to neither; it is dropped. 7.40.1:
+            // that includes a connection whose settings were edited meanwhile.
+            guard self.location == location else { return }
+            self.items = Self.sorted(listed)
+            self.listedLocation = location
         }
     }
 
+    /// Folders first, then by name.
+    nonisolated static func sorted(_ items: [RemoteItem]) -> [RemoteItem] {
+        items.sorted { ($0.isFolder ? 0 : 1, $0.name.lowercased()) < ($1.isFolder ? 0 : 1, $1.name.lowercased()) }
+    }
+
     func enter(_ item: RemoteItem) {
-        guard item.isFolder else { return }
+        // 7.40.1: only a folder listed here (a row left from another server
+        // would open the same path there).
+        guard item.isFolder, pin(item) != nil else { return }
         path = item.path
         refresh()
     }
@@ -121,40 +171,64 @@ final class RemoteFilesModel: ObservableObject {
     }
 
     func upload() {
+        // 7.40.1: the server and folder are the ones on screen when Upload…
+        // was clicked, not whichever is selected when the panel closes.
+        guard let location else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
-        let urls = panel.urls.filter { !$0.hasDirectoryPath }, folder = path
+        guard self.location == location else { error = Self.movedMessage; return }
+        let urls = panel.urls.filter { !$0.hasDirectoryPath }
         work("Uploading \(urls.count)…") {
-            let client = try self.client()
-            for url in urls { try await Self.retrying { try await client.upload(url, to: RemotePath.join(folder, url.lastPathComponent)) } }
-            self.refresh()
+            let client = try RemoteClients.make(location.connection)
+            for url in urls {
+                try await Self.retrying { try await client.upload(url, to: RemotePath.join(location.folder, url.lastPathComponent)) }
+            }
+            if self.location == location { self.refresh() }
         }
     }
 
+    /// 7.40.1: from the server the row was listed on (it used whichever
+    /// server was selected when the save panel closed).
     func download(_ item: RemoteItem) {
+        guard let pinned = pin(item) else { error = Self.movedMessage; return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = item.name
         guard panel.runModal() == .OK, let url = panel.url else { return }
         work("Downloading…") {
-            let client = try self.client()
-            try await Self.retrying { try await client.download(item.path, to: url) }
+            let client = try RemoteClients.make(pinned.location.connection)
+            try await Self.retrying { try await client.download(pinned.item.path, to: url) }
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
 
-    func delete(_ item: RemoteItem) {
-        work("Deleting…") {
-            try await self.client().delete(item.path)
-            self.refresh()
+    /// 7.40.1: the confirmed row on the server and folder it was confirmed
+    /// for, and only while they are still the ones on screen; otherwise
+    /// nothing is deleted. It used the server selected when Delete was
+    /// pressed, and the previous server's rows stayed listed for a moment
+    /// after switching.
+    @discardableResult
+    func delete(_ pinned: PinnedItem) -> Bool {
+        guard Self.acts(on: pinned.item, pinned: pinned.location, current: location, listed: listedLocation, items: items) else {
+            error = Self.movedMessage
+            return false
         }
+        work("Deleting…") {
+            try await RemoteClients.make(pinned.location.connection).delete(pinned.item.path)
+            if self.location == pinned.location { self.refresh() }
+        }
+        return true
     }
 
-    func newFolder(_ name: String) {
-        let target = RemotePath.join(path, name)
+    func newFolder(_ name: String, at location: Location) {
+        guard self.location == location else { error = Self.movedMessage; return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        guard !name.contains("/") else { error = "A folder name can't contain “/”."; return }
+        let target = RemotePath.join(location.folder, name)
         work("Creating…") {
-            try await self.client().makeFolder(target)
-            self.refresh()
+            try await RemoteClients.make(location.connection).makeFolder(target)
+            if self.location == location { self.refresh() }
         }
     }
 
@@ -269,9 +343,10 @@ struct RemoteFilesView: View {
     @State private var editing: RemoteConnection?
     @State private var editingSecret = ""
     @State private var newFolderName = ""
-    @State private var askingFolder = false
-    /// 7.40: a server has no Trash, so a delete asks first.
-    @State private var pendingDelete: RemoteItem?
+    @State private var newFolderLocation: RemoteFilesModel.Location?
+    /// 7.40: a server has no Trash, so a delete asks first. 7.40.1: the
+    /// question holds the server and folder it was asked on.
+    @State private var pendingDelete: RemoteFilesModel.PinnedItem?
 
     var body: some View {
         HSplitView {
@@ -322,18 +397,28 @@ struct RemoteFilesView: View {
                 model.open(saved.id)
             } cancel: { editing = nil }
         }
-        .alert("New Folder", isPresented: $askingFolder) {
+        .alert("New Folder", isPresented: Binding(get: { newFolderLocation != nil },
+                                                  set: { if !$0 { newFolderLocation = nil } }),
+               presenting: newFolderLocation) { location in
             TextField("Name", text: $newFolderName)
-            Button("Create") { model.newFolder(newFolderName); newFolderName = "" }
+            Button("Create") { model.newFolder(newFolderName, at: location) }
             Button("Cancel", role: .cancel) {}
+        } message: { location in
+            Text("\(location.connection.name) · \(location.folder)")
         }
-        .confirmationDialog(pendingDelete.map { "Delete “\($0.name)” from the server?" } ?? "",
+        .confirmationDialog(pendingDelete.map { "Delete “\($0.item.name)” from \($0.location.connection.name)?" } ?? "",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { item in
-            Button("Delete", role: .destructive) { model.delete(item) }
+                            titleVisibility: .visible, presenting: pendingDelete) { pinned in
+            Button("Delete", role: .destructive) { model.delete(pinned); pendingDelete = nil }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
-        } message: { _ in
-            Text("It's removed from the server, which has no Trash to restore it from.")
+        } message: { pinned in
+            Text("\(pinned.item.path) is removed from the server, which has no Trash to restore it from.")
+        }
+        // 7.40.1: a question about a row that is no longer listed here (another
+        // server or folder, a refresh without it) is withdrawn, not answered.
+        .onChange(of: model.location) { _, _ in pendingDelete = nil }
+        .onChange(of: model.items) { _, items in
+            if let pending = pendingDelete, !items.contains(pending.item) { pendingDelete = nil }
         }
     }
 
@@ -356,7 +441,11 @@ struct RemoteFilesView: View {
                     }
                 }
                 .disabled(model.busy != nil)
-                Button { askingFolder = true } label: { Image(systemName: "folder.badge.plus") }.accessibilityLabel("New folder")
+                Button {
+                    newFolderName = ""
+                    newFolderLocation = model.location
+                } label: { Image(systemName: "folder.badge.plus") }
+                .accessibilityLabel("New folder")
                 Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
             }
             Text("Drop images, PDFs or short videos to compress and copy links")
@@ -390,7 +479,8 @@ struct RemoteFilesView: View {
                 .accessibilityAction(named: item.isFolder ? "Open" : "Download") { item.isFolder ? model.enter(item) : model.download(item) }
                 .contextMenu {
                     if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
-                    Button("Delete…", role: .destructive) { pendingDelete = item }
+                    Button("Delete…", role: .destructive) { pendingDelete = model.pin(item) }
+                        .disabled(model.pin(item) == nil)
                 }
             }
             .frame(minHeight: 200)

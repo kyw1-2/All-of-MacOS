@@ -129,6 +129,21 @@ struct ClipboardStudioView: View {
         search.displayedResults(in: store)
     }
 
+    /// 7.40.1: search by words or by meaning, as on the shelf.
+    private var meaningSwitch: some View {
+        let on = ClipboardPanelState.asksForMeaning(search.query)
+        return Button {
+            search.query = ClipboardPanelState.togglingMeaning(search.query)
+        } label: {
+            Label("Search by Meaning", systemImage: "sparkle.magnifyingglass")
+                .foregroundStyle(on ? AOMColor.accent : AOMColor.textSecondary)
+        }
+        .help(on ? "Searching by meaning; click to match words" : "Search by meaning")
+        .accessibilityLabel("Search by meaning")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityAddTraits(.aomIf(on, .isSelected))
+    }
+
 
     private var subtitle: String {
         let count = store.entries.count
@@ -204,6 +219,9 @@ struct ClipboardStudioView: View {
         .aomPane()
         .aomPageToolbar {
             toolbarContent
+            // 7.40.1: the shelf's By Meaning switch on the library's toolbar
+            // too; it writes the same "~" the field understands.
+            ToolbarItem(placement: .primaryAction) { meaningSwitch }
             AOMToolbarSearchItem(text: $search.query, prompt: "Search text, links and files")
         }
         // Pinboard counts follow the history while the page is selected and on
@@ -788,7 +806,8 @@ struct ClipboardStudioView: View {
         AOMUndo.perform("Delete Item", undoManager: undoManager, perform: {
             receipt = store.deleteRecordingReceipt(entryIDs: [id])
         }, revert: revert)
-        toast.show("Deleted “\(entry.title.prefix(40))”", action: revert)
+        // 7.40.1: toasts name a hidden secret by the lock label, not its value.
+        toast.show("Deleted “\(ClipboardSecretDisplay.title(entry).prefix(40))”", action: revert)
     }
 
     private func libraryCard(_ entry: ClipboardEntry) -> some View {
@@ -999,7 +1018,7 @@ struct ClipboardStudioView: View {
                     showingNewTextSheet = false
                     if let entry = store.createTextItem(text) {
                         target.selected = entry.id
-                        showToast("Added “\(entry.title.prefix(40))”")
+                        showToast("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
                     } else {
                         toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
                     }
@@ -1063,7 +1082,7 @@ struct ClipboardStudioView: View {
             guard let entry = liveEntry(expecting: id, addressedTo: row) else { return }
             do {
                 _ = try await store.writeAsync(entryIDs: [entry.id], plainText: plainText, playSound: true)
-                showToast("Copied “\(entry.title.prefix(40))”")
+                showToast("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
             } catch { toast.show("Couldn't copy because \(error.localizedDescription)", tone: .danger) }
         }
     }

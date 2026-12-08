@@ -23,6 +23,8 @@ struct CaptureStudioView: View {
     @State private var galleryWidth: CGFloat = 0
     @State private var showingSettingsSheet = false
     @State private var showingClearConfirmation = false
+    /// 7.40.1: the recording banner's Discard is waiting for a yes.
+    @State private var confirmingDiscard = false
     @FocusState private var galleryFocused: Bool
     /// 7.36 (Codex Capture P1): the stage's zoom and pan, kept here so the
     /// keyboard reaches them — = or ⌘0 actual size, − or ⌘9 Fit, the arrows
@@ -658,11 +660,20 @@ struct CaptureStudioView: View {
             }
             // 7.40: the recording bar's verb, marked destructive — the take
             // is thrown away without saving.
-            Button("Discard", role: .destructive) {
-                recordingService.cancelRecording()
-                toast.show("Recording discarded", tone: .neutral)
-            }
+            // 7.40.1: asks first; one click threw the take away.
+            Button("Discard…", role: .destructive) { confirmingDiscard = true }
             .help("Discard the recording without saving it")
+            .confirmationDialog("Discard this recording?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) {
+                    guard recordingService.isRecording else { return }
+                    recordingService.cancelRecording()
+                    toast.show("Recording discarded", tone: .neutral)
+                }
+                Button("Keep Recording", role: .cancel) {}
+            } message: {
+                Text("The \(AOMFormatters.clock(recordingService.elapsedSeconds)) recorded so far won't be saved.")
+            }
+            .onChange(of: recordingService.isRecording) { _, recording in if !recording { confirmingDiscard = false } }
             Button {
                 Task {
                     do {

@@ -159,7 +159,7 @@ final class AOM740Tests: XCTestCase {
 
     func testDeletingOnAServerAsksFirst() throws {
         let remote = try view("Files/RemoteFilesView.swift")
-        XCTAssertTrue(remote.contains("Button(\"Delete…\", role: .destructive) { pendingDelete = item }"))
+        XCTAssertTrue(remote.contains("Button(\"Delete…\", role: .destructive) { pendingDelete = model.pin(item) }"))
         XCTAssertTrue(remote.contains(".confirmationDialog("))
     }
 

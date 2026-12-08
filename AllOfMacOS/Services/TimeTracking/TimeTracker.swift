@@ -256,14 +256,19 @@ final class TimeTracker: ObservableObject {
     /// folder beside every other store; its days move over once, unread days
     /// are never overwritten.
     nonisolated static let directory: URL = {
-        let preview = PresetManager.previewDirectory
-        let folder = AOMSupportDirectory.resolve("TimeTracking", preview: preview)
-        if preview == nil && !AOMSupportDirectory.isRunningTests {
-            let legacy = AOMSupportDirectory.root.deletingLastPathComponent()
-                .appendingPathComponent("All of MacOS/TimeTracking", isDirectory: true)
-            migrateLegacyFolder(from: legacy, to: folder)
-        }
+        let folder = AOMSupportDirectory.resolve("TimeTracking", preview: PresetManager.previewDirectory)
+        if let legacyDirectory { migrateLegacyFolder(from: legacyDirectory, to: folder) }
         return folder
+    }()
+
+    /// The pre-7.40 folder, for the real app only (previews and tests never
+    /// touch it). 7.40.1: Erase and the 90-day pruning reach it too, so a day
+    /// left there (one that collided with a day already moved) can't come
+    /// back on the next launch.
+    nonisolated static let legacyDirectory: URL? = {
+        guard PresetManager.previewDirectory == nil, !AOMSupportDirectory.isRunningTests else { return nil }
+        return AOMSupportDirectory.root.deletingLastPathComponent()
+            .appendingPathComponent("All of MacOS/TimeTracking", isDirectory: true)
     }()
 
     nonisolated static func migrateLegacyFolder(from legacy: URL, to folder: URL) {
@@ -344,23 +349,49 @@ final class TimeTracker: ObservableObject {
         ledger = TimeLedger()
         today = []
         var failure: String?
-        let directory = Self.directory
-        Self.ioQueue.sync {
-            guard FileManager.default.fileExists(atPath: directory.path) else { return }
-            do { try FileManager.default.removeItem(at: directory) } catch { failure = error.localizedDescription }
-        }
+        let directory = Self.directory, legacy = Self.legacyDirectory
+        Self.ioQueue.sync { failure = Self.erase(directory, legacy: legacy) }
         if let failure {
             GestureHUD.shared.show(title: "Time Records Not Fully Erased", detail: "Some records are still on this Mac: \(failure)")
         }
         return failure
     }
 
+    /// 7.40.1: both folders' records. The legacy folder keeps whatever isn't
+    /// a day record (and its parent is removed only when empty, as the
+    /// migration does); a day left there would otherwise move back in on the
+    /// next launch and undo the erase.
+    nonisolated static func erase(_ directory: URL, legacy: URL?) -> String? {
+        let fm = FileManager.default
+        var failures: [String] = []
+        if fm.fileExists(atPath: directory.path) {
+            do { try fm.removeItem(at: directory) } catch { failures.append(error.localizedDescription) }
+        }
+        if let legacy, let files = try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) {
+            for file in files where isDayRecord(file.lastPathComponent) {
+                do { try fm.removeItem(at: file) } catch { failures.append(error.localizedDescription) }
+            }
+            if rmdir(legacy.path) == 0 { _ = rmdir(legacy.deletingLastPathComponent().path) }
+        }
+        return failures.isEmpty ? nil : failures.joined(separator: "; ")
+    }
+
+    /// "2026-12-04.json" (and an atomic writer's leftover beside it).
+    nonisolated static func isDayRecord(_ name: String) -> Bool {
+        name.range(of: #"^\d{4}-\d{2}-\d{2}\.json"#, options: .regularExpression) != nil
+    }
+
     nonisolated private static func prune(keepingDays days: Int) {
-        guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
-              let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
-        let oldest = dayKey(cutoff)
-        for file in files where file.hasSuffix(".json") && String(file.dropLast(5)) < oldest {
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
+        guard let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
+        // 7.40.1: the legacy folder's old days too (they only waited there to move back).
+        for folder in [directory] + (legacyDirectory.map { [$0] } ?? []) { prune(folder, before: dayKey(cutoff)) }
+    }
+
+    /// Removes the day records in `folder` older than the day `oldest`.
+    nonisolated static func prune(_ folder: URL, before oldest: String) {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for file in files where file.hasSuffix(".json") && isDayRecord(file) && String(file.prefix(10)) < oldest {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
     }
 
