@@ -84,7 +84,8 @@ struct TutorialOverlayView: View {
     /// Productivity pages share one row.
     private var welcomePage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            pageTitle("Welcome to All of MacOS", "Ten tools that work together, one shortcut away.")
+            // 7.40.2: no count to drift ("Ten tools" while the sidebar has more).
+            pageTitle("Welcome to All of MacOS", "Tools that work together, one shortcut away.")
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 feature(.capture, "Capture your screen", "Screenshots, recordings, text and measuring, with a preview to copy, edit or drag.")
                 feature(.clipboard, "Keep everything you copy", "A searchable clipboard shelf, encrypted on this Mac.")

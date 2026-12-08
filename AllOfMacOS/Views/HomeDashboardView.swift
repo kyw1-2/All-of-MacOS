@@ -125,10 +125,8 @@ struct AOMHomeView: View {
                 // The banner and the sidebar switch already say "running";
                 // the status card returns when something needs you (paused,
                 // a permission, a recording) or in My Workspace.
-                if snapshot.chips.contains(where: { $0.1 != .granted }) {
-                    WorkspacePermissionChips(chips: snapshot.chips)
-                        .padding(.leading, AOMSpace.rowInset + AOMIcon.heroMark + AOMSpace.x3)
-                }
+                // 7.40.2: no permission chips under it — the status line and
+                // Needs Attention said the same missing permissions three times.
                 // 7.34 (Raycast, Linear): Now opens on the launcher field.
                 if showsOverview { AOMLauncherField() }
                 if recording.isRecording { recordingStrip }
@@ -233,9 +231,8 @@ struct AOMHomeView: View {
         .aomPageLifecycle(onActivate: openRequestedCustomize)
         .onChange(of: layout.customizeRequested) { _, _ in openRequestedCustomize() }
         // ⌘N and ⌘F work from the Workspace too: they open the Automation page.
-        .aomPageFocusedSceneValue(\.triggerEditorCommands, TriggerEditorCommandActions(
-            search: { showsOverview = false; focusDirectorySearch = true },
-            newTrigger: newAutomation))
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { showsOverview = false; focusDirectorySearch = true })
+        .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation", run: newAutomation))
         .onReceive(stats.hasFiredPublisher) { hasFired = $0 }
         // Polls while Workspace is the selected page and on screen.
         .aomVisibleTask {
@@ -386,7 +383,7 @@ struct AOMHomeView: View {
         if recording.isRecording {
             rows.append(.init(id: "recording", symbol: "record.circle", tint: AOMColor.recording, title: "Recording the screen",
                               detail: "Stop saves it to Capture history", button: "Stop") {
-                Task { _ = try? await recording.stopRecording(); toast.show("Recording saved") }
+                stopRecording()
             })
         }
         if keepAwake.isActive {
@@ -564,10 +561,7 @@ struct AOMHomeView: View {
             Button(recording.isPaused ? "Resume" : "Pause") { recording.togglePause() }
                 .buttonStyle(AOMSoftButtonStyle())
             Button {
-                Task {
-                    _ = try? await recording.stopRecording()
-                    toast.show("Recording saved")
-                }
+                stopRecording()
             } label: {
                 Label("Stop", systemImage: "stop.fill")
             }
@@ -646,7 +640,9 @@ struct AOMHomeView: View {
         var items: [WorkspaceAttention] = []
         let missing = permissions.filter { $0.1 == .denied || $0.1 == .notDetermined }.map(\.0)
         for permission in missing {
-            if case .blocked(let first, _) = hero, first == permission { continue }
+            // 7.40.2: the status line counts every missing permission and its
+            // Allow… takes them one by one, so no row repeats them meanwhile.
+            if case .blocked = hero { continue }
             if setup, permission == .accessibility || permission == .screenRecording { continue }
             items.append(WorkspaceAttention(id: "permission.\(permission.rawValue)", kind: .fixNow, tone: .warning,
                                             text: permission.attentionSentence,
@@ -831,7 +827,7 @@ struct AOMHomeView: View {
                           open: { appState.selectedMainTab = .capture }) {
                 if recording.isRecording {
                     Button {
-                        Task { _ = try? await recording.stopRecording(); toast.show("Recording saved") }
+                        stopRecording()
                     } label: { Label("Stop Recording", systemImage: "stop.fill") }
                         .labelStyle(.iconOnly)
                         .buttonStyle(AOMSoftButtonStyle())
@@ -858,22 +854,32 @@ struct AOMHomeView: View {
         case .clipboard:
             let count = clipboard.entries.count
             let pinnedCount = clipboard.entries.filter { !$0.pinboardIDs.isEmpty }.count
-            let saving = !clipboard.paused && !globalPaused
+            // 7.40.2: the line says whether copies are saved: AOM paused and
+            // a locked Keychain stop saving too, not only Clipboard's pause.
+            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, paused: clipboard.paused,
+                                                            resumesSoon: clipboard.pauseRemainingSeconds > 0,
+                                                            loading: clipboard.isLoading, storage: clipboard.storageStatus)
+            let saving = savingStatus.isSaving
             AOMModuleTile(.clipboard,
                           metric: clipboard.isLoading && count == 0 ? "…" : count.formatted(),
                           unit: clipboard.isLoading && count == 0 ? "unlocking history" : Self.plural(count, "item"),
-                          status: globalPaused ? "Paused with AOM"
-                              : (clipboard.paused ? (clipboard.pauseRemainingSeconds > 0 ? "Paused, resumes soon" : "Paused")
-                                 : "Saving history" + (pinnedCount > 0 ? ", \(pinnedCount) pinned" : "")),
-                          statusTone: saving ? nil : .neutral,
+                          status: savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
+                          statusTone: savingStatus.tone,
                           history: AOMDailyCounts.counts(clipboard.entries.lazy.map(\.createdAt)),
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
-                Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused },
-                                                               set: { $0 ? clipboard.resume() : clipboard.pause() }))
-                    .disabled(globalPaused)
-                    .help(clipboard.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+                if savingStatus == .locked {
+                    Button("Try Again") { clipboard.retryLockedStorage() }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .help("Copies are kept in memory until the Keychain lets AOM read the history")
+                } else {
+                    Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused && !globalPaused },
+                                                                   set: { $0 ? clipboard.resume() : clipboard.pause() }))
+                        .disabled(globalPaused)
+                        .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
+                              : clipboard.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+                }
             } menu: {
                 // The same commands as the menu bar panel's Clipboard menu.
                 AOMFeatureMenus.menuItems(AOMFeatureMenus.clipboard().filter { !globalPaused || $0.id == "clipboard.open" })
@@ -952,7 +958,7 @@ struct AOMHomeView: View {
                 // 6.0: command tiles in one grouped card (Raycast's
                 // quicklinks): mark, name and shortcut on one line each.
                 AOMGlassGroup {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: AOMSpace.x1, alignment: .top)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: AOMSpace.x1, alignment: .top)],
                           alignment: .leading, spacing: AOMSpace.x1) {
                     ForEach(pinned) { trigger in
                         let canRun = trigger.isEnabled && !trigger.actions.isEmpty && !trigger.aomTypesText
@@ -960,6 +966,7 @@ struct AOMHomeView: View {
                                              active: canRun,
                                              keys: { if case .keyboardShortcut(let shortcut) = trigger.input { return shortcut.displayString }; return nil }(),
                                              running: runStates[trigger.id] == .running,
+                                             failed: { if case .failed = runStates[trigger.id] { return true }; return false }(),
                                              help: canRun ? "Run “\(trigger.displayName)”" : "Open “\(trigger.displayName)” in Automation") {
                             if canRun { run(trigger) } else { open(trigger) }
                         }
@@ -1084,13 +1091,30 @@ struct AOMHomeView: View {
         }
     }
 
+    /// 7.40.2: Workspace stops a recording the way Capture does: a take that
+    /// couldn't be finished says so in red with the reason, instead of
+    /// "Recording saved" over an empty history. The HUD already says
+    /// "Recording Saved"; the toast says where it went.
+    private func stopRecording() {
+        Task {
+            do {
+                if try await recording.stopRecording() != nil { toast.show("Added to Capture history") }
+            } catch {
+                toast.show("Couldn't save the recording because \(error.localizedDescription)", tone: .danger)
+            }
+        }
+    }
+
     private func run(_ trigger: Trigger) {
         runStates[trigger.id] = .running
         ActionExecutor.executeActions(trigger.actions, fromTrackpad: trigger.input.category == .trackpad,
                                       triggerID: trigger.id) { ok in
             DispatchQueue.main.async {
                 runStates[trigger.id] = ok ? .succeeded(Date()) : .failed(Date())
-                toast.show(ok ? "Ran “\(trigger.displayName)”" : "“\(trigger.displayName)” failed or was stopped")
+                // 7.40.2: a failure is red, as on the Automation page, and the
+                // row keeps its failed state after the toast is gone.
+                toast.show(ok ? "Ran “\(trigger.displayName)”" : "“\(trigger.displayName)” failed or was stopped",
+                           tone: ok ? .success : .danger)
             }
         }
     }
@@ -1213,7 +1237,9 @@ struct AOMHomeView: View {
         for (offset, event) in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed().enumerated() {
             let attribution = WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
             let trigger = attribution.trigger
-            let title = trigger.map { "Ran “\($0.displayName)”" } ?? "Ran \(event.gesture)"
+            // 7.40.2: an automation deleted since keeps the name it ran under,
+            // or says it was deleted, instead of only its input ("Ran ⌘K").
+            let title = WorkspaceRunAttribution.title(event, trigger: trigger)
             var menu: [(String, () -> Void)] = []
             if let trigger { menu.append(("Open in Automation", { open(trigger) })) }
             events.append(WorkspaceActivity(id: "run.\(offset).\(event.timestamp.timeIntervalSince1970)", module: .automation,
@@ -1254,7 +1280,7 @@ struct AOMHomeView: View {
                 _ = try await clipboard.writeAsync(entryIDs: [entry.id], plainText: false, playSound: true)
                 toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
             } catch {
-                toast.show("Could not copy: \(error.localizedDescription)")
+                toast.show("Could not copy: \(error.localizedDescription)", tone: .danger)
             }
         }
     }
@@ -1312,8 +1338,9 @@ private struct WorkspaceBanner<Trailing: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
                         .accessibilityAddTraits(.isHeader)
-                    if state.tone != .success {
-                        AOMStatusPill(state.tone == .warning ? "Action Needed" : "Paused", tone: state.tone)
+                    // 7.40.2: "Action Needed" only repeated the sentence beside it.
+                    if case .paused = state {
+                        AOMStatusPill("Paused", tone: state.tone)
                     }
                 }
                 HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
@@ -1430,10 +1457,11 @@ enum WorkspaceHeroState: Equatable {
             return last.map { "\(counts) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? counts
         case .paused(let detail):
             return detail ?? "Gestures, shortcuts and snapping are off until you resume."
-        case .blocked(let permission, _):
-            return permission == .accessibility
+        case .blocked(let permission, let count):
+            let first = permission == .accessibility
                 ? "Gestures, shortcuts and window actions can't run until Accessibility is allowed."
                 : "Keyboard shortcuts can't be detected until Input Monitoring is allowed."
+            return count > 1 ? first + " Then \(count - 1) more." : first
         }
     }
 }
@@ -1540,6 +1568,8 @@ private struct WorkspaceQuickAction: View {
     var active = true
     var keys: String?
     var running = false
+    /// 7.40.2: the last run from here failed; it stays marked after the toast.
+    var failed = false
     var live = false
     var help: String?
     /// 5.0: the hue of the module that runs it.
@@ -1549,8 +1579,9 @@ private struct WorkspaceQuickAction: View {
     @State private var hovering = false
 
     init(_ title: String, symbol: String, active: Bool = true, keys: String? = nil, running: Bool = false,
-         live: Bool = false, help: String? = nil, tint: Color = AOMModule.automation.hue,
+         failed: Bool = false, live: Bool = false, help: String? = nil, tint: Color = AOMModule.automation.hue,
          action: @escaping () -> Void) {
+        self.failed = failed
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -1567,17 +1598,29 @@ private struct WorkspaceQuickAction: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous) }
     private var fill: Color { hovering && active ? AOMColor.rowHover : Color.clear }
     private var titleColor: Color { active ? AOMColor.text : AOMColor.textSecondary }
-    private var tooltip: String { help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title) }
+    private var tooltip: String {
+        let base = help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title)
+        return failed ? "Last run failed or was stopped. \(base)" : base
+    }
 
     private var row: some View {
         HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             badge
+            // 7.40.2: two lines before the name is cut ("Capture Win…"), and
+            // the name wins the room over its shortcut.
             Text(title)
                 .font(AOMFont.body.weight(.medium))
                 .foregroundStyle(titleColor)
-                .lineLimit(1)
+                .lineLimit(2)
                 .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Spacer(minLength: AOMSpace.x1)
+            if failed {
+                Image(systemName: AOMTone.danger.symbol)
+                    .foregroundStyle(AOMColor.danger)
+                    .accessibilityLabel("Last run failed")
+            }
             if let keys {
                 Text(keys)
                     .font(AOMFont.caption.monospacedDigit())
@@ -1601,7 +1644,7 @@ private struct WorkspaceQuickAction: View {
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
         .help(tooltip)
-        .accessibilityLabel(title)
+        .accessibilityLabel(failed ? "\(title), last run failed" : title)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")
         .accessibilityAddTraits(.aomIf(live, .updatesFrequently))
     }

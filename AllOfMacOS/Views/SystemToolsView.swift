@@ -19,6 +19,8 @@ struct SystemToolsView: View {
     @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
+    @State private var findRequest = false
     /// Read in actions, not observed: a page change never re-renders this view.
     @Environment(\.aomPageActivity) private var pageActivity
 
@@ -102,8 +104,9 @@ struct SystemToolsView: View {
             }
         }
         .aomPage("System Tools")
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
-            AOMToolbarSearchItem(text: $query, prompt: "Search Tools")
+            AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)
         }
         .sheet(isPresented: $model.showFreeUpSpace) {
             FreeUpSpaceSheet(model: model)

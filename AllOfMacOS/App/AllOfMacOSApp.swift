@@ -148,12 +148,13 @@ struct AllOfMacOSApp: App {
             CommandGroup(before: .sidebar) {
                 AOMHistoryMenuItems(appState: appState, showMainWindow: { appDelegate.showMainWindow() })
                 Divider()
-                ForEach(AOMMainTab.allCases) { tab in
+                // 7.40.2: in the sidebar's order, every page with a shortcut.
+                ForEach(AOMMainTab.displayOrder) { tab in
                     Button(tab.title) {
                         appState.selectedMainTab = tab
                         appDelegate.showMainWindow()
                     }
-                    .keyboardShortcut(tab.shortcutKey.map { SwiftUI.KeyboardShortcut($0, modifiers: .command) })
+                    .keyboardShortcut(tab.pageShortcut)
                 }
                 Divider()
                 AOMSearchMenuItem(appState: appState, showMainWindow: { appDelegate.showMainWindow() })
@@ -171,10 +172,11 @@ struct AllOfMacOSApp: App {
                 }
             }
             TriggerEditorCommands()
+            AOMPageCommands()
             WorkflowVariableCommands()
             CommandGroup(after: .newItem) {
+                // 7.40.2: no ⌘O — it opened an annotation project from every page.
                 Button("Open Annotation Project…") { AnnotationEditorController.shared.chooseProject() }
-                    .keyboardShortcut("o", modifiers: .command)
             }
             CommandGroup(replacing: .appTermination) {
                 Button("Quit All of MacOS") {

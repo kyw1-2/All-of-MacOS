@@ -242,9 +242,8 @@ struct ModernGesturesWorkspace: View {
         }
         // File ▸ New Automation (⌘N) and Edit ▸ Search Automations (⌘F) act on
         // this page while it is selected; the toolbar help promises ⌘N.
-        .aomPageFocusedSceneValue(\.triggerEditorCommands, TriggerEditorCommandActions(
-            search: { searchPresented = true },
-            newTrigger: { presentAddTrigger(selectedDeviceCategory) }))
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { searchPresented = true })
+        .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation") { presentAddTrigger(selectedDeviceCategory) })
         // AppState's sheet flags present only on the selected page.
         .aomPageSheet(isPresented: $appState.showingAddTrigger) {
             AddTriggerSheet(keyboardMonitor: appState.keyboardMonitor, category: addCategory)
@@ -629,6 +628,8 @@ struct ModernGesturesWorkspace: View {
             .focusable()
             .focusEffectDisabled()
             .focused($listFocused)
+            // 7.40.2: the keys act here, so the ring shows where they go.
+            .aomFocusRing(listFocused, radius: AOMRadius.control)
             .onKeyPress(.downArrow) { moveSelection(1, in: visible, proxy: proxy); return .handled }
             .onKeyPress(.upArrow) { moveSelection(-1, in: visible, proxy: proxy); return .handled }
             .onChange(of: selectedID) { _, id in

@@ -164,7 +164,7 @@ enum AOMActionBarModel {
         if !quick.isEmpty { sections.append(AOMBarActionSection(title: "Run", actions: quick)) }
         let go = related(to: tab).map { other in
             AOMBarAction(id: "go." + other.rawValue, title: "Open \(other.title)", identity: other.identity,
-                         shortcut: other.shortcutKey.map { "⌘\($0.character)" },
+                         shortcut: other.pageShortcutLabel,
                          run: { appState.selectedMainTab = other })
         }
         if !go.isEmpty { sections.append(AOMBarActionSection(title: "Go to", actions: go)) }
@@ -400,6 +400,8 @@ struct AOMActionPanel: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
+        // 7.40.2: the keys act here, so the ring shows where they go.
+        .aomFocusRing(focused, radius: AOMRadius.panel)
         .onAppear { focused = true; selectedID = actions.first?.id }
         .onKeyPress(.downArrow) { step(1, in: actions, from: current); return .handled }
         .onKeyPress(.upArrow) { step(-1, in: actions, from: current); return .handled }

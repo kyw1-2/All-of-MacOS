@@ -925,12 +925,8 @@ extension FocusedValues {
 struct TriggerEditorCommands: Commands {
     @FocusedValue(\.triggerEditorCommands) private var editor
     var body: some Commands {
-        CommandGroup(replacing: .newItem) {
-            Button("New Automation") { editor?.newTrigger() }.keyboardShortcut("n", modifiers: .command).disabled(editor == nil)
-        }
-        CommandGroup(before: .textEditing) {
-            Button("Search Automations") { editor?.search() }.keyboardShortcut("f", modifiers: .command).disabled(editor == nil)
-        }
+        // 7.40.2: New Automation (⌘N) and Find… (⌘F) are the selected page's,
+        // in `AOMPageCommands`; Automation and Workspace publish them.
         // Controls › Pause AOM and Window › Diagnostics Console / Touch
         // Visualizer (MainShell.swift); installed here because the app
         // already lists these commands.

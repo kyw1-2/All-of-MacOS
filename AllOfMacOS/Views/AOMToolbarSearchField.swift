@@ -26,7 +26,8 @@ struct AOMToolbarSearchItem: ToolbarContent {
 }
 
 /// `NSSearchField` with the system search field's behaviour: it filters as
-/// you type, ⌘F focuses it, and Escape clears it and gives up focus.
+/// you type, Edit › Find… (⌘F) focuses it through `focusRequest`, and
+/// Escape clears it and gives up focus.
 struct AOMToolbarSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
@@ -100,7 +101,6 @@ struct AOMToolbarSearchField: NSViewRepresentable {
 
     final class Field: NSSearchField {
         weak var coordinator: Coordinator?
-        private var keyMonitor: Any?
         private var previewObserver: NSObjectProtocol?
         private let deferredFocus = AOMDeferredWindowFocus()
         private var hadWindow = false
@@ -138,19 +138,10 @@ struct AOMToolbarSearchField: NSViewRepresentable {
             }
         }
 
-        /// ⌘F reaches the field only while it is in a window, which for a
-        /// page's field means while its page is selected. A text view with
-        /// its own find bar keeps ⌘F.
+        /// 7.40.2: ⌘F is Edit › Find… (`AOMPageCommands`), which the page
+        /// routes to `focusRequest`; the hidden key monitor that took ⌘F
+        /// on four pages while the menu said otherwise is gone.
         private func startListening() {
-            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window,
-                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                      event.charactersIgnoringModifiers?.lowercased() == "f" else { return event }
-                if let text = window.firstResponder as? NSTextView, !text.isFieldEditor,
-                   text.usesFindBar || text.usesFindPanel { return event }
-                self.focus()
-                return nil
-            }
             if PresetManager.isUIPreview {
                 previewObserver = NotificationCenter.default.addObserver(
                     forName: AOMToolbarSearchField.previewSearch, object: nil, queue: .main) { [weak self] note in
@@ -165,14 +156,11 @@ struct AOMToolbarSearchField: NSViewRepresentable {
         }
 
         private func stopListening() {
-            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-            keyMonitor = nil
             if let previewObserver { NotificationCenter.default.removeObserver(previewObserver) }
             previewObserver = nil
         }
 
         deinit {
-            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             if let previewObserver { NotificationCenter.default.removeObserver(previewObserver) }
         }
     }

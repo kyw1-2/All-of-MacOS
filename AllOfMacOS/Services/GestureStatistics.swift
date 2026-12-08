@@ -10,6 +10,9 @@ struct GestureEvent: Codable, Equatable {
     /// detections not yet matched to a trigger, have none (omitted when
     /// encoded, so the stored format is unchanged).
     var triggerID: UUID? = nil
+    /// 7.40.2: the automation's name when it ran, so the activity line can
+    /// still say what ran after the automation is deleted (omitted when nil).
+    var triggerName: String? = nil
 }
 
 struct GestureStatEntry: Identifiable, Codable {
@@ -134,7 +137,8 @@ class GestureStatistics: ObservableObject {
     }
 
     private func record(_ gesture: String, fired: Bool, triggerID: UUID?) {
-        let event = GestureEvent(gesture: gesture, timestamp: Date(), fired: fired, triggerID: triggerID)
+        let name = triggerID.flatMap { id in AppState.current?.currentPreset.triggers.first { $0.id == id }?.displayName }
+        let event = GestureEvent(gesture: gesture, timestamp: Date(), fired: fired, triggerID: triggerID, triggerName: name)
         aggregate(event)
         willChange()
         var runsChanged = fired

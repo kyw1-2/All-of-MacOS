@@ -122,6 +122,8 @@ struct ClipboardStudioView: View {
     @State private var detailSummary: [UUID: String] = [:]
     /// The history revision `boardCounts` was counted from.
     @State private var boardCountsRevision: Int?
+    /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
+    @State private var findRequest = false
 
     private let boardColors = ["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]
 
@@ -217,12 +219,13 @@ struct ClipboardStudioView: View {
         let state = ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
         pageColumn(entries, pending: pending, state: state)
         .aomPane()
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
             // 7.40.1: the shelf's By Meaning switch on the library's toolbar
             // too; it writes the same "~" the field understands.
             ToolbarItem(placement: .primaryAction) { meaningSwitch }
-            AOMToolbarSearchItem(text: $search.query, prompt: "Search text, links and files")
+            AOMToolbarSearchItem(text: $search.query, prompt: "Search text, links and files", focusRequest: $findRequest)
         }
         // Pinboard counts follow the history while the page is selected and on
         // screen, and catch up on return if the history changed meanwhile.
@@ -396,6 +399,8 @@ struct ClipboardStudioView: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
+                // 7.40.2: the keys act here, so the ring shows where they go.
+                .aomFocusRing(galleryFocused, radius: AOMRadius.control)
                 .onKeyPress(.return) { copyFromSelection() }
                 .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
@@ -476,25 +481,32 @@ struct ClipboardStudioView: View {
         return .handled
     }
 
+    /// 7.40.2: the shared empty state (symbol, title, sentence, one action),
+    /// as the ⇧⌘V shelf has; a search with no match is the system's search
+    /// state. It was one grey line with the explanation behind an ⓘ.
+    @ViewBuilder
     private func emptyLibrary(_ state: ClipboardEmptyContent) -> some View {
-        let title = store.entries.isEmpty ? state.title
-            : (!search.query.isEmpty ? "No matching items" : (search.board == nil ? "No items of this type" : "Pinboard is empty"))
-        return HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-            Label(title, systemImage: store.entries.isEmpty ? state.systemImage : "tray")
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-            if store.entries.isEmpty {
+        if store.entries.isEmpty {
+            AOMEmptyState(state.title, systemImage: state.systemImage, message: state.message) {
                 if case .empty(paused: true) = state {
-                    Button("Resume History") { store.resume() }.buttonStyle(AOMSoftButtonStyle())
+                    Button("Resume History") { store.resume() }.buttonStyle(AOMPrimaryButtonStyle())
                 } else {
                     storageActions(state)
                 }
-                AOMInfoButton(state.message)
-            } else {
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !search.query.isEmpty {
+            ContentUnavailableView.search(text: search.query)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            AOMEmptyState(search.board == nil ? "No Items of This Type" : "Pinboard Is Empty", systemImage: "tray",
+                          message: search.board == nil ? "Nothing you copied is of this kind yet."
+                              : "Pin items to this board from their menu.") {
                 Button("Show All Items") { search.query = ""; search.kind = nil; search.board = nil }
                     .buttonStyle(AOMSoftButtonStyle())
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(AOMSpace.pageMargin)
     }
 
     /// Two lines per item, like a Mail or Notes list: the title in Body over

@@ -131,7 +131,7 @@ final class AOM736ScreensTests: XCTestCase {
                     AOMPanelTileState.clipboard(on: true, loading: false, locked: false, expiring: 0),
                     AOMPanelTileState.clipboard(on: true, loading: true, locked: true, expiring: 0),
                     AOMPanelTileState.clipboard(on: true, loading: false, locked: false, expiring: 2)]
-        XCTAssertEqual(clip, ["Getting ready", "Saving copies", "Locked, allow the key", "2 expire in 1 h"])
+        XCTAssertEqual(clip, ["Getting ready", "Saving copies", "Locked, Try Again", "2 expire in 1 h"])
         XCTAssertEqual(Set(clip).count, clip.count, "each state in its own words")
     }
 

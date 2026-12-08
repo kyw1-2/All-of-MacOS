@@ -47,6 +47,8 @@ struct CaptureStudioView: View {
     /// late load for an earlier selection is dropped.
     @State private var stageImage: CaptureStageImage?
     @State private var stageFileMissing = false
+    /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
+    @State private var findRequest = false
 
     enum CaptureFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -156,9 +158,10 @@ struct CaptureStudioView: View {
         }
         .aomPage("Capture")
         .aomObserving(observation)
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
-            AOMToolbarSearchItem(text: $query, prompt: "Search captures")
+            AOMToolbarSearchItem(text: $query, prompt: "Search captures", focusRequest: $findRequest)
         }
         .sheet(isPresented: $showingSettingsSheet) {
             ModuleSettingsSheet("Capture Settings", done: { showingSettingsSheet = false }) {
@@ -245,6 +248,8 @@ struct CaptureStudioView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
+        // 7.40.2: the keys act here, so the ring shows where they go.
+        .aomFocusRing(galleryFocused, radius: AOMRadius.control)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c",
                            "=", "+", "-", "0", "9", .escape],
                     phases: .down) { press in
@@ -556,7 +561,9 @@ struct CaptureStudioView: View {
         // 7.40 (design-7.39 §5.4, left open): Record Screen is the one filled
         // button, so the capture that keeps running reads apart from the
         // one-shot modes. While it records it is disabled and plain again.
-        let primary = tool.id == "record" && !tool.disabled
+        // 7.40.2: on an empty Capture the empty state's Capture Area is the
+        // one way to start; Record stays red but plain until there is history.
+        let primary = tool.id == "record" && !tool.disabled && !history.entries.isEmpty
         let shape = RoundedRectangle(cornerRadius: Self.toolRadius, style: .continuous)
         let glyph: Color = primary ? .white : (tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
         return Button(action: tool.action) {
@@ -738,7 +745,9 @@ struct CaptureStudioView: View {
             .focusable()
             .focusEffectDisabled()
             .focused($galleryFocused)
-            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c"],
+            // 7.40.2: the keys act here, so the ring shows where they go.
+            .aomFocusRing(galleryFocused, radius: AOMRadius.control)
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c", .escape],
                         phases: .down) { press in
                 handleKey(press, entries: entries)
             }
@@ -758,7 +767,8 @@ struct CaptureStudioView: View {
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if history.entries.isEmpty || selectedFilter == .all {
-            AOMEmptyState("No Captures Yet", systemImage: "camera.badge.ellipsis",
+            // 7.40.2: the header already says "No captures yet"; this says what to do.
+            AOMEmptyState("Capture an Area to Start", systemImage: "camera.badge.ellipsis",
                           message: "Screenshots and recordings you take appear here, ready to annotate, pin, copy or reopen.") {
                 Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
                     .buttonStyle(AOMPrimaryButtonStyle())
@@ -914,6 +924,13 @@ struct CaptureStudioView: View {
         }
         if studioView, stageActualSize, let delta = CaptureStageKeys.pan(for: press.key, modifiers: modifiers) {
             stagePan = CGSize(width: stagePan.width + delta.width, height: stagePan.height + delta.height)
+            return .handled
+        }
+        // 7.40.2: Esc goes out one level at a time, as on every page: the
+        // zoom first (above), then the selection. At Fit it did nothing.
+        if press.key == .escape {
+            guard modifiers.isEmpty, selectedEntryID != nil else { return .ignored }
+            selectedEntryID = nil
             return .handled
         }
         switch press.key {

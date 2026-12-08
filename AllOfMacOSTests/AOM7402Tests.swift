@@ -86,4 +86,122 @@ final class AOM7402Tests: XCTestCase {
         PaletteInputSource.forget(toApp: true)
         XCTAssertFalse(PaletteInputSource.isHolding)
     }
+
+    // MARK: A1–A3: results the screen states match what happened
+
+    func testWorkspaceStopsARecordingTheWayCaptureDoes() throws {
+        let home = try source("AllOfMacOS/Views/HomeDashboardView.swift")
+        XCTAssertFalse(home.contains("_ = try? await recording.stopRecording()"), "a failed stop isn't swallowed")
+        XCTAssertFalse(home.contains("toast.show(\"Recording saved\")"))
+        XCTAssertTrue(home.contains("toast.show(\"Added to Capture history\")"))
+        XCTAssertTrue(home.contains("tone: ok ? .success : .danger"), "a failed run is red")
+        XCTAssertTrue(home.contains("toast.show(\"Could not copy: \\(error.localizedDescription)\", tone: .danger)"))
+    }
+
+    func testClipboardSaysItSavesOnlyWhenItDoes() {
+        func status(engine: Bool = true, paused: Bool = false, loading: Bool = false,
+                    storage: ClipboardStore.StorageStatus = .ok) -> ClipboardSavingStatus {
+            ClipboardSavingStatus.resolve(engineOn: engine, paused: paused, resumesSoon: false, loading: loading, storage: storage)
+        }
+        XCTAssertEqual(status(), .saving)
+        XCTAssertTrue(status().isSaving)
+        XCTAssertEqual(status(engine: false), .pausedWithAOM, "AOM paused stops collecting")
+        XCTAssertEqual(status(storage: .transientFailure), .locked, "a locked Keychain keeps copies in memory only")
+        XCTAssertEqual(status(storage: .transientFailure).tileStatus, "Locked, Try Again")
+        XCTAssertEqual(status(storage: .unreadableArchive), .unreadable)
+        XCTAssertEqual(status(paused: true), .paused(resumesSoon: false))
+        XCTAssertFalse(status(engine: false).isSaving)
+        XCTAssertEqual(AOMPanelTileState.clipboard(on: true, loading: false, locked: false, expiring: 0, engineOn: false),
+                       "Paused with AOM")
+    }
+
+    // MARK: A5: What's New says this version
+
+    func testWhatsNewShowsOnlyWhatIsNewSinceTheLastVersion() {
+        XCTAssertEqual(WhatsNew.compare("7.40.10", "7.40.9"), .orderedDescending)
+        XCTAssertEqual(WhatsNew.compare("7.40", "7.40.0"), .orderedSame)
+        let fromPrevious = WhatsNew.items(since: "7.40.1", upTo: "7.40.2")
+        XCTAssertFalse(fromPrevious.isEmpty)
+        XCTAssertTrue(fromPrevious.allSatisfy { $0.version == "7.40.2" })
+        let fromOlder = Set(WhatsNew.items(since: "7.39.0", upTo: "7.40.2").map(\.version))
+        XCTAssertEqual(fromOlder, ["7.40.0", "7.40.1", "7.40.2"])
+        XCTAssertTrue(WhatsNew.items(since: "7.40.2", upTo: "7.40.2").isEmpty, "a re-launch shows nothing")
+        XCTAssertTrue(WhatsNew.items(since: "7.39.0", upTo: "7.39.5").isEmpty, "nothing from the future")
+        XCTAssertFalse(WhatsNew.items.contains { $0.title.contains("Calmer Colour") }, "a retired 7.32 rule")
+    }
+
+    // MARK: B6, B9, B10: one Find, page shortcuts in sidebar order
+
+    func testFindAndNewAreThePagesAndTheHiddenMonitorIsGone() throws {
+        let field = try source("AllOfMacOS/Views/AOMToolbarSearchField.swift")
+        XCTAssertFalse(field.contains("addLocalMonitorForEvents"))
+        let commands = try source("AllOfMacOS/Views/TriggerListPanel.swift")
+        XCTAssertFalse(commands.contains("Button(\"Search Automations\")"))
+        for page in ["ClipboardStudioView.swift", "CaptureStudioView.swift", "SystemToolsView.swift", "AudioWorkspaceView.swift",
+                     "ModernGesturesWorkspace.swift"] {
+            XCTAssertTrue(try source("AllOfMacOS/Views/\(page)").contains("aomPageFocusedSceneValue(\\.pageFind"), page)
+        }
+        let app = try source("AllOfMacOS/App/AllOfMacOSApp.swift")
+        XCTAssertTrue(app.contains("AOMPageCommands()"))
+        XCTAssertFalse(app.contains(".keyboardShortcut(\"o\", modifiers: .command)"), "⌘O isn't the annotation editor's everywhere")
+        let menuBar = try source("AllOfMacOS/Views/MenuBar/MenuBarControlPage.swift")
+        XCTAssertFalse(menuBar.contains(".keyboardShortcut(\"[\", modifiers: .command)"), "⌘[ stays the window's Back")
+    }
+
+    func testPageShortcutsFollowTheSidebar() {
+        let order = AOMMainTab.displayOrder
+        XCTAssertEqual(order.count, AOMMainTab.allCases.count)
+        XCTAssertEqual(Set(order), Set(AOMMainTab.allCases))
+        XCTAssertEqual(order.first, .home)
+        XCTAssertEqual(AOMMainTab.home.pageShortcutLabel, "⌘1")
+        XCTAssertEqual(AOMMainTab.capture.pageShortcutLabel, "⌘2", "the first page of the first group")
+        XCTAssertTrue(AOMMainTab.allCases.allSatisfy { $0.pageShortcut != nil }, "every page has a shortcut")
+        XCTAssertEqual(Set(AOMMainTab.allCases.compactMap(\.pageShortcutLabel)).count, AOMMainTab.allCases.count, "no two alike")
+        XCTAssertEqual(AOMMainTab.displayOrder[9].pageShortcutLabel, "⌥⌘1")
+    }
+
+    // MARK: B7, B8: focus rings and Esc
+
+    func testKeyboardAreasDrawTheirFocusRing() throws {
+        for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"), ("ClipboardStudioView.swift", "galleryFocused"),
+                                 ("CaptureStudioView.swift", "galleryFocused"), ("AOMActionBar.swift", "focused")] {
+            XCTAssertTrue(try source("AllOfMacOS/Views/\(page)").contains(".aomFocusRing(\(variable)"), page)
+        }
+        XCTAssertTrue(try source("AllOfMacOS/Views/FolderRules/FolderRulesPage.swift").contains(".onKeyPress(.escape) { escape() }"))
+    }
+
+    // MARK: C11: an activity line says what ran
+
+    func testARunOfADeletedAutomationStillSaysWhatRan() {
+        let id = UUID()
+        let named = GestureEvent(gesture: "⌘K", timestamp: Date(), fired: true, triggerID: id, triggerName: "Open KakaoTalk")
+        XCTAssertEqual(WorkspaceRunAttribution.title(named, trigger: nil), "Ran “Open KakaoTalk” (deleted)")
+        let unnamed = GestureEvent(gesture: "⌘K", timestamp: Date(), fired: true, triggerID: id)
+        XCTAssertEqual(WorkspaceRunAttribution.title(unnamed, trigger: nil), "Ran a deleted automation (⌘K)")
+        let trigger = Trigger(name: "Open KakaoTalk", input: .keyboardShortcut(KeyboardShortcut(keyCode: 40, modifiers: .command)))
+        XCTAssertEqual(WorkspaceRunAttribution.title(unnamed, trigger: trigger), "Ran “\(trigger.displayName)”")
+        let old = GestureEvent(gesture: "Three-Finger Tap", timestamp: Date(), fired: true)
+        XCTAssertEqual(WorkspaceRunAttribution.title(old, trigger: nil), "Ran Three-Finger Tap")
+    }
+
+    // MARK: D15, D16: deleting a preset asks; Undo outlives the toast
+
+    func testDeletingAPresetAsksAndUndoOutlivesTheToast() throws {
+        let editor = try source("AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift")
+        XCTAssertTrue(editor.contains("Button(\"Delete Preset\", role: .destructive)"))
+        XCTAssertTrue(editor.contains(".aomToast(toast)"))
+        let files = try source("AllOfMacOS/Views/Files/FilesPage.swift")
+        XCTAssertTrue(files.contains("AOMUndo.perform(\"Restore Default Favorites\""))
+        XCTAssertTrue(files.contains("AOMUndo.perform(\"Remove Excluded App\""))
+    }
+
+    func testAnUndoToastReplacedByAnotherGoesToEditUndo() {
+        let toast = AOMToastModel()
+        var undone = false
+        toast.show("First", action: { undone = true })
+        toast.show("Second")
+        XCTAssertEqual(toast.message, "Second")
+        XCTAssertNil(toast.action)
+        XCTAssertFalse(undone, "handing it over doesn't run it")
+    }
 }

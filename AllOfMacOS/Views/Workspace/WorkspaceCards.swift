@@ -296,6 +296,16 @@ enum WorkspaceRunAttribution {
         }
         return (nil, "run.input.\(event.gesture)")
     }
+
+    /// The activity line for a run.
+    static func title(_ event: GestureEvent, trigger: Trigger?) -> String {
+        if let trigger { return "Ran “\(trigger.displayName)”" }
+        if let name = event.triggerName, !name.isEmpty {
+            return event.triggerID == nil ? "Ran “\(name)”" : "Ran “\(name)” (deleted)"
+        }
+        if event.triggerID != nil { return "Ran a deleted automation (\(event.gesture))" }
+        return "Ran \(event.gesture)"
+    }
 }
 
 struct WorkspaceActivityRow: View {

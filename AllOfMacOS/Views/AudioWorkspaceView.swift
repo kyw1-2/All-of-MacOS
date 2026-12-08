@@ -30,12 +30,16 @@ struct AudioWorkspaceView: View {
     /// the bank falls back to it when fewer than three strips fit.
     @AppStorage("AOMAudioChannels") private var prefersChannels = true
     @State private var mixerWidth: CGFloat = 0
+    /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
+    @State private var findRequest = false
 
     private var showsChannels: Bool {
         prefersChannels && (mixerWidth == 0 || mixerWidth >= AudioChannelStrip.minimumBankWidth)
     }
 
-    private var inspectorShown: Bool { showsInspector && inspectorFits && service.isSupported }
+    /// 7.40.2: folds while no app is selected (as Files does since 7.38):
+    /// empty, it only repeated the list's "No app is playing audio".
+    private var inspectorShown: Bool { showsInspector && inspectorFits && service.isSupported && selectedApp != nil }
 
     /// Every app the list shows, in its order (favorites, active, other, hidden).
     private var listedApps: [AppAudioState] {
@@ -87,9 +91,10 @@ struct AudioWorkspaceView: View {
         .onChange(of: listedApps.map(\.bundleID)) { _, ids in reconcileSelection(ids) }
         .onAppear { reconcileSelection(listedApps.map(\.bundleID)) }
         .aomPage("Audio")
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
-            AOMToolbarSearchItem(text: $searchText, prompt: "Filter Apps")
+            AOMToolbarSearchItem(text: $searchText, prompt: "Filter Apps", focusRequest: $findRequest)
         }
         .environmentObject(toast)
         .aomToast(toast)

@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// downloads and screenshots. Dashboard template (design-3.4.0 b.2).
 struct FilesPage: View {
     @ObservedObject private var settings = FilesSettings.shared
+    @ObservedObject private var modules = AOMModuleSwitches.shared
     @ObservedObject private var shelf = FilesShelfStore.shared
     @ObservedObject private var recent = FilesRecentModel.shared
     @StateObject private var toast = AOMToastModel()
@@ -27,7 +28,12 @@ struct FilesPage: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
-    private var isOn: Bool { settings.dialogHelper || settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf }
+    /// 7.40.2: on only while the Files module runs (Settings › Modules) and
+    /// something of it is turned on.
+    private var moduleOn: Bool { modules.isOn(.files) }
+    private var isOn: Bool {
+        moduleOn && (settings.dialogHelper || settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf)
+    }
 
     /// 7.38 (review): the inspector shows what was selected and folds while
     /// nothing is; Esc or Close Inspector clears the selection.
@@ -76,8 +82,10 @@ struct FilesPage: View {
                     Label("Show Drop Shelf", systemImage: "tray.and.arrow.down")
                 }
                 .help(shortcutHelp)
+                .disabled(!moduleOn)
                 FilesToolsMenu(model: tools)
             }
+            AOMModuleOffNotice(.files)
             if settings.dialogHelper && !accessibilityTrusted {
                 AOMNotice(.warning, "The Open and Save helper needs Accessibility",
                           detail: "Allow All of MacOS in System Settings › Privacy & Security › Accessibility so it can see dialogs and go to folders.") {
@@ -370,9 +378,14 @@ struct FilesPage: View {
                 Button("Add Folder…") { addFavorite() }
                 Spacer()
                 Button("Restore Defaults") {
+                    // 7.40.2: on ⌘Z too, not only in the 6-second toast.
                     let previous = settings.favorites
-                    settings.resetFavorites()
-                    toast.show("Favorites restored", action: { settings.favorites = previous })
+                    AOMUndo.perform("Restore Default Favorites", undoManager: undoManager,
+                                    perform: { settings.resetFavorites() },
+                                    revert: { settings.favorites = previous })
+                    toast.show("Favorites restored", undoRegistered: true, action: { [undoManager] in
+                        if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.favorites = previous }
+                    })
                 }
                 .disabled(FilesPageSamples.enabled || settings.favorites == FilesPath.defaultFavorites())
             }
@@ -427,7 +440,7 @@ struct FilesPage: View {
         AOMUndo.perform("Remove Favorite", undoManager: undoManager, perform: {
             settings.removeFavorite(path)
         }, revert: restore)
-        toast.show("Removed “\(FilesPath.displayName(path))” from favorites", action: { [undoManager] in
+        toast.show("Removed “\(FilesPath.displayName(path))” from favorites", undoRegistered: true, action: { [undoManager] in
             if let undoManager, undoManager.canUndo { undoManager.undo() } else { restore() }
         })
     }
@@ -442,9 +455,14 @@ struct FilesPage: View {
             } else {
                 ForEach(Array(settings.excludedApps.enumerated()), id: \.element) { index, bundleID in
                     FilesAppRow(bundleID: bundleID, showsDivider: index > 0) {
-                        settings.excludedApps.removeAll { $0 == bundleID }
-                        toast.show("\(FilesAppRow.name(for: bundleID)) is no longer excluded",
-                                   action: { settings.exclude(bundleID) })
+                        // 7.40.2: on ⌘Z too, not only in the 6-second toast.
+                        AOMUndo.perform("Remove Excluded App", undoManager: undoManager,
+                                        perform: { settings.excludedApps.removeAll { $0 == bundleID } },
+                                        revert: { settings.exclude(bundleID) })
+                        toast.show("\(FilesAppRow.name(for: bundleID)) is no longer excluded", undoRegistered: true,
+                                   action: { [undoManager] in
+                                       if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.exclude(bundleID) }
+                                   })
                     }
                 }
                 HStack {

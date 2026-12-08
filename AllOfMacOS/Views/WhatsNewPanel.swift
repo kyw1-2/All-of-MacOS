@@ -9,6 +9,10 @@ enum WhatsNew {
     static let lastSeenKey = "AOMLastSeenVersion"
 
     struct Item: Identifiable {
+        /// 7.40.2: the version the item shipped in. The panel shows only the
+        /// items newer than the version last seen; before, a 7.40.1 update
+        /// showed the 7.32 list, retired rules included.
+        let version: String
         let symbol: String
         let title: String
         let detail: String
@@ -18,52 +22,84 @@ enum WhatsNew {
         /// A pill beside the title, for an item that changes how something
         /// people already use behaves ("New default").
         var note: String? = nil
-        var id: String { title }
+        var id: String { version + title }
     }
 
-    /// Highlights of the current version, bundled so the panel works offline.
-    /// Items that alter defaults people already use say so with a note.
+    /// Highlights by version, from CHANGELOG.md's Screens and Safety
+    /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
-        Item(symbol: "chart.xyaxis.line", title: "Your Week on Workspace",
-             detail: "Automation, Capture and Clipboard draw the last 7 days as a small line, and figures across AOM use rounded numerals.",
-             note: "New"),
-        Item(symbol: "gauge.with.dots.needle.50percent", title: "System Tools Gauges",
-             detail: "Processor, memory and startup disk as rings, with the processor's last minute as a line.",
-             note: "New"),
-        Item(symbol: "text.viewfinder", title: "Edit Screen-Text Triggers",
-             detail: "A saved “text appears on screen” trigger opens with its own text, interval and area, ready to change.",
+        // 7.40.2
+        Item(version: "7.40.2", symbol: "globe", title: "Input Sources Hold After the Launcher",
+             detail: "An app opened from the launcher types in its own input source again, even when it was already in front, and letting go of ⌘ no longer stops the switch.",
              note: "Fixed"),
-        Item(symbol: "macwindow", title: "Rebuilt Tool Windows",
-             detail: "Archives, Convert Media, Compare Files and 2FA Codes share one layout with one large line about what you're working on. Compare opens at the first change.",
-             note: "New"),
-        Item(symbol: "paintpalette", title: "Calmer Colour",
-             detail: "Tool colours stay in each page's header and in status; the sidebar and lists use neutral symbols, and page headers are larger.",
+        Item(version: "7.40.2", symbol: "record.circle", title: "Stopping a Recording Tells the Truth",
+             detail: "Stopping from Workspace says “Added to Capture history”, or why the take couldn't be saved, in red.",
+             module: .capture, note: "Fixed"),
+        Item(version: "7.40.2", symbol: "xmark.octagon", title: "Failures Look Like Failures",
+             detail: "An automation run or a copy that fails shows red, and Workspace marks the automation until it runs again.",
+             module: .automation, note: "Fixed"),
+        Item(version: "7.40.2", symbol: "doc.on.clipboard", title: "Clipboard Says When It Isn't Saving",
+             detail: "Workspace and the menu bar say “Paused with AOM” or “Locked, Try Again” instead of “Saving history”.",
+             module: .clipboard, note: "Fixed"),
+        Item(version: "7.40.2", symbol: "power", title: "Pages Say When Their Module Is Off",
+             detail: "Files and Folder Rules show “Turned Off in Settings › Modules” with Turn On, instead of “is on”.",
+             module: .files, note: "Fixed"),
+        Item(version: "7.40.2", symbol: "magnifyingglass", title: "One Find Command",
+             detail: "Edit › Find… (⌘F) goes to the search on every page that has one, and every keyboard area shows where the keys go.",
              note: "Changed"),
-        Item(symbol: "rectangle.split.2x1", title: "Lighter Compare Files",
-             detail: "Large files that differ throughout no longer take up to a gigabyte of memory, and a small edit in a long file shows at once.",
-             note: "Fixed"),
-        Item(symbol: "link", title: "Hard Links in Archives",
-             detail: "A file stored twice in a tar or cpio archive keeps its contents under both names, and one unwritable file no longer stops the rest.",
-             note: "Fixed"),
-        Item(symbol: "lock.shield", title: "Safer Archives",
-             detail: "Unpacked files keep their download mark so Gatekeeper still checks them, links in the folder are never followed and a huge archive stops before the disk fills.",
-             note: "Fixed"),
-        Item(symbol: "archivebox", title: "Archives",
-             detail: "Open 7z, RAR, tar and password-protected ZIP files, or make ZIP with a password, 7z or tar.xz. In the launcher: Archives.",
-             note: "New"),
-        Item(symbol: "arrow.triangle.2.circlepath.doc.on.clipboard", title: "Convert Media",
-             detail: "Videos to MP4, HEVC or a GIF, sound to M4A, WAV or AIFF, images to JPEG, HEIC, AVIF or WebP — copies next to the originals.",
-             note: "New"),
-        Item(symbol: "rectangle.split.2x1", title: "Compare Files",
-             detail: "Two texts side by side, line by line, or two images with a blend slider and a view of only what differs.",
-             note: "New"),
-        Item(symbol: "memorychip", title: "Lighter Clipboard, Smaller App",
-             detail: "Images and long copies stay encrypted on disk until you paste or preview them, and the app is about 60 MB smaller.",
+        Item(version: "7.40.2", symbol: "arrow.uturn.backward", title: "Undo That Lasts",
+             detail: "Files' Restore Defaults and excluded apps undo with ⌘Z after the toast is gone; deleting a menu bar preset asks first.",
              note: "Improved"),
-        Item(symbol: "checkmark.shield", title: "Fixes from the Review",
-             detail: "2FA refuses mistyped secrets and clears them from memory, Network Connections can't quit AOM, world clocks show half-hour zones and Linked Items follows moved files.",
-             note: "Fixed"),
+        // 7.40.1
+        Item(version: "7.40.1", symbol: "externaldrive.badge.xmark", title: "Remote Deletes Stay on Their Server",
+             detail: "Delete… names the server and the full path, and is withdrawn when the server, folder or row changes.",
+             module: .files, note: "Fixed"),
+        Item(version: "7.40.1", symbol: "lock.doc", title: "Hidden Secrets Stay Hidden",
+             detail: "A search by meaning no longer finds a concealed secret, and toasts name it by its lock label.",
+             module: .clipboard, note: "Fixed"),
+        Item(version: "7.40.1", symbol: "trash", title: "A Recording Isn't Lost to One Click",
+             detail: "Discard… asks first, with the time recorded so far.",
+             module: .capture, note: "Fixed"),
+        Item(version: "7.40.1", symbol: "sparkle.magnifyingglass", title: "Search by Meaning on the Clipboard Page",
+             detail: "The sparkle switch from the shelf is on the library's toolbar too.",
+             module: .clipboard, note: "New"),
+        Item(version: "7.40.1", symbol: "menubar.rectangle", title: "Find a Menu Bar Icon by Its App",
+             detail: "A field above the layout map finds icons by app or name.",
+             note: "New"),
+        // 7.40.0
+        Item(version: "7.40.0", symbol: "timer", title: "Timers Past an Hour",
+             detail: "Recording clocks say 1:15:00 instead of 75:00, and VoiceOver reads the time in words.",
+             module: .capture, note: "Fixed"),
+        Item(version: "7.40.0", symbol: "pause.circle", title: "The Menu Bar Panel Says When AOM Is Paused",
+             detail: "A first line “All of MacOS is paused” with Resume beside it.",
+             note: "Improved"),
+        Item(version: "7.40.0", symbol: "keyboard", title: "Sheets Answer Esc and Return",
+             detail: "Zone editing, Restore Layout and other sheets cancel with Esc and confirm with Return.",
+             note: "Improved"),
+        Item(version: "7.40.0", symbol: "hand.raised", title: "Logs Keep Private Things Private",
+             detail: "Typed keys, paths and the app in front are no longer kept in the system log.",
+             note: "Improved"),
     ]
+
+    /// 7.40.2: the items newer than `lastSeen`, up to `current`. Without a
+    /// last-seen version (the preview) it is the current release line.
+    static func items(since lastSeen: String?, upTo current: String) -> [Item] {
+        items.filter { item in
+            guard compare(item.version, current) != .orderedDescending else { return false }
+            if let lastSeen, !lastSeen.isEmpty { return compare(item.version, lastSeen) == .orderedDescending }
+            return item.version.split(separator: ".").prefix(2) == current.split(separator: ".").prefix(2)
+        }
+    }
+
+    /// Numeric dotted-version order ("7.40.10" after "7.40.9").
+    static func compare(_ a: String, _ b: String) -> ComparisonResult {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l < r ? .orderedAscending : .orderedDescending }
+        }
+        return .orderedSame
+    }
 
     /// Pure decision: show for an update, never for a first install or a re-launch.
     static func shouldShow(lastSeen: String?, current: String) -> Bool {
@@ -79,13 +115,15 @@ enum WhatsNew {
         // (`--aom-preview-whats-new`) without reading or recording the
         // last-seen version; real launches never take this path.
         if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-whats-new") {
-            WhatsNewPanelController.shared.show(version: current)
+            WhatsNewPanelController.shared.show(version: current, items: items(since: nil, upTo: current))
             return
         }
         let lastSeen = defaults.string(forKey: lastSeenKey)
         defaults.set(current, forKey: lastSeenKey)
         guard shouldShow(lastSeen: lastSeen, current: current) else { return }
-        WhatsNewPanelController.shared.show(version: current)
+        let news = items(since: lastSeen, upTo: current)
+        guard !news.isEmpty else { return }
+        WhatsNewPanelController.shared.show(version: current, items: news)
     }
 }
 
@@ -94,8 +132,8 @@ final class WhatsNewPanelController {
     static let shared = WhatsNewPanelController()
     private var panel: NSPanel?
 
-    func show(version: String) {
-        let hosting = NSHostingView(rootView: WhatsNewView(version: version) { [weak self] in self?.close() })
+    func show(version: String, items: [WhatsNew.Item]) {
+        let hosting = NSHostingView(rootView: WhatsNewView(version: version, items: items) { [weak self] in self?.close() })
         // As tall as the list, up to `maxHeight`; a longer list scrolls, a
         // short one leaves no empty glass under it.
         let fitting = hosting.fittingSize.height
@@ -141,13 +179,14 @@ private struct WhatsNewView: View {
     static let minHeight: CGFloat = 200
 
     let version: String
+    let items: [WhatsNew.Item]
     let close: () -> Void
 
     /// The items in their order, grouped by module (the app-wide ones first).
     private var sections: [(title: String, items: [WhatsNew.Item])] {
         var titles: [String] = []
         var grouped: [String: [WhatsNew.Item]] = [:]
-        for item in WhatsNew.items {
+        for item in items {
             let title = item.module?.title ?? "Everywhere"
             if grouped[title] == nil { titles.append(title) }
             grouped[title, default: []].append(item)

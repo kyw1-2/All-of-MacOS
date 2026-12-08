@@ -1,6 +1,6 @@
-## [7.40.2] - 2026-12-08 — An app's input source holds after the launcher
+## [7.40.2] - 2026-12-08 — An app's input source holds after the launcher, and screens that say what really happened
 
-One fix, from a report that KakaoTalk (두벌식 rule) sometimes typed English after being opened from the launcher. No new tools.
+A fix for KakaoTalk (두벌식 rule) typing English after being opened from the launcher, and sixteen fixes from a UI/UX review of 7.40.1 (13 pages at 1320×860 and 980×652, light and dark). No new tools.
 
 ### Input Sources
 
@@ -9,7 +9,35 @@ One fix, from a report that KakaoTalk (두벌식 rule) sometimes typed English a
 - **Letting go of a modifier no longer cancels the check**: any key or modifier since the switch counted as the person choosing another source, so releasing ⌘ after ⌘Tab or a hotkey, or typing on, stopped the rule from being kept. Only a source change with a key or modifier just before it (a 한/영 key, Caps Lock, ⌃Space) counts as the person's own, and that still always wins.
 - **The launcher's English isn't remembered for the app**: with Remember on, the launcher's brief English could be stored as the source of the app behind it.
 
-`AOM7402Tests` holds these. Not verified on a Mac: build and tests run on CI before release.
+### What the screen says matches what happened
+
+- **Stopping a recording from Workspace**: the recording strip, the running row and the Capture tile showed "Recording saved" even when the take couldn't be finished. They stop the way Capture does: "Added to Capture history" (the HUD already says Recording Saved), or the reason in red.
+- **Failures are red**: an automation run from Workspace that failed or was stopped, and a copy that failed, showed a green tick. Both are red, and the automation's quick action keeps a red mark (and says so in its tooltip and to VoiceOver) after the toast is gone.
+- **Clipboard says when it isn't saving**: Workspace's tile and the menu bar panel looked only at Clipboard's own pause, so they said "Saving history" while AOM was paused and while the Keychain was locked. Both say "Paused with AOM" or "Locked, Try Again" (with Try Again), and the panel's switch is on only while copies are saved.
+- **Files and Folder Rules follow Settings › Modules**: with the module off the pages still said "Files is on" / "Folder Rules is on" and Show Drop Shelf did nothing. The header is off, its controls are disabled, and "Turned Off in Settings › Modules" offers Turn On.
+- **What's New is about this version**: the panel listed 7.32's highlights (a colour rule retired in 7.39 among them). Items carry their version and only those newer than the last version you saw are shown; it lists 7.40.0–7.40.2. The welcome no longer counts "Ten tools".
+
+### Keyboard and focus
+
+- **One Find…**: Edit › Find… (⌘F) goes to the selected page's search (Automation, Workspace, System Tools, Clipboard, Capture, Audio) and is disabled where there is none; the hidden key monitor that took ⌘F on four pages while the menu showed a disabled "Search Automations" is gone. A text view with its own find bar keeps ⌘F.
+- **⌘N is the page's**: "New Automation" appears where it works (Automation, Workspace) instead of disabled on eleven pages. ⌘O no longer opens an annotation project from every page (the menu item stays), and the menu bar's sub-screens go back with Esc instead of taking ⌘[.
+- **Page shortcuts follow the sidebar**: ⌘1–⌘9 follow the sidebar's order (Workspace, Capture, Clipboard, Text Actions, Files, Folder Rules, Focus, Automation, Window Tiling) and the last four have ⌥⌘1–⌥⌘4, so every page has one. Statistics is in the sidebar by default.
+- **Focus rings where the keys go**: Automation's list, Clipboard's gallery, Capture's gallery and stage, and the action bar turned the system ring off without drawing their own; they draw AOM's ring, Increase Contrast included.
+- **Esc goes out one level**: Folder Rules folds its inspector, then clears the selection; Capture leaves 100 % first, then clears the selection (at Fit it did nothing).
+
+### First screens
+
+- **Workspace says missing permissions once**: the status line, three chips and Needs Attention rows repeated them. The chips are gone; the status line counts them and its Allow… takes them in turn ("Then 2 more."), and Needs Attention lists permissions only when the status line doesn't. "Action Needed" beside "AOM needs 3 permissions" is gone. A run of a deleted automation says "Ran “Open KakaoTalk” (deleted)" instead of only its key.
+- **Capture's empty page has one way to start**: the empty state says "Capture an Area to Start" under the "No captures yet" header, and Record Screen is filled red only once there is history.
+- **Quick Actions aren't cut**: tiles are at least 240 pt wide and a name takes two lines before it is truncated ("Capture Win…").
+- **Empty states**: Clipboard's library uses the shared empty state with its one action (a search with no match is the system's search state) instead of one grey line; Audio's inspector folds while no app is selected instead of repeating the list's empty message.
+
+### Undo
+
+- **Deleting a menu bar preset asks**: it names the preset and its icon count, says when the menu bar will go back to the earlier layout, and its toast has Undo (the preset comes back, applied again if it was).
+- **Undo lasts past the toast**: Files' Restore Defaults and removing an excluded app are on Edit › Undo (⌘Z); an Undo toast that another toast replaces hands its Undo to Edit › Undo instead of losing it.
+
+`AOM7402Tests` holds these. Not verified on a Mac: build and tests run on CI before release; the `ui-snapshots.yml` set should be compared with 7.40.1's.
 
 ## [7.40.1] - 2026-12-07 — A server delete that stays on its server, erased time that stays erased, and secrets a search by meaning can't find
 

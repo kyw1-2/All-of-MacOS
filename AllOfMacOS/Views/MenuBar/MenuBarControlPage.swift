@@ -85,8 +85,9 @@ struct MenuBarControlPage: View {
                     Label("Menu Bar Layout", systemImage: "chevron.left")
                 }
                 .buttonStyle(.borderless)
-                .keyboardShortcut("[", modifiers: .command)
-                .help("Back to the menu bar's map (⌘[)")
+                // 7.40.2: Esc goes up a level; ⌘[ stays the window's Back.
+                .keyboardShortcut(.cancelAction)
+                .help("Back to the menu bar's map (Esc)")
             }
             pane
         }

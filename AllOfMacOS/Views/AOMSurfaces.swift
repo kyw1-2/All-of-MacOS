@@ -692,11 +692,19 @@ final class AOMToastModel: ObservableObject {
     @Published private(set) var tone: AOMTone = .success
     @Published private(set) var actionTitle: String?
     private(set) var action: (() -> Void)?
+    /// 7.40.2: whether the action on screen is an Undo that only the toast holds.
+    private var actionNeedsUndoHandOff = false
     private var task: Task<Void, Never>?
 
+    /// `undoRegistered`: the change is already on ⌘Z (`AOMUndo.perform`), so
+    /// the toast's Undo is only a shortcut to it. Otherwise an Undo the next
+    /// toast replaces is handed to the window's Edit › Undo instead of being
+    /// lost (one toast at a time, 6 seconds).
     func show(_ text: String, tone: AOMTone = .success, seconds: Double? = nil,
-              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+              actionTitle: String? = nil, undoRegistered: Bool = false, action: (() -> Void)? = nil) {
+        handOffUndo()
         task?.cancel()
+        actionNeedsUndoHandOff = action != nil && (actionTitle ?? "Undo") == "Undo" && !undoRegistered
         self.tone = tone
         self.actionTitle = action == nil ? nil : (actionTitle ?? "Undo")
         self.action = action
@@ -712,8 +720,17 @@ final class AOMToastModel: ObservableObject {
     /// Runs the toast's action (Undo) once and hides the toast.
     func performAction() {
         let run = action
+        actionNeedsUndoHandOff = false
         dismiss()
         run?()
+    }
+
+    private func handOffUndo() {
+        guard actionNeedsUndoHandOff, let action, let name = message,
+              let undoManager = NSApplication.shared.keyWindow?.undoManager ?? NSApplication.shared.mainWindow?.undoManager else { return }
+        actionNeedsUndoHandOff = false
+        undoManager.registerUndo(withTarget: self) { _ in MainActor.assumeIsolated { action() } }
+        undoManager.setActionName(name)
     }
 
     func dismiss() {

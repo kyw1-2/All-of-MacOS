@@ -533,6 +533,14 @@ enum MenuBarPresets {
         if applied == name { removeApplied() }
     }
 
+    /// 7.40.2: Undo for Delete Preset: the preset comes back, applied again
+    /// when it was the applied one.
+    @MainActor
+    static func restore(_ preset: Preset, wasApplied: Bool) {
+        save(upserting(preset, into: all))
+        if wasApplied { apply(preset.name) }
+    }
+
     @MainActor
     static func apply(_ name: String) {
         guard let preset = all.first(where: { $0.name == name }) else { return }

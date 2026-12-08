@@ -227,7 +227,8 @@ struct AOMSidebar: View, Equatable {
     @ObservedObject private var layout = AOMWorkspaceLayout.shared
     /// 7.2.2 (Codex audit R09): Activity leaves the sidebar unless kept there;
     /// ⌘8, Workspace's activity link and the launcher still open it.
-    @AppStorage("AOMSidebarShowsActivity") private var showsActivity = false
+    /// 7.40.2: shown by default, in its group, like every other page.
+    @AppStorage("AOMSidebarShowsActivity") private var showsActivity = true
     /// 7.14: the pinned pages, in order (route raw values, comma-separated).
     @AppStorage(AOMSidebarFavorites.key) private var favoritesRaw = ""
     private var favorites: [AOMMainTab] { AOMSidebarFavorites.decode(favoritesRaw) }
@@ -383,7 +384,7 @@ struct AOMSidebar: View, Equatable {
                        active: tab == .gestures ? engineOn : true, style: .solid, colored: true)
         }
         .tag(tab)
-        .help(tab.shortcutKey.map { "\(tab.title) — ⌘\($0.character)" } ?? tab.title)
+        .help(tab.pageShortcutLabel.map { "\(tab.title) — \($0)" } ?? tab.title)
         .contextMenu { rowMenu(tab) }
     }
 }

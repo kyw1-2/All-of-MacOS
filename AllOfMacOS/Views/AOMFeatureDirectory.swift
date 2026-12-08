@@ -187,8 +187,8 @@ private struct AOMFeatureCard: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: AOMSpace.x2)
-                if let key = tab.shortcutKey {
-                    Text("⌘\(String(key.character))")
+                if let key = tab.pageShortcutLabel {
+                    Text(key)
                         .font(AOMFont.caption.monospacedDigit())
                         .foregroundStyle(AOMColor.textTertiary)
                         .opacity(hovering ? 1 : 0)

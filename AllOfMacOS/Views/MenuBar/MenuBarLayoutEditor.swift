@@ -29,6 +29,9 @@ struct MenuBarLayoutEditor: View {
     @State private var presets = MenuBarPresets.all
     @State private var applied = MenuBarPresets.applied
     @State private var naming = false
+    /// 7.40.2: Delete Preset asks first, says what it did and can be undone.
+    @State private var deleting: MenuBarPresets.Preset?
+    @StateObject private var toast = AOMToastModel()
     @State private var presetName = ""
     /// D23: the icon whose settings show under the lanes.
     @State private var selectedID: String?
@@ -70,6 +73,17 @@ struct MenuBarLayoutEditor: View {
         }
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
         .sheet(isPresented: $naming) { presetSheet }
+        .confirmationDialog(deleting.map { "Delete the preset “\($0.name)”?" } ?? "",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { preset in
+            Button("Delete Preset", role: .destructive) { deletePreset(preset) }
+            Button("Cancel", role: .cancel) {}
+        } message: { preset in
+            Text(applied == preset.name
+                 ? "It holds the places of \(preset.sections.count) icons and is applied now: the menu bar goes back to the layout you had before it."
+                 : "It holds the places of \(preset.sections.count) icons. The current menu bar doesn't change.")
+        }
+        .aomToast(toast)
         // 7.37 (D4): a rename started from the selected item ends back on the map.
         .onChange(of: renaming) { old, new in
             if let old, new == nil, old == selectedID { returnToMap(old) }
@@ -184,6 +198,16 @@ struct MenuBarLayoutEditor: View {
 
     // MARK: Presets (Bartender: "Preset:" row and its menu)
 
+    private func deletePreset(_ preset: MenuBarPresets.Preset) {
+        let wasApplied = applied == preset.name
+        MenuBarPresets.delete(preset.name)
+        reloadPresets()
+        toast.show("Deleted “\(preset.name)”", tone: .neutral) {
+            MenuBarPresets.restore(preset, wasApplied: wasApplied)
+            reloadPresets()
+        }
+    }
+
     private var presetMenu: some View {
         Menu {
             if presets.isEmpty { Text("No presets yet") }
@@ -195,7 +219,7 @@ struct MenuBarLayoutEditor: View {
             Button("Save Current Layout as Preset…") { presetName = ""; naming = true }
             if !presets.isEmpty {
                 Menu("Delete Preset") {
-                    ForEach(presets) { preset in Button(preset.name) { MenuBarPresets.delete(preset.name); reloadPresets() } }
+                    ForEach(presets) { preset in Button(preset.name + "…", role: .destructive) { deleting = preset } }
                 }
             }
         } label: {

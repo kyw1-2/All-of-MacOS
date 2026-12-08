@@ -103,6 +103,7 @@ struct FolderRulesPage: View {
             .padding(.bottom, AOMSpace.x3)
             AOMDivider()
             columns
+                .onKeyPress(.escape) { escape() }
         }
         .background(AOMPageTint())
     }
@@ -111,6 +112,18 @@ struct FolderRulesPage: View {
     /// header, `AOMListDetail` (whose `.inspector` expects to sit right under
     /// the toolbar) drew a blurred, toolbar-high band over the top of the
     /// list and the detail; plain columns don't.
+    /// 7.40.2: Esc goes out one level, as on Files: the inspector folds
+    /// first, then the selection clears. It did nothing here before.
+    private func escape() -> KeyPress.Result {
+        if isInspectorShown {
+            withAnimation(AOMMotion.panel) { showsInspector = false }
+            return .handled
+        }
+        guard model.selection != nil else { return .ignored }
+        model.selection = nil
+        return .handled
+    }
+
     private var columns: some View {
         // 7.37 (D6): the preview snapshot's report of the wide layout.
         AOMPreviewLayoutReport.record("Folder Rules", width: pageWidth,
@@ -194,9 +207,12 @@ struct FolderRulesPage: View {
 /// "Folder Rules is on", the status line, Run Now and the master switch.
 struct FolderRulesHeader: View {
     @ObservedObject var engine: FolderRulesEngine
+    @ObservedObject private var modules = AOMModuleSwitches.shared
 
     var body: some View {
-        let on = engine.config.isEnabled
+        // 7.40.2: the module switch (Settings › Modules) stops the engine too.
+        let moduleOn = modules.isOn(.folderRules)
+        let on = engine.config.isEnabled && moduleOn
         AOMPageHeader(on ? "Folder Rules is on" : "Folder Rules is off", subtitle: engine.statusDetail, status: status,
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.",
                       active: on) {
@@ -208,7 +224,9 @@ struct FolderRulesHeader: View {
                 .toggleStyle(.switch)
                 .help(on ? "Turns Folder Rules off" : "Turns Folder Rules on")
                 .accessibilityLabel("Folder Rules")
+                .disabled(!moduleOn)
         }
+        AOMModuleOffNotice(.folderRules)
     }
 
     private var status: AOMStatus? {

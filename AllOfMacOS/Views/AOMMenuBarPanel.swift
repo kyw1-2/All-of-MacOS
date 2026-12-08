@@ -347,8 +347,15 @@ struct AOMMenuBarPanel: View {
                   }),
             .init(id: "clip", title: "Clipboard",
                   subtitle: AOMPanelTileState.clipboard(on: model.clipboardOn, loading: model.clipboardLoading,
-                                                        locked: model.clipboardLocked, expiring: model.clipboardExpiring),
-                  symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue, isOn: model.clipboardOn, onToggle: model.toggleClipboard,
+                                                        locked: model.clipboardLocked, expiring: model.clipboardExpiring,
+                                                        engineOn: model.engineOn),
+                  // 7.40.2: on only while copies are saved; a locked history's
+                  // switch asks the Keychain again instead.
+                  symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue,
+                  isOn: model.clipboardOn && model.engineOn && !model.clipboardLocked,
+                  onToggle: {
+                      if model.clipboardLocked { ClipboardStore.shared.retryLockedStorage() } else { model.toggleClipboard() }
+                  },
                   menu: AOMFeatureMenus.clipboard()),
         ]
         // 7.24 (spec §2.3-4): App Audio lives in the sound strip and Keep
@@ -414,8 +421,10 @@ enum AOMPanelTileState {
         return on ? "On" : "Off"
     }
 
-    static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int) -> String {
-        if locked { return "Locked, allow the key" }
+    static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int, engineOn: Bool = true) -> String {
+        // 7.40.2: AOM paused stops collecting, whatever Clipboard's own switch says.
+        if !engineOn { return "Paused with AOM" }
+        if locked { return "Locked, Try Again" }
         if loading { return "Getting ready" }
         if !on { return "Paused" }
         return expiring > 0 ? "\(expiring) expire in 1 h" : "Saving copies"
