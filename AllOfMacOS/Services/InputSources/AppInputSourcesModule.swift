@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Carbon
+import OSLog
 
 /// Per-app input sources (Input Source Pro parity, 3.4): Terminal types in
 /// English, KakaoTalk in Korean, and so on. When an app becomes active, AOM
@@ -25,6 +26,18 @@ enum AppInputSourcesPolicy {
     /// A target that is already selected, or no longer enabled, gives nil.
     static func target(for bundleID: String?, rules: [AppInputSourcesRule], memory: [String: String],
                        remembers: Bool, fallback: String?, current: String?, enabled: Set<String>) -> String? {
+        guard let wanted = wanted(for: bundleID, rules: rules, memory: memory, remembers: remembers,
+                                  fallback: fallback, enabled: enabled),
+              wanted != current else { return nil }
+        return wanted
+    }
+
+    /// 7.40.2: the source the app should type in, whether or not it is
+    /// selected already. The activation keeps checking against this, so an
+    /// app that comes forward already in its source is still held to it when
+    /// something switches it away a moment later.
+    static func wanted(for bundleID: String?, rules: [AppInputSourcesRule], memory: [String: String],
+                       remembers: Bool, fallback: String?, enabled: Set<String>) -> String? {
         guard let bundleID, !bundleID.isEmpty else { return nil }
         let wanted: String?
         if let rule = rules.first(where: { $0.bundleID == bundleID }) {
@@ -34,9 +47,14 @@ enum AppInputSourcesPolicy {
         } else {
             wanted = fallback
         }
-        guard let wanted, !wanted.isEmpty, wanted != current, enabled.contains(wanted) else { return nil }
+        guard let wanted, !wanted.isEmpty, enabled.contains(wanted) else { return nil }
         return wanted
     }
+
+    /// 7.40.2: when the activation checks again (seconds after it began).
+    /// One check at 0.2 s missed a source that changed later, and was never
+    /// made when the first switch failed or wasn't needed.
+    static let checkDelays: [TimeInterval] = [0.15, 0.4, 0.9, 1.6]
 
     /// The memory after the app that is being left used `source`: only apps
     /// without a rule are remembered, at most `limit` apps (oldest dropped).
@@ -109,7 +127,12 @@ final class AppInputSources: ObservableObject {
     private var activeSource: String?
     private var changeToken: UUID?
     private var activationID = UUID()
+    /// 7.40.2: the source the current activation holds the app to, and when
+    /// the person last switched away from it themself (that always wins).
+    private var holding: (target: String, since: Date)?
+    private var userSwitchedAt: Date?
     private let settings = AppInputSourcesSettings()
+    private let log = AOMApp.log("InputSources")
 
     var isRunning: Bool { observer != nil }
 
@@ -124,9 +147,7 @@ final class AppInputSources: ObservableObject {
         activeBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         activeSource = InputSources.currentID()
         changeToken = InputSourceChangeHub.shared.subscribe { [weak self] in
-            guard let self, self.activeBundleID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                  self.mayAct(in: self.activeBundleID) else { return }
-            self.activeSource = InputSources.currentID()
+            self?.sourceDidChange()
         }
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -144,7 +165,29 @@ final class AppInputSources: ObservableObject {
         observer = nil
         activeBundleID = nil
         activeSource = nil
+        holding = nil
+        userSwitchedAt = nil
         activationID = UUID()
+    }
+
+    /// The selected source changed (anyone's switch, AOM's included).
+    private func sourceDidChange() {
+        // 7.40.2: the launcher's English while its panel is open is not the
+        // app's own source: it is neither remembered for the app nor taken
+        // for the person switching away from the rule.
+        guard !PaletteInputSource.isHolding else { return }
+        guard activeBundleID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+              mayAct(in: activeBundleID) else { return }
+        let now = InputSources.currentID()
+        if let holding, now != holding.target,
+           AppInputSourcesPolicy.isPersonsSwitch(
+               sinceKey: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown),
+               sinceFlags: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged),
+               sinceHoldBegan: Date().timeIntervalSince(holding.since)) {
+            userSwitchedAt = Date()
+            log.debug("person switched away from \(holding.target, privacy: .public)")
+        }
+        activeSource = now
     }
 
     private func appDidActivate(_ app: NSRunningApplication?) {
@@ -162,28 +205,88 @@ final class AppInputSources: ObservableObject {
         activeSource = current
         let activation = UUID()
         activationID = activation
-        guard mayAct(in: bundleID) else { return }
+        guard mayAct(in: bundleID) else { holding = nil; return }
         let enabled = Set(InputSources.enabled().map(\.id))
-        guard let target = AppInputSourcesPolicy.target(for: bundleID, rules: settings.rules, memory: settings.memory,
+        guard let wanted = AppInputSourcesPolicy.wanted(for: bundleID, rules: settings.rules, memory: settings.memory,
                                                         remembers: settings.remembers, fallback: settings.fallback,
-                                                        current: current, enabled: enabled),
-              let chosen = InputSources.select(target) else { return }
-        activeSource = chosen.id
-        lastSwitch = (app?.localizedName ?? bundleID ?? "", chosen.name)
-        // macOS can restore a document's own source right after activation
-        // (Keyboard › "Automatically switch to a document's input source");
-        // check once more a moment later, only if the same app is in front —
-        // and (7.3, Codex 7.2.3 report) not when the person pressed a key in
-        // between: a 한/영 switch of their own wins over the rule.
-        let switchedAt = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.isRunning, self.activationID == activation, self.mayAct(in: bundleID),
-                      InputSources.currentID() != target,
-                      !AppInputSourcesPolicy.typedSince(switchedAt) else { return }
-                if let chosen = InputSources.select(target) { self.activeSource = chosen.id }
+                                                        enabled: enabled) else { holding = nil; return }
+        hold(bundleID, to: wanted, appName: app?.localizedName, activation: activation)
+    }
+
+    /// 7.40.2: selects `target` for the app in front and keeps checking for
+    /// a moment that it stays selected. macOS can restore a document's own
+    /// source right after activation (Keyboard › "Automatically switch to a
+    /// document's input source") and a first switch can fail; before, the one
+    /// later check ran only after a first switch that succeeded, and a
+    /// modifier merely let go (⌘ after ⌘Tab or a hotkey) cancelled it. Now
+    /// only a switch the person makes themself (a key with the change, see
+    /// `isPersonsSwitch`) ends the hold.
+    private func hold(_ bundleID: String?, to target: String, appName: String?, activation: UUID) {
+        let began = Date()
+        holding = (target, began)
+        if InputSources.currentID() != target {
+            if let chosen = InputSources.select(target) {
+                activeSource = chosen.id
+                lastSwitch = (appName ?? bundleID ?? "", chosen.name)
+            } else {
+                log.error("select failed for \(bundleID ?? "?", privacy: .public) → \(target, privacy: .public); retrying")
             }
         }
+        for delay in AppInputSourcesPolicy.checkDelays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.check(bundleID, target: target, began: began, activation: activation) }
+            }
+        }
+    }
+
+    private func check(_ bundleID: String?, target: String, began: Date, activation: UUID) {
+        guard isRunning, activationID == activation, mayAct(in: bundleID),
+              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID,
+              !PaletteInputSource.isHolding,
+              (userSwitchedAt ?? .distantPast) < began else { return }
+        let current = InputSources.currentID()
+        guard current != target else { return }
+        log.info("\(bundleID ?? "?", privacy: .public) was on \(current ?? "?", privacy: .public); selecting \(target, privacy: .public) again")
+        if let chosen = InputSources.select(target) { activeSource = chosen.id }
+    }
+
+    /// 7.40.2: the launcher closed after an action and left its English in
+    /// place (it gives the earlier source back only on a plain cancel). An
+    /// app opened from it that was already in front gets no activation, so
+    /// KakaoTalk stayed in English. The app in front once the launcher is
+    /// gone gets its rule again, unless the action itself chose a source
+    /// (the source is then no longer the launcher's `english`). An app that
+    /// comes forward later is handled by its own activation.
+    func launcherReleased(english: String) {
+        guard isRunning else { return }
+        let activation = UUID()
+        activationID = activation
+        holding = nil
+        let delays: [TimeInterval] = [0.2, 0.45, 0.9, 1.5]
+        for delay in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.applyAfterLauncher(english: english, activation: activation) }
+            }
+        }
+    }
+
+    private func applyAfterLauncher(english: String, activation: UUID) {
+        guard isRunning, activationID == activation, !PaletteInputSource.isHolding,
+              !AOMLauncherController.shared.isVisible else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        let bundleID = front?.bundleIdentifier
+        // Another app coming forward is its activation's to handle (and the
+        // launcher's English never counts as anyone's remembered source).
+        guard bundleID == activeBundleID, mayAct(in: bundleID), InputSources.currentID() == english else { return }
+        let enabled = Set(InputSources.enabled().map(\.id))
+        guard let wanted = AppInputSourcesPolicy.wanted(for: bundleID, rules: settings.rules, memory: settings.memory,
+                                                        remembers: settings.remembers, fallback: settings.fallback,
+                                                        enabled: enabled),
+              wanted != english else { return }
+        log.info("after the launcher: \(bundleID ?? "?", privacy: .public) → \(wanted, privacy: .public)")
+        let next = UUID()
+        activationID = next
+        hold(bundleID, to: wanted, appName: front?.localizedName, activation: next)
     }
 
     /// Pause AOM (everywhere or for this app) stops it; AOM's own windows and
@@ -211,11 +314,14 @@ enum AppInputSourcesModule {
 }
 
 extension AppInputSourcesPolicy {
-    /// A key (or a modifier, Caps Lock included) went down after `date`.
-    static func typedSince(_ date: Date) -> Bool {
-        let elapsed = Date().timeIntervalSince(date)
-        let key = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
-        let flags = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
-        return min(key, flags) < elapsed
+    /// 7.40.2: whether a change of source the activation didn't ask for is
+    /// the person's own (a 한/영 key, Caps Lock or ⌃Space) rather than macOS
+    /// or the app switching back: a key or modifier went down or up just
+    /// before the change (`window`) and after the hold began. Before, any
+    /// modifier since the switch counted, so letting go of ⌘ after ⌘Tab or a
+    /// hotkey, or typing on, cancelled the check. Times are seconds since.
+    static func isPersonsSwitch(sinceKey: TimeInterval, sinceFlags: TimeInterval, sinceHoldBegan: TimeInterval,
+                                window: TimeInterval = 0.3) -> Bool {
+        min(sinceKey, sinceFlags) < min(window, sinceHoldBegan)
     }
 }

@@ -50,10 +50,19 @@ enum PaletteInputSource {
         selected = ascii
     }
 
+    /// 7.40.2: the launcher's English is in effect (its panel is up).
+    static var isHolding: Bool { selected != nil }
+
     /// Drops the remembered source without switching (the launcher ran an action).
-    static func forget() {
+    /// 7.40.2: `toApp` — the launcher is gone and its English goes to the app
+    /// in front, whose per-app source (Settings › Input Sources) is applied
+    /// again; before, KakaoTalk opened from the launcher while already in
+    /// front kept typing English.
+    static func forget(toApp: Bool = false) {
+        let english = id(of: selected)
         previous = nil
         selected = nil
+        if toApp, let english { AppInputSources.shared.launcherReleased(english: english) }
     }
 
     /// Gives the previous source back if the switch is still in effect.

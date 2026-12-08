@@ -223,7 +223,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // The input source comes back only on a plain cancel to the app you
         // were in; an action may open another app, which keeps English.
         let restoresInput = restoringFocus && then == nil
-        if !restoresInput { PaletteInputSource.forget() }
+        // 7.40.2: …but the app's own input source rule then applies again.
+        if !restoresInput { PaletteInputSource.forget(toApp: true) }
         let ticket = presentation
         let target = restoringFocus ? previousApp : nil
         NSAnimationContext.runAnimationGroup({ context in

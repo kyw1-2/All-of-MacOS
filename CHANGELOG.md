@@ -1,3 +1,16 @@
+## [7.40.2] - 2026-12-08 — An app's input source holds after the launcher
+
+One fix, from a report that KakaoTalk (두벌식 rule) sometimes typed English after being opened from the launcher. No new tools.
+
+### Input Sources
+
+- **The app in front gets its rule back after the launcher**: the launcher switches to English while it is open and, after an action, kept English on purpose (it gives the earlier source back only on a plain cancel). An app opened from it that was already in front never activates again, so its rule never ran: KakaoTalk opened from ⌥Space over KakaoTalk stayed in English. When the launcher closes after an action, the app in front gets its per-app source again, unless the action itself chose a source.
+- **The rule is checked until it holds**: an activation checked once more at 0.2 s, and only after a first switch that succeeded; a first switch that failed, or an app that came forward already in its source and was switched away a moment later, was left alone. It now checks at 0.15, 0.4, 0.9 and 1.6 s whenever the app has a source to type in, and logs a failed switch (`InputSources` channel).
+- **Letting go of a modifier no longer cancels the check**: any key or modifier since the switch counted as the person choosing another source, so releasing ⌘ after ⌘Tab or a hotkey, or typing on, stopped the rule from being kept. Only a source change with a key or modifier just before it (a 한/영 key, Caps Lock, ⌃Space) counts as the person's own, and that still always wins.
+- **The launcher's English isn't remembered for the app**: with Remember on, the launcher's brief English could be stored as the source of the app behind it.
+
+`AOM7402Tests` holds these. Not verified on a Mac: build and tests run on CI before release.
+
 ## [7.40.1] - 2026-12-07 — A server delete that stays on its server, erased time that stays erased, and secrets a search by meaning can't find
 
 Fixes from the review of 7.40.0 (build 2026120501). No new tools.
