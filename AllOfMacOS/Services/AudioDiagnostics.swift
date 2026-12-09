@@ -351,6 +351,9 @@ final class AudioEventLog {
     private var lost: UInt64 = 0
     /// 7.38 (HomePod report, phases 1–2): incidents and proposals.
     private var ledger = AudioIncidentLedger()
+    /// 7.41: told, under the lock, when a direct gap, an overload or a
+    /// proposal arrives (`AudioIncidentHistory` only schedules a write).
+    private var incidentObserver: (() -> Void)?
     private let polls: Bool
     private let queue = DispatchQueue(label: "com.kyw.aom.audio.events", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -370,6 +373,12 @@ final class AudioEventLog {
                 detail: String = "", at time: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
         append(Event(time: time, kind: kind, source: source, value: value, detail: detail, receiver: receiver, session: session))
+    }
+
+    /// 7.41: `handler` runs under the log's lock, so it must only schedule work.
+    func observeIncidents(_ handler: @escaping () -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        incidentObserver = handler
     }
 
     /// 7.38 (HomePod report, phase 2): what each AirPlay session's chain
@@ -493,10 +502,13 @@ final class AudioEventLog {
     /// makes goes in the list too (recorded only).
     private func append(_ event: Event, sampleRate: Double = 0) {
         store(event)
-        for proposal in ledger.ingest(event, sampleRate: sampleRate) {
+        let proposals = ledger.ingest(event, sampleRate: sampleRate)
+        for proposal in proposals {
             store(Event(time: proposal.time, kind: .stableModeProposal, source: "advisor", detail: proposal.detail,
                         receiver: proposal.receiver))
         }
+        // 7.41: the history keeps what the ledger forgets after two hours.
+        if event.kind == .gapContext || event.kind == .overload || !proposals.isEmpty { incidentObserver?() }
     }
 
     /// Under the lock.

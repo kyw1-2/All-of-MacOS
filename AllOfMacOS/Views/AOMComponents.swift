@@ -193,13 +193,16 @@ struct AOMPageHeader<Trailing: View>: View {
         AOMHeaderDedup.visible(subtitle, id: subtitleID, alreadyShown: toolbarIDs + [headlineID, shownStatus?.semanticID].compactMap { $0 })
     }
 
+    // 7.41 (UI/UX review, contrast): the sentence under a page's state says
+    // what to do next ("Read Icons Again checks…", "Allow Accessibility…"),
+    // so it is guide text: textSecondary measured 3.82:1 on the light canvas.
     private var headerText: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             // 7.30 (design spec v2, hierarchy): the page's one large element.
             // 7.34: set bold at Large Title size (DESIGN.md, type).
             headline(font: AOMFont.pageDisplay)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -209,7 +212,7 @@ struct AOMPageHeader<Trailing: View>: View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             headline(font: AOMFont.pageTitle)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -236,7 +239,7 @@ struct AOMPageHeader<Trailing: View>: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 headline(font: AOMFont.pageTitle)
                 if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -479,9 +482,11 @@ struct AOMSettingRow<Control: View>: View {
                     // 7.36 (Web Interface Guidelines, content handling): a
                     // description wraps to a second line in a narrow column
                     // instead of losing its end ("…never while the shelf is st…").
+                    // 7.41 (contrast): a row's detail is its condition or how
+                    // to use it ("Shake the pointer…"): 3.95:1 in light before.
                     Text(detail)
                         .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                         .lineLimit(AOMSettingRowText.detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
@@ -662,7 +667,10 @@ struct AOMInfoButton: View {
                 .imageScale(.medium)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(hovering || shown ? AOMColor.accent : AOMColor.textTertiary)
-                .frame(width: AOMIcon.row, height: AOMIcon.row)
+                // 7.41 (UI/UX review): the glyph stays row-sized; the button
+                // is an icon button's hit area (24 pt, above the HIG's 20 pt
+                // minimum), so a click on its edge works. It was 16 × 16.
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

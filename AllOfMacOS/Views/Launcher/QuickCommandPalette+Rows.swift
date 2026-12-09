@@ -157,7 +157,7 @@ extension QuickCommandPalette {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if showsHeader(at: index, in: items) {
                             // Sentence case, no tracking (c.2).
-                            Text(headerTitle(item))
+                            Text(headerTitle(item, index: index))
                                 .font(AOMFont.caption.weight(.semibold))
                                 .foregroundStyle(AOMCraftColor.inkSecondary)
                                 .padding(.horizontal, AOMSpace.x2)
@@ -189,9 +189,14 @@ extension QuickCommandPalette {
 
     /// Section titles while browsing; while searching only where the pinned
     /// rows and the fallbacks start, since the middle is one ranked list.
-    private func headerTitle(_ item: PaletteItem) -> String {
+    private func headerTitle(_ item: PaletteItem, index: Int) -> String {
         if !navigation.isRoot { return item.group ?? "" }
-        return item.placement == .fallback ? sectionTitle(.fallback) : item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
+        if item.placement == .fallback {
+            // 7.41 (UI/UX review L1): the fallbacks lead only when nothing on
+            // this Mac matched; the header says so before offering them.
+            return Self.fallbackHeader(leadsResults: index == 0 && isSearching, standard: sectionTitle(.fallback))
+        }
+        return item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }
 
     private func showsHeader(at index: Int, in items: [PaletteItem]) -> Bool {

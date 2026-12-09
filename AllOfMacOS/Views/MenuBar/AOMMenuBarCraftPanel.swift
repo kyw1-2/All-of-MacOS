@@ -487,10 +487,13 @@ struct AOMMenuBarCraftPanel: View {
             }
             HStack(spacing: 8) {
                 Button(action: sound.onToggleMute) {
+                    // 7.41 (UI/UX review): the whole 24 pt square clicks, not
+                    // only the glyph's pixels (a plain button took 13 × 10).
                     Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(AOMFont.callout)
                         .foregroundStyle(sound.muted ? AOMColor.warning : AOMCraftColor.inkSecondary)
-                        .frame(width: 22)
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(sound.muted ? "Unmute" : "Mute")
@@ -622,6 +625,8 @@ struct AOMMenuBarCraftPanel: View {
                 .font(AOMFont.callout)
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .frame(width: 26, height: 24)
+                // 7.41: the frame is the button, not only the glyph (13 × 13).
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .aomCalmHover(radius: 6)

@@ -102,6 +102,15 @@ struct CaptureStudioView: View {
         return filteredEntries.first { $0.id == id }
     }
 
+    /// 7.41 (UI/UX review C1): the capture the page is about — in Studio the
+    /// one on the stage (the selected one, else the first shown), in Library
+    /// the selected one. The stage, the filmstrip, the inspector and the keys
+    /// all read this, so the inspector no longer asked to "select a capture"
+    /// beside one already on the stage with its Edit button.
+    private var currentEntry: CaptureHistoryEntry? {
+        studioView && !history.entries.isEmpty ? stageEntry : selectedEntry
+    }
+
     private var inspectorShown: Bool { showsInspector && inspectorFits && !history.entries.isEmpty }
 
     var body: some View {
@@ -136,6 +145,11 @@ struct CaptureStudioView: View {
         .onChange(of: studioView) { _, studio in
             if studio, selectedEntry == nil { selectedEntryID = filteredEntries.first?.id }
         }
+        // 7.41 (C1): opening the page on Studio selects the capture its stage
+        // shows; the reconcile above runs only when the list changes.
+        .onAppear {
+            if studioView, selectedEntry == nil { selectedEntryID = filteredEntries.first?.id }
+        }
         .task(id: studioView ? stageEntry?.id : nil) {
             // Full-size pixels for the stage, decoded off the main thread
             // (CaptureHistoryEntry.loadImage) and dropped if the selection
@@ -147,9 +161,9 @@ struct CaptureStudioView: View {
             guard !Task.isCancelled, stageEntry?.id == id else { return }
             stageImage = CaptureStageImage(id: id, image: pixels)
         }
-        .task(id: selectedEntry?.fileURL) {
+        .task(id: currentEntry?.fileURL) {
             // The file's size for the inspector, read off the main thread once per selection.
-            guard let url = selectedEntry?.fileURL else { selectedFileBytes = nil; return }
+            guard let url = currentEntry?.fileURL else { selectedFileBytes = nil; return }
             let bytes = await Task.detached(priority: .utility) {
                 (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
             }.value
@@ -298,7 +312,7 @@ struct CaptureStudioView: View {
 
     private var captureInspector: some View {
         AOMInspector {
-            if let entry = selectedEntry {
+            if let entry = currentEntry {
                 AOMInspectorSection(entry.displayName, showsDivider: false) {
                     AOMInspectorRow("Kind", text: entry.kind.displayName)
                     AOMInspectorRow("Pixels", text: "\(Int(entry.pixelSize.width)) × \(Int(entry.pixelSize.height))")
@@ -913,7 +927,9 @@ struct CaptureStudioView: View {
         // capture; with nothing listed every key falls through.
         guard !entries.isEmpty else { return .ignored }
         let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
-        let index = entries.firstIndex { $0.id == selectedEntryID }
+        // 7.41 (C1): the keys act on the capture the page shows.
+        let currentID = currentEntry?.id
+        let index = entries.firstIndex { $0.id == currentID }
         let selected = index.map { entries[$0] }
         // 7.36: the stage's zoom from the keyboard (Studio only).
         if studioView, let zoom = CaptureStageKeys.zoom(for: press.characters, key: press.key, modifiers: modifiers,
@@ -928,8 +944,10 @@ struct CaptureStudioView: View {
         }
         // 7.40.2: Esc goes out one level at a time, as on every page: the
         // zoom first (above), then the selection. At Fit it did nothing.
+        // 7.41 (C1): Studio always shows a capture, so there Esc has no
+        // selection to clear (clearing it only jumped the stage to the first).
         if press.key == .escape {
-            guard modifiers.isEmpty, selectedEntryID != nil else { return .ignored }
+            guard modifiers.isEmpty, !studioView, selectedEntryID != nil else { return .ignored }
             selectedEntryID = nil
             return .handled
         }
@@ -998,9 +1016,10 @@ private struct CaptureCard: View {
             .accessibilityAction(named: "Remove from History", onDelete)
     }
 
-    /// The literal the label always was (a localized key, as before).
+    /// 7.41 (C2): the name, when it was taken and its size, so captures of
+    /// one kind are told apart (a localized key, as before).
     private var accessibilityText: LocalizedStringKey {
-        "\(entry.displayName), \(entry.kind.displayName), \(pixelSizeText)\(entry.isPinned ? ", kept in history" : "")"
+        "\(entry.spokenName)\(entry.isPinned ? ", kept in history" : "")"
     }
 
     /// The picture and footer as a card, with selection, clicks, drag and menu.
@@ -1264,7 +1283,7 @@ private struct CaptureStage: View {
             }
             .onChange(of: entry.id) { _, _ in actualSize = false }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(entry.displayName), \(entry.kind.displayName)")
+            .accessibilityLabel(entry.spokenName)
             .accessibilityAddTraits(.isImage)
             .accessibilityAction(named: Text("Edit"), onEdit)
             caption
@@ -1399,9 +1418,10 @@ private struct CaptureFilmstrip: View {
         }
         // As the Library's cards do: drag a frame into the Finder or an app.
         .onDrag { CaptureItemActions.dragProvider(entry) }
-        .help(entry.displayName)
+        // 7.41 (C2): thirteen frames were thirteen "Area" buttons.
+        .help(entry.spokenName)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.displayName)
+        .accessibilityLabel(entry.spokenName)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
     }

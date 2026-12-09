@@ -52,7 +52,7 @@ struct FocusStage: View {
                     .accessibilityHidden(true)
                 let detail = FocusSessionHeader.runningDetail(run: run, timer: timer, now: now)
                 if !detail.isEmpty {
-                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).monospacedDigit()
+                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).monospacedDigit()
                 }
                 HStack(spacing: AOMSpace.x2) {
                     if run.isPaused {
@@ -77,8 +77,10 @@ struct FocusStage: View {
                     .font(AOMFont.focusStage)
                     .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityLabel("\(plan.focusMinutes) minutes")
+                // 7.41 (UI/UX review, contrast): the focus and break cycle
+                // measured 3.95:1 on the light stage; guide text holds 4.5:1.
                 Text(FocusSessionHeader.idleDetail(plan: plan))
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 Button { session.start() } label: { Label("Start Focus", systemImage: "play.fill") }
                     .aomPrimaryButton()
                     .controlSize(.large)

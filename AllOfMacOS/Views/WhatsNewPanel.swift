@@ -28,6 +28,25 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.41.0
+        Item(version: "7.41.0", symbol: "photo.on.rectangle", title: "One Capture on Screen",
+             detail: "The stage, the strip and the inspector show the same capture, and VoiceOver names each one by when it was taken and its size.",
+             module: .capture, note: "Fixed"),
+        Item(version: "7.41.0", symbol: "return", title: "Return Stays on This Mac",
+             detail: "When nothing on this Mac matches, the launcher says so and Return searches your files. Asking the AI is last, with ⇥ or the arrows.",
+             note: "New default"),
+        Item(version: "7.41.0", symbol: "tray", title: "The Shelf First",
+             detail: "Files opens on what is on the Drop Shelf; the ways to open it fold under it.",
+             module: .files, note: "Changed"),
+        Item(version: "7.41.0", symbol: "slider.vertical.3", title: "Apps Before Devices",
+             detail: "Audio lists the playing apps right under the output, with the device cards after them even when Devices is open.",
+             module: .audio, note: "Changed"),
+        Item(version: "7.41.0", symbol: "arrow.clockwise", title: "Read Icons Again Where It Is Asked For",
+             detail: "Every Menu Bar pane offers the retry beside “scan incomplete”, and help buttons click across their whole square.",
+             note: "Improved"),
+        Item(version: "7.41.0", symbol: "hifispeaker", title: "A HomePod History That Lasts",
+             detail: "Dropouts, missed deadlines and a run that ended while streaming are kept for 14 days; ⌘K › Check HomePod Audio sums them up.",
+             module: .audio, note: "New"),
         // 7.40.2
         Item(version: "7.40.2", symbol: "globe", title: "Input Sources Hold After the Launcher",
              detail: "An app opened from the launcher types in its own input source again, even when it was already in front, and letting go of ⌘ no longer stops the switch.",

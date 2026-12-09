@@ -310,6 +310,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 TextRecognitionEngine.prewarm()
                 ScreenCaptureService.shared.prewarm()
                 AOMSystemSound.prewarm()
+                // 7.41: the HomePod history (and a run that ended while streaming).
+                if !PresetManager.isRunningTests && !PresetManager.isUIPreview { AudioIncidentHistory.shared.start() }
                 ShortcutConflicts.resolveIfNeeded()
                 DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
                 TextCaptureHUDController.shared.prewarm()
@@ -586,6 +588,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview { InputRemapService.shared.removeOwnedMappingsNow() }
         MainActor.assumeIsolated {
             if #available(macOS 14.2, *) { AppAudioEngine.shared.stopAll() }
+            // 7.41: a quit is clean; only a run that ends otherwise while it
+            // streams to a HomePod is recorded as one at the next launch.
+            AudioIncidentHistory.shared.closeCleanly()
             _ = AudioOutputRestore.restoreIfNeeded(reason: "quit")
             AudioOutputRestore.rememberLocalDefault()
             WindowPinningService.shared.unpinAll()

@@ -479,7 +479,11 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         limiter.wireBuffers()
     }
 
-    deinit { releaseBuffers() }
+    deinit {
+        // 7.41: a stream that never reached stop() still leaves the marker.
+        if procID != nil { AudioIncidentHistory.shared.streamStopped(session: session) }
+        releaseBuffers()
+    }
 
     private func releaseBuffers() {
         if retainsCode { AudioRealtimeMemory.releaseCode() }
@@ -492,7 +496,12 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     func start() -> OSStatus {
         guard let procID else { return kAudioHardwareNotRunningError }
         let status = AudioDeviceStart(aggregateID, procID)
-        if status == noErr { napGuard.acquire() }
+        if status == noErr {
+            napGuard.acquire()
+            // 7.41: marked as streaming until stop(); a run that ends before
+            // that is found at the next launch (AudioIncidentHistory).
+            AudioIncidentHistory.shared.streamStarted(session: session, receiver: receiverKey)
+        }
         return status
     }
 
@@ -508,6 +517,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         AudioDeviceDestroyIOProcID(aggregateID, procID)
         self.procID = nil
         napGuard.release()
+        AudioIncidentHistory.shared.streamStopped(session: session)
         for (address, block) in listeners {
             var address = address
             AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, block)

@@ -123,36 +123,63 @@ struct FilesShelfSection: View {
     let quickLook: ([URL], Int) -> Void
     @State private var targeted = false
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
+    /// 7.41 (UI/UX review F1): how the shelf opens folds under one row.
+    @AppStorage("AOMFilesShelfOpeningShown") private var openingShown = false
 
     var body: some View {
+        // 7.41 (UI/UX review F1): what is on the shelf comes first. In a
+        // 980 pt window the shake settings stood 276 pt above it; side by
+        // side, the shelf is now the left column.
         FilesAdaptiveColumns(minimumColumnWidth: 440) {
-            settingsCard
             itemsCard
+            settingsCard
         }
     }
 
     private var settingsCard: some View {
-        AOMSection("Drop Shelf",
+        AOMSection("How the Shelf Opens",
                    help: "The shelf holds files on their way somewhere else: drop files on it, switch apps or desktops, then drag them out. Files stay where they are; only Move To moves them.") {
-            AOMToggleRow("Shake while dragging opens the shelf", detail: "Shake the pointer left and right during a file drag",
-                         symbol: "hand.draw", isOn: $settings.shakeOpensShelf)
-            AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, indent: true) {
-                Picker("Shake sensitivity", selection: $settings.sensitivity) {
-                    ForEach(FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
-                }
-                .aomSegmented()
-                .frame(width: 210)
+            AOMDisclosureRows("Ways to open it", detail: Self.openingSummary(shake: settings.shakeOpensShelf,
+                                                                             shift: settings.shiftOpensShelf,
+                                                                             edge: settings.edgeOpensShelf,
+                                                                             shortcut: shortcuts.shortcut(for: .showDropShelf)?.displayString),
+                              isExpanded: $openingShown) {
+                openingRows
             }
-            .disabled(!settings.shakeOpensShelf)
-            AOMToggleRow("Shift while dragging opens it too", detail: "Press ⇧ during a file drag instead of shaking",
-                         indent: true, isOn: $settings.shiftOpensShelf)
-            AOMToggleRow("Dragging to a screen edge opens it", detail: "Push a dragged file against the left or right edge of the screen",
-                         symbol: "rectangle.righthalf.inset.filled.arrow.right", isOn: $settings.edgeOpensShelf)
-            AOMToggleRow("Hide after dragging files out", detail: "Once another app takes them; never while the shelf is still working",
-                         symbol: "eye.slash", isOn: $settings.hideShelfAfterDragOut)
-            AOMSettingRow("Keyboard shortcut", detail: shortcutDetail, symbol: "command") {
-                Button("Change…", action: openShortcutSettings)
+        }
+    }
+
+    /// "Shake, ⇧ while dragging, screen edge, ⌥⌘D": the ways that are on, in the rows' order.
+    static func openingSummary(shake: Bool, shift: Bool, edge: Bool, shortcut: String?) -> String {
+        var ways: [String] = []
+        if shake { ways.append("Shake") }
+        if shift { ways.append("⇧ while dragging") }
+        if edge { ways.append("screen edge") }
+        if let shortcut, !shortcut.isEmpty { ways.append(shortcut) }
+        guard !ways.isEmpty else { return "Only from Show Drop Shelf" }
+        return ways.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var openingRows: some View {
+        AOMToggleRow("Shake while dragging opens the shelf", detail: "Shake the pointer left and right during a file drag",
+                     symbol: "hand.draw", isOn: $settings.shakeOpensShelf)
+        AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, indent: true) {
+            Picker("Shake sensitivity", selection: $settings.sensitivity) {
+                ForEach(FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
             }
+            .aomSegmented()
+            .frame(width: 210)
+        }
+        .disabled(!settings.shakeOpensShelf)
+        AOMToggleRow("Shift while dragging opens it too", detail: "Press ⇧ during a file drag instead of shaking",
+                     indent: true, isOn: $settings.shiftOpensShelf)
+        AOMToggleRow("Dragging to a screen edge opens it", detail: "Push a dragged file against the left or right edge of the screen",
+                     symbol: "rectangle.righthalf.inset.filled.arrow.right", isOn: $settings.edgeOpensShelf)
+        AOMToggleRow("Hide after dragging files out", detail: "Once another app takes them; never while the shelf is still working",
+                     symbol: "eye.slash", isOn: $settings.hideShelfAfterDragOut)
+        AOMSettingRow("Keyboard shortcut", detail: shortcutDetail, symbol: "command") {
+            Button("Change…", action: openShortcutSettings)
         }
     }
 

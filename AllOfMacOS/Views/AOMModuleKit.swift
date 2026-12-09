@@ -872,9 +872,10 @@ struct AOMStatusHeader<Actions: View>: View {
                     if let status { AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol) }
                 }
                 if let detail, !detail.isEmpty {
+                    // 7.41 (contrast): the status header's guide line.
                     Text(detail)
                         .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

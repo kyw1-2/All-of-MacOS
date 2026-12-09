@@ -54,23 +54,36 @@ struct AudioWorkspaceView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            AOMPage {
-                header
-                // 7.34 (DESIGN.md, instrument pages; review): the master
-                // line is the output's control, the devices fold under it,
-                // and the apps' channels follow at once, so a window opened
-                // at its smallest still shows every fader and Mute button.
-                AudioMasterLine(service: service, devicesShown: $devicesShown)
-                notices
-                if devicesShown {
-                    devicesCard
-                    // The microphone mute section sits under the input device
-                    // it mutes (drawn by its module).
-                    MicMuteSection()
-                    HeadphoneEQCard()
-                    AudioUnitEffectCard()
+            ScrollViewReader { scroller in
+                AOMPage {
+                    header
+                    // 7.34 (DESIGN.md, instrument pages; review): the master
+                    // line is the output's control and the apps' channels
+                    // follow at once, so a window opened at its smallest
+                    // still shows every fader and Mute button.
+                    AudioMasterLine(service: service, devicesShown: $devicesShown)
+                    notices
+                    // 7.41 (UI/UX review A1): the apps come before the device
+                    // cards even with Devices open. Open, the apps' title
+                    // started 1101 pt down a 652 pt window.
+                    applicationsCard
+                    if devicesShown {
+                        devicesCard
+                            .id(Self.devicesAnchor)
+                        // The microphone mute section sits under the input
+                        // device it mutes (drawn by its module).
+                        MicMuteSection()
+                        HeadphoneEQCard()
+                        AudioUnitEffectCard()
+                    }
                 }
-                applicationsCard
+                // Devices opens below the apps, so the page goes to it.
+                .onChange(of: devicesShown) { _, shown in
+                    guard shown else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(AOMMotion.panel) { scroller.scrollTo(Self.devicesAnchor, anchor: .top) }
+                    }
+                }
             }
             if inspectorShown {
                 AOMDivider(axis: .vertical)
@@ -109,6 +122,9 @@ struct AudioWorkspaceView: View {
             }
         }
     }
+
+    /// Where Devices scrolls the page when it opens (7.41).
+    private static let devicesAnchor = "audio.devices"
 
     // MARK: Inspector (D18)
 
@@ -611,7 +627,7 @@ private struct AudioMasterLine: View {
                         .rotationEffect(.degrees(devicesShown ? 180 : 0))
                 }
             }
-            .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input")
+            .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input under the apps")
             .accessibilityValue(devicesShown ? "Expanded" : "Collapsed")
         }
         .contextMenu {

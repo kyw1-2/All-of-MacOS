@@ -117,6 +117,23 @@ final class CaptureHistoryEntry: Identifiable {
         return kind.displayName
     }
 
+    /// 7.41 (UI/UX review C2): what VoiceOver and the tooltip call one
+    /// capture. Thirteen area captures were thirteen "Area" buttons; the
+    /// name, the moment it was taken and its size tell them apart.
+    var spokenName: String {
+        Self.spokenName(name: displayName, kind: kind.displayName, capturedAt: capturedAt,
+                        width: pixelWidth, height: pixelHeight)
+    }
+
+    /// "Area capture, Dec 5, 2026 at 3:24 PM, 816 × 1170"; a window capture
+    /// keeps its title and adds its kind: "Safari, Window, …".
+    static func spokenName(name: String, kind: String, capturedAt: Date, width: Int, height: Int) -> String {
+        let what = name == kind ? "\(kind) capture" : "\(name), \(kind)"
+        let when = capturedAt.formatted(date: .abbreviated, time: .shortened)
+        guard width > 0, height > 0 else { return "\(what), \(when)" }
+        return "\(what), \(when), \(width) × \(height)"
+    }
+
     /// An actual recording file for video preview/export, never the thumbnail.
     var playableVideoURL: URL? {
         guard kind == .videoRecording, let fileURL,

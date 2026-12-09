@@ -70,6 +70,7 @@ struct MenuBarControlPage: View {
         AOMPage {
             // 7.15 (M01): a state, not the page's name again.
             AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
+                if showsReadAgain { readAgainButton }
                 settingsMenu
                 Button { setup = true } label: { Label("Setup Guide", systemImage: "questionmark.circle") }
                     .controlSize(.small)
@@ -103,6 +104,30 @@ struct MenuBarControlPage: View {
         })
     }
 
+    /// 7.41 (UI/UX review M1): General asked for a refresh to check every item
+    /// while Refresh lived only on the map. The retry now sits beside the
+    /// sentence that asks for it: on every pane but the map (which has its
+    /// own), and on the map too while the last scan is incomplete. The
+    /// layout and the selection stay as they are while it reads.
+    private var showsReadAgain: Bool {
+        MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider), isSample: layout.isSample,
+                               canRead: AXIsProcessTrusted(), onMap: tab == .layout,
+                               lastScanComplete: layout.lastScanComplete)
+    }
+
+    private var readAgainButton: some View {
+        Button { layout.refresh() } label: {
+            if layout.busy {
+                Label("Reading…", systemImage: "arrow.clockwise")
+            } else {
+                Label("Read Icons Again", systemImage: "arrow.clockwise")
+            }
+        }
+        .controlSize(.small)
+        .disabled(layout.busy)
+        .help("Reads every menu bar icon again; where you put them stays")
+    }
+
     /// The panes that are not the map, each back at its own destination.
     private var settingsMenu: some View {
         Menu {
@@ -133,7 +158,7 @@ struct MenuBarControlPage: View {
         guard modules.isOn(.menuBarHider) || layout.isSample else { return "Hiding is off. Turn it on in General, or follow the Setup Guide." }
         guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
         guard layout.isSample || layout.lastRefresh != nil else { return "Waiting for the first menu bar scan." }
-        guard layout.isSample || layout.lastScanComplete else { return "The last scan was incomplete. Refresh to check every item." }
+        guard layout.isSample || layout.lastScanComplete else { return "The last scan was incomplete. Read Icons Again checks every item." }
         let lanes = layout.lanes
         let hidden = (lanes[.hidden] ?? []).count, always = (lanes[.alwaysHidden] ?? []).count
         if hidden + always == 0 { return "Nothing was hidden in the last scan. Drag icons to Hidden in Menu Bar Items." }
@@ -168,6 +193,14 @@ enum MenuBarNavigation {
 
 extension Notification.Name {
     static let aomMenuBarSetup = Notification.Name("AOMMenuBarOpenSetup")
+}
+
+/// 7.41 (UI/UX review M1): when the page header offers Read Icons Again.
+enum MenuBarReadAgain {
+    static func shows(hidingOn: Bool, isSample: Bool, canRead: Bool, onMap: Bool, lastScanComplete: Bool) -> Bool {
+        guard hidingOn, !isSample, canRead else { return false }
+        return !onMap || !lastScanComplete
+    }
 }
 
 /// 7.16 (GPT V07): the Menu Bar page's headline, pure for the tests.

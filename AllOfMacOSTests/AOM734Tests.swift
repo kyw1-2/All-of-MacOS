@@ -85,8 +85,10 @@ final class AOM734Tests: XCTestCase {
         let master = try XCTUnwrap(page.range(of: "AudioMasterLine(service: service, devicesShown: $devicesShown)"))
         let devices = try XCTUnwrap(page.range(of: "if devicesShown {"))
         let mixer = try XCTUnwrap(page.range(of: "applicationsCard"))
-        XCTAssertLessThan(master.lowerBound, devices.lowerBound)
-        XCTAssertLessThan(devices.lowerBound, mixer.lowerBound)
+        // 7.41 (UI/UX review A1): the apps follow the master line; the
+        // device cards come after them, even when Devices is open.
+        XCTAssertLessThan(master.lowerBound, mixer.lowerBound)
+        XCTAssertLessThan(mixer.lowerBound, devices.lowerBound)
         // The line sets the volume and mutes in place; the devices card no
         // longer repeats the output's row.
         let line = audio.components(separatedBy: "private struct AudioMasterLine")[1].components(separatedBy: "private struct OutputBoostRow")[0]

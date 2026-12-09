@@ -109,15 +109,18 @@ enum AudioGlitchAdvisor {
         let physical = ProcessInfo.processInfo.physicalMemory
         Task.detached(priority: .userInitiated) {
             let top = MemoryWatch.topApps(3)
+            // 7.41: the last 14 days too, across quits and updates.
+            let history = AudioIncidentHistory.summary(AudioIncidentHistory.shared.snapshot(), now: Date())
             await MainActor.run {
                 let report = report(recent: recent, causes: causes, top: top, physical: physical)
+                let detail = [report.detail, history].compactMap { $0 }.joined(separator: " ")
                 guard let app = runaway(top, physical: physical), let running = runningApp(named: app.name) else {
-                    GestureHUD.shared.show(title: report.title, detail: report.detail)
+                    GestureHUD.shared.show(title: report.title, detail: detail)
                     return
                 }
                 let alert = NSAlert()
                 alert.messageText = report.title
-                alert.informativeText = report.detail
+                alert.informativeText = detail
                 alert.addButton(withTitle: "Quit and Reopen \(app.name)")
                 alert.addButton(withTitle: "Not Now")
                 AOMOverlayActivation.activateForOverlay()

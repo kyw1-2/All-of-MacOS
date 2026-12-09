@@ -882,10 +882,11 @@ extension QuickCommandPalette {
     private func fallbackItems() -> [PaletteItem] {
         var items: [PaletteItem] = []
         // 6.9: Raycast's Quick AI fallback (⇥ does the same from the field).
+        // 7.41 (UI/UX review L1): built here, listed last (`fallbackOrder`).
         let question = trimmed
         items.append(PaletteItem(id: "fallback.ai", title: "Ask \(ai.model.title) “\(question)”",
-                                 subtitle: "Streams the answer here · ⇥", icon: "sparkles", section: .fallback,
-                                 primary: PaletteAction(title: "Ask", symbol: "sparkles", effect: .stay) { askAI(question) },
+                                 subtitle: "Sends this text to \(ai.model.title) · ⇥", icon: "sparkles", section: .fallback,
+                                 primary: PaletteAction(title: "Ask \(ai.model.title)", symbol: "sparkles", effect: .stay) { askAI(question) },
                                  placement: .fallback, accessory: "⇥"))
         if PaletteQuicklinks.match(query, in: quicklinks.links) == nil {
             for keyword in ["g", "n"] {
@@ -900,10 +901,10 @@ extension QuickCommandPalette {
         }
         let text = trimmed
         items.append(PaletteItem(id: "files.search", title: "Search Files for “\(text)”",
-                                 subtitle: "Spotlight results in this launcher", icon: "doc.text.magnifyingglass", section: .files,
-                                 primary: PaletteAction(title: "Search", effect: .push(.tool(.files(text)))) {},
+                                 subtitle: "Spotlight results on this Mac", icon: "doc.text.magnifyingglass", section: .files,
+                                 primary: PaletteAction(title: "Search Files", effect: .push(.tool(.files(text)))) {},
                                  placement: .fallback))
-        return items
+        return Self.fallbackOrder(items)
     }
 
     /// Searching ranks one flat list; menus, bookmarks and files are capped
@@ -986,5 +987,31 @@ extension QuickCommandPalette {
                                                                                                  action: action.title)) {
             action.run()
         }
+    }
+}
+
+extension QuickCommandPalette {
+    /// 7.41 (UI/UX review L1): when nothing on this Mac matches, the first
+    /// fallback is what Return runs. It searches this Mac (Spotlight in the
+    /// launcher); the web searches follow; asking the AI, the one that sends
+    /// the text away, comes last and is chosen with ⇥ or the arrow keys.
+    /// Before, "zzqv91742" left "↩ Ask" as Return's action.
+    static func fallbackOrder(_ items: [PaletteItem]) -> [PaletteItem] {
+        func rank(_ item: PaletteItem) -> Int {
+            switch item.id {
+            case "files.search": return 0
+            case "fallback.ai": return 2
+            default: return 1
+            }
+        }
+        return items.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    /// The fallbacks' header. When they are the first rows of a search,
+    /// nothing on this Mac matched, and the header says that first.
+    static func fallbackHeader(leadsResults: Bool, standard: String) -> String {
+        leadsResults ? "No Matches on This Mac" : standard
     }
 }

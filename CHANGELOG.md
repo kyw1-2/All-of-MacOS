@@ -1,3 +1,28 @@
+## [7.41.0] - 2026-12-09 — One capture on screen, Return that stays on this Mac, guide text you can read, and a HomePod history that lasts
+
+From the 7.40.2 UI/UX and accessibility review (13 pages at 1344×734 and 980×652, light and dark, with the macOS accessibility tree; settings, launcher and menu bar panel), its first-priority items, and a look at the HomePod record on this Mac.
+
+### Screens
+
+- **Capture shows one capture at a time**: the stage showed the first capture with Edit beside it while the inspector asked you to select one. The stage, the filmstrip, the inspector and the keys now share the capture on screen; opening the page on Studio selects it, and Esc in Studio no longer jumps the stage to the first capture.
+- **Captures are told apart**: thirteen area captures were thirteen buttons named "Area". VoiceOver and the tooltips now say the name, when it was taken and its size ("Area capture, Dec 5, 2026 at 3:24 PM, 816 × 1170") on the strip, the grid and the stage.
+- **Return stays on this Mac**: with nothing on this Mac matching, the first row and Return were "Ask" the selected AI. The launcher now says "No Matches on This Mac", Return searches your files with Spotlight, the web searches follow, and asking the AI comes last, named on its action ("Ask Claude"), chosen with ⇥ or the arrow keys.
+- **Files opens on the shelf**: in a 980 pt window the shake settings stood 276 pt above what was on the Drop Shelf. The shelf comes first; how it opens (shake, ⇧, screen edge, the shortcut) folds under "Ways to open it" with a summary of what is on.
+- **Audio lists the apps before the devices**: with Devices open the apps started 1,101 pt down a 652 pt window. The playing apps follow the output line; the device cards come after them, and opening Devices scrolls to them.
+- **Read Icons Again where the page asks for it**: General said the last menu bar scan was incomplete while Refresh lived only on the map. Every Menu Bar pane now offers Read Icons Again in its header (the map too while a scan is incomplete), showing "Reading…" while it runs; the layout stays as it was.
+
+### Accessibility
+
+- **Guide text at 4.5:1**: the sentence under a page's state, a setting's description and Focus's focus-and-break cycle use the guide colour; in light mode they measured 3.82–3.95:1.
+- **Buttons click across their whole square**: the ⓘ help button is 24 pt (it was 16 × 16), and the menu bar panel's mute and footer icons take clicks on their whole frame, not only the glyph's pixels (13 × 10 and 13 × 13).
+
+### HomePod
+
+- **No crash, but a history that was lost**: this Mac held no crash report of AOM, and launchd recorded only clean exits for three weeks (the one SIGTRAP, on 2026-11-28, was the input-source crash 7.23 fixed). What there was: 23 HAL overloads in AOM's process while it streamed to a HomePod (one on 2026-12-07, 22 on 2026-12-08 between 18:25 and 21:15 over two runs), in the system log only; AOM's incidents lived two hours in memory and installing 7.40.2 emptied them.
+- **Kept for 14 days**: dropout incidents, missed deadlines (with the memory state each came under) and stable-mode proposals now go to `Diagnostics/audio-history.json`, across quits and updates.
+- **A run that ends while streaming is recorded**: a marker exists only while a direct stream plays; a quit removes it. Found at the next launch, it becomes a record with that run's version, so a crash, a kill or lost power during HomePod playback can be told from a clean quit.
+- ⌘K › Check HomePod Audio adds the last 14 days to its report. Nothing here changes how audio plays.
+
 ## [7.40.2] - 2026-12-08 — An app's input source holds after the launcher, and screens that say what really happened
 
 A fix for KakaoTalk (두벌식 rule) typing English after being opened from the launcher, and sixteen fixes from a UI/UX review of 7.40.1 (13 pages at 1320×860 and 980×652, light and dark). No new tools.
