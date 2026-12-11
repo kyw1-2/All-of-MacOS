@@ -12,14 +12,14 @@ struct HardwareCareCard: View {
                 HStack(spacing: 20) {
                     ForEach(model.sample.sensors) { sensor in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
                         }.help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
                     }
                 }
                 if model.sample.sensors.isEmpty {
                     Text("No supported SMC temperature or power channels on this Mac.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 if model.power?.percent != nil || model.sample.batteryPercent != nil {
                     BatteryCareSection(model: model)
@@ -44,9 +44,9 @@ struct HardwareCareCard: View {
                     }
                 }
                 AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 HStack {
-                    Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Spacer()
                     if !model.helperReady {
                         Button("Enable Hardware Helper…") { model.installHelper() }.disabled(model.busy)
@@ -152,7 +152,7 @@ struct BatteryCareSection: View {
                     if let temperature = model.sample.batteryTemperature { Label("\(temperature, specifier: "%.1f") °C", systemImage: "thermometer.medium") }
                     if let rating = power.adapterRating, power.externalConnected { Label("\(rating) W adapter", systemImage: "powerplug") }
                 }
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             if model.helperOutdated {
                 HStack {
@@ -182,7 +182,7 @@ struct BatteryCareSection: View {
         VStack(spacing: 1) {
             Image(systemName: symbol).foregroundStyle(AOMColor.textSecondary)
             Text(watts.map { String(format: signed ? "%+.1f W" : "%.1f W", $0) } ?? "—").monospacedDigit()
-            Text(name).foregroundStyle(AOMColor.textTertiary)
+            Text(name).foregroundStyle(AOMColor.textGuide)
         }
         .frame(minWidth: 54)
     }

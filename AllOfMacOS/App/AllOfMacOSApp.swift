@@ -170,6 +170,10 @@ struct AllOfMacOSApp: App {
                     appDelegate.showMainWindow()
                     appState.showTutorialRequested = true
                 }
+                // 7.42 (U-09): the shortcuts and the cheat sheet, from the main
+                // window too (the cheat sheet was only in the menu bar's More).
+                Button("Keyboard Shortcuts") { AOMModuleSwitches.openSettings(.shortcuts) }
+                Button("Show Cheat Sheet") { GestureHUD.shared.toggleCheatSheet() }
             }
             TriggerEditorCommands()
             AOMPageCommands()

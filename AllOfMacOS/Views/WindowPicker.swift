@@ -124,7 +124,7 @@ private struct WindowPickerView: View {
             AOMDivider()
             HStack {
                 Text("\(filtered.count) window\(filtered.count == 1 ? "" : "s")")
-                    .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
             }

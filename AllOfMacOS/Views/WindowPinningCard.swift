@@ -56,7 +56,7 @@ private struct PinnedWindowRow: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(pin.title).font(AOMFont.body).lineLimit(1).help(pin.title)
                     Text("\(pin.appName)\(pin.isPaused ? " · Paused" : "")")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 Button { service.togglePause(pin) } label: { Image(systemName: pin.isPaused ? "play" : "pause") }
@@ -66,7 +66,7 @@ private struct PinnedWindowRow: View {
                     .help("Unpin window").accessibilityLabel("Unpin \(pin.title)")
             }
             HStack(spacing: AOMSpace.x2) {
-                Text("Opacity").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("Opacity").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Slider(value: Binding(get: { pin.opacity }, set: { service.setOpacity($0, for: pin) }), in: 0.2...1)
                     .controlSize(.small)
                     .accessibilityLabel("Opacity of \(pin.title)")
@@ -108,7 +108,7 @@ private struct WindowPinningOptionsView: View {
                         ForEach(WindowPinningOptions.Activation.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     AOMFootnote("Activate a pinned window before typing into it", detail: "Click modes preserve keyboard focus when the pointer passes over a pin. Activate the window first, then interact with it.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Toggle("Duck overlapping pins while using a pinned window", isOn: $service.options.duckOverlappingWindows)
                 }
                 Section("Appearance") {
@@ -144,7 +144,7 @@ private struct WindowPinningOptionsView: View {
                 }
                 Section("Permissions") {
                     AOMFootnote("Uses Screen Recording; frames stay in memory", detail: "Live window pinning uses Screen Recording and Accessibility. Captured frames stay in memory and are not saved.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     HStack {
                         Button("Accessibility…") { openPrivacy("Accessibility") }
                         Button("Screen Recording…") { openPrivacy("ScreenCapture") }

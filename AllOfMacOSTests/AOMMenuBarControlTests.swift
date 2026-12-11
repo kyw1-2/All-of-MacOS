@@ -10,8 +10,9 @@ final class AOMMenuBarControlTests: XCTestCase {
         XCTAssertTrue(AOMFeatureGroup.system.tabs.contains(.menuBar))
         XCTAssertTrue(AOMFeatureSearch.matches(.menuBar, query: "weather"))
         XCTAssertTrue(AOMFeatureSearch.matches(.menuBar, query: "메뉴바"))
-        XCTAssertNil(AOMMainTab.menuBar.shortcutKey)
-        XCTAssertEqual(AOMMainTab.home.shortcutKey?.character, "1")
+        // 7.42 (U-01): every page has a shortcut, in sidebar order.
+        XCTAssertNotNil(AOMMainTab.menuBar.pageShortcutLabel)
+        XCTAssertEqual(AOMMainTab.home.pageShortcutLabel, "⌘1")
     }
 
     func testWeatherStatusKeepsARealReadingAndItsAccessibilityDetail() {

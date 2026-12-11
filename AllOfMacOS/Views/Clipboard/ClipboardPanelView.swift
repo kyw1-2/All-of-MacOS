@@ -349,7 +349,7 @@ struct ClipboardPanelView: View {
                     }
                     if !state.query.isEmpty || hasFilters {
                         Text(resultsLabel)
-                            .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textSecondary).fixedSize()
+                            .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide).fixedSize()
                             .help(state.searchesAllLists(in: store)
                                   ? "Search looks through Clipboard History and every pinboard. Add board:Name to search one pinboard."
                                   : "Results in the list on screen")
@@ -638,7 +638,7 @@ struct ClipboardPanelView: View {
     }
 
     private func filterSection(_ title: String) -> some View {
-        Text(title).font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary).padding(.top, AOMSpace.x1)
+        Text(title).font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide).padding(.top, AOMSpace.x1)
     }
 
     /// A choice in the Filters popover grid: the shared filter chip, full

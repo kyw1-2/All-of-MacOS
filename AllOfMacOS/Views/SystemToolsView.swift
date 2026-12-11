@@ -180,7 +180,7 @@ struct SystemToolsView: View {
                 Text(result.message).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let note = SystemToolUndoNote.note(result.tool, kind: info.kind) {
-                    Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
             Spacer(minLength: AOMSpace.x2)

@@ -49,10 +49,10 @@ struct ConnectionsView: View {
                                                             set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
                             ForEach(process.connections) { connection in
                                 HStack {
-                                    Text(connection.proto).font(AOMFont.caption.monospaced()).foregroundStyle(AOMColor.textSecondary).frame(width: 46, alignment: .leading)
+                                    Text(connection.proto).font(AOMFont.caption.monospaced()).foregroundStyle(AOMColor.textGuide).frame(width: 46, alignment: .leading)
                                     Text("\(connection.remoteHost):\(connection.remotePort)").font(AOMFont.mono).textSelection(.enabled)
                                     Spacer()
-                                    if !connection.state.isEmpty { Text(connection.state).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
+                                    if !connection.state.isEmpty { Text(connection.state).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
                                 }
                             }
                         } label: {
@@ -71,7 +71,7 @@ struct ConnectionsView: View {
             }
             .listStyle(.inset)
             AOMFootnote("Updated every 3 s; AOM can show and quit, not block", detail: "Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding(14)
         .frame(minWidth: 520, minHeight: 420)
@@ -105,7 +105,7 @@ struct BluetoothBatteriesView: View {
                     Image(systemName: BluetoothBatteries.symbol(device.kind)).frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.name).font(AOMFont.callout.weight(.medium))
-                        Text(device.connected ? "Connected" : "Last seen").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text(device.connected ? "Connected" : "Last seen").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     Spacer()
                     ForEach(device.levels, id: \.part) { level in
@@ -132,7 +132,7 @@ struct BluetoothBatteriesView: View {
                 ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
             }
             AOMFootnote("Keeps the Mac’s microphone when a headset takes over", detail: "When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding(16)
         .frame(minWidth: 420, minHeight: 320, alignment: .topLeading)

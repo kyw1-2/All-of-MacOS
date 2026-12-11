@@ -521,7 +521,7 @@ struct ActionParameterForm: View {
                     .accessibilityLabel(title)
             } else {
                 Spacer(minLength: AOMSpace.x3)
-                Text("keep current").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("keep current").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
     }

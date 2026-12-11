@@ -40,7 +40,7 @@ extension QuickCommandPalette {
         for (value, name) in levels {
             let current = nearest == value
             items.append(screenRow("launcher.opacity.\(Int(value * 100))", "\(name) · \(Int((value * 100).rounded())) %",
-                                   value >= 1 ? "No desktop behind the launcher" : "How much of the theme colour lies over the blurred desktop",
+                                   value >= 1 ? "No desktop behind the launcher" : "How much of the theme color lies over the blurred desktop",
                                    icon: value >= 1 ? "square.fill" : value < 0.6 ? "square.dashed" : "square.lefthalf.filled",
                                    group: "Opacity",
                                    primary: PaletteAction(title: "Use Opacity", symbol: "checkmark", effect: .stay) {
@@ -54,7 +54,7 @@ extension QuickCommandPalette {
             let current = material == look.material
             let subtitle: String
             if material == .frosted {
-                subtitle = "A strong blur: the wallpaper's colour shows, its detail doesn't"
+                subtitle = "A strong blur: the wallpaper's color shows, its detail doesn't"
             } else if #available(macOS 26, *) {
                 subtitle = "Apple's Liquid Glass: clearer, with a lens at the edges"
             } else {

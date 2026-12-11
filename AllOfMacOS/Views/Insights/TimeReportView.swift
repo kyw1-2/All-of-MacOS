@@ -61,7 +61,7 @@ struct TimeReportView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(project.name).font(AOMFont.body.weight(.medium))
                             Text("App or title contains “\(project.match)”" + (project.rate > 0 ? " · \(amountText(project.rate))/h" : ""))
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         }
                         Spacer()
                         Text(figure.map { TimeReport.duration($0.seconds) } ?? "—").monospacedDigit()

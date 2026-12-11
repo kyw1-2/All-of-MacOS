@@ -370,9 +370,19 @@ enum AOMColor {
     // Interaction layer
     /// Keyboard focus ring for custom focusable views (the system colour).
     static let focusRing = Color(nsColor: .keyboardFocusIndicatorColor)
-    /// Selected rows in custom lists: the system selection, grey while the
-    /// window is inactive.
+    /// Selected rows in custom lists: the system selection. A static colour
+    /// can't see the window; rows in a window that can lose focus use
+    /// `selectionFill(active:)` with `controlActiveState` (7.42, U-07).
     static let selection = Color(nsColor: .selectedContentBackgroundColor)
+    /// 7.42 (U-07): the selection as macOS draws it — the accent while the
+    /// window is key, grey (`unemphasizedSelectedContentBackgroundColor`)
+    /// while another window or app is in front, as in Finder and Mail.
+    static func selectionFill(active: Bool) -> Color {
+        active ? selection : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+    }
+    /// Text on a selected row: white on the accent, the label colour on grey.
+    static func selectionInk(active: Bool) -> Color { active ? .white : text }
+    static func selectionInkSecondary(active: Bool) -> Color { active ? Color.white.opacity(0.85) : textSecondary }
     /// Row hover and press fills (the same values `AOMRowButtonStyle` draws).
     static let rowHover = Color(nsColor: .tertiarySystemFill).opacity(0.7)
     /// A drop target under a drag: an accent wash under an accent ring.

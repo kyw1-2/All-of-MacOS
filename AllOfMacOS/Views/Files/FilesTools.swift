@@ -69,7 +69,8 @@ final class FileToolsModel: ObservableObject {
         return url
     }
 
-    private func promptText(_ title: String, _ message: String, placeholder: String) -> String? {
+    /// 7.42 (U-08): the button says what runs ("Split", "Rotate"), not "OK".
+    private func promptText(_ title: String, _ message: String, placeholder: String, action: String) -> String? {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -77,7 +78,7 @@ final class FileToolsModel: ObservableObject {
         field.placeholderString = placeholder
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: action)
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -231,7 +232,7 @@ final class FileToolsModel: ObservableObject {
         })
         menu.addItem(SystemToolMenuItem(title: "By Ranges…") {
             guard let ranges = self.promptText("Split PDF", "One PDF per range, separated by commas (\(count) pages), for example 1-3, 4-6, 7-",
-                                               placeholder: "1-3, 4-6, 7-"), !ranges.isEmpty else { return }
+                                               placeholder: "1-3, 4-6, 7-", action: "Split"), !ranges.isEmpty else { return }
             do { _ = try PageRanges.groups(ranges, pageCount: count) } catch {
                 self.fail("Ranges Not Understood", error.localizedDescription); return
             }
@@ -251,7 +252,7 @@ final class FileToolsModel: ObservableObject {
         }
         guard let url = pickPDF("Choose the PDF."), let count = pageCount(url) else { return }
         guard let text = promptText(verb, "\(prompt). The PDF has \(count) page\(count == 1 ? "" : "s"); 8- means 8 to the end.",
-                                    placeholder: placeholder), !text.isEmpty else { return }
+                                    placeholder: placeholder, action: verb), !text.isEmpty else { return }
         do {
             switch tool {
             case .pdfRemove:
@@ -285,7 +286,7 @@ final class FileToolsModel: ObservableObject {
         for (title, degrees) in [("90° Right…", 90), ("90° Left…", -90), ("180°…", 180)] {
             menu.addItem(SystemToolMenuItem(title: title) {
                 guard let text = self.promptText("Rotate Pages \(title.replacingOccurrences(of: "…", with: ""))",
-                                                 "Pages to rotate; leave empty for every page (\(count)).", placeholder: "all") else { return }
+                                                 "Pages to rotate; leave empty for every page (\(count)).", placeholder: "all", action: "Rotate") else { return }
                 let trimmed = text.lowercased() == "all" ? "" : text
                 if !trimmed.isEmpty {
                     do { _ = try PageRanges.set(trimmed, pageCount: count) }
@@ -446,7 +447,7 @@ final class FileToolsModel: ObservableObject {
     }
 
     private func makeQR() {
-        guard let text = promptText("QR Code", "Text or link to encode:", placeholder: "https://…"), !text.isEmpty else { return }
+        guard let text = promptText("QR Code", "Text or link to encode:", placeholder: "https://…", action: "Make QR Code"), !text.isEmpty else { return }
         guard let image = service.generateQRCode(text: text) else { fail("QR Code Not Made", "The text is too long for a QR code."); return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType.png]
@@ -648,7 +649,7 @@ struct BatchRenameSheet: View {
                 }
             }
             AOMFootnote("{name} {n} {nn} {date}; extensions stay", detail: "{name} is the old name, {n} counts 1, 2, 3, {nn} counts 01, 02 and {date} is today. Extensions stay.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             List(rows) { row in
                 HStack(spacing: AOMSpace.x2) {
                     Text(row.source.lastPathComponent)
@@ -741,7 +742,7 @@ struct PDFComparisonSheet: View {
                             Text(option.mode.title).font(AOMFont.headline)
                             if option.id == best { AOMStatusPill("Suggested", tone: .success) }
                         }
-                        Text(option.mode.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text(option.mode.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Text("\(SystemStatus.size(option.size)) · \(saving ?? "not smaller")")
                             .font(AOMFont.callout.monospacedDigit())
                             .foregroundStyle(saving == nil ? AOMColor.warningText : AOMColor.text)

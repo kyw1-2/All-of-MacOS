@@ -45,7 +45,7 @@ extension AOMColor {
 extension View {
     /// A small group label inside a card: sentence case, secondary.
     func aomSectionCaps() -> some View {
-        font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+        font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
     }
 }
 

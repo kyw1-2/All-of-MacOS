@@ -90,7 +90,7 @@ struct FilesDualPaneView: View {
                     }
                     Spacer()
                     if queue.active > 0 { ProgressView().controlSize(.small) }
-                    Text("Drag to copy · ⌘ while dropping moves").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text("Drag to copy · ⌘ while dropping moves").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 .padding(.horizontal, AOMSpace.x3)
                 .frame(height: 30)
@@ -130,7 +130,7 @@ struct FilesDualPaneView: View {
                 Button("Try Again") { queue.retry(job.id) }.controlSize(.small)
             } else {
                 Spacer()
-                Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
         .padding(.horizontal, AOMSpace.x3)
@@ -342,7 +342,7 @@ struct FilesPaneColumn: View {
                         Spacer()
                         if !item.isFolder {
                             Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
-                                .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                         }
                     }
                     .tag(item.id)

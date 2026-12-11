@@ -561,7 +561,7 @@ struct HomebrewSheet: View {
                         Image(systemName: item.kind == .cask ? "macwindow" : "shippingbox")
                     } trailing: {
                         if item.outdated { AOMStatusPill("Update", tone: .info) }
-                        if !item.onRequest { Text("dependency").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary) }
+                        if !item.onRequest { Text("dependency").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
                         Button("Uninstall…", role: .destructive) { model.uninstall(item.package) }
                             .disabled(model.isBusy)
                     }
@@ -669,7 +669,7 @@ struct HomebrewSheet: View {
                     .accessibilityLabel(showsOutput ? "Hide output of \(title)" : "Show output of \(title)")
                     Spacer()
                     Text("\(model.log.count) line\(model.log.count == 1 ? "" : "s")")
-                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                     AOMIconButton("doc.on.doc", label: "Copy Output") {
                         copy(model.log.map(\.text).joined(separator: "\n"))
                     }

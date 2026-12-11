@@ -200,7 +200,7 @@ struct AOMMenuEditorView: View {
 
     private var commandList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Add").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            Text("Add").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
             TextField("Search commands", text: $search).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2, pinnedViews: []) {
@@ -208,7 +208,7 @@ struct AOMMenuEditorView: View {
                     let shown = catalog.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
                     let categories = shown.map(\.category).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
                     ForEach(categories, id: \.self) { category in
-                        Text(category).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).padding(.top, 6)
+                        Text(category).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).padding(.top, 6)
                         ForEach(shown.filter { $0.category == category }) { command in
                             commandRow(command)
                         }
@@ -246,7 +246,7 @@ struct AOMMenuEditorView: View {
 
     private var menuOrder: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your menu, in order").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            Text("Your menu, in order").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(menuEntries) { entry in
@@ -297,7 +297,7 @@ struct AOMMenuEditorView: View {
                     .foregroundStyle(command == nil ? AOMColor.warningText : AOMColor.textSecondary)
                 Text(entry.title ?? command?.title ?? "Missing command").lineLimit(1)
                     .foregroundStyle(command == nil ? AOMColor.textTertiary : AOMColor.text)
-                if entry.title != nil, let command { Text(command.title).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1) }
+                if entry.title != nil, let command { Text(command.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1) }
                 Spacer()
             }
         }
@@ -363,12 +363,12 @@ struct AOMMenuEditorView: View {
 
     private var inspector: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(target == .menu ? "Selected" : "Preview").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            Text(target == .menu ? "Selected" : "Preview").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
             if target == .menu {
                 if let id = selection, let place = AOMMenuDraftOps.locate(id, in: menuEntries) {
                     let entry = place.child.map { menuEntries[place.top].children![$0] } ?? menuEntries[place.top]
                     if entry.kind == .separator {
-                        Text("A line between items").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                        Text("A line between items").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     } else {
                         TextField(entry.kind == .group ? "Group name" : (entry.command.flatMap { index[$0]?.title } ?? "Name"),
                                   text: Binding(get: { entry.title ?? "" },
@@ -385,11 +385,11 @@ struct AOMMenuEditorView: View {
                         }
                     }
                 } else {
-                    Text("Select a row to rename it or put it in a group.").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text("Select a row to rename it or put it in a group.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Divider().padding(.vertical, 4)
-                Text("Preview").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                Text("Preview").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                 menuPreview
             } else {
                 panelPreview
@@ -454,7 +454,7 @@ struct AOMMenuEditorView: View {
             }
             if commands.count > perRow {
                 Text("More: " + commands.dropFirst(perRow).map(\.title).joined(separator: ", "))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(3)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(3)
             }
         }
         .padding(8)
@@ -468,7 +468,7 @@ struct AOMMenuEditorView: View {
                 load()
                 message = "Back to the standard menu and Workspace's quick actions."
             }
-            if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1) }
+            if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1) }
             Spacer()
             if isDirty { Text("Not applied").font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             Button("Cancel") { load(); message = nil }.disabled(!isDirty)

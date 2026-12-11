@@ -11,7 +11,7 @@ struct NetworkThroughputGauge: View {
                 figure("Download", NetworkThroughput.format(throughput.current.received), symbol: "arrow.down", tint: AOMColor.accent)
                 figure("Upload", NetworkThroughput.format(throughput.current.sent), symbol: "arrow.up", tint: AOMColor.success)
                 Spacer()
-                Text("Last 60 s").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                Text("Last 60 s").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             let samples = throughput.samples
             Canvas { context, size in

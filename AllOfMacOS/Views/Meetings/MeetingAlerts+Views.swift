@@ -67,7 +67,7 @@ struct MeetingRecordOfferView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Record “\(title)”?").font(AOMFont.section).lineLimit(1)
                 Text("Mic on during this meeting. Transcripts stay on this Mac.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
             }
             VStack(spacing: 4) {
                 Button("Record", action: record).keyboardShortcut(.defaultAction)

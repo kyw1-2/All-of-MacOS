@@ -1,4 +1,5 @@
 import AOMCore
+import AppKit
 import SwiftUI
 
 private let tutorialStorageKey = "AOMHasSeenTutorial"
@@ -27,6 +28,10 @@ struct TutorialOverlayView: View {
     /// with the way there by hand (as Settings › Permissions shows it).
     @State private var couldNotOpen: AOMPermission?
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    /// 7.42 (U-10): a shortcut that isn't set is recorded here, not only
+    /// "Not set" with the way to Settings in a sentence above.
+    @State private var recordingRow: String?
+    @State private var keyMonitor: Any?
 
     private static let pageCount = 3
     /// A feature's module squircle: the Workspace tile size (design-336 b.7).
@@ -63,7 +68,10 @@ struct TutorialOverlayView: View {
         .aomAnimation(.standard, value: page)
         .onAppear(perform: refresh)
         .aomEvery(2, while: page == 1) { refresh() }
-        .onExitCommand { finish() }
+        // 7.42 (U-10): Esc skips only on the first step; later it goes back
+        // one step, so the access step can't be closed by accident.
+        .onExitCommand { if page == 0 { finish() } else { page -= 1 } }
+        .onDisappear(perform: stopRecording)
     }
 
     // MARK: Pages
@@ -168,14 +176,17 @@ struct TutorialOverlayView: View {
 
     private var readyPage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            pageTitle("You're set", "These shortcuts work from any app. Change them any time in Settings.")
+            pageTitle("You're set", "These shortcuts work from any app. Record one that isn't set, or change them later in Settings.")
             AOMCardGroup {
                 shortcutRow("Capture an area", symbol: "viewfinder",
-                            keys: CaptureShortcuts.shared.shortcut(for: .captureArea)?.displayString, first: true)
+                            keys: CaptureShortcuts.shared.shortcut(for: .captureArea)?.displayString, first: true,
+                            record: { CaptureShortcuts.shared.setShortcut($0, for: .captureArea) })
                 shortcutRow("Open the clipboard shelf", symbol: "doc.on.clipboard",
-                            keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString)
+                            keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString,
+                            record: { ClipboardShortcuts.shared.setShortcut($0, for: .history) })
                 shortcutRow("Measure the screen", symbol: "ruler",
-                            keys: CaptureShortcuts.shared.shortcut(for: .measureScreen)?.displayString)
+                            keys: CaptureShortcuts.shared.shortcut(for: .measureScreen)?.displayString,
+                            record: { CaptureShortcuts.shared.setShortcut($0, for: .measureScreen) })
                 shortcutRow("Search everything in AOM", symbol: "magnifyingglass",
                             keys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
             }
@@ -188,13 +199,44 @@ struct TutorialOverlayView: View {
         }
     }
 
-    private func shortcutRow(_ title: String, symbol: String, keys: String?, first: Bool = false) -> some View {
+    private func shortcutRow(_ title: String, symbol: String, keys: String?, first: Bool = false,
+                             record: ((KeyboardShortcut) -> Void)? = nil) -> some View {
         AOMSettingRow(title, symbol: symbol, showsDivider: !first) {
-            if let keys { AOMKeycap(text: keys) } else {
-                Text("Not set").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            if let keys, recordingRow != title { AOMKeycap(text: keys) } else if let record {
+                Button(recordingRow == title ? "Press the Keys…" : "Record Shortcut") {
+                    if recordingRow == title { stopRecording() } else { startRecording(title, record) }
+                }
+                .controlSize(.small)
+                .help(recordingRow == title ? "Press keys with ⌘, ⌥, ⌃ or ⇧; Esc stops" : "Record a shortcut for \(title.lowercased())")
+                .accessibilityLabel(recordingRow == title ? "Stop recording" : "Record shortcut for \(title)")
+            } else {
+                Text("Not set").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The same recording as Settings › Shortcuts: one modifier at least,
+    /// Esc stops without a change.
+    private func startRecording(_ row: String, _ record: @escaping (KeyboardShortcut) -> Void) {
+        stopRecording()
+        recordingRow = row
+        KeyboardMonitor.beginShortcutRecording()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            if event.keyCode == 53 { stopRecording(); return nil }
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
+            guard !mods.isEmpty else { return nil }
+            record(KeyboardShortcut(keyCode: event.keyCode, modifiers: mods))
+            stopRecording()
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if recordingRow != nil { KeyboardMonitor.endShortcutRecording() }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        recordingRow = nil
     }
 
     // MARK: Controls

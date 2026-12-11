@@ -33,7 +33,7 @@ struct AnnotationColorPickerView: View {
                 Button { pickFromScreen() } label: {
                     Label("Pick from Screen", systemImage: "eyedropper")
                 }
-                .help("Pick a colour from anywhere on screen (eyedropper)")
+                .help("Pick a color from anywhere on screen (eyedropper)")
                 .accessibilityLabel("Pick color from screen")
             }
 
@@ -82,7 +82,7 @@ struct AnnotationColorPickerView: View {
                     .accessibilityLabel("Add to My Colors")
                 }
                 if library.myColors.isEmpty {
-                    AOMFootnote("+ saves the current colour", detail: "Click + to save the current colour. Right-click a saved colour to update or remove it.")
+                    AOMFootnote("+ saves the current color", detail: "Click + to save the current color. Right-click a saved color to update or remove it.")
                         .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -128,7 +128,7 @@ struct AnnotationColorPickerView: View {
                         commitFields()
                     }), supportsOpacity: false)
                     .labelsHidden()
-                    .help("System colour panel")
+                    .help("System color panel")
             }
 
             HStack(spacing: 8) {
@@ -186,7 +186,7 @@ struct AnnotationColorPickerView: View {
 
     private func applyHex(_ text: String) {
         guard let (r, g, b, a) = AnnotationColorLibrary.components(ofHex: text) else {
-            message = "Enter a hex colour like FF3B30 or FF3B30CC."
+            message = "Enter a hex color like FF3B30 or FF3B30CC."
             return
         }
         message = nil
@@ -201,10 +201,10 @@ struct AnnotationColorPickerView: View {
     private func addToMyColors() {
         switch library.addToMyColors(currentHex) {
         case .added: message = nil; library.save()
-        case .duplicate: message = "This colour is already in My Colors."
+        case .duplicate: message = "This color is already in My Colors."
         case .limitReached:
-            message = "My Colors is full (\(AnnotationColorLibrary.myColorsLimit)). Right-click a colour to replace or remove it."
-        case .invalid: message = "Invalid colour."
+            message = "My Colors is full (\(AnnotationColorLibrary.myColorsLimit)). Right-click a color to replace or remove it."
+        case .invalid: message = "Invalid color."
         }
     }
 

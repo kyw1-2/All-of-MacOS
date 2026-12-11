@@ -28,6 +28,25 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.42.0
+        Item(version: "7.42.0", symbol: "command", title: "The Right Shortcuts in the Launcher",
+             detail: "Go to a page in ⌘K shows the ⌘ number the View menu really uses, in sidebar order. Help › Keyboard Shortcuts and Show Cheat Sheet open them from the main window.",
+             note: "Fixed"),
+        Item(version: "7.42.0", symbol: "slider.horizontal.3", title: "Settings in Smaller Panes",
+             detail: "Window snapping and trackpad gestures moved to Windows & Gestures, and input sources and dictation to Typing & Input, so General is a short list again.",
+             note: "Changed"),
+        Item(version: "7.42.0", symbol: "menubar.rectangle", title: "Menu Bar Items Say What Is Going On",
+             detail: "The pane's button reads Read Icons Again, ⌘F goes to the filter, and an empty list says whether nothing matched, a read is running or no icons were read yet.",
+             note: "Improved"),
+        Item(version: "7.42.0", symbol: "arrow.up.arrow.down", title: "The Menu Bar Panel Takes the Arrow Keys",
+             detail: "↑ ↓ move through the modules, Return turns one on or off, → opens its choices and Esc steps back. Off is an outline, on a filled circle.",
+             note: "New"),
+        Item(version: "7.42.0", symbol: "textformat.size", title: "Captions You Can Read",
+             detail: "Small descriptions across the app use the 4.5:1 guide color, Files' selection greys when the window is in the background, and dialogs name what their button does.",
+             note: "Improved"),
+        Item(version: "7.42.0", symbol: "keyboard", title: "Set Shortcuts in the Welcome",
+             detail: "The welcome's shortcut rows record a new shortcut in place, and Esc goes back a page.",
+             note: "New"),
         // 7.41.0
         Item(version: "7.41.0", symbol: "photo.on.rectangle", title: "One Capture on Screen",
              detail: "The stage, the strip and the inspector show the same capture, and VoiceOver names each one by when it was taken and its size.",

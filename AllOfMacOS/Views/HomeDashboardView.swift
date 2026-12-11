@@ -353,7 +353,7 @@ struct AOMHomeView: View {
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(row.title).font(AOMFont.body.weight(.medium))
-                                Text(row.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                                Text(row.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                             }
                             Spacer(minLength: AOMSpace.x2)
                             Button(row.button, action: row.run).controlSize(.small)
@@ -1012,7 +1012,7 @@ struct AOMHomeView: View {
             UtilityLink(id: "hyperKey", title: "Hyper Key & Remaps", detail: "Caps Lock as ⌃⌥⌘⇧, key remaps",
                         symbol: "command.square") { openSettingsTarget("automation") },
             UtilityLink(id: "inputSources", title: "Input Sources", detail: "Switch Korean and English by app",
-                        symbol: "globe") { openSettingsTarget("general") },
+                        symbol: "globe") { openSettingsTarget("input") },
             UtilityLink(id: "linkRules", title: "Browser Links", detail: "Route URLs, strip tracking tags",
                         symbol: "arrow.triangle.branch") { openSettingsTarget("sheet:linkRules") },
             UtilityLink(id: "floatingWidgets", title: "Floating Menus", detail: "Palettes and screen widgets",

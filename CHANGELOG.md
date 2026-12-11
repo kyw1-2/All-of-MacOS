@@ -1,3 +1,22 @@
+## [7.42.0] - 2026-12-11 — The launcher's real shortcuts, smaller Settings panes, a menu bar panel for the keyboard, and captions you can read
+
+From the 7.41.0 UI/UX specification (U-01 to U-13). U-14 (spacing tokens) and U-15 (Korean localisation) are left for their own releases.
+
+### Screens
+
+- **The launcher shows the real shortcuts (U-01)**: ⌘K's page list took its ⌘ numbers from declaration order while the View menu uses sidebar order, so eight pages showed another page's number. It now lists pages in sidebar order with `pageShortcutLabel`; the unused `shortcutKey` is gone.
+- **Menu Bar Items says what its button does and why the list is empty (U-04, U-13)**: "Refresh Items" is now "Read Icons Again" ("Reading…" while it runs), the description is one line with the rest behind a tooltip, ⌘F focuses the filter and Esc clears it, and an empty list says that nothing matched, that a read is running, or that no icons were read yet, with Read Icons Again beside it. The disclosure chevron clicks across 24 × 24.
+- **The menu bar panel takes the keyboard (U-05)**: with nothing typed, ↑ ↓ move through the module rows, Return turns the selected one on or off, → opens its choices, ← closes them and Esc steps back. A module that is on is a filled accent circle and one that is off an outline, no longer the same mark in a fainter tint. The choices' close button clicks across 24 × 24 and names what it closes.
+- **Settings in smaller panes (U-06)**: General held 48 of 103 rows. Window snapping, Dock and Mission Control gestures moved to **Windows & Gestures**, input sources, typing fixes and dictation to **Typing & Input**, and Group by Folder to Automation; General keeps 20. Home's Input Sources link opens the new pane, and the stored pane names stay as they were.
+- **Dialogs name what runs (U-08)**: Files' Split, Extract, Remove, Reorder, Rotate and QR Code prompts say "Split", "Rotate", "Make QR Code" and so on instead of "OK"; an automation's Ask for Input says "Continue".
+- **Shortcuts from the Help menu and the welcome (U-09, U-10)**: Help adds Keyboard Shortcuts and Show Cheat Sheet (the cheat sheet was only in the menu bar's More). The welcome's shortcut rows record a new shortcut in place (Esc cancels; a modifier is required), and Esc goes back a page. Settings' "tutorial" row is now Show Welcome Again.
+- **Plain words (U-11, U-12)**: the screen says "color" everywhere (search still takes "colour"), page subtitles say "and" rather than "&", Insights says "Which gestures and shortcuts you used, and what they ran", and the glass setting explains Subtle and Clear.
+
+### Accessibility
+
+- **Captions at 4.5:1 (U-02, U-03)**: 158 caption lines in secondary ink and 16 sentences in tertiary ink now use the guide color; counts, separators and badges stay tertiary. `AOM742Tests` holds the rule.
+- **Selection greys with its window (U-07)**: Files' Favorites and Recent rows draw the accent while the window is in front and the grey macOS uses when it is not (`AOMColor.selectionFill(active:)`), with the text to match.
+
 ## [7.41.0] - 2026-12-09 — One capture on screen, Return that stays on this Mac, guide text you can read, and a HomePod history that lasts
 
 From the 7.40.2 UI/UX and accessibility review (13 pages at 1344×734 and 980×652, light and dark, with the macOS accessibility tree; settings, launcher and menu bar panel), its first-priority items, and a look at the HomePod record on this Mac.

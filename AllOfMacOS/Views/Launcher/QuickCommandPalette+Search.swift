@@ -690,10 +690,13 @@ extension QuickCommandPalette {
     }
 
     private func navigationItems() -> [PaletteItem] {
-        var items = AOMMainTab.allCases.map { tab in
+        // 7.42 (U-01): sidebar order and the shortcut the View menu really
+        // uses; `shortcutKey` followed declaration order, so eight pages
+        // showed another page's ⌘ number here.
+        var items = AOMMainTab.displayOrder.map { tab in
             var item = PaletteItem(id: "go.\(tab.rawValue)", title: tab.title, subtitle: tab.subtitle,
                                   icon: tab.sidebarSymbol, section: .navigation,
-                                  shortcut: tab.shortcutKey.map { "⌘\($0.character)" },
+                                  shortcut: tab.pageShortcutLabel,
                                   primary: PaletteAction(title: "Open") { close(); appState.selectedMainTab = tab; showAOM() })
             item.keywords = tab.discoveryKeywords
             item.identity = tab.identity

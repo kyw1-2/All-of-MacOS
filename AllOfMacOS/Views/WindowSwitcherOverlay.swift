@@ -638,7 +638,7 @@ private struct WindowSwitcherView: View {
 
     private func hint(_ title: String, _ keys: String) -> some View {
         HStack(spacing: AOMSpace.x1) {
-            Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+            Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             AOMKeycap(text: keys)
         }
         .fixedSize()

@@ -123,7 +123,7 @@ struct FocusTodayBand: View {
                 HStack {
                     Text("Today").font(AOMFont.section)
                     Spacer()
-                    Text(Self.caption(today)).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).monospacedDigit()
+                    Text(Self.caption(today)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).monospacedDigit()
                 }
                 GeometryReader { proxy in
                     let width = proxy.size.width

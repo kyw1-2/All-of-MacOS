@@ -296,7 +296,7 @@ struct SystemStatusStrip: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(figure.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(figure.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 Text(figure.value).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.text)
                     .lineLimit(1).truncationMode(.tail)
             }
@@ -386,7 +386,7 @@ struct CleanupReviewContent: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)
-            Text(SystemStatus.size(item.size)).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+            Text(SystemStatus.size(item.size)).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             AOMIconButton("magnifyingglass", label: "Show \(item.url.lastPathComponent) in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
             }
@@ -439,7 +439,7 @@ struct CleanupReviewContent: View {
                     Button("Select All") { selected = Set(review.candidates.map(\.id)) }
                     Button("Select None") { selected = [] }
                     Text("\(selected.count) of \(review.candidates.count) · \(SystemStatus.size(selectedSize))")
-                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                         .contentTransition(.numericText())
                     Spacer()
                     if review.safeDefault {
@@ -454,7 +454,7 @@ struct CleanupReviewContent: View {
                             .disabled(selected.isEmpty)
                     }
                 } else {
-                    Text("\(review.candidates.count) items").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                    Text("\(review.candidates.count) items").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                     Spacer()
                     Button("Done", action: onCancel).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
                 }
@@ -498,7 +498,7 @@ struct ProcessReviewSheet: View {
                 HStack(spacing: AOMSpace.x2) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.command).font(AOMFont.headline).lineLimit(1)
-                        Text(row.detail).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                        Text(row.detail).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: AOMSpace.x2)
@@ -510,7 +510,7 @@ struct ProcessReviewSheet: View {
             .frame(minHeight: 160)
             HStack {
                 AOMFootnote("Quit sends SIGTERM; other users' processes stay", detail: "Quit asks the process to stop (SIGTERM). Processes of other users can't be stopped from here.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button("Done", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
             }

@@ -109,6 +109,12 @@ actions, then one column of modules with their state.
   from, and a question about one is withdrawn when they change; a destructive step with no undo asks (a dialog,
   or a second click in a floating panel); both clipboard searches hide a concealed secret's value alike, and a toast or activity line names it by the lock label; a side
   of PDF Compare never ends blank.
+- since 7.42 (`AOM742Tests`): caption text that is read uses `AOMColor.textGuide`, never `textSecondary` (4.5:1);
+  the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
+  `ContentUnavailableView.search`, and ⌘F reaches a pane's filter; General stays a short pane (window gestures and
+  typing have their own); a selected row in a window that can lose focus greys with it
+  (`AOMColor.selectionFill(active:)` with `controlActiveState`); a dialog's button names what runs ("Split",
+  "Continue"), not "OK"; the screen says "color" and "and", not "colour" and "&" in page subtitles.
 
 ## Retired rules (and why)
 

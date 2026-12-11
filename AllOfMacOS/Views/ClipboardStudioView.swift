@@ -1050,7 +1050,7 @@ struct ClipboardStudioView: View {
             TextField("Name (e.g. Snippets, Colors, Work)", text: $newBoardName)
                 .textFieldStyle(.roundedBorder)
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Text("Color").font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textSecondary)
+                Text("Color").font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide)
                 HStack(spacing: AOMSpace.x3) {
                     ForEach(boardColors, id: \.self) { colorName in
                         Button { newBoardColor = colorName } label: {
@@ -1206,7 +1206,7 @@ private struct ClipboardStudioCard: View {
 
             HStack(spacing: AOMSpace.x2) {
                 Label(entry.kind.displayName, systemImage: entry.kind.symbol)
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer(minLength: AOMSpace.x1)
                 Button(action: onCopy) { Image(systemName: "doc.on.doc") }
                     .buttonStyle(.borderless)
@@ -1379,7 +1379,7 @@ extension ClipboardStudioCard {
                         .textSelection(.enabled)
                     if large, full.count > 16000 {
                         Text("Preview shortened. Copy includes the full text.")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
                 .padding(large ? 0 : AOMSpace.x3)

@@ -9,6 +9,9 @@ import SwiftUI
 /// Remove. Finder folders dropped on the row are added before it; Move Up and
 /// Move Down reorder (context menu and VoiceOver actions).
 struct FilesFavoriteRow: View {
+    /// 7.42 (U-07): the selection greys out while the window is in the background.
+    @Environment(\.controlActiveState) private var activeState
+    private var windowActive: Bool { activeState == .key || activeState == .active }
     let path: String
     /// The folder's name and whether it exists, read by the page.
     let info: FilesPathInfo
@@ -72,19 +75,19 @@ struct FilesFavoriteRow: View {
             Button(action: select) {
                 HStack(spacing: AOMSpace.x2) {
                     Image(systemName: exists ? "folder" : "questionmark.folder")
-                        .foregroundStyle(selected ? Color.white : AOMColor.textSecondary)
+                        .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.textSecondary)
                         .frame(width: AOMIcon.row + AOMSpace.x1)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
                         Text(info.abbreviated).font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
-                            .foregroundStyle(selected ? Color.white.opacity(0.85) : AOMColor.textSecondary)
+                            .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(AOMSpace.x1)
-                .foregroundStyle(selected ? Color.white : AOMColor.text)
-                .background(selected ? AOMColor.selection : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
+                .background(selected ? AOMColor.selectionFill(active: windowActive) : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -459,6 +462,9 @@ struct FilesRecentList: View {
 
 /// One recent file: thumbnail, name, when it arrived and its size.
 struct FilesRecentRow: View {
+    /// 7.42 (U-07): the selection greys out while the window is in the background.
+    @Environment(\.controlActiveState) private var activeState
+    private var windowActive: Bool { activeState == .key || activeState == .active }
     let file: FilesRecentFile
     let selected: Bool
     let showsDivider: Bool
@@ -501,7 +507,7 @@ struct FilesRecentRow: View {
         rowContent
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selection)
+                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selectionFill(active: windowActive))
                         .padding(.horizontal, AOMSpace.x1)
                 }
             }
@@ -521,7 +527,7 @@ struct FilesRecentRow: View {
         HStack(spacing: AOMSpace.x2) {
             if FilesPageSamples.enabled {
                 Image(systemName: file.url.pathExtension == "png" ? "photo" : "doc.text")
-                    .foregroundStyle(selected ? Color.white : AOMColor.textSecondary)
+                    .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.textSecondary)
                     .frame(width: AOMIcon.row + AOMSpace.x2)
                     .accessibilityHidden(true)
             } else {
@@ -530,12 +536,12 @@ struct FilesRecentRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.name)
                     .font(AOMFont.body)
-                    .foregroundStyle(selected ? Color.white : AOMColor.text)
+                    .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(detail)
                     .font(AOMFont.callout)
-                    .foregroundStyle(selected ? Color.white.opacity(0.85) : AOMColor.textSecondary)
+                    .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
                     .lineLimit(1)
             }
             .layoutPriority(1)
@@ -615,7 +621,7 @@ struct FilesActivitySection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).font(AOMFont.body).lineLimit(2)
                             Text("\(entry.tool) · \(AOMRelativeTime.string(entry.date)) · \(entry.summary)")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             ForEach(Array(entry.failures.prefix(3).enumerated()), id: \.offset) { _, failure in
                                 Text("\(failure.url.lastPathComponent): \(failure.reason)")
                                     .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText)
@@ -639,7 +645,7 @@ struct FilesActivitySection: View {
                                         : "\(entry.title), \(entry.files.count) done, \(entry.failures.count) failed, \(entry.tool)")
                 }
                 if log.entries.count > 8 {
-                    Text("\(log.entries.count - 8) earlier").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("\(log.entries.count - 8) earlier").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
         }

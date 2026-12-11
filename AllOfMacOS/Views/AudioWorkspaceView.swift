@@ -1369,7 +1369,7 @@ private struct ApplicationAudioEffects: View {
         let built = controls()
         if stacked {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(label).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+                Text(label).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 HStack(spacing: AOMSpace.x2) { built }
             }
         } else {
@@ -1460,7 +1460,7 @@ private struct EqualizerSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(title).font(AOMFont.pageStatus)
-                    Text(subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer(minLength: AOMSpace.x3)
                 Toggle("Enabled", isOn: $enabled).toggleStyle(.switch).controlSize(.small)
@@ -1475,7 +1475,7 @@ private struct EqualizerSheet: View {
             }
             AudioEqualizerControls(gains: gains, enabled: enabled, onChange: onBand)
             AOMFootnote("Boosts lower the level first to stay clean", detail: "Boosted bands lower the overall level first so loud passages stay clean; Magic Boost restores loudness.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding(AOMSpace.x4)
         .frame(minWidth: Self.width, idealWidth: Self.width)

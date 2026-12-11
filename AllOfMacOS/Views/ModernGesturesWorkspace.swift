@@ -1071,7 +1071,7 @@ struct ModernGesturesWorkspace: View {
                                    active: trigger.isEnabled)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         Text(trigger.input.category.rawValue)
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             .lineLimit(1)
                         HStack(spacing: AOMSpace.x2) {
                             if case .keyboardShortcut(let shortcut) = trigger.input {
@@ -1529,7 +1529,7 @@ private struct AutomationInputCard: View {
                 AOMAppIcon(AOMIdentity(symbol: symbol, color: AOMModule.automation.hue), size: AOMIcon.tileMark + 4)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

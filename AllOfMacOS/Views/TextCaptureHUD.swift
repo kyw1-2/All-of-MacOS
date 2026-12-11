@@ -196,7 +196,7 @@ struct TextCaptureHUDView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Text(model.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(model.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 Button(action: onClose) {
@@ -234,7 +234,7 @@ struct TextCaptureHUDView: View {
                     // Codes found in the selection (3.3 read them but never showed them).
                     ForEach(model.barcodes.prefix(2), id: \.self) { code in
                         Label(code, systemImage: "qrcode")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             .lineLimit(1).truncationMode(.middle)
                             .help(code)
                             .textSelection(.enabled)
@@ -242,7 +242,7 @@ struct TextCaptureHUDView: View {
                     let more = max(0, model.links.count - 3) + max(0, model.barcodes.count - 2)
                     if more > 0 {
                         Text("\(more) more in the copied text")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
             }
@@ -340,7 +340,7 @@ struct TextCaptureEditorView: View {
                 .frame(minWidth: AOMFeatureSize.textEditorMin.width, minHeight: AOMFeatureSize.textEditorMin.height)
                 .accessibilityLabel("Recognized text")
             HStack {
-                Text("\(model.text.count) characters").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                Text("\(model.text.count) characters").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button(speech.isSpeaking ? "Stop" : "Speak") {
                     speech.toggle(model.text, languageCode: model.languageCode)

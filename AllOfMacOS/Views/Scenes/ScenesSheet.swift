@@ -34,7 +34,7 @@ struct ScenesSheet: View {
                 HStack {
                     if runner.isRunning, let step = runner.current {
                         ProgressView().controlSize(.small)
-                        Text(step.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text(step.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Button("Cancel") { runner.cancel() }
                     }
                     Spacer()
@@ -61,7 +61,7 @@ struct ScenesSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(scene.name).font(AOMFont.headline)
                     Text(ScenePlanner.steps(scene).map(\.title).joined(separator: " → "))
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Button(previewing == scene.id ? "Hide Plan" : "Preview") { previewing = previewing == scene.id ? nil : scene.id }
@@ -88,7 +88,7 @@ struct ScenesSheet: View {
 
     private func stepList(_ steps: [SceneStepResult], preview: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(preview ? "Plan for now" : "Last run").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text(preview ? "Plan for now" : "Last run").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             ForEach(steps) { result in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: symbol(result.outcome, preview: preview))

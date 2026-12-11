@@ -379,7 +379,7 @@ struct AOMMenuBarPanel: View {
                 Text(power?.percent.map { "Battery \($0)%" } ?? "Battery").font(AOMFont.body.weight(.medium))
                 Text(BatteryCareSection.stateLine(power: power, limit: battery.nativeLimit, discharging: battery.dischargeTarget,
                                                   topUp: battery.topUpRestore != nil))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Spacer(minLength: 0)
             Menu {

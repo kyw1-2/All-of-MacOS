@@ -128,7 +128,7 @@ private struct QuickAccessDiagnosticsView: View {
             Text("Native file drag — isolated test")
                 .font(AOMFont.title)
             Text("Drag the sample into the box; nothing leaves this Mac")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
 
             HStack(alignment: .center, spacing: 22) {
                 VStack(spacing: 6) {

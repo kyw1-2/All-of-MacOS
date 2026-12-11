@@ -505,7 +505,7 @@ struct MenuBarWeatherPane: View {
             VStack(alignment: .leading, spacing: 10) {
                 // The same formatter as the menu bar itself.
                 HStack(spacing: 6) {
-                    Text("Menu bar").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Menu bar").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     HStack(spacing: 5) {
                         Image(systemName: weather.current.map { MenuBarWeather.symbol(code: $0.code, isDay: $0.isDay) } ?? "cloud.sun")
                         Text(previewLine.isEmpty ? "(icon only)" : previewLine).monospacedDigit()
@@ -516,7 +516,7 @@ struct MenuBarWeatherPane: View {
                     .help(MenuBarWeather.line(previewReading, fields: weather.fields).full)
                     // No reading yet: the line shows sample values, and says so (review 7.11).
                     if weather.current == nil {
-                        Text("Sample values").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                        Text("Sample values").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
                 ForEach(orderedFields, id: \.self) { field in

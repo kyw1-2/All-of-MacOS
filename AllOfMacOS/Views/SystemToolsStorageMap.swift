@@ -85,7 +85,7 @@ struct StorageMapView: View {
                     ProgressView()
                     Text("Measuring \(model.root.lastPathComponent)… \(model.progress.items.formatted()) items · \(SystemStatus.size(model.progress.bytes))")
                         .font(AOMFont.callout).monospacedDigit()
-                    Text(model.progress.folder).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text(model.progress.folder).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .lineLimit(1).truncationMode(.middle)
                     Button("Stop") { model.cancel() }
                 }
@@ -139,11 +139,11 @@ struct StorageMapView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Picker("Colour", selection: $model.coloring) {
+            Picker("Color", selection: $model.coloring) {
                 ForEach(StorageColoring.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().pickerStyle(.menu).fixedSize()
-            .help("Colour the map by folder, by kind of file, or by when files last changed")
+            .help("Color the map by folder, by kind of file, or by when files last changed")
             Picker("View", selection: $model.showsRings) {
                 // 7.40: labels, not bare symbols, so VoiceOver reads "Map" and "Rings".
                 Label("Map", systemImage: "square.grid.2x2").labelStyle(.iconOnly).help("Map").tag(false)
@@ -207,7 +207,7 @@ struct StorageMapView: View {
         if current.unreadableBelow > 0 { parts.append("\(current.unreadableBelow) folder\(current.unreadableBelow == 1 ? "" : "s") couldn't be read") }
         if current.unreadableItems > 0 { parts.append("\(current.unreadableItems) item\(current.unreadableItems == 1 ? "" : "s") without a readable size (not counted)") }
         parts.append("links and other volumes aren't entered")
-        return Text(parts.joined(separator: ", ")).font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(2)
+        return Text(parts.joined(separator: ", ")).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
     }
 }
 
@@ -233,7 +233,7 @@ private struct StorageRow: View {
             VStack(alignment: .trailing, spacing: 1) {
                 Text(StorageTreemap.sizeText(node)).font(AOMFont.callout).monospacedDigit()
                 if node.isFolder, node.fileCount > 0 {
-                    Text("\(node.fileCount.formatted()) files").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text("\(node.fileCount.formatted()) files").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
             if node.canOpen { Image(systemName: "chevron.right").font(.caption).foregroundStyle(AOMColor.textTertiary) }

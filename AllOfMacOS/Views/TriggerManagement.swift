@@ -40,7 +40,7 @@ struct GestureSettingsView: View {
                 LabeledContent("Default swipe minimum speed", value: "\(Int(velocity)) pt/s")
                 Slider(value: $velocity, in: 50...2000, step: 50)
                 AOMFootnote("Lower speeds catch gentler swipes", detail: "Lower speeds recognize gentler swipes. Individual swipe overrides take priority; choose Use Global Default in the trigger settings to remove an override.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 LabeledContent("TipTap resting time", value: "\(Int(tipTap * 1000)) ms")
                 Slider(value: $tipTap, in: 0.05...0.5, step: 0.01)
                 LabeledContent("Press-drag distance", value: "\(Int(drag)) pt")
@@ -57,7 +57,7 @@ struct GestureSettingsView: View {
                 // Force Click switch above is on.
                 ForceTouchStageSettingsRow()
                 AOMFootnote("Off, so ordinary clicks never count as force clicks", detail: "Off by default so ordinary clicks never count as force clicks. Turn it on when you assign a Force Click trigger.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             Section("Keyboard & mouse") {
                 Stepper("Keyboard long press: \(longPress) ms", value: $longPress, in: 100...5000, step: 50)

@@ -449,7 +449,7 @@ struct RemoteFilesView: View {
                 Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
             }
             Text("Drop images, PDFs or short videos to compress and copy links")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .padding(8)
                 .frame(maxWidth: .infinity)
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -471,7 +471,7 @@ struct RemoteFilesView: View {
                         Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).font(AOMFont.caption).monospacedDigit()
                     }
                     if let modified = item.modified {
-                        Text(modified.formatted(date: .abbreviated, time: .shortened)).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text(modified.formatted(date: .abbreviated, time: .shortened)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
                 .contentShape(Rectangle())
@@ -525,7 +525,7 @@ struct RemoteFilesView: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText).lineLimit(4)
             }
             AOMFootnote("Two-way repeats deletions; local ones go to the Trash", detail: "Two-way remembers the last sync, so a file deleted on one side is deleted on the other; local deletions go to the Trash.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
     }
 }
@@ -557,7 +557,7 @@ private struct RemoteConnectionEditor: View {
                     TextField("Host", text: $connection.address, prompt: Text("user@host or a ~/.ssh/config name"))
                     TextField("Port", value: $connection.port, format: .number, prompt: Text("22"))
                     AOMFootnote("SFTP uses your SSH keys or ssh-agent", detail: "SFTP signs in with your SSH keys or ssh-agent; it can't use a password.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 TextField("Start in", text: $connection.rootPath)
                 TextField("Public HTTPS base for this folder", text: Binding(

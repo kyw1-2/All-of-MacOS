@@ -173,7 +173,7 @@ struct HeadphoneEQCard: View {
                 outputPicker.frame(maxWidth: AOMSize.tileMin)
                 curvePicker.frame(maxWidth: AOMSize.tileMin)
             }
-            Text(appliedStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text(appliedStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             HStack(spacing: AOMSpace.x2) {
                 importButton
                 if canDelete { deleteButton }

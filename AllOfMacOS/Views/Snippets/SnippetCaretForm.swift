@@ -234,14 +234,14 @@ struct SnippetCaretFormView: View {
                 Image(systemName: "text.badge.plus").foregroundStyle(AOMColor.textSecondary)
                 Text(form.request?.abbreviation ?? "Snippet").font(AOMFont.headline)
                 Spacer(minLength: AOMSpace.x2)
-                Text("↩ Insert · esc").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("↩ Insert · esc").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             ForEach(Array((form.request?.fields ?? []).enumerated()), id: \.offset) { index, field in
                 fieldRow(field, first: index == 0)
             }
             if !form.preview.isEmpty {
                 Text(form.preview)
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .lineLimit(3).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel("Preview, \(form.preview)")

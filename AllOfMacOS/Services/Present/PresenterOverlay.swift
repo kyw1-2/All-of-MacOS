@@ -60,7 +60,7 @@ final class PresenterOverlay {
             target?.makeKeyAndOrderFront(nil)
             if let view = target?.contentView { target?.makeFirstResponder(view) }
             GestureHUD.shared.show(title: "Drawing on screen",
-                                   detail: "1–5 colour · [ ] width · Z undo · Delete clear · W whiteboard · Esc end",
+                                   detail: "1–5 color · [ ] width · Z undo · Delete clear · W whiteboard · Esc end",
                                    icon: "pencil.tip")
         }
         settle()

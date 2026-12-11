@@ -200,7 +200,7 @@ struct FolderCompareView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.path).lineLimit(1).truncationMode(.middle).help(item.path)
                             if let note = model.notes[item.id] ?? item.note {
-                                Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                                Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                             }
                         }
                     }
@@ -258,7 +258,7 @@ struct FolderCompareView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "folder")
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Text(url.map { FolderRulesSafety.display($0) } ?? "Choose…").lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)

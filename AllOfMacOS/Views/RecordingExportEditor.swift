@@ -517,9 +517,9 @@ struct RecordingExportEditor: View {
                 cardRow {
                     Text("Motion").font(AOMFont.body).foregroundStyle(AOMColor.text)
                         .frame(width: AOMFeatureSize.editorRowTitle, alignment: .leading)
-                    Text("Precise").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Precise").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Slider(value: $cursorSmoothing, in: 0...1).accessibilityLabel("Cursor smoothing")
-                    Text("Smooth").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Smooth").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 .disabled(!includeSmoothedCursor)
                 sliderRow("Cursor size", value: $cursorSize, in: 0.5...2, step: 0.1, label: String(format: "%.1f×", cursorSize))
@@ -559,7 +559,7 @@ struct RecordingExportEditor: View {
                 }
                 .pickerStyle(.menu)
             }
-            AOMSettingRow("Click colours", detail: "Left and right clicks") {
+            AOMSettingRow("Click colors", detail: "Left and right clicks") {
                 HStack(spacing: AOMSpace.x3) {
                     ColorPicker("Left click", selection: Self.cgColor($clickStyle.leftColor))
                     ColorPicker("Right click", selection: Self.cgColor($clickStyle.rightColor))
@@ -571,7 +571,7 @@ struct RecordingExportEditor: View {
             Group {
                 AOMToggleRow("Cursor highlight", isOn: $highlightOn)
                 Group {
-                    AOMSettingRow("Highlight colour", indent: true) {
+                    AOMSettingRow("Highlight color", indent: true) {
                         ColorPicker("Color", selection: Self.cgColor($highlight.color))
                     }
                     sliderRow("Highlight size", value: $highlight.size, in: AOMCursorHighlight.sizeRange)

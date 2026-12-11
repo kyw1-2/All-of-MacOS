@@ -1148,14 +1148,14 @@ struct MixerAppRow: View {
         } else if app.isPlaying {
             Label("Playing", systemImage: "waveform").font(AOMFont.caption).foregroundStyle(AOMColor.successText)
         } else if app.pid <= 0 {
-            Text("Not open, settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Not open, settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         } else if service.isActive(app) {
             Capsule().strokeBorder(AOMColor.textTertiary, lineWidth: 1)
                 .frame(width: AppAudioLevelMeter.maxWidth, height: 5)
                 .help("Played in the last minute")
                 .accessibilityLabel("Played in the last minute")
         } else {
-            Text("Silent").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Silent").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
     }
 
@@ -1219,10 +1219,10 @@ struct MixerAppRow: View {
                     .accessibilityValue("\(Int((app.overdrive * 100).rounded())) percent")
                     .help("Up to 400%, limited so loud audio never clips")
                 Text("\(Int((app.overdrive * 100).rounded()))%")
-                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             }
             effectRow("Balance") {
-                Text("L").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+                Text("L").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 Slider(value: Binding(get: { Double(balance) }, set: { newValue in
                     balance = AudioBalance.stepped(Float(newValue))
                     service.setBalance(balance, bundleID: app.bundleID)
@@ -1231,7 +1231,7 @@ struct MixerAppRow: View {
                     .frame(width: AOMRowControlMetrics.sliderWidth)
                     .accessibilityLabel("Balance for \(app.name)")
                     .accessibilityValue(AudioBalance.spokenValue(balance))
-                Text("R").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+                Text("R").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 Button("Center") { balance = 0; service.setBalance(0, bundleID: app.bundleID) }
                     .controlSize(.small)
                     .disabled(balance == 0)

@@ -121,7 +121,7 @@ private struct ClipboardMCPConnectSheet: View {
                        ? AOMFeatureSize.snippetShort : AOMFeatureSize.snippetTall)
                 .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 AOMFootnote("Copied once, kept out of history, cleared in 90 s", detail: "Copy puts the setup with its token on the clipboard once: marked private, so clipboard history (AOM's too) leaves it out, and cleared after 90 seconds unless you copy something else. The token is stored only as a hash.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button(copied ? "Copied" : "Copy with Token") {

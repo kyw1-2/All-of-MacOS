@@ -35,7 +35,7 @@ struct BackupSheet: View {
             }
             HStack {
                 AOMFootnote("Mirror keeps deleted files for 7 days", detail: "Mirror moves deleted files to .aom-safetynet on the destination for 7 days. Backing up protected folders needs Full Disk Access.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -65,7 +65,7 @@ struct BackupSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.name).font(AOMFont.body.weight(.medium))
                 Text("\((set.source as NSString).abbreviatingWithTildeInPath) → \((set.destination as NSString).abbreviatingWithTildeInPath)")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
                 if isRunning {
                     ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
                         .progressViewStyle(.linear)

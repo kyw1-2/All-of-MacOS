@@ -856,7 +856,7 @@ final class SystemToolsModel: ObservableObject {
             if !hardware, DisplayControlService.softwareDim(id) != nil {
                 menu.addItem(SystemToolMenuItem(title: "Undo Software Dim") {
                     if DisplayControlService.clearSoftwareDim(id) { self.succeed(.brightness, "\(display.name): software dim removed") }
-                    else { self.fail(.brightness, "Dim Not Removed", "The display's colour curve could not be restored.") }
+                    else { self.fail(.brightness, "Dim Not Removed", "The display's color curve could not be restored.") }
                 })
             }
             menu.addItem(.separator())

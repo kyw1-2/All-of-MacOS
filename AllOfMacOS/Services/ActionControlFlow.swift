@@ -156,7 +156,8 @@ enum AskForInput {
         let show = {
             let alert = NSAlert()
             alert.messageText = prompt.isEmpty ? "Enter a value" : prompt
-            alert.addButton(withTitle: "OK")
+            // 7.42 (U-08): the automation goes on with the value.
+            alert.addButton(withTitle: "Continue")
             alert.addButton(withTitle: "Cancel")
             let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
             field.stringValue = initial

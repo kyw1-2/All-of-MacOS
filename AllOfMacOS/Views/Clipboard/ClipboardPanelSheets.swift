@@ -36,7 +36,7 @@ struct ClipboardEditorSheet: View {
             } else { TextField("Name", text: $text).textFieldStyle(.roundedBorder).focused($inputFocused) }
             if case .newBoard = request.operation {
                 HStack(spacing: AOMSpace.x3) {
-                    Text("Color").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Color").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     ForEach(colors, id: \.self) { name in
                         Button { newBoardColor = name } label: {
                             Circle().fill(PasteClipboardPalette.board(name))
@@ -289,7 +289,7 @@ struct ClipboardPreviewSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .padding(.horizontal, AOMSpace.x1).padding(.top, AOMSpace.x0_5)
             HStack {
-                Text(summary).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text(summary).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer(minLength: 0)
             }.padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
         }

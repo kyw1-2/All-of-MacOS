@@ -47,7 +47,7 @@ extension AnnotationEditorView {
                                 .disabled(style.resolvedTextBackground == .none)
                             textColorPicker("Outline Color", keyPath: \.textOutlineHex, automatic: "Dark (55 %)")
                                 .disabled(!(style.textOutline ?? true))
-                            Text("Outline Width").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text("Outline Width").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             slider(value: Binding(get: { style.textOutlineWidth ?? 6 }, set: { style.textOutlineWidth = $0 }),
                                    range: 2...40, label: "\(Int(style.textOutlineWidth ?? 6)) %")
                                 .disabled(!(style.textOutline ?? true))
@@ -114,7 +114,7 @@ extension AnnotationEditorView {
                         Label("No annotations yet", systemImage: "square.on.square.dashed")
                             .font(AOMFont.headline)
                         Text("Pick a tool and drag on the image.")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     .accessibilityElement(children: .combine)
                 }

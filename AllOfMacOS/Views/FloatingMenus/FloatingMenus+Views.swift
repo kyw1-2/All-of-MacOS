@@ -27,7 +27,7 @@ struct FloatingMenuView: View {
                     switch item.kind {
                     case "clock": TimelineView(.periodic(from: .now, by: 1)) { context in
                         VStack(spacing: AOMSpace.x0_5) {
-                            Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             Text(context.date, style: .time).font(AOMFont.metric)
                         }
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
@@ -36,7 +36,7 @@ struct FloatingMenuView: View {
                     case "variable":
                         // 7.27: redrawn when a variable changes, not polled twice a second.
                         VStack(spacing: AOMSpace.x0_5) {
-                            Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             FloatingVariableValue(name: item.variableName)
                         }
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
@@ -430,7 +430,7 @@ struct FloatingSliderBindingFields: View {
         Picker("Drives", selection: field(\.target)) {
             ForEach(ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
         }
-        Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+        Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         if binding?.target == .appVolume {
             TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
         }

@@ -38,7 +38,7 @@ struct WindowDimSettingsView: View {
                 WindowDimmer.shared.excluded = excluded
             }
             Text("Never dims full-screen apps; clicks pass through the dim")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
         .onChange(of: intensity) { _, _ in WindowDimmer.shared.intensityChanged() }
@@ -70,8 +70,8 @@ struct PresenterSettingsView: View {
                 Button("Spotlight") { PresenterOverlay.shared.togglePointer(.spotlight) }
                 Button("Highlight Pointer") { PresenterOverlay.shared.togglePointer(.highlight) }
             }
-            AOMFootnote("Keys while drawing: 1–5 colour, Z undo, Esc ends", detail: "While drawing: 1–5 colour, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            AOMFootnote("Keys while drawing: 1–5 color, Z undo, Esc ends", detail: "While drawing: 1–5 color, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
     }
@@ -87,10 +87,10 @@ struct ScratchpadSettingsView: View {
             Toggle("Keep open when another app is used", isOn: $keepOpen)
             HStack {
                 Button("Show Scratchpad") { ScratchpadController.shared.show() }
-                Text("\(ScratchpadStore.shared.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("\(ScratchpadStore.shared.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             AOMFootnote("A line ending in = shows its answer", detail: "A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
         .onChange(of: edge) { _, _ in ScratchpadController.shared.refreshEdgeTrigger() }
@@ -110,7 +110,7 @@ struct ConnectionAlertsSettingsView: View {
                 Button("Linked Items…") { AOMFileToolsLauncher.linkedItems() }
             }
             AOMFootnote("Checked every 10 s; AOM shows the app and offers Quit", detail: "Checked every 10 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
     }

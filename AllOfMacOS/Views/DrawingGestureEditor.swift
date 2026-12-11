@@ -133,7 +133,7 @@ struct DrawingPatternComposer: View {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
                     .font(AOMFont.section)
                 Spacer()
-                Text("\(samples.count)/3 saved").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                Text("\(samples.count)/3 saved").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             }
             HStack(spacing: 8) {
                 Button("Record variations") { testing = false; testFeedback = nil }
@@ -167,7 +167,7 @@ struct DrawingPatternComposer: View {
                 } else { warning = "Draw one continuous, larger stroke (at least 8 points)." }
             }
             .frame(height: 195)
-            if let testFeedback { Text(testFeedback).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary) }
+            if let testFeedback { Text(testFeedback).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide) }
             if let warning { Text(warning).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             HStack(spacing: 10) {
                 ForEach(Array(samples.enumerated()), id: \.offset) { i, sample in
@@ -196,7 +196,7 @@ struct DrawingPatternComposer: View {
             Toggle("Drawing direction does not matter", isOn: $ignoreDirection)
                 .font(AOMFont.caption)
             Label("Perform on trackpad: hold ⌃ Control + ⌥ Option, drag the pointer with one finger, then release.", systemImage: "hand.draw")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
     }
 }
@@ -215,9 +215,9 @@ struct DrawingSamplesConfiguration: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text(trigger.input.displayName).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Text("\(trigger.drawingSamples.count) variations · \(Int(trigger.drawingCertainty*100))% certainty")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     if trigger.drawingIgnoreDirection {
-                        Text("Direction ignored").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text("Direction ignored").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
             }

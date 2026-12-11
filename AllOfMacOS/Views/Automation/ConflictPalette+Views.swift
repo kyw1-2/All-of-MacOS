@@ -12,7 +12,7 @@ struct ConflictPaletteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("\(shortcut) runs \(names.count) automations").font(AOMFont.headline)
-            Text("Pick one, or A for all. Esc cancels.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Pick one, or A for all. Esc cancels.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             VStack(spacing: 2) {
                 ForEach(Array(names.prefix(9).enumerated()), id: \.offset) { index, name in
                     Button { choose(index) } label: {

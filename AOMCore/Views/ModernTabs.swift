@@ -43,13 +43,13 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
     public var subtitle: String {
         switch self {
         case .home: return "Everything at a glance"
-        case .gestures: return "Trackpad, keyboard, mouse & workflow automation"
-        case .snapping: return "Tiling, trackpad snap, zones & display layouts"
-        case .capture: return "Screenshots, recording, annotation & OCR"
-        case .clipboard: return "Encrypted pasteboard history, pinboards & search"
-        case .audio: return "Per-app volume, the equalizer & output devices"
-        case .tools: return "Finder, network, PDF, media & cleanup utilities"
-        case .insights: return "How often each input fires and what it runs"
+        case .gestures: return "Trackpad, keyboard, mouse and workflow automation"
+        case .snapping: return "Tiling, trackpad snap, zones and display layouts"
+        case .capture: return "Screenshots, recording, annotation and OCR"
+        case .clipboard: return "Encrypted clipboard history, pinboards and search"
+        case .audio: return "Per-app volume, the equalizer and output devices"
+        case .tools: return "Finder, network, PDF, media and cleanup utilities"
+        case .insights: return "Which gestures and shortcuts you used, and what they ran"
         case .folderRules: return "Rules that tidy Downloads, Desktop and other folders"
         case .textActions: return "A bar of actions over the text you select"
         case .files: return "Open and Save dialog shortcuts, a drop shelf and recent files"
@@ -77,12 +77,9 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// ⌘1…⌘9 in the View menu and sidebar for the first nine pages; later
-    /// pages have none (a two-digit key equivalent does not exist).
-    public var shortcutKey: KeyEquivalent? {
-        guard let index = AOMMainTab.allCases.firstIndex(of: self), index < 9 else { return nil }
-        return KeyEquivalent(Character(String(index + 1)))
-    }
+    // 7.42 (U-01): `shortcutKey` (⌘1…⌘9 by declaration order) is gone.
+    // Page shortcuts follow the sidebar since 7.40.2; use `pageShortcut` /
+    // `pageShortcutLabel` (AOMPageCommands.swift).
 }
 
 /// App-owned scroll views keep their native scrolling behavior without tracks.

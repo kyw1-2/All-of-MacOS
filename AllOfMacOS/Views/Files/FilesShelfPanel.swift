@@ -849,7 +849,7 @@ struct FilesShelfView: View {
             .accessibilityLabel(store.items.isEmpty ? "Empty shelf" : "Drag all \(FilesShelfPanelController.count(store.items.count))")
             VStack(alignment: .leading, spacing: 0) {
                 shelfMenu
-                Text(subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x1)
             AOMIconButton("xmark", label: "Close Drop Shelf") { controller.hide() }

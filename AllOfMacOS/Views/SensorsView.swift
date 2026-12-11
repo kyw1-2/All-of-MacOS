@@ -18,7 +18,7 @@ struct SensorsView: View {
                 }
             } else {
                 Text("Temperature, power and fan readings, where this Mac has them")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             if hardware.sample.fanCount ?? 0 > 0 {
                 Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy)
@@ -32,7 +32,7 @@ struct SensorsView: View {
 
     private func readingCard(_ reading: SensorHistory.Reading, time: Date, entries: [SensorHistory.Entry]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(reading.title).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text(reading.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             Text(String(format: reading.id == "battery" ? "%+.1f %@" : "%.1f %@", reading.value, reading.unit))
                 .monospacedDigit()
             Chart(entries) { entry in

@@ -272,7 +272,7 @@ struct AnnotationBackgroundPanel: View {
                         change(revealing: true) { $0.kind = .solid; $0.solidHex = hex }
                     }), supportsOpacity: false)
                     .font(AOMFont.caption)
-                    .help("Choose any plain colour")
+                    .help("Choose any plain color")
             }
         }
     }

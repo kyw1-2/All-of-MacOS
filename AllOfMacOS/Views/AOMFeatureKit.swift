@@ -287,7 +287,7 @@ struct AOMInlineSettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                 if !detail.isEmpty {
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

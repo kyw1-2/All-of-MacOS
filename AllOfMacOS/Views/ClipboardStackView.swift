@@ -80,7 +80,7 @@ struct ClipboardStackView: View {
                 }
             }
             if !state.status.isEmpty {
-                Text(state.status).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+                Text(state.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x1)
             }
@@ -129,7 +129,7 @@ struct ClipboardStackView: View {
                 Text(ClipboardSecretDisplay.rowText(entry))
                     .font(ordinal == 0 ? AOMFont.callout.weight(.semibold) : AOMFont.callout)
                     .foregroundStyle(AOMColor.text).lineLimit(1)
-                Text(entry.sourceName ?? entry.kind.displayName).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(entry.sourceName ?? entry.kind.displayName).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Spacer(minLength: 0)
             Button { if state.stack.indices.contains(index) { state.stack.remove(at: index) } } label: {

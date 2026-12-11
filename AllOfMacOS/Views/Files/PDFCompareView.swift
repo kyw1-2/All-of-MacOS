@@ -179,7 +179,7 @@ struct PDFCompareView: View {
                 Button { model.swap() } label: { Label("Swap Sides", systemImage: "arrow.left.arrow.right") }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                 if let offset = model.sync.offsetLabel {
-                    Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .help("Keep the page offset from when Link Pages was turned on")
                 }
                 if let (verdict, linked) = model.textVerdict, verdict != .noText {
@@ -190,7 +190,7 @@ struct PDFCompareView: View {
                         .foregroundStyle(verdict == .same ? AOMColor.successText : verdict == .differs ? AOMColor.warningText : AOMColor.textSecondary)
                 }
                 Spacer()
-                Text("Read only: neither PDF is changed").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                Text("Read only: neither PDF is changed").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             .padding(.horizontal, AOMSpace.x4)
             .padding(.vertical, AOMSpace.x2)

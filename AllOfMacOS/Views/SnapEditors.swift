@@ -571,7 +571,7 @@ struct WindowLayoutsEditor: View {
                 List(manager.layouts) { layout in
                     HStack(spacing: AOMSpace.x2) {
                         Text(layout.name).font(AOMFont.headline)
-                        Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Button("Preview…") {
                             plan = manager.restorePreview(name: layout.name)

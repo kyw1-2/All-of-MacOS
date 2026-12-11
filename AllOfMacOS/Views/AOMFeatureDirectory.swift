@@ -49,7 +49,9 @@ enum AOMFeatureSearch {
 extension SettingsCategory {
     var discoveryKeywords: String {
         switch self {
-        case .general: "appearance theme input sources language browser links router 모양 테마 입력 소스 언어 브라우저 링크"
+        case .general: "appearance theme launcher hud modules browser links router 모양 테마 런처 모듈 브라우저 링크"
+        case .windows: "window tiling snap swipe dock mission control gestures trackpad 창 타일링 스냅 독 미션 컨트롤 제스처 트랙패드"
+        case .input: "input sources language korean english dictation typing 입력 소스 언어 한영 한글 받아쓰기 타자"
         case .capture: "screenshot recording OCR export 스크린샷 녹화 캡처 저장"
         case .clipboard: "paste privacy history retention copy 클립보드 붙여넣기 보관 개인정보"
         case .automation: "hyper key remap caps lock keyboard mouse trackpad 하이퍼 키 리매핑 키보드 마우스 트랙패드"
@@ -183,7 +185,7 @@ private struct AOMFeatureCard: View {
                 AOMAppIcon(tab, size: AOMIcon.identityCard)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tab.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
-                    Text(tab.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(tab.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: AOMSpace.x2)

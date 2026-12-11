@@ -44,7 +44,7 @@ struct ClipboardLinkCardContent: View {
                 .foregroundStyle(AOMColor.text)
                 .lineLimit(2)
             if !compact, let site = card?.siteName, site.caseInsensitiveCompare(card?.title ?? "") != .orderedSame {
-                Text(site).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(site).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Text(entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? entry.previewText)
                 .font(compact ? AOMFont.badge : AOMFont.caption)

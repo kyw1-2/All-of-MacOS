@@ -17,7 +17,7 @@ struct MacroRecordingBar: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Recording").font(AOMFont.headline)
                 Text(MacroRecording.summary(MacroRecording.steps(recorder.events)) + " · Esc to stop")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).monospacedDigit()
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).monospacedDigit()
             }
             Spacer(minLength: AOMSpace.x2)
             Button("Stop") { recorder.stop() }.aomGlassButton(prominent: true).controlSize(.small)

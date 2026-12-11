@@ -197,7 +197,7 @@ struct ScratchpadView: View {
                     }
                     .contextMenu {
                         Button(note.pinned ? "Unpin" : "Pin to Top") { store.togglePin(note.id) }
-                        Menu("Colour") {
+                        Menu("Color") {
                             ForEach(ScratchpadStore.colors, id: \.self) { color in
                                 Button(color.capitalized) { store.setColor(note.id, color) }
                             }

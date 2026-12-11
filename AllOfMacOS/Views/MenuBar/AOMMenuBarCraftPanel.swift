@@ -120,6 +120,9 @@ struct AOMMenuBarCraftPanel: View {
     @State private var bodyHeight: CGFloat = 260
     @FocusState private var searchFocused: Bool
     @State private var selectedResult = 0
+    /// 7.42 (U-05): with the field empty, ↑↓ move through the tool rows,
+    /// ↩ turns the selected one on or off and → opens its choices.
+    @State private var selectedModule: Int?
     /// 7.24.1 (agy §6.1-1): the newest copy only, unless opened — the panel
     /// stays under 560 pt even on a laptop with the battery row.
     @AppStorage("AOMPanelClipsExpanded") private var clipsExpanded = false
@@ -228,9 +231,20 @@ struct AOMMenuBarCraftPanel: View {
                 .onSubmit(runSelected)
                 .onKeyPress(.downArrow) { move(1); return .handled }
                 .onKeyPress(.upArrow) { move(-1); return .handled }
+                .onKeyPress(.rightArrow) {
+                    guard query.isEmpty, let index = selectedModule, toggles.indices.contains(index),
+                          toggles[index].menu != nil else { return .ignored }
+                    toggleMenu(toggles[index].id)
+                    return .handled
+                }
+                .onKeyPress(.leftArrow) {
+                    guard query.isEmpty, openMenu != nil else { return .ignored }
+                    toggleMenu(nil)
+                    return .handled
+                }
                 .onKeyPress(.escape) {
-                    if query.isEmpty, openMenu == nil { return .ignored }
-                    if query.isEmpty { toggleMenu(nil) } else { query = "" }
+                    if query.isEmpty, openMenu == nil, selectedModule == nil { return .ignored }
+                    if !query.isEmpty { query = "" } else if openMenu != nil { toggleMenu(nil) } else { selectedModule = nil }
                     return .handled
                 }
                 .accessibilityLabel("Search the panel")
@@ -250,12 +264,22 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     private func move(_ delta: Int) {
+        if query.isEmpty {
+            let count = toggles.count
+            guard count > 0 else { return }
+            selectedModule = selectedModule.map { ($0 + delta + count) % count } ?? (delta > 0 ? 0 : count - 1)
+            return
+        }
         let count = results.count
         guard count > 0 else { return }
         selectedResult = (selectedResult + delta + count) % count
     }
 
     private func runSelected() {
+        if query.isEmpty {
+            if let index = selectedModule, toggles.indices.contains(index) { badgeAction(toggles[index]) }
+            return
+        }
         let list = results
         guard list.indices.contains(selectedResult) else { return }
         list[selectedResult].run()
@@ -318,6 +342,8 @@ struct AOMMenuBarCraftPanel: View {
             VStack(spacing: 0) {
                 ForEach(Array(toggles.enumerated()), id: \.element.id) { index, tile in
                     moduleRow(tile)
+                        .background(selectedModule == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
+                                    in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.selectionRadius, style: .continuous))
                     if index < toggles.count - 1 { Divider().opacity(0.5) }
                     if openMenu == tile.id, let commands = tile.menu {
                         tileMenu(tile, commands)
@@ -368,10 +394,16 @@ struct AOMMenuBarCraftPanel: View {
     private func moduleRow(_ tile: ToggleTile) -> some View {
         HStack(spacing: 8) {
             Button { badgeAction(tile) } label: {
+                // 7.42 (U-05): on and off differ in shape, not only in colour
+                // — a filled accent disc when on, an outlined one when off —
+                // and the module's own hue stays on its icon in the menu
+                // (DESIGN.md: no per-module colour on controls).
                 ZStack {
-                    Circle()
-                        .fill(tile.isOn ? tile.tint : Color.primary.opacity(0.10))
-                        .frame(width: 22, height: 22)
+                    if tile.isOn {
+                        Circle().fill(AOMColor.accent).frame(width: 22, height: 22)
+                    } else {
+                        Circle().strokeBorder(AOMCraftColor.inkSecondary, lineWidth: 1.5).frame(width: 22, height: 22)
+                    }
                     Image(systemName: tile.symbol)
                         .font(AOMFont.caption.weight(.semibold))
                         .foregroundStyle(tile.isOn ? .white : .secondary)
@@ -660,9 +692,11 @@ struct AOMMenuBarCraftPanel: View {
                 Spacer()
                 Button { toggleMenu(nil) } label: {
                     Image(systemName: "xmark").font(Font.caption2.weight(.bold)).foregroundStyle(AOMCraftColor.inkSecondary)
-                        .frame(width: 20, height: 18)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Close \(tile.title) choices")
                 .accessibilityLabel("Close \(tile.title) menu")
             }
             .padding(.horizontal, 6)

@@ -47,11 +47,11 @@ struct AOMAutomationRecipeCanvas: View {
             HStack(spacing: AOMSpace.x3) {
                 AOMModuleBadge(symbol: triggerSymbol, size: AOMIcon.tileBadge)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text("WHEN").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                    Text("WHEN").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                     Text(triggerName).font(AOMFont.headline).lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                Text(scopeLabel).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(scopeLabel).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 Button(action: onRun) { Label("Run", systemImage: "play.fill") }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(!canRun)
@@ -136,7 +136,7 @@ private struct AOMRecipeStepRows: View {
                     if !step.elseChildren.isEmpty {
                         branch("OTHERWISE", tint: AOMColor.warningText, steps: step.elseChildren)
                     }
-                    Text("END").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                    Text("END").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                 }
                 .padding(.leading, AOMSpace.x4)
             }

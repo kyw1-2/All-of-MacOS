@@ -192,7 +192,7 @@ struct TriggerConfigView: View {
                 // Per-stroke optionality, following BTT's BTTKEYRequired.
                 if strokes.count > 1 {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                        Text("Required strokes").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        Text("Required strokes").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         ForEach(Array(strokes.enumerated()), id: \.offset) { index, stroke in
                             Toggle(isOn: Binding(
                                 get: { stroke.isRequired },
@@ -776,7 +776,7 @@ struct ActionConfigView: View {
                let alias = SecureInputHotKeys.secureAlias(for: shortcut) {
                 Label("In password fields macOS keeps \(shortcut.displayString) for typing characters, so press \(alias.displayString) there instead.",
                       systemImage: "lock.shield")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .aomRowInset()
             }

@@ -18,10 +18,10 @@ struct AOMModuleSwitchesRows: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Launcher").font(AOMFont.body)
                     AOMFootnote("⌥Space, Ask AI, snippets and Kill Apps", detail: "⌥Space, Ask AI, snippets, Kill Apps — the rest of AOM is reached through it")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer(minLength: AOMSpace.x3)
-                Text("Always on").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("Always on").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(AOMColor.textSecondary.opacity(0.12)))
             }
@@ -37,7 +37,7 @@ struct AOMModuleSwitchesRows: View {
                     .padding(.horizontal, AOMSpace.rowInset).padding(.bottom, AOMSpace.x2)
             }
             AOMFootnote("Off stops a module at once; its settings are kept", detail: "Off stops what the module watches and runs in the background, at once and without a restart; its settings are kept for when you turn it back on.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, AOMSpace.rowInset).padding(.vertical, AOMSpace.x2)
         }
@@ -52,10 +52,10 @@ struct AOMModuleSwitchesRows: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(module.title).font(AOMFont.body)
                 Text(module.detail + (module.runsInBackground ? "" : " · nothing runs until you use it"))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 #if DEBUG
                 if let counter = switches.counters[module] {
-                    Text("started \(counter.starts) · stopped \(counter.stops)").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    Text("started \(counter.starts) · stopped \(counter.stops)").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 #endif
             }

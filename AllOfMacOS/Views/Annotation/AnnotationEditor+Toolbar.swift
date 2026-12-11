@@ -525,7 +525,7 @@ extension AnnotationEditorView {
                     .help("Text alignment").accessibilityLabel("Text alignment")
                 }
             }
-            AOMCardGroup("Background & effects", footer: "More Tool Options sets the text, box and outline colours and the outline width.") {
+            AOMCardGroup("Background & effects", footer: "More Tool Options sets the text, box and outline colors and the outline width.") {
                 AOMSettingRow("Background", showsDivider: false) {
                     Picker("Background", selection: Binding(
                         get: { style.resolvedTextBackground },
@@ -727,11 +727,11 @@ extension AnnotationEditorView {
             .help("Zoom").accessibilityLabel("Zoom")
             if cropMode {
                 Toggle("Snap to edges", isOn: $snapToEdges).toggleStyle(.checkbox).font(AOMFont.callout)
-                Text("Hold Command ⌘ to disable snapping.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Text("Hold Command ⌘ to disable snapping.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             Spacer()
             Text("\(document.croppedImage.width) × \(document.croppedImage.height) px")
-                .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             if !cropMode {
                 AnnotationShareButton(render: { renderedImage() }, scale: scale)
                     .frame(width: AOMFeatureSize.barButtonWidth, height: AOMFeatureSize.barControlHeight)

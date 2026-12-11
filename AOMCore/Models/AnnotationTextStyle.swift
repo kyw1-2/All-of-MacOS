@@ -120,13 +120,13 @@ public enum AnnotationTextStylePreset: String, CaseIterable, Identifiable {
     public var help: String {
         switch self {
         case .classic: return "Semibold text with a thin dark edge (the AOM 3.3.2 look)"
-        case .plain: return "Text in the chosen colour, nothing else"
+        case .plain: return "Text in the chosen color, nothing else"
         case .outline: return "Bold text with a thick white outline"
         case .shadow: return "Bold text with a soft drop shadow"
-        case .label: return "Contrasting text on a rounded box in the chosen colour"
-        case .lightLabel: return "Text in the chosen colour on a white rounded box"
-        case .pill: return "Contrasting text on a capsule in the chosen colour"
-        case .bubble: return "Contrasting text in a speech bubble in the chosen colour"
+        case .label: return "Contrasting text on a rounded box in the chosen color"
+        case .lightLabel: return "Text in the chosen color on a white rounded box"
+        case .pill: return "Contrasting text on a capsule in the chosen color"
+        case .bubble: return "Contrasting text in a speech bubble in the chosen color"
         }
     }
 

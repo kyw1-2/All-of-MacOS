@@ -107,7 +107,8 @@ struct MenuBarLayoutEditor: View {
             }
             if !findText.trimmingCharacters(in: .whitespaces).isEmpty {
                 if found.isEmpty {
-                    Text("No icon matches “\(findText)”.").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    // 7.42 (U-13): the system's search state, as elsewhere.
+                    ContentUnavailableView.search(text: findText)
                 } else {
                     ForEach(found.prefix(MenuBarMapCursor.findLimit)) { entry in
                         Button { jump(to: entry) } label: {
@@ -248,7 +249,7 @@ struct MenuBarLayoutEditor: View {
     private var presetSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Preset").font(AOMFont.title)
-            Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
             HStack {
                 Spacer()
@@ -380,7 +381,7 @@ struct MenuBarLayoutEditor: View {
                             Button("Setup Guide…") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
                                 .controlSize(.small)
                             Text("Or ⌘-drag it in the menu bar, then Refresh.")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         }
                     } else {
                         HStack(spacing: AOMSpace.x2) {
@@ -394,7 +395,7 @@ struct MenuBarLayoutEditor: View {
                             }
                         }
                         if let status = model.status {
-                            Text(status).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text(status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -545,33 +546,61 @@ struct MenuBarItemSettingsList: View {
     @State private var filter = ""
     @State private var open: Set<String> = []
     @State private var renaming: String?
+    @FocusState private var filterFocused: Bool
 
+    // 7.42 (U-04): the same words as every other Menu Bar pane ("Read Icons
+    // Again", 7.41), a field with Clear that ⌘F reaches, a one-line
+    // description, and the shared empty states instead of an empty bordered
+    // card over a tertiary caption.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textTertiary)
-                TextField("Filter apps and icons", text: $filter).textFieldStyle(.plain)
-                Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
-                Button("Refresh Items") { model.refresh() }.controlSize(.small).disabled(model.busy)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            Text("Sets what AOM should do with each app's menu bar items. When searching for menu bar items you can give an icon its own name.")
-                .font(.subheadline).foregroundStyle(AOMColor.textSecondary)
-            let apps = filtered
-            VStack(spacing: 0) {
-                ForEach(Array(apps.enumerated()), id: \.element.bundle) { index, app in
-                    appGroup(app, first: index == 0)
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+                TextField("Filter apps and icons", text: $filter)
+                    .textFieldStyle(.plain)
+                    .focused($filterFocused)
+                    .accessibilityLabel("Filter apps and menu bar icons")
+                    .onExitCommand { filter = "" }
+                if !filter.isEmpty {
+                    AOMIconButton("xmark.circle.fill", label: "Clear") { filter = "" }
                 }
+                Spacer()
+                Button { model.refresh() } label: {
+                    Label(model.busy ? "Reading…" : "Read Icons Again", systemImage: "arrow.clockwise")
+                }
+                .controlSize(.small)
+                .disabled(model.busy)
+                .help("Reads every menu bar icon again; where you put them stays")
             }
-            .background(AOMColor.field.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
+            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            Text("What AOM does with each app's menu bar icons.")
+                .font(.subheadline).foregroundStyle(AOMColor.textGuide)
+                .help("Each icon can also get its own name for menu bar search.")
+            let apps = filtered
             if apps.isEmpty {
-                Text(model.busy ? "Reading the menu bar…" : (filter.isEmpty ? "No icons read yet — Refresh Items." : "Nothing matches “\(filter)”."))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
+                    ContentUnavailableView.search(text: filter)
+                } else if model.busy {
+                    AOMEmptyState("Reading the Menu Bar", systemImage: "menubar.rectangle",
+                                  message: "Each app's icons appear here as they are read.")
+                } else {
+                    AOMEmptyState("No Icons Read Yet", systemImage: "menubar.rectangle",
+                                  message: "Read the menu bar to set what AOM does with each app's icons.") {
+                        Button("Read Icons Again") { model.refresh() }
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(apps.enumerated()), id: \.element.bundle) { index, app in
+                        appGroup(app, first: index == 0)
+                    }
+                }
+                .background(AOMColor.field.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
             }
         }
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { filterFocused = true })
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
     }
 
@@ -592,7 +621,8 @@ struct MenuBarItemSettingsList: View {
                 Button { toggle(app.bundle) } label: {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 14, height: 14)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(AOMColor.textSecondary)
                 .accessibilityLabel(expanded ? "Collapse \(app.name)" : "Expand \(app.name)")
@@ -600,14 +630,14 @@ struct MenuBarItemSettingsList: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.name).font(.body.weight(.medium)).lineLimit(1)
                     Text(app.items.count == 1 ? "1 menu bar item" : "\(app.items.count) menu bar items")
-                        .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
+                        .font(.subheadline).foregroundStyle(AOMColor.textGuide)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .aomTapTarget { toggle(app.bundle) }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if let locked = lead.lockedReason {
-                    Text(locked).font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    Text(locked).font(.subheadline).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 } else {
                     Text("Menu bar item should:").font(.callout).foregroundStyle(AOMColor.textSecondary)
                     Picker("Menu bar item should", selection: Binding(get: { lead.section }, set: { model.move(lead.id, to: $0) })) {
@@ -684,7 +714,7 @@ struct MenuBarBarPreview: View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         HStack(spacing: 6) {
             if entries.isEmpty {
-                Text("Nothing hidden").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).padding(.horizontal, 8)
+                Text("Nothing hidden").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).padding(.horizontal, 8)
             }
             ForEach(entries.prefix(12)) { entry in
                 MenuBarItemPicture(entry: entry, height: 18, ink: model.ink).help(entry.item.displayName)

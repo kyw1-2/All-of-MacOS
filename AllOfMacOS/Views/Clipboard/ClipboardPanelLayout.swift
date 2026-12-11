@@ -275,7 +275,7 @@ struct ClipboardFilesPreview: View {
                                 Text("\(index + 1). \(item.lastPathComponent)").tag(index)
                             }
                         }.labelsHidden()
-                        Text("\(selected + 1) / \(urls.count)").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                        Text("\(selected + 1) / \(urls.count)").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                         Button { selected = min(urls.count - 1, selected + 1) } label: { Image(systemName: "chevron.right") }
                             .disabled(selected >= urls.count - 1).help("Next File")
                     }.padding(AOMSpace.x3)
@@ -288,7 +288,7 @@ struct ClipboardFilesPreview: View {
                         Image(systemName: "doc.badge.ellipsis").font(AOMFont.hero.weight(.regular))
                             .symbolRenderingMode(.hierarchical).foregroundStyle(AOMColor.textSecondary)
                         Text("File is no longer at its original location").font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                        Text(url.path).font(AOMFont.caption).textSelection(.enabled).foregroundStyle(AOMColor.textSecondary)
+                        Text(url.path).font(AOMFont.caption).textSelection(.enabled).foregroundStyle(AOMColor.textGuide)
                     }.padding(AOMSpace.x4).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack {

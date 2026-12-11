@@ -818,7 +818,7 @@ struct CaptureStudioView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(entry.displayName).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
                 Text("\(entry.kind.displayName) · \(entry.pixelWidth) × \(entry.pixelHeight)")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x2)
             if entry.isPinned {

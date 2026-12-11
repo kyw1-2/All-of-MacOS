@@ -614,7 +614,7 @@ struct AOMDisclosureRows<Content: View>: View {
                 HStack(spacing: AOMSpace.x2) {
                     Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text)
                     if let detail {
-                        Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                        Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     }
                     Spacer(minLength: AOMSpace.x2)
                     Image(systemName: "chevron.right")
@@ -1199,7 +1199,7 @@ struct AOMToolCard: View {
                 AOMAppIcon(identity, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(AOMFont.body.weight(.medium)).foregroundStyle(AOMColor.text).lineLimit(1)
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 Image(systemName: "chevron.right")

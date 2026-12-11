@@ -125,7 +125,7 @@ struct QuickEntryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(title, systemImage: "exclamationmark.triangle.fill")
                         .font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.warningText)
-                    Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     if let fix {
                         Button(fix) {
                             if fix.hasPrefix("Allow") { QuickEntryStore.openPrivacy(for: controller.destination) }

@@ -88,7 +88,7 @@ struct ClipboardImageInspector: View {
             HStack(spacing: AOMSpace.x2) {
                 if reading {
                     ProgressView().controlSize(.small)
-                    Text("Reading text…").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Reading text…").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 } else {
                     Text(regionText.map { $0.isEmpty ? "No text found in this area." : $0 } ?? "")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(2).truncationMode(.tail)

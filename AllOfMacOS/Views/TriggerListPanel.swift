@@ -148,7 +148,7 @@ struct AddTriggerSheet: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                        Text("Name").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                        Text("Name").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                         TextField("Optional — titled by its input otherwise", text: $triggerName)
                             .textFieldStyle(.roundedBorder)
                             .help("Unnamed automations are titled by their input")
@@ -184,7 +184,7 @@ struct AddTriggerSheet: View {
     /// The input kinds, one row each: mark, name, what it listens to.
     private var inputRail: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            Text("Input").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            Text("Input").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                 .padding(.horizontal, AOMSpace.x2).padding(.bottom, AOMSpace.x0_5)
             ForEach(TriggerCategory.inputCategories) { item in
                 let selected = item == category
@@ -852,7 +852,7 @@ struct AddTriggerSheet: View {
     private var namedTriggerField: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Name")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Enter trigger name", text: $namedTriggerName)
                 .textFieldStyle(.roundedBorder)
             AOMEditorNote("aom://trigger?name=… links ask before they run it (Run Once, Always Allow, Don't Run); Forget Link Permissions in the launcher resets the answers.")
@@ -1003,7 +1003,7 @@ struct MouseTriggerEditor: View {
                     }
                     if recordingExtraButton {
                         Text("Press the mouse's additional button (3–32).")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
             }
@@ -1023,7 +1023,7 @@ struct RequiredModifierToggles: View {
         ("⌃", .control), ("⌥", .option), ("⇧", .shift), ("⌘", .command), ("fn", .function)]
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            Text("Required modifiers").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Required modifiers").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             ForEach(Self.choices, id: \.0) { label, flag in
                 Toggle(label, isOn: Binding(
                     get: { modifiers & flag.rawValue != 0 },

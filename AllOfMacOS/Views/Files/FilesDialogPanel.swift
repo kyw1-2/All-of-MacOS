@@ -193,7 +193,7 @@ struct FilesDialogPanelView: View {
                         Image(systemName: "lock.open").frame(width: AOMIcon.row).foregroundStyle(AOMColor.accent)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(denied ? "Allow in System Settings…" : "Allow Finder Access…").font(AOMFont.body).foregroundStyle(AOMColor.accent)
-                            Text("To list the Finder's open folders").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            Text("To list the Finder's open folders").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         }
                         Spacer(minLength: 0)
                     }

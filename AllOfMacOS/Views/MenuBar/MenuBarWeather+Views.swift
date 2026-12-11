@@ -34,7 +34,7 @@ struct WeatherCityPicker: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(city.label)
                         Text("\(city.timezone) · \(String(format: "%.2f, %.2f", city.latitude, city.longitude))")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())

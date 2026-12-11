@@ -59,7 +59,7 @@ struct AOMAIChatWindowView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(record.title).lineLimit(1)
                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         }
                         .tag(record.id)
                         .contextMenu {

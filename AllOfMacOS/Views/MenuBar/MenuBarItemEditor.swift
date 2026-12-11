@@ -39,7 +39,7 @@ struct MenuBarItemAliasEditor: View {
                     .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name.isEmpty ? item.baseName : name).font(AOMFont.headline)
-                    Text("Original: \(item.baseName) · \(item.ownerName)").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    Text("Original: \(item.baseName) · \(item.ownerName)").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
             LabeledContent("Name") {
@@ -56,7 +56,7 @@ struct MenuBarItemAliasEditor: View {
                     }
                 }
             }
-            Text("Symbol").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+            Text("Symbol").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 4), count: 10), spacing: 4) {
                 ForEach(AOMMenuBarSymbolChoices.all, id: \.self) { choice in
                     Button { symbol = symbol == choice ? "" : choice } label: {
@@ -72,7 +72,7 @@ struct MenuBarItemAliasEditor: View {
                 }
             }
             AOMFootnote("Used in AOM's views; the menu bar keeps the app's own", detail: "Shown in the Shelf, Strip, launcher and AOM's menu. The real menu bar keeps the app's own picture.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Restore Default") {
