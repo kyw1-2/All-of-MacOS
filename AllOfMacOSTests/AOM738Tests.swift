@@ -126,8 +126,10 @@ final class AOM738Tests: XCTestCase {
         XCTAssertGreaterThan(AOMGuideInk.highContrastLight.alphaComponent, AOMGuideInk.light.alphaComponent)
         XCTAssertGreaterThan(AOMGuideInk.highContrastDark.alphaComponent, AOMGuideInk.dark.alphaComponent)
         let editor = try? source("AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift")
-        XCTAssertEqual(editor?.components(separatedBy: "foregroundStyle(AOMColor.textGuide)").count, 3,
-                       "the lane's condition and its empty-lane hint")
+        // 7.42 (U-02, U-03): the pane's other captions read in guide ink too,
+        // so the two 7.38 sentences are the least, not the count.
+        XCTAssertGreaterThanOrEqual((editor?.components(separatedBy: "foregroundStyle(AOMColor.textGuide)").count ?? 0) - 1, 2,
+                                    "the lane's condition and its empty-lane hint")
     }
 
     // MARK: Workspace — no empty activity card beside a long column

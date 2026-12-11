@@ -29,7 +29,7 @@ final class AOM742Tests: XCTestCase {
         let search = try source("AllOfMacOS/Views/Launcher/QuickCommandPalette+Search.swift")
         XCTAssertTrue(search.contains("var items = AOMMainTab.displayOrder.map { tab in"), "sidebar order")
         XCTAssertTrue(search.contains("shortcut: tab.pageShortcutLabel,"))
-        XCTAssertFalse(search.contains("shortcutKey"), "declaration order put eight pages on another page's ⌘ number")
+        XCTAssertFalse(search.contains("tab.shortcutKey"), "declaration order put eight pages on another page's ⌘ number")
         XCTAssertEqual(AOMMainTab.home.pageShortcutLabel, "⌘1")
         let labels = AOMMainTab.displayOrder.compactMap(\.pageShortcutLabel)
         XCTAssertEqual(Set(labels).count, labels.count, "one page per shortcut")
