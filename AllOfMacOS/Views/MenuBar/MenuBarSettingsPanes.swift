@@ -567,6 +567,9 @@ struct MenuBarWeatherPane: View {
 
 struct MenuBarAOMMenuPane: View {
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
+    private let liveStatus = Pref(read: { AOMMenuBarStatus.showsLive }, write: { AOMMenuBarStatus.showsLive = $0 })
+    private let pinned = Pref(read: { MainActor.assumeIsolated { AOMMenuBarStatus.pinned } },
+                              write: { choice in MainActor.assumeIsolated { AOMMenuBarStatus.setPinned(choice) } })
 
     var body: some View {
         AOMSection("AOM Menu") {
@@ -574,6 +577,21 @@ struct MenuBarAOMMenuPane: View {
                 Button("Edit…") { AOMMenuEditorNavigation.open() }.controlSize(.small)
             }
         }
+        // 7.42.2 (7.42.1 menu bar report): one running state and one chosen
+        // value beside AOM's icon; idle, the icon alone.
+        AOMSection("Beside AOM's Icon") {
+            AOMToggleRow("Show what is running",
+                         detail: "One at a time: recording, a muted mic, paused gestures, the next meeting, then Focus. Not repeated when it has its own icon",
+                         symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding)
+            AOMSettingRow("Always show", detail: "After what is running. Weather is the same switch as Weather › Inside AOM's icon",
+                          symbol: "pin") {
+                Picker("Always show", selection: pinned.binding) {
+                    ForEach(AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
+        .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
     }
 
     private var summary: String {

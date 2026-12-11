@@ -130,6 +130,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 7.31 (7.23 §3): clipboard items about to expire, counted on AOM's icon.
     private var expiryObserver: AnyCancellable?
     private var expiryTimer: Timer?
+    /// 7.42.2: what moves the running state beside AOM's icon.
+    private var liveStatusObservers: [AnyCancellable] = []
+    private var liveStatusTimer: Timer?
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
 
@@ -195,6 +198,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         suppressionObserver = TriggerSuppression.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateStatusIcon() }
+        observeLiveStatus()
         // Copies, pastes and removals change the count; a timer runs only
         // while some item carries an expiry (the hour window moves on its own).
         expiryObserver = ClipboardStore.shared.$entries
@@ -1148,8 +1152,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
         button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
         // 7.24: the weather inside AOM's icon when combined (Settings › Menu Bar › Weather).
-        let combined = MainActor.assumeIsolated { MenuBarWeather.shared.combinedText }
-        let title = Self.statusTitle(weather: combined)
+        // 7.42.2: then what is running now and the value kept there
+        // (Settings › Menu Bar › AOM Menu Bar Item).
+        let (live, pinned, pinnedText) = MainActor.assumeIsolated { () -> (AOMMenuBarStatus.Live?, AOMMenuBarStatus.Pinned, String?) in
+            let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
+            let pinned = AOMMenuBarStatus.pinned
+            return (live, pinned, AOMMenuBarStatus.pinnedText(pinned))
+        }
+        let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)
+        MainActor.assumeIsolated { scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned)) }
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         button.title = title
@@ -1157,7 +1168,45 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // (MenuBarWeather sets the same); a disabled-looking button washes
         // the temperature out.
         button.appearsDisabled = false
-        button.toolTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+        let expiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+        let tips = [live?.spoken, expiryTip].compactMap { $0 }
+        button.toolTip = tips.isEmpty ? nil : tips.joined(separator: " · ")
+        button.setAccessibilityLabel(live.map { "All of MacOS, \($0.spoken)" } ?? "All of MacOS")
+    }
+
+    /// 7.42.2: the recording's minutes, a mic muted or unmuted, a Focus
+    /// session starting or ending and the shelf's count redraw the title
+    /// when they change; nothing polls while AOM is idle.
+    @MainActor private func observeLiveStatus() {
+        liveStatusObservers.removeAll()
+        let redraw: () -> Void = { [weak self] in self?.updateStatusIcon() }
+        let recorder = ScreenRecordingService.shared
+        liveStatusObservers.append(recorder.$isRecording.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(recorder.$isPaused.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(recorder.$elapsedSeconds.map { $0 / 60 }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(MicMuteController.shared.$isMuted.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(AOMModuleStatusBoard.focus.objectWillChange
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(FilesShelfStore.shared.$items.map(\.count).removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
+    }
+
+    /// Minute counts (Focus, a meeting) and values that change without
+    /// telling AOM (volume, battery) are read again every 20 s, only while
+    /// one of them is beside the icon.
+    @MainActor private func scheduleLiveStatusRefresh(_ needed: Bool) {
+        guard needed else { liveStatusTimer?.invalidate(); liveStatusTimer = nil; return }
+        guard liveStatusTimer == nil else { return }
+        let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateStatusIcon() }
+        }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        liveStatusTimer = timer
     }
 
     /// Pure: the text after AOM's icon — the combined weather. (Expiring

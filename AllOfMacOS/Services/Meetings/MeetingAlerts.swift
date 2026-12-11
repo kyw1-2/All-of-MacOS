@@ -221,6 +221,17 @@ final class MeetingAlerts: NSObject {
         DispatchQueue.main.async { [weak self] in self?.tick() }
     }
 
+    /// 7.42.2: minutes to the next meeting inside the countdown window, for
+    /// AOM's own icon; nil when there is none (or no calendar access).
+    var minutesToNext: Int? {
+        let now = Date()
+        guard let event = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60) else { return nil }
+        return max(0, Int((event.start.timeIntervalSince(now) / 60).rounded(.up)))
+    }
+
+    /// The countdown has its own menu bar item right now.
+    var showsCountdownItem: Bool { statusItem != nil }
+
     private func updateStatus(_ text: String?) {
         guard let text else {
             if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }

@@ -148,6 +148,16 @@ enum FocusModule {
     /// the status board changes at every transition, so observing it is enough.
     static var isSessionActive: Bool { environment.session.timer.run != nil }
 
+    /// 7.42.2: whole minutes left (rounded up) for AOM's menu bar icon.
+    static var sessionMinutesLeft: (minutes: Int, paused: Bool)? {
+        let session = environment.session
+        guard let run = session.timer.run else { return nil }
+        return (Int((run.remaining(at: session.now) / 60).rounded(.up)), run.isPaused)
+    }
+
+    /// Focus draws its own countdown item (Focus › Show the countdown in the menu bar).
+    static var showsOwnCountdown: Bool { environment.settings.settings.showsMenuBarCountdown }
+
     /// 7.40: the menu bar panel's line for the live session — "18 min left",
     /// "Paused, 18 min left", "Short Break, 4 min left" — in minutes, since the
     /// panel reads it every 5 s (it said "Running" whatever the state).

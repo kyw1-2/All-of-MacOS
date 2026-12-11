@@ -33,6 +33,15 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
 
     var isShown: Bool { panel?.isVisible == true }
 
+    /// 7.42.2 (N02): the panel's own step back for Esc (clear the search,
+    /// close a tool's choices, …); true when it took one. Asked before the
+    /// window closes, so the key has one owner and does one thing.
+    var escapeStep: (() -> Bool)?
+
+    /// 7.42.2 (N08): the visible frame of the screen the icon is on, so the
+    /// panel's body scrolls by the same height the window is held to.
+    private(set) var screenVisibleFrame: CGRect = NSScreen.main?.visibleFrame ?? .zero
+
     /// Pure: under the status item, centred on it, kept inside the screen.
     static func frame(size: CGSize, under button: CGRect, visible: CGRect) -> CGRect {
         let x = min(max(visible.minX + 8, button.midX - size.width / 2), visible.maxX - size.width - 8)
@@ -67,6 +76,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
         let visible = (button.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        screenVisibleFrame = visible
         // The window grows to the content; only past the screen's bottom does the content scroll.
         size.height = min(size.height, Self.maxHeight(visible: visible))
         let panel = AOMStatusPanelWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -98,9 +108,14 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { self?.close() }
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard event.keyCode == 53, self?.panel?.isKeyWindow == true else { return event }
-            MainActor.assumeIsolated { self?.close() }
-            return nil
+            guard event.keyCode == 53, let self, self.panel?.isKeyWindow == true else { return event }
+            return MainActor.assumeIsolated {
+                // An input method composing text cancels the composition first.
+                if let editor = self.panel?.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+                if self.escapeStep?() == true { return nil }
+                self.close()
+                return nil
+            }
         }
     }
 
@@ -140,6 +155,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         overlay.release()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        escapeStep = nil
         guard let panel else { return }
         self.panel = nil
         panel.orderOut(nil)

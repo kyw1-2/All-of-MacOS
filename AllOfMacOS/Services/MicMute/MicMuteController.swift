@@ -421,6 +421,9 @@ final class MicMuteController: ObservableObject {
 
     // MARK: - Menu bar indicator
 
+    /// 7.42.2: the muted-mic icon is in the menu bar now.
+    var showsIndicator: Bool { statusItem != nil }
+
     private func updateIndicator() {
         let shouldShow = started && showsMenuBarIndicator && isMuted && hardware.deviceID() != nil
         if shouldShow {

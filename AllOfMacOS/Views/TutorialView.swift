@@ -32,6 +32,16 @@ struct TutorialOverlayView: View {
     /// "Not set" with the way to Settings in a sentence above.
     @State private var recordingRow: String?
     @State private var keyMonitor: Any?
+    /// 7.42.2: a recorded combination another AOM shortcut already holds,
+    /// waiting for Move or Cancel.
+    @State private var pendingMove: PendingMove?
+
+    struct PendingMove: Identifiable {
+        let shortcut: KeyboardShortcut
+        let target: WelcomeShortcutTarget
+        let owner: WelcomeShortcutTarget
+        var id: String { shortcut.displayString + target.name }
+    }
 
     private static let pageCount = 3
     /// A feature's module squircle: the Workspace tile size (design-336 b.7).
@@ -58,6 +68,14 @@ struct TutorialOverlayView: View {
                 .id(page)
                 AOMDivider()
                 controls
+                    .alert(item: $pendingMove) { move in
+                        Alert(title: Text("\(move.shortcut.displayString) is used by \(move.owner.name)"),
+                              message: Text("Move it to \(move.target.name)? \(move.owner.name) will have no shortcut until you set one."),
+                              primaryButton: .default(Text("Move")) {
+                                  WelcomeShortcutTarget.move(move.shortcut, to: move.target, from: move.owner)
+                              },
+                              secondaryButton: .cancel())
+                    }
             }
             .frame(width: AOMFeatureSize.welcomeWidth)
             // Glass chrome draws its own shadow; nothing is added on top (c.4).
@@ -180,13 +198,13 @@ struct TutorialOverlayView: View {
             AOMCardGroup {
                 shortcutRow("Capture an area", symbol: "viewfinder",
                             keys: CaptureShortcuts.shared.shortcut(for: .captureArea)?.displayString, first: true,
-                            record: { CaptureShortcuts.shared.setShortcut($0, for: .captureArea) })
+                            record: recorder(.capture(.captureArea)))
                 shortcutRow("Open the clipboard shelf", symbol: "doc.on.clipboard",
                             keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString,
-                            record: { ClipboardShortcuts.shared.setShortcut($0, for: .history) })
+                            record: recorder(.clipboard(.history)))
                 shortcutRow("Measure the screen", symbol: "ruler",
                             keys: CaptureShortcuts.shared.shortcut(for: .measureScreen)?.displayString,
-                            record: { CaptureShortcuts.shared.setShortcut($0, for: .measureScreen) })
+                            record: recorder(.capture(.measureScreen)))
                 shortcutRow("Search everything in AOM", symbol: "magnifyingglass",
                             keys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
             }
@@ -199,10 +217,32 @@ struct TutorialOverlayView: View {
         }
     }
 
+    /// 7.42.2: a recorded combination goes to `target` unless another AOM
+    /// shortcut holds it — then Move or Cancel is asked first.
+    private func recorder(_ target: WelcomeShortcutTarget) -> (KeyboardShortcut) -> Void {
+        { shortcut in
+            if let owner = WelcomeShortcutTarget.owner(of: shortcut, except: target) {
+                pendingMove = PendingMove(shortcut: shortcut, target: target, owner: owner)
+            } else {
+                target.set(shortcut)
+            }
+        }
+    }
+
     private func shortcutRow(_ title: String, symbol: String, keys: String?, first: Bool = false,
                              record: ((KeyboardShortcut) -> Void)? = nil) -> some View {
         AOMSettingRow(title, symbol: symbol, showsDivider: !first) {
-            if let keys, recordingRow != title { AOMKeycap(text: keys) } else if let record {
+            if let keys, recordingRow != title, let record {
+                // 7.42.2 (N04): a shortcut that is set changes the same way
+                // one that isn't is recorded — click its keys.
+                Button { startRecording(title, record) } label: { AOMKeycap(text: keys) }
+                    .buttonStyle(.plain)
+                    .help("Click, then press a new shortcut for \(title.lowercased())")
+                    .accessibilityLabel("Change shortcut for \(title), now \(keys)")
+            } else if let keys, recordingRow != title {
+                AOMKeycap(text: keys)
+                    .help("Change it in Settings › Shortcuts")
+            } else if let record {
                 Button(recordingRow == title ? "Press the Keys…" : "Record Shortcut") {
                     if recordingRow == title { stopRecording() } else { startRecording(title, record) }
                 }
@@ -282,5 +322,64 @@ struct TutorialOverlayView: View {
     private func finish() {
         UserDefaults.hasSeenTutorial = true
         isPresented = false
+    }
+}
+
+
+/// 7.42.2 (7.42.1 menu bar report, earlier item 2): a shortcut the welcome
+/// sets, and which other AOM shortcut already holds a combination — so one
+/// key never ends up with two owners.
+@MainActor
+enum WelcomeShortcutTarget: Equatable {
+    case capture(CaptureShortcutAction)
+    case clipboard(ClipboardShortcuts.Command)
+
+    var name: String {
+        switch self {
+        case .capture(let action): action.displayName
+        case .clipboard(let command): command.title
+        }
+    }
+
+    var current: KeyboardShortcut? {
+        switch self {
+        case .capture(let action): CaptureShortcuts.shared.shortcut(for: action)
+        case .clipboard(let command): ClipboardShortcuts.shared.shortcut(for: command)
+        }
+    }
+
+    func set(_ shortcut: KeyboardShortcut?) {
+        switch self {
+        case .capture(let action): CaptureShortcuts.shared.setShortcut(shortcut, for: action)
+        case .clipboard(let command): ClipboardShortcuts.shared.setShortcut(shortcut, for: command)
+        }
+    }
+
+    nonisolated static func same(_ a: KeyboardShortcut, _ b: KeyboardShortcut) -> Bool {
+        let mask: NSEvent.ModifierFlags = [.command, .option, .control, .shift, .function]
+        return a.keyCode == b.keyCode && a.modifiers.intersection(mask) == b.modifiers.intersection(mask)
+    }
+
+    /// The other capture or clipboard shortcut set to `shortcut`, if any.
+    static func owner(of shortcut: KeyboardShortcut, except target: WelcomeShortcutTarget) -> WelcomeShortcutTarget? {
+        let all = CaptureShortcutAction.allCases.map { WelcomeShortcutTarget.capture($0) }
+            + ClipboardShortcuts.Command.allCases.map { WelcomeShortcutTarget.clipboard($0) }
+        return all.first { $0 != target && $0.current.map { same($0, shortcut) } == true }
+    }
+
+    /// The holder lets go and `target` takes it. If `target` doesn't hold
+    /// it afterwards, both go back to what they had.
+    @discardableResult
+    static func move(_ shortcut: KeyboardShortcut, to target: WelcomeShortcutTarget, from owner: WelcomeShortcutTarget) -> Bool {
+        let previous = target.current
+        let ownerPrevious = owner.current
+        owner.set(nil)
+        target.set(shortcut)
+        guard target.current.map({ same($0, shortcut) }) == true else {
+            target.set(previous)
+            owner.set(ownerPrevious)
+            return false
+        }
+        return true
     }
 }

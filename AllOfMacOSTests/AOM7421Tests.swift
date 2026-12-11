@@ -102,7 +102,7 @@ final class AOM7421Tests: XCTestCase {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         XCTAssertTrue(panel.contains("@State private var selectedOption: Int?"))
         XCTAssertTrue(panel.contains("selectedOption = commands.isEmpty ? nil : 0"), "→ moves into the first choice")
-        XCTAssertTrue(panel.contains("if query.isEmpty, let commands = openCommands, !commands.isEmpty {"), "↑↓ move through the choices")
+        XCTAssertTrue(panel.contains("if queryIsBlank, let commands = openCommands, !commands.isEmpty {"), "↑↓ move through the choices")
         XCTAssertTrue(panel.contains("guard let option = selectedOption, commands.indices.contains(option) else { return }"),
                       "↩ with choices open runs the highlighted choice and never the tool behind it")
         XCTAssertTrue(panel.contains("closeMenuToModule()"), "← and Esc go back to the tool row")

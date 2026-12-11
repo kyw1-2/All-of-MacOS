@@ -39,6 +39,12 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var micMuted = false
     /// 6.7: sessions that are running now, shown as rows with their control.
     @Published var recording = false
+    /// 7.42.2: the recording's time ("04:32") and whether it is paused.
+    @Published var recordingElapsed = 0
+    @Published var recordingPaused = false
+    /// 7.42.2 (N05): gestures and shortcuts paused while the engine runs.
+    @Published var triggersPaused = false
+    @Published var shelfCount = 0
     @Published var keepAwakeRemaining: String?
     /// 7.11: whole minutes left on a timed Keep Awake (nil: off or until turned off).
     @Published var keepAwakeMinutesLeft: Int?
@@ -84,6 +90,10 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.focusDetail, FocusModule.sessionPanelDetail)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
+        set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
+        set(\.recordingPaused, ScreenRecordingService.shared.isPaused)
+        set(\.triggersPaused, TriggerSuppression.shared.isPaused)
+        set(\.shelfCount, FilesShelfStore.shared.items.count)
         refreshSound()
     }
 
@@ -176,6 +186,7 @@ struct AOMMenuBarPanel: View {
     var body: some View {
         AOMMenuBarCraftPanel(
             isEngineRunning: model.engineOn,
+            triggersPaused: model.triggersPaused,
             liveSessions: liveSessions,
             toggles: tiles,
             quickActions: menuStore.panelCommands().map { command in
@@ -188,6 +199,11 @@ struct AOMMenuBarPanel: View {
             quickPerRow: menuStore.layout.panel == nil ? 4 : AOMStatusMenuLayout.clampedPerRow(menuStore.layout.panelPerRow),
             launcherShortcutText: AOMLauncherShortcut.isRegistered ? AOMLauncherShortcut.current.displayString : nil,
             sound: soundStrip,
+            // 7.42.2 (menu bar report): the shelf is the second pinned row.
+            shelf: .init(count: model.shelfCount) {
+                actions.close()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { FilesShelfPanelController.shared.show() }
+            },
             recentClips: recentClips,
             idleChips: [
                 .init(id: "focus", title: "Focus", symbol: "timer", run: model.startFocus),
@@ -228,7 +244,8 @@ struct AOMMenuBarPanel: View {
         .onChange(of: clipboard.entries.isEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.30: only while something counts down or records (the timer used
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
-        .aomEvery(5, while: model.hasActiveSessions) { model.refresh() }
+        // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
+        .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
     }
 
     /// 7.28: the battery row and, when turned on, the month and world clocks (Dato).
@@ -309,24 +326,28 @@ struct AOMMenuBarPanel: View {
         return "\(Int(seconds / 86_400)) d"
     }
 
+    /// 7.42.2: in the menu bar's order — recording, a muted mic, Focus —
+    /// then Keep Awake. The first one's way out leads (Stop and Save).
     private var liveSessions: [AOMMenuBarCraftPanel.LiveSession] {
         var sessions: [AOMMenuBarCraftPanel.LiveSession] = []
         if model.recording {
-            sessions.append(.init(id: "rec", symbol: "record.circle", title: "Recording the screen", detail: "Stops and saves the clip",
-                                  tint: AOMColor.recording, stopLabel: "Stop", onStop: model.stopRecording))
+            let time = String(format: "%02d:%02d", model.recordingElapsed / 60, model.recordingElapsed % 60)
+            sessions.append(.init(id: "rec", symbol: model.recordingPaused ? "pause.circle.fill" : "record.circle",
+                                  title: model.recordingPaused ? "Recording paused" : "Recording the screen",
+                                  detail: time, tint: AOMColor.recording, stopLabel: "Stop and Save", onStop: model.stopRecording))
         }
-        if model.keepAwake {
-            sessions.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
-                                  detail: model.keepAwakeRemaining ?? "Until turned off", tint: AOMModule.focus.hue,
-                                  stopLabel: "Turn Off", onStop: model.toggleKeepAwake))
+        if model.micMuted {
+            sessions.append(.init(id: "mic", symbol: "mic.slash.fill", title: "Microphone muted", detail: "Every app hears silence",
+                                  tint: AOMColor.recording, stopLabel: "Unmute", onStop: model.toggleMic))
         }
         if model.focusRunning {
             sessions.append(.init(id: "focus", symbol: "timer", title: "Focus session", detail: model.focusDetail ?? "Running",
                                   tint: AOMModule.focus.hue, stopLabel: "End", onStop: model.endFocus))
         }
-        if model.micMuted {
-            sessions.append(.init(id: "mic", symbol: "mic.slash.fill", title: "Microphone muted", detail: "Every app hears silence",
-                                  tint: AOMColor.recording, stopLabel: "Unmute", onStop: model.toggleMic))
+        if model.keepAwake {
+            sessions.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
+                                  detail: model.keepAwakeRemaining ?? "Until turned off", tint: AOMModule.focus.hue,
+                                  stopLabel: "Turn Off", onStop: model.toggleKeepAwake))
         }
         return sessions
     }

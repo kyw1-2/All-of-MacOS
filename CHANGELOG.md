@@ -1,3 +1,24 @@
+## [7.42.2] - 2026-12-11 — What is running beside AOM's icon, a panel that shows its order, and keys that do what the screen shows
+
+From the 7.42.1 menu bar and shortcuts report: its three decisions and the findings N01–N08 that go with them.
+
+### Menu bar
+
+- **One running state and one chosen value beside AOM's icon**: idle, the icon stands alone. Recording adds "REC 04m" ("REC ❚❚" when paused), then in this order a muted microphone, paused gestures, the next meeting and Focus ("18m"); when the one on top ends, the next that still holds shows again. A state that has its own menu bar item (Focus's countdown, the meeting countdown, the muted-mic icon) isn't repeated. Settings › Menu Bar › AOM Menu adds Show what is running (on) and Always show: nothing, the weather (the same switch as Weather › Inside AOM's icon, so a combined weather stays), the Drop Shelf's count, the volume or the battery. Minute counts and the volume or battery are read every 20 s only while one of them is shown; nothing polls while AOM is idle.
+
+### Screens
+
+- **The panel shows its order**: while recording, the first row is the recording with its time and Stop and Save, ahead of a muted mic, Focus and Keep Awake. A tool's choices (Capture) open in place at the body's height with the way back, the choices and the keys, instead of growing the panel (558 → 699 pt). The Drop Shelf is a row under the sound output. The footer is Open All of MacOS and All Commands; Customize This Panel and Settings are in the header's …, and the pinned actions past the row are the row's own … (N07). Capture, an action, is no longer drawn like a switch that is off (N06). The header says "Running · gestures paused" when the icon shows the pause (N05).
+
+### Keyboard
+
+- **Return with nothing found searches the launcher (N01)**: the one row on screen, "Search … in the launcher", is the selection and Return runs it with the same text.
+- **Esc has one owner (N02)**: the panel's window closed on Esc before the field could step back. Now an input method's composition is cancelled first, then the search is cleared, then a tool's choices close, then the row selection goes, and only then the panel closes.
+- **The Launcher button shows ⌘K (N03)**: it showed the launcher's global key while ⌘K is what works in the panel; the global key is in its tooltip, and what is typed goes to the launcher.
+- **Blank is blank (earlier item 1)**: spaces, tabs and new lines alone are no search for the keys as for the screen, and the result the arrows reach stays in view.
+- **Welcome shortcuts change in place and never get two owners (N04, earlier item 2)**: clicking a set shortcut records a new one; a combination another capture or clipboard shortcut holds asks Move or Cancel, and a move that doesn't hold restores both.
+- **The panel scrolls by the icon's screen (N08)**: its body used the main screen's height while the window used the icon's.
+
 ## [7.42.1] - 2026-12-11 — No wait after launch, and the 7.42.0 report's first UI batch
 
 From the 7.42.0 UI/UX and startup report: P0 and U01 to U04. U05 onwards are left for their own releases.

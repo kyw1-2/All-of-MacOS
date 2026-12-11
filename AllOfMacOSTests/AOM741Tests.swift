@@ -97,7 +97,9 @@ final class AOM741Tests: XCTestCase {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         XCTAssertTrue(panel.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)\n                        .contentShape(Rectangle())"),
                       "the mute button")
-        XCTAssertTrue(panel.contains(".frame(width: 26, height: 24)\n                // 7.41: the frame is the button, not only the glyph (13 × 13).\n                .contentShape(Rectangle())"))
+        // 7.42.2: the footer's icon buttons became the header's … menu; its 26 × 24 frame is the target.
+        XCTAssertTrue(panel.contains("Image(systemName: \"ellipsis.circle\")"))
+        XCTAssertTrue(panel.contains(".frame(width: 26, height: 24)\n                    .contentShape(Rectangle())"))
     }
 
     // MARK: Menu Bar (M1)

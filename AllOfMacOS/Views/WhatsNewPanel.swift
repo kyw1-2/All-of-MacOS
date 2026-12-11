@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.42.2
+        Item(version: "7.42.2", symbol: "menubar.rectangle", title: "What Is Running, Beside AOM's Icon",
+             detail: "A recording shows REC 04m, Focus 18m, and the icon stands alone when nothing runs. Keep one value there too: the weather, the shelf, the volume or the battery (Settings › Menu Bar › AOM Menu).",
+             note: "New"),
+        Item(version: "7.42.2", symbol: "rectangle.portrait.topthird.inset.filled", title: "A Panel That Shows Its Order",
+             detail: "Stop and Save leads while you record, a tool's choices open in place, the Drop Shelf sits under the sound output, and the bottom says Open All of MacOS and All Commands.",
+             note: "Changed"),
+        Item(version: "7.42.2", symbol: "keyboard", title: "Keys That Do What You See",
+             detail: "Return with nothing found searches the launcher, Esc steps back one level at a time, the Launcher button shows ⌘K, and a welcome shortcut another action uses asks to move.",
+             note: "Fixed"),
         // 7.42.1
         Item(version: "7.42.1", symbol: "bolt", title: "No Wait After Launch",
              detail: "With a long clipboard history, the window answered only after up to half a minute while old copies were checked for passwords and keys. That check now runs in the background.",
