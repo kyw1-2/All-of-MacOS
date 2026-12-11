@@ -89,6 +89,20 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     static var activatesApp: Bool { UserDefaults.standard.bool(forKey: "AOMLauncherActivatesApp") }
 
+    /// 7.42.3: AOM becomes the active app as well when the app in front is a
+    /// pinned window's — a window AOM itself raised and activated — so the
+    /// typing comes to the launcher and not to that app (KakaoTalk pinned).
+    static func activates(setting: Bool, frontIsPinnedApp: Bool) -> Bool { setting || frontIsPinnedApp }
+
+    private var activatesForShow: Bool {
+        Self.activates(setting: Self.activatesApp,
+                       frontIsPinnedApp: previousApp.map { WindowPinningService.shared.pinsApp(pid: $0.processIdentifier) } ?? false)
+    }
+
+    /// 7.42.3: one level above `.floating`, where pinned windows float, so a
+    /// pin that appears while the launcher is open never covers it.
+    static let panelLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+
     func toggle() { isVisible ? dismiss(restoringFocus: true) : show() }
 
     /// 6.11: opens straight on a screen (System Tools' Kill Apps…).
@@ -164,7 +178,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             panel.appearance = AOMLauncherAppearance.shared.shown.appearance
             place(panel)
             panel.alphaValue = 0
-            if Self.activatesApp || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
+            if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
             panel.makeKeyAndOrderFront(nil)
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = PresetManager.isUIPreview ? 0 : QuickCommandPalette.reducesMotion ? 0.05 : 0.12
@@ -195,7 +209,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // so AOM's own window never jumps forward behind the launcher.
         // `defaults write com.kyw.allofmacos AOMLauncherActivatesApp -bool true`
         // activates AOM as well, should typing ever not reach the panel.
-        if Self.activatesApp || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
+        if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
         panel.makeKeyAndOrderFront(nil)
         // A hotkey's command decides first whether the panel is seen at all.
         if runItem != nil { watchClicksOutside(); return }
@@ -301,7 +315,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                                      styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                                      backing: .buffered, defer: false)
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = Self.panelLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.backgroundColor = .clear
         panel.isOpaque = false

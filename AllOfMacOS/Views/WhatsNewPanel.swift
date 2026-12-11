@@ -28,6 +28,10 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.42.3
+        Item(version: "7.42.3", symbol: "pin", title: "A Pinned Window Doesn't Take Your Typing",
+             detail: "With a window pinned, the cursor passing over it no longer leaves its app in front: the launcher gets what you type, and the mouse's Back reaches the browser. A click or a key inside the pin keeps it in front as before.",
+             note: "Fixed"),
         // 7.42.2
         Item(version: "7.42.2", symbol: "menubar.rectangle", title: "What Is Running, Beside AOM's Icon",
              detail: "A recording shows REC 04m, Focus 18m, and the icon stands alone when nothing runs. Keep one value there too: the weather, the shelf, the volume or the battery (Settings › Menu Bar › AOM Menu).",

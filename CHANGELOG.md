@@ -1,3 +1,10 @@
+## [7.42.3] - 2026-12-11 — A pinned window doesn't take the launcher's typing or the mouse's Back
+
+### Fixed
+
+- **The launcher took the typing over a pinned window**: with KakaoTalk pinned, the launcher showed and the keys went to KakaoTalk. Pins activate on hover (the default), and that could bring the pinned app forward while the launcher was up. Now no AOM overlay (the launcher, the menu bar panel, the shelves, the switcher) lets a hover activate a pin, the launcher floats one level above pins, and over a pinned window's app it makes AOM active so the keys come to it.
+- **The mouse's Back (⌘[) went to the pinned app**: the UGREEN side button's Back ran every time, but its ⌘[ went to whatever app was in front, and the cursor crossing the pinned window on its way had left KakaoTalk there; the keyboard's ⌘[, pressed with the browser in front, worked. A hover that only passed over a pin now gives the front app back when the cursor leaves; a click or a key inside the pin keeps its app in front as before.
+
 ## [7.42.2] - 2026-12-11 — What is running beside AOM's icon, a panel that shows its order, and keys that do what the screen shows
 
 From the 7.42.1 menu bar and shortcuts report: its three decisions and the findings N01–N08 that go with them.

@@ -23,6 +23,10 @@ final class WindowPinningService: NSObject, ObservableObject {
     private let snapshotPoller = WindowPinSnapshotPoller<WindowPinSnapshot>()
     private var observers: [NSObjectProtocol] = []
     private var activePinID: CGWindowID?
+    /// 7.42.3: the app in front before the cursor's hover brought a pin's app
+    /// forward, and when; given back when the cursor leaves without a click
+    /// or a key inside the pin.
+    private var hoverReturn: (app: NSRunningApplication, pinID: CGWindowID, since: TimeInterval)?
     /// Monotonic (`systemUptime`): a wall-clock change must not move these deadlines.
     private var activationDeadline: TimeInterval = 0
     private var pendingIDs = Set<CGWindowID>()
@@ -197,8 +201,15 @@ final class WindowPinningService: NSObject, ObservableObject {
         if let selection, SelectionOverlayController.activeController === selection { SelectionOverlayController.cancelActive() }
     }
 
-    func activate(_ pin: LivePinnedWindow) {
+    /// 7.42.3: an AOM overlay that takes typing is on screen.
+    static var overlayHoldsKeys: Bool { AOMOverlayCoordinator.shared.activeSurface != nil }
+
+    /// Whether `pid` is the app of a live pinned window.
+    func pinsApp(pid: pid_t) -> Bool { pins.contains { !$0.isClosed && $0.target.pid == pid } }
+
+    func activate(_ pin: LivePinnedWindow, byHover: Bool = false) {
         guard !pin.isClosed, !pin.isPaused, AXIsProcessTrusted(), !ScreenLock.isLocked else { return }
+        let before = NSWorkspace.shared.frontmostApplication
         guard let app = NSRunningApplication(processIdentifier: pin.target.pid), !app.isTerminated else { unpin(pin.id); return }
         snapshotPoller.invalidate()
         guard pin.restoreSource(defaults: defaults) else { report("The source window could not be restored."); return }
@@ -213,9 +224,36 @@ final class WindowPinningService: NSObject, ObservableObject {
         }
         activePinID = pin.id
         activationDeadline = ProcessInfo.processInfo.systemUptime + 0.5
+        if byHover, let before, before.processIdentifier != pin.target.pid,
+           before.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            hoverReturn = (before, pin.id, ProcessInfo.processInfo.systemUptime)
+        } else { hoverReturn = nil }
         pin.wasMouseInside = true
         pin.update(frame: pin.frame, options: options, visible: true, interacting: true, ducked: false)
         tick()
+    }
+
+    /// Pure: a hover that brought a pin's app forward is given back when no
+    /// click or key came since — the cursor only passed over the pin.
+    nonisolated static func returnsFocus(secondsSinceHover: TimeInterval, secondsSinceClick: TimeInterval,
+                                         secondsSinceKey: TimeInterval) -> Bool {
+        secondsSinceClick > secondsSinceHover && secondsSinceKey > secondsSinceHover
+    }
+
+    /// 7.42.3: the cursor crossed the pinned KakaoTalk on its way to the
+    /// browser, KakaoTalk stayed in front, and the mouse's Back (⌘[) and the
+    /// launcher's typing went to it.
+    private func returnFocusAfterHover(from pin: LivePinnedWindow) {
+        guard let hover = hoverReturn, hover.pinID == pin.id else { return }
+        hoverReturn = nil
+        let since = ProcessInfo.processInfo.systemUptime - hover.since
+        func idle(_ type: CGEventType) -> TimeInterval { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) }
+        guard Self.returnsFocus(secondsSinceHover: since,
+                                secondsSinceClick: min(idle(.leftMouseDown), idle(.rightMouseDown), idle(.otherMouseDown)),
+                                secondsSinceKey: idle(.keyDown)),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pin.target.pid,
+              !hover.app.isTerminated else { return }
+        _ = hover.app.activate(options: [])
     }
 
     func togglePause(_ pin: LivePinnedWindow) {
@@ -368,9 +406,13 @@ final class WindowPinningService: NSObject, ObservableObject {
             let focused = WindowManager.shared.captureTarget(pid: active.target.pid)
             let lostFocus = NSWorkspace.shared.frontmostApplication?.processIdentifier != active.target.pid ||
                 (focused.map { !CFEqual($0.window, active.target.window) } ?? true)
-            if !active.frame.contains(mouse) || (ProcessInfo.processInfo.systemUptime > activationDeadline && lostFocus) { activePinID = nil }
+            if !active.frame.contains(mouse) || (ProcessInfo.processInfo.systemUptime > activationDeadline && lostFocus) {
+                activePinID = nil
+                if !active.frame.contains(mouse) { returnFocusAfterHover(from: active) }
+            }
         }
         let activeFrame = pins.first(where: { $0.id == activePinID })?.frame
+        let overlayHoldsKeys = Self.overlayHoldsKeys
         for pin in pins {
             guard let item = byID[pin.id], item.pid == pin.target.pid,
                   let app = NSRunningApplication(processIdentifier: pin.target.pid), !app.isTerminated else { unpin(pin.id); continue }
@@ -383,7 +425,11 @@ final class WindowPinningService: NSObject, ObservableObject {
                 NSScreen.screens.contains { $0.frame.intersects(frame) } && frame.width > 0 && frame.height > 0
             let inside = frame.contains(mouse)
             let ducked = pin.id != activePinID && WindowPinningGeometry.shouldDuck(frame, activeFrame: activeFrame, enabled: options.duckOverlappingWindows)
-            let shouldActivate = visible && !pin.isPaused && !ducked && !isChoosingWindow && !SelectionOverlayController.isActive &&
+            // 7.42.3: while the launcher, the menu bar panel or another AOM
+            // overlay holds the keyboard, passing over a pin doesn't bring
+            // its app forward — the typing went to the pinned KakaoTalk
+            // instead of the launcher above it.
+            let shouldActivate = visible && !overlayHoldsKeys && !pin.isPaused && !ducked && !isChoosingWindow && !SelectionOverlayController.isActive &&
                 options.activation == .hover && inside && !pin.wasMouseInside && !pin.controls.frame.contains(mouse) &&
                 NSEvent.pressedMouseButtons == 0
             pin.wasMouseInside = inside
@@ -394,7 +440,7 @@ final class WindowPinningService: NSObject, ObservableObject {
                 }
             } else { _ = pin.restoreSource(defaults: defaults) }
             pin.update(frame: frame, options: options, visible: visible, interacting: pin.id == activePinID, ducked: ducked)
-            if shouldActivate { activate(pin); return }
+            if shouldActivate { activate(pin, byHover: true); return }
         }
     }
 
