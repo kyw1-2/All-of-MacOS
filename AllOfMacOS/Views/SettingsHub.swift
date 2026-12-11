@@ -31,6 +31,18 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 7.42.1 (startup report U04): the sidebar's name. In a 900 pt window
+    /// the sidebar showed "Windows &…" and "Typing & In…"; the two new panes
+    /// take one word there, and the pane's title, the tooltip, VoiceOver
+    /// and search keep the full name.
+    var sidebarTitle: String {
+        switch self {
+        case .windows: "Windows"
+        case .input: "Typing"
+        default: title
+        }
+    }
+
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
@@ -948,9 +960,11 @@ struct SettingsHubView: View {
             ForEach(SettingsCategory.allCases) { cat in
                 HStack(spacing: AOMSpace.x2) {
                     // 5.0: System Settings' coloured row icons, like the main sidebar.
-                    Label { Text(cat.title) } icon: {
+                    Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
                         AOMAppIcon(cat.identity, size: AOMIcon.identityRow)
                     }
+                    .help(cat.title)
+                    .accessibilityLabel(cat.title)
                     Spacer(minLength: 0)
                     if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
                 }

@@ -28,6 +28,13 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.42.1
+        Item(version: "7.42.1", symbol: "bolt", title: "No Wait After Launch",
+             detail: "With a long clipboard history, the window answered only after up to half a minute while old copies were checked for passwords and keys. That check now runs in the background.",
+             module: .clipboard, note: "Fixed"),
+        Item(version: "7.42.1", symbol: "keyboard", title: "Arrow Keys in the Panel's Choices",
+             detail: "In the menu bar panel, → moves into a tool's choices, ↑ ↓ pick one, Return runs it and ← or Esc go back to the tool. Settings shows Windows and Typing whole in a narrow sidebar, and the main sidebar's group titles are easier to read.",
+             note: "Fixed"),
         // 7.42.0
         Item(version: "7.42.0", symbol: "command", title: "The Right Shortcuts in the Launcher",
              detail: "Go to a page in ⌘K shows the ⌘ number the View menu really uses, in sidebar order. Help › Keyboard Shortcuts and Show Cheat Sheet open them from the main window.",

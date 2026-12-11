@@ -728,6 +728,35 @@ final class ClipboardIntelligence {
         }
     }
 
+    /// 7.42.1: the verdict already made for this version of the item, or
+    /// nil. Never classifies, so it costs a hash and a dictionary read.
+    func cachedClass(_ entry: ClipboardEntry) -> ClipboardItemClass? {
+        guard let cached = classCache[entry.id], cached.digest == Self.verdictKey(entry) else { return nil }
+        return cached.value
+    }
+
+    /// 7.42.1 (7.42.0 startup report, P0): classifies `entries` off the main
+    /// thread with the same classifier and the same key as `itemClass`, and
+    /// returns once the verdicts are in the cache. Reading an item's text
+    /// back from its encrypted blob is what made the launch trim take the
+    /// main thread for 20 s and more on a 600-item history.
+    func classifyInBackground(_ entries: [ClipboardEntry]) async {
+        let pending = entries.filter { cachedClass($0) == nil }
+        guard !pending.isEmpty else { return }
+        let classify = classifier
+        let verdicts = await Task.detached(priority: .utility) {
+            pending.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
+        }.value
+        // A verdict the main thread made meanwhile is never replaced.
+        for verdict in verdicts where classCache[verdict.id] == nil {
+            classCache[verdict.id] = (verdict.digest, verdict.value)
+        }
+        pruneCachesIfNeeded()
+    }
+
+    /// Drops every verdict, as a relaunch does (tests).
+    func forgetClasses() { classCache.removeAll() }
+
     func itemClass(_ entry: ClipboardEntry) -> ClipboardItemClass {
         let digest = Self.verdictKey(entry)
         if let cached = classCache[entry.id], cached.digest == digest { return cached.value }

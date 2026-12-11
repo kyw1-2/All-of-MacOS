@@ -207,7 +207,13 @@ struct FilesShelfSection: View {
             if shelf.items.isEmpty {
                 // 7.36: Show Drop Shelf is the page header's action; the same
                 // choice isn't offered again here.
-                AOMInlineEmpty(symbol: "tray", message: "Empty. Drop files here, or shake while dragging.")
+                // 7.42.1 (startup report U01): the hint names only the ways
+                // that are on, and Add Files… works with none of them.
+                AOMInlineEmpty(symbol: "tray",
+                               message: Self.emptyMessage(shake: settings.shakeOpensShelf,
+                                                          shift: settings.shiftOpensShelf,
+                                                          edge: settings.edgeOpensShelf),
+                               actionTitle: "Add Files…", action: chooseFiles)
             } else {
                 let items = Array(shelf.items.prefix(6))
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -241,6 +247,36 @@ struct FilesShelfSection: View {
             toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
             return true
         } isTargeted: { targeted = $0 }
+    }
+
+    /// What an empty shelf says: dropping here always works; a drag gesture
+    /// is named only when it is on in How the Shelf Opens.
+    static func emptyMessage(shake: Bool, shift: Bool, edge: Bool) -> String {
+        var ways: [String] = []
+        if shake { ways.append("shake while dragging") }
+        if shift { ways.append("press ⇧ while dragging") }
+        if edge { ways.append("drag to a screen edge") }
+        guard !ways.isEmpty else { return "Empty. Drop files here, or choose Add Files…" }
+        let last = ways.removeLast()
+        let joined = ways.isEmpty ? last : ways.joined(separator: ", ") + (ways.count > 1 ? ", or " : " or ") + last
+        return "Empty. Drop files here, or \(joined) to open the shelf."
+    }
+
+    private func chooseFiles() {
+        guard !PresetManager.isUIPreview else { return }
+        let open = NSOpenPanel()
+        open.canChooseFiles = true
+        open.canChooseDirectories = true
+        open.allowsMultipleSelection = true
+        open.prompt = "Add to Shelf"
+        open.begin { response in
+            guard response == .OK, !open.urls.isEmpty else { return }
+            let files = open.urls
+            MainActor.assumeIsolated {
+                shelf.add(files)
+                toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
+            }
+        }
     }
 
     /// Off the shelf only; the files stay. The shelf's own received files go

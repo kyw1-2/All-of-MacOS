@@ -235,6 +235,14 @@ struct AOMSidebar: View, Equatable {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
+    /// 7.42.1 (startup report U02): the sidebar's group titles measured
+    /// 1.88:1 (light) and 2.69:1 (dark) in the system's header ink; guide ink
+    /// is 4.5:1 or more on the sidebar in both, and stronger with Increase
+    /// Contrast. The pages' own colours stay on their icons.
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title).foregroundStyle(AOMColor.textGuide)
+    }
+
     var body: some View {
         List(selection: selection) {
             navigationItem(.home)
@@ -243,16 +251,16 @@ struct AOMSidebar: View, Equatable {
             // (or selected) twice; ⌘1–9 and the route ids don't change.
             let pinned = favorites
             if !pinned.isEmpty {
-                Section("Favorites") {
+                Section {
                     ForEach(pinned) { tab in navigationItem(tab) }
-                }
+                } header: { sectionHeader("Favorites") }
             }
             ForEach(AOMFeatureGroup.allCases) { group in
                 let tabs = group.tabs.filter { ($0 != .insights || showsActivity || selected == .insights) && !pinned.contains($0) }
                 if !tabs.isEmpty {
-                    Section(group.rawValue) {
+                    Section {
                         ForEach(tabs) { tab in navigationItem(tab) }
-                    }
+                    } header: { sectionHeader(group.rawValue) }
                 }
             }
         }

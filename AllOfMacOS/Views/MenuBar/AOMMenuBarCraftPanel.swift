@@ -123,6 +123,9 @@ struct AOMMenuBarCraftPanel: View {
     /// 7.42 (U-05): with the field empty, ↑↓ move through the tool rows,
     /// ↩ turns the selected one on or off and → opens its choices.
     @State private var selectedModule: Int?
+    /// 7.42.1 (startup report U03): with a tool's choices open, ↑↓ and ↩
+    /// act on its choices, not on the tool rows behind them.
+    @State private var selectedOption: Int?
     /// 7.24.1 (agy §6.1-1): the newest copy only, unless opened — the panel
     /// stays under 560 pt even on a laptop with the battery row.
     @AppStorage("AOMPanelClipsExpanded") private var clipsExpanded = false
@@ -233,18 +236,19 @@ struct AOMMenuBarCraftPanel: View {
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.rightArrow) {
                     guard query.isEmpty, let index = selectedModule, toggles.indices.contains(index),
-                          toggles[index].menu != nil else { return .ignored }
-                    toggleMenu(toggles[index].id)
+                          let commands = toggles[index].menu else { return .ignored }
+                    if openMenu != toggles[index].id { toggleMenu(toggles[index].id) }
+                    selectedOption = commands.isEmpty ? nil : 0
                     return .handled
                 }
                 .onKeyPress(.leftArrow) {
                     guard query.isEmpty, openMenu != nil else { return .ignored }
-                    toggleMenu(nil)
+                    closeMenuToModule()
                     return .handled
                 }
                 .onKeyPress(.escape) {
                     if query.isEmpty, openMenu == nil, selectedModule == nil { return .ignored }
-                    if !query.isEmpty { query = "" } else if openMenu != nil { toggleMenu(nil) } else { selectedModule = nil }
+                    if !query.isEmpty { query = "" } else if openMenu != nil { closeMenuToModule() } else { selectedModule = nil }
                     return .handled
                 }
                 .accessibilityLabel("Search the panel")
@@ -263,7 +267,25 @@ struct AOMMenuBarCraftPanel: View {
         .background(AOMMenuBarPanelStyle.controlFill, in: AOMMenuBarPanelStyle.row)
     }
 
+    /// The choices of the open tool, if any.
+    private var openCommands: [AOMFeatureCommand]? {
+        guard let openMenu else { return nil }
+        return toggles.first { $0.id == openMenu }?.menu
+    }
+
+    /// ← and Esc from the choices: they close, and the tool whose choices
+    /// they were is the selected row again.
+    private func closeMenuToModule() {
+        if let openMenu, let index = toggles.firstIndex(where: { $0.id == openMenu }) { selectedModule = index }
+        toggleMenu(nil)
+    }
+
     private func move(_ delta: Int) {
+        if query.isEmpty, let commands = openCommands, !commands.isEmpty {
+            let count = commands.count
+            selectedOption = selectedOption.map { ($0 + delta + count) % count } ?? (delta > 0 ? 0 : count - 1)
+            return
+        }
         if query.isEmpty {
             let count = toggles.count
             guard count > 0 else { return }
@@ -277,6 +299,15 @@ struct AOMMenuBarCraftPanel: View {
 
     private func runSelected() {
         if query.isEmpty {
+            // With choices open, ↩ runs the highlighted choice and nothing
+            // else: never the tool row behind it.
+            if let commands = openCommands {
+                guard let option = selectedOption, commands.indices.contains(option) else { return }
+                let command = commands[option]
+                toggleMenu(nil)
+                onCommand(command)
+                return
+            }
             if let index = selectedModule, toggles.indices.contains(index) { badgeAction(toggles[index]) }
             return
         }
@@ -675,6 +706,7 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     private func toggleMenu(_ id: String?) {
+        selectedOption = nil
         withAnimation(AOMCraftMotion.resolve(AOMCraftMotion.crossfade, reduceMotion: AOMMotion.systemReduceMotion)) {
             openMenu = id
         }
@@ -701,9 +733,9 @@ struct AOMMenuBarCraftPanel: View {
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 2)
-            ForEach(commands) { command in
+            ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
                 Button {
-                    openMenu = nil
+                    toggleMenu(nil)
                     onCommand(command)
                 } label: {
                     HStack(spacing: 8) {
@@ -717,6 +749,9 @@ struct AOMMenuBarCraftPanel: View {
                 }
                 .buttonStyle(.plain)
                 .aomCalmHover(radius: 7)
+                .background(selectedOption == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
+                            in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.selectionRadius, style: .continuous))
+                .accessibilityAddTraits(selectedOption == index ? .isSelected : [])
             }
         }
         .padding(8)

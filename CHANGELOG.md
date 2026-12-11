@@ -1,3 +1,21 @@
+## [7.42.1] - 2026-12-11 — No wait after launch, and the 7.42.0 report's first UI batch
+
+From the 7.42.0 UI/UX and startup report: P0 and U01 to U04. U05 onwards are left for their own releases.
+
+### Performance
+
+- **The window answers at once with a long clipboard history (P0)**: at launch the clipboard trim asked for a secret verdict on every unpinned item older than the secret lifetime, and each verdict read, decrypted and scanned the item's text on the main thread. On an M1 with 622 items that held the app for 24.6 s after the window appeared (⌘1 to Workspace), and 91.2% of the main thread's samples were in `trim → itemClass → containsSecret`. The old items are now classified in the background with the same classifier and cache key (`ClipboardIntelligence.classifyInBackground`); until the verdicts are in, the trim removes only what it can decide without them (an item's own expiry, the age limit) and the item and storage limits wait, so they never push out an item a secret's removal would have kept. The trim after the sweep runs on the history as it is then, so an item copied, edited or pinned meanwhile is judged as it is now, and removals still go to Undo Delete.
+
+### Screens
+
+- **The empty shelf names only the gestures that are on (U01)**: it said "shake while dragging" even with every gesture off. It now names shake, ⇧ or the screen edge only when they are on in How the Shelf Opens, and has Add Files….
+- **The panel's keys follow its open choices (U03)**: → opens a tool's choices and moves to the first, ↑ ↓ move through them, Return runs the highlighted one (never the tool behind it), and ← or Esc close them with the tool selected again. The highlighted choice is marked selected for VoiceOver.
+- **Settings' new panes fit the sidebar (U04)**: in a 900 pt window the sidebar read "Windows &…" and "Typing & In…". They are Windows and Typing there; the pane's title, its tooltip, VoiceOver and search keep Windows & Gestures and Typing & Input.
+
+### Accessibility
+
+- **Sidebar group titles at 4.5:1 (U02)**: Workspace's Capture & Collect and the other group titles measured 1.88:1 (light) and 2.69:1 (dark) in the system's header ink; they use the guide color.
+
 ## [7.42.0] - 2026-12-11 — The launcher's real shortcuts, smaller Settings panes, a menu bar panel for the keyboard, and captions you can read
 
 From the 7.41.0 UI/UX specification (U-01 to U-13). U-14 (spacing tokens) and U-15 (Korean localisation) are left for their own releases.

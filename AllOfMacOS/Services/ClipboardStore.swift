@@ -1245,8 +1245,21 @@ final class ClipboardStore: ObservableObject {
     private func trim(collectingRemoved: Bool = false) -> [ClipboardEntry] {
         // Retention limits cover history only. Pinboards are explicit durable
         // collections and are never silently evicted to make room for history.
-        let plan = Self.removalPlan(entries, limits: settings.bounded, now: now(),
-                                    isSecret: { ClipboardIntelligence.shared.itemClass($0) == .secret })
+        let intelligence = ClipboardIntelligence.shared
+        var limits = settings.bounded
+        let isSecret: (ClipboardEntry) -> Bool
+        if secretSweep != nil {
+            // 7.42.1: while the launch sweep classifies old items in the
+            // background, only verdicts already made count, and the item and
+            // storage limits wait for the sweep, so they never push out an
+            // item a secret's removal would have kept.
+            isSecret = { intelligence.cachedClass($0) == .secret }
+            limits.maxEntries = .max
+            limits.maxBytes = .max
+        } else {
+            isSecret = { intelligence.itemClass($0) == .secret }
+        }
+        let plan = Self.removalPlan(entries, limits: limits, now: now(), isSecret: isSecret)
         // Mutating the published array re-renders an open panel, so only
         // touch it when something actually leaves.
         guard !plan.isEmpty else { return [] }
@@ -1256,7 +1269,7 @@ final class ClipboardStore: ObservableObject {
         // limits would have kept, so those go to Undo Delete.
         if !collectingRemoved {
             let early = entries.filter { removed.contains($0.id)
-                && ($0.expiresAt != nil || ClipboardIntelligence.shared.itemClass($0) == .secret) }
+                && ($0.expiresAt != nil || isSecret($0)) }
             if !early.isEmpty { rememberDeletion(early) }
         }
         entries.removeAll { removed.contains($0.id) }
@@ -1647,10 +1660,49 @@ final class ClipboardStore: ObservableObject {
             handleStorageFailure(error)
         }
         isLoading = false
+        startSecretSweep()
         trim()
         if pendingSave { scheduleSave() }
         scheduleImageIndexing()
     }
+
+    /// 7.42.1 (7.42.0 startup report, P0): the launch sweep. The secret
+    /// lifetime needs a verdict for every unpinned item older than it, and
+    /// making one reads, decrypts and scans the item's text; on a 622-item
+    /// history that held the main thread 24.6 s after the window appeared.
+    /// The old items are classified in the background instead, and the trim
+    /// that follows runs on the history as it is then, so an item copied,
+    /// edited or pinned during the sweep is judged as it is now.
+    private var secretSweep: Task<Void, Never>?
+
+    private func startSecretSweep() {
+        secretSweep?.cancel()
+        secretSweep = nil
+        let limits = settings.bounded
+        guard limits.secretLifetimeHours > 0 else { return }
+        let date = now()
+        let secretCutoff = date.addingTimeInterval(-Double(limits.secretLifetimeHours) * 3_600)
+        let ageCutoff = limits.retentionDays > 0 ? date.addingTimeInterval(-Double(limits.retentionDays) * 86_400) : nil
+        let intelligence = ClipboardIntelligence.shared
+        // Items the expiry or the age limit removes anyway need no verdict.
+        let candidates = entries.filter { entry in
+            entry.pinboardIDs.isEmpty && entry.lastCopiedAt < secretCutoff && !entry.hasExpired(at: date)
+                && !(ageCutoff.map { entry.lastCopiedAt < $0 } ?? false) && intelligence.cachedClass(entry) == nil
+        }
+        guard !candidates.isEmpty else { return }
+        secretSweep = Task { [weak self] in
+            await intelligence.classifyInBackground(candidates)
+            guard !Task.isCancelled, let self else { return }
+            self.secretSweep = nil
+            self.trim()
+        }
+    }
+
+    /// Whether the launch sweep is still classifying old items (tests).
+    var isSweepingSecrets: Bool { secretSweep != nil }
+
+    /// Waits for the launch sweep and the trim after it (tests).
+    func finishSecretSweep() async { await secretSweep?.value }
 
     /// Classifies a failed archive read. A locked or temporarily unavailable
     /// login Keychain is transient: reading can succeed later, so the existing
