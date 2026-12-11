@@ -40,7 +40,7 @@ struct TutorialOverlayView: View {
         let shortcut: KeyboardShortcut
         let target: WelcomeShortcutTarget
         let owner: WelcomeShortcutTarget
-        var id: String { shortcut.displayString + target.name }
+        let id = UUID()
     }
 
     private static let pageCount = 3
