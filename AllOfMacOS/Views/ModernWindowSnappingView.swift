@@ -1069,23 +1069,32 @@ private struct SnapLayoutChip: View {
 
     var body: some View {
         Button(action: onExecute) {
-            HStack(spacing: AOMSpace.x2) {
+            // 7.46: each layout is an object tile: its diagram on a card, the
+            // name under it; the pointer and the keyboard preview it.
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 AOMLayoutDiagram(layout: layout, highlighted: isHovered)
-                    .frame(width: compact ? TilingGalleryMetrics.chipDiagramCompact : TilingGalleryMetrics.chipDiagram)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: compact ? TilingGalleryMetrics.chipDiagramCompact : TilingGalleryMetrics.chipDiagram + AOMSpace.x2)
+                    .padding(AOMSpace.x1)
+                    .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                            .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
+                    }
+                    .shadow(color: .black.opacity(isHovered ? 0.10 : 0.04), radius: isHovered ? 4 : 1, y: 1)
                 if !compact {
                     Text(title)
                         .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(isHovered ? Color.accentColor : AOMColor.text)
+                        .foregroundStyle(AOMColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                    Spacer(minLength: 0)
                 }
             }
-            .padding(.horizontal, compact ? AOMSpace.x1 : AOMSpace.x2)
-            .frame(maxWidth: .infinity, minHeight: compact ? AOMSize.rowSingle : AOMSize.rowSingle + AOMSpace.x1)
+            .padding(AOMSpace.x1)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
         .focused($focused)
         .onHover { onHover($0) }
         .onChange(of: focused) { _, isFocused in onHover(isFocused) }
