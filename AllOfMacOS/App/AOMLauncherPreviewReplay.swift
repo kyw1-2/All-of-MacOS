@@ -1,6 +1,7 @@
 #if DEBUG || AOM_INTERNAL_PREVIEWS
 import AOMCore
 import AppKit
+import Carbon
 
 /// A real controller callback after preview activation, then a plain close
 /// and the same callback again. Do not race three deadlines from AppState.init
@@ -18,7 +19,8 @@ final class AOMLauncherPreviewReplay {
     func startIfRequested() {
         let args = ProcessInfo.processInfo.arguments
         guard PresetManager.isUIPreview, args.contains("--aom-preview-launcher"),
-              args.contains("--aom-preview-launcher-global"), stage == "idle" else { return }
+              args.contains("--aom-preview-launcher-global"), !args.contains("--aom-preview-launcher-inactive"),
+              stage == "idle" else { return }
         stage = "starting"
         // Wait only for the preview harness to finish activating Workspace,
         // before calling the Carbon entry point with the normal deadline.
@@ -78,6 +80,145 @@ final class AOMLauncherPreviewReplay {
             self.stage = "warm"
             AOMLauncherController.shared.toggleFromGlobalShortcut()
         }
+    }
+
+    // MARK: 7.53 (Astra's review): opened while another app is in front
+
+    /// What the inactive-app probe saw, for the snapshot record.
+    private(set) var inactive: [String: Any] = [:]
+
+    /// `--aom-preview-launcher-inactive`: the other launcher previews make AOM
+    /// the active app first. This one makes another app active, runs the
+    /// global shortcut's controller entry, and at once (before the query's
+    /// editor exists) posts a, Return, Tab and b into AppKit's queue for the
+    /// panel; then c, the 2-Set Korean keys for 가 (when that input source can
+    /// be selected), Tab, and Esc twice. The keys are posted inside AOM's
+    /// process: AppKit's routing, the panel, the field editor and the input
+    /// method are real; the window server's routing from the other app is not
+    /// part of what this shows.
+    func startInactiveIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard PresetManager.isUIPreview, args.contains("--aom-preview-launcher-inactive"), inactive.isEmpty else { return }
+        inactive["stage"] = "starting"
+        AOMLauncherController.previewKeepsAppInactive = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.leaveFront(remaining: 180) }
+    }
+
+    private var ownPID: pid_t { ProcessInfo.processInfo.processIdentifier }
+
+    private func leaveFront(remaining: Int) {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard NSApp.isActive || front?.processIdentifier == ownPID || front == nil else {
+            inactive["front"] = front?.bundleIdentifier ?? "unknown"
+            openWhileInactive()
+            return
+        }
+        guard remaining > 0 else { inactive["stage"] = "stayed-active"; return }
+        if remaining % 30 == 0, let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first {
+            if #available(macOS 14.0, *) { NSApp.yieldActivation(to: finder) }
+            finder.activate()
+            NSApp.deactivate()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { self.leaveFront(remaining: remaining - 1) }
+    }
+
+    private func post(_ panel: AOMLauncherPanel, _ text: String, _ code: UInt16) {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: panel.windowNumber, context: nil, characters: text,
+                                           charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    private func openWhileInactive() {
+        inactive["stage"] = "opening"
+        AOMLauncherController.shared.toggleFromGlobalShortcut()
+        guard let panel = AOMLauncherController.shared.previewPanel else { inactive["stage"] = "no-panel"; return }
+        inactive["activeAfterShortcut"] = NSApp.isActive
+        inactive["holdingAtShortcut"] = panel.holdsTyping
+        inactive["editorAtShortcut"] = panel.queryOwnsEditor
+        // Typed straight after the shortcut, before SwiftUI has the field.
+        post(panel, "a", 0)
+        post(panel, "\r", 36)
+        post(panel, "\t", 48)
+        post(panel, "b", 11)
+        waitForReveal(panel, remaining: 180)
+    }
+
+    private func waitForReveal(_ panel: AOMLauncherPanel, remaining: Int) {
+        guard panel.alphaValue == 1, !panel.holdsTyping else {
+            guard remaining > 0, panel.isVisible else { inactive["stage"] = "not-revealed"; return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { self.waitForReveal(panel, remaining: remaining - 1) }
+            return
+        }
+        inactive["activeAtReveal"] = NSApp.isActive
+        inactive["frontIsAOMAtReveal"] = NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
+        inactive["key"] = panel.isKeyWindow
+        inactive["editor"] = panel.queryOwnsEditor
+        inactive["early"] = json(panel.queryEditorText?.text)
+        inactive["stage"] = "revealed"
+        post(panel, "c", 8)
+        after(0.25) {
+            self.inactive["afterTyping"] = self.json(panel.queryEditorText?.text)
+            self.korean(panel)
+        }
+    }
+
+    private func korean(_ panel: AOMLauncherPanel) {
+        let previous = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+        let query = [kTISPropertyInputSourceID as String: "com.apple.inputmethod.Korean.2SetKorean"] as CFDictionary
+        let source = (TISCreateInputSourceList(query, true)?.takeRetainedValue() as? [TISInputSource])?.first
+        var selected = false
+        if let source {
+            TISEnableInputSource(source)
+            selected = TISSelectInputSource(source) == noErr
+        }
+        var record: [String: Any] = ["selected": selected]
+        guard selected else { inactive["korean"] = record; tab(panel); return }
+        after(0.3) {
+            let before = panel.queryEditorText?.text ?? ""
+            self.post(panel, "r", 15)
+            self.post(panel, "k", 40)
+            self.after(0.35) {
+                let now = panel.queryEditorText
+                record["before"] = before
+                record["text"] = self.json(now?.text)
+                record["marked"] = now?.marked ?? false
+                // Switching back ends the composition.
+                if let previous { TISSelectInputSource(previous) }
+                self.after(0.25) {
+                    record["committed"] = self.json(panel.queryEditorText?.text)
+                    self.inactive["korean"] = record
+                    self.tab(panel)
+                }
+            }
+        }
+    }
+
+    private func tab(_ panel: AOMLauncherPanel) {
+        post(panel, "\t", 48)
+        after(0.35) {
+            self.inactive["afterTab"] = ["editor": panel.queryOwnsEditor,
+                                         "text": self.json(panel.queryEditorText?.text)] as [String: Any]
+            self.post(panel, "\u{1B}", 53)
+            self.after(0.3) {
+                self.inactive["visibleAfterFirstEsc"] = panel.isVisible && panel.alphaValue > 0
+                self.post(panel, "\u{1B}", 53)
+                self.after(0.4) {
+                    self.inactive["closedByEsc"] = !panel.isVisible
+                    self.inactive["activeAtEnd"] = NSApp.isActive
+                    self.inactive["stage"] = "done"
+                }
+            }
+        }
+    }
+
+    private func json(_ text: String?) -> Any {
+        if let text { return text }
+        return NSNull()
+    }
+
+    private func after(_ seconds: TimeInterval, _ work: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { work() } }
     }
 
     func sameHost(_ panel: AOMLauncherPanel) -> Bool {

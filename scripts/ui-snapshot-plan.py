@@ -21,6 +21,8 @@ EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
 SETUP_STATES = ("setup-guide", "system-stats", "menu-settings")
 MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
 LAUNCHER_STATES = ("launcher-results", "launcher-detail")
+# 7.53: asked for by name only (it changes the input source while it runs).
+LAUNCHER_PROBES = ("launcher-inactive",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -173,7 +175,7 @@ FIXTURES = {
         dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
         "--aom-preview-tiling-profile", layout=True),
 }
-NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + SETUP_STATES + MENU_STATES + tuple(FIXTURES)
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES)
 
 
 def fixture_rows(raw):

@@ -219,6 +219,26 @@ sys.exit(1)
 PY_LAUNCHER
 }
 
+# 7.53: the launcher opened over another app. Characters typed before the
+# field existed reach it in order, Return and Tab typed then are dropped, AOM
+# stays inactive, and Esc closes it. The Korean line is printed as found.
+check_launcher_inactive() {
+  python3 -I - "$OUT" "$1" <<'PY_INACTIVE' || echo "$1: launcher over another app did not take typing as expected" >> "$OUT/failures.txt"
+import json, pathlib, sys
+for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
+    probe = json.loads(path.read_text()).get("launcherInactive")
+    if not probe:
+        continue
+    print(sys.argv[2], json.dumps(probe, ensure_ascii=False, sort_keys=True))
+    ok = (probe.get("stage") == "done" and probe.get("activeAfterShortcut") is False and
+          probe.get("activeAtReveal") is False and probe.get("frontIsAOMAtReveal") is False and
+          probe.get("key") is True and probe.get("editor") is True and probe.get("early") == "ab" and
+          probe.get("afterTyping") == "abc" and probe.get("closedByEsc") is True)
+    sys.exit(0 if ok else 1)
+sys.exit(1)
+PY_INACTIVE
+}
+
 # Consume the planner's fixed argument vectors. Read each field literally,
 # including Korean phrases with spaces, without evaluating shell code.
 planner="$(dirname "$0")/ui-snapshot-plan.py"
@@ -280,6 +300,13 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants launcher; then
     MIN_WINDOWS=2 shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
     if [ "$LIST_ONLY" != 1 ]; then check_launcher "launcher-${mode}"; fi
+  fi
+  # 7.53 (Astra's review): opened while another app is in front, keys posted
+  # at once; by name only. The record is on the main window (Esc closed the
+  # launcher before the picture).
+  if [ "$EXTRAS" != all ] && wants launcher-inactive; then
+    MIN_WINDOWS=1 shot "launcher-inactive-${mode}" --aom-preview-launcher-inactive
+    if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then
     for state in launcher-results launcher-detail; do

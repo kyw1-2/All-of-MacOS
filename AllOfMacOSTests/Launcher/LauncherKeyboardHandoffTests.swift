@@ -68,19 +68,62 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
         XCTAssertEqual(owned.step(current: 3, own: 2, front: 1, ownsKey: true, queryReady: false, blocked: false), .reveal)
     }
 
-    // Keys typed between the shortcut and a live editor are held, in order.
-    func testTypingIsHeldButShortcutsAndEscapeAreNot() {
-        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: []), "a")
-        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: [.shift]), "A")
-        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: [.option]), "å")
-        XCTAssertTrue(Handoff.holds(keyCode: 36, modifiers: []), "Return")
-        XCTAssertTrue(Handoff.holds(keyCode: 125, modifiers: [.function, .numericPad]), "Down")
-        XCTAssertFalse(Handoff.holds(keyCode: 53, modifiers: []), "Esc closes at once")
-        XCTAssertFalse(Handoff.holds(keyCode: 8, modifiers: [.command]), "⌘C")
-        XCTAssertFalse(Handoff.holds(keyCode: 0, modifiers: [.control]), "⌃A")
+    // Pure model: which early keys are held, taken back, dropped or passed on.
+    func testOnlyCharactersAreHeldAndKeysThatRunOrMoveAreDropped() {
+        func kind(_ code: UInt16, _ text: String?, _ flags: NSEvent.ModifierFlags = []) -> Handoff.EarlyKey {
+            Handoff.earlyKey(keyCode: code, modifiers: flags, characters: text)
+        }
+        XCTAssertEqual(kind(0, "a"), .text)
+        XCTAssertEqual(kind(0, "A", [.shift]), .text)
+        XCTAssertEqual(kind(0, "å", [.option]), .text)
+        XCTAssertEqual(kind(49, " "), .text, "Space")
+        XCTAssertEqual(kind(15, "r"), .text, "ㄱ on the 2-Set layout arrives as its key; the input method composes it")
+        XCTAssertEqual(kind(51, "\u{7F}"), .erase, "Delete")
+        XCTAssertEqual(kind(36, "\r"), .drop, "Return runs a row")
+        XCTAssertEqual(kind(76, "\u{3}"), .drop, "keypad Enter")
+        XCTAssertEqual(kind(48, "\t"), .drop, "Tab moves")
+        XCTAssertEqual(kind(125, "\u{F701}", [.function, .numericPad]), .drop, "Down")
+        XCTAssertEqual(kind(117, "\u{F728}", [.function]), .drop, "Forward Delete")
+        XCTAssertEqual(kind(0, nil), .drop, "no characters")
+        XCTAssertEqual(kind(53, "\u{1B}"), .pass, "Esc closes at once")
+        XCTAssertEqual(kind(8, "c", [.command]), .pass, "⌘C")
+        XCTAssertEqual(kind(0, "a", [.control]), .pass, "⌃A")
     }
 
-    func testThePanelHoldsEarlyKeysAndReplaysThemOnce() throws {
+    // Pure model: order, Delete, drops, and no replay without the live editor.
+    func testEarlyKeysReachOnlyTheLiveEditorAndInOrder() {
+        var keys = LauncherEarlyKeys<String>()
+        XCTAssertEqual(keys.receive("a", .text, editorLive: false), [])
+        XCTAssertEqual(keys.receive("⏎", .drop, editorLive: false), [], "Return is not held")
+        XCTAssertEqual(keys.receive("⇥", .drop, editorLive: false), [], "Tab is not held")
+        XCTAssertEqual(keys.receive("b", .text, editorLive: false), [])
+        XCTAssertEqual(keys.receive("x", .text, editorLive: false), [])
+        XCTAssertEqual(keys.receive("⌫", .erase, editorLive: false), [], "Delete takes back the held x")
+        XCTAssertEqual(keys.held, ["a", "b"])
+        XCTAssertEqual(keys.receive("c", .text, editorLive: true), ["a", "b", "c"], "held keys first, then the new one")
+        XCTAssertEqual(keys.held, [])
+        XCTAssertEqual(keys.receive("⌫", .erase, editorLive: false), [], "nothing held: Delete reaches nothing")
+        XCTAssertEqual(keys.finish(editorLive: true), [])
+
+        var expired = LauncherEarlyKeys<String>()
+        _ = expired.receive("q", .text, editorLive: false)
+        XCTAssertEqual(expired.finish(editorLive: false), [], "a reveal without the editor replays nothing")
+        XCTAssertEqual(expired.held, [])
+
+        var moved = LauncherEarlyKeys<String>()
+        _ = moved.receive("q", .text, editorLive: false)
+        moved.discard()
+        XCTAssertEqual(moved.finish(editorLive: true), [], "focus moved away: dropped, not typed later")
+
+        var many = LauncherEarlyKeys<Int>()
+        for key in 0..<(Handoff.heldLimit + 10) { _ = many.receive(key, .text, editorLive: false) }
+        XCTAssertEqual(many.held.count, Handoff.heldLimit)
+    }
+
+    // A real AppKit panel with no query editor attached: early keys are held,
+    // Return and Tab are dropped, and finishing (the expiry reveal) types
+    // nothing anywhere.
+    func testAPanelWithoutTheEditorHoldsAndThenDropsEverything() throws {
         _ = NSApplication.shared
         let rect = NSRect(x: 0, y: 0, width: 500, height: 152)
         let panel = AOMLauncherPanel(contentRect: rect, styleMask: Handoff.Entry.globalShortcut.style, backing: .buffered, defer: true)
@@ -94,17 +137,19 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
                                            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
         }
         panel.sendEvent(try key("a", code: 0))
+        panel.sendEvent(try key("\r", code: 36))
+        panel.sendEvent(try key("\t", code: 48))
         panel.sendEvent(try key("b", code: 11))
-        panel.sendEvent(try key("c", code: 8, flags: [.command]))
-        XCTAssertEqual(panel.heldKeys.map(\.characters), ["a", "b"], "⌘C is not held")
-        XCTAssertEqual(asked, 2, "every held key asks for the query again")
-        panel.releaseHeldKeys()
+        XCTAssertEqual(panel.heldKeys.map(\.characters), ["a", "b"], "Return and Tab are dropped")
+        XCTAssertEqual(asked, 2, "only held characters ask for the query again")
+        XCTAssertFalse(panel.queryOwnsEditor)
+        XCTAssertEqual(panel.finishHolding(), 0, "no editor: nothing is typed")
         XCTAssertTrue(panel.heldKeys.isEmpty)
         XCTAssertFalse(panel.holdsTyping)
         panel.holdsTyping = true
         panel.sendEvent(try key("d", code: 2))
-        panel.holdsTyping = false
-        XCTAssertTrue(panel.heldKeys.isEmpty, "a cancelled opening drops what it held")
+        panel.discardHeldKeys()
+        XCTAssertTrue(panel.heldKeys.isEmpty, "focus moved away: dropped")
     }
 
     func testTheControllerTakesTheKeyBeforeBuildingAndNeverHidesOnTime() throws {
@@ -113,9 +158,14 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
         let early = try XCTUnwrap(launcher.range(of: "panel.holdsTyping = true\n            panel.makeKeyAndOrderFront(nil)"))
         let build = try XCTUnwrap(launcher.range(of: "let hosting = NSHostingView(rootView: root)"))
         XCTAssertLessThan(early.lowerBound, build.lowerBound, "the key is taken before the content is built")
-        XCTAssertTrue(launcher.contains("if entry.requestsTyping && (activatesForShow || PresetManager.isUIPreview) {"),
-                      "activation only by policy")
-        XCTAssertTrue(launcher.contains("panel.releaseHeldKeys()"))
+        XCTAssertTrue(launcher.contains("if entry.requestsTyping && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {"),
+                      "activation only by policy (and in previews, except the inactive-app probe)")
+        let tools = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/Launcher/LauncherTools.swift"),
+                               encoding: .utf8)
+        XCTAssertTrue(tools.contains("if (window as? AOMLauncherPanel)?.holdsTyping == true { return event }"),
+                      "the palette's key monitor leaves early Return and Tab to the panel, which drops them")
+        XCTAssertTrue(launcher.contains("panel.finishHolding()"))
+        XCTAssertTrue(launcher.contains("panel?.discardHeldKeys()"), "focus moving away drops held keys")
         XCTAssertTrue(launcher.contains("endKeyboardHandoff(dropsHeldKeys: false)"))
         XCTAssertFalse(launcher.contains("NSApp.keyWindow === panel"),
                        "an inactive app's keyWindow can be nil while its nonactivating panel is key")

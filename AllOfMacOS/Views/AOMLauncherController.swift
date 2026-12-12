@@ -28,6 +28,13 @@ final class AOMLauncherPanel: NSPanel {
         return field.currentEditor() === editor
     }
 
+    /// The query's text and composition as its live editor holds them (nil
+    /// when the query does not own the editor).
+    var queryEditorText: (text: String, marked: Bool)? {
+        guard queryOwnsEditor, let editor = firstResponder as? NSTextView else { return nil }
+        return (editor.string, editor.hasMarkedText())
+    }
+
     var readyForPresentation: Bool {
         guard let marker = attachedMarker else { return false }
         return !marker.wantsQuery || queryOwnsEditor
@@ -45,36 +52,36 @@ final class AOMLauncherPanel: NSPanel {
 
     /// While true, typing keys that reach the panel before the query's editor
     /// is live are held instead of falling on the hosting view.
-    var holdsTyping = false { didSet { if !holdsTyping { heldKeys.removeAll() } } }
-    private(set) var heldKeys: [NSEvent] = []
+    var holdsTyping = false { didSet { if !holdsTyping { early.discard() } } }
+    private var early = LauncherEarlyKeys<NSEvent>()
+    var heldKeys: [NSEvent] { early.held }
     /// Asks the controller to try focusing the query again.
     var onHeldKey: (() -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
-        if holdsTyping, event.type == .keyDown,
-           LauncherKeyboardHandoff.holds(keyCode: event.keyCode, modifiers: event.modifierFlags) {
-            guard queryOwnsEditor else {
-                if heldKeys.count < LauncherKeyboardHandoff.heldLimit { heldKeys.append(event) }
-                onHeldKey?()
-                return
-            }
-            // The editor went live with keys still held: those go first.
-            sendHeldKeys()
-        }
-        super.sendEvent(event)
+        guard holdsTyping, event.type == .keyDown else { super.sendEvent(event); return }
+        let kind = LauncherKeyboardHandoff.earlyKey(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                                                    characters: event.characters)
+        if kind == .pass { super.sendEvent(event); return }
+        // Only the query's own live editor receives what was typed early.
+        let live = queryOwnsEditor
+        for key in early.receive(event, kind, editorLive: live) { super.sendEvent(key) }
+        if !live && kind != .drop { onHeldKey?() }
     }
 
-    private func sendHeldKeys() {
-        let keys = heldKeys
-        heldKeys.removeAll()
-        for key in keys { super.sendEvent(key) }
-    }
-
-    /// Stops holding and types what was held into the query, in order.
-    func releaseHeldKeys() {
-        sendHeldKeys()
+    /// The opening is done: stops holding. What was held is typed into the
+    /// query only if it owns its live editor now; otherwise it is dropped.
+    /// Returns how many keys were typed.
+    @discardableResult
+    func finishHolding() -> Int {
+        let keys = early.finish(editorLive: queryOwnsEditor)
         holdsTyping = false
+        for key in keys { super.sendEvent(key) }
+        return keys.count
     }
+
+    /// Focus moved away while opening: what was held is not typed anywhere.
+    func discardHeldKeys() { early.discard() }
 }
 
 /// ⌘K as a launcher of its own (6.5, after Raycast): a floating glass panel
@@ -156,6 +163,12 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
         NotificationCenter.default.post(name: .aomLauncherVisibility, object: nil, userInfo: ["visible": false])
     }
+
+    /// 7.53: the inactive-app preview probe opens the launcher as the global
+    /// shortcut does over another app, without the previews' activation.
+    static var previewKeepsAppInactive = false
+    /// For the preview probe: the panel, if one was made.
+    var previewPanel: AOMLauncherPanel? { panel }
 
     /// The app that was in front when the launcher opened (paste targets, "except" lists).
     var frontApp: NSRunningApplication? { previousApp.flatMap { $0.isTerminated ? nil : $0 } }
@@ -262,7 +275,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // for it (a pinned app in front, the legacy setting), and never decides
         // whether the launcher appears.
         // Isolated previews activate so their window state is deterministic.
-        if entry.requestsTyping && (activatesForShow || PresetManager.isUIPreview) {
+        if entry.requestsTyping && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {
             AOMOverlayActivation.activateForOverlay()
         }
         let panel = panelForOpen(entry: entry)
@@ -523,8 +536,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 return
             }
             if presentation == ticket && !hiding { panel.alphaValue = 1 }
-            // What was typed since the shortcut goes into the query now.
-            panel.releaseHeldKeys()
+            // Showing and typing are separate: what was typed since the
+            // shortcut goes into the query only if it owns its live editor.
+            panel.finishHolding()
             endKeyboardHandoff()
             // A floating panel can stay on screen after deactivation even
             // if AppKit never calls windowDidResignKey. Never leave a
@@ -655,6 +669,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // window. Re-check ownership instead of closing an invisible panel;
         // a third app, a sheet or a deliberate click still cancels.
         if let ticket = keyboardHandoff?.ticket {
+            // Keys typed before focus moved are not typed anywhere later.
+            panel?.discardHeldKeys()
             DispatchQueue.main.async { [weak self] in self?.advanceKeyboardHandoff(ticket) }
             return
         }

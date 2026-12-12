@@ -60,12 +60,25 @@ struct LauncherKeyboardHandoff {
         return .makeKey
     }
 
-    /// Pure: a key typed into the panel before its editor is live is held for
-    /// the query — characters, arrows, Return, Delete — but never a shortcut
-    /// (⌘/⌃) or Esc, which act at once.
-    static func holds(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
-        let shortcut = modifiers.intersection([.command, .control])
-        return shortcut.isEmpty && keyCode != 53
+    /// What happens to a key that reaches the panel before the query's
+    /// editor is confirmed live (7.53, Astra's review):
+    /// - `text`: a character, held and typed into the query once it owns the
+    ///   editor;
+    /// - `erase`: Delete, which only takes back the last held character (it
+    ///   never reaches an empty query, where it would act);
+    /// - `drop`: Return, Tab, arrows and other keys that run or move: thrown
+    ///   away, never replayed onto a list the person has not seen;
+    /// - `pass`: ⌘/⌃ shortcuts and Esc, which act at once.
+    enum EarlyKey: Equatable { case text, erase, drop, pass }
+
+    static func earlyKey(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, characters: String?) -> EarlyKey {
+        if !modifiers.intersection([.command, .control]).isEmpty || keyCode == 53 { return .pass }
+        if keyCode == 51 { return .erase }
+        guard let characters, !characters.isEmpty,
+              characters.unicodeScalars.allSatisfy({ scalar in
+                  !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
+              }) else { return .drop }
+        return .text
     }
 
     /// At most this many held keys (a held-down key repeats).
@@ -123,4 +136,43 @@ struct LauncherQueryAnchor: NSViewRepresentable {
         view.focus = nil
         if let panel = view.window as? AOMLauncherPanel, panel.queryMarker === view { panel.queryMarker = nil }
     }
+}
+
+/// 7.53: the keys typed before the query's editor is live. Pure, so the
+/// order, what is dropped and what is never replayed can be checked without
+/// a window; `AOMLauncherPanel` holds `NSEvent`s in one.
+struct LauncherEarlyKeys<Key> {
+    private(set) var held: [Key] = []
+
+    /// A key while holding. Returns what goes to the query now, in order:
+    /// nothing until the editor is live, then the held keys and this one.
+    mutating func receive(_ key: Key, _ kind: LauncherKeyboardHandoff.EarlyKey, editorLive: Bool) -> [Key] {
+        switch kind {
+        case .pass, .drop:
+            return []
+        case .text, .erase:
+            if editorLive {
+                let out = held + [key]
+                held.removeAll()
+                return out
+            }
+            if kind == .erase {
+                if !held.isEmpty { held.removeLast() }
+            } else if held.count < LauncherKeyboardHandoff.heldLimit {
+                held.append(key)
+            }
+            return []
+        }
+    }
+
+    /// The opening is done. Held keys go to the query only if it owns the
+    /// editor; otherwise (a reveal past the deadline, a closed launcher) they
+    /// are dropped, never sent to whatever else would receive them.
+    mutating func finish(editorLive: Bool) -> [Key] {
+        let out = editorLive ? held : []
+        held.removeAll()
+        return out
+    }
+
+    mutating func discard() { held.removeAll() }
 }

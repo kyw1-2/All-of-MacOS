@@ -121,6 +121,10 @@ struct PaletteNavigationKeys: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.isKeyWindow,
                       window.attachedSheet == nil, NSApp.modalWindow == nil else { return event }
+                // 7.53: while the launcher is still opening, its panel decides
+                // what an early key does (held, dropped, or passed on): a
+                // Return or Tab must not run a row on a list not yet shown.
+                if (window as? AOMLauncherPanel)?.holdsTyping == true { return event }
                 if event.type == .flagsChanged {
                     self.flagsChanged?(event.modifierFlags)
                     return event

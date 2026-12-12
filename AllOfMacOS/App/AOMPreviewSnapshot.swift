@@ -78,6 +78,7 @@ enum AOMPreviewSnapshot {
         if !sections.isEmpty { info["sections"] = sections }
         let replay = AOMLauncherPreviewReplay.shared
         if replay.stage != "idle" { info["launcherReplayStage"] = replay.stage }
+        if !replay.inactive.isEmpty { info["launcherInactive"] = replay.inactive }
         if let launcher = window as? AOMLauncherPanel {
             info["launcherKeyboard"] = [
                 "globalEditorKept": replay.editorKept,
