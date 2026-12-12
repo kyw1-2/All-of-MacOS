@@ -659,10 +659,13 @@ struct AOMHomeView: View {
                     shortcutConflict = nil
                 })
         }
-        if let warning = clipboard.storageWarning {
-            items.append(WorkspaceAttention(id: "clipboard.storage", kind: .fixNow, tone: .danger,
-                                            text: "Clipboard history isn't being saved. \(warning)",
-                                            actionTitle: "Try Again") { Task { await clipboard.recoverStorage() } })
+        if let notice = WorkspaceStorageNotice(status: clipboard.storageStatus, loading: clipboard.isLoading) {
+            // A failure to save history must not disappear below Show All.
+            items.insert(WorkspaceAttention(id: "clipboard.storage", kind: .fixNow, tone: .danger,
+                                            text: notice.message, actionTitle: notice.actionTitle) {
+                notice.perform(openClipboard: { appState.selectedMainTab = .clipboard },
+                               retry: { Task { await clipboard.retrySavingNow() } })
+            }, at: 0)
         }
         if !setup && triggers.isEmpty {
             items.append(WorkspaceAttention(id: "suggest.automation", kind: .suggestion, tone: .info,
@@ -847,16 +850,26 @@ struct AOMHomeView: View {
             AOMModuleTile(.clipboard,
                           metric: clipboard.isLoading && count == 0 ? "…" : count.formatted(),
                           unit: clipboard.isLoading && count == 0 ? "unlocking history" : Self.plural(count, "item"),
-                          status: savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
+                          status: savingStatus == .locked && clipboard.isLoading ? "Unlocking history"
+                              : savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
                           statusTone: savingStatus.tone,
                           history: AOMDailyCounts.counts(clipboard.entries.lazy.map(\.createdAt)),
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
                 if savingStatus == .locked {
-                    Button("Try Again") { clipboard.retryLockedStorage() }
+                    if clipboard.isLoading {
+                        ProgressView().controlSize(.small)
+                            .accessibilityLabel("Unlocking clipboard history")
+                    } else {
+                        Button("Try Again") { Task { await clipboard.retrySavingNow() } }
+                            .buttonStyle(AOMSoftButtonStyle())
+                            .help("Ask macOS to unlock clipboard history again")
+                    }
+                } else if savingStatus == .unreadable {
+                    Button("Review…") { appState.selectedMainTab = .clipboard }
                         .buttonStyle(AOMSoftButtonStyle())
-                        .help("Copies are kept in memory until the Keychain lets AOM read the history")
+                        .help("Review storage recovery in Clipboard")
                 } else {
                     Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused && !globalPaused },
                                                                    set: { $0 ? clipboard.resume() : clipboard.pause() }))

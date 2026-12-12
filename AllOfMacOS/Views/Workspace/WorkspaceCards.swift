@@ -737,3 +737,39 @@ struct WorkspaceCommand {
         engaged == Self(kind, recording: recording, focusing: focusing, muted: muted).engaged
     }
 }
+
+// MARK: - Clipboard storage
+
+/// Workspace never authorizes a replacement archive. Even if an old retry
+/// button is clicked after the status changes, only the store's transient-only
+/// retry is reachable. Clipboard owns the separate recovery confirmation.
+enum WorkspaceStorageNotice: Equatable {
+    case retry, reading, review
+
+    init?(status: ClipboardStore.StorageStatus, loading: Bool) {
+        switch status {
+        case .ok: return nil
+        case .transientFailure: self = loading ? .reading : .retry
+        case .unreadableArchive: self = .review
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .retry: return "Clipboard history is locked. New copies are only in memory."
+        case .reading: return "Unlocking clipboard history. New copies are not yet saved."
+        case .review: return "Clipboard history can’t be read. Review recovery in Clipboard."
+        }
+    }
+
+    var actionTitle: String {
+        self == .retry ? "Try Again" : "Open Clipboard"
+    }
+
+    func perform(openClipboard: () -> Void, retry: () -> Void) {
+        switch self {
+        case .retry: retry()
+        case .reading, .review: openClipboard()
+        }
+    }
+}
