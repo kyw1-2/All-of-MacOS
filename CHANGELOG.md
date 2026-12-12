@@ -1,3 +1,17 @@
+## [7.44.0] - 2026-12-12 — Workspace, menu bar and display controls
+
+### Screens
+
+- **Workspace**: keep everyday destinations beside the launcher when they fit, move Quick Actions up beside recent work on laptop-width windows, and give the tool names room before their charts. Active Sessions gives Focus and clipboard pauses their remaining time. Needs Attention is for repairs; dismissed suggestions can be restored from View.
+- **Menu Bar**: distinguish Hidden from Always Hidden with their own reveal instructions, show scanning and partial results as separate states, and put arranging icons and customizing the AOM panel on separate routes. Keyboard selection follows the visible module and command rows.
+- **Displays**: show logical size, rendered size and refresh rate separately for the selected display. Brightness exposes the control path and a draft that can be reverted before applying. A changed display or brightness reading invalidates the draft. Picture in Picture names the source display.
+
+### Safety and Accessibility
+
+- **Launcher Uninstall**: review the app and its checked support files before opening a separate confirmation. Cancel is the default and a held Return cannot advance the review. Nothing queues a move while the scan is running.
+- **Capture Studio**: review the exact capture or history set before removing it. Unsaved captures and kept items are identified, and a changed target cancels the operation. Saved files are not deleted. The filmstrip announces the time and position of each capture.
+- **Files**: VoiceOver no longer offers Open or Quick Look for a missing Drop Shelf file. Favorites still offer Relink.
+
 ## [7.43.2] - 2026-12-12 — Clipboard filters by name, Focus shows when it ends, the processor's low and peak
 
 ### Screens

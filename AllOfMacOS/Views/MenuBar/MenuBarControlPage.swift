@@ -8,6 +8,17 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu
     static let key = "AOMMenuBarSettingsTab"
     static let quickPanes: [Self] = [.layout, .items, .aomMenu, .hotkeys, .general]
+    static let otherPanes = allCases.filter { !quickPanes.contains($0) }
+
+    var shortTitle: String {
+        switch self {
+        case .layout: return "Layout"
+        case .items: return "By App"
+        case .aomMenu: return "Panel and Menu"
+        default: return title
+        }
+    }
+
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -58,7 +69,7 @@ struct MenuBarControlPage: View {
         case .layout:
             AOMSection(padding: 16) { MenuBarLayoutEditor() }
         case .items:
-            AOMSection("Menu Bar Items", detail: "What each app's icons do", padding: 14) { MenuBarItemSettingsList() }
+            AOMSection("Icons by App", padding: 14) { MenuBarItemSettingsList() }
         case .bar: MenuBarBarPane()
         case .hotkeys: MenuBarHotkeysPane()
         case .advanced: MenuBarAdvancedPane()
@@ -83,8 +94,8 @@ struct MenuBarControlPage: View {
             }
             HStack(spacing: AOMSpace.x2) {
                 AOMScopeBar(items: MenuBarSettingsTab.quickPanes.map {
-                    AOMScopeItem(id: $0.rawValue, title: $0 == .layout ? "Layout" : $0.title, symbol: $0.symbol)
-                }, selection: $tabRaw, accessibilityLabel: "Menu bar section")
+                    AOMScopeItem(id: $0.rawValue, title: $0.shortTitle, symbol: $0.symbol)
+                }, selection: $tabRaw, accessibilityLabel: "Menu bar section", wrapsLabels: true)
                 settingsMenu
                 if tab != .layout {
                     Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
@@ -116,7 +127,7 @@ struct MenuBarControlPage: View {
     /// own), and on the map too while the last scan is incomplete. The
     /// layout and the selection stay as they are while it reads.
     private var showsReadAgain: Bool {
-        MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider), isSample: layout.isSample,
+        MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider) || tab == .items, isSample: layout.isSample,
                                canRead: AXIsProcessTrusted(), onMap: tab == .layout,
                                lastScanComplete: layout.lastScanComplete)
     }
@@ -124,7 +135,10 @@ struct MenuBarControlPage: View {
     private var readAgainButton: some View {
         Button { layout.refresh() } label: {
             if layout.busy {
-                Label("Reading…", systemImage: "arrow.clockwise")
+                HStack(spacing: AOMSpace.x1) {
+                    ProgressView().controlSize(.small)
+                    Text("Updating…")
+                }
             } else {
                 Label("Read Icons Again", systemImage: "arrow.clockwise")
             }
@@ -134,11 +148,13 @@ struct MenuBarControlPage: View {
         .help("Retries reading menu bar icons without moving them")
     }
 
-    /// The panes that are not the map, each back at its own destination.
+    /// The other three destinations, not a second copy of the tabs.
     private var settingsMenu: some View {
         Menu {
-            ForEach(MenuBarSettingsTab.allCases.filter { $0 != .layout }) { pane in
-                Button { tabRaw = pane.rawValue } label: { Label(pane.title, systemImage: pane.symbol) }
+            ForEach(MenuBarSettingsTab.otherPanes) { pane in
+                Toggle(isOn: Binding(get: { tab == pane }, set: { _ in tabRaw = pane.rawValue })) {
+                    Label(pane.title, systemImage: pane.symbol)
+                }
             }
         } label: {
             if MenuBarSettingsTab.quickPanes.contains(tab) {
@@ -149,7 +165,7 @@ struct MenuBarControlPage: View {
         }
         .fixedSize()
         .controlSize(.small)
-        .help("General, item settings, the Bar, hotkeys, weather and AOM's menu")
+        .help("Floating Bar, weather and advanced settings")
     }
 
     /// One line under the title: is hiding on, and how many apps are where.
@@ -157,7 +173,10 @@ struct MenuBarControlPage: View {
     /// hidden" are different states; apps are counted once across lanes and
     /// items without an owner aren't counted as an app.
     private var headline: String {
-        MenuBarHeadline.text(hidingOn: modules.isOn(.menuBarHider) || layout.isSample,
+        if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && AXIsProcessTrusted() {
+            return "Updating the menu bar…"
+        }
+        return MenuBarHeadline.text(hidingOn: modules.isOn(.menuBarHider) || layout.isSample,
                              canRead: layout.isSample || AXIsProcessTrusted(),
                              readOnce: layout.isSample || layout.lastRefresh != nil,
                              complete: layout.isSample || layout.lastScanComplete,
@@ -167,14 +186,16 @@ struct MenuBarControlPage: View {
     private var summary: String {
         guard modules.isOn(.menuBarHider) || layout.isSample else { return "Hiding is off. Turn it on in General, or follow the Setup Guide." }
         guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
+        if layout.busy && !layout.isSample {
+            return layout.lastRefresh == nil ? "Finding icons on this Mac." : "Your layout stays in view until the update finishes."
+        }
         guard layout.isSample || layout.lastRefresh != nil else { return "Waiting for the first menu bar scan." }
         guard layout.isSample || layout.lastScanComplete else {
             return layout.scanNotice ?? "Some icons may be missing. Read Icons Again retries the scan."
         }
         let lanes = layout.lanes
         let hidden = (lanes[.hidden] ?? []).count, always = (lanes[.alwaysHidden] ?? []).count
-        if hidden + always == 0 { return "Nothing was hidden in the last scan. Drag icons to Hidden in Menu Bar Items." }
-        return "\(hidden) item\(hidden == 1 ? "" : "s") hidden and \(always) always hidden. Click ❮ in the menu bar to show them."
+        return MenuBarHeadline.revealHint(hidden: hidden, always: always)
     }
 }
 
@@ -217,6 +238,16 @@ enum MenuBarReadAgain {
 
 /// 7.16 (GPT V07): the Menu Bar page's headline, pure for the tests.
 enum MenuBarHeadline {
+    /// The ordinary click never reveals the Always Hidden lane.
+    static func revealHint(hidden: Int, always: Int) -> String {
+        switch (hidden, always) {
+        case (0, 0): return "In Layout, move an icon to Hidden to keep it out of the way."
+        case (_, 0): return "Click ❮ to reveal \(hidden) hidden icon\(hidden == 1 ? "" : "s")."
+        case (0, _): return "Always Hidden: \(always). Use ⌥-click on ❮ or Show All."
+        default: return "Click ❮ for \(hidden) hidden. ⌥-click or Show All also reveals \(always) always hidden."
+        }
+    }
+
     static func text(hidingOn: Bool, canRead: Bool, readOnce: Bool, complete: Bool = true, hiddenOwners: [String?]) -> String {
         guard hidingOn else { return "Menu bar hiding is off" }
         guard canRead else { return "AOM can't read the menu bar" }

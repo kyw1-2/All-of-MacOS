@@ -324,25 +324,34 @@ struct FilesShelfItemRow: View {
         .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) } }
         .aomHoverHighlight(radius: AOMRadius.well)
         .background { if exists { FilesFileDragSource(urls: { [item.url] }) } }
-        .onTapGesture { if NSApp.currentEvent?.clickCount == 2 { FilesFileActions.open([item.url]) } }
-        .help(item.path)
-        .contextMenu {
-            if exists {
-                Button("Open") { FilesFileActions.open([item.url]) }
-                Button("Quick Look", action: quickLook)
-                Button("Show in Finder") { FilesFileActions.reveal([item.url]) }
-            }
-            Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
-            Divider()
-            Button("Remove from Shelf", role: .destructive, action: remove)
+        .onTapGesture {
+            if exists, NSApp.currentEvent?.clickCount == 2 { openIfAvailable() }
         }
-        .accessibilityElement(children: .combine)
+        .help(item.path)
+        .contextMenu { shelfActions(exists: exists) }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
         .accessibilityValue(exists ? FilesShelfView.detail(item) : "Not found")
-        // 7.40: opening took a double-click, which assistive technology can't send.
-        .accessibilityAction(named: "Open") { FilesFileActions.open([item.url]) }
-        .accessibilityAction(named: "Quick Look", quickLook)
-        .accessibilityAction(named: "Remove from Shelf", remove)
+        .accessibilityActions { shelfActions(exists: exists) }
+    }
+
+    /// The file may have disappeared since the row was drawn. Quick Look
+    /// revalidates against the current shelf in its selection handler too.
+    private func openIfAvailable() {
+        guard item.exists else { return }
+        FilesFileActions.open([item.url])
+    }
+
+    /// Both the menu and VoiceOver use the row's availability snapshot.
+    @ViewBuilder private func shelfActions(exists: Bool) -> some View {
+        if exists {
+            Button("Open", action: openIfAvailable)
+            Button("Quick Look", action: quickLook)
+            Button("Show in Finder") { if item.exists { FilesFileActions.reveal([item.url]) } }
+        }
+        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
+        Divider()
+        Button("Remove from Shelf", role: .destructive, action: remove)
     }
 }
 

@@ -125,11 +125,18 @@ final class CaptureHistoryEntry: Identifiable {
                         width: pixelWidth, height: pixelHeight)
     }
 
+    /// Consecutive frames are often taken within the same minute.
+    var filmstripName: String {
+        Self.spokenName(name: displayName, kind: kind.displayName, capturedAt: capturedAt,
+                        width: pixelWidth, height: pixelHeight, includingSeconds: true)
+    }
+
     /// "Area capture, Dec 5, 2026 at 3:24 PM, 816 × 1170"; a window capture
     /// keeps its title and adds its kind: "Safari, Window, …".
-    static func spokenName(name: String, kind: String, capturedAt: Date, width: Int, height: Int) -> String {
+    static func spokenName(name: String, kind: String, capturedAt: Date, width: Int, height: Int,
+                           includingSeconds: Bool = false) -> String {
         let what = name == kind ? "\(kind) capture" : "\(name), \(kind)"
-        let when = capturedAt.formatted(date: .abbreviated, time: .shortened)
+        let when = capturedAt.formatted(date: .abbreviated, time: includingSeconds ? .standard : .shortened)
         guard width > 0, height > 0 else { return "\(what), \(when)" }
         return "\(what), \(when), \(width) × \(height)"
     }

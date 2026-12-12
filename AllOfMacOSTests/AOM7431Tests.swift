@@ -3,7 +3,7 @@ import XCTest
 @testable import AllOfMacOS
 
 /// 7.43.1: Capture leaves the main window where it was, the menu bar panel
-/// rebuilt from the Oracle report's §5.4, and Uninstall App in two Returns.
+/// rebuilt from the Oracle report's §5.4. Uninstall safety has its own tests.
 @MainActor
 final class AOM7431Tests: XCTestCase {
     private func source(_ path: String) throws -> String {
@@ -81,23 +81,5 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: true).map(\.id),
                        ["qa.captureArea", "bar.revealAll"])
         XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: false).count, 3)
-    }
-
-    // MARK: Uninstall App: Return, Return
-
-    func testReturnOnMoveToTrashMovesInEveryPhase() {
-        typealias Flow = PaletteUninstallFlow
-        XCTAssertEqual(Flow.trashStep(.review), .now)
-        XCTAssertEqual(Flow.trashStep(.checking), .whenReady)
-        XCTAssertEqual(Flow.trashStep(.scanning), .whenReady, "a Return during the scan isn't lost")
-        XCTAssertEqual(Flow.trashStep(.needsQuit("Notes Plus")), .quitThenTrash)
-        XCTAssertEqual(Flow.trashStep(.moving), .nothing)
-    }
-
-    func testTheMoveIsTheFirstRowAndAsksNothingMore() throws {
-        let results = try source("AllOfMacOS/Views/Launcher/QuickCommandPalette+Results.swift")
-        XCTAssertTrue(results.contains("PaletteAction(title: \"Uninstall…\", symbol: \"trash\""))
-        XCTAssertTrue(results.contains("return [moveNow(summary)] + flow.candidates.map"))
-        XCTAssertFalse(results.contains("confirmTrash("), "Put Back restores it; no second question")
     }
 }

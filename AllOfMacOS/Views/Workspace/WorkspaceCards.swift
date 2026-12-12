@@ -672,3 +672,50 @@ private struct WorkspaceCapacityBar: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Leave the main column room for a grouped run, its time and an action.
+/// A hidden rail never consumes width, even on a wide external display.
+enum WorkspaceHubLayout {
+    static func showsRail(contentWidth: CGFloat, railWidth: CGFloat, hasContent: Bool) -> Bool {
+        hasContent && contentWidth >= 370 + railWidth + AOMSpace.sectionGap
+    }
+}
+
+/// Resolve the command once for the menu, the tile and VoiceOver.
+struct WorkspaceCommand {
+    let kind: WorkspaceQuickActionKind
+    private let engaged: Bool
+
+    init(_ kind: WorkspaceQuickActionKind, recording: Bool, focusing: Bool, muted: Bool) {
+        self.kind = kind
+        switch kind {
+        case .recordScreen: engaged = recording
+        case .focusSession: engaged = focusing
+        case .muteMicrophone: engaged = muted
+        default: engaged = false
+        }
+    }
+
+    var endsRecording: Bool { kind == .recordScreen && engaged }
+
+    var title: String {
+        guard engaged else { return kind == .focusSession ? "Start Focus Session" : kind.title }
+        switch kind {
+        case .recordScreen: return "Stop Recording"
+        case .focusSession: return "End Focus Session"
+        case .muteMicrophone: return "Unmute Microphone"
+        default: return kind.title
+        }
+    }
+
+    var symbol: String {
+        guard engaged else { return kind.symbol }
+        return kind == .muteMicrophone ? "mic" : "stop.fill"
+    }
+
+    var help: String { engaged ? title : kind.help }
+
+    func matches(recording: Bool, focusing: Bool, muted: Bool) -> Bool {
+        engaged == Self(kind, recording: recording, focusing: focusing, muted: muted).engaged
+    }
+}

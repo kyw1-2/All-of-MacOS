@@ -41,7 +41,9 @@ final class AOM741Tests: XCTestCase {
         XCTAssertTrue(capture.contains("guard modifiers.isEmpty, !studioView, selectedEntryID != nil else { return .ignored }"))
         let strip = capture.components(separatedBy: "private struct CaptureFilmstrip")[1]
             .components(separatedBy: "private struct CaptureStageCanvas")[0]
-        XCTAssertTrue(strip.contains(".accessibilityLabel(entry.spokenName)"))
+        XCTAssertTrue(strip.contains(".accessibilityLabel(entry.filmstripName)") &&
+                      strip.contains(#".accessibilityValue("\(position) of \(entries.count)")"#),
+                      "the frame’s name includes seconds; position distinguishes even same-second captures")
         XCTAssertFalse(strip.contains(".accessibilityLabel(entry.displayName)"), "13 frames were 13 “Area” buttons")
     }
 

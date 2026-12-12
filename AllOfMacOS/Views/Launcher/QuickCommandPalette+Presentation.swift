@@ -77,7 +77,9 @@ extension QuickCommandPalette {
             .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
         }
         .background(PaletteNavigationKeys(handle: { event in
-            handleKey(event, items: items, selected: selected)
+            if [36, 76].contains(event.keyCode), event.isARepeat,
+               Self.blocksRepeatedReturn(on: navigation.current) { return true }
+            return handleKey(event, items: items, selected: selected)
         }, flagsChanged: { flags in
             commandFlagsChanged(flags)
         }))
@@ -164,9 +166,9 @@ extension QuickCommandPalette {
             // 7.36 (§15): a Return that commits Korean (or any marked) input
             // only commits it, on every screen — never the selected row too.
             if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
-            // 7.11 (spec §1): on Kill Process a held key repeating never
-            // ends the selected row.
-            if navigation.current == .killProcess, NSApp.currentEvent?.isARepeat == true { return .handled }
+            // A repeated key must not activate another row after the
+            // uninstall review or its confirmation appears.
+            if Self.blocksRepeatedReturn(on: navigation.current), NSApp.currentEvent?.isARepeat == true { return .handled }
             // On Ask AI a typed line is a question, not a row choice.
             if navigation.current == .ai, !trimmed.isEmpty, !press.modifiers.contains(.command) {
                 askAI(trimmed)
@@ -192,6 +194,13 @@ extension QuickCommandPalette {
         }
         .sheet(isPresented: $editingLinkRouter) {
             PaletteLinkRouterSheet()
+        }
+    }
+
+    static func blocksRepeatedReturn(on route: PaletteRoute?) -> Bool {
+        switch route {
+        case .killProcess?, .uninstallApps?, .uninstallReview?, .confirm?: true
+        default: false
         }
     }
 
@@ -444,8 +453,8 @@ extension QuickCommandPalette {
                     : " Not checked (no access): \(flow.unreadable.joined(separator: ", "))."
                 return RouteHeader(symbol: "trash", tint: AOMColor.danger, title: "Uninstall \(flow.name)",
                                    detail: (count == 0
-                                       ? "Nothing ticked. ↩ ticks a row; ⌘↩ appears once something is ticked."
-                                       : "\(count) of \(flow.candidates.count) ticked · \(SystemStatus.size(flow.selectedSize)). ↩ ticks a row, ⌘↩ moves the ticked items to the Trash (Put Back works). Items that only share the app's name start unticked.")
+                                       ? "Nothing selected. Return on a file selects it."
+                                       : "\(count) of \(flow.candidates.count) selected, \(SystemStatus.size(flow.selectedSize)). Return on a file changes its selection; ⌘↩ opens the final confirmation. Name-only matches start unselected.")
                                        + unread,
                                    image: icon)
             case .moving:

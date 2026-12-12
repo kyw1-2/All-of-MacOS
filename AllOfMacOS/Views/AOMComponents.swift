@@ -839,9 +839,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
             .accessibilityHint("Opens \(module.title)")
             .help("\(module.title): \(status)")
 
-            GeometryReader { bounds in
-                row(width: bounds.size.width)
-            }
+            row
         }
         .frame(height: AOMSize.moduleRowHeight)
         .onHover { hovering = $0 }
@@ -852,75 +850,94 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func row(width: CGFloat) -> some View {
-            HStack(spacing: AOMSpace.x2) {
-                // 7.14: the tool's solid squircle (One Switch, Control Center).
-                AOMAppIcon(AOMIdentity(symbol: module.symbol, color: module.hue), size: AOMIcon.tileMark,
-                           active: active, style: .solid)
-                    .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
-                    .allowsHitTesting(false)
-                lines
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .allowsHitTesting(false)
-                // The figure ends where the control slot begins, so figures
-                // are trailing-aligned down a column; an empty metric (a
-                // switch already says on or off) draws nothing.
-                // 7.30: a zero count draws nothing either — the status line
-                // under the name already says "No captures yet"; a figure
-                // earns its place when it has something to report.
-                // A quiet week draws nothing: a flat grey line read as a stray divider (7.32 snapshot review).
-                if width >= 500, let history, history.contains(where: { $0 > 0 }) {
+    private var row: some View {
+        HStack(spacing: AOMSpace.x2) {
+            // 7.14: the tool's solid squircle (One Switch, Control Center).
+            AOMAppIcon(AOMIdentity(symbol: module.symbol, color: module.hue), size: AOMIcon.tileMark,
+                       active: active, style: .solid)
+                .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
+                .allowsHitTesting(false)
+            readout
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            // 7.24 (menu bar spec §4.3): every row keeps the same 22 pt
+            // slot here, with visible commands (these commands
+            // are also on right-click), so the controls form one column.
+            ZStack {
+                if menuButton {
+                    Menu { menuItems } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(AOMFont.callout)
+                            .foregroundStyle(AOMColor.textSecondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .tint(AOMColor.textSecondary)
+                    .opacity(hovering ? 1 : 0.85)
+                    .fixedSize()
+                    .help("\(module.title) commands")
+                    .accessibilityLabel("\(module.title) commands")
+                }
+            }
+            .frame(width: 22)
+            control
+                .labelsHidden()
+                .toggleStyle(AOMRowSwitchStyle())
+                .controlSize(.small)
+                .fixedSize()
+                .frame(width: AOMSize.moduleControlSlot, alignment: .trailing)
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// Fit the actual labels, not the nominal width of the tile. A large
+    /// count, a long audio route or a larger type size must drop the chart
+    /// and then the unit before taking space from the tool's name and state.
+    @ViewBuilder
+    private var readout: some View {
+        let hasFigure = !metric.isEmpty && metric != "0"
+        ViewThatFits(in: .horizontal) {
+            if let history, history.contains(where: { $0 > 0 }) {
+                HStack(spacing: AOMSpace.x2) {
+                    lines.fixedSize()
+                    Spacer(minLength: 0)
                     AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
                         .frame(width: 64, height: 22)
-                        .allowsHitTesting(false)
-                        .help("\(AOMDailyCounts.total(history)) in the last 7 days")
+                    if hasFigure { figure(showUnit: true) }
                 }
-                if width >= 310, !metric.isEmpty, metric != "0" {
-                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x0_5 + 1) {
-                        Text(metric)
-                            .font(AOMFont.metric)
-                            .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
-                            .contentTransition(.numericText())
-                        if width >= 430, let unit {
-                            Text(unit)
-                                .font(AOMFont.caption)
-                                .foregroundStyle(AOMColor.textSecondary)
-                        }
-                    }
-                    .lineLimit(1)
-                    .fixedSize()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-                // 7.24 (menu bar spec §4.3): every row keeps the same 22 pt
-                // slot here, with visible commands (these commands
-                // are also on right-click), so the controls form one column.
-                ZStack {
-                    if menuButton {
-                        Menu { menuItems } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .font(AOMFont.callout)
-                                .foregroundStyle(AOMColor.textSecondary)
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .tint(AOMColor.textSecondary)
-                        .opacity(hovering ? 1 : 0.85)
-                        .fixedSize()
-                        .help("\(module.title) commands")
-                        .accessibilityLabel("\(module.title) commands")
-                    }
-                }
-                .frame(width: 22)
-                control
-                    .labelsHidden()
-                    .toggleStyle(AOMRowSwitchStyle())
-                    .controlSize(.small)
-                    .fixedSize()
-                    .frame(width: AOMSize.moduleControlSlot, alignment: .trailing)
             }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .frame(maxHeight: .infinity)
+            if hasFigure {
+                if unit != nil {
+                    HStack(spacing: AOMSpace.x2) {
+                        lines.fixedSize()
+                        Spacer(minLength: 0)
+                        figure(showUnit: true)
+                    }
+                }
+                HStack(spacing: AOMSpace.x2) {
+                    lines.fixedSize()
+                    Spacer(minLength: 0)
+                    figure(showUnit: false)
+                }
+            }
+            lines
+        }
+    }
+
+    private func figure(showUnit: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+            Text(metric)
+                .font(AOMFont.metric)
+                .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
+                .contentTransition(.numericText())
+            if showUnit, let unit {
+                Text(unit).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 
     private var lines: some View {
@@ -943,7 +960,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 }
                 Text(status)
                     .font(AOMFont.caption)
-                    .foregroundStyle(emphasisedTone?.textColor ?? AOMColor.textSecondary)
+                    .foregroundStyle(emphasisedTone?.textColor ?? AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }

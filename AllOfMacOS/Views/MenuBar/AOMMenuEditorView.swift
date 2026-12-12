@@ -90,13 +90,17 @@ enum AOMMenuDraftOps {
 enum AOMMenuEditorNavigation {
     private static var window: NSWindow?
 
-    static func open() {
+    static let selectTarget = Notification.Name("AOMMenuEditorSelectTarget")
+
+    static func open(target: AOMMenuEditorView.Target = .menu) {
         if let window, window.isVisible {
+            // Switch only the editor pane, never reload an unapplied draft.
+            NotificationCenter.default.post(name: selectTarget, object: target.rawValue)
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let host = NSHostingController(rootView: AOMMenuEditorView(inWindow: true)
+        let host = NSHostingController(rootView: AOMMenuEditorView(inWindow: true, target: target)
             .padding(16)
             .frame(minWidth: 900, minHeight: 560))
         let window = NSWindow(contentViewController: host)
@@ -123,7 +127,15 @@ struct AOMMenuEditorView: View {
         var title: String { self == .menu ? "Right-click menu" : "Click panel" }
     }
 
-    @State private var target: Target = .menu
+    init(inWindow: Bool, target: Target = .menu) {
+        self.inWindow = inWindow
+        _target = State(initialValue: target)
+    }
+
+    @State private var target: Target
+    @State private var previewRunning = false
+    @State private var previewExpanded = false
+    @FocusState private var searchFocused: Bool
     @State private var draft = AOMStatusMenuLayout()
     @State private var baseRevision = -1
     @State private var restoringDefaults = false
@@ -176,7 +188,7 @@ struct AOMMenuEditorView: View {
             }
             Text(target == .menu
                  ? "Right-click or ⌥-click AOM's icon. All Commands, Edit Menu… and Quit always follow your items."
-                 : "Click AOM's icon. The first row of quick commands shows; the rest are under More.")
+                 : "Click AOM's icon. Quick actions fill two rows before More. Previewing never runs a command.")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             HStack(alignment: .top, spacing: 14) {
                 commandList
@@ -194,7 +206,12 @@ struct AOMMenuEditorView: View {
             footer
         }
         .onAppear { if baseRevision < 0 { load() } }
+        .focusedSceneValue(\.pageFind, AOMPageFind { searchFocused = true })
         .onReceive(aliases.$aliases) { _ in loadCatalog() }
+        .onReceive(NotificationCenter.default.publisher(for: AOMMenuEditorNavigation.selectTarget)) { request in
+            guard inWindow, let name = request.object as? String, let next = Target(rawValue: name) else { return }
+            target = next
+        }
     }
 
     // MARK: Columns
@@ -202,20 +219,24 @@ struct AOMMenuEditorView: View {
     private var commandList: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Add").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
-            TextField("Search commands", text: $search).textFieldStyle(.roundedBorder)
+            TextField("Search commands", text: $search)
+                .textFieldStyle(.roundedBorder)
+                .focused($searchFocused)
+                .onExitCommand { search = "" }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2, pinnedViews: []) {
                     let q = search.trimmingCharacters(in: .whitespaces).lowercased()
                     let shown = catalog.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
                     let categories = shown.map(\.category).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                    if shown.isEmpty && !q.isEmpty { ContentUnavailableView.search(text: search) }
                     ForEach(categories, id: \.self) { category in
                         Text(category).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).padding(.top, 6)
                         ForEach(shown.filter { $0.category == category }) { command in
                             commandRow(command)
                         }
                     }
-                    if aliases.aliases.isEmpty {
-                        Text("Name a menu bar item in Menu bar items above to add it here.")
+                    if aliases.aliases.isEmpty && q.isEmpty {
+                        Text("Name an icon in Menu Bar › By App to add it here.")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).padding(.top, 8)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -312,8 +333,14 @@ struct AOMMenuEditorView: View {
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
+    private var previewPlan: AOMPanelPreviewPlan {
+        AOMPanelPreviewPlan(ids: panelIDs.filter { index[$0] != nil }, columns: draft.effectivePanelColumns,
+                            running: previewRunning)
+    }
+
     private var panelOrder: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let plan = previewPlan
+        return VStack(alignment: .leading, spacing: 8) {
             Toggle("Follow Workspace's quick actions", isOn: Binding(get: { followsWorkspace }, set: { on in
                 let ids = panelIDs
                 let columns = draft.effectivePanelColumns
@@ -323,47 +350,66 @@ struct AOMMenuEditorView: View {
             }))
             HStack {
                 Text("Per row")
-                Picker("Per row", selection: Binding(get: { draft.effectivePanelColumns },
+                Picker("Per row", selection: Binding(get: { AOMMenuBarCraftPanel.quickColumns(draft.effectivePanelColumns) },
                                                       set: { draft.panelPerRow = $0 })) {
-                    ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
+                    ForEach(3...4, id: \.self) { Text("\($0)").tag($0) }
                 }
                 .aomSegmented().labelsHidden().fixedSize().disabled(followsWorkspace)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(panelIDs.enumerated()), id: \.element) { offset, id in
-                        let command = index[id]
-                        HStack(spacing: 8) {
-                            Image(systemName: command?.symbol ?? "questionmark.circle").frame(width: 18).foregroundStyle(AOMColor.textSecondary)
-                            Text(command?.title ?? id).lineLimit(1)
-                            Spacer()
-                            Text(offset < draft.effectivePanelColumns ? "Row" : "More")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
-                        }
-                        .padding(.vertical, 5).padding(.horizontal, 8)
-                        .background(panelSelection == id ? AOMColor.accent.opacity(0.16) : .clear,
-                                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .aomTapTarget(cornerRadius: AOMRadius.control, isSelected: panelSelection == id) { panelSelection = id }
-                        .accessibilityElement(children: .combine)
-                    }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    panelRows(plan)
                 }
-                .padding(4)
+                .onChange(of: panelSelection) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
             .frame(maxHeight: .infinity)
             .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .opacity(followsWorkspace ? 0.6 : 1)
-            HStack(spacing: 6) {
-                Spacer()
-                Button { movePanel(-1) } label: { Image(systemName: "arrow.up") }.help("Move up")
-                Button { movePanel(1) } label: { Image(systemName: "arrow.down") }.help("Move down")
-                Button(role: .destructive) {
-                    if let id = panelSelection { draft.panel?.removeAll { $0 == id }; panelSelection = nil }
-                } label: { Image(systemName: "trash") }.help("Remove")
+            if followsWorkspace {
+                Text("Turn off Follow Workspace to edit this order.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
-            .controlSize(.small)
-            .disabled(followsWorkspace || panelSelection == nil)
+            panelEditControls
         }
+    }
+
+    private func panelRows(_ plan: AOMPanelPreviewPlan) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(panelIDs, id: \.self) { id in
+                let command = index[id]
+                HStack(spacing: 8) {
+                    Image(systemName: command?.symbol ?? "questionmark.circle").frame(width: 18).foregroundStyle(AOMColor.textSecondary)
+                    Text(command?.title ?? id).lineLimit(1)
+                    Spacer()
+                    Text(plan.location(of: id))
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                }
+                .padding(.vertical, 5).padding(.horizontal, 8)
+                .background(panelSelection == id ? AOMColor.accent.opacity(0.16) : .clear,
+                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .aomTapTarget(cornerRadius: AOMRadius.control, isSelected: panelSelection == id) { panelSelection = id }
+                .accessibilityElement(children: .combine)
+                .id(id)
+            }
+        }
+        .padding(4)
+    }
+
+    private var panelEditControls: some View {
+        HStack(spacing: 6) {
+            Spacer()
+            Button { movePanel(-1) } label: { Image(systemName: "arrow.up") }.help("Move up")
+                .accessibilityLabel("Move up").disabled(panelSelection == panelIDs.first)
+            Button { movePanel(1) } label: { Image(systemName: "arrow.down") }.help("Move down")
+                .accessibilityLabel("Move down").disabled(panelSelection == panelIDs.last)
+            Button(role: .destructive) {
+                if let id = panelSelection { draft.panel?.removeAll { $0 == id }; panelSelection = nil }
+            } label: { Image(systemName: "trash") }.help("Remove")
+        }
+        .controlSize(.small)
+        .disabled(followsWorkspace || panelSelection == nil)
     }
 
     private var inspector: some View {
@@ -443,27 +489,64 @@ struct AOMMenuEditorView: View {
         .contentShape(Rectangle())
     }
 
+    /// An interactive draft of exactly the compact grid, not another menu.
+    /// The two starts disappear when a session takes their place. The shelf
+    /// already has a row; it never consumes a slot or sends a pin to More.
     private var panelPreview: some View {
-        let perRow = draft.effectivePanelColumns
-        let commands = panelIDs.compactMap { index[$0] }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach(commands.prefix(perRow)) { command in
-                    VStack(spacing: 4) {
-                        Image(systemName: command.symbol).font(.title3.weight(.medium))
-                        Text(command.title).font(.caption.weight(.medium)).lineLimit(1)
+        let plan = previewPlan
+        let amount = previewExpanded ? plan.ids.count : plan.visibleCount
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Picker("Preview state", selection: $previewRunning) {
+                Text("Idle").tag(false)
+                Text("In Session").tag(true)
+            }
+            .labelsHidden().aomSegmented()
+            .onChange(of: previewRunning) { _, _ in previewExpanded = false }
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
+                                         count: plan.columns), spacing: AOMSpace.x1) {
+                    ForEach(plan.ids.prefix(amount), id: \.self) { id in
+                        if let command = index[id] {
+                            Button { panelSelection = id } label: {
+                                previewCell(AOMMenuBarPanel.shortTitle(command), symbol: command.symbol, selected: id == panelSelection)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Select \(command.title)")
+                            .accessibilityAddTraits(id == panelSelection ? .isSelected : [])
+                            .help(command.title)
+                        } else if id == AOMPanelPreviewPlan.focus {
+                            previewCell("Focus", symbol: "timer")
+                        } else if id == AOMPanelPreviewPlan.awake {
+                            previewCell("Keep Awake 1 h", symbol: "cup.and.saucer")
+                        }
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    if plan.visibleCount < plan.ids.count {
+                        Button { previewExpanded.toggle() } label: {
+                            previewCell(previewExpanded ? "Less" : "More", symbol: previewExpanded ? "chevron.up" : "ellipsis")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                Divider()
+                Label("Drop Shelf", systemImage: "tray.fill")
+                    .font(AOMFont.callout).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if commands.count > perRow {
-                Text("More: " + commands.dropFirst(perRow).map(\.title).joined(separator: ", "))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(3)
-            }
+            .padding(AOMSpace.x2)
+            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            Text("Click a quick action to select it, not run it.")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
-        .padding(8)
-        .background(AOMColor.overlaySurface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+    }
+
+    private func previewCell(_ title: String, symbol: String, selected: Bool = false) -> some View {
+        VStack(spacing: AOMSpace.x1) {
+            Image(systemName: symbol).font(AOMFont.body.weight(.medium))
+            Text(title).font(AOMFont.caption).lineLimit(2).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(selected ? AOMColor.accent.opacity(0.16) : AOMColor.surface,
+                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .contentShape(Rectangle())
     }
 
     private var footer: some View {
@@ -481,7 +564,7 @@ struct AOMMenuEditorView: View {
             Button("Cancel") { load(); message = nil }.disabled(!isDirty)
             Button("Apply") { apply() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!isDirty && (draft.menu != nil || restoringDefaults))
+                .disabled(!isDirty && (target == .panel || draft.menu != nil || restoringDefaults))
         }
     }
 
@@ -538,15 +621,40 @@ struct AOMMenuEditorView: View {
 
     private func apply() {
         var next = draft
-        if next.menu == nil && !restoringDefaults { next.menu = menuEntries }
+        // Editing panel pins must not silently replace the default right-click menu.
+        if target == .menu && !isDirty && next.menu == nil && !restoringDefaults { next.menu = menuEntries }
         switch store.save(next, basedOn: baseRevision) {
         case .saved:
             load()
-            message = "Applied. Right-click AOM's icon to see it."
+            message = target == .panel ? "Applied. Click AOM's icon to see the panel." : "Applied. Right-click AOM's icon to see the menu."
         case .conflict:
             message = "Another editor applied changes first — Reload, then edit again."
         case .failed:
             message = "Couldn't save; the previous menu stays."
         }
+    }
+}
+
+/// Predict the idle/session grid using the same capacity and overflow policy
+/// as the floating panel. No UI, commands, permission requests or side effects.
+@MainActor
+struct AOMPanelPreviewPlan {
+    static let focus = "start.focus"
+    static let awake = "start.awake"
+    let columns: Int
+    let ids: [String]
+    let visibleCount: Int
+
+    init(ids: [String], columns: Int, running: Bool) {
+        self.columns = AOMMenuBarCraftPanel.quickColumns(columns)
+        let starts = running ? [] : [Self.focus, Self.awake]
+        self.ids = starts + ids.filter { $0 != "qa.dropShelf" }
+        visibleCount = AOMMenuBarCraftPanel.quickShown(count: self.ids.count, columns: self.columns, expanded: false).shown
+    }
+
+    func location(of id: String) -> String {
+        if id == "qa.dropShelf" { return "Shelf row" }
+        guard let index = ids.firstIndex(of: id) else { return "Unavailable" }
+        return index < visibleCount ? "Row \(index / columns + 1)" : "More"
     }
 }

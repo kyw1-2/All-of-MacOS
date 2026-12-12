@@ -220,7 +220,11 @@ struct AOMMenuBarPanel: View {
             onShowClassicMenu: actions.showAllCommands,
             onEditMenu: {
                 actions.close()
-                DispatchQueue.main.async { AOMMenuEditorNavigation.open() }
+                DispatchQueue.main.async { AOMMenuEditorNavigation.open(target: .panel) }
+            },
+            onArrangeIcons: {
+                actions.close()
+                DispatchQueue.main.async { MenuBarNavigation.open(tab: .layout) }
             },
             accessory: panelAccessory,
             onCommand: { command in

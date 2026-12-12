@@ -572,9 +572,13 @@ struct MenuBarAOMMenuPane: View {
                               write: { choice in MainActor.assumeIsolated { AOMMenuBarStatus.setPinned(choice) } })
 
     var body: some View {
-        AOMSection("AOM Menu") {
-            AOMSettingRow("Click panel and right-click menu", detail: summary, symbol: "slider.horizontal.below.rectangle") {
-                Button("Edit…") { AOMMenuEditorNavigation.open() }.controlSize(.small)
+        AOMSection("AOM Icon") {
+            AOMSettingRow("Click panel", detail: panelSummary, symbol: "square.grid.2x2") {
+                Button("Edit Panel…") { AOMMenuEditorNavigation.open(target: .panel) }.controlSize(.small)
+            }
+            AOMSettingRow("Right-click menu", detail: menuStore.layout.menu == nil ? "Standard commands" : "Custom commands and groups",
+                          symbol: "list.bullet") {
+                Button("Edit Menu…") { AOMMenuEditorNavigation.open(target: .menu) }.controlSize(.small)
             }
         }
         // 7.42.2 (7.42.1 menu bar report): one running state and one chosen
@@ -594,9 +598,9 @@ struct MenuBarAOMMenuPane: View {
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
     }
 
-    private var summary: String {
-        let menu = menuStore.layout.menu == nil ? "standard menu" : "your menu"
-        let panel = menuStore.layout.panel == nil ? "Workspace's quick actions" : "\(menuStore.layout.panel?.count ?? 0) quick commands"
-        return "\(panel.prefix(1).uppercased() + panel.dropFirst()) · \(menu)"
+    private var panelSummary: String {
+        let columns = AOMMenuBarCraftPanel.quickColumns(menuStore.layout.effectivePanelColumns)
+        let source = menuStore.layout.panel == nil ? "Follows Workspace" : "Custom quick actions"
+        return "\(source), \(columns) per row"
     }
 }

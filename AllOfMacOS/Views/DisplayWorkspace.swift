@@ -4,8 +4,48 @@ import AVFoundation
 import ScreenCaptureKit
 import SwiftUI
 
-/// Exposes the same per-display controls as the status menu, with an explicit
-/// target, a reviewable brightness draft and the live display preview.
+/// The display hardware may become available after DDC discovery. Never apply
+/// a draft made for software dimming to a newly discovered backlight.
+enum DisplayBrightnessPath: Equatable {
+    case backlight, combined, software
+
+    static func resolve(builtIn: Bool, native: Bool, ddc: Bool) -> Self {
+        if !builtIn && ddc { return .combined }
+        if native || ddc { return .backlight }
+        return .software
+    }
+
+    static func current(_ target: DisplayTarget) -> Self {
+        resolve(builtIn: target.isBuiltIn,
+                native: DisplayControlService.hasNativeBrightness(target.displayID),
+                ddc: MonitorControls.shared.level(target.displayID, .brightness) != nil)
+    }
+
+    var minimum: Float { self == .software ? 0.1 : 0 }
+
+    var label: String {
+        switch self {
+        case .backlight: return "Backlight"
+        case .combined: return "DDC + dimming"
+        case .software: return "Software dimming"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .backlight: return "Adjusts the display’s backlight."
+        case .combined: return "Below 10%, software dimming extends the monitor’s range."
+        case .software: return "Dims the image down to 10%, not the backlight."
+        }
+    }
+
+    func percent(_ level: Float?) -> Int? {
+        guard let level else { return self == .software ? 100 : nil }
+        guard level.isFinite else { return nil }
+        return Int((max(minimum, min(level, 1)) * 100).rounded())
+    }
+}
+
 struct DisplayWorkspace: View {
     @ObservedObject private var preview = DisplayPreview.shared
     @State private var screens = DisplayControlService.displays()
@@ -22,20 +62,21 @@ struct DisplayWorkspace: View {
             AOMSectionTitle("Connected Displays", detail: "\(screens.count) active") {
                 Button { reload() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .controlSize(.small)
+                    .help("Read connected displays again and discard brightness drafts")
             }
             if screens.isEmpty {
-                Text("No active display found. Reconnect a display and refresh.")
-            }
-            ForEach(screens, id: \.displayID) { screen in
-                DisplayWorkspaceRow(target: screen, preview: preview)
-                    .id(generation.uuidString + screen.id + String(screen.displayID))
+                AOMInlineEmpty(symbol: "display", message: "Reconnect your display, then refresh.")
             }
             if let issue = preview.issue {
-                Text(issue).font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                Label(issue, systemImage: "exclamationmark.triangle")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Preview excludes AOM windows and audio.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                .help("Close it to stop capture, or use Displays › Stop Display Preview.")
+            ForEach(screens, id: \.displayID) { screen in
+                DisplayWorkspaceRow(target: screen, preview: preview,
+                                    previewName: screens.first { $0.displayID == preview.source }?.name)
+                    .id(generation.uuidString + screen.id + String(screen.displayID))
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in reload() }
     }
@@ -44,30 +85,39 @@ struct DisplayWorkspace: View {
 private struct DisplayWorkspaceRow: View {
     let target: DisplayTarget
     @ObservedObject var preview: DisplayPreview
-    @State private var level: Float = 1
-    @State private var saved: Float = 1
+    let previewName: String?
+    @State private var mode: DisplayModeOption?
+    @State private var path = DisplayBrightnessPath.backlight
+    @State private var saved: Int?
+    @State private var draft: Double = 100
     @State private var applying = false
     @State private var problem: String?
     private var id: CGDirectDisplayID { target.displayID }
-    private var channel: String {
-        if DisplayControlService.hasNativeBrightness(id) { return "Backlight" }
-        if MonitorControls.shared.level(id, .brightness) != nil { return "DDC + dimming" }
-        return "Software dimming"
-    }
+    private var percent: Int { Int(draft.rounded()) }
+    private var changed: Bool { saved.map { $0 != percent } ?? false }
 
     private func read() {
-        saved = DisplayControlService.combinedBrightness(id) ?? 1
-        level = saved
+        mode = DisplayControlService.currentMode(id)
+        path = .current(target)
+        saved = path.percent(DisplayControlService.combinedBrightness(id))
+        draft = Double(saved ?? 100)
     }
 
     private func apply() {
-        guard !applying, DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
+        guard changed, !applying else { return }
+        guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
             problem = "Display changed. Refresh and try again."
+            return
+        }
+        guard DisplayBrightnessPath.current(target) == path,
+              path.percent(DisplayControlService.combinedBrightness(id)) == saved else {
+            read()
+            problem = "Brightness changed elsewhere. Review the level and try again."
             return
         }
         applying = true
         problem = nil
-        DisplayControlService.setCombinedBrightness(id, level) { ok in
+        DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { ok in
             DispatchQueue.main.async {
                 applying = false
                 guard DisplayControlService.displayUUID(id) == target.id else { return }
@@ -79,46 +129,150 @@ private struct DisplayWorkspaceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: target.isBuiltIn ? "laptopcomputer" : "display")
-                    .font(AOMFont.title).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(target.name + (id == CGMainDisplayID() ? " · Main" : "")).font(AOMFont.headline)
-                    if let mode = DisplayControlService.currentMode(id) {
-                        Text("\(mode.pointWidth) × \(mode.pointHeight) pt  ·  \(mode.pixelWidth) × \(mode.pixelHeight) px  ·  \(DisplayModeOption.rateText(mode.refreshRate))" + (mode.isHiDPI ? "  ·  HiDPI" : ""))
-                            .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    }
+            header
+            if let mode {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x4) { modeReadings(mode) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) { modeReadings(mode) }
                 }
-                Spacer(minLength: AOMSpace.x2)
-                Button("Controls…") { DisplayMenu.present(target) }
-                    .help("Resolution, refresh rate and supported controls for \(target.name)")
+            } else {
+                Text("Display mode unavailable. Refresh to check again.")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
-            HStack(spacing: AOMSpace.x2) {
-                Label("Brightness", systemImage: "sun.max")
-                Slider(value: $level, in: 0...1, step: 0.01) { Text("Brightness for \(target.name)") }
-                    .labelsHidden().disabled(applying)
-                Text("\(Int((level * 100).rounded()))%").monospacedDigit().frame(minWidth: 44)
-                Button(applying ? "Applying…" : "Apply", action: apply)
-                    .disabled(applying || abs(level - saved) < 0.001)
+            Divider()
+            brightness
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Text(channel).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                Spacer()
-                if preview.source == id {
-                    if preview.ready {
-                        Toggle("Click Through", isOn: $preview.passThrough).toggleStyle(.checkbox)
-                    }
-                    Button(preview.ready ? "Stop Preview" : "Cancel Preview") { preview.stop() }
-                } else {
-                    Button { preview.start(target) } label: { Label("Picture in Picture", systemImage: "pip") }
-                        .disabled(preview.source != nil)
-                        .help("Preview \(target.name). Requires Screen Recording permission.")
-                }
-            }
-            if let problem { Text(problem).foregroundStyle(AOMColor.warningText) }
+            Divider()
+            livePreview
         }
         .aomCard(padding: AOMSpace.x3)
         .onAppear { read() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !changed && !applying { read() }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: target.isBuiltIn ? "laptopcomputer" : "display")
+                .font(AOMFont.hero).accessibilityHidden(true)
+            Text(target.name).font(AOMFont.pageStatus)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if id == CGMainDisplayID() {
+                AOMStatusPill("Main", symbol: "star.fill")
+            }
+            Spacer(minLength: AOMSpace.x1)
+            Button {
+                DisplayMenu.present(target)
+                if !changed && !applying { read() }
+            } label: {
+                Label("Display Controls", systemImage: "slider.horizontal.3")
+            }
+            .fixedSize()
+            .accessibilityLabel("Display controls for \(target.name)")
+            .help("Resolution, refresh rate and monitor controls for \(target.name)")
+        }
+    }
+
+    @ViewBuilder
+    private func modeReadings(_ mode: DisplayModeOption) -> some View {
+        reading("Looks like", "\(mode.pointWidth) × \(mode.pointHeight) pt")
+        reading(mode.isHiDPI ? "Rendered at HiDPI" : "Rendered at", "\(mode.pixelWidth) × \(mode.pixelHeight) px")
+        reading("Refresh rate", DisplayModeOption.rateText(mode.refreshRate))
+    }
+
+    private func reading(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            Text(value).font(AOMFont.metric)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var brightness: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
+                Label("Brightness", systemImage: "sun.max").font(AOMFont.headline)
+                Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .help(path.detail)
+                Spacer(minLength: AOMSpace.x1)
+                if let saved {
+                    if changed {
+                        Text("From \(saved)%").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                        Image(systemName: "arrow.right").accessibilityHidden(true)
+                    }
+                    Text("\(percent)%").font(AOMFont.metric)
+                        .accessibilityLabel(changed ? "Draft \(percent) percent" : "\(percent) percent")
+                }
+            }
+            if let saved {
+                HStack(spacing: AOMSpace.x2) {
+                    Slider(value: $draft, in: Double(path.minimum * 100)...100, step: 1) {
+                        Text("Brightness for \(target.name)")
+                    }
+                    .labelsHidden()
+                    .accessibilityValue("\(percent) percent")
+                    .accessibilityHint("Choose Apply to change the display.")
+                    .disabled(applying)
+                    if applying {
+                        ProgressView().controlSize(.small).accessibilityLabel("Applying brightness")
+                    } else {
+                        Button("Revert") { draft = Double(saved); problem = nil }
+                            .disabled(!changed)
+                            .accessibilityLabel("Revert brightness draft for \(target.name)")
+                        Button("Apply", action: apply).disabled(!changed)
+                            .accessibilityLabel("Apply \(percent) percent brightness to \(target.name)")
+                    }
+                }
+                if path != .backlight {
+                    Text(path.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                }
+            } else {
+                Text("Couldn’t read the backlight. Refresh to try again.")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+            }
+        }
+    }
+
+    private var livePreview: some View {
+        HStack(spacing: AOMSpace.x2) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Label("Picture in Picture", systemImage: "pip").font(AOMFont.headline)
+                Text(previewDetail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: AOMSpace.x1)
+            if preview.source == id {
+                if preview.ready {
+                    Toggle("Click Through", isOn: $preview.passThrough).toggleStyle(.checkbox)
+                        .help("Send clicks to the window behind the preview")
+                } else {
+                    ProgressView().controlSize(.small).accessibilityLabel("Starting preview")
+                }
+                Button(preview.ready ? "Stop Preview" : "Cancel Preview") { preview.stop() }
+                    .fixedSize()
+            } else if preview.source == nil {
+                Button("Start Preview") { preview.start(target) }
+                    .fixedSize()
+                    .accessibilityLabel("Start preview of \(target.name)")
+                    .help("Preview \(target.name). Requires Screen Recording permission.")
+            }
+        }
+    }
+
+    private var previewDetail: String {
+        if preview.source == id {
+            if !preview.ready { return "Starting a silent preview…" }
+            return preview.passThrough ? "Live. Stop here while clicks pass through." : "Live. Close the window to stop."
+        }
+        if let previewName { return "Stop the preview of \(previewName) first." }
+        return "Excludes AOM windows and audio."
     }
 }
 

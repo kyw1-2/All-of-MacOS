@@ -22,7 +22,7 @@ struct CaptureStudioView: View {
     @State private var query = ""
     @State private var galleryWidth: CGFloat = 0
     @State private var showingSettingsSheet = false
-    @State private var showingClearConfirmation = false
+    @State private var pendingRemoval: CaptureRemovalReview?
     /// 7.40.1: the recording banner's Discard is waiting for a yes.
     @State private var confirmingDiscard = false
     @FocusState private var galleryFocused: Bool
@@ -182,15 +182,10 @@ struct CaptureStudioView: View {
                 CaptureSettingsView()
             }
         }
-        .alert("Clear capture history?", isPresented: $showingClearConfirmation) {
-            Button("Cancel", role: .cancel) { }
-            Button("Clear All", role: .destructive) {
-                history.removeAll()
-                selectedEntryID = nil
-                toast.show("Capture history cleared")
-            }
-        } message: {
-            Text("Recent captures are removed from history. Screenshot and video files saved in Finder are not deleted.")
+        .alert(item: $pendingRemoval) { review in
+            Alert(title: Text(review.title), message: Text(review.message),
+                  primaryButton: .cancel(Text("Cancel")),
+                  secondaryButton: .destructive(Text(review.action)) { confirmRemoval(review) })
         }
         .aomToast(toast)
     }
@@ -295,7 +290,7 @@ struct CaptureStudioView: View {
         }
         Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
         Divider()
-        Button("Delete", role: .destructive) { remove(entry) }
+        Button("Remove from History…", role: .destructive) { requestRemoval(entry) }
     }
 
     // MARK: - Inspector (D20)
@@ -443,7 +438,9 @@ struct CaptureStudioView: View {
                 }
                 Divider()
                 if !history.entries.isEmpty {
-                    Button("Clear History…", role: .destructive) { showingClearConfirmation = true }
+                    Button("Clear History…", role: .destructive) {
+                        pendingRemoval = CaptureRemovalReview(all: history.entries)
+                    }
                     Divider()
                 }
                 Button("Capture Settings…") { showingSettingsSheet = true }
@@ -849,7 +846,7 @@ struct CaptureStudioView: View {
             }
             Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
             Divider()
-            Button("Delete", role: .destructive) { remove(entry) }
+            Button("Remove from History…", role: .destructive) { requestRemoval(entry) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
@@ -882,7 +879,7 @@ struct CaptureStudioView: View {
                 toast.show(kept ? "Kept in history" : "No longer kept in history")
             },
             onRestoreOverlay: { CaptureCoordinator.shared.restoreToQuickAccess(entry) },
-            onDelete: { remove(entry) }
+            onDelete: { requestRemoval(entry) }
         )
         .onHover { isHovering in
             if isHovering { hoveredEntryID = entry.id } else if hoveredEntryID == entry.id { hoveredEntryID = nil }
@@ -901,9 +898,26 @@ struct CaptureStudioView: View {
         }
     }
 
-    /// Removing from history leaves the file in the Finder; the selection
-    /// moves to the neighbouring capture (#97).
-    private func remove(_ entry: CaptureHistoryEntry) {
+    /// Keyboard, pointer and VoiceOver all stage the same review. No cache
+    /// is retired and no selection moves until the user confirms.
+    private func requestRemoval(_ entry: CaptureHistoryEntry) {
+        pendingRemoval = CaptureRemovalReview(single: entry)
+    }
+
+    private func confirmRemoval(_ review: CaptureRemovalReview) {
+        guard review.stillMatches(history.entries) else {
+            toast.show("History changed. Nothing was removed.", tone: .neutral)
+            return
+        }
+        guard let id = review.singleID else {
+            history.removeAll()
+            selectedEntryID = nil
+            galleryFocused = false
+            DispatchQueue.main.async { emptyActionFocused = true }
+            toast.show("Capture history cleared")
+            return
+        }
+        guard let entry = history.entries.first(where: { $0.id == id }) else { return }
         let entries = filteredEntries
         if selectedEntryID == entry.id, let index = entries.firstIndex(where: { $0.id == entry.id }) {
             let next = entries.indices.contains(index + 1) ? entries[index + 1] : (index > 0 ? entries[index - 1] : nil)
@@ -919,7 +933,7 @@ struct CaptureStudioView: View {
             galleryFocused = true
         }
         toast.show(entry.fileURL == nil ? "Removed “\(entry.displayName)” from history"
-                                        : "Removed from history; the file stays in the Finder")
+                                        : "Removed from history. Saved files were not changed.")
     }
 
     private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry]) -> KeyPress.Result {
@@ -974,13 +988,70 @@ struct CaptureStudioView: View {
             return .handled
         case .delete:
             guard modifiers.isEmpty || modifiers == .command, let selected else { return .ignored }
-            remove(selected)
+            requestRemoval(selected)
             return .handled
         default:
             guard press.characters == "c", modifiers == .command, let selected else { return .ignored }
             copy(selected)
             return .handled
         }
+    }
+}
+
+/// Freeze only the metadata the user is agreeing to remove. A capture
+/// arriving while Clear All is on screen must never be cleared unseen.
+/// A single-entry question instead follows its ID, not the current row.
+struct CaptureRemovalReview: Identifiable {
+    private struct Target: Equatable {
+        let id: UUID
+        let revision: Int
+        let fileURL: URL?
+        let pinned: Bool
+
+        init(_ entry: CaptureHistoryEntry) {
+            id = entry.id
+            revision = entry.imageRevision
+            fileURL = entry.fileURL
+            pinned = entry.isPinned
+        }
+    }
+
+    let id = UUID()
+    let singleID: UUID?
+    let title: String
+    let message: String
+    var action: String { singleID == nil ? "Clear All" : "Remove from History" }
+    private let targets: [Target]
+
+    init(single entry: CaptureHistoryEntry) {
+        singleID = entry.id
+        targets = [Target(entry)]
+        title = entry.fileURL == nil ? "Remove this unsaved capture?" : "Remove this capture from history?"
+        let time = entry.capturedAt.formatted(date: .abbreviated, time: .standard)
+        let description = "“\(entry.displayName)” (\(time))"
+        if let file = entry.fileURL {
+            message = "\(description) will leave history. This can’t be undone. The file “\(file.lastPathComponent)” won’t be deleted."
+        } else {
+            message = "\(description) has no saved file. Removing it from history can’t be undone. Cancel to keep or copy it."
+        }
+    }
+
+    init(all entries: [CaptureHistoryEntry]) {
+        singleID = nil
+        targets = entries.map(Target.init)
+        title = entries.count == 1 ? "Clear the only capture?" : "Clear all \(entries.count) captures?"
+        let unsaved = entries.filter { $0.fileURL == nil }.count
+        let warning = unsaved == 0 ? "" : (unsaved == 1 ? "One capture has no saved file. " : "\(unsaved) captures have no saved file. ")
+        let scope = entries.contains(where: { $0.isPinned }) ? "Kept captures are included. " : ""
+        message = "\(warning)\(scope)Clearing history can’t be undone. Saved files won’t be deleted."
+    }
+
+    func stillMatches(_ entries: [CaptureHistoryEntry]) -> Bool {
+        if let singleID {
+            guard let entry = entries.first(where: { $0.id == singleID }) else { return false }
+            return targets.first == Target(entry)
+        }
+        return !targets.isEmpty && targets == entries.map(Target.init)
     }
 }
 
@@ -1013,7 +1084,7 @@ private struct CaptureCard: View {
             .accessibilityAction(named: "Copy", onCopy)
             .accessibilityAction(named: isVideo ? "Edit Recording" : "Edit", onEdit)
             .accessibilityAction(named: "Preview", onPreview)
-            .accessibilityAction(named: "Remove from History", onDelete)
+            .accessibilityAction(named: "Remove from History…", onDelete)
     }
 
     /// 7.41 (C2): the name, when it was taken and its size, so captures of
@@ -1079,7 +1150,7 @@ private struct CaptureCard: View {
                     if let onShowInFinder { hoverButton("folder", "Show in Finder", action: onShowInFinder) }
                     hoverButton("pin", "Pin to Screen", action: onPin)
                     Spacer(minLength: 0)
-                    hoverButton("trash", "Remove from History", role: .destructive, action: onDelete)
+                    hoverButton("trash", "Remove from History…", role: .destructive, action: onDelete)
                 }
                 .padding(AOMSpace.x2)
                 .transition(.opacity)
@@ -1129,7 +1200,7 @@ private struct CaptureCard: View {
         if let onShowInFinder { Button("Show in Finder", action: onShowInFinder) }
         Divider()
         Button(entry.isPinned ? "Don't Keep in History" : "Keep in History", action: onToggleKeep)
-        Button("Remove from History", role: .destructive, action: onDelete)
+        Button("Remove from History…", role: .destructive, action: onDelete)
     }
 
     private var pixelSizeText: String { "\(Int(entry.pixelSize.width))×\(Int(entry.pixelSize.height))" }
@@ -1313,13 +1384,21 @@ private struct CaptureStage: View {
     private var caption: some View {
         HStack(alignment: .center, spacing: AOMSpace.x2) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(entry.displayName)
-                    .font(AOMFont.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: AOMSpace.x2) {
+                    Text(entry.displayName)
+                        .font(AOMFont.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if entry.fileURL == nil {
+                        Text("History only")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                            .fixedSize()
+                            .help("This capture has not been saved to a file.")
+                    }
+                }
                 Text("\(entry.kind.displayName), \(entry.pixelWidth) × \(entry.pixelHeight), \(AOMRelativeTime.string(entry.capturedAt).lowercased())")
                     .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
                     .monospacedDigit()
                     .lineLimit(1)
             }
@@ -1380,8 +1459,8 @@ private struct CaptureFilmstrip: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
-                    ForEach(entries) { entry in
-                        frame(entry).id(entry.id)
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        frame(entry, position: index + 1).id(entry.id)
                     }
                 }
                 .padding(AOMSpace.x0_5)
@@ -1396,7 +1475,7 @@ private struct CaptureFilmstrip: View {
         .accessibilityLabel("Captures")
     }
 
-    private func frame(_ entry: CaptureHistoryEntry) -> some View {
+    private func frame(_ entry: CaptureHistoryEntry, position: Int) -> some View {
         let selected = entry.id == selectedID
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
@@ -1406,11 +1485,18 @@ private struct CaptureFilmstrip: View {
                 .frame(width: Self.frameWidth, height: Self.frameHeight)
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(selected ? AOMColor.accent : AOMColor.hairline, lineWidth: selected ? 2 : 0.5))
-            Text(entry.displayName)
-                .font(AOMFont.caption)
-                .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
-                .lineLimit(1)
-                .frame(width: Self.frameWidth, alignment: .leading)
+            HStack(spacing: AOMSpace.x1) {
+                Text("\(position)")
+                    .monospacedDigit()
+                    .foregroundStyle(AOMColor.textGuide)
+                    .fixedSize()
+                Text(entry.displayName)
+                    .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .font(AOMFont.caption)
+            .frame(width: Self.frameWidth, alignment: .leading)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1419,11 +1505,13 @@ private struct CaptureFilmstrip: View {
         // As the Library's cards do: drag a frame into the Finder or an app.
         .onDrag { CaptureItemActions.dragProvider(entry) }
         // 7.41 (C2): thirteen frames were thirteen "Area" buttons.
-        .help(entry.spokenName)
+        .help("\(entry.filmstripName), \(position) of \(entries.count)")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.spokenName)
+        .accessibilityLabel(entry.filmstripName)
+        .accessibilityValue("\(position) of \(entries.count)")
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
+        .accessibilityAction(named: "Edit") { onEdit(entry) }
     }
 }
 

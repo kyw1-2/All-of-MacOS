@@ -35,18 +35,29 @@ enum DisplayMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
 
-        if DisplayPreview.shared.source != nil {
-            let stop = NSMenuItem(title: "Stop Display Preview", action: #selector(DisplayPreview.stopFromMenu(_:)), keyEquivalent: "")
+        if target == nil, DisplayPreview.shared.source != nil {
+            let title = DisplayPreview.shared.ready ? "Stop Display Preview" : "Cancel Display Preview"
+            let stop = NSMenuItem(title: title, action: #selector(DisplayPreview.stopFromMenu(_:)), keyEquivalent: "")
             stop.target = DisplayPreview.shared
             submenu.addItem(stop)
+            submenu.addItem(.separator())
+        } else if target == nil, let issue = DisplayPreview.shared.issue {
+            let warning = NSMenuItem(title: "Last preview stopped", action: nil, keyEquivalent: "")
+            warning.isEnabled = false
+            warning.toolTip = issue
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            submenu.addItem(warning)
             submenu.addItem(.separator())
         }
 
         for (index, display) in displays.enumerated() {
             if index > 0 { submenu.addItem(.separator()) }
             submenu.addItem(displayHeader(display))
+            submenu.addItem(modeStatusItem(display))
             if let mainDisplay = setMainDisplayItem(display) { submenu.addItem(mainDisplay) }
-            submenu.addItem(brightnessItem(display))
+            // In the workspace brightness is a draft. Never expose a second,
+            // live slider in the same context that bypasses Apply.
+            if target == nil { submenu.addItem(brightnessItem(display)) }
             if let contrast = contrastItem(display) { submenu.addItem(contrast) }
             if let mute = muteItem(display) { submenu.addItem(mute) }
             if let input = inputSourceItem(display) { submenu.addItem(input) }
@@ -62,7 +73,15 @@ enum DisplayMenu {
             if let toggle = hiDPIToggleItem(display) { submenu.addItem(toggle) }
             if let refresh = refreshRateItem(display) { submenu.addItem(refresh) }
             if let modes = displayModeItem(display) { submenu.addItem(modes) }
-            submenu.addItem(modeStatusItem(display))
+            if target == nil, DisplayPreview.shared.source == nil {
+                let pip = NSMenuItem(title: "Start Picture in Picture",
+                                     action: #selector(DisplayMenuAction.startPreview(_:)), keyEquivalent: "")
+                pip.target = DisplayMenuAction.shared
+                pip.representedObject = display
+                pip.image = NSImage(systemSymbolName: "pip", accessibilityDescription: nil)
+                pip.toolTip = "Preview \(display.name) without audio or AOM windows."
+                submenu.addItem(pip)
+            }
         }
 
         if displays.contains(where: { !$0.isBuiltIn }) {
@@ -75,6 +94,11 @@ enum DisplayMenu {
             keys.toolTip = "Brightness follows the pointer. Volume follows the HDMI or DisplayPort output. Requires Accessibility."
             submenu.addItem(keys)
         }
+        submenu.addItem(.separator())
+        let settings = NSMenuItem(title: "Display Settings…", action: #selector(DisplayMenuAction.openSettings(_:)),
+                                  keyEquivalent: "")
+        settings.target = DisplayMenuAction.shared
+        submenu.addItem(settings)
         section.submenu = submenu
         section.image = NSImage(systemSymbolName: "display", accessibilityDescription: nil)
         return section
@@ -83,18 +107,15 @@ enum DisplayMenu {
     // MARK: - Main Display Selection
 
     private static func setMainDisplayItem(_ display: DisplayTarget) -> NSMenuItem? {
-        guard DisplayControlService.displays().count > 1 else { return nil }
-        let isMain = CGDisplayIsMain(display.displayID) != 0
+        guard DisplayControlService.displays().count > 1, CGDisplayIsMain(display.displayID) == 0 else { return nil }
         let item = NSMenuItem(
-            title: isMain ? "Main Display" : "Use as Main Display",
-            action: isMain ? nil : #selector(DisplayMenuAction.setMainDisplay(_:)),
+            title: "Use as Main Display",
+            action: #selector(DisplayMenuAction.setMainDisplay(_:)),
             keyEquivalent: ""
         )
         item.target = DisplayMenuAction.shared
         item.representedObject = display.displayID
-        item.state = isMain ? .on : .off
-        item.isEnabled = !isMain
-        item.image = NSImage(systemSymbolName: isMain ? "star.fill" : "star", accessibilityDescription: nil)
+        item.image = NSImage(systemSymbolName: "star", accessibilityDescription: nil)
         return item
     }
 
@@ -129,17 +150,26 @@ enum DisplayMenu {
     /// laid out on every open; the native control tracks the drag reliably and
     /// keeps its value while the menu stays open.
     private static func brightnessItem(_ display: DisplayTarget) -> NSMenuItem {
-        let hardware = DisplayControlService.supportsHardwareBrightness(display.displayID)
-        let hybrid = !display.isBuiltIn && MonitorControls.shared.level(display.displayID, .brightness) != nil
-        let current = DisplayControlService.combinedBrightness(display.displayID) ?? 1
+        let path = DisplayBrightnessPath.current(display)
+        let measured = DisplayControlService.combinedBrightness(display.displayID)
+        guard path.percent(measured) != nil else {
+            let item = NSMenuItem(title: "Brightness unavailable", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            item.toolTip = "Reopen this menu to check the backlight again."
+            return item
+        }
+        let current = measured ?? 1
         let control = BrightnessControlView(
-            title: hybrid ? "Brightness · HW + Dim" : "Brightness",
-            hardware: hardware,
+            title: "Brightness",
+            hardware: path != .software,
             value: Double(current),
             onChange: { value in
+                guard DisplayControlService.displayUUID(display.displayID) == display.id,
+                      DisplayBrightnessPath.current(display) == path else { return }
                 _ = DisplayControlService.setCombinedBrightness(display.displayID, Float(value))
             }
         )
+        control.setMethod(path.label, detail: path.detail, target: display.name)
         let item = NSMenuItem()
         item.view = control
         return item
@@ -216,6 +246,8 @@ enum DisplayMenu {
         let selectable = DisplayControlService.canReturnToCurrentMode(display.displayID)
         let defaultMode = DisplayControlService.defaultMode(display.displayID)
 
+        // Avoid a false selection of the first size when macOS hides the active mode.
+        guard let current, options.contains(where: { $0.matchesSize(current) }) else { return nil }
         let view = ResolutionSliderView(
             options: options,
             current: current,
@@ -350,7 +382,8 @@ enum DisplayMenu {
         } ?? "Mode unavailable"
         let item = NSMenuItem(title: detail, action: nil, keyEquivalent: "")
         item.isEnabled = false
-        item.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)
+        item.image = NSImage(systemSymbolName: current == nil ? "questionmark.circle" : "checkmark.circle.fill",
+                             accessibilityDescription: nil)
         return item
     }
 }
@@ -362,6 +395,17 @@ enum DisplayMenu {
 @MainActor
 final class DisplayMenuAction: NSObject {
     static let shared = DisplayMenuAction()
+
+    @objc func openSettings(_ sender: NSMenuItem) {
+        SystemInfo.open(.displays)
+    }
+
+    @objc func startPreview(_ sender: NSMenuItem) {
+        guard let display = sender.representedObject as? DisplayTarget,
+              DisplayControlService.displayUUID(display.displayID) == display.id,
+              CGDisplayIsActive(display.displayID) != 0 else { NSSound.beep(); return }
+        DisplayPreview.shared.start(display)
+    }
 
     @objc func setResolution(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? ResolutionRequest else { return }
@@ -472,9 +516,9 @@ final class DisplayHeaderView: NSView {
         var trailingConstraint = titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14)
 
         if isMain && multiple {
-            let badge = NSTextField(labelWithString: "MAIN")
-            badge.font = .systemFont(ofSize: 9, weight: .bold)
-            badge.textColor = .controlAccentColor
+            let badge = NSTextField(labelWithString: "Main")
+            badge.font = .systemFont(ofSize: 11, weight: .medium)
+            badge.textColor = .labelColor
             badge.alignment = .center
             badge.translatesAutoresizingMaskIntoConstraints = false
             badge.wantsLayer = true
@@ -546,8 +590,8 @@ final class BrightnessControlView: NSView {
 
         // 3. Method Badge (Hardware / Software)
         badgeLabel.stringValue = hardware ? "Hardware" : "Software"
-        badgeLabel.font = .systemFont(ofSize: 9, weight: .medium)
-        badgeLabel.textColor = hardware ? .secondaryLabelColor : .systemOrange
+        badgeLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        badgeLabel.textColor = .labelColor
         badgeLabel.alignment = .center
         badgeLabel.translatesAutoresizingMaskIntoConstraints = false
         badgeLabel.wantsLayer = true
@@ -589,8 +633,9 @@ final class BrightnessControlView: NSView {
 
             badgeLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 6),
             badgeLabel.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
-            badgeLabel.widthAnchor.constraint(equalToConstant: hardware ? 54 : 52),
-            badgeLabel.heightAnchor.constraint(equalToConstant: 14),
+            badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 60),
+            badgeLabel.trailingAnchor.constraint(lessThanOrEqualTo: readoutLabel.leadingAnchor, constant: -4),
+            badgeLabel.heightAnchor.constraint(equalToConstant: 16),
 
             readoutLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             readoutLabel.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
@@ -606,6 +651,12 @@ final class BrightnessControlView: NSView {
         toolTip = hardware
             ? "Adjusts the monitor’s hardware setting."
             : "This display has no backlight control; brightness is applied via software gamma."
+    }
+
+    func setMethod(_ method: String, detail: String, target: String) {
+        badgeLabel.stringValue = " \(method) "
+        slider.setAccessibilityLabel("Brightness for \(target), \(method)")
+        toolTip = detail
     }
 
     @objc private func sliderMoved(_ sender: NSSlider) {
@@ -702,6 +753,8 @@ struct ResolutionSliderView: View {
             }
             .disabled(!enabled)
             .controlSize(.small)
+            .accessibilityLabel("Resolution")
+            .accessibilityValue(selected?.label ?? "Mode unavailable")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)

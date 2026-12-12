@@ -122,6 +122,7 @@ struct AOMMenuBarCraftPanel: View {
     let onOpenSettings: () -> Void
     let onShowClassicMenu: () -> Void
     var onEditMenu: () -> Void = {}
+    var onArrangeIcons: () -> Void = {}
     var accessory: AnyView? = nil
     var onCommand: (AOMFeatureCommand) -> Void = { $0.run() }
     var onResize: () -> Void = {}
@@ -204,10 +205,16 @@ struct AOMMenuBarCraftPanel: View {
                 // 7.25.1: only when even the whole screen height isn't
                 // enough (a small display with everything open) does the
                 // body scroll; otherwise the window grows to fit it.
-                ScrollView { mainBody }
-                    .frame(height: Self.bodyLimit)
-                    .background(bodyMeasure)
-                    .onAppear { bodyHeight = Self.bodyLimit }
+                ScrollViewReader { proxy in
+                    ScrollView { mainBody }
+                        .frame(height: Self.bodyLimit)
+                        .background(bodyMeasure)
+                        .onAppear { bodyHeight = Self.bodyLimit }
+                        .onChange(of: selectedModule, initial: true) { _, index in
+                            guard let index, toggles.indices.contains(index) else { return }
+                            proxy.scrollTo(toggles[index].id)
+                        }
+                }
             } else {
                 mainBody
                     .background(bodyMeasure)
@@ -262,6 +269,8 @@ struct AOMMenuBarCraftPanel: View {
             // footer keeps the window and the full command list.
             Menu {
                 Button("Customize This Panel…", action: onEditMenu)
+                Button("Arrange Menu Bar Icons…", action: onArrangeIcons)
+                Divider()
                 Button("Settings…", action: onOpenSettings)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -274,7 +283,7 @@ struct AOMMenuBarCraftPanel: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Panel options")
-            .help("Customize this panel, or open Settings")
+            .help("Customize this panel, arrange icons or open Settings")
         }
         .padding(.leading, 4)
     }
@@ -595,6 +604,8 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: 0) {
             ForEach(Array(toggles.enumerated()), id: \.element.id) { index, tile in
                 moduleRow(tile)
+                    .accessibilityAddTraits(selectedModule == index ? .isSelected : [])
+                    .id(tile.id)
                     .background(selectedModule == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
                                 in: AOMMenuBarPanelStyle.row)
                 if index < toggles.count - 1 { Divider().padding(.leading, AOMMenuBarPanelStyle.dividerInset) }
@@ -700,8 +711,8 @@ struct AOMMenuBarCraftPanel: View {
             Text(title)
                 .font(AOMFont.caption)
                 .foregroundStyle(AOMCraftColor.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
@@ -920,28 +931,13 @@ struct AOMMenuBarCraftPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                        Button {
-                            toggleMenu(nil)
-                            onCommand(command)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: command.symbol).font(AOMFont.callout).frame(width: 18)
-                                Text(command.title).font(AOMFont.callout)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 8)
-                            .frame(height: 34)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .aomCalmHover(radius: AOMMenuBarPanelStyle.selectionRadius)
-                        .background(selectedOption == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
-                                    in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.selectionRadius, style: .continuous))
-                        .accessibilityAddTraits(selectedOption == index ? .isSelected : [])
-                    }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    commandRows(commands)
+                }
+                .onChange(of: selectedOption, initial: true) { _, next in
+                    guard let next, commands.indices.contains(next) else { return }
+                    proxy.scrollTo(commands[next].id)
                 }
             }
             Text("↑ ↓ Select    ↩ Run    ← Back")
@@ -953,6 +949,32 @@ struct AOMMenuBarCraftPanel: View {
         .padding(8)
         .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
         .transition(.opacity)
+    }
+
+    private func commandRows(_ commands: [AOMFeatureCommand]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
+                Button {
+                    toggleMenu(nil)
+                    onCommand(command)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: command.symbol).font(AOMFont.callout).frame(width: 18)
+                        Text(command.title).font(AOMFont.callout)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 34)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .aomCalmHover(radius: AOMMenuBarPanelStyle.selectionRadius)
+                .background(selectedOption == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
+                            in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.selectionRadius, style: .continuous))
+                .accessibilityAddTraits(selectedOption == index ? .isSelected : [])
+                .id(command.id)
+            }
+        }
     }
 
     /// 7.42.2: the Drop Shelf's count beside the sound output, opened in one click.

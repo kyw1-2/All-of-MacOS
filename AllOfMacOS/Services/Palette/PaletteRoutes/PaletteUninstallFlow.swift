@@ -30,9 +30,6 @@ final class PaletteUninstallFlow: ObservableObject {
     /// ~/Library folders that exist but could not be read (6.8, Codex
     /// review): reported as "not checked", never as "nothing there".
     @Published private(set) var unreadable: [String] = []
-    /// 7.43.1 ("Enter, Enter and it's gone"): Return on Move to Trash
-    /// before the check and the scan end moves the app when they do.
-    @Published private(set) var trashWhenReady = false
 
     /// 6.8 (Codex review U2): the last result, kept outside the screen so a
     /// move that finishes after the panel closed is still shown — on the
@@ -69,7 +66,6 @@ final class PaletteUninstallFlow: ObservableObject {
 
     func start() {
         generation &+= 1
-        trashWhenReady = false
         phase = .checking
         let identity: (id: String, name: String)
         do { identity = try CleanupTools.uninstallIdentity(for: app) } catch {
@@ -105,7 +101,6 @@ final class PaletteUninstallFlow: ObservableObject {
         guard ticket == generation else { return }
         if apps.allSatisfy(\.isTerminated) { scan(); return }
         guard triesLeft > 0 else {
-            trashWhenReady = false
             phase = .failed(title: "\(name) Didn't Quit",
                             detail: "\(name) is still open. Answer its save dialog if it shows one, then try again. Nothing was moved.")
             return
@@ -129,41 +124,38 @@ final class PaletteUninstallFlow: ObservableObject {
                     self.review = review
                     self.selected = review.preselected
                     self.phase = .review
-                    if self.trashWhenReady {
-                        self.trashWhenReady = false
-                        self.trash()
-                    }
                 case .failure(let error):
-                    self.trashWhenReady = false
                     self.phase = .failed(title: "Can't Review \(self.name)", detail: error.localizedDescription)
                 }
             }
         }
     }
 
-    /// 7.43.1: the launcher's one Return — the app and its ticked leftovers
-    /// go to the Trash now, or as soon as the check and the scan end (an
-    /// open app is asked to quit the normal way first). Finder's Put Back
-    /// restores everything, so there is no second question.
-    func trashNowOrWhenReady() {
-        switch Self.trashStep(phase) {
-        case .now: trash()
-        case .whenReady: trashWhenReady = true
-        case .quitThenTrash: trashWhenReady = true; quitAndReview()
-        case .nothing: break
+    /// The exact targets shown for confirmation. Changing the ticked list,
+    /// restarting the scan, or leaving the flow invalidates an old answer.
+    struct TrashSelection: Equatable {
+        let app: URL
+        let items: [CleanupCandidate]
+        let revision: Int
+
+        var includesApp: Bool { items.contains { $0.url.standardizedFileURL == app.standardizedFileURL } }
+        var leftovers: Int { items.count - (includesApp ? 1 : 0) }
+        var totalSize: Int64 { items.reduce(0) { $0 + $1.size } }
+
+        /// Pass only the frozen, reviewed targets to the move operation.
+        func performIfCurrent(_ current: TrashSelection?, move: ([CleanupCandidate]) -> Void) {
+            guard let current, self == current else { return }
+            move(items)
         }
     }
 
-    enum TrashStep: Equatable { case now, whenReady, quitThenTrash, nothing }
+    nonisolated static func trashSelection(phase: Phase, app: URL, chosen: [CleanupCandidate], revision: Int) -> TrashSelection? {
+        guard phase == .review, !chosen.isEmpty else { return nil }
+        return TrashSelection(app: app, items: chosen, revision: revision)
+    }
 
-    /// Pure: what Return on Move to Trash does in each phase.
-    nonisolated static func trashStep(_ phase: Phase) -> TrashStep {
-        switch phase {
-        case .review: return .now
-        case .checking, .scanning, .quitting: return .whenReady
-        case .needsQuit: return .quitThenTrash
-        case .moving, .done, .failed: return .nothing
-        }
+    var trashSelection: TrashSelection? {
+        Self.trashSelection(phase: phase, app: app, chosen: chosen, revision: generation)
     }
 
     func toggle(_ id: String) {
@@ -174,16 +166,19 @@ final class PaletteUninstallFlow: ObservableObject {
     func selectAll() { if phase == .review { selected = Set(candidates.map(\.id)) } }
     func selectNone() { if phase == .review { selected = [] } }
 
-    /// Moves the ticked items to the Trash once: the app is checked again
-    /// (same bundle ID, not running) right before anything moves.
-    func trash() {
-        guard phase == .review, let review else { return }
-        let chosen = self.chosen
-        guard !chosen.isEmpty else { return }
+    func confirmTrash(_ selection: TrashSelection) {
+        guard let review else { return }
+        selection.performIfCurrent(trashSelection) { chosen in
+            moveReviewedItems(chosen, review: review, includesApp: selection.includesApp)
+        }
+    }
+
+    /// Moves the reviewed items once, checking the same app identity and
+    /// whether it is running again right before anything moves.
+    private func moveReviewedItems(_ chosen: [CleanupCandidate], review: CleanupTools.UninstallReview, includesApp: Bool) {
         phase = .moving
         let ticket = generation
         let app = self.app, name = self.name
-        let includesApp = chosen.contains { $0.url == app }
         Task.detached(priority: .userInitiated) {
             let result = Result { () throws -> CleanupTools.TrashOutcome in
                 let isRunning: (String) -> Bool = {
@@ -241,6 +236,7 @@ final class PaletteUninstallFlow: ObservableObject {
         let moved = Set(outcome.moved.map(\.standardizedFileURL))
         let remaining = chosen.filter { !moved.contains($0.url.standardizedFileURL) && FileManager.default.fileExists(atPath: $0.url.path) }
         guard !remaining.isEmpty else { return }
+        generation &+= 1
         // The list itself shrinks to what is left: nothing already in the
         // Trash stays listed (unticked) as if it were still here.
         let ids = Set(remaining.map(\.id))

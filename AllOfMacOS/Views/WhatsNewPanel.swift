@@ -28,6 +28,15 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.44.0
+        Item(version: "7.44.0", symbol: "rectangle.3.group", title: "Everyday Actions in Reach",
+             detail: "Workspace gives Quick Actions and active sessions more room and keeps optional suggestions out of Needs Attention.", note: "Changed"),
+        Item(version: "7.44.0", symbol: "menubar.rectangle", title: "Arrange Icons or Customize the Panel",
+             detail: "The panel opens the right editor for each. Layout distinguishes normally hidden icons from Always Hidden icons.", note: "Changed"),
+        Item(version: "7.44.0", symbol: "display", title: "See What Will Change on Each Display",
+             detail: "Check the logical and rendered sizes, review the brightness draft, and see the display that Picture in Picture uses.", module: .systemTools),
+        Item(version: "7.44.0", symbol: "checkmark.shield", title: "Review Before Removing",
+             detail: "Confirm exactly what to move to the Trash or remove from Capture history after reviewing what would be lost.", note: "Safer"),
         // 7.43.2
         Item(version: "7.43.2", symbol: "line.3.horizontal.decrease", title: "Clipboard Filters by Name",
              detail: "The type filters show their names, the match count sits beside them, and Clear Filters keeps the pinboard you are in.",
@@ -45,8 +54,8 @@ enum WhatsNew {
         Item(version: "7.43.1", symbol: "camera.viewfinder", title: "Capture Leaves the Main Window Alone",
              detail: "Starting a capture no longer brings All of MacOS's window up, and after the capture the app you were in has the keyboard again.",
              note: "Fixed"),
-        Item(version: "7.43.1", symbol: "trash", title: "Uninstall in Two Returns",
-             detail: "In the launcher's Uninstall App, Return on the app and Return on Move to Trash: the app and its leftovers go to the Trash, and Put Back restores them.",
+        Item(version: "7.43.1", symbol: "trash", title: "Review an App in the Launcher",
+             detail: "Uninstall App shows the app and related files in the launcher. The current version asks for final confirmation before moving them to the Trash.",
              note: "Changed"),
         // 7.43.0
         Item(version: "7.43.0", symbol: "display", title: "Control Each Display",

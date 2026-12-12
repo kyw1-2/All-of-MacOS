@@ -239,8 +239,7 @@ extension QuickCommandPalette {
             let key = PaletteApplications.key(for: app.url)
             var item = screenRow("uninstall.\(app.url.path)", app.name, folder(of: app.url.path), icon: "app",
                            group: "Installed apps · \(apps.count)",
-                           // 7.43.1: Return here, Return on Move to Trash — gone.
-                           primary: PaletteAction(title: "Uninstall…", symbol: "trash",
+                           primary: PaletteAction(title: "Review Uninstall…", symbol: "trash",
                                                   effect: .push(.uninstallReview(app.url))) {},
                            secondaries: [PaletteAction(title: "Show in Finder", symbol: "folder") {
                                NSWorkspace.shared.activateFileViewerSelecting([app.url])
@@ -253,28 +252,18 @@ extension QuickCommandPalette {
 
     func uninstallReviewItems() -> [PaletteItem] {
         guard let flow = screens.uninstall else { return [] }
-        let back = screenRow("uninstall.back", "Back to Installed Apps", "Nothing changes", icon: "chevron.left", group: nil,
-                       primary: PaletteAction(title: "Back", effect: .stay) { pop() })
-        // 7.43.1 ("Enter, Enter and it's gone"): the first row is the move
-        // itself, under the same id in every phase, so the selection stays on
-        // it while the check runs and one Return moves the app and the
-        // leftovers ticked by default.
-        let moveNow = { (subtitle: String) in
-            screenRow("uninstall.trashNow", "Move \(flow.name) to Trash", subtitle, icon: "trash", group: nil,
-                      primary: PaletteAction(title: "Move to Trash", symbol: "trash", effect: .stay) { flow.trashNowOrWhenReady() })
-        }
+        let back = screenRow("uninstall.back", "Back", "Nothing moves to the Trash", icon: "chevron.left", group: nil,
+                             primary: PaletteAction(title: "Back", effect: .stay) { pop() })
         switch flow.phase {
-        case .checking, .scanning, .quitting:
-            return [moveNow(flow.trashWhenReady ? "Moves as soon as the check ends" : "Checking its leftovers… Return moves it when the check ends"),
-                    back]
-        case .moving:
+        case .checking, .scanning, .quitting, .moving:
+            // These phases have a progress header, not an action that can
+            // be queued before AOM knows what would be moved.
             return []
         case .needsQuit(let name):
-            return [moveNow("\(name) is asked to quit first (it can still ask to save), then it and its leftovers go"),
-                    screenRow("uninstall.quit", "Quit \(name) and Review", "Choose the leftovers yourself before anything moves",
-                        icon: "list.bullet.rectangle", group: nil,
-                        primary: PaletteAction(title: "Quit and Review", effect: .stay) { flow.quitAndReview() }),
-                    back]
+            return [back,
+                    screenRow("uninstall.quit", "Quit \(name) and Review", "Review the files before anything moves",
+                              icon: "list.bullet.rectangle", group: nil,
+                              primary: PaletteAction(title: "Quit and Review", effect: .stay) { flow.quitAndReview() })]
         case .failed:
             return [screenRow("uninstall.retry", "Check Again", "Run the checks and the scan once more", icon: "arrow.clockwise",
                         group: nil, primary: PaletteAction(title: "Check Again", effect: .stay) { flow.start() }),
@@ -286,7 +275,7 @@ extension QuickCommandPalette {
                                        icon: "arrow.clockwise", group: "Next",
                                        primary: PaletteAction(title: "Review Again", effect: .stay) { flow.retryFailed() }))
             }
-            items.append(screenRow("uninstall.done", "Done", "Back to the installed apps", icon: "checkmark", group: "Next",
+            items.append(screenRow("uninstall.done", "Done", "Return to the previous list", icon: "checkmark", group: "Next",
                              primary: PaletteAction(title: "Done", effect: .stay) { pop() }))
             items.append(screenRow("uninstall.trash", "Open the Trash", "Put Back works for everything moved", icon: "trash",
                              group: "Next", primary: PaletteAction(title: "Open Trash") {
@@ -299,12 +288,14 @@ extension QuickCommandPalette {
             return items
         case .review:
             let count = flow.chosen.count
-            let trashTitle = "Move \(count) Item\(count == 1 ? "" : "s") to Trash"
-            let appTicked = flow.chosen.contains { $0.url == flow.app }
-            let leftovers = count - (appTicked ? 1 : 0)
-            let summary = count == 0 ? "Tick something below first"
-                : "\(appTicked ? "The app and " : "")\(leftovers) leftover\(leftovers == 1 ? "" : "s") · \(SystemStatus.size(flow.selectedSize)) · Put Back restores them"
-            return [moveNow(summary)] + flow.candidates.map { candidate in
+            let reviewMove = PaletteAction(title: "Review Move to Trash…", symbol: "trash", effect: .stay) {
+                confirmUninstall(flow)
+            }
+            let summary = count == 0 ? "Select at least one item first"
+                : "\(count) selected, \(SystemStatus.size(flow.selectedSize))"
+            let reviewRow = screenRow("uninstall.reviewMove", "Review Move to Trash…", summary, icon: "trash", group: nil,
+                                      primary: reviewMove, dimmed: count == 0)
+            return [reviewRow] + flow.candidates.map { candidate in
                 let ticked = flow.selected.contains(candidate.id)
                 let nameOnly = flow.isNameOnly(candidate)
                 let path = (candidate.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
@@ -312,10 +303,7 @@ extension QuickCommandPalette {
                                nameOnly ? "Matches the app's name only · \(path)" : path,
                                icon: candidate.note == "App" ? "app" : "doc", group: candidate.note,
                                primary: PaletteAction(title: ticked ? "Untick" : "Tick", effect: .stay) { flow.toggle(candidate.id) },
-                               secondaries: (count > 0 ? [
-                                   PaletteAction(title: trashTitle, symbol: "trash", effect: .stay, isDestructive: true) {
-                                       flow.trashNowOrWhenReady()
-                                   }] : []) + [
+                               secondaries: (count > 0 ? [reviewMove] : []) + [
                                    PaletteAction(title: "Show in Finder", symbol: "folder") {
                                        NSWorkspace.shared.activateFileViewerSelecting([candidate.url])
                                    },
@@ -328,6 +316,26 @@ extension QuickCommandPalette {
                 return item
             }
         }
+    }
+
+    private func confirmUninstall(_ flow: PaletteUninstallFlow) {
+        guard screens.uninstall === flow, let selection = flow.trashSelection else { return }
+        let count = selection.items.count
+        let items = count == 1 ? "1 Item" : "\(count) Items"
+        let place = (selection.app.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        let leftovers = selection.leftovers == 1 ? "1 related item" : "\(selection.leftovers) related items"
+        let scope: String
+        if selection.includesApp {
+            scope = selection.leftovers == 0 ? "\(flow.name) in \(place)." : "\(flow.name) in \(place), plus \(leftovers)."
+        } else {
+            scope = "\(leftovers) for \(flow.name) in \(place). The app stays installed."
+        }
+        confirm(PaletteConfirmation(title: "Move \(items) to the Trash?",
+                                    message: "\(scope) \(SystemStatus.size(selection.totalSize)) selected. Nothing is permanently deleted.",
+                                    confirmTitle: "Move \(items) to Trash", symbol: "trash.fill") { [weak flow] in
+            guard let flow, screens.uninstall === flow else { return }
+            flow.confirmTrash(selection)
+        })
     }
 
     // Sound devices (Raycast's Manage Sound Output/Input Devices).
