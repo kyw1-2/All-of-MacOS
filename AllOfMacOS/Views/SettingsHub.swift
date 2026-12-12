@@ -696,6 +696,13 @@ enum SettingsCatalog {
             item("gestures", .automation, "Gestures & triggers", "Edit gestures, actions and profiles", ["제스처", "트리거", "동작"], AnyView(HubActionRow(icon: "hand.draw", tint: .orange, title: "Gestures & triggers", subtitle: "Edit gestures, actions and profiles") {
                 Button("Edit…") { sheet.wrappedValue = .gestures }
             })),
+            item("launcherShortcut", .shortcuts, "Launcher shortcut", "Open the launcher from any app",
+                 ["⌘Space", "⌥Space", "command space", "cmd", "spacebar", "hotkey", "keyboard", "launchbar", "spotlight", "raycast",
+                  "런치바", "런처", "단축키", "커맨드스페이스바", "스포트라이트"],
+                 AnyView(HubActionRow(icon: "magnifyingglass", tint: .indigo, title: "Launcher shortcut", subtitle: "Open the launcher from any app") {
+                     Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue) }
+                         .accessibilityLabel("Show launcher shortcut")
+                 })),
             item("shortcutRecorder", .shortcuts, "Capture shortcuts", "Record and change the keys for every capture tool", ["단축키", "키보드", "hotkey", "shortcut"], AnyView(HubActionRow(icon: "command", tint: .indigo, title: "Capture shortcuts", subtitle: "Record and change the keys for every capture tool") {
                 Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue) }
             })),

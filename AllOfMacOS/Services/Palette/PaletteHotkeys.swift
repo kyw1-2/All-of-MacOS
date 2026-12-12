@@ -43,8 +43,9 @@ enum PaletteHotkeyRules {
             return reservedBare.contains(shortcut.keyCode) || flags.isEmpty || flags == .shift
                 ? "Use ⌘, ⌥ or ⌃ with the key so typing stays as it is" : nil
         }
-        // ⌘Q, ⌘W, ⌘Tab, ⌘Space and ⌘H belong to every app or to macOS.
-        if flags == .command, [12, 13, 48, 49, 4].contains(shortcut.keyCode) { return "\(shortcut.displayString) belongs to macOS or every app" }
+        // Only the launcher itself can opt in to ⌘Space, never a result.
+        if flags == .command, shortcut.keyCode == 49 { return "Set ⌘Space for the launcher in Settings › Shortcuts" }
+        if flags == .command, [12, 13, 48, 4].contains(shortcut.keyCode) { return "\(shortcut.displayString) belongs to macOS or every app" }
         return nil
     }
 
@@ -65,6 +66,7 @@ enum PaletteHotkeyRules {
     static func launcherShortcut(_ choice: AOMLauncherShortcut = .current) -> KeyboardShortcut? {
         switch choice {
         case .optionSpace: return KeyboardShortcut(keyCode: 49, modifiers: [.option])
+        case .commandSpace: return KeyboardShortcut(keyCode: 49, modifiers: [.command])
         case .commandShiftSpace: return KeyboardShortcut(keyCode: 49, modifiers: [.command, .shift])
         case .optionCommandSpace: return KeyboardShortcut(keyCode: 49, modifiers: [.option, .command])
         case .off: return nil

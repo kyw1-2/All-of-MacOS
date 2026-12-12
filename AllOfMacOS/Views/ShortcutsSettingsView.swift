@@ -241,30 +241,42 @@ struct ShortcutsSettingsView: View {
 /// 6.5: the key that opens ⌘K from any app (Raycast's launcher hot key).
 struct LauncherShortcutSettings: View {
     @State private var choice = AOMLauncherShortcut.current
-    @State private var status = GlobalHotKeyManager.shared.status
+    @State private var attempted = AOMLauncherShortcut.current
+    @State private var result = GlobalHotKeyManager.shared.status
 
     private var detail: String {
-        switch status {
-        case .active: return "Opens the ⌘K launcher over any app, without AOM's window."
-        case .off: return "Off: ⌘K works while AOM is in front, and from the menu bar panel."
-        case .failed(let code):
-            return "Another app already uses \(choice.displayString) (\(code)). Pick another key or change it there (Raycast, ChatGPT)."
+        if GlobalHotKeyManager.shared.status == .active {
+            if case .failed = result { return "\(choice.displayString) still opens the launcher from any app." }
+            return "Opens the ⌘K launcher over any app, without AOM's window."
         }
+        return "Use ⌘K in AOM or open the launcher from the menu bar."
+    }
+
+    private func select(_ shortcut: AOMLauncherShortcut) {
+        result = GlobalHotKeyManager.shared.apply(shortcut)
+        attempted = shortcut
+        choice = .current
     }
 
     var body: some View {
-        AOMSection("Launcher", detail: choice.displayString) {
+        AOMSection("Launcher", detail: AOMLauncherShortcut.isRegistered ? choice.displayString : nil) {
             HubRowShell(icon: "magnifyingglass", tint: .indigo, title: "Open ⌘K from any app", subtitle: detail) {
-                Picker("", selection: $choice) {
+                Picker("", selection: Binding(get: { choice }, set: select)) {
                     ForEach(AOMLauncherShortcut.allCases) { Text($0.displayString).tag($0) }
                 }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Launcher shortcut")
             }
-        }
-        .onChange(of: choice) { _, value in
-            status = GlobalHotKeyManager.shared.apply(value)
+            if let clash = ShortcutClashMessage.make(attempted.displayString, status: result) {
+                AOMNotice(.warning, clash.title, detail: "\(clash.why) \(clash.fix).") {
+                    if attempted == .commandSpace {
+                        Button("Keyboard Settings…") { TrackpadReadiness.open(.keyboardShortcuts) }
+                    }
+                    Button("Retry") { select(attempted) }
+                        .accessibilityLabel("Retry \(attempted.displayString)")
+                }
+            }
         }
         LauncherOptionsSettings()
         QuickEntryShortcutSettings()

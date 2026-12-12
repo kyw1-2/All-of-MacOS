@@ -2,10 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 
 /// The shortcut that opens ⌘K from any app (6.5, Raycast's launcher key).
-/// ⌥Space by default; the others avoid macOS's own Space shortcuts
-/// (⌃Space and ⌃⌥Space switch input sources, ⌘Space is Spotlight).
+/// ⌥Space by default. ⌘Space is opt-in when Spotlight has released it.
+/// ⌃Space and ⌃⌥Space stay available for switching input sources.
 public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
-    case optionSpace, commandShiftSpace, optionCommandSpace, off
+    case optionSpace, commandSpace, commandShiftSpace, optionCommandSpace, off
 
     public static let defaultsKey = "AOMLauncherShortcut"
 
@@ -20,6 +20,7 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
     public var carbonModifiers: UInt32? {
         switch self {
         case .optionSpace: return UInt32(optionKey)
+        case .commandSpace: return UInt32(cmdKey)
         case .commandShiftSpace: return UInt32(cmdKey | shiftKey)
         case .optionCommandSpace: return UInt32(optionKey | cmdKey)
         case .off: return nil
@@ -31,10 +32,67 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
     public var displayString: String {
         switch self {
         case .optionSpace: return "⌥Space"
+        case .commandSpace: return "⌘Space"
         case .commandShiftSpace: return "⇧⌘Space"
         case .optionCommandSpace: return "⌥⌘Space"
         case .off: return "Off"
         }
+    }
+
+    /// Carbon can accept a nonexclusive registration even when the system
+    /// will consume the key. Check the live symbolic shortcuts, not a saved
+    /// preference ID: Spotlight can be reassigned or turned off.
+    static func systemUsesCommandSpace(_ keys: [[String: Any]]) -> Bool {
+        keys.contains { key in
+            (key[kHISymbolicHotKeyEnabled] as? Bool) == true
+                && (key[kHISymbolicHotKeyCode] as? Int) == Int(kVK_Space)
+                && (key[kHISymbolicHotKeyModifiers] as? Int) == Int(cmdKey)
+        }
+    }
+
+    @MainActor static func checkCommandSpace() -> OSStatus {
+        var records: Unmanaged<CFArray>?
+        let result = CopySymbolicHotKeys(&records)
+        guard result == noErr else { return result }
+        guard let keys = records?.takeRetainedValue() as? [[String: Any]] else { return OSStatus(paramErr) }
+        return systemUsesCommandSpace(keys) ? OSStatus(eventHotKeyExistsErr) : noErr
+    }
+}
+
+/// Acquire the replacement before releasing a working key. Tests use plain
+/// tokens to exercise the same transaction without registering live shortcuts.
+struct LauncherHotKeyBinding<Token> {
+    private var active: (shortcut: AOMLauncherShortcut, token: Token)?
+
+    init() {}
+
+    mutating func apply(_ shortcut: AOMLauncherShortcut,
+                        checkCommandSpace: () -> OSStatus,
+                        register: (UInt32, UInt32, OptionBits) -> (OSStatus, Token?),
+                        unregister: (Token) -> Void,
+                        remember: (AOMLauncherShortcut) -> Void) -> GlobalHotKeyManager.Status {
+        guard let modifiers = shortcut.carbonModifiers else {
+            stop(unregister: unregister)
+            remember(.off)
+            return .off
+        }
+        if active?.shortcut == shortcut { return .active }
+        if shortcut == .commandSpace {
+            let result = checkCommandSpace()
+            guard result == noErr else { return .failed(result) }
+        }
+        let options = shortcut == .commandSpace ? OptionBits(kEventHotKeyExclusive) : 0
+        let (result, token) = register(shortcut.keyCode, modifiers, options)
+        guard result == noErr, let token else { return .failed(result == noErr ? OSStatus(paramErr) : result) }
+        stop(unregister: unregister)
+        active = (shortcut, token)
+        remember(shortcut)
+        return .active
+    }
+
+    mutating func stop(unregister: (Token) -> Void) {
+        if let active { unregister(active.token) }
+        active = nil
     }
 }
 
@@ -46,13 +104,14 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
 public final class GlobalHotKeyManager {
     public static let shared = GlobalHotKeyManager()
 
-    /// What the last registration did, for Settings.
+    /// The status of the saved key. A rejected replacement returns its own
+    /// failure to Settings without hiding a key that's still working.
     public enum Status: Equatable { case off, active, failed(OSStatus) }
     public private(set) var status: Status = .off
 
     private let signature: OSType = 0x414F_4D4C // 'AOML'
     private let hotKeyNumber: UInt32 = 1
-    private var hotKeyRef: EventHotKeyRef?
+    private var launcher = LauncherHotKeyBinding<EventHotKeyRef>()
     private var handlerRef: EventHandlerRef?
     private var onTrigger: (() -> Void)?
 
@@ -64,23 +123,30 @@ public final class GlobalHotKeyManager {
         apply(AOMLauncherShortcut.current)
     }
 
-    /// Registers `shortcut` (or nothing for `.off`) and remembers it.
+    /// Only persist a working key or an explicit opt-out.
     @discardableResult
     public func apply(_ shortcut: AOMLauncherShortcut) -> Status {
-        AOMLauncherShortcut.current = shortcut
-        unregister()
-        guard let modifiers = shortcut.carbonModifiers else { status = .off; return status }
-        var ref: EventHotKeyRef?
-        let result = RegisterEventHotKey(shortcut.keyCode, modifiers, EventHotKeyID(signature: signature, id: hotKeyNumber),
-                                         GetApplicationEventTarget(), 0, &ref)
-        if result == noErr, let ref {
-            hotKeyRef = ref
-            status = .active
+        if handlerRef == nil, onTrigger != nil { installHandler() }
+        let ready = handlerRef != nil && onTrigger != nil
+        let id = EventHotKeyID(signature: signature, id: hotKeyNumber)
+        let attempt = launcher.apply(
+            shortcut, checkCommandSpace: { AOMLauncherShortcut.checkCommandSpace() },
+            register: { code, flags, options in
+                guard ready else { return (OSStatus(eventNotHandledErr), nil) }
+                var ref: EventHotKeyRef?
+                let result = RegisterEventHotKey(code, flags, id, GetApplicationEventTarget(), options, &ref)
+                return (result, ref)
+            },
+            unregister: { _ = UnregisterEventHotKey($0) },
+            remember: { AOMLauncherShortcut.current = $0 }
+        )
+        if case .failed(let code) = attempt {
+            if shortcut == .current { status = attempt }
+            GestureLog.shared.logFromAnyThread("Launcher shortcut \(shortcut.displayString) not registered (\(code))", level: .error)
         } else {
-            status = .failed(result)
-            GestureLog.shared.logFromAnyThread("Launcher shortcut \(shortcut.displayString) not registered (\(result))", level: .error)
+            status = attempt
         }
-        return status
+        return attempt
     }
 
     // MARK: 7.23 Quick Entry (a second Carbon hot key, id 2)
@@ -119,14 +185,10 @@ public final class GlobalHotKeyManager {
     }
 
     public func stop() {
-        unregister()
+        launcher.stop { _ = UnregisterEventHotKey($0) }
         if let quickEntryRef { UnregisterEventHotKey(quickEntryRef); self.quickEntryRef = nil }
         if let handlerRef { RemoveEventHandler(handlerRef); self.handlerRef = nil }
         status = .off
-    }
-
-    private func unregister() {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef); self.hotKeyRef = nil }
     }
 
     private func installHandler() {
@@ -212,6 +274,10 @@ public struct ShortcutClashMessage: Equatable {
         let why: String
         if let launcher, code == OSStatus(eventHotKeyExistsErr) {
             why = "AOM's \(launcher) already uses it."
+        } else if shortcut == AOMLauncherShortcut.commandSpace.displayString, code == OSStatus(eventHotKeyExistsErr) {
+            return ShortcutClashMessage(title: "\(shortcut) is in use",
+                                        why: "Check System Settings › Keyboard › Keyboard Shortcuts › Spotlight.",
+                                        fix: "Change \(shortcut) there or in the app using it, then retry")
         } else if code == OSStatus(eventHotKeyExistsErr) {
             why = "Another app already registered it (Raycast, Alfred and ChatGPT often do)."
         } else {
