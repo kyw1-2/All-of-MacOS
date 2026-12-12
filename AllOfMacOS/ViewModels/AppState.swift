@@ -423,13 +423,15 @@ class AppState: ObservableObject {
     }
 
     /// 7.25: a recording's steps, appended in order at the end.
-    func appendActions(_ actions: [TriggerAction], to trigger: Trigger) {
-        guard !actions.isEmpty else { return }
-        var updated = latest(trigger)
-        updated.actions.append(contentsOf: actions)
-        guard ActionTree.problem(updated.actions) == nil else { return }
-        updateTrigger(updated)
-        selectedAction = actions.last
+    func appendActions(_ actions: [TriggerAction], to target: AutomationEditorID) -> Bool {
+        guard let updated = target.appendingRecording(actions, in: currentPreset) else { return false }
+        currentPreset.updateTrigger(updated)
+        if selectedTrigger?.id == updated.id {
+            selectedTrigger = updated
+            selectedAction = actions.last
+        }
+        save()
+        return true
     }
 
     func removeAction(from trigger: Trigger, action: TriggerAction) {

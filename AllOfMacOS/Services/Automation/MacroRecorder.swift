@@ -299,11 +299,9 @@ final class MacroRecorder: ObservableObject {
         events.removeAll(keepingCapacity: false)
         let done = finish
         finish = nil
+        // The editor knows whether the original automation still exists and
+        // whether its action tree accepted these steps. It reports the outcome.
         if keep { done?(steps) }
-        if keep {
-            GestureHUD.shared.show(title: "Recording added", detail: steps.isEmpty ? "No steps were recorded" : MacroRecording.summary(steps),
-                                   icon: "record.circle")
-        }
     }
 
     private func reenableTap() { if let tap, isRecording { CGEvent.tapEnable(tap: tap, enable: true) } }

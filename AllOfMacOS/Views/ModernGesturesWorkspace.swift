@@ -1492,12 +1492,22 @@ struct ModernGesturesWorkspace: View {
     }
 
     private func recordSteps(for id: AutomationEditorID) {
-        guard let live = actionable(id) else { return }
+        guard actionable(id) != nil else { return }
         do {
             try MacroRecorder.shared.start { [appState] steps in
-                guard !steps.isEmpty else { return }
-                appState.appendActions(steps, to: live)
+                if steps.isEmpty {
+                    GestureHUD.shared.show(title: "No steps recorded", icon: "record.circle")
+                } else if appState.appendActions(steps, to: id) {
+                    GestureHUD.shared.show(title: "Recording added", detail: MacroRecording.summary(steps), icon: "record.circle")
+                } else {
+                    let reason = id.latest(in: appState.currentPreset).map {
+                        ActionTree.problem($0.actions + steps) ?? "Check the automation and record again."
+                    } ?? "The preset changed or the automation was removed. Select it and record again."
+                    GestureHUD.shared.show(title: "Recording not added", detail: reason, icon: "exclamationmark.triangle.fill")
+                }
             }
+        } catch MacroRecorder.StartError.alreadyRecording {
+            GestureHUD.shared.show(title: "Already recording", detail: "Stop the current recording first.", icon: "record.circle")
         } catch {
             GestureHUD.shared.show(title: "Can't record",
                                    detail: "Recording needs Accessibility and Input Monitoring for All of MacOS (System Settings › Privacy & Security).",

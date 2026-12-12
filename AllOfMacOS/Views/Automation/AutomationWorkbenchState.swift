@@ -9,6 +9,15 @@ struct AutomationEditorID: Hashable {
         guard preset.id == self.preset else { return nil }
         return preset.triggers.first { $0.id == trigger }
     }
+
+    /// Recording finishes asynchronously. Only append to the original preset
+    /// and its live trigger, retaining any edits made while recording.
+    func appendingRecording(_ steps: [TriggerAction], in preset: Preset) -> Trigger? {
+        guard !steps.isEmpty, var target = latest(in: preset) else { return nil }
+        target.actions.append(contentsOf: steps)
+        guard ActionTree.problem(target.actions) == nil else { return nil }
+        return target
+    }
 }
 
 struct AutomationEditorDraft {
