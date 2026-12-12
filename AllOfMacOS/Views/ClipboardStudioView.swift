@@ -137,7 +137,7 @@ struct ClipboardStudioView: View {
         return Button {
             search.query = ClipboardPanelState.togglingMeaning(search.query)
         } label: {
-            Label("Search by Meaning", systemImage: "sparkle.magnifyingglass")
+            Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "sparkle.magnifyingglass")
                 .foregroundStyle(on ? AOMColor.accent : AOMColor.textSecondary)
         }
         .help(on ? "Searching by meaning; click to match words" : "Search by meaning")

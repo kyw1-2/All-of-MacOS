@@ -15,7 +15,6 @@ final class ScreenRecordingBarController: NSObject {
     static let shared = ScreenRecordingBarController()
 
     private var panel: NSPanel?
-    private var keyMonitor: Any?
 
     func show() {
         if panel == nil {
@@ -44,23 +43,9 @@ final class ScreenRecordingBarController: NSObject {
         )
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
-
-        // 7.27: a second show() replaced the monitor without removing it.
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
-        keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { event in
-            if event.keyCode == 53 { // ESC to stop
-                Task { @MainActor in
-                    try? await ScreenRecordingService.shared.stopRecording()
-                }
-            }
-        }
     }
 
     func hide() {
         panel?.orderOut(nil)
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-            self.keyMonitor = nil
-        }
     }
 }

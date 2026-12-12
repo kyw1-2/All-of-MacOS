@@ -146,7 +146,7 @@ struct StatisticsView: View {
             let figures = figures(now: now)
             let series = Self.activitySeries(events: stats.events, period: period, now: now)
             AOMPage {
-                header(figures)
+                header(figures, now: now)
                 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
@@ -198,12 +198,20 @@ struct StatisticsView: View {
     /// The page's one status: how many automations ran in the period, with
     /// the counting start and the match rate as context. Insights has no
     /// module hue and no master switch; the period lives in the toolbar.
-    private func header(_ figures: Figures) -> some View {
+    private func header(_ figures: Figures, now: Date) -> some View {
         let title = Self.headline(fired: figures.fired, detected: figures.detected, period: period)
-        // One sentence, not two facts joined by "and" (7.32.3).
-        let since = stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
-        let subtitle = figures.detected > 0 ? "\(figures.matchRate) of inputs ran an automation, counting since \(since)"
-                                            : "Counting since \(since)"
+        let range: String
+        if let interval = period.interval {
+            let start = now.addingTimeInterval(-interval)
+            let from = start.formatted(date: .abbreviated, time: .shortened)
+            let to = now.formatted(date: .abbreviated, time: .shortened)
+            let limited = stats.sessionStart > start || (stats.events.count >= GestureStatistics.recentEventLimit
+                && (stats.events.map(\.timestamp).min() ?? start) > start)
+            range = "\(from) – \(to)" + (limited ? " · Partial history" : "")
+        } else {
+            range = "Counting since " + stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
+        }
+        let subtitle = figures.detected > 0 ? "\(range) · \(figures.detected.formatted()) inputs detected" : range
         return AOMPageHeader(title, subtitle: subtitle,
                              help: "Insights counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
     }
@@ -324,7 +332,7 @@ struct StatisticsView: View {
         // run of the same input with the same result is one line with a
         // count — not five identical rows each with the full date.
         let days = AOMActivityLog.days(shown)
-        return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope), \(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
+        return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope) · \(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Runs only", isOn: $logRunsOnly).toggleStyle(.checkbox).font(AOMFont.callout)

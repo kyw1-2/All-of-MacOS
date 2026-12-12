@@ -7,6 +7,7 @@ import SwiftUI
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu
     static let key = "AOMMenuBarSettingsTab"
+    static let quickPanes: [Self] = [.layout, .items, .aomMenu, .hotkeys, .general]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -71,7 +72,6 @@ struct MenuBarControlPage: View {
             // 7.15 (M01): a state, not the page's name again.
             AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
                 if showsReadAgain { readAgainButton }
-                settingsMenu
                 Button { setup = true } label: { Label("Setup Guide", systemImage: "questionmark.circle") }
                     .controlSize(.small)
             }
@@ -81,14 +81,20 @@ struct MenuBarControlPage: View {
                     AOMIconButton("xmark", label: "Not Now") { bannerDismissed = true }
                 }
             }
-            if tab != .layout {
-                Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
-                    Label("Menu Bar Layout", systemImage: "chevron.left")
+            HStack(spacing: AOMSpace.x2) {
+                AOMScopeBar(items: MenuBarSettingsTab.quickPanes.map {
+                    AOMScopeItem(id: $0.rawValue, title: $0 == .layout ? "Layout" : $0.title, symbol: $0.symbol)
+                }, selection: $tabRaw, accessibilityLabel: "Menu bar section")
+                settingsMenu
+                if tab != .layout {
+                    Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
+                        Label("Menu Bar Layout", systemImage: "chevron.left")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Return to Layout (Esc)")
                 }
-                .buttonStyle(.borderless)
-                // 7.40.2: Esc goes up a level; ⌘[ stays the window's Back.
-                .keyboardShortcut(.cancelAction)
-                .help("Back to the menu bar's map (Esc)")
             }
             pane
         }
@@ -125,7 +131,7 @@ struct MenuBarControlPage: View {
         }
         .controlSize(.small)
         .disabled(layout.busy)
-        .help("Reads every menu bar icon again; where you put them stays")
+        .help("Retries reading menu bar icons without moving them")
     }
 
     /// The panes that are not the map, each back at its own destination.
@@ -135,7 +141,11 @@ struct MenuBarControlPage: View {
                 Button { tabRaw = pane.rawValue } label: { Label(pane.title, systemImage: pane.symbol) }
             }
         } label: {
-            Label("Settings", systemImage: "gearshape")
+            if MenuBarSettingsTab.quickPanes.contains(tab) {
+                Label("Settings", systemImage: "gearshape")
+            } else {
+                Label(tab.title, systemImage: tab.symbol)
+            }
         }
         .fixedSize()
         .controlSize(.small)
@@ -158,7 +168,9 @@ struct MenuBarControlPage: View {
         guard modules.isOn(.menuBarHider) || layout.isSample else { return "Hiding is off. Turn it on in General, or follow the Setup Guide." }
         guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
         guard layout.isSample || layout.lastRefresh != nil else { return "Waiting for the first menu bar scan." }
-        guard layout.isSample || layout.lastScanComplete else { return "The last scan was incomplete. Read Icons Again checks every item." }
+        guard layout.isSample || layout.lastScanComplete else {
+            return layout.scanNotice ?? "Some icons may be missing. Read Icons Again retries the scan."
+        }
         let lanes = layout.lanes
         let hidden = (lanes[.hidden] ?? []).count, always = (lanes[.alwaysHidden] ?? []).count
         if hidden + always == 0 { return "Nothing was hidden in the last scan. Drag icons to Hidden in Menu Bar Items." }

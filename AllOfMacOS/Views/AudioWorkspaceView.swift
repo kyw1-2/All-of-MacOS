@@ -1046,6 +1046,7 @@ private struct ApplicationAudioRow: View {
                     _ = service.toggleMute(bundleID: app.bundleID)
                 }
                 .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+                .disabled(!service.soundEnabled || app.bundleID.isEmpty)
                 .help(service.timedMuteEnds[app.bundleID].map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
                       ?? (app.muted ? "Unmute" : "Mute"))
                 // 7.0: SoundSource's single track — volume to the 100 % detent,
@@ -1152,6 +1153,7 @@ private struct ApplicationAudioRow: View {
             toast.show(service.isHidden(app.bundleID) ? "\(app.name) hidden; Show All lists it under Hidden" : "\(app.name) shown", tone: .info)
         }
         Menu("Timed Mute") { timedMuteItems }
+            .disabled(!service.soundEnabled || app.bundleID.isEmpty)
         Divider()
         Button("Reset Effects") {
             ApplicationAudioEffects.reset(app, service: service, undoManager: undoManager, toast: toast)
@@ -1391,6 +1393,7 @@ private struct ApplicationAudioEffects: View {
             }
         }
         .controlSize(.small).fixedSize()
+        .disabled(!service.soundEnabled || app.bundleID.isEmpty)
         Button(service.isFavorite(app.bundleID) ? "Unfavorite" : "Favorite",
                systemImage: service.isFavorite(app.bundleID) ? "star.fill" : "star") {
             service.toggleFavorite(app.bundleID)
@@ -1525,8 +1528,7 @@ struct AudioChannelStrip: View {
     /// its own AirPlay to a HomePod — and the figures are saved, not heard.
     /// On, the engine's status names AOM's path (direct or queued stream).
     static func routing(error: String?, soundEnabled: Bool, status: String, outputIsAirPlay: Bool) -> String {
-        if let error { return error }
-        if soundEnabled { return status }
+        if soundEnabled { return error ?? status }
         return outputIsAirPlay ? "AirPlay by macOS" : "System output"
     }
 
@@ -1545,7 +1547,7 @@ struct AudioChannelStrip: View {
                 // reads whole and the faders still line up.
                 Text(routing)
                     .font(AOMFont.caption)
-                    .foregroundStyle(app.error == nil ? AOMColor.textSecondary : AOMColor.warningText)
+                    .foregroundStyle((!service.soundEnabled || app.error == nil) ? AOMColor.textGuide : AOMColor.warningText)
                     .multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true)
                     .help(routing)
@@ -1559,7 +1561,7 @@ struct AudioChannelStrip: View {
                               previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil,
                               name: app.name)
                 .frame(height: Self.faderHeight)
-                .disabled(app.bundleID.isEmpty)
+                .disabled(!service.soundEnabled || app.bundleID.isEmpty)
             VStack(spacing: 0) {
                 Text(app.muted ? "Muted" : "\(Int((volume * 100).rounded()))%")
                     .font(AOMFont.metricLarge)
@@ -1575,6 +1577,7 @@ struct AudioChannelStrip: View {
             .accessibilityElement(children: .combine)
             .help(service.soundEnabled ? "" : "Saved; applies when App Audio is on")
             Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
+                .disabled(!service.soundEnabled || app.bundleID.isEmpty)
                 .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
         }
         .padding(.vertical, AOMSpace.x3)

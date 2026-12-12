@@ -32,8 +32,11 @@ final class PinnedWindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     var onFrame: (() -> Void)?
     var onFailure: ((Error) -> Void)?
 
-    init(window: SCWindow) {
-        let filter = SCContentFilter(desktopIndependentWindow: window)
+    convenience init(window: SCWindow) {
+        self.init(filter: SCContentFilter(desktopIndependentWindow: window))
+    }
+
+    init(filter: SCContentFilter) {
         makeStream = { configuration, owner in
             let stream = SCStream(filter: filter, configuration: configuration, delegate: owner)
             try stream.addStreamOutput(owner, type: .screen, sampleHandlerQueue: .main)

@@ -304,6 +304,7 @@ final class MenuBarLayoutModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var status: String?
     @Published private(set) var lastRefresh: Date?
+    @Published private(set) var scanNotice: String?
     @Published private(set) var lastScanComplete = false
     /// True in an isolated preview filled with sample items.
     @Published private(set) var isSample = false
@@ -437,7 +438,7 @@ final class MenuBarLayoutModel: ObservableObject {
         let hiderFrames = MenuBarHider.shared.axFrames()
         let own = ProcessInfo.processInfo.processIdentifier
         worker.async { [weak self] in
-            let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5)
+            let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5, appLimit: apps.count)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, ticket == self.generation else { done(false); return }
@@ -479,7 +480,7 @@ final class MenuBarLayoutModel: ObservableObject {
                         return MenuBarLayoutItem(item: item, section: section, lockedReason: locked)
                     }
                     self.items = laid
-                    if snapshot.appsLeft > 0 { self.status = "\(snapshot.appsLeft) app\(snapshot.appsLeft == 1 ? "" : "s") didn't answer in time; Refresh to try again." }
+                    self.scanNotice = snapshot.notice
                     var frames: [String: CGRect] = [:]
                     // While anything is hidden only the Shown items are where they look.
                     let collapsed = MenuBarHider.shared.isRunning

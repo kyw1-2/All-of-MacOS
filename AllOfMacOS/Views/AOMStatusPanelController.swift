@@ -65,6 +65,8 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
 
     func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
         close()
+        // The last panel's target must not survive a show from AOM itself.
+        destination = nil
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             destination = front
         }

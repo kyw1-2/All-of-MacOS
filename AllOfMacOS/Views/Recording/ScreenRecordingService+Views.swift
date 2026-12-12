@@ -79,7 +79,7 @@ struct ScreenRecordingBarView: View {
                 .background(AOMColor.recording, in: Capsule())
             }
             .buttonStyle(.plain)
-            .help("Stop Recording (Esc)")
+            .help("Stop and Save Recording")
 
             // Cancel button. 7.40.1: the first click asks ("Discard?") and a
             // second within a few seconds discards; one stray click near Stop

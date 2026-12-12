@@ -230,6 +230,8 @@ final class AOM738Tests: XCTestCase {
         XCTAssertEqual(AudioChannelStrip.routing(error: nil, soundEnabled: true, status: "Queued stream → HomePod", outputIsAirPlay: true),
                        "Queued stream → HomePod")
         XCTAssertEqual(AudioChannelStrip.routing(error: "Can't reach the output device", soundEnabled: false, status: "",
+                                                 outputIsAirPlay: false), "System output")
+        XCTAssertEqual(AudioChannelStrip.routing(error: "Can't reach the output device", soundEnabled: true, status: "",
                                                  outputIsAirPlay: false), "Can't reach the output device")
         XCTAssertEqual(AppAudioEngine.airPlayPath(direct: true), "Direct stream → HomePod")
         XCTAssertEqual(AppAudioEngine.airPlayPath(direct: false), "Queued stream → HomePod")

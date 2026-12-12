@@ -75,6 +75,9 @@ struct SystemToolsView: View {
                     Button("Reset Filters") { selectedGroup = nil; query = "" }
                 }
             }
+            if !searching && selectedGroup == .display {
+                DisplayWorkspace()
+            }
             let pinned = visibleFavorites
             let shown = visibleGroups(excluding: pinned)
             if !pinned.isEmpty {

@@ -1,3 +1,18 @@
+## [7.43.0] - 2026-12-12 — Workspace, the menu bar and connected displays
+
+### Screens
+
+- Workspace puts Displays, Mixer, Menu Bar and Shortcuts beside the launcher. Use View to fold the tool groups, hide recent activity or keep tools in one column. Small tiles keep the tool name ahead of the unit and chart. Drag snapping and title-bar swipes have separate labels.
+- Menu Bar has direct section tabs and named icons. Select an icon to see its actions under the map. The layout scan no longer stops at 90 processes and reports unfinished reads. Restore Default is a draft until Apply, and the preview and panel share their quick-action order.
+- System Tools › Display has a card per screen with points, pixels, refresh rate, brightness and controls. Displays also opens from the panel footer. Picture in Picture previews one physical screen in a floating, resizable window. It excludes AOM windows and audio. Use Stop Preview in Display when Click Through is on.
+- Activity shows the date range, partial periods and the event limit. Audio distinguishes saved channels from live output. Settings finds category names and uses the same capture history choices as Capture.
+
+### Fixed
+
+- Esc in another app no longer ends a recording. Timed region captures use the same delay path.
+- Edited clipboard items retain their expiry and single-use policy. The panel drops stale paste targets and checks the pasteboard before suggesting a manual paste.
+- Move Down advances one place and Quick Look requires a valid selection. Display mode changes check configuration errors and keep fractional refresh rates distinct.
+
 ## [7.42.3] - 2026-12-11 — A pinned window doesn't take the launcher's typing or the mouse's Back
 
 ### Fixed

@@ -116,7 +116,8 @@ final class AOM741Tests: XCTestCase {
         XCTAssertFalse(MenuBarReadAgain.shows(hidingOn: true, isSample: true, canRead: true, onMap: false, lastScanComplete: false))
         let page = try source("AllOfMacOS/Views/MenuBar/MenuBarControlPage.swift")
         XCTAssertTrue(page.contains("if showsReadAgain { readAgainButton }"))
-        XCTAssertTrue(page.contains("Read Icons Again checks every item."))
+        XCTAssertTrue(page.contains("Read Icons Again retries the scan."))
+        XCTAssertFalse(page.contains("checks every item."))
         XCTAssertFalse(page.contains("Refresh to check every item"))
     }
 

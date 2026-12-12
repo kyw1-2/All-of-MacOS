@@ -649,8 +649,8 @@ enum SettingsCatalog {
             item("magnifier", .capture, "Show magnifier", "Show a magnifier beside the pointer", ["돋보기", "확대"], AnyView(HubToggleRow(icon: "magnifyingglass", tint: .teal, title: "Show magnifier", subtitle: "Hold Shift to show the pixel magnifier", key: "AOMCaptureShowsMagnifier", fallback: false))),
             item("playsSound", .capture, "Play sound", "Play a sound when capturing", ["소리", "사운드"], AnyView(HubToggleRow(icon: "speaker.wave.2", tint: .green, title: "Play sound", subtitle: "", key: "AOMCapturePlaysSound", fallback: true))),
             item("selfTimer", .capture, "Delay every capture", "Delay before each capture", ["타이머", "지연", "딜레이"], AnyView(HubIntChoiceRow(icon: "timer.circle", tint: .orange, title: "Delay every capture", subtitle: "", key: "AOMCaptureSelfTimer", fallback: 0, options: [("Off", 0), ("3 s", 3), ("5 s", 5), ("10 s", 10)], width: 100))),
-            item("historyCapacity", .capture, "History capacity", "Maximum number of saved captures", ["히스토리", "개수"], AnyView(HubIntChoiceRow(icon: "tray.full", tint: .brown, title: "History capacity", subtitle: "Maximum number of saved captures", key: "AOMCaptureHistoryCapacity", fallback: 40, options: [("20", 20), ("40", 40), ("100", 100), ("200", 200)], width: 110))),
-            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: CaptureSettings.PreferenceKey.historyRetentionDays, fallback: 30, options: [("7 days", 7), ("30 days", 30), ("90 days", 90), ("Forever", 0)], width: 130))),
+            item("historyCapacity", .capture, "History capacity", "Maximum number of saved captures", ["히스토리", "개수"], AnyView(HubIntChoiceRow(icon: "tray.full", tint: .brown, title: "History capacity", subtitle: "Maximum number of saved captures", key: "AOMCaptureHistoryCapacity", fallback: 40, options: CaptureHistoryChoices.capacities, width: 110))),
+            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: CaptureSettings.PreferenceKey.historyRetentionDays, fallback: 30, options: CaptureHistoryChoices.retention, width: 130))),
             item("recordingFPS", .capture, "Recording frame rate", "Lower frame rates use less space", ["녹화", "fps"], AnyView(HubIntChoiceRow(icon: "speedometer", tint: .indigo, title: "Recording frame rate", subtitle: "Lower frame rates use less space", key: "AOMCaptureRecordingFPS", fallback: 30, options: [("15 fps", 15), ("30 fps", 30), ("60 fps", 60)], width: 110))),
             item("recordingFormat", .capture, "Recording format", "GIF does not include audio", ["녹화", "gif", "mp4"], AnyView(HubChoiceRow(icon: "film", tint: .blue, title: "Recording format", subtitle: "GIF does not include audio", key: CaptureSettings.PreferenceKey.recordingOutputFormat, fallback: "mp4", options: [("MP4", "mp4"), ("GIF", "gif")], width: 110))),
             item("recordingAudio", .capture, "Audio source", "System audio, microphone, or both", ["오디오", "마이크", "소리"], AnyView(HubChoiceRow(icon: "speaker.wave.2.fill", tint: .blue, title: "Audio source", subtitle: "", key: "AOMCaptureRecordingAudioSource", fallback: RecordingAudioSource.off.rawValue, options: audio, width: 190))),
@@ -833,7 +833,7 @@ struct SettingsHubView: View {
 
     private var filtered: [SettingItem] {
         allItems.filter {
-            SettingsSearch.matches(query: query, title: $0.title, subtitle: $0.subtitle, keywords: $0.keywords)
+            SettingsSearch.matches(query: query, title: $0.title, subtitle: $0.subtitle, keywords: $0.keywords + [$0.category.title, $0.category.sidebarTitle])
         }
     }
 

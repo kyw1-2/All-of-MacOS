@@ -839,6 +839,20 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
             .accessibilityHint("Opens \(module.title)")
             .help("\(module.title): \(status)")
 
+            GeometryReader { bounds in
+                row(width: bounds.size.width)
+            }
+        }
+        .frame(height: AOMSize.moduleRowHeight)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Open \(module.title)", action: open)
+            menuItems
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(width: CGFloat) -> some View {
             HStack(spacing: AOMSpace.x2) {
                 // 7.14: the tool's solid squircle (One Switch, Control Center).
                 AOMAppIcon(AOMIdentity(symbol: module.symbol, color: module.hue), size: AOMIcon.tileMark,
@@ -855,19 +869,19 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 // under the name already says "No captures yet"; a figure
                 // earns its place when it has something to report.
                 // A quiet week draws nothing: a flat grey line read as a stray divider (7.32 snapshot review).
-                if let history, history.contains(where: { $0 > 0 }) {
+                if width >= 500, let history, history.contains(where: { $0 > 0 }) {
                     AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
                         .frame(width: 64, height: 22)
                         .allowsHitTesting(false)
                         .help("\(AOMDailyCounts.total(history)) in the last 7 days")
                 }
-                if !metric.isEmpty, metric != "0" {
+                if width >= 310, !metric.isEmpty, metric != "0" {
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x0_5 + 1) {
                         Text(metric)
                             .font(AOMFont.metric)
                             .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
                             .contentTransition(.numericText())
-                        if let unit {
+                        if width >= 430, let unit {
                             Text(unit)
                                 .font(AOMFont.caption)
                                 .foregroundStyle(AOMColor.textSecondary)
@@ -879,7 +893,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                     .accessibilityHidden(true)
                 }
                 // 7.24 (menu bar spec §4.3): every row keeps the same 22 pt
-                // slot here, and the ⋯ appears only on hover (its commands
+                // slot here, with visible commands (these commands
                 // are also on right-click), so the controls form one column.
                 ZStack {
                     if menuButton {
@@ -891,7 +905,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
                         .tint(AOMColor.textSecondary)
-                        .opacity(hovering ? 1 : 0)
+                        .opacity(hovering ? 1 : 0.85)
                         .fixedSize()
                         .help("\(module.title) commands")
                         .accessibilityLabel("\(module.title) commands")
@@ -906,14 +920,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                     .frame(width: AOMSize.moduleControlSlot, alignment: .trailing)
             }
             .padding(.horizontal, AOMSpace.rowInset)
-        }
-        .frame(height: AOMSize.moduleRowHeight)
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Button("Open \(module.title)", action: open)
-            menuItems
-        }
-        .accessibilityElement(children: .contain)
+            .frame(maxHeight: .infinity)
     }
 
     private var lines: some View {

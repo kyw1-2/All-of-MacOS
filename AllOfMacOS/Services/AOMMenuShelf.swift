@@ -241,7 +241,8 @@ enum AOMMenuShelfProbe {
     /// 7.8 (MB-01): the app's items — a container's menu extras in its place.
     static func flatItems(pid: pid_t) -> (items: [(element: AXUIElement, node: AOMMenuExtraNode)], truncated: Bool) {
         var budget = 60
-        let reads = roots(pid: pid).prefix(30).map { read($0, depth: 0, budget: &budget) }
+        let allRoots = roots(pid: pid)
+        let reads = allRoots.prefix(30).map { read($0, depth: 0, budget: &budget) }
         let flat = AOMMenuExtraFlatten.items(reads.map(\.node))
         var out: [(element: AXUIElement, node: AOMMenuExtraNode)] = []
         for path in flat.paths {
@@ -254,7 +255,7 @@ enum AOMMenuShelfProbe {
             }
             if ok { out.append((here.element, here.node)) }
         }
-        return (out, flat.truncated || budget <= 0)
+        return (out, allRoots.count > 30 || flat.truncated || budget <= 0)
     }
 
     static func frame(_ element: AXUIElement) -> CGRect? {
@@ -274,18 +275,28 @@ enum AOMMenuShelfProbe {
 
     struct Snapshot {
         var items: [AOMMenuShelfItem] = []
-        /// Apps not read before the deadline (Codex MB02); 0: every app was read.
-        var appsLeft = 0
+        var overLimit = 0
+        var notStarted = 0
+        var partialApps = 0
+        var appsLeft: Int { overLimit + notStarted + partialApps }
+        var notice: String? {
+            guard appsLeft > 0 else { return nil }
+            var reasons: [String] = []
+            if overLimit > 0 { reasons.append("\(overLimit) over the app limit") }
+            if notStarted > 0 { reasons.append("\(notStarted) not started in time") }
+            if partialApps > 0 { reasons.append("\(partialApps) partly read") }
+            return "Scan incomplete. " + reasons.joined(separator: ", ") + "."
+        }
     }
 
     /// The deadline is checked before every item, not only between apps.
-    static func snapshot(apps: [AOMMenuShelfApp], deadline: TimeInterval = 2.0) -> Snapshot {
+    static func snapshot(apps: [AOMMenuShelfApp], deadline: TimeInterval = 2.0, appLimit: Int = 90) -> Snapshot {
         let started = ProcessInfo.processInfo.systemUptime
         var result = Snapshot()
-        let list = Array(apps.prefix(90))
-        result.appsLeft = max(0, apps.count - list.count)
+        let list = Array(apps.prefix(max(0, appLimit)))
+        result.overLimit = max(0, apps.count - list.count)
         for (number, app) in list.enumerated() {
-            if ProcessInfo.processInfo.systemUptime - started >= deadline { result.appsLeft += list.count - number; break }
+            if ProcessInfo.processInfo.systemUptime - started >= deadline { result.notStarted = list.count - number; break }
             let flat = flatItems(pid: app.pid)
             let elements = Array(flat.items.prefix(30))
             var found: [AOMMenuShelfItem] = []
@@ -301,8 +312,8 @@ enum AOMMenuShelfProbe {
                                               canShowMenu: entry.node.actions.contains("AXShowMenu")))
             }
             // Codex MB-01: a walk that stopped early marks the app as read in part.
-            let partial = found.count < elements.count || flat.truncated
-            if partial { result.appsLeft += 1 }
+            let partial = found.count < flat.items.count || flat.truncated
+            if partial { result.partialApps += 1 }
             var counts: [String: Int] = [:]
             for item in found where !item.axIdentifier.isEmpty { counts[item.axIdentifier, default: 0] += 1 }
             result.items += found.map { item in
@@ -445,12 +456,10 @@ final class AOMMenuShelfController: ObservableObject {
                 defer { self.finishPendingOpen() }
                 let migrated = AOMMenuShelfPolicy.migratePins(self.pinned, items: result.items)
                 if migrated != self.pinned { self.pinned = migrated }
-                if result.items.isEmpty {
-                    self.message = result.appsLeft > 0 ? "Apps took too long to answer; try Refresh."
-                        : "No accessible menu-bar items. macOS may not expose every third-party icon."
-                } else if result.appsLeft > 0 {
-                    // Codex MB02: a partial list says it is partial; pins stay.
-                    self.message = "Some items: \(result.appsLeft) app\(result.appsLeft == 1 ? "" : "s") didn't answer in time. Refresh to try again."
+                if let notice = result.notice {
+                    self.message = notice
+                } else if result.items.isEmpty {
+                    self.message = "No accessible menu-bar items. macOS may not expose every third-party icon."
                 }
             }
         }

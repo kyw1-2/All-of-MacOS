@@ -128,7 +128,7 @@ struct AOMHomeView: View {
                 // 7.40.2: no permission chips under it — the status line and
                 // Needs Attention said the same missing permissions three times.
                 // 7.34 (Raycast, Linear): Now opens on the launcher field.
-                if showsOverview { AOMLauncherField() }
+                if showsOverview { workspaceStart }
                 if recording.isRecording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
@@ -162,7 +162,7 @@ struct AOMHomeView: View {
                     // height, empty below its three records.
                     HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            if layout.shows(.recent) { recentActivity(snapshot.recent) }
+                            if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
                             mainColumn(snapshot)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,19 +300,34 @@ struct AOMHomeView: View {
     @ViewBuilder
     private var runningNow: some View {
         let rows = runningRows
-        if rows.isEmpty {
-            // 7.18: nothing running is one calm line, not a card.
+        if !rows.isEmpty { runningCard(rows) }
+    }
+
+    @AppStorage("AOMWorkspaceShowDetails") private var expandedWorkspace = true
+    @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
+    @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
+
+    /// Both the rail and the stacked layout use the same persistent choices.
+    private var workspaceStart: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMLauncherField()
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "checkmark.circle").foregroundStyle(AOMColor.success).accessibilityHidden(true)
-                Text("Nothing running").font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.text)
-                Spacer(minLength: AOMSpace.x2)
+                Button { DisplayMenu.present() } label: { Label("Displays", systemImage: "display") }
+                Button(action: openAudio) { Label("Mixer", systemImage: "slider.vertical.3") }
+                Button { appState.selectedMainTab = .menuBar } label: { Label("Menu Bar", systemImage: "menubar.rectangle") }
+                Button { openSettingsTarget("shortcuts") } label: { Label("Shortcuts", systemImage: "keyboard") }
+                Spacer(minLength: AOMSpace.x1)
+                Menu {
+                    Toggle("Show Tool Groups", isOn: $expandedWorkspace)
+                    Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
+                    Toggle("Single Column for Tools", isOn: $singleColumn)
+                    Divider()
+                    Button("Customize Workspace…") { showsCustomize = true }
+                } label: { Label("View", systemImage: "rectangle.3.group") }
+                .fixedSize()
             }
-            .padding(.horizontal, AOMSpace.rowInset)
-            // 7.30: the explanation was a permanent caption; it's the line's tooltip now.
-            .help("Recording, Keep Awake, focus sessions and a muted mic appear here")
+            .controlSize(.small)
             .accessibilityElement(children: .contain)
-        } else {
-            runningCard(rows)
         }
     }
 
@@ -474,13 +489,15 @@ struct AOMHomeView: View {
 
     @ViewBuilder
     private func mainColumn(_ snapshot: WorkspaceSnapshot) -> some View {
-        if layout.shows(.tools) {
-            toolModules(snapshot)
+        if expandedWorkspace {
+            if layout.shows(.tools) { toolModules(snapshot) }
+            if layout.shows(.productivity) { productivityModules }
+            utilities
+        } else {
+            Button { expandedWorkspace = true } label: {
+                Label("Show Tool Groups", systemImage: "chevron.down")
+            }.buttonStyle(.borderless)
         }
-        if layout.shows(.productivity) {
-            productivityModules
-        }
-        utilities
     }
 
     /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §01): where you left off, then
@@ -488,7 +505,7 @@ struct AOMHomeView: View {
     /// as tall as its content; with the rail they head its two columns.
     @ViewBuilder
     private func resumeRow(_ snapshot: WorkspaceSnapshot) -> some View {
-        if layout.shows(.recent) { recentActivity(snapshot.recent) }
+        if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
         if layout.shows(.quickActions) { quickActions }
     }
 
@@ -702,7 +719,7 @@ struct AOMHomeView: View {
 
     /// Module rows in one frosted pane, two columns when there is room.
     private func moduleGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let columns = mainWidth >= Self.twoColumnMinimum ? 2 : 1
+        let columns = !singleColumn && mainWidth >= Self.twoColumnMinimum ? 2 : 1
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1, alignment: .top),
                                         count: columns),
                          alignment: .leading, spacing: 0, content: content)
@@ -779,6 +796,7 @@ struct AOMHomeView: View {
                           statusTone: globalPaused ? .neutral : nil,
                           history: AOMDailyCounts.counts(GestureStatistics.shared.events.lazy.filter(\.fired).map(\.timestamp)),
                           active: !globalPaused && enabled > 0,
+                          menuButton: true,
                           open: { appState.selectedMainTab = .gestures }) {
                 if triggers.isEmpty {
                     Button("Create…", action: newAutomation).buttonStyle(AOMSoftButtonStyle())
@@ -792,12 +810,14 @@ struct AOMHomeView: View {
         case .tiling:
             let zones = appState.effectiveSnapZones.filter(\.isEnabled).count
             let drag = appState.currentPreset.snappingEnabled
-            let parts = [drag ? "Drag to snap" : nil, titleBarSnapOn ? "title-bar swipes" : nil].compactMap { $0 }
+            let dragState = drag ? "Drag on" : "Drag off"
+            let swipeState = titleBarSnapOn ? "swipes on" : "swipes off"
             AOMModuleTile(.tiling,
                           metric: "\(zones)", unit: Self.plural(zones, "snap area"),
-                          status: globalPaused ? "Paused" : (parts.isEmpty ? "Windows move freely" : ListFormatter.localizedString(byJoining: parts) + " on"),
+                          status: globalPaused ? "Paused" : dragState + " · " + swipeState,
                           statusTone: globalPaused ? .neutral : nil,
-                          active: !globalPaused && (drag || titleBarSnapOn),
+                          active: !globalPaused && drag,
+                          menuButton: true,
                           open: { appState.selectedMainTab = .snapping }) {
                 Toggle("Drag to Snap", isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                                      set: { appState.setSnappingEnabled($0) }))
@@ -1032,7 +1052,7 @@ struct AOMHomeView: View {
     /// rows): a monochrome glyph, the name, a short detail and a chevron.
     private var utilities: some View {
         let links = utilityLinks
-        let columns = mainWidth >= Self.twoColumnMinimum ? 2 : 1
+        let columns = !singleColumn && mainWidth >= Self.twoColumnMinimum ? 2 : 1
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             AOMSectionTitle("Utilities")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: columns),

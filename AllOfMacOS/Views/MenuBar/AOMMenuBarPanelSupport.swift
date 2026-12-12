@@ -69,11 +69,27 @@ enum AOMMenuBarPanelSearch {
 /// fixed 120 ms wait that raced the panel's own key focus.
 @MainActor
 enum AOMMenuBarPanelClips {
+    static func mayOfferManualPaste(_ outcome: ClipboardPasteDelivery.Outcome,
+                                    sameVersion: Bool) -> Bool {
+        switch outcome {
+        case .pasted, .cancelled, .clipboardChanged: return false
+        case .unavailable, .permissionDenied, .activationTimedOut: return sameVersion
+        }
+    }
+
     static func paste(_ id: UUID, copyOnly: Bool) {
         let target = AOMStatusPanelController.shared.destination
         Task { @MainActor in
             let version: Int
-            do { version = try await ClipboardStore.shared.writeAsync(entryIDs: [id], playSound: false) } catch { return }
+            do { version = try await ClipboardStore.shared.writeAsync(entryIDs: [id], playSound: false) }
+            catch {
+                GestureHUD.shared.show(title: "Not Copied", detail: "Select the item again.")
+                return
+            }
+            guard NSPasteboard.general.changeCount == version else {
+                GestureHUD.shared.show(title: "Clipboard Changed", detail: "Select the item again.")
+                return
+            }
             guard !copyOnly, AXIsProcessTrusted(), let target, !target.isTerminated else {
                 GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V to paste it")
                 return
@@ -85,8 +101,11 @@ enum AOMMenuBarPanelClips {
                 activateTarget: { NSApp.yieldActivation(to: target); return target.activate(options: []) },
                 clipboardVersion: { NSPasteboard.general.changeCount },
                 send: { !PresetManager.isUIPreview && !PresetManager.isRunningTests && ClipboardStackPasteMonitor.sendPaste(to: target) }))
-            if outcome != .pasted {
+            guard outcome != .pasted, outcome != .cancelled else { return }
+            if mayOfferManualPaste(outcome, sameVersion: NSPasteboard.general.changeCount == version) {
                 GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V to paste it")
+            } else {
+                GestureHUD.shared.show(title: "Clipboard Changed", detail: "Select the item again.")
             }
         }
     }

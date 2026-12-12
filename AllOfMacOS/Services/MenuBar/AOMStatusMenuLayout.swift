@@ -154,6 +154,7 @@ struct AOMStatusMenuLayout: Codable, Equatable {
     var panel: [String]?
     /// Quick commands in one row of the panel (1–4); the rest go under More.
     var panelPerRow = 3
+    var effectivePanelColumns: Int { panel == nil ? 4 : Self.clampedPerRow(panelPerRow) }
 
     /// Pure (ME-02): what is drawn — no separator first, last or twice in a
     /// row, no empty group, nothing whose command no longer exists.
@@ -246,15 +247,17 @@ final class AOMStatusMenuStore: ObservableObject {
     /// person's own list (the menu editor) still wins.
     static let defaultPanelCommandIDs = ["qa.captureArea", "qa.clipboardHistory", "qa.dropShelf", "bar.revealAll"]
 
+    static func resolvedIDs(custom: [String]?, workspace: [String]) -> [String] {
+        if let custom { return custom }
+        var seen = Set<String>()
+        return (defaultPanelCommandIDs + workspace).filter { seen.insert($0).inserted }
+    }
+
     func panelCommands() -> [AOMMenuCommand] {
         let index = AOMMenuCommandCatalog.index()
-        if let ids = layout.panel {
-            return ids.compactMap { index[$0] }
-        }
-        let defaults = Self.defaultPanelCommandIDs.compactMap { index[$0] }
-        let rest = AOMWorkspaceLayout.shared.visibleQuickActions.compactMap { index[$0.layoutID] }
-            .filter { command in !defaults.contains { $0.id == command.id } }
-        return defaults + rest
+        let ids = Self.resolvedIDs(custom: layout.panel,
+            workspace: AOMWorkspaceLayout.shared.visibleQuickActions.map(\.layoutID))
+        return ids.compactMap { index[$0] }
     }
 }
 

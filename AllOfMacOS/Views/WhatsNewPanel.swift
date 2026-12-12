@@ -28,6 +28,13 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.43.0
+        Item(version: "7.43.0", symbol: "display", title: "Control Each Display",
+             detail: "Open System Tools › Display to check size, brightness and refresh rate or preview a screen in Picture in Picture. Displays is also in the menu bar panel.", module: .systemTools),
+        Item(version: "7.43.0", symbol: "menubar.rectangle", title: "Find Menu Bar Icons by Name",
+             detail: "Switch panes above the map. Select an icon to see what you can do with it. Restore Default now waits for Apply."),
+        Item(version: "7.43.0", symbol: "rectangle.3.group", title: "A Workspace That Fits",
+             detail: "Open the mixer, displays and shortcuts beside the launcher. Use View for a single column or to fold tools and recent activity."),
         // 7.42.3
         Item(version: "7.42.3", symbol: "pin", title: "A Pinned Window Doesn't Take Your Typing",
              detail: "With a window pinned, the cursor passing over it no longer leaves its app in front: the launcher gets what you type, and the mouse's Back reaches the browser. A click or a key inside the pin keeps it in front as before.",

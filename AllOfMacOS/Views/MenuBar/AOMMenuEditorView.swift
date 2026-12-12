@@ -126,6 +126,7 @@ struct AOMMenuEditorView: View {
     @State private var target: Target = .menu
     @State private var draft = AOMStatusMenuLayout()
     @State private var baseRevision = -1
+    @State private var restoringDefaults = false
     @State private var selection: UUID?
     @State private var panelSelection: String?
     @State private var search = ""
@@ -144,7 +145,7 @@ struct AOMMenuEditorView: View {
     private var followsWorkspace: Bool { draft.panel == nil }
 
     private var panelIDs: [String] {
-        draft.panel ?? workspace.visibleQuickActions.map(\.layoutID)
+        AOMStatusMenuStore.resolvedIDs(custom: draft.panel, workspace: workspace.visibleQuickActions.map(\.layoutID))
     }
 
     /// What Apply would save differs from what is saved.
@@ -314,15 +315,19 @@ struct AOMMenuEditorView: View {
     private var panelOrder: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Follow Workspace's quick actions", isOn: Binding(get: { followsWorkspace }, set: { on in
-                draft.panel = on ? nil : workspace.visibleQuickActions.map(\.layoutID)
+                let ids = panelIDs
+                let columns = draft.effectivePanelColumns
+                draft.panel = on ? nil : ids
+                if !on { draft.panelPerRow = columns }
+                panelSelection = nil
             }))
             HStack {
                 Text("Per row")
-                Picker("Per row", selection: Binding(get: { AOMStatusMenuLayout.clampedPerRow(draft.panelPerRow) },
+                Picker("Per row", selection: Binding(get: { draft.effectivePanelColumns },
                                                       set: { draft.panelPerRow = $0 })) {
                     ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
                 }
-                .aomSegmented().labelsHidden().fixedSize()
+                .aomSegmented().labelsHidden().fixedSize().disabled(followsWorkspace)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -332,7 +337,7 @@ struct AOMMenuEditorView: View {
                             Image(systemName: command?.symbol ?? "questionmark.circle").frame(width: 18).foregroundStyle(AOMColor.textSecondary)
                             Text(command?.title ?? id).lineLimit(1)
                             Spacer()
-                            Text(offset < AOMStatusMenuLayout.clampedPerRow(draft.panelPerRow) ? "Row" : "More")
+                            Text(offset < draft.effectivePanelColumns ? "Row" : "More")
                                 .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
                         }
                         .padding(.vertical, 5).padding(.horizontal, 8)
@@ -439,7 +444,7 @@ struct AOMMenuEditorView: View {
     }
 
     private var panelPreview: some View {
-        let perRow = AOMStatusMenuLayout.clampedPerRow(draft.panelPerRow)
+        let perRow = draft.effectivePanelColumns
         let commands = panelIDs.compactMap { index[$0] }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -464,9 +469,11 @@ struct AOMMenuEditorView: View {
     private var footer: some View {
         HStack {
             Button("Restore Default") {
-                store.restoreDefaults()
-                load()
-                message = "Back to the standard menu and Workspace's quick actions."
+                draft = AOMStatusMenuLayout()
+                restoringDefaults = true
+                selection = nil
+                panelSelection = nil
+                message = isDirty ? "Apply to restore both menus, or Cancel to keep your changes." : nil
             }
             if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1) }
             Spacer()
@@ -474,7 +481,7 @@ struct AOMMenuEditorView: View {
             Button("Cancel") { load(); message = nil }.disabled(!isDirty)
             Button("Apply") { apply() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!isDirty && draft.menu != nil)
+                .disabled(!isDirty && (draft.menu != nil || restoringDefaults))
         }
     }
 
@@ -487,6 +494,7 @@ struct AOMMenuEditorView: View {
 
     private func load() {
         loadCatalog()
+        restoringDefaults = false
         draft = store.layout
         starter = AOMStatusMenuLayout.starter(quickActions: workspace.visibleQuickActions)
         baseRevision = store.layout.revision
@@ -530,7 +538,7 @@ struct AOMMenuEditorView: View {
 
     private func apply() {
         var next = draft
-        if next.menu == nil { next.menu = menuEntries }
+        if next.menu == nil && !restoringDefaults { next.menu = menuEntries }
         switch store.save(next, basedOn: baseRevision) {
         case .saved:
             load()

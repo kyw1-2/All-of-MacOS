@@ -38,7 +38,7 @@ struct FilesFavoriteRow: View {
             .accessibilityElement(children: .contain)
             .accessibilityValue(accessibilityDetail)
             .accessibilityAction(named: "Move Up") { if index > 0 { move(index - 1) } }
-            .accessibilityAction(named: "Move Down") { if index < count - 1 { move(index + 2) } }
+            .accessibilityAction(named: "Move Down") { if index < count - 1 { move(index + 1) } }
             .accessibilityAction(named: "Remove", remove)
     }
 
@@ -64,7 +64,7 @@ struct FilesFavoriteRow: View {
         Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
         Divider()
         Button("Move Up") { move(index - 1) }.disabled(index == 0)
-        Button("Move Down") { move(index + 2) }.disabled(index >= count - 1)
+        Button("Move Down") { move(index + 1) }.disabled(index >= count - 1)
         Divider()
         Button("Remove", role: .destructive, action: remove)
     }
@@ -219,7 +219,11 @@ struct FilesShelfSection: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     FilesShelfItemRow(item: item, showsDivider: index > 0, quickLook: {
                         let urls = shelf.items.filter(\.exists).map(\.url)
-                        quickLook(urls, urls.firstIndex(of: item.url) ?? 0)
+                        guard let selected = urls.firstIndex(of: item.url) else {
+                            toast.show("File unavailable. Choose it again.", tone: .danger)
+                            return
+                        }
+                        quickLook(urls, selected)
                     }, remove: { remove([item]) })
                 }
                 if shelf.items.count > items.count {
@@ -470,7 +474,11 @@ struct FilesRecentList: View {
     private func lookAt(_ file: FilesRecentFile) {
         guard !FilesPageSamples.enabled else { return }
         let urls = shown.map(\.url)
-        quickLook(urls, urls.firstIndex(of: file.url) ?? 0)
+        guard let selected = urls.firstIndex(of: file.url) else {
+            toast.show("File unavailable. Choose it again.", tone: .danger)
+            return
+        }
+        quickLook(urls, selected)
     }
 
     private func trash(_ file: FilesRecentFile) {

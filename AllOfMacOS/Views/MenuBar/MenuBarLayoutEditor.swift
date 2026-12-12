@@ -41,6 +41,7 @@ struct MenuBarLayoutEditor: View {
     @FocusState private var mapFocused: Bool
     /// 7.40.1: find an icon by its app or name instead of by its shape.
     @State private var findText = ""
+    @AppStorage("AOMMenuBarShowNames") private var showNames = true
 
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
@@ -62,13 +63,12 @@ struct MenuBarLayoutEditor: View {
                 // full width first, each section bracketed under it.
                 MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
                            ink: laneInk, bar: laneColor)
+                selectedItemPanel(lanes)
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(MenuBarSection.allCases) { section in
                         strip(section, items: lanes[section] ?? [])
                     }
                 }
-                // D23: the lanes and the selected icon's settings together.
-                selectedItemPanel(lanes)
             }
         }
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
@@ -165,10 +165,9 @@ struct MenuBarLayoutEditor: View {
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                 // 7.19 (N08): how fresh the picture of the menu bar is.
                 if !model.isSample, let read = model.lastRefresh {
-                    (Text("Read ") + Text(read, style: .relative) + Text(" ago")
-                        + Text(model.lastScanComplete ? "" : " · some items couldn't be read"))
+                    (Text("Read ") + Text(read, style: .relative) + Text(" ago"))
                         .font(AOMFont.caption)
-                        .foregroundStyle(model.lastScanComplete ? AOMColor.textTertiary : AOMColor.warningText)
+                        .foregroundStyle(AOMColor.textGuide)
                 }
                 if let status = model.status {
                     Text(status).font(AOMFont.caption).foregroundStyle(AOMColor.accent).lineLimit(2).padding(.top, 2)
@@ -181,12 +180,16 @@ struct MenuBarLayoutEditor: View {
                     .controlSize(.small)
                     .help("Allow Screen Recording to draw each icon as it looks")
             }
+            Toggle("Names", isOn: $showNames)
+                .toggleStyle(.checkbox)
+                .help("Show app names and locked items beside the icons")
             presetMenu
-            Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless)
-                .disabled(model.busy)
-                .help("Read the menu bar again")
-                .accessibilityLabel("Refresh")
+            if model.lastScanComplete || model.lastRefresh == nil {
+                Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .controlSize(.small)
+                    .disabled(model.busy)
+                    .help("Read the menu bar again")
+            }
         }
     }
 
@@ -416,11 +419,20 @@ struct MenuBarLayoutEditor: View {
         let fill: Color = lit ? laneInk.opacity(0.16) : (sibling ? laneInk.opacity(0.08) : Color.clear)
         let helpText: String = "\(entry.item.displayName) — \(entry.item.ownerName)"
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
-        return MenuBarItemPicture(entry: entry, height: 22, ink: laneInk)
+        return HStack(spacing: AOMSpace.x1) {
+            MenuBarItemPicture(entry: entry, height: 22, ink: laneInk)
+            if showNames {
+                Text(entry.item.ownerName)
+                    .font(AOMFont.callout).foregroundStyle(laneInk).lineLimit(1).frame(maxWidth: 116)
+                if entry.lockedReason != nil {
+                    Image(systemName: "lock.fill").font(AOMFont.caption).foregroundStyle(laneInk)
+                }
+            }
+        }
             .padding(.horizontal, 6)
             .frame(height: 32)
             .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .opacity(entry.lockedReason == nil ? 1 : 0.5)
+            .opacity(entry.lockedReason == nil || showNames ? 1 : 0.6)
             .overlay {
                 if selectedID == entry.id {
                     RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)

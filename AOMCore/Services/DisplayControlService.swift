@@ -28,10 +28,15 @@ public struct DisplayModeOption: Identifiable, Equatable {
 
     public var id: String { "\(pointWidth)x\(pointHeight)@\(pixelWidth)x\(pixelHeight)@\(String(format: "%.2f", refreshRate))" }
     public var isHiDPI: Bool { pixelWidth > pointWidth }
+    public static func rateText(_ hz: Double) -> String {
+        guard hz.isFinite, hz > 0 else { return "Rate unavailable" }
+        return String(format: hz.rounded() == hz ? "%.0f Hz" : "%.2f Hz", hz)
+    }
+
     public var label: String {
         let base = "\(pointWidth) × \(pointHeight)"
         let suffix = isHiDPI ? " HiDPI" : ""
-        let hz = refreshRate > 0 ? String(format: " · %.0f Hz", refreshRate) : ""
+        let hz = refreshRate > 0 ? " · " + Self.rateText(refreshRate) : ""
         return base + suffix + hz
     }
     /// Ranking key so a requested size resolves to the sharpest mode first.
@@ -43,7 +48,7 @@ public struct DisplayModeOption: Identifiable, Equatable {
     public func matches(_ other: DisplayModeOption) -> Bool {
         pointWidth == other.pointWidth && pointHeight == other.pointHeight
             && pixelWidth == other.pixelWidth && pixelHeight == other.pixelHeight
-            && abs(refreshRate - other.refreshRate) < 0.5
+            && abs(refreshRate - other.refreshRate) < 0.005
     }
 
     /// The size only, ignoring backing scale and refresh. Used where the menu
@@ -109,11 +114,19 @@ public enum DisplayControlService {
             return false
         }
 
-        for id in ids {
+        let active = ids.prefix(Int(count))
+        guard active.contains(targetID) else {
+            CGCancelDisplayConfiguration(config)
+            return false
+        }
+        for id in active {
             let bounds = CGDisplayBounds(id)
             let newX = Int32(bounds.origin.x + deltaX)
             let newY = Int32(bounds.origin.y + deltaY)
-            CGConfigureDisplayOrigin(config, id, newX, newY)
+            guard CGConfigureDisplayOrigin(config, id, newX, newY) == .success else {
+                CGCancelDisplayConfiguration(config)
+                return false
+            }
         }
 
         let result = CGCompleteDisplayConfiguration(config, .permanently)
@@ -442,10 +455,7 @@ public enum DisplayControlService {
     /// System Settings.
     public static func canReturnToCurrentMode(_ id: CGDirectDisplayID) -> Bool {
         guard let current = currentMode(id) else { return false }
-        return modes(id).contains {
-            $0.pointWidth == current.pointWidth && $0.pointHeight == current.pointHeight
-                && $0.pixelWidth == current.pixelWidth && $0.pixelHeight == current.pixelHeight
-        }
+        return modes(id).contains { $0.matches(current) }
     }
 
     /// Whether the display can switch to the opposite backing scale at its
@@ -504,7 +514,7 @@ public enum DisplayControlService {
     private static func score(_ option: DisplayModeOption, refreshRate: Double?, hiDPI: Bool?) -> Int {
         var penalty = 0
         if let hiDPI, option.isHiDPI != hiDPI { penalty += 1000 }
-        if let refreshRate, refreshRate > 0, abs(option.refreshRate - refreshRate) > 0.5 { penalty += 100 }
+        if let refreshRate, refreshRate > 0, abs(option.refreshRate - refreshRate) >= 0.005 { penalty += 100 }
         // Prefer the sharpest backing scale, then the highest refresh rate.
         penalty -= option.sharpnessRank * 10
         penalty -= Int(option.refreshRate / 10)
@@ -519,11 +529,14 @@ public enum DisplayControlService {
         guard let target = allModes(id).first(where: {
             $0.width == option.pointWidth && $0.height == option.pointHeight
                 && $0.pixelWidth == option.pixelWidth && $0.pixelHeight == option.pixelHeight
-                && abs($0.refreshRate - option.refreshRate) < 0.5
+                && abs($0.refreshRate - option.refreshRate) < 0.005
         }) else { return false }
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
-        CGConfigureDisplayWithDisplayMode(config, id, target, nil)
+        guard CGConfigureDisplayWithDisplayMode(config, id, target, nil) == .success else {
+            CGCancelDisplayConfiguration(config)
+            return false
+        }
         return CGCompleteDisplayConfiguration(config, .permanently) == .success
     }
 }

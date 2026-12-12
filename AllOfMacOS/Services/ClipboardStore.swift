@@ -810,6 +810,9 @@ final class ClipboardStore: ObservableObject {
         edited.title = old.title
         edited.lastCopiedAt = old.lastCopiedAt
         edited.pinboardIDs = old.pinboardIDs
+        edited.expiresAt = old.expiresAt
+        edited.burnAfterPaste = old.burnAfterPaste
+        edited.duplicatedFrom = old.duplicatedFrom
         entries[index] = edited
         digests[edited.id] = nil
         let task = Task { [weak self] in

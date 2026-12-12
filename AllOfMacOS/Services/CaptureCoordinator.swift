@@ -224,7 +224,9 @@ final class CaptureCoordinator {
                 return (try await ScreenCaptureService.shared.captureWindow(target), .window)
             case .timer:
                 try await Self.countDown(CaptureSettings.selfTimerInterval)
-                return (try await ScreenCaptureService.shared.captureArea(rect), .area)
+                let result = try await ScreenCaptureService.shared.captureArea(rect)
+                Self.rememberArea(rect)
+                return (result, .area)
             case .text:
                 let result = try await ScreenCaptureService.shared.captureArea(rect)
                 try await self.deliverRecognizedText(result, keepsLineBreaks: TextCaptureSettings.shared.keepsLineBreaks)
@@ -233,9 +235,7 @@ final class CaptureCoordinator {
             case .area, .fullscreen:
                 let result = try await ScreenCaptureService.shared.captureArea(rect)
                 if mode == .area {
-                    let saved = Self.areaRelativeToDisplay(rect)
-                    CaptureSettings.lastArea = saved.localRect
-                    CaptureSettings.lastAreaDisplayID = saved.displayID
+                    Self.rememberArea(rect)
                 }
                 if mode == .fullscreen {
                     return (CaptureResult(image: result.image, globalRect: result.globalRect,
@@ -259,11 +259,15 @@ final class CaptureCoordinator {
                 return (try await ScreenCaptureService.shared.captureWindow(window), .window)
             }
             let result = try await ScreenCaptureService.shared.captureArea(rect)
-            let saved = Self.areaRelativeToDisplay(rect)
-            CaptureSettings.lastArea = saved.localRect
-            CaptureSettings.lastAreaDisplayID = saved.displayID
+            Self.rememberArea(rect)
             return (result, CaptureKind.area)
         }
+    }
+
+    private static func rememberArea(_ rect: CGRect) {
+        let saved = areaRelativeToDisplay(rect)
+        CaptureSettings.lastArea = saved.localRect
+        CaptureSettings.lastAreaDisplayID = saved.displayID
     }
 
     /// Stores the selection relative to its display's origin, so "Capture
@@ -387,6 +391,7 @@ final class CaptureCoordinator {
             guard let rect = await self.presentSelection() else { return nil }
             try await Self.countDown(requested)
             let result = try await ScreenCaptureService.shared.captureArea(rect)
+            Self.rememberArea(rect)
             return (result, CaptureKind.area)
         }
     }

@@ -18,8 +18,17 @@ enum DisplayMenu {
 
     /// Builds the display section for the status menu, or nil when no display
     /// can be controlled, so the menu can omit the section entirely.
-    static func build() -> NSMenuItem? {
-        let displays = DisplayControlService.displays()
+    static func present(_ target: DisplayTarget? = nil) {
+        guard let root = build(for: target), let menu = root.submenu else { NSSound.beep(); return }
+        root.submenu = nil
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    static func build(for target: DisplayTarget? = nil) -> NSMenuItem? {
+        let displays = DisplayControlService.displays().filter { display in
+            guard let target else { return true }
+            return target.id == display.id && target.displayID == display.displayID
+        }
         guard !displays.isEmpty else { return nil }
 
         let section = NSMenuItem(title: "Displays", action: nil, keyEquivalent: "")
@@ -263,12 +272,12 @@ enum DisplayMenu {
         submenu.autoenablesItems = false
         let selectable = DisplayControlService.canReturnToCurrentMode(display.displayID)
         for hz in rates {
-            let entry = NSMenuItem(title: "\(Int(hz)) Hz",
+            let entry = NSMenuItem(title: DisplayModeOption.rateText(hz),
                                    action: #selector(DisplayMenuAction.setRefreshRate(_:)),
                                    keyEquivalent: "")
             entry.target = DisplayMenuAction.shared
             entry.representedObject = RefreshRequest(displayID: display.displayID, rate: hz)
-            if abs(hz - current.refreshRate) < 0.5 { entry.state = .on }
+            if abs(hz - current.refreshRate) < 0.005 { entry.state = .on }
             entry.isEnabled = selectable
             submenu.addItem(entry)
         }
@@ -330,7 +339,7 @@ enum DisplayMenu {
         let current = DisplayControlService.currentMode(display.displayID)
         let detail = current.map { mode -> String in
             let scale = mode.isHiDPI ? " (HiDPI)" : ""
-            return "Active: \(mode.pointWidth) × \(mode.pointHeight)\(scale) @ \(Int(mode.refreshRate)) Hz"
+            return "Active: \(mode.pointWidth) × \(mode.pointHeight)\(scale) @ \(DisplayModeOption.rateText(mode.refreshRate))"
         } ?? "Mode unavailable"
         let item = NSMenuItem(title: detail, action: nil, keyEquivalent: "")
         item.isEnabled = false

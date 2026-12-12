@@ -196,7 +196,7 @@ struct AOMMenuBarPanel: View {
                 }
             },
             // 7.24: four across by default (the spec's cross-tool four).
-            quickPerRow: menuStore.layout.panel == nil ? 4 : AOMStatusMenuLayout.clampedPerRow(menuStore.layout.panelPerRow),
+            quickPerRow: menuStore.layout.effectivePanelColumns,
             launcherShortcutText: AOMLauncherShortcut.isRegistered ? AOMLauncherShortcut.current.displayString : nil,
             sound: soundStrip,
             // 7.42.2 (menu bar report): the shelf is the second pinned row.

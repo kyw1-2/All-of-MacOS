@@ -799,6 +799,15 @@ struct AOMMenuBarCraftPanel: View {
 
             Spacer()
 
+            Button { DisplayMenu.present() } label: {
+                Label("Displays", systemImage: "display")
+                    .font(AOMFont.caption.weight(.medium))
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Adjust brightness, resolution and refresh rate by display")
+
             Button(action: onShowClassicMenu) {
                 Text("All Commands")
                     .font(AOMFont.caption.weight(.medium))

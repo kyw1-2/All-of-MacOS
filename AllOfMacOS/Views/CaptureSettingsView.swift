@@ -546,24 +546,14 @@ struct CaptureSettingsView: View {
                           help: historyCapacity == 0 ? "Unpinned history is off; pinned captures are kept."
                                                      : "Up to \(historyCapacity) unpinned captures; pins are kept separately.") {
                 Picker("History Size", selection: $historyCapacity) {
-                    Text("Off").tag(0)
-                    Text("20").tag(20)
-                    Text("40").tag(40)
-                    Text("100").tag(100)
-                    Text("250").tag(250)
-                    Text("500").tag(500)
+                    ForEach(CaptureHistoryChoices.capacities, id: \.value) { item in Text(item.label).tag(item.value) }
                 }
                 .pickerStyle(.menu)
             }
             AOMSettingRow("Keep unpinned captures",
                           help: "The age and count limits both apply. Pinned captures are kept.") {
                 Picker("Keep Unpinned Captures", selection: $historyRetentionDays) {
-                    Text("1 Day").tag(1)
-                    Text("3 Days").tag(3)
-                    Text("7 Days").tag(7)
-                    Text("14 Days").tag(14)
-                    Text("30 Days").tag(30)
-                    Text("Until Capacity Limit").tag(0)
+                    ForEach(CaptureHistoryChoices.retention, id: \.value) { item in Text(item.label).tag(item.value) }
                 }
                 .pickerStyle(.menu)
             }
@@ -769,4 +759,14 @@ struct MeetingSettingsSection: View {
         .onChange(of: auto) { _, value in MeetingAutoRecord.isEnabled = value }
         .onChange(of: voices) { _, value in MeetingVoices.isEnabled = value }
     }
+}
+
+enum CaptureHistoryChoices {
+    static let capacities: [(label: String, value: Int)] = [
+        ("Off", 0), ("20", 20), ("40", 40), ("100", 100), ("200", 200), ("250", 250), ("500", 500)
+    ]
+    static let retention: [(label: String, value: Int)] = [
+        ("1 Day", 1), ("3 Days", 3), ("7 Days", 7), ("14 Days", 14), ("30 Days", 30),
+        ("90 Days", 90), ("Until Capacity Limit", 0)
+    ]
 }
