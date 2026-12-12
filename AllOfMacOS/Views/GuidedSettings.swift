@@ -45,7 +45,10 @@ extension SettingsSearch {
 extension SettingItem {
     func matchesSettingsQuery(_ query: String) -> Bool {
         let context = [category.title, category.sidebarTitle, group ?? "", SettingsSearch.aliases[id] ?? ""]
-        return SettingsSearch.matches(query: query, title: title, subtitle: subtitle, keywords: keywords + context)
+        let terms = query.split(whereSeparator: { $0.isWhitespace || "+/,".contains($0) })
+        guard !terms.isEmpty else { return false }
+        return SettingsSearch.matches(query: terms.joined(separator: " "), title: title, subtitle: subtitle,
+                                      keywords: keywords + context)
     }
 }
 
@@ -71,12 +74,12 @@ extension SettingsCatalog {
                             AOMSetupRoute.stats.keywords, AOMSetupRoute.stats.goal,
                             "show hide icon pin live cpu and ram memory load percent network speed",
                             "show in the menu bar on my mac istat menus monitor activity bandwidth internet speed",
-                            "메뉴바에 메뉴 막대에 상단바에 아이콘 표시 숨기기 고정 실시간 시스템 통계 모니터링",
+                            "메뉴바에 메뉴 막대에 상단바에 아이콘 표시 끄기 고정 실시간 시스템 통계 모니터링",
                             "프로세서 CPU와 CPU 사용률 메모리와 전송량 상시 표시"
                         ], content: AnyView(MenuBarReadings()), group: "AOM Icon and System Stats"),
             link("menuBarLayout", .layout, "Arrange icons",
                  "Move icons or hide the ones you rarely use",
-                 "reorder hidden always hide icons layout 가리기 순서 이동"),
+                 "reorder hidden always hide icons layout 아이콘 숨기기 가리기 순서 이동"),
             link("menuBarPanel", .panel, "Customize the panel and menu",
                  "Choose quick actions and put them in order",
                  "customize panel right click 꾸미기 사용자화 빠른 동작"),

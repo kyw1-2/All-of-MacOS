@@ -38,8 +38,8 @@ struct AOMSystemStatsSettings: View {
         case .cpu: return "Busy time across all CPU cores"
         case .memory: return "Share of physical memory in use"
         case .cpuAndMemory: return "CPU and RAM usage as percentages"
-        case .network: return "Download ↓ and upload ↑ across active interfaces"
-        case .none: return "Pin a live reading beside the AOM icon"
+        case .network: return "Download ↓ and upload ↑, including local traffic"
+        case .none: return "Choose CPU, memory or network speed beside the AOM icon"
         default: return "Replaces \(current.title). Turn off to restore it."
         }
     }

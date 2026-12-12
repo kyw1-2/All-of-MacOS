@@ -15,7 +15,7 @@ final class GuidedSettingsTests: XCTestCase {
 
     func testStatsSearchIncludesNamesOfToolsAndReadings() {
         let items = SettingsCatalog.menuBarItems()
-        for query in ["Show CPU and RAM", "iStat Menus", "Stats", "network speed", "memory usage",
+        for query in ["Show CPU and RAM", "CPU + memory", "CPU/RAM", "iStat Menus", "Stats", "network speed", "memory usage",
                       "메뉴바에 CPU 표시", "CPU와 메모리 상시 표시", "메뉴 막대 메모리 사용량", "네트워크 속도", "cpu\tRAM"] {
             XCTAssertEqual(items.filter { $0.matchesSettingsQuery(query) }.map(\.id), ["showMenuBarIcon"], query)
         }
@@ -25,7 +25,7 @@ final class GuidedSettingsTests: XCTestCase {
 
     func testMenuBarTasksGoToDistinctEditors() {
         let items = SettingsCatalog.menuBarItems()
-        let intents = ["hide icons": "menuBarLayout", "아이콘 순서": "menuBarLayout",
+        let intents = ["hide icons": "menuBarLayout", "아이콘 순서": "menuBarLayout", "메뉴바 아이콘 숨기기": "menuBarLayout",
                        "customize panel": "menuBarPanel", "패널 편집": "menuBarPanel",
                        "weather city": "menuBarWeather", "날씨": "menuBarWeather",
                        "menu bar hotkeys": "menuBarHotkeys", "메뉴바 단축키": "menuBarHotkeys"]

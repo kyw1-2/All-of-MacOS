@@ -14,10 +14,14 @@ final class StatsReadoutTests: XCTestCase {
 
     func testFirstIntervalAndStopping() {
         let reader = StatsReadout()
-        reader.configure(.cpu)
+        XCTAssertTrue(reader.configure(.cpu))
+        XCTAssertFalse(reader.configure(.cpu))
         XCTAssertNil(reader.value)
         XCTAssertTrue(reader.waiting)
-        reader.configure(.none)
+        XCTAssertTrue(reader.configure(.cpuAndMemory))
+        XCTAssertTrue(reader.waiting)
+        XCTAssertTrue(reader.configure(.none))
+        XCTAssertFalse(reader.configure(.weather))
         XCTAssertFalse(reader.waiting)
         reader.refresh()
         XCTAssertNil(reader.value)
@@ -32,6 +36,18 @@ final class StatsReadoutTests: XCTestCase {
         XCTAssertEqual(StatsReadout.usage(.memory, cpu: nil, memory: ram)?.text, "RAM 75%")
     }
 
+    func testAdapterSelectionExcludesTunnelDuplicatesAndRetainsFallback() {
+        let raw: StatsReadout.Counters = ["en1": (100, 0), "en0": (30, 10), "utun3": (100, 0)]
+        let selected = StatsReadout.links(raw)
+        XCTAssertEqual(selected.keys.sorted(), ["en0", "en1"])
+        let after = StatsReadout.links(["en1": (110, 0), "en0": (40, 10), "utun4": (200, 0)])
+        let reading = StatsReadout.network(from: selected, to: after, elapsed: 2)
+        XCTAssertEqual(reading?.text, "↓10 B/s ↑0 B/s")
+        XCTAssertEqual(reading?.spoken, "Download 10 B/s, upload 0 B/s across en0, en1")
+        XCTAssertEqual(StatsReadout.links(["ppp0": (10, 20)])["ppp0"]?.received, 10)
+        XCTAssertTrue(StatsReadout.links([:]).isEmpty)
+    }
+
     func testNetworkNeedsComparableCountersAndUsesElapsedTime() {
         let before: StatsReadout.Counters = ["en0": (100, 200)]
         XCTAssertNil(StatsReadout.network(from: [:], to: before, elapsed: 2))
@@ -41,6 +57,6 @@ final class StatsReadoutTests: XCTestCase {
         XCTAssertEqual(StatsReadout.network(from: before, to: before, elapsed: 2)?.text, "↓0 B/s ↑0 B/s")
         let value = StatsReadout.network(from: before, to: ["en0": (3_000_100, 40_200)], elapsed: 2)
         XCTAssertEqual(value?.text, "↓1.5 MB/s ↑20 KB/s")
-        XCTAssertEqual(value?.spoken, "Download 1.5 MB/s, upload 20 KB/s")
+        XCTAssertEqual(value?.spoken, "Download 1.5 MB/s, upload 20 KB/s across en0")
     }
 }

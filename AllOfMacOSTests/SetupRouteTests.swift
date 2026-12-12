@@ -15,6 +15,20 @@ final class SetupRouteTests: XCTestCase {
         XCTAssertEqual(AOMSetupRoute.panel.menuPane, .aomMenu)
     }
 
+    func testAnExactDestinationComesBeforeAnAction() {
+        let rank = AOMMenuBarPanelSearch.setupRank(.automation, query: "automation")
+        XCTAssertLessThan(rank, AOMMenuBarPanelSearch.score("Pause Automation", query: "automation") ?? 0)
+        XCTAssertLessThan(rank, AOMMenuBarPanelSearch.score("Automation", query: "automation") ?? 0)
+    }
+
+    func testReadoutChoicesTravelWithPreferencesButSamplesStayLocal() {
+        for key in [AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.previousKey, AOMMenuBarStatus.showsLiveKey,
+                    MenuBarWeather.combinedKey, "AOMSetupGuideLanguage"] {
+            XCTAssertTrue(PresetManager.isBackedUpSetting(key), key)
+        }
+        XCTAssertFalse(PresetManager.isBackedUpSetting(SensorHistory.snapshotKey))
+    }
+
     func testTheLastToolRequestIsConsumedOnce() {
         let requests = AOMToolsDestination()
         requests.request(.displays)

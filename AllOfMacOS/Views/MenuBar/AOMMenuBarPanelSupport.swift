@@ -22,6 +22,11 @@ enum AOMMenuBarPanelSearch {
         return 2
     }
 
+    static func setupRank(_ route: AOMSetupRoute, query: String) -> Int {
+        if route.destination.localizedCaseInsensitiveCompare(query) == .orderedSame { return -1 }
+        return score(route.destination, query: query) ?? 2
+    }
+
     static func results(for query: String, close: @escaping () -> Void) -> [AOMMenuBarCraftPanel.SearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return [] }
@@ -37,15 +42,25 @@ enum AOMMenuBarPanelSearch {
                                     run: later(command.run))))
         }
         for command in AOMMenuCommandCatalog.all() where seen.insert(command.title).inserted {
-            guard let s = score(command.title, query: trimmed) else { continue }
-            scored.append((s, .init(id: "c." + command.id, title: command.title, subtitle: command.category, symbol: command.symbol,
-                                    run: later(command.run))))
+            if command.id == "aom.engine" {
+                let wasOn = command.isOn?() ?? true
+                let title = wasOn ? "Pause Automation" : "Resume Automation"
+                guard let s = score(title, query: trimmed) else { continue }
+                scored.append((s, .init(id: "c." + command.id, title: title, subtitle: "Gestures and shortcuts",
+                                       symbol: command.symbol, run: later {
+                    guard command.isOn?() == wasOn else { return }
+                    command.run()
+                })))
+            } else if let s = score(command.title, query: trimmed) {
+                scored.append((s, .init(id: "c." + command.id, title: command.title, subtitle: command.category,
+                                        symbol: command.symbol, run: later(command.run))))
+            }
         }
         // Keep explicit commands ahead of broad help matches. The guide's
         // bilingual terms also work here, even when the icon hider is off.
         for route in AOMSetupRoute.matching(trimmed).prefix(3) {
-            let rank = score(route.destination, query: trimmed) ?? 2
-            scored.append((rank, .init(id: "setup." + route.rawValue, title: route.destination,
+            let rank = setupRank(route, query: trimmed)
+            scored.append((rank, .init(id: "setup." + route.rawValue, title: "Open " + route.destination,
                                        subtitle: route.goal, symbol: route.symbol, run: later { route.open() })))
         }
         // Ice: a hidden icon comes back into the bar and its menu opens.

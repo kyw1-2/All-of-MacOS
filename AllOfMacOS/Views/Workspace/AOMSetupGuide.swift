@@ -28,29 +28,39 @@ struct AOMSetupGuide: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @FocusState private var searching: Bool
+    @AppStorage("AOMSetupGuideLanguage") private var language = SetupGuideLanguage.preferred(Locale.preferredLanguages)
+
+    private var korean: Bool { language == .korean }
 
     var body: some View {
         let matches = AOMSetupRoute.matching(query)
         VStack(spacing: 0) {
             VStack(spacing: AOMSpace.x3) {
                 HStack {
-                    Text("Setup Guide").font(AOMFont.pageTitle)
+                    Text(korean ? "설정 가이드" : "Setup Guide").font(AOMFont.pageTitle)
                     Spacer()
-                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Picker(korean ? "안내 언어" : "Guide language", selection: $language) {
+                        Text("한국어").tag(SetupGuideLanguage.korean)
+                        Text("English").tag(SetupGuideLanguage.english)
+                    }
+                    .labelsHidden()
+                    .aomSegmented()
+                    .fixedSize()
+                    Button(korean ? "닫기" : "Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 HStack(spacing: AOMSpace.x2) {
                     Button { searching = true } label: {
                         Image(systemName: "magnifyingglass")
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Find a setting")
+                    .accessibilityLabel(korean ? "설정 찾기" : "Find a setting")
                     .keyboardShortcut("f", modifiers: .command)
-                    TextField("Search tasks, settings or tools", text: $query,
-                              prompt: Text("Try CPU, iStat Menus, icons or shortcuts"))
+                    TextField(korean ? "작업, 설정 또는 도구 검색" : "Search tasks, settings or tools", text: $query,
+                              prompt: Text(korean ? "CPU, iStat Menus, 아이콘, 단축키 검색" : "Try CPU, iStat Menus, icons or shortcuts"))
                         .focused($searching)
                         .onSubmit { if let first = matches.first { open(first) } }
                     if !query.isEmpty {
-                        Button("Clear") { query = ""; searching = true }
+                        Button(korean ? "지우기" : "Clear") { query = ""; searching = true }
                     }
                 }
             }
@@ -58,14 +68,16 @@ struct AOMSetupGuide: View {
             AOMDivider()
             if matches.isEmpty {
                 ContentUnavailableView.search(text: query)
+                    .environment(\.locale, Locale(identifier: language.rawValue))
             } else {
                 List(matches) { route in
+                    let copy = route.guideCopy(in: language)
                     Button { open(route) } label: {
-                        SetupTopicLabel(route: route, showsReturn: searching && route == matches.first)
+                        SetupTopicLabel(route: route, copy: copy, showsReturn: searching && route == matches.first)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open \(route.destination). \(route.goal)")
-                    .accessibilityHint(Text(route.nextStep))
+                    .accessibilityLabel(korean ? "\(copy.goal). \(route.destination) 열기" : "Open \(route.destination). \(copy.goal)")
+                    .accessibilityHint(Text(copy.nextStep))
                     .onKeyPress(.return) { open(route); return .handled }
                 }
                 .listStyle(.plain)
@@ -73,7 +85,12 @@ struct AOMSetupGuide: View {
             }
         }
         .frame(minWidth: 460, idealWidth: 640, maxWidth: 800, minHeight: 360, idealHeight: 540, maxHeight: 720)
-        .onAppear { searching = true }
+        .onAppear {
+            if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-setup-guide") {
+                language = .korean
+            }
+            searching = true
+        }
     }
 
     private func open(_ route: AOMSetupRoute) {
@@ -84,6 +101,7 @@ struct AOMSetupGuide: View {
 
 private struct SetupTopicLabel: View {
     let route: AOMSetupRoute
+    let copy: AOMSetupRoute.GuideCopy
     let showsReturn: Bool
     @State private var hovering = false
 
@@ -94,8 +112,8 @@ private struct SetupTopicLabel: View {
                 .frame(width: AOMSpace.x6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(route.goal).font(AOMFont.headline)
-                Text(route.nextStep).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+                Text(copy.goal).font(AOMFont.headline)
+                Text(copy.nextStep).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                 Text(route.destination).font(AOMFont.callout.weight(.medium))
             }
             .fixedSize(horizontal: false, vertical: true)

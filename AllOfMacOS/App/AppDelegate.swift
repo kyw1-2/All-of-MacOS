@@ -133,6 +133,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 7.42.2: what moves the running state beside AOM's icon.
     private var liveStatusObservers: [AnyCancellable] = []
     private var liveStatusTimer: Timer?
+    private var statusExpiryTip: String?
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
 
@@ -1154,28 +1155,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // count drawn into the template image, so the menu bar tints them like
         // the mark; "⏳" in the title stayed in colour on every background.
         let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
-        button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
-        // 7.24: the weather inside AOM's icon when combined (Settings › Menu Bar › Weather).
-        // 7.42.2: then what is running now and the value kept there
-        // (Settings › Menu Bar › AOM Menu Bar Item).
-        let (live, pinned, pinnedText) = MainActor.assumeIsolated { () -> (AOMMenuBarStatus.Live?, AOMMenuBarStatus.Pinned, String?) in
-            let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
-            let pinned = AOMMenuBarStatus.pinned
-            StatsReadout.shared.configure(pinned)
-            return (live, pinned, AOMMenuBarStatus.pinnedText(pinned))
-        }
-        let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)
-        MainActor.assumeIsolated { scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned), stats: pinned.isStat) }
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
-        button.title = title
+        button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
         // 7.40.1: the combined weather keeps the separate item's contrast
         // (MenuBarWeather sets the same); a disabled-looking button washes
         // the temperature out.
         button.appearsDisabled = false
-        let expiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
-        let reading = MainActor.assumeIsolated { StatsReadout.shared.value?.spoken }
-        let tips = [live?.spoken, reading, expiryTip].compactMap { $0 }
+        statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+        MainActor.assumeIsolated { updateStatusTitle() }
+    }
+
+    /// Stats ticks only change text. The clipboard observer and expiry clock
+    /// update the badge and its tooltip together in updateStatusIcon().
+    @MainActor private func updateStatusTitle() {
+        guard let button = statusItem?.button else { return }
+        let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
+        let pinned = AOMMenuBarStatus.pinned
+        let changed = StatsReadout.shared.configure(pinned)
+        let pinnedText = AOMMenuBarStatus.pinnedText(pinned)
+        let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)
+        if changed { scheduleLiveStatusRefresh(false) }
+        scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned), stats: pinned.isStat)
+        if title.isEmpty {
+            if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
+        } else if button.imagePosition != .imageLeading {
+            button.imagePosition = .imageLeading
+        }
+        if button.title != title { button.title = title }
+        let reading = StatsReadout.shared.value?.spoken
+        let tips = [live?.spoken, reading, statusExpiryTip].compactMap { $0 }
         button.toolTip = tips.isEmpty ? nil : tips.joined(separator: " · ")
         button.setAccessibilityLabel(["All of MacOS", live?.spoken, reading].compactMap { $0 }.joined(separator: ", "))
     }
@@ -1186,6 +1194,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @MainActor private func observeLiveStatus() {
         liveStatusObservers.removeAll()
         let redraw: () -> Void = { [weak self] in self?.updateStatusIcon() }
+        liveStatusObservers.append(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in
+                guard let self, self.statusItem != nil else { return }
+                StatsReadout.shared.configure(.none)
+                self.updateStatusIcon()
+            })
         let recorder = ScreenRecordingService.shared
         liveStatusObservers.append(recorder.$isRecording.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
@@ -1212,8 +1226,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         liveStatusTimer?.invalidate()
         let timer = Timer(fire: Date().addingTimeInterval(interval), interval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
+                guard let self, self.statusItem != nil else { return }
                 StatsReadout.shared.refresh()
-                self?.updateStatusIcon()
+                self.updateStatusTitle()
             }
         }
         timer.tolerance = interval / 5

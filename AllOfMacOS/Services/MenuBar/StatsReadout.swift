@@ -21,9 +21,11 @@ final class StatsReadout: ObservableObject {
     private var counters: Counters = [:]
     private var last: Date?
 
-    func configure(_ choice: Pin) {
+    /// A change starts a new interval, even between two fast readings.
+    @discardableResult
+    func configure(_ choice: Pin) -> Bool {
         let next: Pin = choice.isStat ? choice : .none
-        guard next != pin else { return }
+        guard next != pin else { return false }
         pin = next
         ticks = nil
         counters = [:]
@@ -31,6 +33,7 @@ final class StatsReadout: ObservableObject {
         value = nil
         waiting = false
         refresh()
+        return true
     }
 
     func refresh() {
@@ -39,11 +42,13 @@ final class StatsReadout: ObservableObject {
         let elapsed = last.map { now.timeIntervalSince($0) }
         last = now
         let continuous = elapsed.map { (0.1...6).contains($0) } ?? false
-        waiting = !continuous && pin != .memory
+        let needsBaseline = !continuous && pin != .memory
+        if waiting != needsBaseline { waiting = needsBaseline }
         if pin == .network {
-            let current = NetworkThroughput.interfaceCounters()
+            let current = Self.links(NetworkThroughput.interfaceCounters())
             defer { counters = current }
-            value = continuous ? Self.network(from: counters, to: current, elapsed: elapsed ?? 0) : nil
+            let next = continuous ? Self.network(from: counters, to: current, elapsed: elapsed ?? 0) : nil
+            if value != next { value = next }
             return
         }
 
@@ -55,7 +60,8 @@ final class StatsReadout: ObservableObject {
             }
             ticks = current
         }
-        value = Self.usage(pin, cpu: cpu, memory: pin == .cpu ? nil : SystemStatus.memory())
+        let next = Self.usage(pin, cpu: cpu, memory: pin == .cpu ? nil : SystemStatus.memory())
+        if value != next { value = next }
     }
 
     static func usage(_ pin: Pin, cpu: Double?, memory: SystemStatus.Memory?) -> Value? {
@@ -71,6 +77,15 @@ final class StatsReadout: ObservableObject {
         }
         guard !parts.isEmpty else { return nil }
         return Value(text: parts.joined(separator: " "), spoken: parts.joined(separator: ", "))
+    }
+
+    /// The en family includes Wi-Fi, Ethernet and USB adapters. Prefer
+    /// those link counters to adding VPN tunnels to their underlying links.
+    /// This is an aggregate (including LAN traffic), not a default route
+    /// lookup. Without an en link the fallback can include virtual traffic.
+    static func links(_ raw: Counters) -> Counters {
+        let adapters = raw.filter { $0.key.hasPrefix("en") && Int($0.key.dropFirst(2)) != nil }
+        return adapters.isEmpty ? raw : adapters
     }
 
     static func network(from old: Counters, to new: Counters, elapsed: Double) -> Value? {
@@ -94,6 +109,7 @@ final class StatsReadout: ObservableObject {
             return "\(Int(speed.rounded())) B/s"
         }
         let down = rate(bytes.received), up = rate(bytes.sent)
-        return Value(text: "↓\(down) ↑\(up)", spoken: "Download \(down), upload \(up)")
+        let scope = new.keys.sorted().joined(separator: ", ")
+        return Value(text: "↓\(down) ↑\(up)", spoken: "Download \(down), upload \(up) across \(scope)")
     }
 }

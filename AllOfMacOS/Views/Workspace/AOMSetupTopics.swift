@@ -1,6 +1,79 @@
 import Foundation
 
+enum SetupGuideLanguage: String {
+    case english = "en"
+    case korean = "ko"
+
+    static func preferred(_ languages: [String]) -> Self {
+        for identifier in languages {
+            if let code = Locale.Language(identifier: identifier).languageCode?.identifier,
+               let supported = Self(rawValue: code) { return supported }
+        }
+        return .english
+    }
+}
+
 extension AOMSetupRoute {
+    struct GuideCopy {
+        let goal: String
+        let nextStep: String
+    }
+
+    func guideCopy(in language: SetupGuideLanguage) -> GuideCopy {
+        guard language == .korean else { return GuideCopy(goal: goal, nextStep: nextStep) }
+        switch self {
+        case .stats:
+            return GuideCopy(goal: "메뉴 막대에 CPU·메모리 사용량이나 네트워크 속도 표시하기",
+                             nextStep: "‘Menu bar reading’에서 ‘CPU and memory’나 ‘Network speed’를 선택하세요. AOM 아이콘이 안 보이면 ‘Show Icon’을 누르세요.")
+        case .panel:
+            return GuideCopy(goal: "AOM 패널의 빠른 동작 편집하기",
+                             nextStep: "‘Edit Panel…’을 열고 ‘Follow Workspace's quick actions’를 끄세요. 순서를 바꾼 뒤 ‘Apply’를 눌러 저장하세요.")
+        case .layout:
+            return GuideCopy(goal: "메뉴 막대 아이콘 숨기기와 순서 바꾸기",
+                             nextStep: "숨김 기능이 꺼져 있으면 ‘Turn On’을 누르세요. 필요하면 손쉬운 사용(Accessibility) 권한을 허용한 뒤 아이콘을 ‘Hidden’이나 ‘Shown’으로 끌어 놓으세요.")
+        case .weather:
+            return GuideCopy(goal: "메뉴 막대에 우리 동네 날씨 표시하기",
+                             nextStep: "‘Choose…’에서 도시를 선택하고 ‘Show in menu bar’를 켜세요. 다른 도시로 바꿀 때는 ‘Change…’를 누르세요.")
+        case .hotkeys:
+            return GuideCopy(goal: "단축키로 메뉴 막대 항목 열기",
+                             nextStep: "원하는 동작 옆의 단축키 입력란을 클릭하고 사용할 키 조합을 누르세요.")
+        case .systemTools:
+            return GuideCopy(goal: "CPU와 메모리, 디스크 사용량 확인하기",
+                             nextStep: "화면 위쪽에서 현재 사용량을 확인하세요. 저장 공간이나 전원 설정은 아래에서 해당 분류를 선택하면 볼 수 있습니다.")
+        case .displays:
+            return GuideCopy(goal: "모니터별 화면 밝기 조절하기",
+                             nextStep: "원하는 모니터의 밝기 슬라이더를 움직인 뒤 ‘Apply’를 누르세요. 원래 값으로 되돌리려면 적용 전에 ‘Revert’를 누르세요.")
+        case .audio:
+            return GuideCopy(goal: "앱마다 소리 크기 조절하기",
+                             nextStep: "‘App Audio’를 켜고 소리가 재생 중인 앱의 음량 슬라이더를 움직이세요.")
+        case .clipboard:
+            return GuideCopy(goal: "전에 복사한 내용 다시 찾기",
+                             nextStep: "클립보드 기록을 검색하세요. 원하는 항목을 선택하고 ‘Copy’를 누르면 다시 붙여넣을 수 있습니다.")
+        case .focus:
+            return GuideCopy(goal: "집중 타이머 시작하기",
+                             nextStep: "집중할 시간을 정하고 ‘Start Focus’를 누르세요. 남은 시간이 표시됩니다.")
+        case .automation:
+            return GuideCopy(goal: "제스처나 단축키로 동작 실행하기",
+                             nextStep: "트리거를 추가하고 사용할 제스처나 단축키를 선택하세요. 그 입력에 연결할 동작을 지정하세요.")
+        case .windowTiling:
+            return GuideCopy(goal: "화면을 나눠 창 배치하기",
+                             nextStep: "모니터를 선택하고 영역 세트를 추가하세요. 각 영역에 창을 끌어 놓을 때 맞춰질 위치와 크기를 정할 수 있습니다.")
+        case .capture:
+            return GuideCopy(goal: "스크린샷 찍기와 화면 녹화하기",
+                             nextStep: "전체 화면을 이미지로 저장하려면 ‘Full Screen’을, 동영상으로 녹화하려면 ‘Record Screen’을 선택하세요.")
+        case .files:
+            return GuideCopy(goal: "자주 쓰는 폴더를 즐겨찾기에 추가하기",
+                             nextStep: "‘Favorites’에서 ‘Add Folder…’를 누르고 자주 쓰는 폴더를 선택하세요.")
+        case .textActions:
+            return GuideCopy(goal: "텍스트를 선택할 때 도구 막대 표시하기",
+                             nextStep: "‘Selection Bar’를 선택하고 ‘Text Actions’를 켜세요. ‘Show the Bar When’에서 도구 막대가 나타날 조건을 정하세요.")
+        case .folderRules:
+            return GuideCopy(goal: "폴더에 들어오는 파일 자동으로 분류하기",
+                             nextStep: "‘Add Folder…’로 폴더를 선택하세요. ‘New Rule’을 눌러 어떤 파일에 어떤 작업을 할지 정하세요.")
+        }
+    }
+
+
     private struct Topic {
         let goal: String
         let destination: String
@@ -25,17 +98,17 @@ extension AOMSetupRoute {
                          destination: "Menu Bar › System Stats",
                          nextStep: "Open Menu bar reading and choose a value such as CPU and memory. If the icon is hidden, click Show Icon.",
                          symbol: "chart.xyaxis.line",
-                         keywords: "istat menus istatmenus monitor processor ram usage widget meters cpu와 상시 표시하기 upload download bandwidth 아이스탯 아이스텟 아이스탯메뉴 아이스텟메뉴 시스템모니터링 시스템상태 실시간 통계 성능 점유율 사용량 시피유 메모리 램 네트워크 인터넷 속도 업로드 다운로드 표시하기")
+                         keywords: "istat menus istatmenus monitor processor ram usage widget meters cpu와 상시 upload download bandwidth 아이스탯 아이스텟 아이스탯메뉴 아이스텟메뉴 시스템모니터링 시스템상태 실시간 통계 성능 점유율 사용량 시피유 메모리 램 네트워크 인터넷 속도 업로드 다운로드 표시하기")
         case .panel:
             return Topic(goal: "Choose quick actions for the AOM panel",
                          destination: "Menu Bar › Panel and Menu",
-                         nextStep: "Click Edit Panel… and turn off Follow Workspace to change the order. Click Apply to save.",
+                         nextStep: "Click Edit Panel… and turn off Follow Workspace's quick actions to change the order. Click Apply to save.",
                          symbol: "rectangle.grid.2x2",
                          keywords: "customize pins edit menu favorites 패널 메뉴 편집 고정 즐겨찾기 빠른동작 순서")
         case .layout:
             return Topic(goal: "Hide or rearrange menu bar icons",
                          destination: "Menu Bar › Layout",
-                         nextStep: "Turn on hiding in General, then drag icons between Shown and Hidden in Layout.",
+                         nextStep: "If hiding is off, click Turn On. Allow Accessibility if prompted, then drag icons between Shown and Hidden.",
                          symbol: "menubar.rectangle",
                          keywords: "bartender ice organize items hiding show 아이콘 아이콘숨기기 숨기기 숨김 정리 배치 레이아웃 표시 바텐더")
         case .weather:
@@ -107,7 +180,7 @@ extension AOMSetupRoute {
         case .textActions:
             return Topic(goal: "Show actions when you select text",
                          destination: "Text Actions",
-                         nextStep: "In Show the Bar When, choose when the action bar should appear.",
+                         nextStep: "Select Selection Bar and turn on Text Actions. Under Show the Bar When, choose what brings up the bar.",
                          symbol: "text.cursor",
                          keywords: "selection popup popclip 텍스트 글자 선택 팝업")
         case .folderRules:
@@ -121,10 +194,21 @@ extension AOMSetupRoute {
 
     static func matching(_ query: String) -> [Self] {
         let terms = query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        guard !terms.isEmpty else { return allCases }
-        return allCases.filter { route in
-            let text = [route.goal, route.destination, route.nextStep, route.keywords].joined(separator: " ").lowercased()
-            return terms.allSatisfy { text.contains($0) }
+        guard !terms.isEmpty else { return query.allSatisfy(\.isWhitespace) ? allCases : [] }
+        // A mention in the instructions is less useful than the actual task.
+        // For example, “아이콘” should lead to Layout before the Show Icon tip.
+        var tasks: [Self] = []
+        var instructions: [Self] = []
+        for route in allCases {
+            let korean = route.guideCopy(in: .korean)
+            let title = [route.goal, korean.goal, route.destination, route.keywords].joined(separator: " ").lowercased()
+            if terms.allSatisfy({ title.contains($0) }) {
+                tasks.append(route)
+            } else {
+                let text = title + " " + route.nextStep.lowercased() + " " + korean.nextStep.lowercased()
+                if terms.allSatisfy({ text.contains($0) }) { instructions.append(route) }
+            }
         }
+        return tasks + instructions
     }
 }

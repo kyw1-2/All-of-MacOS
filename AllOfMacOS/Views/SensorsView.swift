@@ -57,6 +57,7 @@ struct SensorsView: View {
 }
 
 struct SensorSettingsView: View {
+    @ObservedObject private var history = SensorHistory.shared
     @AppStorage(SensorHistory.menuKey) private var metric = SensorMenuMetric.off
     @AppStorage(SensorHistory.alertsKey) private var alerts = false
     @AppStorage(SensorHistory.thresholdKey) private var degrees = 95.0
@@ -67,6 +68,10 @@ struct SensorSettingsView: View {
             Picker("Sensor on the menu bar", selection: $metric) {
                 ForEach(SensorMenuMetric.allCases) { Text($0.title).tag($0) }
             }
+            Text(Self.guidance(for: metric, latest: history.entries.last))
+                .font(AOMFont.callout)
+                .foregroundStyle(AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle("Temperature and fan alerts", isOn: $alerts)
             if alerts {
                 Stepper("CPU threshold  \(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
@@ -77,6 +82,19 @@ struct SensorSettingsView: View {
         .onChange(of: alerts) { _, _ in SensorHistory.shared.refresh() }
         .onChange(of: degrees) { _, _ in SensorHistory.shared.refresh() }
         .onChange(of: seconds) { _, _ in SensorHistory.shared.refresh() }
+    }
+
+    static func guidance(for metric: SensorMenuMetric, latest: SensorHistory.Entry?) -> String {
+        guard metric != .off else { return "A sensor appears as a separate item in the menu bar." }
+        guard let latest else { return "Waiting for this Mac to report a reading." }
+        if latest.readings.contains(where: { $0.id == metric.channel }) {
+            return "Shown separately from the AOM icon. Choose Off to remove it."
+        }
+        switch metric {
+        case .charging: return "Connect a power adapter that reports its input."
+        case .fan: return "No fan speed reported. Some Macs have no fan."
+        default: return "This Mac hasn’t reported a CPU temperature."
+        }
     }
 }
 

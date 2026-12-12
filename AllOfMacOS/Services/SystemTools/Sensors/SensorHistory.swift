@@ -59,6 +59,12 @@ final class SensorHistory: ObservableObject {
     private var timer: Timer?
     private var menuItem: NSStatusItem?
     private var lastMenuUpdate = Date.distantPast
+    private struct AlertSettings: Equatable {
+        let enabled: Bool
+        let degrees: Double
+        let duration: Double
+    }
+    private var lastAlertSettings: AlertSettings?
     private var temperatureAlert = SensorThreshold()
     private var fanAlerts: [Int: SensorThreshold] = [:]
 
@@ -88,14 +94,22 @@ final class SensorHistory: ObservableObject {
             timer = nil
             if needed { refresh(); return }
         }
-        temperatureAlert = SensorThreshold()
-        fanAlerts = [:]
+        // General settings changes also call refresh. Keep time already
+        // spent above a threshold when only the menu display changed.
+        let defaults = UserDefaults.standard
+        let next = AlertSettings(enabled: alerts,
+                                 degrees: defaults.object(forKey: Self.thresholdKey) as? Double ?? 95,
+                                 duration: defaults.object(forKey: Self.durationKey) as? Double ?? 300)
+        if lastAlertSettings?.enabled != next.enabled { fanAlerts = [:] }
+        if lastAlertSettings != next { temperatureAlert = SensorThreshold() }
+        lastAlertSettings = next
         lastMenuUpdate = .distantPast
         updateMenu(entries.last)
         if needed { model.refreshBattery() }
     }
 
     func stop() {
+        lastAlertSettings = nil
         timer?.invalidate()
         timer = nil
         if let menuItem { NSStatusBar.system.removeStatusItem(menuItem) }
