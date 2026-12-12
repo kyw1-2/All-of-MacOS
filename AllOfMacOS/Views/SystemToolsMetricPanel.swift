@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 /// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §07): System Tools opens on one
-/// large instrument — the metric chosen above it, drawn from what AOM really
+/// large instrument — the metric chosen beside it, drawn from what AOM really
 /// has: the processor's last minute of readings, the memory in use against
 /// the total with its pressure, the startup disk's used and free space.
 /// Before the first readings it says it is collecting; it never draws a trend
@@ -25,50 +25,118 @@ struct SystemMetricPanel: View {
         }
     }
 
-    /// The chart's span, the same minute VoiceOver reads.
-    static let windowSeconds = SystemStatusMonitor.cpuWindow
-
     private var metric: Metric { Metric(rawValue: metricRaw) ?? .cpu }
+
+    let scanning: Bool
+    let inspect: (Metric) -> Void
+    @State private var wide = false
+    @Environment(\.controlActiveState) private var active
 
     var body: some View {
         let points = metric == .cpu ? SystemCPUChart.points(monitor.snapshot.cpuSamples,
                                                            now: monitor.snapshot.cpuSampledAt ?? Date()) : []
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(alignment: .firstTextBaseline) {
+        let arrangement = wide ? AnyLayout(HStackLayout(spacing: AOMSpace.x5))
+                               : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
+        arrangement {
+            if wide {
+                VStack(spacing: AOMSpace.x1) {
+                    ForEach(Metric.allCases) { choice in metricButton(choice) }
+                }
+                .frame(width: 184)
+            } else {
                 Picker("Metric", selection: $metricRaw) {
                     ForEach(Metric.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 .aomSegmented()
                 .labelsHidden()
-                .fixedSize()
-                Spacer(minLength: AOMSpace.x2)
-                if let range = SystemCPUChart.rangeLabel(points) {
-                    Text(range)
-                        .font(AOMFont.callout.monospacedDigit())
-                        .foregroundStyle(AOMColor.textGuide)
-                        .accessibilityHidden(true) // The chart reads the same range.
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Text(wide ? metric.title : reading(for: metric))
+                            .font(wide ? AOMFont.section : AOMFont.focusNumber)
+                            .foregroundStyle(AOMColor.text)
+                            .accessibilityAddTraits(.isHeader)
+                        if let range = SystemCPUChart.rangeLabel(points) {
+                            Text(range)
+                                .font(AOMFont.callout.monospacedDigit())
+                                .foregroundStyle(AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    inspectButton
                 }
-                Text(reading)
-                    .font(AOMFont.metricLarge)
-                    .foregroundStyle(AOMColor.text)
-                    .contentTransition(.numericText())
+                switch metric {
+                case .cpu: cpu(points)
+                case .memory: memory
+                case .disk: disk
+                }
             }
-            switch metric {
-            case .cpu: cpu(points)
-            case .memory: memory
-            case .disk: disk
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(AOMSpace.cardPadding)
-        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        .padding(AOMSpace.x4)
+        .aomObjectCard()
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 668 } action: { wide = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(metric.title): \(reading)")
+        .accessibilityLabel("\(metric.title): \(reading(for: metric))")
     }
 
-    /// The figure at the top right, in the metric's own unit.
-    private var reading: String {
-        switch metric {
+    private var inspectButton: some View {
+        let disk = metric == .disk
+        let busy = !disk && scanning
+        return Button { inspect(metric) } label: {
+            if busy {
+                ProgressView().controlSize(.small).accessibilityLabel("Reading processes")
+            } else {
+                Label(disk ? "View Storage…" : "View Processes…",
+                      systemImage: disk ? "internaldrive" : "list.bullet.rectangle")
+            }
+        }
+        .aomPrimaryButton()
+        .controlSize(.regular)
+        .disabled(busy || PresetManager.isUIPreview)
+        .help(disk ? "Review startup disk usage" : "See which apps use the most \(metric == .cpu ? "CPU" : "memory")")
+    }
+
+    /// The current value doubles as a selector. A check marks the active
+    /// graph even without color, and readings stay visible when switching.
+    private func metricButton(_ choice: Metric) -> some View {
+        let chosen = metric == choice
+        let ink = chosen ? AOMColor.selectionInk(active: active != .inactive) : AOMColor.text
+        return Button { metricRaw = choice.rawValue } label: {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack {
+                    Text(choice.title).font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(chosen ? ink : AOMColor.textGuide)
+                    Spacer()
+                    if chosen {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(ink)
+                            .accessibilityHidden(true)
+                    }
+                }
+                Text(reading(for: choice))
+                    .font(AOMFont.metricLarge)
+                    .foregroundStyle(ink)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2)
+            .background(chosen ? AOMColor.selectionFill(active: active != .inactive) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))
+        .accessibilityLabel(choice.title)
+        .accessibilityValue(reading(for: choice))
+        .accessibilityAddTraits(.aomSelected(chosen))
+    }
+
+    private func reading(for choice: Metric) -> String {
+        switch choice {
         case .cpu: return monitor.cpuPercent.map { "\(Int($0.rounded())) %" } ?? "Measuring…"
         case .memory:
             guard let memory = monitor.memory, memory.total > 0 else { return "Measuring…" }
@@ -80,10 +148,15 @@ struct SystemMetricPanel: View {
     }
 
     @ViewBuilder private func cpu(_ points: [SystemCPUChart.Point]) -> some View {
+        let span = SystemCPUChart.visibleSpan(points)
+        let ticks: [Double] = [-span, -span * 2 / 3, -span / 3, 0]
         let runLengths = Dictionary(points.map { ($0.run, 1) }, uniquingKeysWith: +)
-        if points.count < 2 {
-            AOMInlineEmpty(symbol: "waveform.path.ecg", message: "Collecting the processor's first readings.")
-                .frame(height: Self.chartHeight)
+        if points.isEmpty {
+            HStack(spacing: AOMSpace.x3) {
+                ProgressView().controlSize(.small)
+                Text("Reading processor usage").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+            }
+            .frame(maxWidth: .infinity, minHeight: Self.chartHeight)
         } else {
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
@@ -93,18 +166,18 @@ struct SystemMetricPanel: View {
                     LineMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent),
                              series: .value("Run", "run \(point.run)"))
                         .foregroundStyle(AOMModule.systemTools.hue)
-                    if runLengths[point.run] == 1 {
+                    if runLengths[point.run] == 1 || point.secondsAgo == 0 {
                         // A reading alone between gaps is a dot, not a line.
                         PointMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent))
-                            .symbolSize(18)
+                            .symbolSize(32)
                             .foregroundStyle(AOMModule.systemTools.hue)
                     }
                 }
             }
-            .chartXScale(domain: -Self.windowSeconds...0)
+            .chartXScale(domain: -span...0)
             .chartYScale(domain: 0...100)
             .chartXAxis {
-                AxisMarks(values: [-60, -45, -30, -15, 0]) { value in
+                AxisMarks(values: ticks) { value in
                     AxisGridLine()
                     AxisValueLabel {
                         if let seconds = value.as(Double.self) {
@@ -120,7 +193,7 @@ struct SystemMetricPanel: View {
                 }
             }
             .frame(height: Self.chartHeight)
-            .accessibilityLabel(SystemCPUChart.accessibilityLabel(points, window: Self.windowSeconds))
+            .accessibilityLabel(SystemCPUChart.accessibilityLabel(points, window: span))
         }
     }
 
@@ -150,7 +223,7 @@ struct SystemMetricPanel: View {
         }
     }
 
-    static let chartHeight: CGFloat = 150
+    static let chartHeight: CGFloat = 142
 
     private static func bar(_ fraction: Double, tint: Color) -> some View {
         GeometryReader { proxy in
@@ -159,7 +232,7 @@ struct SystemMetricPanel: View {
                 Capsule().fill(tint).frame(width: proxy.size.width * min(1, max(0, fraction)))
             }
         }
-        .frame(height: 14)
+        .frame(height: 22)
         .accessibilityHidden(true)
     }
 }
@@ -193,6 +266,15 @@ enum SystemCPUChart {
         return points
     }
 
+    /// Use the smallest labelled span that contains every retained point.
+    /// Do not stretch across gaps or treat missing time as 0% usage.
+    static func visibleSpan(_ points: [Point]) -> TimeInterval {
+        let age = -(points.first?.secondsAgo ?? 0)
+        if age <= 15 { return 15 }
+        if age <= 30 { return 30 }
+        return SystemStatusMonitor.cpuWindow
+    }
+
     /// Samples only. An unmeasured part of the window never counts as zero.
     static func rangeLabel(_ points: [Point]) -> String? {
         guard points.count > 1 else { return nil }
@@ -205,6 +287,7 @@ enum SystemCPUChart {
     /// The chart's period, the readings' span and range, and any gap.
     static func accessibilityLabel(_ points: [Point], window: TimeInterval = SystemStatusMonitor.cpuWindow) -> String {
         guard let first = points.first, let last = points.last else { return "Processor: no readings yet" }
+        if points.count == 1 { return "Processor: one reading, \(Int(first.percent.rounded())) %" }
         let percents = points.map(\.percent)
         var label = "Processor over the last \(Int(window)) seconds: \(Int(last.percent.rounded())) % now, "
             + "peak \(Int((percents.max() ?? 0).rounded())) %, low \(Int((percents.min() ?? 0).rounded())) %"

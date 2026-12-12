@@ -7,6 +7,7 @@ import SwiftUI
 /// automatic modes; gesture tuning lives below the working area.
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
+    @State private var manualTiling = false
     @State private var hoveredLayout: CustomSnapZone.Layout?
     @StateObject private var toast = AOMToastModel()
     @ObservedObject private var placements = WindowManager.shared
@@ -122,17 +123,20 @@ struct ModernWindowSnappingView: View {
                 // controls) of all eleven sections each time it opens.
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     header
-                    displayWorkbench(size: geometry.size)
-                    if wide {
-                        HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                            gallerySection(compact: false)
-                                .frame(maxWidth: .infinity)
+                    if manualTiling {
+                        if wide {
+                            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                                gallerySection(compact: false)
+                                    .frame(maxWidth: .infinity)
+                                WindowPinningCard()
+                                    .frame(width: AOMSize.inspectorIdeal)
+                            }
+                        } else {
+                            gallerySection(compact: geometry.size.width < 530)
                             WindowPinningCard()
-                                .frame(width: AOMSize.inspectorIdeal)
                         }
                     } else {
-                        gallerySection(compact: geometry.size.width < 530)
-                        WindowPinningCard()
+                        displayWorkbench(size: geometry.size)
                     }
                     DisclosureGroup(isExpanded: $showsMore) {
                         LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -265,19 +269,37 @@ struct ModernWindowSnappingView: View {
         let automatic = appState.currentPreset.automaticSnapProfiles
         let profile = WindowTilingOverview.Profile(automatic: automatic, profiles: appState.currentPreset.snapProfiles,
                                                    displayIDs: appState.displayIDs)
-        return AOMSection("Display Profile",
-                          help: "A saved profile matches this whole group of displays. Switch automatically to use it when the same displays reconnect.") {
-            if profile.matched { AOMStatusPill("Active", tone: .success) }
-        } content: {
-            AOMSettingRow(profile.name, detail: profile.detail) {
-                Button(profile.matched ? "Manage…" : "Save…") { showingProfiles = true }
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMSectionTitle("Display Profile", help: "A profile applies to the complete set of connected displays.") {
+                if profile.matched { AOMStatusPill("Active", tone: .success) }
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: appState.displayIDs.count > 1 ? "display.2" : "display")
+                        .font(AOMFont.title)
+                        .foregroundStyle(AOMColor.textGuide)
+                        .accessibilityHidden(true)
+                    Text(profile.name)
+                        .font(AOMFont.section)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                Text(profile.detail)
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Switch automatically",
+                       isOn: Binding(get: { appState.currentPreset.automaticSnapProfiles },
+                                     set: { appState.setAutomaticSnapProfiles($0) }))
+                    .toggleStyle(.switch)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(profile.matched ? "Manage Profiles…" : "Save Profile…") { showingProfiles = true }
                     .help("Save or manage layouts for these displays")
                     .accessibilityLabel("Save or manage display profiles")
             }
-            .help("\(profile.name). \(profile.detail)")
-            AOMToggleRow("Switch automatically",
-                         isOn: Binding(get: { appState.currentPreset.automaticSnapProfiles },
-                                       set: { appState.setAutomaticSnapProfiles($0) }))
+            .padding(AOMSpace.x3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
@@ -289,7 +311,7 @@ struct ModernWindowSnappingView: View {
     /// The zone sets as a strip under the map; the current one is marked.
     private var zoneSetStrip: some View {
         let selected = currentCollection
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return ScrollView(.horizontal) {
             HStack(spacing: AOMSpace.x2) {
                 ForEach(CustomSnapZone.Collection.allCases) { collection in
                     let current = selected == collection
@@ -297,8 +319,13 @@ struct ModernWindowSnappingView: View {
                         // 7.36 (frontend-design: no middle-dot meta strings):
                         // the set's name, its zone count quieter beside it.
                         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                            Image(systemName: current ? "checkmark.circle.fill" : "square.grid.2x2")
+                            AOMLayoutDiagram(layout: collection.previewLayout, highlighted: current)
+                                .frame(width: 34, height: 22)
                                 .accessibilityHidden(true)
+                            if current {
+                                Image(systemName: "checkmark")
+                                    .accessibilityHidden(true)
+                            }
                             Text(collection.rawValue)
                             Text("\(collection.layouts.count)")
                                 .foregroundStyle(AOMColor.textSecondary)
@@ -327,20 +354,29 @@ struct ModernWindowSnappingView: View {
         let status = WindowTilingOverview.status(global: appState.globalEnabled, drag: drag, swipe: trackpadSnapOn,
                                                   hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
                                                   monitoring: appState.snapMonitoring)
-        return AOMPageHeader("Automatic Snapping", status: status,
-                             help: "Set up where windows land when you drag them or swipe a title bar. To place the front window once, choose a tile below.",
-                             active: appState.globalEnabled && (drag || trackpadSnapOn)) {
+        return AOMPageHeader("Window Tiling", status: manualTiling ? nil : status,
+                             help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.",
+                             active: manualTiling || (appState.globalEnabled && (drag || trackpadSnapOn))) {
+            Picker("Window placement", selection: $manualTiling) {
+                Text("Snap Zones").tag(false)
+                Text("Tile Window").tag(true)
+            }
+            .aomSegmented()
+            .labelsHidden()
+            .fixedSize()
+            .help("Set up automatic snapping or place the front window once")
+            .onChange(of: manualTiling) { _, _ in hoveredLayout = nil }
             if let run = snapUndoCommand.run {
                 Button("Undo Last Snap", action: run)
                     .help("Return the last window AOM snapped to its previous position")
             }
-            Button("Saved Windows…") { showingWindowLayouts = true }
-                .help("Save, preview or restore window positions")
             Menu("Tools") {
+                Button("Saved Windows…") { showingWindowLayouts = true }
+                    .help("Save, preview or restore window positions")
                 Button("Scenes…") { showingScenes = true }
                 Button("Window Switcher") { WindowSwitcherController.shared.show() }
             }
-            .accessibilityLabel("Scenes and Window Switcher")
+            .accessibilityLabel("Saved Windows, Scenes and Window Switcher")
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
@@ -769,7 +805,9 @@ struct ModernWindowSnappingView: View {
                    padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 layoutPreview
+                    .frame(maxWidth: 420)
                     .frame(height: compact ? TilingGalleryMetrics.previewHeightCompact : TilingGalleryMetrics.previewHeight)
+                    .frame(maxWidth: .infinity)
                 Grid(alignment: .leading, horizontalSpacing: AOMSpace.x2, verticalSpacing: AOMSpace.x2) {
                     ForEach(layoutGroups) { group in
                         GridRow {
@@ -1017,7 +1055,7 @@ private enum TilingGalleryMetrics {
     // Back to a miniature and diagrams you can read beside 13 pt
     // labels (3.3.5 had 60 / 76, 60 / 72, 30 / 28).
     static let previewHeightCompact: CGFloat = 88
-    static let previewHeight: CGFloat = 112
+    static let previewHeight: CGFloat = 168
     static let groupLabelCompact: CGFloat = 76
     static let groupLabel: CGFloat = 88
     static let chipDiagramCompact: CGFloat = 40

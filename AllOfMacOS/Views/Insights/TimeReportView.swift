@@ -35,23 +35,34 @@ struct TimeReportView: View {
                                   : "Time tracking is off",
                           subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
-                          help: "Every 5 seconds AOM notes the app in front (and its window title, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.")
-            AOMSection("Tracking") {
+                          help: "Every 5 seconds AOM notes the app in front (and its window title, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
+                if enabled {
+                    Button { tracker.isPaused.toggle() } label: {
+                        Label(tracker.isPaused ? "Resume" : "Pause",
+                              systemImage: tracker.isPaused ? "play.fill" : "pause.fill")
+                    }
+                    .help(tracker.isPaused ? "Resume time tracking" : "Pause time tracking")
+                }
                 Toggle("Track the app in front", isOn: Binding(get: { enabled }, set: { tracker.setEnabled($0); enabled = $0 }))
                     .toggleStyle(.switch)
-                if enabled {
-                    Toggle("Pause", isOn: $tracker.isPaused).toggleStyle(.switch)
-                    Toggle("Record window titles", isOn: $titles).toggleStyle(.switch)
-                        .help("Lets projects match a document or web page title. Needs Accessibility.")
-                    Stepper("Idle after \(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
-                }
+            }
+            if !enabled {
+                Text(titles ? "Tracking saves app names and window titles on this Mac for up to 90 days."
+                            : "Tracking saves app names on this Mac for up to 90 days.")
+                    .font(AOMFont.body)
+                    .foregroundStyle(AOMColor.textGuide)
             }
             if total > 0 {
-                AOMSection("Productivity") {
-                    categoryBar(categories, total: total)
-                }
+                categoryBar(categories, total: total)
                 AOMSection("Apps", detail: "\(apps.count)") {
                     ForEach(apps.prefix(15)) { row in appRow(row, total: total) }
+                }
+            }
+            AOMSection("Tracking") {
+                AOMToggleRow("Record window titles", isOn: $titles)
+                    .help("Lets projects match a document or web page title. Needs Accessibility.")
+                AOMSettingRow("Ignore idle time after") {
+                    Stepper("\(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
                 }
             }
             AOMSection("Projects", detail: projects.isEmpty ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
@@ -111,23 +122,31 @@ struct TimeReportView: View {
                     }
                 }
             }
-            .frame(height: 10)
+            .frame(height: 24)
             HStack(spacing: AOMSpace.x4) {
                 ForEach(TimeCategory.allCases) { category in
-                    Label(TimeReport.duration(totals[category] ?? 0), systemImage: "circle.fill")
-                        .labelStyle(.titleAndIcon).font(AOMFont.caption)
-                        .foregroundStyle(color(category))
-                        .help(category.title)
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Label(category.title, systemImage: "circle.fill")
+                            .font(AOMFont.callout.weight(.medium))
+                            .foregroundStyle(color(category))
+                        Text(TimeReport.duration(totals[category] ?? 0))
+                            .font(AOMFont.metricLarge)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        .padding(AOMSpace.x4)
+        .aomObjectCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Time by category")
     }
 
     private func color(_ category: TimeCategory) -> Color {
         switch category {
         case .productive: return AOMColor.successText
-        case .neutral: return AOMColor.textTertiary
+        case .neutral: return AOMColor.textGuide
         case .distracting: return AOMColor.warningText
         }
     }

@@ -33,6 +33,16 @@ struct SystemToolsView: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var showsStrip: Bool { !searching && selectedGroup == nil }
 
+    // These tile readings come from CGMainDisplayID(), independently of
+    // the inspected screen or its unsent brightness draft.
+    private func displayScope(for tools: [SystemToolInfo]) -> String? {
+        guard selectedGroup == .display, !searching,
+              tools.contains(where: { $0.id == .resolution || $0.id == .brightness }) else { return nil }
+        return PresetManager.isUIPreview
+            ? "Readings are from the Mac’s main display, not the sample."
+            : "Brightness and resolution show the main display’s values."
+    }
+
     private func matchesFilters(_ info: SystemToolInfo) -> Bool {
         (selectedGroup == nil || selectedGroup == info.group) && info.matches(query)
     }
@@ -56,7 +66,7 @@ struct SystemToolsView: View {
                 lastResultStrip(result)
             } else {
                 // 7.46: a noun for the title; the explanation sits behind ⓘ.
-                AOMPageHeader("Maintenance", help: "Check this Mac or find a tool by name. Star a tool to keep it at the top.") {
+                AOMPageHeader("This Mac", help: "Check this Mac or find a tool by name. Star a tool to keep it at the top.") {
                     Button { AOMSetupRoute.stats.open() } label: {
                         Label("Menu Bar Stats", systemImage: "cpu")
                     }
@@ -68,7 +78,13 @@ struct SystemToolsView: View {
             // the disk, chosen above it — with the summary strip under it;
             // searching gives the page to the tools.
             if showsStrip {
-                SystemMetricPanel(monitor: status)
+                SystemMetricPanel(monitor: status, scanning: model.running.contains(.activity)) { metric in
+                    switch metric {
+                    case .cpu: model.showActivity(.cpu)
+                    case .memory: model.showActivity(.memory)
+                    case .disk: model.showStartupDisk = true
+                    }
+                }
                 SystemStatusStrip(monitor: status,
                                   openBattery: { selectedGroup = .power },
                                   openFreeUpSpace: { model.showStartupDisk = true },
@@ -91,7 +107,7 @@ struct SystemToolsView: View {
             let shown = visibleGroups(excluding: pinned)
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Favorites")
+                    AOMSectionTitle("Favorites", detail: displayScope(for: pinned))
                     grid(pinned)
                 }
             }
@@ -101,7 +117,8 @@ struct SystemToolsView: View {
             } else {
                 ForEach(shown, id: \.group) { entry in
                     VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                        AOMSectionTitle(entry.group.name)
+                        AOMSectionTitle(entry.group == .display ? "Display Tools" : entry.group.name,
+                                        detail: displayScope(for: entry.tools))
                         // 6.11: the battery card heads Battery & Power.
                         if entry.group == .power && query.isEmpty {
                             HardwareCareCard()

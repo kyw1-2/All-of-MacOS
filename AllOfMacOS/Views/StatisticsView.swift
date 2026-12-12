@@ -6,6 +6,7 @@ import SwiftUI
 /// so the page is informative from the first launch, not a blank chart.
 struct StatisticsView: View {
     @FocusState private var chartFocused: Bool
+    @State private var wideChart = false
     /// Observed through `observation`: GestureStatistics publishes on every
     /// detection, which a hidden Insights page must not render.
     let stats = GestureStatistics.shared
@@ -152,8 +153,14 @@ struct StatisticsView: View {
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
                 // inputs fold below, as the record's captions.
-                activitySection(series)
-                eventLogSection(series, now: now)
+                if series.buckets.isEmpty {
+                    if logRunsOnly || figures.detected == 0 || stats.events.isEmpty { noRuns(figures) }
+                } else {
+                    activitySection(series)
+                }
+                if !series.buckets.isEmpty || (figures.detected > 0 && !logRunsOnly && !stats.events.isEmpty) {
+                    eventLogSection(series, now: now)
+                }
                 DisclosureGroup(isExpanded: $showsTotals) {
                     VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                         AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
@@ -239,6 +246,18 @@ struct StatisticsView: View {
         let unit: Calendar.Component
         var total: Int { buckets.reduce(0) { $0 + $1.runs } }
 
+        /// Ties go to the most recent bucket, so the jump lands on
+        /// the newest matching events in the log.
+        var busiest: ActivityBucket? {
+            guard let peak = buckets.map(\.runs).max(), peak > 0 else { return nil }
+            return buckets.last { $0.runs == peak }
+        }
+
+        func detailLabel(for date: Date) -> String {
+            if unit == .hour { return date.formatted(date: .abbreviated, time: .shortened) }
+            return label(for: date)
+        }
+
         func label(for date: Date) -> String {
             switch unit {
             case .hour: date.formatted(date: .omitted, time: .shortened)
@@ -286,35 +305,105 @@ struct StatisticsView: View {
         return anySelected ? line.opacity(0.35) : line
     }
 
+    private func noRuns(_ figures: Figures) -> some View {
+        let hasInputs = figures.detected > 0 && !stats.events.isEmpty
+        return AOMEmptyState(hasInputs ? "Review Your Inputs" : "Try an Automation",
+                             systemImage: "bolt.horizontal.circle",
+                             message: hasInputs ? "Check which inputs reached AOM or change their actions."
+                                                : "Run a shortcut or gesture to see it on the chart.") {
+            if hasInputs && logRunsOnly {
+                Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
+            }
+            Button("Open Automation") { AOMSetupRoute.automation.open() }
+                .disabled(PresetManager.isUIPreview)
+        }
+        .padding(.vertical, AOMSpace.x5)
+    }
+
     private func activitySection(_ series: ActivitySeries) -> some View {
-        let total = series.total
-        let unit = String(describing: series.unit)
-        return AOMSection("Automation Runs", detail: period == .all ? "Recorded events" : period.rawValue,
-                          help: "One bar per \(unit), from the retained event log. Select a bar to filter the log. All Time figures use running totals.",
-                          padding: total == 0 ? 0 : AOMSpace.cardPadding) {
-            if total == 0 {
-                AOMInlineEmpty(symbol: "chart.bar", message: "No runs recorded in this period.")
-            } else {
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    activityChart(series)
-                    DisclosureGroup("Run Counts") {
-                        ForEach(series.buckets) { bucket in
-                            Button {
-                                selectedBucket = bucket.start
-                            } label: {
-                                HStack {
-                                    Text(series.label(for: bucket.start))
-                                    Spacer()
-                                    Text("\(bucket.runs.formatted()) \(bucket.runs == 1 ? "run" : "runs")").monospacedDigit()
-                                }
-                            }
-                            .buttonStyle(AOMRowButtonStyle())
+        let selected = bucket(at: selectedBucket, in: series)
+        let layout = wideChart ? AnyLayout(HStackLayout(spacing: AOMSpace.x5))
+                               : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
+        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            layout {
+                if let focus = selected ?? series.busiest {
+                    chartReadout(series, focus: focus, selected: selected != nil)
+                }
+                activityChart(series)
+                    .frame(maxWidth: .infinity)
+            }
+            DisclosureGroup("Run Counts") {
+                ForEach(series.buckets) { bucket in
+                    Button { selectedBucket = bucket.start } label: {
+                        HStack {
+                            Text(series.detailLabel(for: bucket.start))
+                            Spacer()
+                            Text("\(bucket.runs.formatted()) \(bucket.runs == 1 ? "run" : "runs")").monospacedDigit()
                         }
                     }
-                    .font(AOMFont.callout)
+                    .buttonStyle(AOMRowButtonStyle())
+                    .accessibilityAddTraits(.aomSelected(selected?.id == bucket.id))
                 }
             }
+            .font(AOMFont.callout)
         }
+        .padding(AOMSpace.x4)
+        .aomObjectCard()
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 644 } action: { wideChart = $0 }
+    }
+
+    private func chartReadout(_ series: ActivitySeries, focus: ActivityBucket, selected: Bool) -> some View {
+        let unit = String(describing: series.unit)
+        let layout = wideChart ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
+                               : AnyLayout(HStackLayout(spacing: AOMSpace.x4))
+        return layout {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Text(selected ? "Selected \(unit)" : "Busiest \(unit)")
+                    .font(AOMFont.headline)
+                if period == .all {
+                    Text("Recorded events only")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textGuide)
+                }
+                Text("\(focus.runs.formatted()) \(focus.runs == 1 ? "run" : "runs")")
+                    .font(AOMFont.focusNumber)
+                Text(series.detailLabel(for: focus.start))
+                    .font(AOMFont.callout.monospacedDigit())
+                    .foregroundStyle(AOMColor.textGuide)
+            }
+            .accessibilityElement(children: .combine)
+            if selected {
+                Button("Show All") { selectedBucket = nil }
+                    .help("Show the whole period (Esc on the chart)")
+            } else {
+                Button("Show Runs") { selectedBucket = focus.start }
+                    .aomPrimaryButton()
+                    .help("Filter the log to the busiest \(unit)")
+            }
+            HStack(spacing: AOMSpace.x1) {
+                Button { browse(from: focus, by: -1, in: series) } label: {
+                    Image(systemName: "chevron.left").frame(minWidth: AOMIcon.row)
+                }
+                .accessibilityLabel("Previous \(unit)")
+                .disabled(focus.id == series.buckets.first?.id)
+                Button { browse(from: focus, by: 1, in: series) } label: {
+                    Image(systemName: "chevron.right").frame(minWidth: AOMIcon.row)
+                }
+                .accessibilityLabel("Next \(unit)")
+                .disabled(focus.id == series.buckets.last?.id)
+            }
+            .help("Use ← and → on the chart to browse, Esc to clear")
+        }
+        .frame(width: wideChart ? 166 : nil, alignment: .leading)
+        .controlSize(.regular)
+    }
+
+    /// The buttons move relative to the value next to them. The keyboard's
+    /// initial move still starts at the newest bar when nothing is selected.
+    private func browse(from focus: ActivityBucket, by step: Int, in series: ActivitySeries) {
+        guard let current = series.buckets.firstIndex(where: { $0.id == focus.id }) else { return }
+        let index = Self.step(from: current, by: step, count: series.buckets.count)
+        selectedBucket = series.buckets[index].start
     }
 
     // MARK: Event log (D30)
@@ -324,7 +413,7 @@ struct StatisticsView: View {
         let shown = AOMActivityLog.events(stats.events, now: now, within: period.interval,
                                           bucketStart: bucketStart, hourly: series.unit == .hour, runsOnly: logRunsOnly,
                                           bucketUnit: series.unit)
-        let scope = bucketStart.map(series.label(for:)) ?? period.rawValue
+        let scope = bucketStart.map(series.detailLabel(for:)) ?? period.rawValue
         // 7.36 (frontend-design: structure is information; Web Interface
         // Guidelines: content handling): the log sits under its days, and a
         // run of the same input with the same result is one line with a
@@ -334,9 +423,6 @@ struct StatisticsView: View {
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Runs only", isOn: $logRunsOnly).toggleStyle(.checkbox).font(AOMFont.callout)
-                if bucketStart != nil {
-                    Button("Show the whole period") { selectedBucket = nil }.buttonStyle(.link).font(AOMFont.callout)
-                }
             }
         } content: {
             if shown.isEmpty {
@@ -367,21 +453,21 @@ struct StatisticsView: View {
         HStack(spacing: AOMSpace.x3) {
             Text(AOMActivityLog.timeText(line))
                 .font(AOMFont.callout.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
                 .frame(minWidth: 72, alignment: .leading)
-            Text(line.gesture).font(AOMFont.body).lineLimit(1)
+            Text(line.gesture).font(AOMFont.body.weight(.medium)).lineLimit(1).help(line.gesture)
             if line.count > 1 {
                 Text("\(line.count.formatted()) times")
                     .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
                     .padding(.vertical, AOMSpace.x0_5)
                     .background(AOMColor.sunken, in: Capsule())
             }
             Spacer(minLength: AOMSpace.x2)
-            Text(line.fired ? "Ran" : "No automation")
+            Label(line.fired ? "Ran" : "No automation", systemImage: line.fired ? "checkmark.circle" : "minus.circle")
                 .font(AOMFont.callout)
-                .foregroundStyle(line.fired ? AOMColor.successText : AOMColor.textTertiary)
+                .foregroundStyle(line.fired ? AOMColor.successText : AOMColor.textGuide)
         }
         .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
         .padding(.horizontal, AOMSpace.rowInset)
@@ -429,22 +515,13 @@ struct StatisticsView: View {
                         y: .value("Runs", bucket.runs), width: .ratio(0.65))
                     .foregroundStyle(Self.barColor(isSelected: bucket.id == selected?.id, anySelected: selected != nil))
                     .cornerRadius(AOMRadius.keycap)
-                    .accessibilityLabel(series.label(for: bucket.start))
+                    .accessibilityLabel(series.detailLabel(for: bucket.start))
                     .accessibilityValue("\(bucket.runs) run\(bucket.runs == 1 ? "" : "s")")
             }
             if let selected {
                 RuleMark(x: .value(unit, selected.start, unit: series.unit))
                     .foregroundStyle(AOMColor.hairline)
-                    .annotation(position: .top, spacing: AOMSpace.x1,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text("\(series.label(for: selected.start)) · \(selected.runs.formatted()) \(selected.runs == 1 ? "run" : "runs")")
-                            .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(AOMColor.text)
-                            .padding(.horizontal, AOMSpace.x2)
-                            .padding(.vertical, AOMSpace.x0_5)
-                            .background(AOMColor.raised, in: Capsule())
-                            .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-                    }
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
         }
         .chartXSelection(value: $selectedBucket)
@@ -484,6 +561,7 @@ struct StatisticsView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Automation runs per \(unit.lowercased())")
         .accessibilityValue("\(series.total) recorded runs · \(period.rawValue)")
+        .accessibilityHint("Use the arrow keys to filter the log. Escape shows all events.")
     }
 
     private func mostUsedSection(_ figures: Figures) -> some View {
@@ -693,7 +771,7 @@ private struct GestureStatRow: View {
 /// Insights sizes the shared scale does not name.
 private enum StatisticsMetrics {
     /// The activity chart: tall enough for three grid lines over 13 pt labels.
-    static let chartHeight: CGFloat = 150
+    static let chartHeight: CGFloat = 172
     /// The rank column in Most used (two digits of Headline).
     static let rankColumn: CGFloat = 24
 }
