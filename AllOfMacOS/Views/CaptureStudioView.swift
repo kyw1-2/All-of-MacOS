@@ -22,7 +22,6 @@ struct CaptureStudioView: View {
     ])
     @Environment(\.aomPageActivity) private var pageActivity
     @State private var selectedFilter: CaptureFilter = .all
-    @State private var hoveredEntryID: UUID?
     /// The capture the keys act on (the anchor of a ⇧-click run).
     @State private var selectedEntryID: UUID?
     /// 7.48: the other captures chosen with ⌘- or ⇧-click.
@@ -165,8 +164,15 @@ struct CaptureStudioView: View {
             // (CaptureHistoryEntry.loadImage) and dropped if the selection
             // moved on before they arrived.
             guard studioView, let entry = stageEntry else { stageImage = nil; stageFileMissing = false; return }
-            stageFileMissing = entry.fileURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
+            stageFileMissing = false
             let id = entry.id
+            if let url = entry.fileURL {
+                let missing = await Task.detached(priority: .userInitiated) {
+                    !FileManager.default.fileExists(atPath: url.path)
+                }.value
+                guard !Task.isCancelled, stageEntry?.id == id else { return }
+                stageFileMissing = missing
+            }
             let pixels = await entry.loadImage()
             guard !Task.isCancelled, stageEntry?.id == id else { return }
             stageImage = CaptureStageImage(id: id, image: pixels)
@@ -215,7 +221,7 @@ struct CaptureStudioView: View {
     /// Esc (at Fit) or Space goes back to the gallery.
     private var studio: some View {
         let entries = filteredEntries
-        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             studioBar(entries)
             if recordingService.isRecording {
                 activeRecordingBanner
@@ -238,11 +244,7 @@ struct CaptureStudioView: View {
             }
             if !entries.isEmpty {
                 CaptureFilmstrip(entries: entries, selectedID: stageEntry?.id,
-                                 onSelect: { entry in
-                                     selectedEntryID = entry.id
-                                     selection = []
-                                     galleryFocused = true
-                                 },
+                                 onSelect: { entry in selectFrame(entry.id) },
                                  onEdit: { CapturePreviewActions.edit($0) })
                     .frame(height: CaptureFilmstrip.height)
             }
@@ -265,20 +267,50 @@ struct CaptureStudioView: View {
         }
     }
 
-    /// Back to the gallery, and where this capture sits among those shown.
+    /// A pointer can step through the same filtered sequence as the keys.
+    /// Resolve the ID again if the history changed during a click.
+    private func selectFrame(_ id: UUID) {
+        guard pageActivity.isActive, studioView,
+              filteredEntries.contains(where: { $0.id == id }) else { return }
+        selectedEntryID = id
+        selection = []
+        galleryFocused = true
+    }
+
     private func studioBar(_ entries: [CaptureHistoryEntry]) -> some View {
         HStack(spacing: AOMSpace.x3) {
             Button { studioView = false } label: {
-                Label("All Captures", systemImage: "chevron.backward")
+                Label("Gallery", systemImage: "chevron.backward")
             }
+            .buttonStyle(AOMSoftButtonStyle())
             .help("Back to the gallery (Esc)")
+            Spacer(minLength: 0)
             if let entry = stageEntry, let index = entries.firstIndex(where: { $0.id == entry.id }) {
-                Text("\(index + 1) of \(entries.count)")
-                    .font(AOMFont.callout.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                HStack(spacing: AOMSpace.x2) {
+                    AOMIconButton("chevron.backward", label: "Previous capture") {
+                        if index > 0 { selectFrame(entries[index - 1].id) }
+                    }
+                    .disabled(index == 0)
+                    Text("\(index + 1) of \(entries.count)")
+                        .font(AOMFont.metric)
+                        .fixedSize()
+                    AOMIconButton("chevron.forward", label: "Next capture") {
+                        if index + 1 < entries.count { selectFrame(entries[index + 1].id) }
+                    }
+                    .disabled(index + 1 == entries.count)
+                }
+                Spacer(minLength: 0)
+                Picker("Zoom", selection: $stageActualSize) {
+                    Text("Fit").tag(false)
+                    Text("100%").tag(true)
+                }
+                .aomSegmented()
+                .labelsHidden()
+                .fixedSize()
+                .help("Fit (−) the capture, or show it at actual size (=)")
             }
-            Spacer(minLength: AOMSpace.x2)
         }
+        .frame(minHeight: AOMSize.rowStandard)
     }
 
     @ViewBuilder
@@ -386,7 +418,7 @@ struct CaptureStudioView: View {
     /// scroll under them (CleanShot's history, Photos' toolbar).
     private var libraryPage: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if recordingService.isRecording {
                     activeRecordingBanner
                 }
@@ -401,6 +433,7 @@ struct CaptureStudioView: View {
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
             .padding(.bottom, AOMSpace.x2)
+            AOMDivider()
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     gallerySection
@@ -410,7 +443,7 @@ struct CaptureStudioView: View {
                 .controlSize(.small)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 // Room for the selection ring above the first row.
-                .padding(.top, AOMSpace.x2)
+                .padding(.top, CaptureGalleryMetrics.gap)
                 .padding(.bottom, AOMSpace.pageMargin)
             }
             .scrollIndicators(.automatic)
@@ -420,6 +453,7 @@ struct CaptureStudioView: View {
                 selectionStrip(snapshot)
                     .padding(.horizontal, AOMSpace.pageMargin)
                     .padding(.vertical, AOMSpace.x2)
+                    .background(AOMColor.group)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -567,10 +601,14 @@ struct CaptureStudioView: View {
             barRule
             ForEach(all.filter { $0.id == "record" }) { tool in
                 toolbarButton(tool, titles: titles, shortcuts: shortcuts)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            Spacer(minLength: AOMSpace.x2)
-            selfTimerMenu(titled: shortcuts)
-            moreMenu(all, titled: shortcuts)
+            Spacer(minLength: AOMSpace.x1)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                selfTimerMenu(titled: titles)
+                moreMenu(all, titled: titles)
+            }
+            .padding(.horizontal, AOMSpace.x2)
         }
         .padding(AOMSpace.x1)
         .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
@@ -592,7 +630,7 @@ struct CaptureStudioView: View {
         return Button(action: tool.action) {
             VStack(spacing: AOMSpace.x1) {
                 Image(systemName: tool.symbol)
-                    .font(AOMFont.section)
+                    .font(AOMFont.pageTitle.weight(.medium))
                     .foregroundStyle(glyph)
                     .frame(height: AOMIcon.row)
                 if titles {
@@ -604,14 +642,15 @@ struct CaptureStudioView: View {
                 }
                 if shortcuts, let shortcut = tool.shortcut {
                     Text(shortcut).font(AOMFont.caption)
-                        .foregroundStyle(primary ? Color.white.opacity(0.85) : AOMColor.textGuide)
+                        .foregroundStyle(primary ? Color.white : AOMColor.textGuide)
                         .lineLimit(1)
                         .fixedSize()
                 }
             }
-            .padding(.horizontal, AOMSpace.x3)
+            .padding(.horizontal, shortcuts ? AOMSpace.x3 : AOMSpace.x2)
             .padding(.vertical, AOMSpace.x2)
-            .frame(minWidth: titles ? AOMSize.rowDetail + AOMSpace.x6 : AOMSize.rowDetail)
+            .frame(minWidth: titles ? AOMSize.rowDetail + AOMSpace.x5 : AOMSize.rowDetail,
+                   maxWidth: .infinity)
         }
         .buttonStyle(CaptureModeTileStyle(filled: primary))
         .disabled(tool.disabled)
@@ -675,6 +714,16 @@ struct CaptureStudioView: View {
             AOMScopeBar(items: CaptureFilter.allCases.map { filter in
                 AOMScopeItem(id: filter, title: filter.rawValue, count: results.count(filter))
             }, selection: $selectedFilter, accessibilityLabel: "Show")
+            Button {
+                guard pageActivity.isActive, let current = stageEntry else { return }
+                view(current)
+            } label: {
+                Label("Studio", systemImage: "rectangle.bottomthird.inset.filled")
+            }
+            .buttonStyle(AOMSoftButtonStyle())
+            .fixedSize()
+            .disabled(filteredEntries.isEmpty || !selection.isEmpty)
+            .help("Open the selected or first capture above the filmstrip")
             Picker("Thumbnail size", selection: $density) {
                 Image(systemName: "square.grid.3x3").tag(0).help("Small thumbnails")
                 Image(systemName: "square.grid.2x2").tag(1).help("Medium thumbnails")
@@ -1063,7 +1112,6 @@ struct CaptureStudioView: View {
         let chosen = chosenIDs
         return CaptureCard(
             entry: entry,
-            isHovered: hoveredEntryID == entry.id,
             isSelected: chosen.contains(entry.id),
             isFocused: galleryFocused,
             showsCheck: chosen.count > 1 && chosen.contains(entry.id),
@@ -1086,9 +1134,6 @@ struct CaptureStudioView: View {
             onRestoreOverlay: { CaptureCoordinator.shared.restoreToQuickAccess(entry) },
             onDelete: { requestRemoval(entry) }
         )
-        .onHover { isHovering in
-            if isHovering { hoveredEntryID = entry.id } else if hoveredEntryID == entry.id { hoveredEntryID = nil }
-        }
     }
 
     // MARK: - Selection (7.48)
@@ -1640,7 +1685,7 @@ enum CaptureLibraryFocus: Equatable {
 /// its kind, size and time under it, and a menu that holds the same actions.
 private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
-    let isHovered: Bool
+    @State private var isHovered = false
     let isSelected: Bool
     let isFocused: Bool
     /// A check on each chosen card while several are chosen.
@@ -1700,6 +1745,8 @@ private struct CaptureCard: View {
             let event = NSApp.currentEvent
             if (event?.clickCount ?? 1) >= 2 { onEdit() } else { onSelect(event?.modifierFlags ?? []) }
         }
+        .onHover { isHovered = $0 }
+        .aomAnimation(.hover, value: isHovered)
         .onDrag { CaptureItemActions.dragProvider(entry) }
         .help(details)
         .contextMenu { menuItems }
@@ -1708,19 +1755,14 @@ private struct CaptureCard: View {
     /// The capture on its well, the badges, and the actions over it on hover.
     private var picture: some View {
         ZStack {
-            // A quiet well like every other inset surface on the page.
-            AOMColor.sunken
+            // Match the studio mat, so transparent and portrait captures
+            // stay distinct from the gallery's white or dark background.
+            CaptureStage.mat
             Image(nsImage: entry.thumbnail)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                        .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
-                }
-                // Leave a narrow mat; the capture, not a double inset, fills the card.
-                .padding(AOMSpace.x1)
+                .padding(AOMSpace.x2)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
@@ -1728,6 +1770,7 @@ private struct CaptureCard: View {
         .overlay(alignment: .topLeading) {
             HStack(spacing: AOMSpace.x1) {
                 if isVideo { badge("Recording", "video.fill") }
+                if canSave && (isSelected || isHovered) { badge("History only", "tray.full") }
                 if entry.isPinned { badge("Kept in History", "bookmark.fill") }
             }
             .padding(AOMSpace.x2)
@@ -1781,7 +1824,7 @@ private struct CaptureCard: View {
         HStack(alignment: .center, spacing: AOMSpace.x2) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(entry.displayName)
-                    .font(AOMFont.headline)
+                    .font(AOMFont.pageStatus)
                     .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -2020,7 +2063,7 @@ private struct CaptureStage: View {
                 }
             }
             .onChange(of: entry.id) { _, _ in actualSize = false }
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(entry.spokenName)
             .accessibilityAddTraits(.isImage)
             .accessibilityAction(named: Text("Edit"), onEdit)
@@ -2070,17 +2113,9 @@ private struct CaptureStage: View {
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x2)
-            Picker("Zoom", selection: $actualSize) {
-                Text("Fit").tag(false)
-                Text("100%").tag(true)
-            }
-            .aomSegmented()
-            .labelsHidden()
-            .fixedSize()
-            .help("Fit (−) the capture, or show it at actual size (=)")
             saveHistoryImage(entry)
-            Button("Copy", action: onCopy)
-                .help("Copy the capture")
+            Button(action: onCopy) { Label("Copy", systemImage: "doc.on.doc") }
+                .help("Copy the capture (⌘C)")
             Button(entry.kind == .videoRecording ? "Edit Recording" : "Annotate", action: onEdit)
                 .buttonStyle(AOMPrimaryButtonStyle())
                 .help("Open it in the editor (Return)")
@@ -2093,6 +2128,9 @@ private struct CaptureStage: View {
             .help("More")
             .accessibilityLabel("More actions")
         }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
+        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
     }
 
     private var missingNotice: some View {
@@ -2114,29 +2152,37 @@ private struct CaptureStage: View {
 /// The other captures as one row of frames under the stage; the selected
 /// one is outlined in the accent and kept in view.
 private struct CaptureFilmstrip: View {
-    static let height: CGFloat = 88
-    static let frameWidth: CGFloat = 108
-    static let frameHeight: CGFloat = 64
+    static let frameWidth: CGFloat = 110
+    static let frameHeight: CGFloat = 62
+    static let height = frameHeight + AOMSpace.x10
+    @Environment(\.controlActiveState) private var activeState
 
     let entries: [CaptureHistoryEntry]
     let selectedID: UUID?
     let onSelect: (CaptureHistoryEntry) -> Void
     let onEdit: (CaptureHistoryEntry) -> Void
 
+    private struct Position: Identifiable {
+        let index: Int
+        let id: UUID
+    }
+
     var body: some View {
+        let frames = entries.indices.lazy.map { Position(index: $0, id: entries[$0].id) }
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        frame(entry, position: index + 1).id(entry.id)
+                LazyHStack(alignment: .top, spacing: AOMSpace.x3) {
+                    ForEach(frames) { item in
+                        frame(entries[item.index], position: item.index + 1).id(item.id)
                     }
                 }
-                .padding(AOMSpace.x0_5)
+                .padding(AOMSpace.x2)
             }
-            .scrollIndicators(.never)
-            .onChange(of: selectedID) { _, id in
+            .scrollIndicators(.automatic)
+            .onChange(of: selectedID, initial: true) { previous, id in
                 guard let id else { return }
-                withAnimation(AOMMotion.quick) { proxy.scrollTo(id, anchor: .center) }
+                if previous == id { proxy.scrollTo(id, anchor: .center) }
+                else { withAnimation(AOMMotion.quick) { proxy.scrollTo(id, anchor: .center) } }
             }
         }
         .accessibilityElement(children: .contain)
@@ -2145,14 +2191,22 @@ private struct CaptureFilmstrip: View {
 
     private func frame(_ entry: CaptureHistoryEntry, position: Int) -> some View {
         let selected = entry.id == selectedID
+        let active = activeState == .active || activeState == .key
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             Image(nsImage: entry.thumbnail)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .interpolation(.medium)
+                .aspectRatio(contentMode: .fit)
                 .frame(width: Self.frameWidth, height: Self.frameHeight)
+                .background(CaptureStage.mat)
                 .clipShape(shape)
-                .overlay(shape.strokeBorder(selected ? AOMColor.accent : AOMColor.hairline, lineWidth: selected ? 2 : 0.5))
+                .overlay {
+                    if selected {
+                        shape.strokeBorder(active ? AOMColor.accent : AOMColor.textGuide, lineWidth: 3)
+                            .padding(-AOMSpace.x1)
+                    }
+                }
             HStack(spacing: AOMSpace.x1) {
                 Text("\(position)")
                     .monospacedDigit()
@@ -2163,7 +2217,7 @@ private struct CaptureFilmstrip: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .font(AOMFont.caption)
+            .font(AOMFont.caption.weight(selected ? .semibold : .regular))
             .frame(width: Self.frameWidth, alignment: .leading)
         }
         .contentShape(Rectangle())

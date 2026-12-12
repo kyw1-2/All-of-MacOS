@@ -77,8 +77,9 @@ struct FilesPage: View {
     private var page: some View {
         let state = Self.headerState(moduleOn: moduleOn, dialogHelper: settings.dialogHelper,
                                      shelfGestures: settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf)
+        let status = moduleOn ? AOMStatus("On", tone: .success) : AOMStatus("Off", tone: .neutral)
         return AOMPage {
-            AOMPageHeader(state.title, subtitle: state.subtitle,
+            AOMPageHeader("Shelf & Places", subtitle: state.subtitle, status: status,
                           help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.",
                           active: moduleOn) {
                 Button {
@@ -86,6 +87,7 @@ struct FilesPage: View {
                 } label: {
                     Label("Show Drop Shelf", systemImage: "tray.and.arrow.down")
                 }
+                .buttonStyle(AOMPrimaryButtonStyle())
                 .help(shortcutHelp)
                 .disabled(!moduleOn)
                 FilesTwoPaneShortcut(model: tools)
@@ -104,16 +106,14 @@ struct FilesPage: View {
             // and disk images fold below.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            // Keep the narrow order intact. In a wide window the tools sit
-            // beside the locations rather than below two long lists.
-            FilesAdaptiveColumns(minimumColumnWidth: 440) {
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    favoritesSection
-                    FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
-                                       selection: selection, onSelect: { selection = $0 })
-                }
+            // The shelf spans the workspace. Keep the destinations and operations
+            // within reach before the (potentially much longer) recent lists.
+            FilesAdaptiveColumns(minimumColumnWidth: 316) {
+                favoritesSection
                 FilesToolDirectory(model: tools)
             }
+            FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
+                               selection: selection, onSelect: { selection = $0 })
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FilesAdaptiveColumns(minimumColumnWidth: 440) {

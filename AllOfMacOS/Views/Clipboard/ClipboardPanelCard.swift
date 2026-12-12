@@ -40,8 +40,11 @@ struct ClipboardCardView: View, Equatable {
     @State private var isHovered = false
     @State var isEditingTitle = false
     @State var editedTitle = ""
-    @State private var imagePreview: ClipboardThumbnailCache.Preview?
-    @State private var characterCount: Int?
+    @State private var decoded: (version: UUID, thumbnail: ClipboardThumbnailCache.Preview)?
+    private var imagePreview: ClipboardThumbnailCache.Preview? {
+        decoded?.version == entry.contentVersion ? decoded?.thumbnail : nil
+    }
+    @State private var characterCount: (version: UUID, count: Int)?
     @FocusState var titleFocused: Bool
 
     /// Paste's card corner (design-3.4.0 b.17: the shelf keeps Paste's look).
@@ -117,13 +120,13 @@ struct ClipboardCardView: View, Equatable {
                 .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                 .allowsHitTesting(false)
         }
-        // Paste draws a 4 pt ring outside the card: accent while the shelf has
+        // Paste draws a ring outside the card: accent while the shelf has
         // focus, gray while typing in the search field.
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: Self.radius + AOMSpace.x1, style: .continuous)
-                    .strokeBorder(searchActive ? AOMColor.textSecondary : AOMColor.accent, lineWidth: AOMSpace.x0_5)
-                    .padding(-AOMSpace.x0_5)
+                    .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 3)
+                    .padding(-AOMSpace.x1)
                     .allowsHitTesting(false)
             }
         }
@@ -140,20 +143,23 @@ struct ClipboardCardView: View, Equatable {
             if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { pasteByDoubleClick() } else { selectCard() }
         }
         .onHover { isHovered = $0 }
-        .task(id: entry.contentVersion) {
-            if entry.kind == .text, entry.text != nil {
-                // UTF-16 counting is linear for native non-ASCII strings.
+        .task(id: concealed ? nil : entry.contentVersion) {
+            if !concealed, entry.kind == .text, entry.text != nil, ClipboardCardSnippet.immediateCount(entry.text) == nil {
+                // Grapheme counting is linear for native non-ASCII strings.
                 // A large Korean clip must not block the key/scroll loop.
                 let content = await ClipboardPreviewCache.shared.content(for: entry)
                 guard !Task.isCancelled else { return }
-                characterCount = content.characterCount
+                characterCount = content.characterCount.map { (entry.contentVersion, $0) }
             } else { characterCount = nil }
         }
         .task(id: entry.contentVersion) {
-            guard let data = entry.imageData else { imagePreview = nil; return }
-            let preview = await ClipboardThumbnailCache.shared.cancellablePreview(id: entry.id, revision: entry.contentVersion, data: data)
+            guard entry.kind == .image else { return }
+            let snapshot = entry
+            let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
+            guard !Task.isCancelled, let data else { return }
+            let preview = await ClipboardThumbnailCache.shared.cancellablePreview(id: snapshot.id, revision: snapshot.contentVersion, data: data)
             guard !Task.isCancelled else { return }
-            imagePreview = preview
+            decoded = preview.map { (snapshot.contentVersion, $0) }
         }
         .popover(isPresented: Binding(
             get: { isPreviewing },
@@ -279,8 +285,9 @@ struct ClipboardCardView: View, Equatable {
         }
         if entry.kind == .link { return URL(string: entry.text ?? "")?.host ?? "Link" }
         guard entry.text != nil else { return "0 characters" }
-        guard let characterCount else { return "Text" }
-        return "\(characterCount.formatted()) characters"
+        let cached = characterCount?.version == entry.contentVersion ? characterCount?.count : nil
+        guard let count = cached ?? ClipboardCardSnippet.immediateCount(entry.text) else { return "Text" }
+        return count == 1 ? "1 character" : "\(count.formatted()) characters"
     }
 
     @ViewBuilder
@@ -338,25 +345,35 @@ struct ClipboardCardView: View, Equatable {
         } else if entry.kind == .color, let hex = entry.text {
             Rectangle().fill(Color(hex: hex) ?? .clear)
                 .overlay {
-                    Text(hex).font((compact ? AOMFont.section : AOMFont.pageStatus).weight(.medium)).monospaced()
-                        .foregroundStyle(AOMFeatureColor.onMedia)
-                        .shadow(color: AOMFeatureColor.onMediaShadow, radius: 2, y: 1)
+                    Text(hex).font(AOMFont.monoNumber)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .padding(.vertical, AOMSpace.x1)
+                        .aomMediaBadge(radius: AOMRadius.control)
                 }
         } else {
-            // Lay out only what fits: a 4,000-character preview per card made
-            // every scroll frame re-measure large text blocks.
-            // 7.22: code is coloured (keywords, strings, comments, numbers).
-            Text(searchQuery.isEmpty && AOMLauncherClipDetail.looksLikeCode(entry.previewText)
-                 ? ClipboardCodeHighlighter.attributed(String(entry.previewText.prefix(cardTextBudget)))
-                 : ClipboardSearchQuery(searchQuery).highlighted(entry.previewText, limit: cardTextBudget))
-                .font(compact ? AOMFont.caption : AOMFont.body)
-                .fontDesign(searchQuery.isEmpty && AOMLauncherClipDetail.looksLikeCode(entry.previewText) ? .monospaced : nil)
+            // Bound both syntax recognition and layout to the actual card.
+            // Keep the longer search excerpt when a term falls farther down.
+            let text = entry.text ?? entry.previewText
+            let snippet = String(text.prefix(cardTextBudget))
+            let code = searchQuery.isEmpty && AOMLauncherClipDetail.looksLikeCode(snippet)
+            let prominent = !code && !compact && ClipboardCardSnippet.isShort(snippet)
+            cardText(snippet, full: text, code: code)
+                .font(prominent ? AOMFont.title : (compact ? AOMFont.caption : AOMFont.body))
+                .fontDesign(code ? .monospaced : nil)
                 .lineSpacing(AOMSpace.x0_5)
                 .lineLimit(cardLineLimit)
-                .multilineTextAlignment(.leading)
+                .multilineTextAlignment(prominent ? .center : .leading)
                 .foregroundStyle(AOMColor.text)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: prominent ? .center : .topLeading)
+                .padding(.bottom, prominent ? AOMSpace.x4 : 0)
         }
+    }
+
+    private func cardText(_ snippet: String, full: String, code: Bool) -> Text {
+        if !searchQuery.isEmpty {
+            return Text(ClipboardSearchQuery(searchQuery).highlighted(full, limit: cardTextBudget))
+        }
+        return code ? Text(ClipboardCodeHighlighter.attributed(snippet)) : Text(verbatim: snippet)
     }
 
     private var linkTitle: String {

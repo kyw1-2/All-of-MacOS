@@ -5,7 +5,7 @@ import SwiftUI
 // 7.48: the Clipboard page's chrome and the card parts the page and the shelf
 // share (PASTE-UIUX-SPEC §1). The page opens on one large search bar, then a
 // row of pinboard tabs (a colour dot and a name, as Paste's tab bar), then the
-// gallery; the type, app and date filters sit quietly at the end of that row.
+// type choices with their app and time menus above the gallery.
 
 // MARK: - Card header (page and shelf)
 
@@ -51,8 +51,8 @@ enum ClipboardCardTitle {
 }
 
 /// The coloured head of a card: the source app's colour edge to edge, the
-/// title over the time on the leading side, and the app's icon drawn large at
-/// the trailing edge where the card's corner cuts it (Paste). The colour and
+/// title over the time on the leading side. The source icon sits inside
+/// the trailing edge with enough breathing room for its shape. The colour and
 /// its ink come from `ClipboardBannerStyle`, so the text always reads.
 struct ClipboardCardHeader<Title: View>: View {
     let style: ClipboardBannerStyle
@@ -73,26 +73,38 @@ struct ClipboardCardHeader<Title: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) { title }
-            .foregroundStyle(style.ink)
-            .padding(.leading, AOMSpace.x3)
-            .padding(.trailing, icon == nil ? AOMSpace.x3 : iconSide * 0.9 + AOMSpace.x1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: height)
-            .background(style.fill)
-            .overlay(alignment: .trailing) {
-                if let icon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: iconSide, height: iconSide)
-                        .offset(x: iconSide * 0.16)
-                        .help(iconHelp ?? "")
-                        .accessibilityHidden(true)
-                }
+        let side = min(iconSide, height - AOMSpace.x1)
+        HStack(spacing: AOMSpace.x1) {
+            VStack(alignment: .leading, spacing: 1) { title }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: side, height: side)
+                    .help(iconHelp ?? "")
+                    .accessibilityHidden(true)
             }
-            .clipped()
+        }
+        .foregroundStyle(style.ink)
+        .padding(.leading, AOMSpace.x3)
+        .padding(.trailing, icon == nil ? AOMSpace.x3 : AOMSpace.x1)
+        .frame(height: height)
+        .background(style.fill)
+        .clipped()
+    }
+}
+
+/// Keep first paint bounded. Only longer text needs an asynchronous count.
+enum ClipboardCardSnippet {
+    static func immediateCount(_ text: String?) -> Int? {
+        guard let text, text.utf8.prefix(513).count <= 512 else { return nil }
+        return text.count
+    }
+
+    static func isShort(_ text: String) -> Bool {
+        !text.isEmpty && text.prefix(37).count <= 36 && !text.contains(where: \.isNewline)
     }
 }
 
@@ -215,8 +227,9 @@ struct ClipboardPinboardTabs: View {
             Button(action: onNew) {
                 Image(systemName: "plus")
                     .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
                     .frame(width: ClipboardBoardTab.height, height: ClipboardBoardTab.height)
+                    .background(AOMColor.group, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -287,7 +300,7 @@ struct ClipboardBoardTab: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
-    static let height: CGFloat = 26
+    static let height: CGFloat = 30
 
     var body: some View {
         Button(action: action) {
@@ -311,8 +324,11 @@ struct ClipboardBoardTab: View {
                 Text(count.formatted())
                     .font(AOMFont.caption.monospacedDigit())
                     .foregroundStyle(AOMColor.textGuide)
+                    .padding(.horizontal, AOMSpace.x1)
+                    .frame(minWidth: AOMIcon.row)
+                    .background(selected ? AOMColor.object : AOMColor.group, in: Capsule())
             }
-            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+            .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5)
             .frame(height: Self.height)
             .background(selected ? AOMColor.labelFill(scheme) : (hovering ? AOMColor.track : Color.clear), in: Capsule())
@@ -361,8 +377,8 @@ private struct ClipboardDroppableBoardTab: View {
 
 // MARK: - Quiet filters (page)
 
-/// Type, app and date, after the pinboards and quieter than them: three
-/// text menus that name their current choice, and Clear while one is set.
+/// Every type is one click away. The long app and date lists stay in
+/// their own menus, which name the current choice even when collapsed.
 struct ClipboardFilterMenus: View {
     @Binding var kind: ClipboardEntry.Kind?
     @Binding var source: String?
@@ -375,18 +391,17 @@ struct ClipboardFilterMenus: View {
         source.map { value in sources.first(where: { $0.filterValue == value })?.name ?? AOMAppDisplayName.name(value) }
     }
 
+    private static let types: [AOMScopeItem<ClipboardEntry.Kind?>] =
+        [AOMScopeItem<ClipboardEntry.Kind?>(id: nil, title: "All Types", symbol: "square.grid.2x2")]
+        + ClipboardEntry.Kind.allCases.map { AOMScopeItem(id: Optional($0), title: $0.displayName, symbol: $0.symbol) }
+
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
-            menu(kind?.displayName ?? "All Types", symbol: kind?.symbol, active: kind != nil, help: "Filter by type") {
-                Picker("Type", selection: $kind) {
-                    Text("All Types").tag(ClipboardEntry.Kind?.none)
-                    ForEach(ClipboardEntry.Kind.allCases) { kind in
-                        Label(kind.displayName, systemImage: kind.symbol).tag(Optional(kind))
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-            menu(appTitle ?? "Any App", symbol: nil, active: source != nil, help: "Filter by the app it was copied from") {
+            AOMScopeBar(items: Self.types, selection: $kind, accessibilityLabel: "Type")
+            AOMDivider(axis: .vertical)
+                .frame(height: AOMIcon.row)
+                .padding(.horizontal, AOMSpace.x1)
+            menu(appTitle ?? "Any App", symbol: "app", active: source != nil, help: "Filter by the app it was copied from") {
                 Picker("App", selection: $source) {
                     Text("Any App").tag(String?.none)
                     ForEach(sources) { source in
@@ -395,7 +410,7 @@ struct ClipboardFilterMenus: View {
                 }
                 .pickerStyle(.inline)
             }
-            menu(recentDays == 0 ? "Any Time" : ClipboardPanelState.dateFilterTitle(recentDays), symbol: nil,
+            menu(recentDays == 0 ? "Any Time" : ClipboardPanelState.dateFilterTitle(recentDays), symbol: "calendar",
                  active: recentDays != 0, help: "Filter by when it was copied") {
                 Picker("Date", selection: $recentDays) {
                     Text("Any Time").tag(0)
@@ -406,15 +421,11 @@ struct ClipboardFilterMenus: View {
                 .pickerStyle(.inline)
             }
             if narrowed {
-                Button("Clear Filters", action: onClear)
-                    .buttonStyle(.plain)
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.accent)
-                    .padding(.leading, AOMSpace.x1)
+                AOMIconButton("xmark.circle.fill", label: "Clear Filters", action: onClear)
                     .help("Remove type, app and date filters without changing the search or pinboard")
             }
         }
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func menu<Content: View>(_ title: String, symbol: String?, active: Bool, help: String,
@@ -424,7 +435,7 @@ struct ClipboardFilterMenus: View {
         } label: {
             HStack(spacing: AOMSpace.x1) {
                 if let symbol { Image(systemName: symbol).imageScale(.small) }
-                Text(title).lineLimit(1).frame(maxWidth: 132)
+                Text(title).lineLimit(1).frame(maxWidth: 112)
                 Image(systemName: "chevron.down")
                     .font(AOMFont.badge)
                     .foregroundStyle(AOMColor.textTertiary)
@@ -432,7 +443,9 @@ struct ClipboardFilterMenus: View {
             .font(AOMFont.callout.weight(active ? .semibold : .regular))
             .foregroundStyle(active ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
-            .frame(height: ClipboardBoardTab.height)
+            .frame(height: AOMFeatureSize.chip)
+            .background(active ? AOMColor.groupHover : Color.clear,
+                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Native Workbench 2 (D25, after Transmit's info inspector): Files keeps its
 // places (favorites, recent folders) on the page and shows the selected
@@ -63,31 +64,42 @@ struct FilesInfoInspector: View {
         let info = sampleInfo ?? info
         let canOpen = info?.exists == true && sampleInfo == nil
         return AOMInspector {
-            AOMInspectorSection("Selected Path", showsDivider: false) {
-                AOMInspectorRow("Name", text: url.path == "/" ? "/" : url.lastPathComponent)
-                if let info, !info.exists {
-                    Label("This path is unavailable.", systemImage: "questionmark.folder")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.warningText)
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                        .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
-                            guard FilesPageSamples.enabled, sampleInfo?.exists == false,
-                                  CommandLine.arguments.contains("--aom-preview-files-missing") else { return }
-                            AOMPreviewLayoutReport.note("Files", ["missingInspector": laidOut])
-                        }
-#endif
-                } else {
-                    AOMInspectorRow("Kind", text: info?.kind ?? "…")
-                    if let bytes = info?.bytes {
-                        AOMInspectorRow("Size", text: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
-                    }
-                    if let created = info?.created {
-                        AOMInspectorRow("Created", text: created.formatted(date: .abbreviated, time: .shortened))
-                    }
-                    if let modified = info?.modified {
-                        AOMInspectorRow("Modified", text: modified.formatted(date: .abbreviated, time: .shortened))
+            HStack(spacing: AOMSpace.x2) {
+                if canOpen {
+                    FilesThumbnail(url: url, size: AOMSize.rowDetail)
+                } else if let sampleInfo, sampleInfo.exists {
+                    Image(nsImage: NSWorkspace.shared.icon(for: sampleInfo.bytes == nil ? UTType.folder : UTType.data))
+                        .resizable().scaledToFit()
+                        .frame(width: AOMSize.rowDetail, height: AOMSize.rowDetail)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text(url.path == "/" ? "/" : url.lastPathComponent)
+                        .font(AOMFont.section)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .accessibilityAddTraits(.isHeader)
+                    if let kind = info?.kind, info?.exists == true {
+                        Text(kind).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                AOMIconButton("xmark", label: "Close Inspector", action: close)
+            }
+            .padding(AOMSpace.x3)
+            HStack(spacing: AOMSpace.x2) {
+                Button("Open") { FilesFileActions.open([url]) }
+                    .buttonStyle(AOMSoftButtonStyle())
+                Button("Quick Look", action: quickLook)
+            }
+            .disabled(!canOpen)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.bottom, AOMSpace.x3)
+
+            if let info, !info.exists || info.bytes != nil || info.created != nil || info.modified != nil {
+                details(info)
             }
             AOMInspectorSection("Where") {
                 // Each folder reveals itself in the Finder.
@@ -114,11 +126,6 @@ struct FilesInfoInspector: View {
             }
             AOMInspectorSection("Actions") {
                 HStack(spacing: AOMSpace.x2) {
-                    Button("Open") { FilesFileActions.open([url]) }
-                    Button("Quick Look", action: quickLook)
-                }
-                .disabled(!canOpen)
-                HStack(spacing: AOMSpace.x2) {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         .disabled(!canOpen)
                     Button("Copy Path") {
@@ -127,9 +134,6 @@ struct FilesInfoInspector: View {
                         NSPasteboard.general.setString(url.path, forType: .string)
                     }
                 }
-                Button("Close Inspector", action: close)
-                    .buttonStyle(.link)
-                    .font(AOMFont.callout)
             }
         }
         .task(id: url) {
@@ -139,6 +143,33 @@ struct FilesInfoInspector: View {
             let read = await Task.detached(priority: .utility) { FilesItemInfo.read(target) }.value
             guard !Task.isCancelled else { return }
             self.info = read
+        }
+    }
+
+    private func details(_ info: FilesItemInfo) -> some View {
+        AOMInspectorSection("Details") {
+            if !info.exists {
+                Label("This path is unavailable.", systemImage: "questionmark.folder")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.warningText)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                        guard FilesPageSamples.enabled, sampleInfo?.exists == false,
+                              CommandLine.arguments.contains("--aom-preview-files-missing") else { return }
+                        AOMPreviewLayoutReport.note("Files", ["missingInspector": laidOut])
+                    }
+#endif
+            } else {
+                if let bytes = info.bytes {
+                    AOMInspectorRow("Size", text: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                }
+                if let created = info.created {
+                    AOMInspectorRow("Created", text: created.formatted(date: .abbreviated, time: .shortened))
+                }
+                if let modified = info.modified {
+                    AOMInspectorRow("Modified", text: modified.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ import AOMCore
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Favorites
 
@@ -74,12 +75,21 @@ struct FilesFavoriteRow: View {
         HStack(spacing: AOMSpace.x2) {
             Button(action: select) {
                 HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: exists ? "folder" : "questionmark.folder")
-                        .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.textSecondary)
-                        .frame(width: AOMIcon.row + AOMSpace.x1)
-                        .accessibilityHidden(true)
+                    Group {
+                        if exists {
+                            // Use the folder's own Finder artwork, including special folders.
+                            let icon = FilesPageSamples.enabled
+                                ? NSWorkspace.shared.icon(for: .folder) : FilesIcons.icon(path)
+                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+                        } else {
+                            Image(systemName: "questionmark.folder").font(AOMFont.title)
+                                .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.warningText)
+                        }
+                    }
+                    .frame(width: AOMSize.rowStandard, height: AOMSize.rowStandard)
+                    .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                        Text(name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
                         Text(info.abbreviated).font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
                             .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
                     }
@@ -101,11 +111,17 @@ struct FilesFavoriteRow: View {
                         .help("Choose where this folder is now; it keeps its place and shortcut")
                 }
             }
-            if let shortcut {
-                Text(shortcut)
-                    .font(AOMFont.callout.monospacedDigit())
-                    .foregroundStyle(AOMColor.textTertiary)
+            if let shortcut, exists {
+                AOMKeycap(text: shortcut)
                     .accessibilityHidden(true)
+            }
+            if exists {
+                AOMIconButton("arrow.up.forward.square", label: "Open \(name) in Finder") {
+                    guard !FilesPageSamples.enabled, let folder = FilesPath.jumpFolder(for: path),
+                          folder.path == FilesPath.key(path) else { return }
+                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
+                }
+                .disabled(FilesPageSamples.enabled)
             }
             AOMIconButton("minus.circle", label: "Remove \(name) from favorites", action: remove)
         }
@@ -130,26 +146,19 @@ struct FilesShelfSection: View {
     @AppStorage("AOMFilesShelfOpeningShown") private var openingShown = false
 
     var body: some View {
-        // 7.41 (UI/UX review F1): what is on the shelf comes first. In a
-        // 980 pt window the shake settings stood 276 pt above it; side by
-        // side, the shelf is now the left column.
-        FilesAdaptiveColumns(minimumColumnWidth: 440) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             itemsCard
-            settingsCard
+            if openingShown { settingsCard }
         }
     }
 
     private var settingsCard: some View {
-        AOMSection("How the Shelf Opens",
-                   help: "The shelf holds files on their way somewhere else: drop files on it, switch apps or desktops, then drag them out. Files stay where they are; only Move To moves them.") {
-            AOMDisclosureRows("Ways to open it", detail: Self.openingSummary(shake: settings.shakeOpensShelf,
-                                                                             shift: settings.shiftOpensShelf,
-                                                                             edge: settings.edgeOpensShelf,
-                                                                             shortcut: shortcuts.shortcut(for: .showDropShelf)?.displayString),
-                              isExpanded: $openingShown) {
-                openingRows
-            }
-        }
+        AOMSection("How the Shelf Opens", detail: openingSummary) { openingRows }
+    }
+
+    private var openingSummary: String {
+        Self.openingSummary(shake: settings.shakeOpensShelf, shift: settings.shiftOpensShelf,
+                            edge: settings.edgeOpensShelf, shortcut: shortcuts.shortcut(for: .showDropShelf)?.displayString)
     }
 
     /// "Shake, ⇧ while dragging, screen edge, ⌥⌘D": the ways that are on, in the rows' order.
@@ -200,53 +209,74 @@ struct FilesShelfSection: View {
     }
 
     private var itemsCard: some View {
-        // 7.12 (NEW-1): which shelf this is when there are several.
-        // 7.36: title style, as every section title.
-        AOMSection(shelf.shelves.count > 1 ? "On “\(shelf.activeShelf.name)”" : "On the Shelf",
-                   detail: shelf.shelves.count > 1 ? "\(shelf.items.count) · \(shelf.shelves.count) shelves" : (shelf.items.isEmpty ? nil : "\(shelf.items.count)")) {
-            if shelf.items.isEmpty {
-                // 7.36: Show Drop Shelf is the page header's action; the same
-                // choice isn't offered again here.
-                // 7.42.1 (startup report U01): the hint names only the ways
-                // that are on, and Add Files… works with none of them.
-                AOMInlineEmpty(symbol: "tray",
-                               message: Self.emptyMessage(shake: settings.shakeOpensShelf,
-                                                          shift: settings.shiftOpensShelf,
-                                                          edge: settings.edgeOpensShelf),
-                               actionTitle: "Add Files…", action: chooseFiles)
+        let shelves = shelf.shelves
+        let items = shelf.items
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMSectionTitle(shelves.count > 1 ? "Drop Shelf" : "On the Shelf",
+                            detail: items.isEmpty ? nil : items.count.formatted(),
+                            help: "Drop files here, switch apps or desktops, then drag them out. Adding a file leaves the original in place.") {
+                if shelves.count > 1 {
+                    Picker("Shelf", selection: Binding(get: { shelf.activeID }, set: { id in
+                        guard !PresetManager.isUIPreview, shelf.shelf(id) != nil else { return }
+                        FilesShelfPanelController.shared.switchTo(id)
+                    })) {
+                        ForEach(shelves) { list in Text(list.name).tag(list.id) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 120)
+                    .help(shelf.activeShelf.name)
+                }
+                if !items.isEmpty {
+                    Button("Add Files…", action: chooseFiles)
+                        .controlSize(.small)
+                }
+                Menu {
+                    Toggle("How the Shelf Opens", isOn: $openingShown)
+                    if !items.isEmpty {
+                        Divider()
+                        Button("Clear Shelf", role: .destructive) { remove(items) }
+                    }
+                } label: {
+                    Image(systemName: openingShown ? "gearshape.fill" : "gearshape")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Shelf options")
+                .help("How the shelf opens: \(openingSummary)")
+            }
+            if items.isEmpty {
+                FilesShelfDropZone(targeted: targeted,
+                                   hint: Self.emptyMessage(shake: settings.shakeOpensShelf,
+                                                           shift: settings.shiftOpensShelf,
+                                                           edge: settings.edgeOpensShelf),
+                                   actionTitle: "Add Files…", action: chooseFiles)
             } else {
-                let items = Array(shelf.items.prefix(6))
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    FilesShelfItemRow(item: item, showsDivider: index > 0, quickLook: {
-                        let urls = shelf.items.filter(\.exists).map(\.url)
-                        guard let selected = urls.firstIndex(of: item.url) else {
-                            toast.show("File unavailable. Choose it again.", tone: .danger)
-                            return
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: AOMSpace.x3) {
+                        ForEach(items) { item in
+                            FilesShelfItemRow(item: item, quickLook: {
+                                let urls = shelf.items.filter(\.exists).map(\.url)
+                                guard let selected = urls.firstIndex(of: item.url) else {
+                                    toast.show("File unavailable. Choose it again.", tone: .danger)
+                                    return
+                                }
+                                quickLook(urls, selected)
+                            }, remove: { remove([item]) })
                         }
-                        quickLook(urls, selected)
-                    }, remove: { remove([item]) })
+                    }
+                    .padding(.horizontal, AOMSpace.x1)
+                    .padding(.vertical, AOMSpace.x2)
                 }
-                if shelf.items.count > items.count {
-                    Text("and \(shelf.items.count - items.count) more on the shelf")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .padding(.horizontal, AOMSpace.rowInset)
-                        .frame(minHeight: AOMSize.rowStandard)
-                        .overlay(alignment: .top) { AOMRowDivider() }
-                }
-                HStack(spacing: AOMSpace.x2) {
-                    Spacer()
-                    Button("Clear Shelf", role: .destructive) { remove(shelf.items) }
-                }
-                .padding(.horizontal, AOMSpace.rowInset)
-                .padding(.vertical, AOMSpace.x2)
-                .overlay(alignment: .top) { AOMRowDivider() }
+                .frame(height: FilesShelfItemRow.height + AOMSpace.x4)
+                .id(shelf.activeID)
+                .accessibilityLabel("Files on the shelf")
             }
         }
         .aomDropTarget(targeted)
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
-            guard !files.isEmpty else { return false }
+            guard !PresetManager.isUIPreview, !files.isEmpty else { return false }
             shelf.add(files)
             toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
             return true
@@ -273,10 +303,15 @@ struct FilesShelfSection: View {
         open.canChooseDirectories = true
         open.allowsMultipleSelection = true
         open.prompt = "Add to Shelf"
+        let destination = shelf.activeID
         open.begin { response in
             guard response == .OK, !open.urls.isEmpty else { return }
             let files = open.urls
             MainActor.assumeIsolated {
+                guard shelf.activeID == destination else {
+                    toast.show("Shelf changed. Choose the files again.", tone: .neutral)
+                    return
+                }
                 shelf.add(files)
                 toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
             }
@@ -287,42 +322,90 @@ struct FilesShelfSection: View {
     /// to the Trash through the shelf controller.
     private func remove(_ items: [FilesShelfItem]) {
         let controller = FilesShelfPanelController.shared
-        controller.remove(Set(items.map(\.id)))
+        let ids = Set(items.map(\.id))
+        guard !PresetManager.isUIPreview, ids.isSubset(of: Set(shelf.items.map(\.id))) else { return }
+        controller.remove(ids)
         let removedAll = shelf.items.isEmpty
         toast.show(removedAll && items.count > 1 ? "Cleared the shelf" : "Removed \(FilesShelfPanelController.count(items.count)) from the shelf",
                    action: { controller.model.undo?() })
     }
 }
 
-/// A file on the shelf, in the Files page.
+/// The empty shelf has the same footprint and drop target as a row of files.
+private struct FilesShelfDropZone: View {
+    let targeted: Bool
+    let hint: String
+    let actionTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
+        HStack(spacing: AOMSpace.x4) {
+            Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
+                .font(AOMFont.hero)
+                .imageScale(.large)
+                .foregroundStyle(targeted ? AOMColor.accent : AOMColor.textGuide)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Text("Drop Files Here")
+                    .font(AOMFont.section)
+                Text("Drag them out when you’re ready. Originals stay in place.")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button(actionTitle, action: action)
+                .controlSize(.regular)
+                .fixedSize()
+        }
+        .padding(.horizontal, AOMSpace.x5)
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity, minHeight: FilesShelfItemRow.height)
+        .background(targeted ? AOMColor.groupHover : AOMColor.group, in: shape)
+        .overlay(shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .contentShape(shape)
+        .help(hint)
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(hint)
+    }
+}
+
+/// A draggable file on the shelf, with its Finder thumbnail or Quick Look preview.
 struct FilesShelfItemRow: View {
     let item: FilesShelfItem
-    let showsDivider: Bool
     let quickLook: () -> Void
     let remove: () -> Void
+    static let height: CGFloat = 112
 
     var body: some View {
         let exists = item.exists
-        HStack(spacing: AOMSpace.x2) {
-            FilesThumbnail(url: item.url, size: AOMIcon.row + AOMSpace.x2)
+        let name = item.name
+        let detail = exists ? FilesShelfView.detail(item) : "Not found"
+        VStack(spacing: AOMSpace.x1) {
+            FilesThumbnail(url: item.url, size: AOMFeatureSize.fileIconLarge)
                 .opacity(exists ? 1 : 0.4)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1).truncationMode(.middle)
-                Text(exists ? FilesShelfView.detail(item) : "Not found")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(exists ? AOMColor.textSecondary : AOMColor.warningText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x2)
-            AOMIconButton("minus.circle", label: "Remove \(item.name) from the shelf", action: remove)
+            Text(name).font(AOMFont.headline).foregroundStyle(AOMColor.text)
+                .lineLimit(1).truncationMode(.middle)
+            Text(detail)
+                .font(AOMFont.caption)
+                .foregroundStyle(exists ? AOMColor.textGuide : AOMColor.warningText)
+                .lineLimit(1).truncationMode(.middle)
         }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: AOMSize.rowDetail)
-        .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) } }
-        .aomHoverHighlight(radius: AOMRadius.well)
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(width: 146, height: Self.height)
+        .overlay(alignment: .topTrailing) {
+            AOMIconButton("minus.circle", label: "Remove \(name) from the shelf", action: remove)
+                .padding(AOMSpace.x1)
+        }
+        .overlay(alignment: .topLeading) {
+            if exists {
+                AOMIconButton("eye", label: "Quick Look", action: quickLook)
+                    .padding(AOMSpace.x1)
+            }
+        }
+        .aomObjectCard(selected: false, dimSelection: false, radius: AOMRadius.object)
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         .background { if exists { FilesFileDragSource(urls: { [item.url] }) } }
         .onTapGesture {
             if exists, NSApp.currentEvent?.clickCount == 2 { openIfAvailable() }
@@ -330,8 +413,8 @@ struct FilesShelfItemRow: View {
         .help(item.path)
         .contextMenu { shelfActions(exists: exists) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.name)
-        .accessibilityValue(exists ? FilesShelfView.detail(item) : "Not found")
+        .accessibilityLabel(name)
+        .accessibilityValue(detail)
         .accessibilityActions { shelfActions(exists: exists) }
     }
 
@@ -375,7 +458,7 @@ struct FilesRecentSection: View {
     }
 
     var body: some View {
-        FilesAdaptiveColumns(minimumColumnWidth: 400) {
+        FilesAdaptiveColumns(minimumColumnWidth: 316) {
             downloads
             screenshots
         }

@@ -169,7 +169,10 @@ struct ClipboardPanelView: View {
         let boardsWidth = store.boards.reduce(CGFloat(170)) { total, board in
             total + min(CGFloat(190), CGFloat(board.name.count * 8 + 35))
         }
-        let available = containerWidth - (state.searchExpanded ? (ClipboardSearchQuery.filterTokens(in: state.query).isEmpty ? CGFloat(620) : CGFloat(810)) : CGFloat(160))
+        let reserve = state.searchExpanded
+            ? (ClipboardSearchQuery.filterTokens(in: state.query).isEmpty ? CGFloat(620) : CGFloat(810))
+            : (containerWidth >= 780 ? CGFloat(380) : CGFloat(218))
+        let available = containerWidth - reserve
         return max(CGFloat(90), min(CGFloat(560), min(available, boardsWidth)))
     }
 
@@ -301,21 +304,61 @@ struct ClipboardPanelView: View {
         return Array(all.filter { !state.query.contains($0) && $0.localizedCaseInsensitiveContains(suffix) }.prefix(7))
     }
 
+    private var shelfSearchButton: some View {
+        Button { state.searchFocusToken = UUID() } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "magnifyingglass")
+                    .font(AOMFont.body.weight(.medium))
+                if !state.searchExpanded {
+                    Text("Search").font(AOMFont.body)
+                    AOMKeycap(text: "⌘F")
+                }
+            }
+            .foregroundStyle(searchFocused ? AOMColor.text : AOMColor.textGuide)
+            .padding(.horizontal, state.searchExpanded ? AOMSpace.x1 : AOMSpace.x3)
+            .frame(height: AOMSize.rowStandard)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Search Clipboard (⌘F)")
+        .accessibilityLabel("Search Clipboard")
+    }
+
+    /// Queueing is explicit and does not start collecting future copies.
+    /// A stale selection may not enqueue a different set of items.
+    private var stackAction: some View {
+        let selection = state.selected
+        return Button {
+            guard selection == state.selected, !state.isSearchPending else { return }
+            if selection.isEmpty {
+                controller.showStack(startCollecting: false)
+            } else if Set(state.selectedIDs(in: store)) == selection {
+                controller.enqueueSelection()
+            }
+        } label: {
+            HStack(spacing: AOMSpace.x1) {
+                Image(systemName: "square.stack")
+                if selection.isEmpty {
+                    Text("Paste Stack")
+                    if !state.stack.isEmpty { Text(state.stack.count.formatted()).monospacedDigit() }
+                } else {
+                    Text("Queue \(selection.count)").monospacedDigit()
+                }
+            }
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .controlSize(.small)
+        .fixedSize()
+        .help(selection.isEmpty ? "Show Paste Stack" : "Add the selection to Paste Stack")
+    }
+
     private var headerBar: some View {
         GeometryReader { geometry in
         HStack(spacing: AOMSpace.x3) {
-            Spacer(minLength: AOMSpace.x8)
             HStack(spacing: AOMSpace.x3) {
                 HStack(spacing: AOMSpace.x2) {
-                Button { state.searchFocusToken = UUID() } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(AOMFont.pageStatus.weight(.regular))
-                        .frame(width: AOMIcon.hitArea + AOMSpace.x0_5, height: AOMIcon.hitArea + AOMSpace.x0_5)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Search Clipboard (⌘F)")
-                .accessibilityLabel("Search Clipboard")
+                shelfSearchButton
                 if state.searchExpanded {
                     if !ClipboardSearchQuery.filterTokens(in: state.query).isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -397,7 +440,12 @@ struct ClipboardPanelView: View {
                 }
                 .padding(.horizontal, state.searchExpanded ? AOMSpace.x2 : 0)
                 .frame(height: AOMFeatureSize.barControlHeight + AOMSpace.x0_5)
-                .background(state.searchExpanded ? AOMColor.sunken : Color.clear, in: Capsule())
+                .background(state.searchExpanded ? AOMColor.object : AOMColor.group, in: Capsule())
+                .overlay {
+                    if searchFocused {
+                        Capsule().strokeBorder(AOMColor.focusRing, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: AOMSpace.x3) {
                         boardButton("Clipboard", color: AOMColor.textSecondary, icon: "clock.arrow.circlepath", id: nil)
@@ -450,7 +498,11 @@ struct ClipboardPanelView: View {
                 .scrollIndicators(.hidden)
                 .frame(width: pinboardScrollWidth(containerWidth: geometry.size.width))
             }
-            Spacer(minLength: AOMSpace.x8)
+            Spacer(minLength: 0)
+            if !state.searchExpanded, geometry.size.width >= 780 {
+                stackAction
+            }
+            Color.clear.frame(width: AOMSpace.x8, height: AOMIcon.hitArea).accessibilityHidden(true)
         }
         .overlay(alignment: .trailing) {
             Menu {
@@ -523,19 +575,20 @@ struct ClipboardPanelView: View {
             } else {
                 Circle().fill(color).frame(width: AOMFeatureSize.chipDot + AOMSpace.x1, height: AOMFeatureSize.chipDot + AOMSpace.x1)
             }
-            if !state.searchExpanded {
-            Text(name)
-                .font(state.board == id ? AOMFont.body.weight(.medium) : AOMFont.body)
-                .lineLimit(1)
+            if !state.searchExpanded || state.board == id {
+                Text(name)
+                    .font(state.board == id ? AOMFont.pageStatus : AOMFont.body)
+                    .lineLimit(1)
+                    .frame(maxWidth: 144)
             }
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: AOMIcon.hitArea + AOMSpace.x0_5)
         .background(state.board == id
-                    ? AOMColor.sunken
+                    ? AOMColor.groupHover
                     : Color.clear,
                     in: Capsule())
-        .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+        .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textGuide)
         .contentShape(Rectangle())
     }
 
@@ -599,7 +652,8 @@ struct ClipboardPanelView: View {
     private var hasFilters: Bool { state.hasFacetFilters }
 
     private var resultsLabel: String {
-        let count = entries.count == 1 ? "1 result" : "\(entries.count) results"
+        let total = entries.count
+        let count = total == 1 ? "1 result" : "\(total) results"
         return state.searchesAllLists(in: store) ? count + " in all lists" : count
     }
 

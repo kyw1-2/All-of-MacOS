@@ -6,6 +6,22 @@ import XCTest
 
 @MainActor
 final class ClipboardBoardChromeTests: XCTestCase {
+    func testCardCountsSmallGraphemesImmediatelyAndDefersLargeClips() {
+        XCTAssertNil(ClipboardCardSnippet.immediateCount(nil))
+        XCTAssertEqual(ClipboardCardSnippet.immediateCount(""), 0)
+        XCTAssertEqual(ClipboardCardSnippet.immediateCount("한e\u{301}\r\n"), 3)
+        XCTAssertEqual(ClipboardCardSnippet.immediateCount(String(repeating: "a", count: 512)), 512)
+        XCTAssertNil(ClipboardCardSnippet.immediateCount(String(repeating: "a", count: 513)))
+        XCTAssertNil(ClipboardCardSnippet.immediateCount(String(repeating: "한", count: 171)))
+    }
+
+    func testCardPromotesOnlyShortSingleLineSnippets() {
+        XCTAssertFalse(ClipboardCardSnippet.isShort(""))
+        XCTAssertFalse(ClipboardCardSnippet.isShort("a\r\nb"))
+        XCTAssertTrue(ClipboardCardSnippet.isShort(String(repeating: "한", count: 36)))
+        XCTAssertFalse(ClipboardCardSnippet.isShort(String(repeating: "한", count: 37)))
+    }
+
     func testConcealedCardHasNoDerivedTitleOrDragRepresentations() {
         let preferences = ClipboardPreferences.shared
         let previous = preferences.concealSecrets

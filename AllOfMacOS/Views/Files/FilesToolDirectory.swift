@@ -34,11 +34,30 @@ struct FilesToolDirectory: View {
     var body: some View {
         AOMSection("Tools", help: "Every file tool is also in the Tools menu in the page header.") {
             ForEach(Self.rows, id: \.tool) { row in
-                AOMSettingRow(row.title, detail: row.summary, symbol: row.symbol) {
+                HStack(spacing: AOMSpace.x3) {
+                    Image(systemName: row.symbol)
+                        .font(AOMFont.title)
+                        .symbolRenderingMode(.hierarchical)
+                        .frame(width: AOMIcon.row)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text(row.title).font(AOMFont.headline)
+                        Text(row.summary).font(AOMFont.caption)
+                            .foregroundStyle(AOMColor.textGuide)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
                     Button("Open") { model.run(row.tool) }
+                        .buttonStyle(AOMSoftButtonStyle())
                         .help("Open \(row.title)")
                         .accessibilityLabel("Open \(row.title)")
                 }
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.vertical, AOMSpace.x2)
+                .overlay(alignment: .top) {
+                    if row.tool != Self.rows.first?.tool { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
+                }
+                .accessibilityElement(children: .contain)
             }
         }
     }
