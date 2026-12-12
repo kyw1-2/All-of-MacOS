@@ -33,8 +33,9 @@ struct DisplayWorkspace: View {
             if let issue = preview.issue {
                 Text(issue).font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
             }
-            Text("Picture in Picture shows one screen without AOM windows or audio. Closing the preview stops capture.")
+            Text("Preview excludes AOM windows and audio.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                .help("Close the preview to stop capture. With Click Through on, use Displays › Stop Display Preview.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in reload() }
     }
