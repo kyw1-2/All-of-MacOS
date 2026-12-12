@@ -12,6 +12,15 @@ final class ClipboardBoardNavigationTests: XCTestCase {
         XCTAssertEqual(ClipboardBoardCursor.columns(width: 744, side: 232, gap: 24), 3)
     }
 
+    func testRegularAndCompactCardSizesMatchTheKeyboardGrid() {
+        let compact = ClipboardBoardCursor.layout(width: 698, gap: 24)
+        XCTAssertEqual(compact.columns, 3)
+        XCTAssertEqual(compact.side, 216)
+        let wide = ClipboardBoardCursor.layout(width: 1038, gap: 24)
+        XCTAssertEqual(wide.columns, 4)
+        XCTAssertEqual(wide.side, 232)
+    }
+
     func testCursorLandsOnTheShortLastRowAndStopsAtTheEdges() {
         func move(_ key: KeyEquivalent, _ index: Int?) -> Int? {
             ClipboardBoardCursor.destination(key, from: index, count: 7, columns: 3)

@@ -171,10 +171,22 @@ struct ClipboardStudioView: View {
     }
 
     private var header: some View {
-        AOMPageHeader("Clipboard", subtitle: subtitle,
+        AOMPageHeader("History", subtitle: subtitle,
                       status: historyStatus,
                       help: "AOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app.",
                       active: !store.paused) {
+            Button {
+                ClipboardPanelController.shared.show()
+            } label: {
+                HStack(spacing: AOMSpace.x2) {
+                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
+                    if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
+                        AOMShortcutKeys(shortcut: shortcut)
+                    }
+                }
+            }
+            .buttonStyle(AOMSoftButtonStyle())
+            .help("Browse and paste recent copies")
             Toggle("Save clipboard history", isOn: Binding(get: { !store.paused },
                                                            set: { $0 ? store.resume() : store.pause() }))
                 .labelsHidden()
@@ -402,13 +414,14 @@ struct ClipboardStudioView: View {
         GeometryReader { geometry in
             let gap = AOMSpace.x6
             let width = geometry.size.width - 2 * AOMSpace.pageMargin
-            let columns = ClipboardBoardCursor.columns(width: width, side: ClipboardStudioCard.side, gap: gap)
-            let column = GridItem(.fixed(ClipboardStudioCard.side), spacing: gap)
+            let layout = ClipboardBoardCursor.layout(width: width, gap: gap)
+            let columns = layout.columns
+            let column = GridItem(.fixed(layout.side), spacing: gap)
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: column, count: columns), spacing: gap) {
-                            ForEach(entries) { entry in libraryCard(entry).id(entry.id) }
+                            ForEach(entries) { entry in libraryCard(entry, side: layout.side).id(entry.id) }
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, AOMSpace.pageMargin)
@@ -873,8 +886,8 @@ struct ClipboardStudioView: View {
         toast.show("Deleted “\(ClipboardSecretDisplay.title(entry).prefix(40))”", action: revert)
     }
 
-    private func libraryCard(_ entry: ClipboardEntry) -> some View {
-        ClipboardStudioCard(entry: entry, isSelected: target.selected == entry.id,
+    private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
+        ClipboardStudioCard(entry: entry, cardSide: side, isSelected: target.selected == entry.id,
             keyboardHere: galleryFocused, boards: store.boards,
             onCopy: { copy(addressedTo: entry.id) }, onTogglePin: { board in
                 if let now = liveEntry(addressedTo: entry.id) { togglePin(now, boardID: board.id) }
@@ -1225,6 +1238,14 @@ struct ClipboardStudioView: View {
 
 /// The grid and its keyboard share the exact same pitch, even after a resize.
 enum ClipboardBoardCursor {
+    /// Fit a third column in the minimum window while keeping full-size
+    /// previews on a wider canvas. Keyboard navigation uses this same grid.
+    static func layout(width: CGFloat, gap: CGFloat) -> (columns: Int, side: CGFloat) {
+        let count = columns(width: width, side: 204, gap: gap)
+        let available = (width - CGFloat(count - 1) * gap) / CGFloat(count)
+        return (count, min(ClipboardStudioCard.side, max(1, available.rounded(.down))))
+    }
+
     static func columns(width: CGFloat, side: CGFloat, gap: CGFloat) -> Int {
         max(1, Int((width + gap) / (side + gap)))
     }
@@ -1293,6 +1314,7 @@ func clipboardBoardColor(_ name: String) -> Color {
 
 private struct ClipboardStudioCard: View {
     let entry: ClipboardEntry
+    let cardSide: CGFloat
     @State private var isHovered = false
     @State private var characters: (version: UUID, count: Int)?
     let isSelected: Bool
@@ -1308,7 +1330,7 @@ private struct ClipboardStudioCard: View {
     /// 7.46 (Paste's card, PASTE-UIUX-SPEC §1): a square object, a header in the
     /// source app's colour with the type and the time, the content as the body,
     /// and a quiet footer that turns into the quick actions on hover.
-    static let side: CGFloat = 232
+    nonisolated static let side: CGFloat = 232
     static let headerHeight: CGFloat = 52
     static let footerHeight: CGFloat = 34
     /// The source app's icon, large in the header as Paste draws it.
@@ -1354,7 +1376,7 @@ private struct ClipboardStudioCard: View {
                 .clipped()
             footer
         }
-        .frame(width: Self.side, height: Self.side)
+        .frame(width: cardSide, height: cardSide)
         // The selection ring and the hover lift come from the object card (7.46).
         .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.object)
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))

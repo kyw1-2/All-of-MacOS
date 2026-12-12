@@ -944,19 +944,21 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    /// D14: one state line for the automation — on, off, nothing to do, or
-    /// why it can't start or run — instead of the reason being spread over
-    /// the input, the steps and the Run button.
+    /// The header already shows On. Reserve this line for a reason
+    /// the automation cannot start or run.
+    @ViewBuilder
     private func editorStatus(_ trigger: Trigger) -> some View {
         let status = AOMAutomationEditorStatus.resolve(
             isEnabled: trigger.isEnabled, stepCount: trigger.actions.count,
             inputProblem: TriggerValidation.problem(for: trigger.input, requiredModifiers: trigger.requiredModifiers),
             stepsProblem: ActionTree.problem(trigger.actions))
-        return Label(status.text, systemImage: status.symbol)
-            .font(AOMFont.callout)
-            .foregroundStyle(status.tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("Status: \(status.text)")
+        if status != .ready {
+            Label(status.text, systemImage: status.symbol)
+                .font(AOMFont.callout)
+                .foregroundStyle(status.tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Status: \(status.text)")
+        }
     }
 
     /// Name, App scope, Enabled — and the item menu.

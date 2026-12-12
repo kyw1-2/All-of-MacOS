@@ -54,7 +54,7 @@ final class AOM746ClipFilesTests: XCTestCase {
         let studio = try source("AllOfMacOS/Views/ClipboardStudioView.swift")
         XCTAssertTrue(studio.contains("static let side: CGFloat = 232"), "Paste's 232 pt square")
         XCTAssertTrue(studio.contains("static let headerHeight: CGFloat = 52"))
-        XCTAssertTrue(studio.contains(".frame(width: Self.side, height: Self.side)"))
+        XCTAssertTrue(studio.contains(".frame(width: cardSide, height: cardSide)"))
         XCTAssertTrue(studio.contains("\"Hidden\""), "a hidden secret's footer names no size")
         XCTAssertTrue(studio.contains("mask {"), "text fades out at the foot of a card")
         XCTAssertTrue(studio.contains("Copy, Pin and Delete") || studio.contains("Image(systemName: \"trash\")"))
