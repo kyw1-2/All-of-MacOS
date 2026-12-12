@@ -30,6 +30,12 @@ final class AOM746RulesFocusLauncherTests: XCTestCase {
         XCTAssertTrue(FocusTodaySection.summary(one).hasPrefix("1 session, 25 min focused"))
     }
 
+    func testFocusSessionIsNotBoxedLikeAGroup() throws {
+        let stage = try source("AllOfMacOS/Views/Focus/FocusStage.swift")
+        XCTAssertFalse(stage.contains(".background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card"),
+                       "the session sits on the canvas; the groups below are the boxed ones")
+    }
+
     func testFocusWeekDoesNotUseAStatStrip() throws {
         let sessions = try source("AllOfMacOS/Views/Focus/FocusSessionViews.swift")
         let week = sessions.components(separatedBy: "struct FocusTodaySection")[1].components(separatedBy: "struct FocusWeekChart")[0]

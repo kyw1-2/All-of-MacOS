@@ -27,10 +27,10 @@ struct FocusStage: View {
         content
             .aomObserving(tick)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, AOMSpace.x6)
+            // 7.46: the session is the one dominant element — set on the canvas,
+            // with room around it, not boxed like the groups below it.
+            .padding(.vertical, AOMSpace.x8)
             .padding(.horizontal, AOMSpace.x4)
-            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
     }
 
     @ViewBuilder private var content: some View {
