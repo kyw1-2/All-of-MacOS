@@ -1,3 +1,11 @@
+## [7.51.0] - 2026-12-12 — Launcher focus, Workspace and Menu Bar
+
+- The Launcher checks that its search field has keyboard focus when opened from a global shortcut or reopened. Shortcut hints follow the registered shortcut.
+- Workspace separates commands that run immediately from links that open a tool. Menu Bar brings live controls and icon placement into view.
+- Quick Entry protects newer drafts while saving and keeps the working shortcut if a replacement is unavailable.
+- Clipboard separates retrying a read from replacing an unreadable archive. Two-Pane Browser protects selected source folders during replacement.
+- Monitor writes finish only once after a driver failure. Mouse navigation replaces a side click only when the original click can be suppressed.
+
 ## [7.50.0] - 2026-12-12 — Browser navigation, Paste Stack and display controls
 
 - Choose native mouse clicks or the Back and Forward keyboard shortcuts separately for Chrome and Safari. Check whether an automation already uses those buttons.
