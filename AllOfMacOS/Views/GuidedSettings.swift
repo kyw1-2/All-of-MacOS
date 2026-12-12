@@ -1,0 +1,118 @@
+import AOMCore
+import SwiftUI
+
+extension SettingsCategory {
+    var purpose: String {
+        switch self {
+        case .general: "Choose how AOM looks and starts"
+        case .menuBar: "Show CPU, memory or network usage"
+        case .windows: "Snap windows and set trackpad gestures"
+        case .input: "Switch languages and dictate text"
+        case .capture: "Set up screenshots and recordings"
+        case .clipboard: "Control what stays in your history"
+        case .automation: "Set up triggers, keys and mouse controls"
+        case .ai: "Choose a provider and model"
+        case .shortcuts: "Record keyboard shortcuts"
+        case .permissions: "Check which features need access"
+        case .data: "Manage backups or revisit setup"
+        case .about: "Check the version and release notes"
+        }
+    }
+}
+
+extension SettingsSearch {
+    static let suggestions = [
+        "Show CPU and RAM", "Hide icons", "Launch at login", "Save screenshots",
+        "Clipboard history", "Keyboard shortcuts", "Permissions"
+    ]
+
+    /// Phrases people use before they know the names in the sidebar.
+    static let aliases: [String: String] = [
+        "launchAtLogin": "open automatically when I log in startup start with my mac 자동 실행 시작 프로그램",
+        "appearance": "change dark light mode 다크 모드 밝게 어둡게",
+        "modules": "enable disable turn features tools on off 기능 켜기 끄기",
+        "captureDetail": "where to save screenshots folder location 스크린샷 캡처 저장 위치 폴더",
+        "clipboardStorage": "how long to keep clipboard history copied items exclude apps 클립보드 기록 보관 기간 제외 앱",
+        "shortcutRecorder": "change keyboard shortcuts keys 변경 단축키 설정",
+        "permissions": "grant allow access screen recording input monitoring 화면 기록 녹화 입력 모니터링 권한 허용",
+        "backups": "move to a new mac export import settings 설정 내보내기 가져오기 이전",
+        "tutorial": "first time setup getting started start here 처음 시작 사용법 설정",
+        "titleBarSnap": "arrange windows split screen 화면 분할 창 정렬",
+        "inputSourcesSwitch": "switch keyboard language per app 앱별 언어 전환"
+    ]
+}
+
+extension SettingItem {
+    func matchesSettingsQuery(_ query: String) -> Bool {
+        let context = [category.title, category.sidebarTitle, group ?? "", SettingsSearch.aliases[id] ?? ""]
+        return SettingsSearch.matches(query: query, title: title, subtitle: subtitle, keywords: keywords + context)
+    }
+}
+
+extension SettingsCatalog {
+    static func menuBarItems() -> [SettingItem] {
+        let bar = ["menubar", "status bar", "메뉴 막대", "메뉴바", "상단바", "상태바"]
+        @MainActor func link(_ id: String, _ route: AOMSetupRoute, _ title: String,
+                             _ detail: String, _ terms: String) -> SettingItem {
+            let row = AOMSettingRow(title, detail: detail, symbol: route.symbol, showsDivider: false,
+                                    onLabelTap: { route.open() }) {
+                Button("Open") { route.open() }
+                    .accessibilityLabel("Open \(title) in the main window")
+                    .help("Open \(route.destination) in the main window")
+            }
+            return SettingItem(id: id, category: .menuBar, title: title, subtitle: detail,
+                               keywords: bar + [route.keywords, route.goal, route.destination, terms],
+                               content: AnyView(row), group: "In the Main Window")
+        }
+        return [
+            SettingItem(id: "showMenuBarIcon", category: .menuBar, title: "Show the AOM icon",
+                        subtitle: "Menu bar reading and system stats",
+                        keywords: bar + [
+                            AOMSetupRoute.stats.keywords, AOMSetupRoute.stats.goal,
+                            "show hide icon pin live cpu and ram memory load percent network speed",
+                            "show in the menu bar on my mac istat menus monitor activity bandwidth internet speed",
+                            "메뉴바에 메뉴 막대에 상단바에 아이콘 표시 숨기기 고정 실시간 시스템 통계 모니터링",
+                            "프로세서 CPU와 CPU 사용률 메모리와 전송량 상시 표시"
+                        ], content: AnyView(MenuBarReadings()), group: "AOM Icon and System Stats"),
+            link("menuBarLayout", .layout, "Arrange icons",
+                 "Move icons or hide the ones you rarely use",
+                 "reorder hidden always hide icons layout 가리기 순서 이동"),
+            link("menuBarPanel", .panel, "Customize the panel and menu",
+                 "Choose quick actions and put them in order",
+                 "customize panel right click 꾸미기 사용자화 빠른 동작"),
+            link("menuBarWeather", .weather, "Weather",
+                 "Choose a city, units and what to show",
+                 "celsius fahrenheit 예보 섭씨"),
+            link("menuBarHotkeys", .hotkeys, "Menu bar hotkeys",
+                 "Open an icon with a keyboard shortcut",
+                 "assign keys 설정 지정"),
+            SettingItem(id: "panelCalendar", category: .menuBar, title: "Month and world clocks",
+                        subtitle: "A month and other cities’ time in the menu bar panel",
+                        keywords: bar + ["dato calendar world clock time zone 달력 캘린더 세계 시계"],
+                        content: AnyView(PanelCalendarSettingsView()), group: "Menu Bar Panel"),
+            SettingItem(id: "sensors", category: .menuBar, title: "Hardware sensors",
+                        subtitle: "Menu bar readings and hardware alerts",
+                        keywords: bar + ["sensor fan speed cpu temperature adapter input alerts 온도 충전 센서 팬 속도 어댑터 전력"],
+                        content: AnyView(SensorSettingsView().padding()), group: "Hardware Sensors")
+        ]
+    }
+}
+
+/// Keep the visibility switch beside the reading, even in filtered results.
+private struct MenuBarReadings: View {
+    @AppStorage("showMenuBarIcon") private var visible = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AOMSettingRow("Show the AOM icon",
+                          detail: visible ? "Click for the panel or right-click for the menu" : nil,
+                          symbol: "menubar.rectangle", showsDivider: false, onLabelTap: { visible.toggle() }) {
+                Toggle("Show the AOM icon", isOn: $visible).labelsHidden().toggleStyle(.switch)
+            }
+            AOMSystemStatsSettings(embedded: true)
+        }
+        .onChange(of: visible) { _, _ in
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        }
+    }
+}

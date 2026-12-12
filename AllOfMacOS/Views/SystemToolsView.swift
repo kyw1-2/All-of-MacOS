@@ -19,6 +19,7 @@ struct SystemToolsView: View {
     @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    @State private var setupVisit = 0
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
     /// Read in actions, not observed: a page change never re-renders this view.
@@ -51,7 +52,13 @@ struct SystemToolsView: View {
             if let result = model.lastResult {
                 lastResultStrip(result)
             } else {
-                AOMPageHeader("Maintenance and quick fixes", help: "Search for a task or star a tool to keep it at the top.")
+                AOMPageHeader("Maintenance and quick fixes", subtitle: "Check this Mac or find a tool by name.",
+                              help: "Star a tool to keep it at the top.") {
+                    Button { AOMSetupRoute.stats.open() } label: {
+                        Label("Menu Bar Stats", systemImage: "cpu")
+                    }
+                    .help("Show CPU, memory or network speed beside the AOM icon")
+                }
             }
             // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §07): one large
             // instrument first — the processor's last minute, the memory or
@@ -105,7 +112,14 @@ struct SystemToolsView: View {
                 }
             }
         }
+        .id(setupVisit)
         .aomPage("System Tools")
+        .onReceive(AOMToolsDestination.shared.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)) { _ in
+            guard let route = AOMToolsDestination.shared.take() else { return }
+            query = ""
+            selectedGroup = route == .displays ? .display : nil
+            setupVisit += 1
+        }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)

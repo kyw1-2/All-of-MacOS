@@ -5,9 +5,9 @@ import SwiftUI
 
 /// The Menu Bar page's panes, in Bartender 7's sidebar order.
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
-    case general, layout, items, bar, hotkeys, advanced, weather, aomMenu
+    case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats
     static let key = "AOMMenuBarSettingsTab"
-    static let quickPanes: [Self] = [.layout, .items, .aomMenu, .hotkeys, .general]
+    static let quickPanes: [Self] = [.layout, .items, .stats, .aomMenu, .weather, .hotkeys, .general]
     static let otherPanes = allCases.filter { !quickPanes.contains($0) }
 
     var shortTitle: String {
@@ -30,8 +30,21 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
         case .advanced: return "Advanced"
         case .weather: return "Weather"
         case .aomMenu: return "AOM Menu"
+        case .stats: return "System Stats"
         }
     }
+    var instructions: String {
+        switch self {
+        case .stats: "Choose a live reading beside the AOM icon. Icon hiding can stay off."
+        case .aomMenu: "A click opens the panel. A right-click opens the command menu."
+        case .weather: "Choose a location and where to show its temperature."
+        case .hotkeys: "Set shortcuts to reveal icons or open a menu."
+        case .bar: "Choose how hidden icons appear in the floating bar."
+        case .advanced: "Adjust how AOM manages and restores menu bar icons."
+        case .general, .layout, .items: "Arrange icons and choose how to reveal them."
+        }
+    }
+
     var symbol: String {
         switch self {
         case .general: return "gearshape"
@@ -42,6 +55,7 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
         case .advanced: return "slider.horizontal.3"
         case .weather: return "cloud.sun"
         case .aomMenu: return "slider.horizontal.below.rectangle"
+        case .stats: return "cpu"
         }
     }
 }
@@ -75,18 +89,41 @@ struct MenuBarControlPage: View {
         case .advanced: MenuBarAdvancedPane()
         case .weather: MenuBarWeatherPane()
         case .aomMenu: MenuBarAOMMenuPane()
+        case .stats:
+            AOMSystemStatsSettings()
+            AOMSection("Hardware Sensors") {
+                SensorSettingsView()
+                    .padding(AOMSpace.cardPadding)
+            }
+            AOMSection("More Detail") {
+                AOMSettingRow("System Tools", detail: "Inspect processor history, memory pressure and free disk space",
+                              symbol: "chart.xyaxis.line", showsDivider: false) {
+                    Button("Open System Tools") { AOMSetupRoute.systemTools.open() }
+                }
+            }
+        }
+    }
+
+    private var usesIconLayout: Bool {
+        tab == .layout || tab == .items || tab == .general
+    }
+
+    @ViewBuilder private var pageHeader: some View {
+        if usesIconLayout {
+            AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
+                if showsReadAgain { readAgainButton }
+                Button { setup = true } label: { Label("Icon Guide", systemImage: "questionmark.circle") }
+                    .controlSize(.small)
+            }
+        } else {
+            AOMPageHeader(tab.shortTitle, subtitle: tab.instructions)
         }
     }
 
     var body: some View {
-        AOMPage {
-            // 7.15 (M01): a state, not the page's name again.
-            AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
-                if showsReadAgain { readAgainButton }
-                Button { setup = true } label: { Label("Setup Guide", systemImage: "questionmark.circle") }
-                    .controlSize(.small)
-            }
-            if !setupDone && !bannerDismissed && !PresetManager.isUIPreview {
+        AOMPage(spacing: AOMSpace.x4) {
+            pageHeader
+            if tab == .layout && !setupDone && !bannerDismissed && !PresetManager.isUIPreview {
                 AOMNotice(.info, "Set up the menu bar", detail: "A short guide shows Shown, Hidden and Always Hidden and how to move icons.") {
                     Button("Set Up…") { setup = true }.controlSize(.small)
                     AOMIconButton("xmark", label: "Not Now") { bannerDismissed = true }
@@ -109,6 +146,7 @@ struct MenuBarControlPage: View {
             }
             pane
         }
+        .id(tab)
         .aomPage("Menu Bar")
         .sheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
         .onReceive(NotificationCenter.default.publisher(for: .aomMenuBarSetup)) { _ in setup = true }
@@ -117,8 +155,11 @@ struct MenuBarControlPage: View {
             if MenuBarPreviewFlags.setup { setup = true }
         }
         .aomPageLifecycle(minimumInterval: 20, onActivate: {
-            if AXIsProcessTrusted() { layout.refresh(quietly: true) }
+            if usesIconLayout && AXIsProcessTrusted() { layout.refresh(quietly: true) }
         })
+        .onChange(of: usesIconLayout) { _, usesLayout in
+            if usesLayout && AXIsProcessTrusted() { layout.refresh(quietly: true) }
+        }
     }
 
     /// 7.41 (UI/UX review M1): General asked for a refresh to check every item
@@ -148,7 +189,7 @@ struct MenuBarControlPage: View {
         .help("Retries reading menu bar icons without moving them")
     }
 
-    /// The other three destinations, not a second copy of the tabs.
+    /// Only less common choices live in the menu.
     private var settingsMenu: some View {
         Menu {
             ForEach(MenuBarSettingsTab.otherPanes) { pane in
@@ -165,7 +206,7 @@ struct MenuBarControlPage: View {
         }
         .fixedSize()
         .controlSize(.small)
-        .help("Floating Bar, weather and advanced settings")
+        .help("Floating Bar and advanced settings")
     }
 
     /// One line under the title: is hiding on, and how many apps are where.
@@ -184,7 +225,7 @@ struct MenuBarControlPage: View {
     }
 
     private var summary: String {
-        guard modules.isOn(.menuBarHider) || layout.isSample else { return "Hiding is off. Turn it on in General, or follow the Setup Guide." }
+        guard modules.isOn(.menuBarHider) || layout.isSample else { return "Turn on hiding in General, or open the Icon Guide." }
         guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
         if layout.busy && !layout.isSample {
             return layout.lastRefresh == nil ? "Finding icons on this Mac." : "Your layout stays in view until the update finishes."

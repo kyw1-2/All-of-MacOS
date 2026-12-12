@@ -234,6 +234,7 @@ struct AOMSidebar: View, Equatable {
     private var favorites: [AOMMainTab] { AOMSidebarFavorites.decode(favoritesRaw) }
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
+    @State private var showsSetupGuide = false
 
     /// 7.42.1 (startup report U02): the sidebar's group titles measured
     /// 1.88:1 (light) and 2.69:1 (dark) in the system's header ink; guide ink
@@ -301,6 +302,20 @@ struct AOMSidebar: View, Equatable {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: AOMSpace.x1) {
                 Divider()
+                Button { showsSetupGuide = true } label: {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: "book")
+                            .foregroundStyle(AOMColor.textGuide)
+                            .frame(width: AOMIcon.sidebarGlyph)
+                        Text("Setup Guide")
+                        Spacer()
+                    }
+                    .padding(.horizontal, AOMSpace.x2)
+                    .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle())
+                .help("Find a task and open its settings")
                 Button { openSettings() } label: {
                     HStack(spacing: AOMSpace.x2) {
                         Image(systemName: "gearshape")
@@ -315,6 +330,7 @@ struct AOMSidebar: View, Equatable {
             }.padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).padding(.bottom, AOMSpace.x2)
         }
         .accessibilityElement(children: .contain)
+        .aomSetupGuide(isPresented: $showsSetupGuide)
     }
 
     @ViewBuilder
@@ -417,7 +433,8 @@ struct AOMSidebar: View, Equatable {
                        active: tab == .gestures ? engineOn : true, style: .solid, colored: true)
         }
         .tag(tab)
-        .help(tab.pageShortcutLabel.map { "\(tab.title) — \($0)" } ?? tab.title)
+        .help(tab.pageShortcutLabel.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle)
+        .accessibilityHint(Text(tab.subtitle))
         .contextMenu { rowMenu(tab) }
     }
 }

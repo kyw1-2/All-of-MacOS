@@ -211,6 +211,17 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     done
     if [ "$LIST_ONLY" != 1 ]; then check_menubar_sample "$mode"; fi
   fi
+  if [ "$EXTRAS" != all ]; then
+    if wants setup-guide; then
+      shot "setup-guide-${mode}" --aom-preview-tab 1 --aom-preview-size 980x652 --aom-preview-setup-guide --aom-preview-activate
+    fi
+    if wants system-stats; then
+      shot "system-stats-${mode}" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-tab stats --aom-preview-activate
+    fi
+    if wants menu-settings; then
+      MIN_WINDOWS=2 shot "menu-settings-${mode}" --aom-preview-settings --aom-preview-menu-settings --aom-preview-activate
+    fi
+  fi
   if wants settings; then
     MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
   fi

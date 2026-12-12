@@ -226,6 +226,10 @@ struct AOMMenuBarPanel: View {
                 actions.close()
                 DispatchQueue.main.async { MenuBarNavigation.open(tab: .layout) }
             },
+            onSetupStats: {
+                actions.close()
+                DispatchQueue.main.async { AOMSetupRoute.stats.open() }
+            },
             accessory: panelAccessory,
             onCommand: { command in
                 // A capture or a window starts after the panel is gone.

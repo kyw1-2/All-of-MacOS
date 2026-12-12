@@ -654,6 +654,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func removeMenuBarIcon() {
+        MainActor.assumeIsolated {
+            scheduleLiveStatusRefresh(false)
+            StatsReadout.shared.configure(.none)
+        }
         if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
@@ -1157,10 +1161,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let (live, pinned, pinnedText) = MainActor.assumeIsolated { () -> (AOMMenuBarStatus.Live?, AOMMenuBarStatus.Pinned, String?) in
             let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
             let pinned = AOMMenuBarStatus.pinned
+            StatsReadout.shared.configure(pinned)
             return (live, pinned, AOMMenuBarStatus.pinnedText(pinned))
         }
         let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)
-        MainActor.assumeIsolated { scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned)) }
+        MainActor.assumeIsolated { scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned), stats: pinned.isStat) }
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         button.title = title
@@ -1169,9 +1174,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // the temperature out.
         button.appearsDisabled = false
         let expiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
-        let tips = [live?.spoken, expiryTip].compactMap { $0 }
+        let reading = MainActor.assumeIsolated { StatsReadout.shared.value?.spoken }
+        let tips = [live?.spoken, reading, expiryTip].compactMap { $0 }
         button.toolTip = tips.isEmpty ? nil : tips.joined(separator: " · ")
-        button.setAccessibilityLabel(live.map { "All of MacOS, \($0.spoken)" } ?? "All of MacOS")
+        button.setAccessibilityLabel(["All of MacOS", live?.spoken, reading].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// 7.42.2: the recording's minutes, a mic muted or unmuted, a Focus
@@ -1197,14 +1203,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Minute counts (Focus, a meeting) and values that change without
     /// telling AOM (volume, battery) are read again every 20 s, only while
-    /// one of them is beside the icon.
-    @MainActor private func scheduleLiveStatusRefresh(_ needed: Bool) {
+    /// one of them is beside the icon. A pinned system reading uses the
+    /// same timer at a two-second interval.
+    @MainActor private func scheduleLiveStatusRefresh(_ needed: Bool, stats: Bool = false) {
         guard needed else { liveStatusTimer?.invalidate(); liveStatusTimer = nil; return }
-        guard liveStatusTimer == nil else { return }
-        let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatusIcon() }
+        let interval: TimeInterval = stats ? 2 : 20
+        guard liveStatusTimer?.timeInterval != interval else { return }
+        liveStatusTimer?.invalidate()
+        let timer = Timer(fire: Date().addingTimeInterval(interval), interval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                StatsReadout.shared.refresh()
+                self?.updateStatusIcon()
+            }
         }
-        timer.tolerance = 5
+        timer.tolerance = interval / 5
         RunLoop.main.add(timer, forMode: .common)
         liveStatusTimer = timer
     }

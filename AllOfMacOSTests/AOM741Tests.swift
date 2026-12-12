@@ -101,7 +101,11 @@ final class AOM741Tests: XCTestCase {
                       "the mute button")
         // 7.42.2: the footer's icon buttons became the header's … menu; its 26 × 24 frame is the target.
         XCTAssertTrue(panel.contains("Image(systemName: \"ellipsis.circle\")"))
-        XCTAssertTrue(panel.contains(".frame(width: 26, height: 24)\n                    .contentShape(Rectangle())"))
+        let menu = panel.components(separatedBy: "Button(\"Settings…\", action: onOpenSettings)").last ?? ""
+        let label = menu.components(separatedBy: ".menuStyle(").first ?? ""
+        XCTAssertTrue(label.contains("Text(\"Set Up\")"))
+        XCTAssertTrue(label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .contains(".frame(width: 26, height: 24) .contentShape(Rectangle())"))
     }
 
     // MARK: Menu Bar (M1)

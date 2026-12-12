@@ -40,6 +40,13 @@ class SnapshotPlanTests(unittest.TestCase):
                 self.assertTrue(any(row.startswith(f"{name}-{mode} ") for row in rows))
             self.assertTrue(any(row.startswith(f"tab13-1320x860-{mode} ") for row in rows))
 
+    def test_setup_destinations_are_explicit_previews(self):
+        plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "setup-guide system-stats menu-settings"})
+        rows = self.enumerate(plan)
+        self.assertEqual(len(rows), 6)
+        for flag in ["--aom-preview-setup-guide", "--aom-preview-menubar-tab stats", "--aom-preview-menu-settings"]:
+            self.assertEqual(sum(flag in row for row in rows), 2)
+
     def test_smoke_does_not_launch_unrelated_tools(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "smoke"})
         self.assertEqual({row.split()[0] for row in self.enumerate(plan)},

@@ -123,6 +123,7 @@ struct AOMMenuBarCraftPanel: View {
     let onShowClassicMenu: () -> Void
     var onEditMenu: () -> Void = {}
     var onArrangeIcons: () -> Void = {}
+    var onSetupStats: () -> Void = {}
     var accessory: AnyView? = nil
     var onCommand: (AOMFeatureCommand) -> Void = { $0.run() }
     var onResize: () -> Void = {}
@@ -268,22 +269,27 @@ struct AOMMenuBarCraftPanel: View {
             // 7.42.2 (N07): editing the panel and Settings live here; the
             // footer keeps the window and the full command list.
             Menu {
+                Button("System Stats…", action: onSetupStats)
                 Button("Customize This Panel…", action: onEditMenu)
                 Button("Arrange Menu Bar Icons…", action: onArrangeIcons)
                 Divider()
                 Button("Settings…", action: onOpenSettings)
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
-                    .frame(width: 26, height: 24)
-                    .contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    Text("Set Up").font(AOMFont.callout.weight(.medium))
+                    Image(systemName: "ellipsis.circle")
+                        .font(AOMFont.body)
+                        .foregroundStyle(AOMColor.textGuide)
+                        .frame(width: 26, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Panel options")
-            .help("Customize this panel, arrange icons or open Settings")
+            .accessibilityLabel("Set up the menu bar")
+            .help("Choose system stats, customize this panel or arrange icons")
         }
         .padding(.leading, 4)
     }

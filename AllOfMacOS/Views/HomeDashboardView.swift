@@ -62,6 +62,7 @@ struct AOMHomeView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
     @State private var showsCustomize = false
+    @State private var showsSetupGuide = false
     @State private var directoryQuery = ""
     @State private var focusDirectorySearch = false
     /// 6.7: Workspace opens on Now — what is running, what needs you, what
@@ -126,7 +127,7 @@ struct AOMHomeView: View {
                 // 7.40.2: no permission chips under it — the status line and
                 // Needs Attention said the same missing permissions three times.
                 // 7.34 (Raycast, Linear): Now opens on the launcher field.
-                if showsOverview { workspaceStart }
+                workspaceStart
                 if recording.isRecording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
@@ -226,6 +227,12 @@ struct AOMHomeView: View {
                 .help("New Automation (⌘N)")
             }
         }
+        .aomSetupGuide(isPresented: $showsSetupGuide)
+        .onAppear {
+            if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-setup-guide") {
+                showsSetupGuide = true
+            }
+        }
         .sheet(isPresented: $showsCustomize) {
             WorkspaceCustomizeSheet(layout: layout)
         }
@@ -313,14 +320,34 @@ struct AOMHomeView: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: AOMSpace.x3) {
                 AOMLauncherField().frame(minWidth: 410)
-                workspaceDestinations.fixedSize()
+                setupGuideButton
+                if showsOverview { workspaceDestinations.fixedSize() }
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                AOMLauncherField()
-                workspaceDestinations
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x3) {
+                        AOMLauncherField().frame(minWidth: 410)
+                        setupGuideButton
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        AOMLauncherField()
+                        setupGuideButton
+                    }
+                }
+                if showsOverview { workspaceDestinations }
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var setupGuideButton: some View {
+        Button { showsSetupGuide = true } label: {
+            Label("Setup Guide", systemImage: "book")
+                .labelStyle(.titleAndIcon)
+        }
+        .controlSize(.large)
+        .fixedSize()
+        .help("Find settings for menu bar stats, icons, shortcuts and more")
     }
 
     private var workspaceDestinations: some View {

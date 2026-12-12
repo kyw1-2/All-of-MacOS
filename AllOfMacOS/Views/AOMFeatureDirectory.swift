@@ -49,6 +49,9 @@ enum AOMFeatureSearch {
 extension SettingsCategory {
     var discoveryKeywords: String {
         switch self {
+        case .menuBar:
+            "icons layout weather panel hotkeys system stats cpu memory network 메뉴 막대 아이콘 배치 날씨 패널 단축키 "
+                + AOMSetupRoute.stats.keywords
         case .general: "appearance theme launcher hud modules browser links router 모양 테마 런처 모듈 브라우저 링크"
         case .windows: "window tiling snap swipe dock mission control gestures trackpad 창 타일링 스냅 독 미션 컨트롤 제스처 트랙패드"
         case .input: "input sources language korean english dictation typing 입력 소스 언어 한영 한글 받아쓰기 타자"

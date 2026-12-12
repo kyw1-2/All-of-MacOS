@@ -79,6 +79,7 @@ extension SettingsCategory {
     var identity: AOMIdentity {
         switch self {
         case .general: return .neutral("gearshape.fill")
+        case .menuBar: return AOMMainTab.menuBar.identity
         case .windows: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
         case .input: return .neutral("keyboard.fill")
         case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)

@@ -41,6 +41,13 @@ enum AOMMenuBarPanelSearch {
             scored.append((s, .init(id: "c." + command.id, title: command.title, subtitle: command.category, symbol: command.symbol,
                                     run: later(command.run))))
         }
+        // Keep explicit commands ahead of broad help matches. The guide's
+        // bilingual terms also work here, even when the icon hider is off.
+        for route in AOMSetupRoute.matching(trimmed).prefix(3) {
+            let rank = score(route.destination, query: trimmed) ?? 2
+            scored.append((rank, .init(id: "setup." + route.rawValue, title: route.destination,
+                                       subtitle: route.goal, symbol: route.symbol, run: later { route.open() })))
+        }
         // Ice: a hidden icon comes back into the bar and its menu opens.
         for entry in MenuBarLayoutModel.shared.items where entry.section != .shown {
             let name = entry.item.displayName

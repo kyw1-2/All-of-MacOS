@@ -12,12 +12,13 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     // 7.42 (U-06): General held 48 of 103 rows. Window tiling and the
     // trackpad's window gestures, and typing (input sources, dictation),
     // have panes of their own; the raw values of the rest stay.
-    case general, windows, input, capture, clipboard, automation, ai, shortcuts, permissions, data, about
+    case general, menuBar, windows, input, capture, clipboard, automation, ai, shortcuts, permissions, data, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
+        case .menuBar: "Menu Bar"
         case .windows: "Windows & Gestures"
         case .input: "Typing & Input"
         case .capture: "Capture"
@@ -46,6 +47,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
+        case .menuBar: "menubar.rectangle"
         case .windows: "rectangle.split.2x2"
         case .input: "keyboard"
         case .capture: "camera.viewfinder"
@@ -75,7 +77,7 @@ enum SettingsSearch {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return true }
         let haystack = ([title, subtitle] + keywords).joined(separator: " ").lowercased()
-        return trimmed.split(whereSeparator: { $0 == " " }).allSatisfy { haystack.contains($0) }
+        return trimmed.split(whereSeparator: { $0.isWhitespace }).allSatisfy { haystack.contains($0) }
     }
 }
 
@@ -483,7 +485,7 @@ enum AdvancedSheet: String, Identifiable {
 @MainActor
 enum SettingsCatalog {
     static func items(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
-        generalItems(sheet: sheet) + captureItems() + clipboardItems(sheet: sheet)
+        generalItems(sheet: sheet) + menuBarItems() + captureItems() + clipboardItems(sheet: sheet)
             + automationItems(sheet: sheet) + permissionItems(sheet: sheet)
             + aiItems() + dataItems(sheet: sheet) + aboutItems()
     }
@@ -526,7 +528,7 @@ enum SettingsCatalog {
     /// Groups inside each category, in display order of first appearance.
     /// Titles are sentence case like every section title (c.2).
     private static let groups: [String: String] = [
-        "launchAtLogin": "Startup", "showMenuBarIcon": "Startup",
+        "launchAtLogin": "Startup",
         "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
         "translucentLevel": "Appearance",
         "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
@@ -536,7 +538,7 @@ enum SettingsCatalog {
         "linkRules": "Links",
         // 7.28
         "windowDim": "Focus and Presenting", "presenter": "Focus and Presenting", "scratchpad": "Focus and Presenting",
-        "panelCalendar": "Menu Bar Panel", "connectionAlerts": "Connections and Devices",
+        "connectionAlerts": "Connections and Devices",
         // The window-tiling rows mirror the Window Tiling page and use its
         // row names, in boxes of 8 rows or fewer (e.2).
         "titleBarSnap": "Window Tiling", "titleBarSnapGrid": "Window Tiling", "titleBarSnapAlmost": "Window Tiling",
@@ -582,7 +584,6 @@ enum SettingsCatalog {
             item("translucentLevel", .general, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle shows a little of the desktop; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }))),
             item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
             item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
-            item("showMenuBarIcon", .general, "Menu bar icon", "Keep quick controls in the menu bar", ["메뉴바", "menubar", "아이콘"], AnyView(HubToggleRow(icon: "menubar.rectangle", tint: .purple, title: "Menu bar icon", subtitle: "", key: "showMenuBarIcon", fallback: true))),
             // 7.8: the launcher's theme (Raycast), opacity and material.
             item("launcherTheme", .general, "Launcher theme", "Colors of the ⌥Space launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], AnyView(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
@@ -593,13 +594,11 @@ enum SettingsCatalog {
             // 7.3: module switches.
             item("modules", .general, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),
             // Per-app input sources (Input Source Pro parity).
-            item("sensors", .general, "Hardware sensors", "Menu bar readings and hardware alerts", ["sensor", "fan", "온도", "충전"], AnyView(SensorSettingsView().padding())),
             item("dictation", .input, "Dictation", "Speak into the focused field using on-device recognition", ["voice", "microphone", "받아쓰기"], AnyView(DictationSettingsView())),
-            // 7.28 (DeepSeek roadmap-16): dimming, presenting, the scratchpad, the panel's month, connections.
+            // 7.28 (DeepSeek roadmap-16): dimming, presenting, the scratchpad, connections.
             item("windowDim", .general, "Dim behind the front window", "Everything but the window you're in gets darker", ["hazeover", "dim", "focus", "창 딤", "어둡게", "집중"], AnyView(WindowDimSettingsView())),
             item("presenter", .general, "Presenting", "Draw on screen, spotlight or highlight the pointer", ["presentify", "draw", "annotate", "spotlight", "pointer", "발표", "필기", "스포트라이트"], AnyView(PresenterSettingsView())),
             item("scratchpad", .general, "Scratchpad", "Notes at the edge of the screen", ["sidenotes", "notes", "memo", "scratch", "메모", "스크래치"], AnyView(ScratchpadSettingsView())),
-            item("panelCalendar", .general, "Month and world clocks", "A month and other cities' time in the menu bar panel", ["dato", "calendar", "world clock", "time zone", "달력", "캘린더", "세계 시계"], AnyView(PanelCalendarSettingsView())),
             item("connectionAlerts", .general, "Connections and devices", "New-connection alerts, Bluetooth batteries, 2FA codes and linked items", ["little snitch", "firewall", "airbuddy", "battery", "2fa", "totp", "hookmark", "방화벽", "배터리", "인증"], AnyView(ConnectionAlertsSettingsView())),
             item("inputSourcesSwitch", .input, "Switch input sources by app", "Each app types in the input source you choose", ["input source", "입력 소스", "한영", "한/영", "한글", "영어", "korean", "english", "keyboard", "자판", "input source pro"], AnyView(InputSourcesSwitchRow())),
             item("inputSourcesBadge", .input, "Show the input source when it changes", "A 한 or A badge beside the cursor", ["input source", "입력 소스", "한영", "한/영", "badge", "배지", "indicator", "표시", "cursor", "커서", "input source pro", "showyedge"], AnyView(InputSourcesBadgeRow())),
@@ -836,18 +835,14 @@ struct SettingsHubView: View {
         catalog.isEmpty ? SettingsCatalog.items(sheet: $sheet) : catalog
     }
 
-    private var filtered: [SettingItem] {
-        allItems.filter {
-            SettingsSearch.matches(query: query, title: $0.title, subtitle: $0.subtitle, keywords: $0.keywords + [$0.category.title, $0.category.sidebarTitle])
-        }
-    }
-
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var visibleSections: [SettingsSectionGroup] {
-        let pool = isSearching ? filtered : filtered.filter { $0.category == category }
+        let pool = allItems.filter { row in
+            isSearching ? row.matchesSettingsQuery(query) : row.category == category
+        }
         return SettingsCategory.allCases.compactMap { cat in
             let rows = pool.filter { $0.category == cat }
             return rows.isEmpty ? nil : SettingsSectionGroup(category: cat, items: rows)
@@ -939,12 +934,22 @@ struct SettingsHubView: View {
         } detail: {
             detailPane
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Search")
+        .searchable(text: $query, placement: .sidebar, prompt: "Search Settings")
+        .searchSuggestions {
+            if !isSearching {
+                ForEach(SettingsSearch.suggestions, id: \.self) { term in
+                    Text(term).searchCompletion(term)
+                }
+            }
+        }
         .onAppear { if catalog.isEmpty { catalog = SettingsCatalog.items(sheet: $sheet) } }
         .onAppear {
             // 7.36 (§14): Settings opens where it was left, with its way back
             // to the results. Isolated previews always open on General.
-            guard !PresetManager.isUIPreview else { return }
+            guard !PresetManager.isUIPreview else {
+                if ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-settings") { category = .menuBar }
+                return
+            }
             if let last = SettingsCategory(rawValue: storedCategory) { category = last }
             if !storedReturnQuery.isEmpty { returnQuery = storedReturnQuery }
         }
@@ -968,8 +973,9 @@ struct SettingsHubView: View {
                     Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
                         AOMAppIcon(cat.identity, size: AOMIcon.identityRow)
                     }
-                    .help(cat.title)
+                    .help("\(cat.title)\n\(cat.purpose)")
                     .accessibilityLabel(cat.title)
+                    .accessibilityHint(cat.purpose)
                     Spacer(minLength: 0)
                     if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
                 }
@@ -991,6 +997,7 @@ struct SettingsHubView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(AOMColor.canvas)
             .navigationTitle(isSearching ? "Search Results" : category.title)
+            .navigationSubtitle(isSearching ? "" : category.purpose)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     if let returnQuery, !isSearching {
@@ -1027,7 +1034,19 @@ struct SettingsHubView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if visibleSections.isEmpty {
-            ContentUnavailableView.search(text: query)
+            VStack(spacing: AOMSpace.x4) {
+                ContentUnavailableView.search(text: query)
+                    .fixedSize(horizontal: false, vertical: true)
+                Menu("Try Another Search") {
+                    ForEach(SettingsSearch.suggestions, id: \.self) { term in
+                        Button(term) { query = term }
+                    }
+                }
+                .fixedSize()
+                Button("Clear Search") { query = "" }
+                    .buttonStyle(.link)
+            }
+            .frame(maxHeight: .infinity)
         } else {
             ScrollViewReader { proxy in
             ScrollView {

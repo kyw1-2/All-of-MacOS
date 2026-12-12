@@ -72,6 +72,14 @@ enum AOMMenuBarStatus {
     /// The value kept beside the icon whatever runs.
     enum Pinned: String, CaseIterable, Identifiable {
         case none, weather, shelf, volume, battery
+        case cpu, memory, cpuAndMemory, network
+
+        var isStat: Bool {
+            switch self {
+            case .cpu, .memory, .cpuAndMemory, .network: true
+            default: false
+            }
+        }
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -80,10 +88,15 @@ enum AOMMenuBarStatus {
             case .shelf: "Drop Shelf items"
             case .volume: "Volume"
             case .battery: "Battery"
+            case .cpu: "CPU usage"
+            case .memory: "Memory usage"
+            case .cpuAndMemory: "CPU and memory"
+            case .network: "Network speed"
             }
         }
     }
 
+    static let previousKey = "AOMBeforeSystemStats"
     static let pinnedKey = "AOMMenuBarPinnedValue"
     static let showsLiveKey = "AOMMenuBarShowsLiveStatus"
 
@@ -101,6 +114,9 @@ enum AOMMenuBarStatus {
     }
 
     @MainActor static func setPinned(_ choice: Pinned) {
+        if choice.isStat, !pinned.isStat {
+            UserDefaults.standard.set(pinned.rawValue, forKey: previousKey)
+        }
         UserDefaults.standard.set(choice == .weather ? Pinned.none.rawValue : choice.rawValue, forKey: pinnedKey)
         if choice == .weather {
             _ = AOMModuleSwitches.shared.set(.weather, on: true)
@@ -144,6 +160,8 @@ enum AOMMenuBarStatus {
 
     @MainActor static func pinnedText(_ choice: Pinned) -> String? {
         switch choice {
+        case .cpu, .memory, .cpuAndMemory, .network:
+            return StatsReadout.shared.value?.text
         case .none: return nil
         case .weather: return MenuBarWeather.shared.combinedText
         case .shelf:
@@ -164,7 +182,7 @@ enum AOMMenuBarStatus {
     static func needsTimer(live: Live?, pinned: Pinned) -> Bool {
         switch live {
         case .recording, .meeting, .focus: return true
-        default: return pinned == .volume || pinned == .battery || pinned == .shelf
+        default: return pinned.isStat || pinned == .volume || pinned == .battery || pinned == .shelf
         }
     }
 }
