@@ -244,6 +244,12 @@ struct AOMSidebar: View, Equatable {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            sidebar(short: geometry.size.height < 710)
+        }
+    }
+
+    private func sidebar(short: Bool) -> some View {
         List(selection: selection) {
             navigationItem(.home)
             // 7.14 (mock-up M02, Linear/Things): up to six pinned pages under
@@ -269,8 +275,27 @@ struct AOMSidebar: View, Equatable {
         // System Settings › Appearance (HIG Sidebars), so no override here.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                AOMSidebarHeader(engineOn: engineOn) { appState.toggleGlobalEnabled() }
-                AOMSidebarSearchButton(keys: paletteKeys, showingCommandPalette: $showingCommandPalette)
+                if short {
+                    HStack(spacing: AOMSpace.x2) {
+                        Button { AOMLauncherController.shared.show() } label: {
+                            Label("Launcher", systemImage: "magnifyingglass")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Search apps and commands")
+                        Spacer(minLength: AOMSpace.x1)
+                        Toggle(engineOn ? "On" : "Paused", isOn: Binding(get: { engineOn }, set: { on in
+                            if on != engineOn { appState.toggleGlobalEnabled() }
+                        }))
+                        .toggleStyle(.switch).controlSize(.mini)
+                        .accessibilityLabel("AOM running")
+                        .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
+                    }
+                    .padding(.horizontal, AOMSpace.x3)
+                    .padding(.vertical, AOMSpace.x1)
+                } else {
+                    AOMSidebarHeader(engineOn: engineOn) { appState.toggleGlobalEnabled() }
+                    AOMSidebarSearchButton(keys: paletteKeys, showingCommandPalette: $showingCommandPalette)
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

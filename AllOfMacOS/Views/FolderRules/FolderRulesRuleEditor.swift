@@ -19,8 +19,10 @@ struct FolderRulesRuleEditor: View {
         if let rule = model.draft {
             AOMPage(maxWidth: AOMSize.readableWidth) {
                 AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), active: savedEnabled(rule), identity: false) {
-                    Button("Preview", action: showPreview)
-                        .help("Show what the rule would act on now, changing nothing (⌥⌘I)")
+                    if !model.showsInlinePreview && model.turnOnPreview == nil {
+                        Button("Preview", action: showPreview)
+                            .help("Show what the rule would act on now, changing nothing (⌥⌘I)")
+                    }
                     Toggle("Rule", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
                         .labelsHidden()
                         .toggleStyle(.switch)

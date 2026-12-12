@@ -73,8 +73,7 @@ extension QuickCommandPalette {
             // Fade and settle by 6 pt; content never scales (7.0 craft rules).
             .offset(y: appeared || Self.reducesMotion ? 0 : -6)
             .opacity(appeared ? 1 : 0)
-            // The panel keeps its size; below a small launcher it is clear.
-            .frame(width: size.width, height: size.height, alignment: .top)
+            .frame(width: size.width, height: host == .launcher ? shownHeight : size.height, alignment: .top)
             .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
         }
         .background(PaletteNavigationKeys(handle: { event in
@@ -83,9 +82,8 @@ extension QuickCommandPalette {
             commandFlagsChanged(flags)
         }))
         .aomAnimation(.quick, value: showsActions)
-        .onChange(of: isCompact) { _, _ in
-            // The shadow follows the launcher's new outline.
-            if host == .launcher { AOMLauncherController.shared.refreshShadow() }
+        .onChange(of: shownHeight, initial: true) { _, height in
+            if host == .launcher { AOMLauncherController.shared.fitContent(height) }
         }
         .onAppear {
             appear()
@@ -305,7 +303,7 @@ extension QuickCommandPalette {
         HardwareCareModel.shared.refreshBattery()
         if let initialRoute, navigation.isRoot { push(initialRoute) }
         if let initialQuery, !initialQuery.isEmpty, navigation.isRoot { query = initialQuery }
-        session.begin()
+        session.begin(frontApp: host == .launcher ? AOMLauncherController.shared.frontApp : nil)
         PaletteApplications.prewarm()
         recentFiles.start()
         appear72()

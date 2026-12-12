@@ -45,14 +45,14 @@ final class PaletteSession: ObservableObject {
         return nil
     }
 
-    func begin() {
+    func begin(frontApp: NSRunningApplication? = nil) {
         guard tasks.isEmpty else { return }
         if PresetManager.isUIPreview {
             loadPreviewSamples()
             return
         }
         guard !AOMSupportDirectory.isRunningTests else { return }
-        if let app = Self.previousApp() {
+        if let app = frontApp ?? Self.previousApp() {
             let version = app.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
             let target = TargetApp(pid: app.processIdentifier, name: app.localizedName ?? "App", bundleID: app.bundleIdentifier,
                                    version: version, url: app.bundleURL)

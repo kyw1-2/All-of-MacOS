@@ -125,10 +125,11 @@ struct TextActionsPage: View {
             }
             Section("Actions") {
                 ForEach(settings.actions) { action in
-                    AOMListRow(action.id.title, detail: Self.rowDetail(action), dimmed: !action.isOn) {
+                    AOMListRow(action.id.title, detail: Self.rowDetail(action), dimmed: !settings.isOn || !action.isOn) {
                         Image(systemName: action.id.symbol)
                     } trailing: {
                         Toggle(action.id.title, isOn: switchBinding(action.id))
+                            .disabled(!settings.isOn)
                             .labelsHidden()
                             .toggleStyle(.switch)
                             .controlSize(.mini)
@@ -151,7 +152,7 @@ struct TextActionsPage: View {
                     }
                     .tag(TextActionsPageItem.action(action.id))
                     .contextMenu {
-                        Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }
+                        Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }.disabled(!settings.isOn)
                         Button("Move Up") { move(action.id, by: -1) }.disabled(!canMove(action.id, by: -1))
                         Button("Move Down") { move(action.id, by: 1) }.disabled(!canMove(action.id, by: 1))
                     }

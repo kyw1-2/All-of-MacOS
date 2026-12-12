@@ -35,6 +35,13 @@ enum DisplayMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
 
+        if DisplayPreview.shared.source != nil {
+            let stop = NSMenuItem(title: "Stop Display Preview", action: #selector(DisplayPreview.stopFromMenu(_:)), keyEquivalent: "")
+            stop.target = DisplayPreview.shared
+            submenu.addItem(stop)
+            submenu.addItem(.separator())
+        }
+
         for (index, display) in displays.enumerated() {
             if index > 0 { submenu.addItem(.separator()) }
             submenu.addItem(displayHeader(display))
@@ -278,7 +285,7 @@ enum DisplayMenu {
             entry.target = DisplayMenuAction.shared
             entry.representedObject = RefreshRequest(displayID: display.displayID, rate: hz)
             if abs(hz - current.refreshRate) < 0.005 { entry.state = .on }
-            entry.isEnabled = selectable
+            entry.isEnabled = selectable && hz > 0 && hz.isFinite
             submenu.addItem(entry)
         }
         item.submenu = submenu

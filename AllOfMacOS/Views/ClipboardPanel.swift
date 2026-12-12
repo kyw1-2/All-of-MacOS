@@ -687,24 +687,16 @@ final class ClipboardPanelController {
         state.status = "History erased. Pinned items were kept — Undo Delete brings the rest back."
     }
 
-    private var pauseTask: Task<Void, Never>?
     func togglePause() {
-        pauseTask?.cancel()
-        store.paused.toggle()
+        if store.paused { store.resume() } else { store.pause() }
         state.status = store.paused ? "Clipboard history paused." : "Clipboard history resumed."
     }
 
     /// Paste's "Pause Paste ▸" durations. `nil` pauses until resumed.
     func pause(for minutes: Int?) {
-        pauseTask?.cancel()
-        store.paused = true
+        store.pause(for: (minutes ?? 0) * 60)
         guard let minutes else { state.status = "Clipboard history paused."; return }
         state.status = "Clipboard history paused for \(minutes >= 60 ? "\(minutes / 60) hour\(minutes >= 120 ? "s" : "")" : "\(minutes) minutes")."
-        pauseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(minutes * 60))
-            guard !Task.isCancelled, let self, self.store.paused else { return }
-            self.store.paused = false
-        }
     }
 
     func openSettings() {

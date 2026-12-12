@@ -11,6 +11,7 @@ struct ClipboardPanelView: View {
     @ObservedObject var state: ClipboardPanelState
     let controller: ClipboardPanelController
     @FocusState private var searchFocused: Bool
+    @State private var confirmRecovery = false
     @State private var boardPendingDeletion: ClipboardPinboard?
     /// The pinboard tab a card is being dragged over (design-3.4.0 #99).
     @State private var dropTargetTab: String?
@@ -30,7 +31,24 @@ struct ClipboardPanelView: View {
             if state.searchExpanded {
                 searchSuggestions
             }
-            if store.storageStatus == .transientFailure && !entries.isEmpty {
+            if store.storageStatus == .unreadableArchive {
+                HStack(spacing: AOMSpace.x2) {
+                    Label("History isn’t saving. The original file is unreadable.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(AOMColor.warningText)
+                    Spacer()
+                    Button("Recover Storage…") { confirmRecovery = true }
+                        .confirmationDialog("Recover Clipboard Storage?", isPresented: $confirmRecovery, titleVisibility: .visible) {
+                            Button("Archive Unreadable File and Resume", role: .destructive) {
+                                Task { await store.recoverStorage() }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("AOM keeps the unreadable file under a new name and starts a new history.")
+                        }
+                }
+                .padding(.horizontal, Self.shelfInset)
+                .padding(.bottom, AOMSpace.x1)
+            } else if store.storageStatus == .transientFailure && (!entries.isEmpty || isFiltering || state.board != nil) {
                 ClipboardLockNotice(store: store, compact: true)
                     .padding(.horizontal, Self.shelfInset)
                     .padding(.bottom, AOMSpace.x1)

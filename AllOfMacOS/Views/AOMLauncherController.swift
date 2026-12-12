@@ -160,6 +160,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // Raycast's "auto-switch input source": type commands in English.
         // A hotkey's command that never shows the panel leaves it alone.
         if runItem == nil { PaletteInputSource.switchToEnglish() }
+        let oldTarget = frontApp
         let own = ProcessInfo.processInfo.processIdentifier
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != own {
             previousApp = front
@@ -170,13 +171,16 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         panelSize = Self.size(fitting: Self.screenUnderPointer()?.visibleFrame ?? CGRect(origin: .zero, size: Self.size))
         teardown?.cancel()
         teardown = nil
-        if Self.reusesKept(now: ProcessInfo.processInfo.systemUptime, keptUntil: keptUntil, hasContent: panel.contentView != nil,
+        // A menu command and Copy Link belong to the app that opened the panel.
+        if let oldTarget, oldTarget == frontApp, !oldTarget.isTerminated,
+           Self.reusesKept(now: ProcessInfo.processInfo.systemUptime, keptUntil: keptUntil, hasContent: panel.contentView != nil,
                            startFresh: startFresh, initialRoute: initialRoute != nil || initialQuery != nil, hotkey: runItem != nil) {
             // The screen as it was left (7.11).
             if PresetManager.isUIPreview { NSLog("AOM launcher: shown again as it was") }
             panel.contentView?.frame = NSRect(origin: .zero, size: panelSize)
             panel.appearance = AOMLauncherAppearance.shared.shown.appearance
             place(panel)
+            if let contentHeight { fitContent(contentHeight) }
             panel.alphaValue = 0
             if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
             panel.makeKeyAndOrderFront(nil)
@@ -198,7 +202,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                                 initialQuery: initialQuery)
                 .environmentObject(appState)
         }
+        contentHeight = nil
         let hosting = NSHostingView(rootView: root)
+        hosting.sizingOptions = []
         hosting.frame = NSRect(origin: .zero, size: panelSize)
         panel.contentView = hosting
         panel.appearance = AOMLauncherAppearance.shared.shown.appearance
@@ -341,6 +347,21 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private static func screenUnderPointer() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    }
+
+    private var contentHeight: CGFloat?
+
+    static func fittingFrame(_ frame: CGRect, content: CGFloat, maximum: CGFloat) -> CGRect {
+        let height = min(maximum, max(1, content.rounded(.up)))
+        return CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+    }
+
+    func fitContent(_ height: CGFloat) {
+        guard let panel else { return }
+        contentHeight = height
+        let frame = Self.fittingFrame(panel.frame, content: height, maximum: panelSize.height)
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        refreshShadow()
     }
 
     private func place(_ panel: NSPanel) {

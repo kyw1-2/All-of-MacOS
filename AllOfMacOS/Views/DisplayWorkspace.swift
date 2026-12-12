@@ -124,7 +124,7 @@ private struct DisplayWorkspaceRow: View {
 /// One explicit, silent preview. A new stream owns a fresh ticket even if
 /// the same display is chosen again during a permission prompt.
 @MainActor
-private final class DisplayPreview: NSObject, ObservableObject, NSWindowDelegate {
+final class DisplayPreview: NSObject, ObservableObject, NSWindowDelegate {
     static let shared = DisplayPreview()
     @Published private(set) var source: CGDirectDisplayID?
     @Published private(set) var ready = false
@@ -192,6 +192,8 @@ private final class DisplayPreview: NSObject, ObservableObject, NSWindowDelegate
             }
         }
     }
+
+    @objc func stopFromMenu(_ sender: NSMenuItem) { stop() }
 
     @objc func checkSource() {
         guard let source else { return }

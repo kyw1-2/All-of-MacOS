@@ -106,6 +106,8 @@ struct TextActionsBarDetail: View {
                 AOMToggleRow("Show action names", detail: "Names next to the icons", isOn: $settings.showsNames)
             }
 
+            .aomDependentRows(enabled: settings.isOn)
+
             AOMSection("Apps That Hide Their Selection",
                        footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
                 AOMToggleRow("Use Copy to read the selection",
@@ -113,6 +115,8 @@ struct TextActionsBarDetail: View {
                              help: "Only when an app shares nothing, never in password fields or under secure keyboard entry. File selections in Finder are ignored.",
                              isOn: $settings.readsWithCopy)
             }
+
+            .aomDependentRows(enabled: settings.isOn)
 
             AOMSection("Shortcut") {
                 AOMSettingRow("Show Text Actions", detail: shortcutDetail) {
@@ -174,15 +178,21 @@ struct TextActionDetail: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            AOMPageHeader(id.title, subtitle: id.detail, active: settings.isOn(id), identity: false) {
+            AOMPageHeader(id.title, subtitle: id.detail, active: settings.isOn && settings.isOn(id), identity: false) {
                 Toggle(id.title, isOn: isOn)
+                    .disabled(!settings.isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .help(settings.isOn(id) ? "Leave \(id.title) off the bar" : "Put \(id.title) on the bar")
                     .accessibilityLabel(id.title)
             }
+            if !settings.isOn {
+                AOMNotice(.info, "Text Actions is off", detail: "The saved options apply when you turn on the Selection Bar.") {
+                    Button("Turn On") { settings.isOn = true }
+                }
+            }
             if let stage { stage }
-            options
+            options.aomDependentRows(enabled: settings.isOn)
         }
     }
 

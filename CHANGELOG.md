@@ -6,8 +6,13 @@
 - Menu Bar has direct section tabs and named icons. Select an icon to see its actions under the map. The layout scan no longer stops at 90 processes and reports unfinished reads. Restore Default is a draft until Apply, and the preview and panel share their quick-action order.
 - System Tools › Display has a card per screen with points, pixels, refresh rate, brightness and controls. Displays also opens from the panel footer. Picture in Picture previews one physical screen in a floating, resizable window. It excludes AOM windows and audio. Use Stop Preview in Display when Click Through is on.
 - Activity shows the date range, partial periods and the event limit. Audio distinguishes saved channels from live output. Settings finds category names and uses the same capture history choices as Capture.
+- Short windows put the launcher and the engine on one line. Focus presets include minutes, Text Actions marks inactive controls and Folder Rules keeps one preview action.
 
 ### Fixed
+
+- Changing the front app opens a fresh launcher session. The compact launcher's actual window follows its content height.
+- Timed Mute leaves manual mutes alone and no longer writes over a volume adjustment with delayed fade steps.
+- The clipboard shelf offers recovery for an unreadable archive. The shelf and Studio share one pause timer. Reset Preferences discards stale slider values.
 
 - Esc in another app no longer ends a recording. Timed region captures use the same delay path.
 - Edited clipboard items retain their expiry and single-use policy. The panel drops stale paste targets and checks the pasteboard before suggesting a manual paste.

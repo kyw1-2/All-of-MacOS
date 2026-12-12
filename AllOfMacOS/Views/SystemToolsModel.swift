@@ -275,7 +275,7 @@ final class SystemToolsModel: ObservableObject {
         // Without hardware brightness, no software dim means full brightness.
         let main = CGMainDisplayID()
         let level = DisplayControlService.supportsHardwareBrightness(main)
-            ? DisplayControlService.brightness(main) : (DisplayControlService.softwareDim(main) ?? 1)
+            ? DisplayControlService.combinedBrightness(main) : (DisplayControlService.softwareDim(main) ?? 1)
         if let text = DisplaySoundState.percentText(level) { next[.brightness] = .value(text) }
         let timer = SleepTimerService.shared
         next[.sleepTimer] = timer.isActive ? .on("At " + (timer.firesAt?.formatted(date: .omitted, time: .shortened) ?? "")) : .off()
@@ -843,12 +843,25 @@ final class SystemToolsModel: ObservableObject {
         for display in displays {
             let id = display.displayID
             let hardware = DisplayControlService.supportsHardwareBrightness(id)
-            let current = DisplayControlService.brightness(id)
+            let current = DisplayControlService.combinedBrightness(id) ?? (hardware ? nil : 1)
             menu.addItem(headerItem(display.name + (hardware ? "" : " (software dim)")))
             for percent in DisplaySoundState.brightnessPresets {
                 let item = SystemToolMenuItem(title: "\(percent)%") {
-                    if DisplayControlService.setBrightness(id, Float(percent) / 100) { self.succeed(.brightness, "\(display.name): \(percent)% brightness") }
-                    else { self.fail(.brightness, "Brightness Not Changed", "\(display.name) refused the brightness change.") }
+                    guard DisplayControlService.displayUUID(id) == display.id else {
+                        self.fail(.brightness, "Display Changed", "Open the menu again.")
+                        return
+                    }
+                    DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { ok in
+                        DispatchQueue.main.async {
+                            guard DisplayControlService.displayUUID(id) == display.id else { return }
+                            if ok {
+                                let measured = DisplayControlService.combinedBrightness(id) ?? Float(percent) / 100
+                                self.succeed(.brightness, "\(display.name): \(Int((measured * 100).rounded()))% brightness")
+                            } else {
+                                self.fail(.brightness, "Brightness Not Changed", "Refresh the display and try again.")
+                            }
+                        }
+                    }
                 }
                 if let current, Int((current * 100).rounded()) == percent { item.state = .on }
                 menu.addItem(item)

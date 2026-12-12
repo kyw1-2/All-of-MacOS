@@ -65,6 +65,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     /// Apps that played within the last minute stay listed (SoundSource).
     private var lastActive: [String: Date] = [:]
     private var timedMutes: [String: DispatchWorkItem] = [:]
+    private var muteOwners: [String: UUID] = [:]
     @Published private(set) var timedMuteEnds: [String: Date] = [:]
     @Published var eqGains: [Float] = AudioEQ.presets["Flat"]!
     @Published var eqEnabled: Bool {
@@ -334,39 +335,39 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         requestReload()
     }
 
-    /// SoundSource's Timed Mute: silence an app for a while (ads), then fade
-    /// it back in over about a second.
+    /// Only a mute applied by this timer may be released by it. An extension
+    /// gets a new ticket, so even an already enqueued callback is harmless.
     func timedMute(bundleID: String, seconds: TimeInterval) {
-        guard #available(macOS 14.2, *), !bundleID.isEmpty, seconds > 0 else { return }
+        guard #available(macOS 14.2, *), soundEnabled, !bundleID.isEmpty, seconds.isFinite, seconds > 0 else { return }
+        let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
+        if muted && muteOwners[bundleID] == nil { return }
+        if !muted && !toggleMute(bundleID: bundleID) { return }
         timedMutes[bundleID]?.cancel()
-        let defaults = UserDefaults.standard
-        if !defaults.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) { _ = toggleMute(bundleID: bundleID) }
+        let ticket = UUID()
+        muteOwners[bundleID] = ticket
         timedMuteEnds[bundleID] = Date().addingTimeInterval(seconds)
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.endTimedMute(bundleID: bundleID) }
+            MainActor.assumeIsolated {
+                guard let self, self.muteOwners[bundleID] == ticket else { return }
+                self.cancelTimedMute(bundleID: bundleID)
+            }
         }
         timedMutes[bundleID] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    func cancelTimedMute(bundleID: String) {
-        guard timedMutes[bundleID] != nil else { return }
+    private func discardTimedMute(_ bundleID: String) {
+        guard muteOwners.removeValue(forKey: bundleID) != nil else { return }
         timedMutes.removeValue(forKey: bundleID)?.cancel()
-        endTimedMute(bundleID: bundleID)
+        timedMuteEnds.removeValue(forKey: bundleID)
     }
 
-    private func endTimedMute(bundleID: String) {
-        guard #available(macOS 14.2, *) else { return }
-        timedMutes.removeValue(forKey: bundleID)
-        timedMuteEnds.removeValue(forKey: bundleID)
-        let target = AppAudioEngine.storedGain(bundleID: bundleID)
-        // Fade in: start silent, unmute, then step back to the saved volume.
-        _ = AppAudioPreferences.setGain(0, bundleID: bundleID)
-        if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) { _ = toggleMute(bundleID: bundleID) }
-        for step in 1...10 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.1) { [weak self] in
-                MainActor.assumeIsolated { self?.setGain(target * Float(step) / 10, bundleID: bundleID) }
-            }
+    func cancelTimedMute(bundleID: String) {
+        guard muteOwners[bundleID] != nil else { return }
+        discardTimedMute(bundleID)
+        // A timer owns the mute bit only, never the user's gain or overdrive.
+        if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) {
+            _ = toggleMute(bundleID: bundleID)
         }
     }
 
@@ -424,6 +425,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     func perform(_ action: TriggerAction) -> Bool {
         guard #available(macOS 14.2, *) else { return false }
         if action.actionType == .toggleMuteAllApps {
+            for id in Array(muteOwners.keys) { cancelTimedMute(bundleID: id) }
             if let saved = muteSnapshot {
                 for (bundle, muted) in saved { UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundle)) }
                 muteSnapshot = nil
@@ -455,7 +457,9 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         case .setAppAudioOutput:
             let uid = action.parameters.audioOutputUID ?? ""
             engine.setRoute(uid: uid.isEmpty ? nil : uid, bundleID: bundleID)
-        default: defaults.set(!defaults.bool(forKey: muteKey), forKey: muteKey)
+        default:
+            discardTimedMute(bundleID)
+            defaults.set(!defaults.bool(forKey: muteKey), forKey: muteKey)
         }
         for app in engine.runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
             if !engine.setGain(AppAudioEngine.storedGain(bundleID: bundleID), muted: defaults.bool(forKey: muteKey), pid: app.pid) {
@@ -570,6 +574,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     func toggleMute(bundleID: String) -> Bool {
         guard #available(macOS 14.2, *), bundleID != Bundle.main.bundleIdentifier,
               AppAudioPreferences.toggleMute(bundleID: bundleID) != nil else { return false }
+        discardTimedMute(bundleID)
         AppAudioEngine.shared.refreshGainAndMute(bundleID: bundleID)
         reloadApps()
         return true

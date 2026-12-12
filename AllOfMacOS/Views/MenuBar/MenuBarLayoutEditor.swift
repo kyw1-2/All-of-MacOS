@@ -184,7 +184,7 @@ struct MenuBarLayoutEditor: View {
                 .toggleStyle(.checkbox)
                 .help("Show app names and locked items beside the icons")
             presetMenu
-            if model.lastScanComplete || model.lastRefresh == nil {
+            if !hiderOn || model.lastScanComplete || model.lastRefresh == nil {
                 Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .controlSize(.small)
                     .disabled(model.busy)

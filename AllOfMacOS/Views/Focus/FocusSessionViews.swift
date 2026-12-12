@@ -121,9 +121,9 @@ struct FocusLengthPicker: View {
                     }
                 })) {
                 ForEach(FocusLengthPreset.all) { preset in
-                    Text(preset.title).tag(preset.id).accessibilityLabel(preset.accessibilityTitle)
+                    Text("\(preset.focusMinutes)m / \(preset.breakMinutes)m").tag(preset.id).accessibilityLabel(preset.accessibilityTitle)
                 }
-                Text(plan.preset == nil ? "Custom · \(plan.focusMinutes)/\(plan.breakMinutes)" : "Custom…").tag("custom")
+                Text(plan.preset == nil ? "Custom · \(plan.focusMinutes)m / \(plan.breakMinutes)m" : "Custom…").tag("custom")
             }
             .aomSegmented()
             .labelsHidden()

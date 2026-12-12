@@ -235,6 +235,7 @@ final class ClipboardStore: ObservableObject {
             pauseTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
                 DispatchQueue.main.async {
                     guard let self else { timer.invalidate(); return }
+                    guard self.pauseTimer === timer else { timer.invalidate(); return }
                     if self.pauseRemainingSeconds > 1 {
                         self.pauseRemainingSeconds -= 1
                     } else {

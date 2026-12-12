@@ -353,6 +353,11 @@ struct HubSliderRow: View {
                 }), in: range, step: step > 0 ? step : nil, format: { label($0) })
                 .labelsHidden()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in
+            if let liveValue, liveValue != aomSettingDouble(key, fallback).wrappedValue {
+                self.liveValue = nil
+            }
+        }
     }
 }
 

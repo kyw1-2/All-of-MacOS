@@ -105,6 +105,28 @@ final class AOMIntegratedReviewTests: XCTestCase {
         XCTAssertEqual(result.partialApps, 0)
     }
 
+    func testLauncherKeepsTopEdgeAndDoesNotInterceptTheSpaceBelow() {
+        let base = CGRect(x: 10, y: 20, width: 760, height: 500)
+        let small = AOMLauncherController.fittingFrame(base, content: 380, maximum: 500)
+        XCTAssertEqual(small.maxY, base.maxY)
+        XCTAssertEqual(small.height, 380)
+        XCTAssertEqual(AOMLauncherController.fittingFrame(small, content: 500, maximum: 500), base)
+    }
+
+    func testUnschedulingThePauseCannotResumeANewerOne() async {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let store = ClipboardStore(directory: path)
+        await store.ready()
+        store.pause(for: 60)
+        XCTAssertEqual(store.pauseRemainingSeconds, 60)
+        store.resume()
+        store.pause()
+        XCTAssertTrue(store.paused)
+        XCTAssertEqual(store.pauseRemainingSeconds, 0)
+        store.resume()
+    }
+
     func testRateLabels() {
         XCTAssertEqual(DisplayModeOption.rateText(59.94), "59.94 Hz")
         XCTAssertEqual(DisplayModeOption.rateText(60), "60 Hz")
