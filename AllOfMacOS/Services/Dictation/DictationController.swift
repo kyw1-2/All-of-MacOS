@@ -89,6 +89,8 @@ final class DictationController: ObservableObject {
     private var hotkey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var activationObserver: NSObjectProtocol?
+    /// The input device changed (AirPods, a dock, sleep): AVAudioEngine stops and the recognizer hears silence.
+    private var configurationObserver: NSObjectProtocol?
 
     func refreshShortcut() {
         unregisterShortcut()
@@ -234,6 +236,10 @@ final class DictationController: ObservableObject {
                     return
                 }
                 self.engine = engine
+                configurationObserver = NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.failed(DictationError.inputChanged, id: id) }
+                }
                 try engine.start()
                 if self.id == id, !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
             } catch { failed(error, id: id) }
@@ -329,6 +335,8 @@ final class DictationController: ObservableObject {
     }
 
     private func stopCapture() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
         guard let engine else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
