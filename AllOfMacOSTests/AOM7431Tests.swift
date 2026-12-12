@@ -57,9 +57,10 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertTrue(host.contains("AOMMenuBarPanelMark(symbol: power?.isCharging"), "the battery row too")
     }
 
-    func testOnAndOffBesideASwitchArentSaidTwice() {
-        XCTAssertNil(AOMMenuBarCraftPanel.rowDetail("On", hasSwitch: true))
-        XCTAssertNil(AOMMenuBarCraftPanel.rowDetail("Off", hasSwitch: true))
+    /// 7.46 (Ice, Bartender): a row names its state in words, switch or not.
+    func testOnAndOffBesideASwitchAreSaidInWords() {
+        XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("On", hasSwitch: true), "On")
+        XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("Off", hasSwitch: true), "Off")
         XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("Saving copies", hasSwitch: true), "Saving copies")
         XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("On", hasSwitch: false), "On")
     }
