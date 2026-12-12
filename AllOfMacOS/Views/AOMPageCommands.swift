@@ -19,10 +19,21 @@ struct AOMPageNewItem {
     let run: () -> Void
 }
 
+/// A one-step AOM placement, scoped to Window Tiling. Never replace
+/// AppKit's Edit > Undo, or register a key equivalent in a text editor.
+struct AOMPageSnapUndo {
+    let run: (() -> Void)?
+}
+
+private struct AOMPageSnapUndoKey: FocusedValueKey { typealias Value = AOMPageSnapUndo }
 private struct AOMPageFindKey: FocusedValueKey { typealias Value = AOMPageFind }
 private struct AOMPageNewItemKey: FocusedValueKey { typealias Value = AOMPageNewItem }
 
 extension FocusedValues {
+    var pageSnapUndo: AOMPageSnapUndo? {
+        get { self[AOMPageSnapUndoKey.self] }
+        set { self[AOMPageSnapUndoKey.self] = newValue }
+    }
     var pageFind: AOMPageFind? {
         get { self[AOMPageFindKey.self] }
         set { self[AOMPageFindKey.self] = newValue }
@@ -34,6 +45,7 @@ extension FocusedValues {
 }
 
 struct AOMPageCommands: Commands {
+    @FocusedValue(\.pageSnapUndo) private var snapUndo
     @FocusedValue(\.pageFind) private var find
     @FocusedValue(\.pageNewItem) private var newItem
 
@@ -41,6 +53,11 @@ struct AOMPageCommands: Commands {
         CommandGroup(replacing: .newItem) {
             if let newItem {
                 Button(newItem.title) { newItem.run() }.keyboardShortcut("n", modifiers: .command)
+            }
+        }
+        CommandGroup(before: .windowArrangement) {
+            if let run = snapUndo?.run {
+                Button("Undo Last Snap", action: run)
             }
         }
         CommandGroup(before: .textEditing) {

@@ -16,6 +16,7 @@ struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
     @State private var hoveredLayout: CustomSnapZone.Layout?
     @StateObject private var toast = AOMToastModel()
+    @ObservedObject private var placements = WindowManager.shared
     @State private var selectedDisplayID: Int?
     /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
     @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
@@ -207,6 +208,7 @@ struct ModernWindowSnappingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AOMPageTint())
         .aomToast(toast)
+        .aomPageFocusedSceneValue(\.pageSnapUndo, snapUndoCommand)
         .sheet(item: $zoneEdit) { target in
             CustomSnapZonesEditor(preset: target.preset, profile: target.profile, displayID: target.id)
                 .environmentObject(appState)
@@ -331,7 +333,29 @@ struct ModernWindowSnappingView: View {
         return AOMPageHeader(title, subtitle: subtitle,
                              status: headerStatus(paused: paused, drag: drag),
                              help: "Drag a window to a screen edge, corner or snap zone to fill that part of the screen, or swipe two fingers on its title bar. Tile the front window moves the front window right away.",
-                             active: on && !paused)
+                             active: on && !paused) {
+            if let run = snapUndoCommand.run {
+                Button("Undo Last Snap", action: run)
+                    .help("Return the last window AOM snapped to its previous position")
+            }
+        }
+    }
+
+    /// The captured ID, not a fresh lookup when an old menu item fires.
+    /// The generic Saved Windows undo remains separate and may cover a batch.
+    private var snapUndoCommand: AOMPageSnapUndo {
+        guard let request = placements.snapUndo?.id, !placements.layoutBusy, appState.globalEnabled,
+              zoneEdit == nil, !showingProfiles, !showingWindowLayouts, !showingScenes else {
+            return AOMPageSnapUndo(run: nil)
+        }
+        return AOMPageSnapUndo(run: {
+            guard pageActivity.isActive, let window = NSApp.keyWindow,
+                  window.sheetParent == nil, window.attachedSheet == nil else { return }
+            placements.undoLastSnap(request) { restored in
+                if restored { showToast("Restored the window’s previous position") }
+                else { toast.show("Couldn’t undo this snap. Check the window and its display.", tone: .warning) }
+            }
+        })
     }
 
     /// Paused, or the two Drag to Snap states that leave it doing nothing

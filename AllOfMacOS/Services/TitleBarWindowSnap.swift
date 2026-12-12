@@ -1175,7 +1175,8 @@ final class TitleBarWindowSnap {
         // Anchor inside the margin-inset area, so a gap the user asked for is
         // kept when an app refuses the cell's size.
         let anchorArea = margin > 0 ? visible.insetBy(dx: margin, dy: margin) : visible
-        WindowManager.shared.applySnap(rect, target: target, visible: restoring ? nil : anchorArea) { actual in
+        WindowManager.shared.applySnap(rect, target: target, visible: restoring ? nil : anchorArea,
+                                       interactiveSnap: !restoring) { actual in
             // `applySnap` reports on the main thread (its settle polling runs there).
             MainActor.assumeIsolated {
                 TitleBarWindowSnap.shared.finishCommit(actual, target: target, key: key, start: start,
