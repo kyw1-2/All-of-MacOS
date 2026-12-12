@@ -26,6 +26,13 @@ struct AOMMenuShelfItem: Identifiable, Equatable {
     var axDescription = ""
     var canShowMenu = false
 
+    /// The Layout inspector promises a particular menu, not the item currently
+    /// occupying an ordinal. A partial original scan never vouches for a unique ID.
+    var canOpenIdentifiedMenu: Bool {
+        canShowMenu && identifierIsUnique && !axIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && pid > 0 && !ownerBundleID.isEmpty && !ownerBundleID.hasPrefix("pid:")
+    }
+
     /// 7.8: what macOS's own item is (Battery, Sound, Control Center, Clock).
     var identity: AOMMenuBarIdentity? {
         AOMMenuBarIdentity.identify(ownerBundleID: ownerBundleID, identifier: axIdentifier, description: axDescription)
@@ -113,9 +120,16 @@ enum AOMMenuShelfPolicy {
         let title: String
     }
 
-    /// Pure (Codex MB01): which of the app's items to press now, or nil when
-    /// it isn't one item for sure — never "the first with that identifier".
-    static func resolve(_ item: AOMMenuShelfItem, in live: [Live]) -> Int? {
+    /// Open Menu requires a unique AX identifier on both complete walks.
+    /// Never enter the shelf's legacy ordinal fallback for that request.
+    static func resolve(_ item: AOMMenuShelfItem, in live: [Live], truncated: Bool = false,
+                        requireMenuID: Bool = false) -> Int? {
+        guard !truncated, live.count <= 30 else { return nil }
+        if requireMenuID {
+            guard item.canOpenIdentifiedMenu else { return nil }
+            let matches = live.indices.filter { live[$0].identifier == item.axIdentifier }
+            return matches.count == 1 ? matches[0] : nil
+        }
         if !item.axIdentifier.isEmpty {
             let matches = live.indices.filter { live[$0].identifier == item.axIdentifier }
             // A lone match counts only if the identifier was unique when scanned;
@@ -181,35 +195,50 @@ enum AOMMenuShelfProbe {
         attribute(el, key) as? String ?? ""
     }
 
-    private static func children(_ el: AXUIElement) -> [AXUIElement] {
-        attribute(el, kAXChildrenAttribute as CFString) as? [AXUIElement] ?? []
+    /// Unsupported attributes are normal on leaf nodes. A timed-out or failed
+    /// read, unlike an absent attribute, cannot establish that an ID is unique.
+    private static func scanned(_ el: AXUIElement, _ key: CFString, truncated: inout Bool) -> CFTypeRef? {
+        var value: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(el, key, &value)
+        if status == .success { return value }
+        if status != .attributeUnsupported && status != .noValue { truncated = true }
+        return nil
+    }
+
+    private static func children(_ el: AXUIElement, truncated: inout Bool) -> [AXUIElement] {
+        guard let value = scanned(el, kAXChildrenAttribute as CFString, truncated: &truncated) else { return [] }
+        guard let items = value as? [AXUIElement] else { truncated = true; return [] }
+        return items
     }
 
     /// The extras bar's direct children.
-    private static func roots(pid: pid_t) -> [AXUIElement] {
+    private static func roots(pid: pid_t, truncated: inout Bool) -> [AXUIElement] {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
         // AXExtrasMenuBar works for normal status items and Apple menu extras.
-        if let bar = attribute(app, "AXExtrasMenuBar" as CFString),
+        if let bar = scanned(app, "AXExtrasMenuBar" as CFString, truncated: &truncated),
            CFGetTypeID(bar) == AXUIElementGetTypeID() {
             let menu = bar as! AXUIElement
             AXUIElementSetMessagingTimeout(menu, 0.12)
-            return children(menu)
+            return children(menu, truncated: &truncated)
         }
         // Some hosts publish extras under their ordinary AXMenuBar instead.
-        if let bar = attribute(app, kAXMenuBarAttribute as CFString),
+        if let bar = scanned(app, kAXMenuBarAttribute as CFString, truncated: &truncated),
            CFGetTypeID(bar) == AXUIElementGetTypeID() {
             let menu = bar as! AXUIElement
             AXUIElementSetMessagingTimeout(menu, 0.12)
-            return children(menu).filter { string($0, kAXSubroleAttribute as CFString) == "AXMenuExtra" }
+            let items = children(menu, truncated: &truncated)
+            return items.filter { scanned($0, kAXSubroleAttribute as CFString, truncated: &truncated) as? String == "AXMenuExtra" }
         }
         return []
     }
 
-    private static func actions(_ element: AXUIElement) -> [String] {
+    private static func actions(_ element: AXUIElement, truncated: inout Bool) -> [String] {
         var names: CFArray?
-        guard AXUIElementCopyActionNames(element, &names) == .success else { return [] }
-        return names as? [String] ?? []
+        let status = AXUIElementCopyActionNames(element, &names)
+        if status == .success { return names as? [String] ?? [] }
+        if status != .actionUnsupported && status != .noValue { truncated = true }
+        return []
     }
 
     /// An element read for the walk, with the elements under it.
@@ -221,20 +250,26 @@ enum AOMMenuShelfProbe {
 
     /// Reads one element; walks into it only when it is a container
     /// (nothing to press, no name of its own) — at most `budget` more reads.
-    private static func read(_ element: AXUIElement, depth: Int, budget: inout Int) -> Read {
+    private static func read(_ element: AXUIElement, depth: Int, budget: inout Int, truncated: inout Bool) -> Read {
         AXUIElementSetMessagingTimeout(element, 0.1)
-        var node = AOMMenuExtraNode(role: string(element, kAXRoleAttribute as CFString),
-                                    subrole: string(element, kAXSubroleAttribute as CFString),
-                                    title: string(element, kAXTitleAttribute as CFString),
-                                    description: string(element, kAXDescriptionAttribute as CFString),
-                                    identifier: string(element, kAXIdentifierAttribute as CFString),
-                                    actions: actions(element))
+        func text(_ key: CFString) -> String {
+            scanned(element, key, truncated: &truncated) as? String ?? ""
+        }
+        var node = AOMMenuExtraNode(role: text(kAXRoleAttribute as CFString),
+                                    subrole: text(kAXSubroleAttribute as CFString),
+                                    title: text(kAXTitleAttribute as CFString),
+                                    description: text(kAXDescriptionAttribute as CFString),
+                                    identifier: text(kAXIdentifierAttribute as CFString),
+                                    actions: actions(element, truncated: &truncated))
         var kids: [Read] = []
         let container = !node.isActionable && node.subrole != "AXMenuExtra" && (depth > 0 || !node.isNamed)
-        if container, depth < 3, budget > 0 {
-            for child in children(element).prefix(8) where budget > 0 {
+        if container, budget > 0 {
+            let descendants = children(element, truncated: &truncated)
+            let limit = depth < 3 ? min(8, budget) : 0
+            if descendants.count > limit { truncated = true }
+            for child in descendants.prefix(limit) where budget > 0 {
                 budget -= 1
-                kids.append(read(child, depth: depth + 1, budget: &budget))
+                kids.append(read(child, depth: depth + 1, budget: &budget, truncated: &truncated))
             }
         }
         node.children = kids.map(\.node)
@@ -244,8 +279,9 @@ enum AOMMenuShelfProbe {
     /// 7.8 (MB-01): the app's items — a container's menu extras in its place.
     static func flatItems(pid: pid_t) -> (items: [(element: AXUIElement, node: AOMMenuExtraNode)], truncated: Bool) {
         var budget = 60
-        let allRoots = roots(pid: pid)
-        let reads = allRoots.prefix(30).map { read($0, depth: 0, budget: &budget) }
+        var truncated = false
+        let allRoots = roots(pid: pid, truncated: &truncated)
+        let reads = allRoots.prefix(30).map { read($0, depth: 0, budget: &budget, truncated: &truncated) }
         let flat = AOMMenuExtraFlatten.items(reads.map(\.node))
         var out: [(element: AXUIElement, node: AOMMenuExtraNode)] = []
         for path in flat.paths {
@@ -258,7 +294,7 @@ enum AOMMenuShelfProbe {
             }
             if ok { out.append((here.element, here.node)) }
         }
-        return (out, allRoots.count > 30 || flat.truncated || budget <= 0)
+        return (out, truncated || allRoots.count > 30 || flat.truncated || budget <= 0 || out.count != flat.paths.count)
     }
 
     static func frame(_ element: AXUIElement) -> CGRect? {
@@ -355,13 +391,15 @@ enum AOMMenuShelfProbe {
     /// Reads the app's items again and opens the one item that matches —
     /// its menu with AXShowMenu where it offers that, else one AXPress
     /// (Codex MB-01). A target that isn't one item for sure is never pressed.
-    static func activate(_ item: AOMMenuShelfItem) -> Bool {
-        guard item.pid > 0, AXIsProcessTrusted(),
+    static func activate(_ item: AOMMenuShelfItem, requireMenuID: Bool = false) -> Bool {
+        guard !requireMenuID || item.canOpenIdentifiedMenu,
+              item.pid > 0, AXIsProcessTrusted(),
               NSRunningApplication(processIdentifier: item.pid)?.bundleIdentifier.map({ $0 == item.ownerBundleID }) ?? item.ownerBundleID.hasPrefix("pid:") else { return false }
-        let list = Array(flatItems(pid: item.pid).items.prefix(30))
-        let live = list.enumerated().map { AOMMenuShelfPolicy.Live(identifier: $1.node.identifier, title: title($1.node, element: $1.element, index: $0)) }
-        guard let index = AOMMenuShelfPolicy.resolve(item, in: live) else { return false }
-        let target = list[index]
+        let scan = flatItems(pid: item.pid)
+        let live = scan.items.map { AOMMenuShelfPolicy.Live(identifier: $0.node.identifier, title: $0.node.title) }
+        guard let index = AOMMenuShelfPolicy.resolve(item, in: live, truncated: scan.truncated,
+                                                    requireMenuID: requireMenuID) else { return false }
+        let target = scan.items[index]
         AXUIElementSetMessagingTimeout(target.element, 0.2)
         guard let action = activationAction(expectedMenu: item.canShowMenu, liveActions: target.node.actions),
               !ScreenLock.isLocked else { return false }
@@ -492,10 +530,10 @@ final class AOMMenuShelfController: ObservableObject {
         }
     }
 
-    func activate(_ item: AOMMenuShelfItem, retry: String = "Open the shelf and pick it again.") {
+    func activate(_ item: AOMMenuShelfItem, retry: String = "Open the shelf and pick it again.", requireMenuID: Bool = false) {
         dismiss()
         worker.async { [weak self] in
-            let success = AOMMenuShelfProbe.activate(item)
+            let success = AOMMenuShelfProbe.activate(item, requireMenuID: requireMenuID)
             if !success {
                 DispatchQueue.main.async {
                     self?.message = "Could not activate \(item.title); its menu-bar item may have moved or closed."

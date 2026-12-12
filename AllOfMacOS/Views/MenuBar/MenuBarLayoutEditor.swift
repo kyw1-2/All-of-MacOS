@@ -88,6 +88,15 @@ struct MenuBarLayoutEditor: View {
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findFocused = true })
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
+        // Row IDs include an ordinal. A rescan can reuse that row for a
+        // different menu; require a new selection rather than retargeting it.
+        .onChange(of: model.items) { previous, current in
+            guard let id = selectedID, let prior = previous.first(where: { $0.id == id }) else { return }
+            let next = current.first { $0.id == id }
+            if prior.item.axIdentifier != next?.item.axIdentifier || prior.item.identifierIsUnique != next?.item.identifierIsUnique {
+                selectedID = nil
+            }
+        }
         .sheet(isPresented: $naming) { presetSheet }
         .confirmationDialog(deleting.map { "Delete the preset “\($0.name)”?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -470,11 +479,11 @@ struct MenuBarLayoutEditor: View {
                             Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                         }
                         Spacer(minLength: AOMSpace.x2)
-                        if entry.item.canShowMenu && !model.isSample {
+                        if entry.item.canOpenIdentifiedMenu && !model.isSample {
                             Button("Open Menu") {
                                 guard !model.busy, !ScreenLock.isLocked, AXIsProcessTrusted(),
                                       model.items.contains(entry) else { return }
-                                MenuBarStripController.shared.openItem(entry.item, section: entry.section)
+                                MenuBarStripController.shared.openItem(entry.item, section: entry.section, requireMenuID: true)
                             }
                             .controlSize(.small)
                             .disabled(model.busy)

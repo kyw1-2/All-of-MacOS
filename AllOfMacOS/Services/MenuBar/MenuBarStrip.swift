@@ -237,9 +237,11 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
     /// Opens an item's own menu; a hidden one first comes back into the
     /// menu bar (Bartender's "show and click"), and hides again later on the
     /// Hider's timer, which waits while its menu is open.
-    func openItem(_ item: AOMMenuShelfItem, section: MenuBarSection) {
+    func openItem(_ item: AOMMenuShelfItem, section: MenuBarSection, requireMenuID: Bool = false) {
+        guard !requireMenuID || item.canOpenIdentifiedMenu else { return }
         MenuBarHider.shared.reveal(item, section: section) {
-            AOMMenuShelfController.shared.activate(item, retry: "Open the bar and pick it again.")
+            let retry = requireMenuID ? "Choose Read Icons Again." : "Open the bar and pick it again."
+            AOMMenuShelfController.shared.activate(item, retry: retry, requireMenuID: requireMenuID)
         }
     }
 }

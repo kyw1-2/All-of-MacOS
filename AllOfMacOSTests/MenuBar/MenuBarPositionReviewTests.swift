@@ -90,6 +90,47 @@ final class MenuBarPositionReviewTests: XCTestCase {
         XCTAssertEqual(snapshot.partialApps, 0)
     }
 
+    private func menu(_ id: String, unique: Bool = true) -> AOMMenuShelfItem {
+        AOMMenuShelfItem(pid: 9, ownerBundleID: "test.Extras", ownerName: "Extras", title: "B",
+                         axIdentifier: id, ordinal: 1, siblings: 2, identifierIsUnique: unique, canShowMenu: true)
+    }
+
+    func testOpenMenuRefusesReorderedTwinsAndUnidentifiedIconsEvenWithTheSameCount() {
+        typealias Live = AOMMenuShelfPolicy.Live
+        for id in ["", " ", "shared"] {
+            let reordered = [Live(identifier: id, title: "B"), Live(identifier: id, title: "A")]
+            let twins = [Live(identifier: id, title: "B"), Live(identifier: id, title: "B")]
+            for live in [reordered, twins] {
+                XCTAssertNil(AOMMenuShelfPolicy.resolve(menu(id, unique: false), in: live, requireMenuID: true))
+                XCTAssertNil(AOMMenuShelfPolicy.resolve(menu(id), in: live, requireMenuID: true))
+            }
+        }
+        let missing = [Live(identifier: "A", title: "A"), Live(identifier: "", title: "B")]
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu(""), in: missing, requireMenuID: true))
+    }
+
+    func testOpenMenuRefusesEitherTruncatedScanAndAPrefixThatLooksUnique() {
+        typealias Live = AOMMenuShelfPolicy.Live
+        let pair = [Live(identifier: "one", title: "A"), Live(identifier: "two", title: "B")]
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("two", unique: false), in: pair, requireMenuID: true))
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("two"), in: pair, truncated: true, requireMenuID: true))
+        let thirty = pair + (3...30).map { Live(identifier: "other-\($0)", title: "Other") }
+        XCTAssertEqual(AOMMenuShelfPolicy.resolve(menu("two"), in: thirty, requireMenuID: true), 1)
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("two"), in: thirty + [pair[1]], requireMenuID: true))
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("two"), in: thirty + [pair[0]], requireMenuID: true))
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("two"), in: pair, truncated: true))
+    }
+
+    func testOpenMenuFollowsOnlyTheStableUniqueIdentifierAfterAReorder() {
+        typealias Live = AOMMenuShelfPolicy.Live
+        let changed = [Live(identifier: "two", title: "New reading"), Live(identifier: "one", title: "B")]
+        XCTAssertEqual(AOMMenuShelfPolicy.resolve(menu("two"), in: changed, requireMenuID: true), 0)
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(menu("gone"), in: changed, requireMenuID: true))
+        var noMenu = menu("two")
+        noMenu.canShowMenu = false
+        XCTAssertNil(AOMMenuShelfPolicy.resolve(noMenu, in: changed, requireMenuID: true))
+    }
+
     func testAnOpenMenuRequestCannotBecomeAToggleAfterTheLiveActionChanges() {
         XCTAssertNil(AOMMenuShelfProbe.activationAction(expectedMenu: true, liveActions: ["AXPress"]))
         XCTAssertNil(AOMMenuShelfProbe.activationAction(expectedMenu: true, liveActions: []))
