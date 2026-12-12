@@ -1109,12 +1109,15 @@ final class TitleBarWindowSnap {
             if shownAction != nil { GestureHUD.shared.dismiss(); shownAction = nil }
             guard let plan else { hideOwnPreview(); return }
             guard visuals else { return }
-            overlay.show(frame: SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop), restoring: plan.place == nil)
-            // Swish's tooltip beside the pointer: where the window goes (3.3.3).
-            if Self.tooltipOn() {
+            let frame = SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop)
+            let pointer = Self.tooltipOn() ? NSEvent.mouseLocation : nil
+            let label = SnapPreviewOverlay.destinationLabel(place: plan.place, frame: frame,
+                                                            tooltipAt: pointer, enabled: pointer != nil)
+            overlay.show(frame: frame, restoring: plan.place == nil, destinationLabel: label)
+            if let pointer {
                 SwishGestureTooltip.shared.show(SwishSnap.tooltipText(direction: tooltipDirection, place: plan.place),
-                                                near: NSEvent.mouseLocation, speed: Self.animationSpeed())
-            }
+                                                near: pointer, speed: Self.animationSpeed())
+            } else { hideTooltip() }
             return
         }
         hideTooltip()

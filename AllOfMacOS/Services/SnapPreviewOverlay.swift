@@ -18,12 +18,22 @@ final class SnapPreviewOverlay {
     /// Whether the current gesture has put a preview on screen.
     private(set) var isShowing = false
 
-    func show(frame: CGRect, restoring: Bool = false) {
+    /// If the existing pointer tooltip is already on the destination,
+    /// avoid printing the same name twice there. Double taps have no
+    /// pointer tooltip. Turning off gesture labels hides both.
+    nonisolated static func destinationLabel(place: SwishSnap.Place?, frame: CGRect,
+                                            tooltipAt pointer: CGPoint?, enabled: Bool) -> String? {
+        guard enabled, frame.width >= 96, frame.height >= 44,
+              pointer.map({ !frame.contains($0) }) ?? true else { return nil }
+        return SwishSnap.tooltipText(direction: nil, place: place)
+    }
+
+    func show(frame: CGRect, restoring: Bool = false, destinationLabel: String? = nil) {
         generation += 1
         isShowing = true
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        view.setStyle(committed: false, restoring: restoring)
+        view.setStyle(committed: false, restoring: restoring, destination: destinationLabel)
         if panel.frame == .zero || !panel.isVisible {
             panel.setFrame(frame, display: true)
             // Short enough that the preview is there as the swipe engages
@@ -150,17 +160,35 @@ private final class SnapPreviewView: NSView {
     private var committed = false
     private var restoring = false
     private let outline = CAShapeLayer()
+    private let plate = NSView()
+    private let label = NSTextField(labelWithString: "")
+    override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         outline.fillColor = nil
         layer?.addSublayer(outline)
+        plate.wantsLayer = true
+        plate.layer?.cornerRadius = AOMRadius.control
+        plate.isHidden = true
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .labelColor
+        label.alignment = .center
+        plate.addSubview(label)
+        addSubview(plate)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func setStyle(committed: Bool, restoring: Bool) {
+    func setStyle(committed: Bool, restoring: Bool, destination: String? = nil) {
+        let text = destination ?? ""
+        if label.stringValue != text {
+            label.stringValue = text
+            label.sizeToFit()
+            needsLayout = true
+            needsDisplay = true
+        }
         guard committed != self.committed || restoring != self.restoring else { return }
         self.committed = committed
         self.restoring = restoring
@@ -170,6 +198,13 @@ private final class SnapPreviewView: NSView {
     override func layout() {
         super.layout()
         updateOutlinePath()
+        let width = ceil(label.frame.width) + 2 * AOMSpace.x2
+        let height = ceil(label.frame.height) + 2 * AOMSpace.x1
+        plate.isHidden = label.stringValue.isEmpty || width > bounds.width - 2 * AOMSpace.x2 || height > bounds.height
+        guard !plate.isHidden else { return }
+        plate.frame = CGRect(x: round(bounds.midX - width / 2), y: round(bounds.midY - height / 2),
+                             width: width, height: height)
+        label.frame.origin = CGPoint(x: AOMSpace.x2, y: AOMSpace.x1)
     }
 
     private func updateOutlinePath() {
@@ -188,7 +223,7 @@ private final class SnapPreviewView: NSView {
         layer.backgroundColor = accent.withAlphaComponent(committed ? 0.34 : (strong ? base + 0.12 : base)).cgColor
         layer.cornerRadius = 12
         layer.cornerCurve = .continuous
-        updateOutlinePath()
+        plate.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         outline.strokeColor = accent.withAlphaComponent(strong ? 1 : 0.95).cgColor
         outline.lineWidth = strong ? 3 : 2
         outline.lineDashPattern = restoring ? [7, 5] : nil

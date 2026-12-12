@@ -138,7 +138,10 @@ extension TitleBarWindowSnap {
             let plan = move == .restore ? restorePlan(target: capture.window, visible: visible, start: capture.frame)
                 : Plan(place: .center, rect: SwishSnap.targetFrame(place: .center, visible: visible, margin: margin))
             if Self.flag(Self.previewKey, default: true) {
-                overlay.show(frame: SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop), restoring: plan.place == nil)
+                let frame = SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop)
+                let label = SnapPreviewOverlay.destinationLabel(place: plan.place, frame: frame,
+                                                                tooltipAt: nil, enabled: Self.tooltipOn())
+                overlay.show(frame: frame, restoring: plan.place == nil, destinationLabel: label)
             }
             commitFrame(plan.rect, target: capture.window, anchorVisible: visible, start: capture.frame,
                         restoring: plan.place == nil, place: plan.place)
