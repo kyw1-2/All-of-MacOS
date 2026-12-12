@@ -83,7 +83,9 @@ final class AOM741Tests: XCTestCase {
     func testStateSentencesAndRowDetailsUseGuideInk() throws {
         let components = try source("AllOfMacOS/Views/AOMComponents.swift")
         let header = components.components(separatedBy: "struct AOMPageHeader")[1].components(separatedBy: "// MARK: - Section")[0]
-        XCTAssertEqual(header.components(separatedBy: "Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)").count - 1, 3)
+        // 7.46: the tool variant has no subtitle line (it sits behind ⓘ), so the
+        // Workspace header and the compact sub-header keep the two.
+        XCTAssertEqual(header.components(separatedBy: "Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)").count - 1, 2)
         XCTAssertFalse(header.contains("Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)"))
         let row = components.components(separatedBy: "struct AOMSettingRow")[1].components(separatedBy: "enum AOMSettingRowText")[0]
         XCTAssertTrue(row.contains(".foregroundStyle(AOMColor.textGuide)\n                        .lineLimit(AOMSettingRowText.detailLines)"))

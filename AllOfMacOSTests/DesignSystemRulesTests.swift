@@ -71,7 +71,8 @@ final class DesignSystemRulesTests: XCTestCase {
     func testColourStaysInTheSidebarMarks() throws {
         let views = Self.root.appendingPathComponent("Views")
         func read(_ name: String) throws -> String { try String(contentsOf: views.appendingPathComponent(name), encoding: .utf8) }
-        XCTAssertTrue(try read("MainShell.swift").contains("style: .solid, colored: true"))
+        // 7.46: the sidebar's mark is the tool's symbol in its hue, with no tile.
+        XCTAssertTrue(try read("MainShell.swift").contains("AOMSidebarGlyph(tab, active:"))
         for (path, text) in try viewSources() {
             for retired in ["aomLineBand(", "aomLineColumn(", "AOMStation(", "AOMLineRail("] {
                 XCTAssertFalse(text.contains(retired), "\(path): \(retired)")
