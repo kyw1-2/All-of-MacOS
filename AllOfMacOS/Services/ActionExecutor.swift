@@ -18,6 +18,9 @@ class ActionExecutor {
         let id = UUID()
         var cancelled = false
         var remainingCalls = 1000
+        /// 7.46: the run came from a mouse (its buttons, or the keys its side
+        /// buttons send): Back/Forward act on the window under the pointer.
+        var pointerOrigin = false
     }
     private struct Invocation {
         let triggerID: UUID
@@ -124,8 +127,8 @@ class ActionExecutor {
     }
     /// Physical inputs enter here; editor tests and Named Trigger calls never start a hold loop.
     static func fire(triggerID: UUID, fallbackActions: [TriggerAction], fromTrackpad: Bool = false,
-                     isHeld: (() -> Bool)? = nil) {
-        guard TriggerGate.admit(triggerID: triggerID, trigger: nil, redispatch: { fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad, isHeld: isHeld) }) else { return }
+                     isHeld: (() -> Bool)? = nil, pointerOrigin: Bool = false) {
+        guard TriggerGate.admit(triggerID: triggerID, trigger: nil, redispatch: { fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad, isHeld: isHeld, pointerOrigin: pointerOrigin) }) else { return }
         let trigger = registeredTriggers.first { $0.id == triggerID }
         // Keyboard, mouse-button, drawing and system inputs all funnel through
         // here, so their runs are counted once at dispatch. The trackpad
@@ -138,7 +141,8 @@ class ActionExecutor {
         let startApp = externalBundleID
         let startModifiers = NSEvent.modifierFlags.rawValue & TriggerResolver.modifierMask
         let run: (@escaping (Bool) -> Void) -> Void = { done in
-            executeActions(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID, completion: done)
+            executeActions(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID,
+                           pointerOrigin: pointerOrigin, completion: done)
         }
         guard let trigger, trigger.repeatWhileHeld, trigger.supportsHold, let isHeld else {
             run { _ in }; return
@@ -154,9 +158,11 @@ class ActionExecutor {
         repeater.start { holds.removeValue(forKey: triggerID); cancelSequence(triggerID) }
     }
     static func executeActions(_ actions: [TriggerAction], fromTrackpad: Bool = false,
-                               triggerID: UUID? = nil, completion: ((Bool) -> Void)? = nil) {
+                               triggerID: UUID? = nil, pointerOrigin: Bool = false, completion: ((Bool) -> Void)? = nil) {
         let id = triggerID ?? UUID()
-        execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: ExecutionContext(), path: [id], completion: completion)
+        let context = ExecutionContext()
+        context.pointerOrigin = pointerOrigin
+        execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: context, path: [id], completion: completion)
     }
     static func executeNamedTrigger(_ name: String, completion: ((Bool) -> Void)? = nil) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -230,7 +236,7 @@ class ActionExecutor {
                action.parameters.windowTarget != "underCursor", selected == nil {
                 GestureLog.shared.logFromAnyThread("No accessible window for this step", level: .error); done(false); return
             }
-            executeAction(action, windowTarget: selected, fromTrackpad: fromTrackpad,
+            executeAction(action, windowTarget: selected, fromTrackpad: fromTrackpad, underPointer: context.pointerOrigin,
                           isCancelled: { context.cancelled }, completion: done)
         }, matches: { action in
             let p = action.parameters
@@ -350,6 +356,7 @@ class ActionExecutor {
     }
 
     private static func executeAction(_ action: TriggerAction, windowTarget: WindowManager.Target?, fromTrackpad: Bool = false,
+                                      underPointer: Bool = false,
                                       isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         guard !isCancelled() else { completion(false); return }
         let action = WorkflowVariables.interpolated(action)
@@ -372,7 +379,8 @@ class ActionExecutor {
                 }
                 var approved = action
                 approved.parameters.requiresConfirmation = false
-                executeAction(approved, windowTarget: windowTarget, fromTrackpad: fromTrackpad, isCancelled: isCancelled, completion: completion)
+                executeAction(approved, windowTarget: windowTarget, fromTrackpad: fromTrackpad, underPointer: underPointer,
+                              isCancelled: isCancelled, completion: completion)
             }
             return
         }
@@ -385,7 +393,8 @@ class ActionExecutor {
         if action.actionType == .sendKeyStroke, let keyCode = action.parameters.shortcutKeyCode {
             let flags = NSEvent.ModifierFlags(rawValue: action.parameters.shortcutModifiers ?? 0)
             if ShortcutMenuPress.isNavigationShortcut(keyCode, flags) {
-                sendNavigationShortcut(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion)
+                sendNavigationShortcut(keyCode: keyCode, flags: flags, underPointer: underPointer,
+                                       isCancelled: isCancelled, completion: completion)
                 return
             }
         }
@@ -882,22 +891,61 @@ class ActionExecutor {
     nonisolated static let log = AOMApp.log("actions")
     private static let navigationMenuQueue = DispatchQueue(label: "com.kyw.allofmacos.navigation-menu", qos: .userInitiated)
 
-    private static func sendNavigationShortcut(keyCode: UInt16, flags: NSEvent.ModifierFlags,
+    /// Back/Forward (⌘[ / ⌘]). 7.46: no longer refused while Secure Event
+    /// Input is on. That switch is global — a password field in any app,
+    /// Terminal's Secure Keyboard Entry, a Korean banking keyboard guard — so
+    /// the mouse's Back ran, logged, and did nothing, while the same keys
+    /// from the keyboard worked. Posted keys reach the front app under Secure
+    /// Input (see Type Text); ⌘[ types nothing into a password field.
+    private static func sendNavigationShortcut(keyCode: UInt16, flags: NSEvent.ModifierFlags, underPointer: Bool = false,
                                                isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         onMain {
-            guard !isCancelled(), !IsSecureEventInputEnabled() else { completion(false); return }
-            guard NSApp.keyWindow == nil, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-                completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap, label: "navigation")); return
+            guard !isCancelled() else { completion(false); return }
+            guard underPointer else {
+                sendNavigationToFront(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion); return
             }
+            // 7.46: a mouse's Back acts on the window under the pointer, as the
+            // side button of a mouse does in a browser — not on the app that
+            // happened to be in front (the chat window beside the browser, a
+            // pinned KakaoTalk the cursor crossed).
+            let point = CGEvent(source: nil)?.location ?? .zero
             navigationMenuQueue.async {
-                let pressed = ShortcutMenuPress.pressIfTyping(keyCode: keyCode, flags: flags, expectedPID: pid)
+                let target = PointerNavigationTarget.resolve(at: point)
                 DispatchQueue.main.async {
-                    if pressed { completion(true); return }
-                    guard !isCancelled(), !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
-                        completion(false); return
+                    guard !isCancelled() else { completion(false); return }
+                    guard let target, target.needsFocus else {
+                        sendNavigationToFront(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion); return
                     }
-                    completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap, label: "navigation"))
+                    PointerNavigationTarget.bringForward(target) { front in
+                        guard !isCancelled() else { completion(false); return }
+                        if front {
+                            sendNavigationToFront(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion)
+                        } else {
+                            // The app would not come forward in time: its process gets the keys.
+                            completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap,
+                                                      label: "navigation→pid", pid: target.pid))
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+    /// The front app's menu command when a text field has the focus (7.11),
+    /// otherwise the keys.
+    private static func sendNavigationToFront(keyCode: UInt16, flags: NSEvent.ModifierFlags,
+                                              isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+        guard NSApp.keyWindow == nil, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap, label: "navigation")); return
+        }
+        navigationMenuQueue.async {
+            let pressed = ShortcutMenuPress.pressIfTyping(keyCode: keyCode, flags: flags, expectedPID: pid)
+            DispatchQueue.main.async {
+                if pressed { completion(true); return }
+                guard !isCancelled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+                    completion(false); return
+                }
+                completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap, label: "navigation"))
             }
         }
     }
@@ -917,7 +965,8 @@ class ActionExecutor {
     }
 
     @discardableResult
-    private static func sendViaCGEvent(keyCode: UInt16, flags: NSEvent.ModifierFlags, tapPoint: CGEventTapLocation, label: String) -> Bool {
+    private static func sendViaCGEvent(keyCode: UInt16, flags: NSEvent.ModifierFlags, tapPoint: CGEventTapLocation, label: String,
+                                       pid: pid_t? = nil) -> Bool {
         let source = CGEventSource(stateID: .hidSystemState)
         guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
@@ -948,9 +997,14 @@ class ActionExecutor {
 
         // Do not steal focus from AOM; CGEvent targets the real active app.
         // Generated events retain the AOM tag above to prevent recursive triggers.
-        keyDown.post(tap: tapPoint)
-        // Posting order is preserved by the event queue; no UI-thread sleep.
-        keyUp.post(tap: tapPoint)
+        if let pid {
+            keyDown.postToPid(pid)
+            keyUp.postToPid(pid)
+        } else {
+            keyDown.post(tap: tapPoint)
+            // Posting order is preserved by the event queue; no UI-thread sleep.
+            keyUp.post(tap: tapPoint)
+        }
         // 7.40: was NSLog, which wrote every synthesized key code, its
         // modifiers and the app in front to the persistent system log.
         ActionExecutor.log.debug("CGEvent[\(label, privacy: .public)] posted keyCode=\(keyCode, privacy: .private) flags=\(cgFlags.rawValue, privacy: .private)")

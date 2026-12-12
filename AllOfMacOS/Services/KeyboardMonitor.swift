@@ -303,6 +303,15 @@ class KeyboardMonitor: ObservableObject {
             // it here a saved expansion rule never reaches the engine.
             switch $0.input { case .keyboardShortcut, .keySequence, .typedString: return true; default: return false }
         }
+        // 7.46: watch the keys of pointer devices only while a keyboard
+        // shortcut sends Back/Forward (⌘[ / ⌘]) — a mouse's side buttons.
+        PointerKeyOrigin.shared.setActive(systemMonitoringEnabled && registeredTriggers.contains { trigger in
+            guard case .keyboardShortcut = trigger.input else { return false }
+            return trigger.actions.contains { action in
+                guard action.isEnabled, action.actionType == .sendKeyStroke, let key = action.parameters.shortcutKeyCode else { return false }
+                return ShortcutMenuPress.isNavigationShortcut(key, NSEvent.ModifierFlags(rawValue: action.parameters.shortcutModifiers ?? 0))
+            }
+        })
         let hasCaptureShortcuts = MainActor.assumeIsolated {
             CaptureShortcuts.shared.hasActiveShortcuts || ClipboardShortcuts.shared.hasActiveShortcuts
                 // The title-bar snap's ⌃⌥ hotkeys (Swish's Advanced tab) answer from this tap too.
@@ -532,7 +541,8 @@ class KeyboardMonitor: ObservableObject {
             let sameApp = pressApps.removeValue(forKey: keyCode) == (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
             // Invalidate any pending hold timers for this physical press.
             pressSerial[keyCode] = nil
-            let heldMs = pressTimes.removeValue(forKey: keyCode).map { Int(max(0, clock() - $0) * 1000) } ?? 0
+            let pressedAt = pressTimes.removeValue(forKey: keyCode)
+            let heldMs = pressedAt.map { Int(max(0, clock() - $0) * 1000) } ?? 0
             for trigger in bindings {
                 ActionExecutor.releaseHold(trigger.id)
                 let plan = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
@@ -542,7 +552,7 @@ class KeyboardMonitor: ObservableObject {
                                                  maxHoldMs: trigger.maxHoldMs,
                                                  quickReleaseMaxMs: TriggerTimingSettings.keyboardQuickReleaseMs(timingDefaults)),
                    trigger.appBundleID == nil || trigger.appBundleID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                   AutomationGate.isOn { fire(trigger, keyCode: keyCode) }
+                   AutomationGate.isOn { fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
             }
             return true
         }
@@ -589,7 +599,8 @@ class KeyboardMonitor: ObservableObject {
         pressed[keyCode] = matches
         let pressApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         pressApps[keyCode] = pressApp
-        pressTimes[keyCode] = clock()
+        let pressedAt = clock()
+        pressTimes[keyCode] = pressedAt
         let serial = UUID()
         pressSerial[keyCode] = serial
         let longPressMs = TriggerTimingSettings.keyboardLongPressMs(timingDefaults)
@@ -609,7 +620,7 @@ class KeyboardMonitor: ObservableObject {
                 for trigger in doubleTriggers {
                     if case .immediately = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
                                                                longPressMs: longPressMs) {
-                        fire(trigger, keyCode: keyCode)
+                        fire(trigger, keyCode: keyCode, pressedAt: pressedAt)
                     }
                     handledByPressCount.insert(trigger.id)
                 }
@@ -621,7 +632,7 @@ class KeyboardMonitor: ObservableObject {
                 scheduler(window) { [weak self] in
                     guard let self, self.deferredSingles[gateKey] == token else { return }
                     self.deferredSingles.removeValue(forKey: gateKey)
-                    for trigger in singles { self.fire(trigger, keyCode: keyCode) }
+                    for trigger in singles { self.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
                 }
                 for trigger in matches { handledByPressCount.insert(trigger.id) }
             }
@@ -640,14 +651,14 @@ class KeyboardMonitor: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     ConflictPalette.shared.present(immediate, shortcut: label) { chosen in
-                        for trigger in chosen { self?.fire(trigger, keyCode: keyCode) }
+                        for trigger in chosen { self?.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
                     }
                 }
             }
         }
         for trigger in matches where !handledByPressCount.contains(trigger.id) {
             switch TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs, longPressMs: longPressMs) {
-            case .immediately: fire(trigger, keyCode: keyCode)
+            case .immediately: fire(trigger, keyCode: keyCode, pressedAt: pressedAt)
             case .onRelease: break
             case .afterHold(let ms):
                 scheduler(Double(ms) / 1000) { [weak self] in
@@ -655,7 +666,7 @@ class KeyboardMonitor: ObservableObject {
                     guard let self, self.pressSerial[keyCode] == serial,
                           self.pressed[keyCode]?.contains(where: { $0.id == trigger.id }) == true,
                           NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" == pressApp else { return }
-                    self.fire(trigger, keyCode: keyCode)
+                    self.fire(trigger, keyCode: keyCode, pressedAt: pressedAt)
                 }
             }
         }
@@ -769,17 +780,20 @@ class KeyboardMonitor: ObservableObject {
             && NSWorkspace.shared.frontmostApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
     }
 
-    private func fire(_ trigger: Trigger, keyCode: UInt16) {
+    private func fire(_ trigger: Trigger, keyCode: UInt16, pressedAt: TimeInterval? = nil) {
         if let onFire { onFire(trigger); return }
         // Keep event tap callbacks short: launch the workflow after returning to the run loop.
         let generation = registrationGeneration
         DispatchQueue.main.async { [weak self] in
             guard let self, self.registrationGeneration == generation, self.registeredTriggers.contains(where: { $0.id == trigger.id }),
                   AutomationGate.isOn else { return }
+            // 7.46: the press came from a mouse that sends keys for its side
+            // buttons (UGREEN's ⌃← / ⌃→): its Back/Forward act where the pointer is.
+            let fromPointer = pressedAt.map { PointerKeyOrigin.shared.pressed(keyCode: keyCode, near: $0) } ?? false
             ActionExecutor.fire(triggerID: trigger.id, fallbackActions: trigger.actions,
                 isHeld: trigger.keyboardPhase == .keyDown ? { [weak self] in
                     self?.pressed[keyCode] != nil && CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(keyCode))
-                } : nil)
+                } : nil, pointerOrigin: fromPointer)
             LiveTouchState.shared.flashTrigger(trigger.id)
             // Rapid-fire actions (window switching, pin toggles) must not flash
             // a HUD on every press — the overlay itself is the feedback.

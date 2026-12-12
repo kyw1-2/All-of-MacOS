@@ -276,7 +276,7 @@ class MouseButtonMonitor {
             ? { [weak self] in self.map { $0.sideHID.held.contains(button) || $0.buttonIsDown(button) } ?? false }
             : nil
         DispatchQueue.main.async {
-            ActionExecutor.fire(triggerID: entry.id, fallbackActions: entry.actions, isHeld: held)
+            ActionExecutor.fire(triggerID: entry.id, fallbackActions: entry.actions, isHeld: held, pointerOrigin: true)
             LiveTouchState.shared.flashTrigger(entry.id)
             NotificationCenter.default.post(name: .gestureDidFire, object: nil, userInfo: [
                 "name": entry.spec.displayName,

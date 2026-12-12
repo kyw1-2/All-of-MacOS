@@ -11,7 +11,7 @@ import Carbon.HIToolbox
 /// AOM looks up the window under the pointer once (`CGWindowListCopyWindowInfo`),
 /// and for an app on the list below sends that app's own Back/Forward keys to
 /// its process, swallowing the click. Apps that handle the buttons, apps not
-/// on the list, the desktop and secure text input all get the click untouched,
+/// on the list and the desktop get the click untouched,
 /// so an unknown editor never receives ⌘[ (outdent) by accident.
 enum MouseNavigationAssist {
     static let enabledKey = "AOMMouseNavigationAssist"
@@ -96,7 +96,9 @@ enum MouseNavigationAssist {
     /// trigger for that button. True when AOM sent the app's keys and the
     /// click (and its release) must be swallowed.
     static func handle(button: Int, at point: CGPoint) -> Bool {
-        guard isEnabled, (3...4).contains(button), !IsSecureEventInputEnabled(),
+        // 7.46: not refused while Secure Input is on — it is global, so a
+        // password field in another app stopped Back in Finder.
+        guard isEnabled, (3...4).contains(button),
               let pid = ownerPID(at: point),
               let app = NSRunningApplication(processIdentifier: pid),
               case .keys(let keys) = policy(for: app.bundleIdentifier) else { return false }
