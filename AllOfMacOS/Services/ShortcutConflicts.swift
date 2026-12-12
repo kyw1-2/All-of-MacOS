@@ -70,9 +70,13 @@ enum ShortcutConflicts {
 
     /// Asks once per conflicting app (and again if the user changes either
     /// shortcut back into a clash).
+    /// The alert is modal and the main queue still runs under it: a second
+    /// request (the launch check and Paste starting) must not stack another.
+    @MainActor private(set) static var isAsking = false
+
     @MainActor
     static func resolveIfNeeded() {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview,
+        guard !isAsking, !PresetManager.isRunningTests, !PresetManager.isUIPreview,
               let conflict = clipboardHistoryConflict() else { return }
         let key = "AOMShortcutConflictDismissed_\(conflict.bundleID)_\(conflict.shortcut.displayString)"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
@@ -83,6 +87,8 @@ enum ShortcutConflicts {
         alert.addButton(withTitle: "Quit \(conflict.appName)")
         alert.addButton(withTitle: "Keep Both")
         AOMOverlayActivation.activateForOverlay()
+        isAsking = true
+        defer { isAsking = false }
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             ClipboardShortcuts.shared.setShortcut(alternativeHistoryShortcut, for: .history)

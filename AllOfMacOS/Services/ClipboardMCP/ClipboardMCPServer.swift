@@ -24,6 +24,21 @@ final class ClipboardMCPServer {
     }
 
     func stopForTermination() { stop() }
+
+    /// Why the last start didn't listen (nil while listening or off).
+    private(set) var startFailure: String?
+
+    /// Pure: what the log says when the socket can't be opened.
+    nonisolated static func failureMessage(step: String, code: Int32) -> String {
+        "Clipboard MCP isn't listening: \(step) failed (\(String(cString: strerror(code))))"
+    }
+
+    private func failed(_ step: String, _ code: Int32) {
+        let message = Self.failureMessage(step: step, code: code)
+        startFailure = message
+        mcpLog.error("\(message, privacy: .public)")
+        GestureLog.shared.log(message, level: .error)
+    }
     private func start() {
         guard listenFD < 0 else { return }
         let url = ClipboardMCPSettings.socketURL
@@ -31,11 +46,11 @@ final class ClipboardMCPServer {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(url.path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { failed("socket", errno); return }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let path = Array(url.path.utf8CString)
-        guard path.count <= MemoryLayout.size(ofValue: address.sun_path) else { close(fd); return }
+        guard path.count <= MemoryLayout.size(ofValue: address.sun_path) else { close(fd); failed("path", ENAMETOOLONG); return }
         withUnsafeMutableBytes(of: &address.sun_path) { raw in
             path.withUnsafeBytes { raw.copyMemory(from: $0) }
         }
@@ -44,7 +59,9 @@ final class ClipboardMCPServer {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         umask(previous)
-        guard bound == 0, listen(fd, 8) == 0 else { close(fd); return }
+        guard bound == 0 else { let code = errno; close(fd); failed("bind", code); return }
+        guard listen(fd, 8) == 0 else { let code = errno; close(fd); failed("listen", code); return }
+        startFailure = nil
         chmod(url.path, 0o600)
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         listenFD = fd
@@ -75,6 +92,7 @@ final class ClipboardMCPServer {
     private func stop() {
         acceptSource?.cancel()
         acceptSource = nil
+        startFailure = nil
         if listenFD >= 0 { listenFD = -1; unlink(ClipboardMCPSettings.socketURL.path) }
         for connection in connections.values { connection.close() }
         connections.removeAll()

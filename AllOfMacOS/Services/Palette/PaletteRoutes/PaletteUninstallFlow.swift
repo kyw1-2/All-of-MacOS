@@ -76,8 +76,8 @@ final class PaletteUninstallFlow: ObservableObject {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: identity.id).filter { !$0.isTerminated }
         guard !running.isEmpty else { scan(); return }
         let target = PaletteAppControl.installedKey(app)
-        if let other = running.first(where: { $0.bundleURL.map(PaletteAppControl.installedKey) != target }) {
-            let place = other.bundleURL.map { ($0.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath } ?? "another folder"
+        if let other = running.first(where: { Self.isOtherCopy(location: Self.location(of: $0), target: target) }) {
+            let place = Self.location(of: other).map { (($0 as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath } ?? "another folder"
             phase = .failed(title: "Another Copy Is Running",
                             detail: "\(identity.name) from \(place) is open and shares this app's data. Quit that copy first. Nothing was moved.")
             return
@@ -85,12 +85,35 @@ final class PaletteUninstallFlow: ObservableObject {
         phase = .needsQuit(running.first?.localizedName ?? identity.name)
     }
 
+    /// Where a running instance lives: its bundle, or the bundle around its
+    /// executable when LaunchServices gives no bundle URL; nil when neither is known.
+    static func location(of running: NSRunningApplication) -> String? {
+        location(bundleURL: running.bundleURL, executableURL: running.executableURL)
+    }
+
+    /// Pure: `…/X.app/Contents/MacOS/X` → `…/X.app`.
+    nonisolated static func location(bundleURL: URL?, executableURL: URL?) -> String? {
+        if let bundleURL { return PaletteAppControl.installedKey(bundleURL) }
+        guard let executableURL else { return nil }
+        let bundle = executableURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard bundle.pathExtension == "app" else { return nil }
+        return PaletteAppControl.installedKey(bundle)
+    }
+
+    /// Pure: a copy known to live somewhere else. An instance whose place
+    /// can't be read is this app's own (same bundle id): it is asked to
+    /// quit the normal way, never reported as a second copy "in another folder".
+    nonisolated static func isOtherCopy(location: String?, target: String) -> Bool {
+        guard let location else { return false }
+        return location != target
+    }
+
     /// The normal quit (the app can still ask to save), then the scan.
     func quitAndReview() {
         guard case .needsQuit(let shown) = phase, let bundleID else { return }
         let target = PaletteAppControl.installedKey(app)
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .filter { !$0.isTerminated && $0.bundleURL.map(PaletteAppControl.installedKey) == target }
+            .filter { !$0.isTerminated && !Self.isOtherCopy(location: Self.location(of: $0), target: target) }
         running.forEach { $0.terminate() }
         phase = .quitting(shown)
         let ticket = generation
