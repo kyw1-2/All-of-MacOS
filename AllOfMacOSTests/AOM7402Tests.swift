@@ -163,11 +163,14 @@ final class AOM7402Tests: XCTestCase {
     // MARK: B7, B8: focus rings and Esc
 
     func testKeyboardAreasDrawTheirFocusRing() throws {
-        // 7.46: the Clipboard gallery draws no ring around itself (AOM746ClipFilesTests).
-        for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"),
-                                 ("CaptureStudioView.swift", "galleryFocused"), ("AOMActionBar.swift", "focused")] {
+        // 7.46: the Clipboard and Capture galleries draw no ring around themselves; the selected
+        // object carries the selection (AOM746ClipFilesTests, AOM746CaptureTextTests).
+        for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"), ("AOMActionBar.swift", "focused")] {
             XCTAssertTrue(try source("AllOfMacOS/Views/\(page)").contains(".aomFocusRing(\(variable)"), page)
         }
+        // 7.46: Capture's page and grid keep the keys without a ring; the selected object carries the selection.
+        XCTAssertFalse(try source("AllOfMacOS/Views/CaptureStudioView.swift").contains(".aomFocusRing(galleryFocused"))
+        XCTAssertFalse(try source("AllOfMacOS/Views/ClipboardStudioView.swift").contains(".aomFocusRing(galleryFocused"))
         XCTAssertTrue(try source("AllOfMacOS/Views/FolderRules/FolderRulesPage.swift").contains(".onKeyPress(.escape) { escape() }"))
     }
 
