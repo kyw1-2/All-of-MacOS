@@ -309,7 +309,7 @@ extension FilesPaneColumn {
         var parts = [kind]
         if !item.isFolder { parts.append(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)) }
         if let modified = item.modified { parts.append(AOMRelativeTime.string(modified)) }
-        return parts.joined(separator: " · ")
+        return AOMMeta.line(parts)
     }
 }
 
@@ -322,7 +322,7 @@ extension FilesPaneColumn {
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {
                 Text(chosen.count == 1 ? "1 selected" : "\(chosen.count) selected")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer(minLength: AOMSpace.x2)
                 Button("Move") { send(chosen, true) }
                     .controlSize(.small)
