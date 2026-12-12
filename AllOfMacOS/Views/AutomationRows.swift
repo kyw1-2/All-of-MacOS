@@ -169,10 +169,13 @@ struct AutomationListRow: View, Equatable {
         HStack(alignment: .top, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             // 7.46: the trigger is its glyph, not a coloured tile; the keys
             // and the flow carry the rest.
+            // A keycap well for the trigger: the gesture or key glyph on a
+            // neutral well, so the input reads at a glance like a key.
             Image(systemName: symbol)
-                .font(.body.weight(.medium))
-                .foregroundStyle(enabled ? AOMColor.textSecondary : AOMColor.textTertiary)
-                .frame(width: AOMIcon.row + AOMSpace.x1, height: AOMIcon.row + AOMSpace.x1)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(enabled ? AOMColor.text : AOMColor.textTertiary)
+                .frame(width: 30, height: 26)
+                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -196,20 +199,13 @@ struct AutomationListRow: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: AOMSpace.x1) {
-                if hovering || isSelected {
-                    Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .accessibilityLabel("Enable \(trigger.displayName)")
-                } else if !enabled {
-                    Text("Off")
-                        .font(AOMFont.caption.weight(.semibold))
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .padding(.horizontal, 6)
-                        .frame(height: 18)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
-                }
+                // 7.46: the switch is always on the row, so the list scans as
+                // on and off at a glance (not only under the pointer).
+                Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityLabel("Enable \(trigger.displayName)")
                 if case .keyboardShortcut(let shortcut) = trigger.input {
                     AOMShortcutKeys(shortcut: shortcut)
                 }
