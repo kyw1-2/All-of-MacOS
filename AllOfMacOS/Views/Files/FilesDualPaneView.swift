@@ -20,6 +20,8 @@ struct FilesDualPaneView: View {
         let folder: URL
         let move: Bool
         let names: [String]
+        let reviewed: [String: String]
+        let retryID: UUID?
     }
 
     var body: some View {
@@ -41,7 +43,11 @@ struct FilesDualPaneView: View {
                             presenting: pending) { drop in
             ForEach(FilesConflictChoice.allCases) { choice in
                 Button(choice.title, role: choice == .replace ? .destructive : nil) {
-                    queue.enqueue(drop.sources, to: drop.folder, move: drop.move, choice: choice)
+                    if let retryID = drop.retryID {
+                        queue.retry(retryID, choice: choice, reviewed: drop.reviewed)
+                    } else {
+                        queue.enqueue(drop.sources, to: drop.folder, move: drop.move, choice: choice, reviewed: drop.reviewed)
+                    }
                     pending = nil
                 }
             }
@@ -68,16 +74,29 @@ struct FilesDualPaneView: View {
 
     @discardableResult
     private func send(_ sources: [URL], into folder: URL, move: Bool) -> Bool {
-        guard !sources.isEmpty else { return false }
+        plan(sources, into: folder, move: move, retryID: nil)
+    }
+
+    /// A retry rechecks conflicts just like a new drop, without adding a second
+    /// queue row. Cancel leaves the original failed row available.
+    @discardableResult
+    private func plan(_ sources: [URL], into folder: URL, move: Bool, retryID: UUID?) -> Bool {
+        guard !sources.isEmpty, pending == nil else { return false }
         if let issue = FilesDualPanePlan.firstObstacle(sources, into: folder) {
             toast.show(issue.message, tone: .warning)
             return false
         }
         let names = FilesDualPanePlan.conflicts(sources, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
         if names.isEmpty {
-            queue.enqueue(sources, to: folder, move: move, choice: nil)
+            if let retryID { queue.retry(retryID, choice: nil) }
+            else { queue.enqueue(sources, to: folder, move: move, choice: nil) }
         } else {
-            pending = PendingDrop(sources: sources, folder: folder, move: move, names: names)
+            var reviewed: [String: String] = [:]
+            for name in Set(names) {
+                reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name))
+            }
+            pending = PendingDrop(sources: sources, folder: folder, move: move, names: names,
+                                  reviewed: reviewed, retryID: retryID)
         }
         showsQueue = true
         return true
@@ -137,7 +156,9 @@ struct FilesDualPaneView: View {
                 Text(reason).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
                     .lineLimit(2).help(reason)
                 Spacer()
-                Button("Try Again") { queue.retry(job.id) }.controlSize(.small)
+                Button("Try Again") {
+                    plan([job.source], into: job.folder, move: job.move, retryID: job.id)
+                }.controlSize(.small)
                     .accessibilityLabel("Retry \(job.verb.lowercased()) of \(job.source.lastPathComponent)")
             } else {
                 Spacer()

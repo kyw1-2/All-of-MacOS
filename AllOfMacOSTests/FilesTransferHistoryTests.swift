@@ -52,6 +52,50 @@ final class FilesTransferHistoryTests: XCTestCase {
         XCTAssertEqual(jobs.first?.state, .failed("still offline"))
     }
 
+    func testCollisionNeverImplicitlyAuthorizesReplacement() throws {
+        let options: [FilesConflictChoice?] = [nil, .skip, .keepBoth]
+        for choice in options {
+            let job = try XCTUnwrap(FilesTransferQueue.batch(names(0..<1), to: destination, move: false,
+                                                            choice: choice, reviewed: ["item-0": "old"]).first)
+            XCTAssertFalse(job.mayReplace(current: "old", sourceIdentity: "input"))
+            XCTAssertFalse(job.mayReplace(current: "arrived later", sourceIdentity: "input"))
+        }
+    }
+
+    func testReplaceCoversOnlyTheReviewedItemInAMixedBatch() throws {
+        let jobs = FilesTransferQueue.batch(names(0..<2), to: destination, move: true,
+                                            choice: .replace, reviewed: ["item-0": "reviewed"])
+        let first = try XCTUnwrap(jobs.first)
+        let other = try XCTUnwrap(jobs.last)
+        XCTAssertTrue(first.mayReplace(current: "reviewed", sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: "changed", sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: nil, sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: "reviewed", sourceIdentity: nil))
+        XCTAssertFalse(first.mayReplace(current: "reviewed", sourceIdentity: "reviewed"))
+        XCTAssertFalse(other.mayReplace(current: "new conflict", sourceIdentity: "input"))
+    }
+
+    func testRetryRequiresFailureAndDoesNotInheritOldReplaceApproval() throws {
+        var job = try XCTUnwrap(FilesTransferQueue.batch(names(0..<1), to: destination, move: true,
+                                                        choice: .replace, reviewed: ["item-0": "old"]).first)
+        let id = job.id
+        for state in [FilesTransferJob.State.waiting, .running, .done, .skipped] {
+            job.state = state
+            XCTAssertFalse(job.retry(choice: nil, reviewedDestination: nil))
+            XCTAssertEqual(job.state, state)
+        }
+        job.state = .failed("offline")
+        XCTAssertTrue(job.retry(choice: nil, reviewedDestination: nil))
+        XCTAssertEqual(job.state, .waiting)
+        XCTAssertEqual(job.id, id)
+        XCTAssertFalse(job.mayReplace(current: "old", sourceIdentity: "source"))
+        job.state = .failed("new conflict")
+        XCTAssertTrue(job.retry(choice: .replace, reviewedDestination: "new"))
+        XCTAssertFalse(job.mayReplace(current: "old", sourceIdentity: "source"))
+        XCTAssertTrue(job.mayReplace(current: "new", sourceIdentity: "source"))
+        XCTAssertEqual(job.id, id)
+    }
+
     func testTheQueueUsesTheBatchAndHistoryPolicies() throws {
         let file = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/Files/FilesDualPane.swift")
         let source = try String(contentsOf: file, encoding: .utf8)

@@ -71,8 +71,25 @@ struct FilesTransferJob: Identifiable, Equatable {
     let source: URL
     let folder: URL
     let move: Bool
-    let choice: FilesConflictChoice?
+    var choice: FilesConflictChoice?
+    var reviewedDestination: String?
     var state: State = .waiting
+
+    /// A collision is not itself permission to trash anything. In particular,
+    /// Keep Both can race a new copy, and Replace may cover only part of a batch.
+    func mayReplace(current: String?, sourceIdentity: String?) -> Bool {
+        guard choice == .replace, let current, let sourceIdentity else { return false }
+        return current == reviewedDestination && current != sourceIdentity
+    }
+
+    /// Retry the same row, but never inherit permission to remove an item.
+    mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?) -> Bool {
+        guard case .failed = state else { return false }
+        self.choice = choice
+        self.reviewedDestination = choice == .replace ? reviewedDestination : nil
+        state = .waiting
+        return true
+    }
 
     var verb: String { move ? "Move" : "Copy" }
     var canClear: Bool { state == .done || state == .skipped }
@@ -90,15 +107,18 @@ final class FilesTransferQueue: ObservableObject {
 
     /// Plan the entire batch before publishing it. A history limit must never
     /// discard work the user just asked for, including earlier queued batches.
-    nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?) -> [FilesTransferJob] {
+    nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                                  reviewed: [String: String] = [:]) -> [FilesTransferJob] {
         sources.compactMap { source in
             guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
-            return FilesTransferJob(source: source, folder: folder, move: move, choice: choice)
+            return FilesTransferJob(source: source, folder: folder, move: move, choice: choice,
+                                    reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil)
         }
     }
 
-    func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?) {
-        let planned = Self.batch(sources, to: folder, move: move, choice: choice)
+    func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                 reviewed: [String: String] = [:]) {
+        let planned = Self.batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed)
         guard !planned.isEmpty else { return }
         jobs.append(contentsOf: planned)
         runNext()
@@ -120,9 +140,10 @@ final class FilesTransferQueue: ObservableObject {
         }
     }
 
-    func retry(_ id: UUID) {
+    func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
-        jobs[index].state = .waiting
+        let name = jobs[index].source.lastPathComponent
+        guard jobs[index].retry(choice: choice, reviewedDestination: reviewed[name]) else { return }
         runNext()
     }
 
@@ -158,7 +179,11 @@ final class FilesTransferQueue: ObservableObject {
         }
         do {
             if exists(destination) {
-                // Replace: the old one goes to the Trash, so Put Back works.
+                guard job.mayReplace(current: FileTools.anyIdentity(destination),
+                                     sourceIdentity: FileTools.anyIdentity(job.source)) else {
+                    return .failed("Destination changed or could not be verified. Try again to review it.")
+                }
+                // Replace: the reviewed item goes to the Trash, so Put Back works.
                 try fileManager.trashItem(at: destination, resultingItemURL: nil)
             }
             if job.move { try fileManager.moveItem(at: job.source, to: destination) }
