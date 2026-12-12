@@ -254,11 +254,11 @@ struct CaptureStudioView: View {
         .padding(.bottom, AOMSpace.x3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMPageTint())
+        // 7.46: the page takes the keys without a ring around the whole stage;
+        // the selected capture shows where they go (its object card's ring).
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
-        // 7.40.2: the keys act here, so the ring shows where they go.
-        .aomFocusRing(galleryFocused, radius: AOMRadius.control)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c",
                            "=", "+", "-", "0", "9", .escape],
                     phases: .down) { press in
@@ -753,11 +753,10 @@ struct CaptureStudioView: View {
                         .onChange(of: proxy.size.width) { _, width in galleryWidth = width }
                 }
             }
+            // 7.46: no ring around the grid; the selected object shows the selection.
             .focusable()
             .focusEffectDisabled()
             .focused($galleryFocused)
-            // 7.40.2: the keys act here, so the ring shows where they go.
-            .aomFocusRing(galleryFocused, radius: AOMRadius.control)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c", .escape],
                         phases: .down) { press in
                 handleKey(press, entries: entries)
@@ -1108,19 +1107,10 @@ private struct CaptureCard: View {
             picture
             footer
         }
-        // Hover shifts the fill only; cards never lift or outline (c.6).
-        .aomCardStyle(.paper, radius: AOMRadius.card, padding: 0, hovering: isHovered)
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(isFocused ? AOMColor.focusRing : AOMColor.textTertiary, lineWidth: 3)
-                    .padding(-2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .aomAnimation(.quick, value: isHovered)
-        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        // 7.46: an object, not a block — the shared object card lifts on hover
+        // and carries the selection ring (grey while the search has the keys).
+        .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.object)
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         // One recogniser: the first click selects at once, the second edits.
         .onTapGesture {
             if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit() } else { onSelect() }
@@ -1165,25 +1155,26 @@ private struct CaptureCard: View {
                 .transition(.opacity)
             }
         }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.card, topTrailingRadius: AOMRadius.card,
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
                                           style: .continuous))
     }
 
-    /// One line under the picture: the name, the time and the menu. The kind
-    /// and pixel size are in the tooltip and the VoiceOver label.
+    /// 7.46: the name, then the real metadata — kind, pixel size and when it
+    /// was taken — and the menu that mirrors the hover actions.
     private var footer: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Text(entry.displayName)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
-                .lineLimit(1)
-                .truncationMode(.tail)
+        HStack(alignment: .center, spacing: AOMSpace.x2) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(entry.displayName)
+                    .font(AOMFont.headline)
+                    .foregroundStyle(AOMColor.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(metadataLine)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(1)
+            }
             Spacer(minLength: AOMSpace.x1)
-            Text(AOMRelativeTime.string(entry.capturedAt))
-                .font(AOMFont.timestamp)
-                .foregroundStyle(AOMColor.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
             Menu {
                 menuItems
             } label: { Image(systemName: "ellipsis") }
@@ -1195,7 +1186,12 @@ private struct CaptureCard: View {
         }
         .padding(.leading, AOMSpace.x3)
         .padding(.trailing, AOMSpace.x1)
-        .frame(height: AOMSize.rowSingle + AOMSpace.x1)
+        .padding(.vertical, AOMSpace.x2)
+    }
+
+    /// Kind, pixel size and time, as one dotted line of three parts.
+    private var metadataLine: String {
+        [entry.kind.displayName, pixelSizeText, AOMRelativeTime.string(entry.capturedAt)].aomMetaLine()
     }
 
     /// Flat, no shortcuts, unavailable items hidden (b.4, #126–#128).
