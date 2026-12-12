@@ -102,7 +102,9 @@ struct TutorialOverlayView: View {
                     }
             }
             .frame(width: AOMFeatureSize.welcomeWidth)
-            // Glass chrome draws its own shadow; nothing is added on top (c.4).
+            // Welcome is reading content over another page. Give it its
+            // own opaque canvas; glass supplies only the outer chrome.
+            .background(AOMColor.canvas, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
             .aomFloatingSurface(.panel, radius: AOMRadius.panel, inWindow: true)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
@@ -147,7 +149,7 @@ struct TutorialOverlayView: View {
                 .foregroundStyle(AOMColor.text)
                 .accessibilityAddTraits(.isHeader)
             Text(detail)
-                .font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -185,7 +187,7 @@ struct TutorialOverlayView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("Stay in flow").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 Text("Folder rules, actions for selected text, a file shelf and focus sessions.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -200,7 +202,7 @@ struct TutorialOverlayView: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -213,7 +215,7 @@ struct TutorialOverlayView: View {
             pageTitle("Allow what you’ll use", "Only macOS can grant access. You can continue now and review this later.")
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 HStack(spacing: AOMSpace.x2) {
-                    Text(state.summary).font(AOMFont.headline)
+                    Text(state.summary).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Spacer(minLength: AOMSpace.x2)
                     if let lastManualCheck {
                         Text(lastManualCheck.formatted(date: .omitted, time: .standard))
@@ -245,7 +247,7 @@ struct TutorialOverlayView: View {
                 }
                 .padding(.top, AOMSpace.x2)
             } label: {
-                Text("Optional & Per-app Permissions").font(AOMFont.headline)
+                Text("Optional & Per-app Permissions").font(AOMFont.headline).foregroundStyle(AOMColor.text)
             }
             if let couldNotOpen {
                 AOMNotice(.warning, "System Settings didn’t open",
@@ -280,7 +282,7 @@ struct TutorialOverlayView: View {
         return HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Label(state.summary, systemImage: state.complete ? "checkmark.circle" : "info.circle")
-                    .font(AOMFont.headline)
+                    .font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 Text(state.nextStep).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -391,7 +393,7 @@ struct TutorialOverlayView: View {
             if page == 0 {
                 Button("Skip") { finish() }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
             } else {
                 Button("Back") { page -= 1 }
                     .buttonStyle(.borderless)

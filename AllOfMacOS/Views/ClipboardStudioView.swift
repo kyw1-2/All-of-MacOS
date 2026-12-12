@@ -422,7 +422,7 @@ struct ClipboardStudioView: View {
         let id = entry.id
         // 7.16 (GPT V03): the boards' names and order too — the bar lists them.
         let boards = store.boards.prefix(4).map { $0.id.uuidString + $0.name }.joined(separator: "|")
-        let identity = id.uuidString + entry.contentVersion.uuidString
+        let identity = (gridLayout ? "gallery:" : "list:") + id.uuidString + entry.contentVersion.uuidString
         return identity + entry.pinboardIDs.map(\.uuidString).sorted().joined() + ClipboardSecretDisplay.title(entry) + "#" + boards
     }
 
@@ -438,21 +438,40 @@ struct ClipboardStudioView: View {
                               addressedTo: row, expecting: id)
     }
 
+    /// The shell displays three direct buttons, then More. List already
+    /// shows a preview; only Gallery needs that action in the bar.
+    static func selectionActions(gallery: Bool, copy: @escaping @MainActor (Bool) -> Void,
+                                 preview: @escaping @MainActor () -> Void,
+                                 queue: @escaping @MainActor () -> Void) -> [AOMBarAction] {
+        let hue = AOMModule.clipboard.hue
+        let primary = AOMBarAction(id: "clip.copy", title: "Copy", identity: AOMIdentity(symbol: "doc.on.doc", color: hue),
+                                   run: { copy(false) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command))
+        let plain = AOMBarAction(id: "clip.plain", title: "Copy as Plain Text", identity: AOMIdentity(symbol: "textformat", color: hue),
+                                 run: { copy(true) })
+        let stack = AOMBarAction(id: "clip.stack.add", title: "Add to Paste Stack",
+                                 identity: AOMIdentity(symbol: "square.stack", color: hue), run: queue)
+        guard gallery else { return [primary, plain, stack] }
+        let look = AOMBarAction(id: "clip.preview", title: "Preview", identity: AOMIdentity(symbol: "eye", color: hue),
+                                run: preview)
+        return [primary, look, stack, plain]
+    }
+
     private func clipboardBarContext() -> AOMBarContext? {
         guard let entry = liveEntry() else { return nil }
         let hue = AOMModule.clipboard.hue
         let id = entry.id
-        var actions = [
-            AOMBarAction(id: "clip.copy", title: "Copy", identity: AOMIdentity(symbol: "doc.on.doc", color: hue),
-                         run: { copy(expecting: id) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command)),
-            AOMBarAction(id: "clip.plain", title: "Copy as Plain Text", identity: AOMIdentity(symbol: "textformat", color: hue),
-                         run: { copy(expecting: id, plainText: true) }),
-            AOMBarAction(id: "clip.stack.add", title: "Add to Paste Stack",
-                         identity: AOMIdentity(symbol: "square.stack", color: hue),
-                         run: { queueForLater(entry, current: liveEntry(expecting: id)) }),
-            AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
-                         run: { if let now = liveEntry(expecting: id) { beginRename(now) } })
-        ]
+        var actions = Self.selectionActions(gallery: gridLayout, copy: { plain in
+            copy(expecting: id, plainText: plain, version: entry.contentVersion)
+        }, preview: {
+            guard gridLayout, let current = liveEntry(expecting: id),
+                  current.contentVersion == entry.contentVersion else { return }
+            galleryFocused = true
+            previewID = id
+        }, queue: {
+            queueForLater(entry, current: liveEntry(expecting: id))
+        })
+        actions.append(AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
+                                    run: { if let now = liveEntry(expecting: id) { beginRename(now) } }))
         for board in store.boards.prefix(4) {
             let pinned = entry.pinboardIDs.contains(board.id)
             let boardID = board.id
@@ -498,54 +517,17 @@ struct ClipboardStudioView: View {
         return "\(shown) on \(name)"
     }
 
-    /// Use the same strip for navigation hints and the actual selection.
-    /// A stale button must not fall through to a new selection or preview.
-    private func galleryFooter(_ entries: [ClipboardEntry]) -> some View {
+    /// A selection already has its title and commands in the shell's
+    /// action bar. Never allocate a second strip beneath the same cards.
+    private func galleryHints(_ entries: [ClipboardEntry]) -> some View {
         HStack(spacing: AOMSpace.x3) {
-            if let selected = target.selected, let entry = entries.first(where: { $0.id == selected }) {
-                Text(ClipboardSecretDisplay.title(entry))
-                    .font(AOMFont.body.weight(.medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: AOMSpace.x2)
-                Button {
-                    guard let current = liveEntry(expecting: selected),
-                          current.contentVersion == entry.contentVersion else { return }
-                    galleryFocused = true
-                    previewID = selected
-                } label: {
-                    Label("Preview", systemImage: "eye")
-                }
-                .help("Preview the selected item (Space)")
-                Button {
-                    queueForLater(entry, current: liveEntry(expecting: selected))
-                } label: {
-                    Label("Add to Paste Stack", systemImage: "square.stack")
-                }
-                .help("Queue this item without pasting or starting collection")
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
-                    guard AOMWorkbenchPreviewData.enabled, CommandLine.arguments.contains("--aom-preview-clipboard-selection") else { return }
-                    AOMPreviewLayoutReport.note("Clipboard", ["selectedActionBar": laidOut])
-                }
-#endif
-                Button {
-                    copy(expecting: selected, version: entry.contentVersion)
-                } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                }
-                .help("Copy the selected item (Return)")
-            } else {
-                Text(galleryCount(entries))
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x2)
-                ClipboardKeyHints()
-            }
+            Text(galleryCount(entries))
+                .font(AOMFont.caption.monospacedDigit())
+                .foregroundStyle(AOMColor.textGuide)
+                .lineLimit(1)
+            Spacer(minLength: AOMSpace.x2)
+            ClipboardKeyHints()
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
         .accessibilityIdentifier("ClipboardGalleryFooter")
     }
 
@@ -567,10 +549,12 @@ struct ClipboardStudioView: View {
                         .padding(.horizontal, AOMSpace.pageMargin)
                         .padding(.vertical, gap)
                     }
-                    galleryFooter(entries)
-                        .padding(.horizontal, AOMSpace.pageMargin)
-                        .frame(minHeight: AOMSize.rowDetail)
-                        .overlay(alignment: .top) { AOMDivider() }
+                    if target.selected == nil {
+                        galleryHints(entries)
+                            .padding(.horizontal, AOMSpace.pageMargin)
+                            .frame(minHeight: AOMSize.actionBarHeight)
+                            .overlay(alignment: .top) { AOMDivider() }
+                    }
                 }
                 .background(AOMPageTint())
                 .focusable()
@@ -693,7 +677,7 @@ struct ClipboardStudioView: View {
     private func copyFromSelection(_ press: KeyPress? = nil) -> KeyPress.Result {
         if let press, press.modifiers != .command { return .ignored }
         guard let entry = liveEntry() else { return .ignored }
-        copy(expecting: entry.id)
+        copy(expecting: entry.id, version: entry.contentVersion)
         return .handled
     }
 
@@ -1333,7 +1317,7 @@ struct ClipboardStudioView: View {
     /// An explicit queue addition is not a copy or a request to start
     /// collecting unrelated future copies. Keep any active session's mode.
     private func queueForLater(_ shown: ClipboardEntry, current: ClipboardEntry?) {
-        guard let current, current.id == shown.id, current.contentVersion == shown.contentVersion,
+        guard !PresetManager.isUIPreview, let current, current.id == shown.id, current.contentVersion == shown.contentVersion,
               !current.hasExpired(at: Date()) else { return }
         let controller = ClipboardPanelController.shared
         controller.state.queueSelection([current.id])
@@ -1342,6 +1326,7 @@ struct ClipboardStudioView: View {
 
     private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false,
                       version: UUID? = nil) {
+        guard !PresetManager.isUIPreview else { return }
         Task {
             guard let entry = liveEntry(expecting: id, addressedTo: row),
                   version == nil || version == entry.contentVersion else { return }

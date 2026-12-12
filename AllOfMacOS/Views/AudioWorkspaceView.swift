@@ -1914,7 +1914,8 @@ private struct EqualizerSheet: View {
 /// Overdrive to 400 %, with the 100 % line at the same height on every
 /// strip), its live peak beside the track, the figure, and Mute.
 struct AudioChannelStrip: View {
-    static let width: CGFloat = 112
+    // Five strips still fit at 980 pt, including the saved-output menus.
+    static let width: CGFloat = 124
     /// 7.34 (review): short enough that the strips' Mute buttons show at the
     /// window's smallest size without scrolling.
     static let faderHeight: CGFloat = 120
@@ -1957,10 +1958,17 @@ struct AudioChannelStrip: View {
     var body: some View {
         VStack(spacing: AOMSpace.x2) {
             VStack(spacing: AOMSpace.x0_5) {
-                if let icon = AppMetadataCache.shared.icon(for: app.bundleID) {
-                    Image(nsImage: icon).resizable().frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
-                        .accessibilityHidden(true)
+                Group {
+                    if let icon = AppMetadataCache.shared.icon(for: app.bundleID) {
+                        Image(nsImage: icon).resizable()
+                    } else {
+                        Image(systemName: "app.dashed")
+                            .font(AOMFont.headline)
+                            .foregroundStyle(AOMColor.textSecondary)
+                    }
                 }
+                .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
+                .accessibilityHidden(true)
                 Text(app.name)
                     .font(AOMFont.headline)
                     .lineLimit(1)
@@ -2005,7 +2013,7 @@ struct AudioChannelStrip: View {
                 .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
         }
         .padding(.vertical, AOMSpace.x3)
-        .padding(.horizontal, AOMSpace.x2)
+        .padding(.horizontal, AOMSpace.x1)
         .frame(width: Self.width)
         .aomObjectCard(selected: isSelected)
         .contentShape(Rectangle())

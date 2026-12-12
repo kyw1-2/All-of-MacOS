@@ -207,6 +207,14 @@ struct AOMActionBar: View {
                                  key: action.key, role: action.buttonRole) {
                         run(action, tab: tab, revision: revision)
                     }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                        guard tab == .clipboard, action.id == "clip.stack.add", AOMWorkbenchPreviewData.enabled,
+                              CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
+                              context.actions.contains(where: { $0.id == "clip.preview" }) else { return }
+                        AOMPreviewLayoutReport.note("Clipboard", ["selectedActionBar": laidOut])
+                    }
+#endif
                 }
                 let overflow = AOMActionBarModel.overflowActions(context.actions)
                 if !overflow.isEmpty {
