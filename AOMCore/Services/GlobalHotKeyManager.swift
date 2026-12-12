@@ -170,9 +170,10 @@ public final class GlobalHotKeyManager: ObservableObject {
 
     // MARK: 7.23 Quick Entry (a second Carbon hot key, id 2)
 
-    private var quickEntryRef: EventHotKeyRef?
+    private var quickEntry = QuickEntryHotKeyBinding<EventHotKeyRef>()
     private var onQuickEntry: (() -> Void)?
     public private(set) var quickEntryStatus: Status = .off
+    @Published public private(set) var registeredQuickEntry: QuickEntryShortcut?
 
     public func startQuickEntry(onTrigger: @escaping () -> Void) {
         onQuickEntry = onTrigger
@@ -182,30 +183,41 @@ public final class GlobalHotKeyManager: ObservableObject {
 
     @discardableResult
     public func applyQuickEntry(_ shortcut: QuickEntryShortcut) -> Status {
-        QuickEntryShortcut.current = shortcut
-        if let quickEntryRef { UnregisterEventHotKey(quickEntryRef); self.quickEntryRef = nil }
-        guard let modifiers = shortcut.carbonModifiers else { quickEntryStatus = .off; return quickEntryStatus }
-        if AOMLauncherShortcut.current != .off, AOMLauncherShortcut.current.carbonModifiers == modifiers,
-           AOMLauncherShortcut.current.keyCode == shortcut.keyCode {
-            quickEntryStatus = .failed(OSStatus(eventHotKeyExistsErr))
-            return quickEntryStatus
-        }
-        var ref: EventHotKeyRef?
-        let result = RegisterEventHotKey(shortcut.keyCode, modifiers, EventHotKeyID(signature: signature, id: 2),
-                                         GetApplicationEventTarget(), 0, &ref)
-        if result == noErr, let ref {
-            quickEntryRef = ref
-            quickEntryStatus = .active
+        if handlerRef == nil, onQuickEntry != nil { installHandler() }
+        let ready = handlerRef != nil && onQuickEntry != nil
+        let id = EventHotKeyID(signature: signature, id: 2)
+        let launcherKey = registeredLauncher
+        let attempt = quickEntry.apply(
+            shortcut,
+            register: { code, flags in
+                guard ready else { return (OSStatus(eventNotHandledErr), nil) }
+                if let launcherKey, launcherKey.keyCode == code, launcherKey.carbonModifiers == flags {
+                    return (OSStatus(eventHotKeyExistsErr), nil)
+                }
+                var ref: EventHotKeyRef?
+                let result = RegisterEventHotKey(code, flags, id, GetApplicationEventTarget(), 0, &ref)
+                return (result, ref)
+            },
+            unregister: { _ = UnregisterEventHotKey($0) },
+            remember: { QuickEntryShortcut.current = $0 }
+        )
+        if case .failed(let code) = attempt {
+            if shortcut == .current { quickEntryStatus = attempt }
+            GestureLog.shared.logFromAnyThread("Quick Entry shortcut \(shortcut.displayString) not registered (\(code))", level: .error)
         } else {
-            quickEntryStatus = .failed(result)
-            GestureLog.shared.logFromAnyThread("Quick Entry shortcut \(shortcut.displayString) not registered (\(result))", level: .error)
+            quickEntryStatus = attempt
         }
-        return quickEntryStatus
+        if registeredQuickEntry != quickEntry.registeredShortcut {
+            registeredQuickEntry = quickEntry.registeredShortcut
+        }
+        return attempt
     }
 
     public func stop() {
         launcher.stop { _ = UnregisterEventHotKey($0) }
-        if let quickEntryRef { UnregisterEventHotKey(quickEntryRef); self.quickEntryRef = nil }
+        quickEntry.stop { _ = UnregisterEventHotKey($0) }
+        quickEntryStatus = .off
+        registeredQuickEntry = nil
         if let handlerRef { RemoveEventHandler(handlerRef); self.handlerRef = nil }
         status = .off
         registeredLauncher = nil
@@ -279,6 +291,38 @@ public enum QuickEntryShortcut: String, CaseIterable, Identifiable {
         case .controlOptionJ: return "⌃⌥J"
         case .off: return "Off"
         }
+    }
+}
+
+/// Keep the existing shortcut alive until the replacement has a real
+/// registration. A failed attempt is not a preference change.
+struct QuickEntryHotKeyBinding<Token> {
+    private var active: (shortcut: QuickEntryShortcut, token: Token)?
+    var registeredShortcut: QuickEntryShortcut? { active?.shortcut }
+
+    init() {}
+
+    mutating func apply(_ shortcut: QuickEntryShortcut,
+                        register: (UInt32, UInt32) -> (OSStatus, Token?),
+                        unregister: (Token) -> Void,
+                        remember: (QuickEntryShortcut) -> Void) -> GlobalHotKeyManager.Status {
+        guard let modifiers = shortcut.carbonModifiers else {
+            stop(unregister: unregister)
+            remember(.off)
+            return .off
+        }
+        if registeredShortcut == shortcut { return .active }
+        let (result, token) = register(shortcut.keyCode, modifiers)
+        guard result == noErr, let token else { return .failed(result == noErr ? OSStatus(paramErr) : result) }
+        stop(unregister: unregister)
+        active = (shortcut, token)
+        remember(shortcut)
+        return .active
+    }
+
+    mutating func stop(unregister: (Token) -> Void) {
+        if let active { unregister(active.token) }
+        active = nil
     }
 }
 

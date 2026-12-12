@@ -348,7 +348,7 @@ extension QuickCommandPalette {
         // 7.6 (Codex M08, M12).
         // 7.23: Quick Entry, the small field from any app (Things-style).
         command("quickentry", "Quick Entry", "A note, reminder or event from any app · 빠른 입력", "square.and.pencil",
-                keys: QuickEntryShortcut.current == .off ? nil : QuickEntryShortcut.current.displayString,
+                keys: GlobalHotKeyManager.shared.registeredQuickEntry?.displayString,
                 keywords: "quick entry capture note jot remind todo things 빠른 입력 메모 할 일") { QuickEntryController.shared.show() }
         command("files.dualpane", "Two-Pane Browser", "Two folders side by side; drag to copy, ⌘ to move · 두 창 파일", "rectangle.split.2x1",
                 keywords: "dual pane two pane commander transmit copy move files folders 파일 두 창 복사 이동") { AOMFileToolsLauncher.dualPane() }

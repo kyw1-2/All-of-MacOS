@@ -397,33 +397,40 @@ struct LauncherShortcutSection: View {
 /// 7.23: the Quick Entry key, with Things' three-part message when it
 /// can't be registered (what, why, what to do).
 struct QuickEntryShortcutSettings: View {
-    @State private var choice = QuickEntryShortcut.current
-    @State private var status = GlobalHotKeyManager.shared.quickEntryStatus
+    @ObservedObject private var manager = GlobalHotKeyManager.shared
+    @AppStorage(QuickEntryShortcut.defaultsKey) private var saved = QuickEntryShortcut.controlOptionN
+    @State private var rejected: (key: QuickEntryShortcut, result: GlobalHotKeyManager.Status)?
 
-    private var clash: ShortcutClashMessage? {
-        ShortcutClashMessage.make(choice.displayString, status: status,
-                                  launcher: AOMLauncherShortcut.current.keyCode == choice.keyCode
-                                    && AOMLauncherShortcut.current.carbonModifiers == choice.carbonModifiers ? "launcher" : nil)
+    private func select(_ key: QuickEntryShortcut) {
+        let result = manager.applyQuickEntry(key)
+        if case .failed = result { rejected = (key, result) } else { rejected = nil }
     }
 
     var body: some View {
-        AOMSection("Quick Entry", detail: choice.displayString) {
+        let requested = rejected?.key ?? saved
+        let status = rejected?.result ?? manager.quickEntryStatus
+        let current = manager.registeredQuickEntry
+        let detail = current?.displayString ?? (saved == .off ? "Off" : "Not registered")
+        let subtitle = current == nil ? "Open Quick Entry from the launcher."
+            : "A small field over the app you're in; ⌘↩ saves, esc closes."
+        AOMSection("Quick Entry", detail: detail) {
             HubRowShell(icon: "square.and.pencil", tint: .orange, title: "Write a clipboard note, reminder or event from any app",
-                        subtitle: status == .off ? "Off: open it from ⌘K › Quick Entry." : "A small field over the app you're in; ⌘↩ saves, esc closes.") {
-                Picker("", selection: $choice) {
+                        subtitle: subtitle) {
+                Picker("", selection: Binding(get: { saved }, set: select)) {
                     ForEach(QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
                 }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Quick Entry shortcut")
             }
-            if let clash {
-                AOMNotice(.warning, "\(clash.title). \(clash.why) \(clash.fix).")
+            if let clash = ShortcutClashMessage.make(requested.displayString, status: status) {
+                AOMNotice(.warning, clash.title, detail: "\(clash.why) \(clash.fix).") {
+                    Button("Retry") { select(requested) }
+                        .accessibilityLabel("Retry \(requested.displayString)")
+                }
             }
         }
-        .onChange(of: choice) { _, value in
-            status = GlobalHotKeyManager.shared.applyQuickEntry(value)
-        }
+        .onChange(of: manager.registeredQuickEntry) { _, _ in rejected = nil }
     }
 }
 

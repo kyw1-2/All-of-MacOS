@@ -120,6 +120,7 @@ extension QuickCommandPalette {
         .onReceive(brew.objectWillChange) { _ in if isBrewScreen { sourcesChanged() } }
         .onReceive(vpn.objectWillChange) { _ in if navigation.current == .tool(.vpn) { sourcesChanged() } }
         .onReceive(hotkeys.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(GlobalHotKeyManager.shared.objectWillChange) { _ in sourcesChanged() }
         .onReceive(schedule.objectWillChange) { _ in sourcesChanged() }
         .onReceive(contacts.objectWillChange) { _ in sourcesChanged() }
         .onReceive(brew.toasts.$message.compactMap { $0 }) { text in if isBrewScreen { screens.show(text) } }
