@@ -180,11 +180,17 @@ final class WindowManager: ObservableObject {
     func captureTarget(atMousePoint point: CGPoint) -> Target? {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         var hit: AXUIElement?
-        let error = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),
+        // 7.46: runs on the main thread (snap-zone drags, pins). A hung app
+        // under the pointer answers no AX call, and the default timeout is
+        // seconds per call, over up to 24 parents: bound every call.
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.1)
+        let error = AXUIElementCopyElementAtPosition(system,
             Float(point.x), Float(top - point.y), &hit)
         guard error == .success, let hit else { return nil }
         var current = hit
         for _ in 0..<24 {
+            AXUIElementSetMessagingTimeout(current, 0.1)
             var pid: pid_t = 0
             guard AXUIElementGetPid(current, &pid) == .success, pid > 0 else { return nil }
             var role: CFTypeRef?
