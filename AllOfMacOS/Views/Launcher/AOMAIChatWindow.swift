@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 
@@ -12,7 +13,7 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         if let window {
-            NSApp.activate(ignoringOtherApps: true)
+            AOMOverlayActivation.activateForOverlay()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -28,7 +29,7 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
         window.makeKeyAndOrderFront(nil)
     }
 

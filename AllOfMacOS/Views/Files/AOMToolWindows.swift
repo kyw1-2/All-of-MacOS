@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -15,7 +16,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
     func show<Content: View>(_ key: String, title: String, size: NSSize, minSize: NSSize, autosave: String,
                              @ViewBuilder content: () -> Content) {
         if let window = windows[key] {
-            NSApp.activate(ignoringOtherApps: true)
+            AOMOverlayActivation.activateForOverlay()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -36,7 +37,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         windows[key] = window
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -54,7 +55,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
     /// Brings the window forward when it is open.
     func focus(_ key: String) -> Bool {
         guard let window = windows[key] else { return false }
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
         window.makeKeyAndOrderFront(nil)
         return true
     }
@@ -88,7 +89,7 @@ enum AOMFileToolsLauncher {
         panel.canChooseDirectories = folders
         panel.canChooseFiles = files
         if !contentTypes.isEmpty { panel.allowedContentTypes = contentTypes }
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }
         return panel.urls
     }

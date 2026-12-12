@@ -51,4 +51,39 @@ final class AOM753HandoffTests: XCTestCase {
         let body = text[quit.upperBound...].prefix(3000)
         XCTAssertTrue(body.contains("MenuBarNativeHiding.shared.release()"))
     }
+
+    // "Press any feature and the main window pops up": a feature window or
+    // alert activates AOM through the guard, which keeps a hidden main window
+    // hidden and a covered one under the window that covered it.
+    func testFeatureWindowsActivateThroughTheMainWindowGuard() throws {
+        let allowed: [String: Int] = [
+            "AllOfMacOS/App/AppDelegate.swift": 2,          // showMainWindow, the isolated preview
+            "AllOfMacOS/App/AOMPageSwitchBench.swift": -1,  // preview benchmark only
+            "AOMCore/Services/AOMOverlayActivation.swift": -1,  // the guard itself
+        ]
+        var offenders: [String] = []
+        let files = AOMSourceTree.swiftFiles()
+        XCTAssertGreaterThan(files.count, 300)
+        for url in files {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let count = text.components(separatedBy: "NSApp.activate(ignoringOtherApps: true)").count - 1
+            guard count > 0 else { continue }
+            let path = url.path.replacingOccurrences(of: AOMSourceTree.repository.path + "/", with: "")
+            if let limit = allowed[path], limit < 0 || count <= limit { continue }
+            offenders.append("\(path) ×\(count)")
+        }
+        XCTAssertEqual(offenders, [], "Use AOMOverlayActivation.activateForOverlay() for windows other than the main one")
+        let delegate = try source("AllOfMacOS/App/AppDelegate.swift")
+        let settings = try XCTUnwrap(delegate.range(of: "@objc func openSettingsWindow() {"))
+        XCTAssertTrue(delegate[settings.upperBound...].prefix(200).contains("AOMOverlayActivation.activateForOverlay()"))
+    }
+
+    // Declining a reopen must not let AppKit/SwiftUI show the window anyway.
+    func testReopenNeverHandsTheMainWindowBackToSwiftUI() throws {
+        let delegate = try source("AllOfMacOS/App/AppDelegate.swift")
+        let reopen = try XCTUnwrap(delegate.range(of: "func applicationShouldHandleReopen"))
+        let body = delegate[reopen.upperBound...].prefix(900)
+        XCTAssertTrue(body.contains("guard AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) else { return false }"))
+        XCTAssertTrue(body.contains("return !hadWindow"))
+    }
 }

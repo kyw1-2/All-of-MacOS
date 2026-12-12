@@ -107,7 +107,7 @@ final class CaptureCoordinator {
                 : "\(unsaved) captures have not been saved. They stay available in Capture History."
             alert.addButton(withTitle: "Close All")
             alert.addButton(withTitle: "Cancel")
-            NSApp.activate(ignoringOtherApps: true)
+            AOMOverlayActivation.activateForOverlay()
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         closeAllQuickAccess()

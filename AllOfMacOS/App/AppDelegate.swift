@@ -617,10 +617,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // A capture or overlay in progress must not drag the main window up.
-        if AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) {
-            showMainWindow()
-        }
-        return true
+        // 7.53: AOM decides alone. `true` let AppKit/SwiftUI run their own
+        // reopen as well, which brought the main window up even when the
+        // guard had just declined (a capture or overlay on screen).
+        guard AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) else { return false }
+        let hadWindow = mainWindow != nil || NSApp.windows.contains { $0.canBecomeMain }
+        showMainWindow()
+        // Only with no window at all does SwiftUI make one.
+        return !hadWindow
     }
 
     @objc private func toggleSnapping() {
@@ -981,7 +985,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// The app menu's Settings item, found by its ⌘, key rather than its
     /// title (6.5: "Settings" never matched a localized "설정…").
     @objc func openSettingsWindow() {
-        NSApp.activate(ignoringOtherApps: true)
+        // Settings is a window of its own: the main window stays where it was.
+        AOMOverlayActivation.activateForOverlay()
         if let appMenu = NSApp.mainMenu?.item(at: 0)?.submenu,
            let item = appMenu.items.first(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command })
                ?? appMenu.items.first(where: { $0.title.contains("Settings") || $0.title.contains("Preferences") }),

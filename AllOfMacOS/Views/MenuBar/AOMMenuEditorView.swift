@@ -97,7 +97,7 @@ enum AOMMenuEditorNavigation {
             // Switch only the editor pane, never reload an unapplied draft.
             NotificationCenter.default.post(name: selectTarget, object: target.rawValue)
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            AOMOverlayActivation.activateForOverlay()
             return
         }
         let host = NSHostingController(rootView: AOMMenuEditorView(inWindow: true, target: target)
@@ -111,7 +111,7 @@ enum AOMMenuEditorNavigation {
         window.center()
         self.window = window
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
     }
 }
 

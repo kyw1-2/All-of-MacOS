@@ -270,7 +270,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         }
         // Preserve the legacy activation preference and pinned-app policy for
         // a hidden result hotkey. It never waits for, or probes, a text field.
-        if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
+        if activatesForShow || PresetManager.isUIPreview { AOMOverlayActivation.activateForOverlay() }
         panel.makeKeyAndOrderFront(nil)
         watchClicksOutside()
     }

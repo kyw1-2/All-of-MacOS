@@ -79,7 +79,7 @@ enum AOMLinkConsent {
     }
 
     static func askUser(_ trigger: Trigger) -> Answer {
-        NSApp.activate(ignoringOtherApps: true)
+        AOMOverlayActivation.activateForOverlay()
         let alert = NSAlert()
         alert.messageText = "A link asks to run “\(trigger.name)”"
         // 7.27: what it would do, with scripts and destructive steps called out.
