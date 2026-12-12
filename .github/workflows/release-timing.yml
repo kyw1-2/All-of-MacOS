@@ -39,7 +39,7 @@ on:
         description: 'A commit to time against this ref on one runner (debug and release); empty skips'
         default: ''
       refs_configs:
-        description: 'Which refs builds to run, as a JSON list (debug, release)'
+        description: 'JSON list of debug / release, or ["selection-debug"] alone for the isolated selection pilot'
         default: '["debug", "release"]'
       release_order:
         description: 'The release builds of refs, in order (base/head words, e.g. "head base")'
@@ -50,7 +50,7 @@ permissions:
 
 jobs:
   ab:
-    if: github.event_name == 'workflow_dispatch' && inputs.ab != '[]'
+    if: github.event_name == 'workflow_dispatch' && inputs.ab != '[]' && !contains(inputs.refs_configs, 'selection-debug')
     runs-on: xcode-27
     timeout-minutes: 150
     strategy:
@@ -152,7 +152,7 @@ jobs:
   refs:
     if: github.event_name == 'workflow_dispatch' && inputs.base_ref != ''
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: ${{ matrix.config == 'selection-debug' && 55 || 150 }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,6 +171,13 @@ jobs:
           set -u
           N="$(sysctl -n hw.ncpu)"
           echo "runner: $(sysctl -n machdep.cpu.brand_string 2>/dev/null), $N cores, macOS $(sw_vers -productVersion)"
+          if [ "$CONFIG" = selection-debug ]; then
+            set -euo pipefail
+            if [ "$BASE_REF" != 5c34d11f78a23e9044e8e8224a2f8a7748aa5090 ] || [ "$(git rev-parse HEAD^)" != "$BASE_REF" ]; then
+              echo "Expected the selection pilot directly on the pinned 7.46 base"; exit 2
+            fi
+            case "$RELEASE_ORDER" in "base head"|"head base") ;; *) echo "Expected one paired order"; exit 2 ;; esac
+          fi
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE_REF"
           mkdir -p report
           echo "base $(git -C "$RUNNER_TEMP/base" rev-parse --short HEAD), head $(git rev-parse --short HEAD)" | tee report/refs.txt
@@ -203,7 +210,70 @@ jobs:
               echo "$root/AllOfMacOS/Services/Core/AOMFormatters.swift"
             fi
           }
-          if [ "$CONFIG" = debug ]; then
+          if [ "$CONFIG" = selection-debug ]; then
+            # Opt-in only. Debug app builds, no test targets or restored scratch.
+            # Both edits are to disposable CI sources; never sign or publish them.
+            echo "selection-debug $BASE_REF vs $GITHUB_SHA, order $RELEASE_ORDER" | tee -a report/refs.txt
+            swift --version | tee -a report/refs.txt
+            for phase in clean noop math ui; do
+              for side in $RELEASE_ORDER; do
+                root="$(dir "$side")"
+                scratch="$RUNNER_TEMP/selection-$side"
+                if [ "$phase" = clean ]; then
+                  test ! -e "$scratch"
+                elif [ "$phase" != noop ]; then
+                  python3 - "$root" "$side" "$phase" <<'PY'
+          from pathlib import Path
+          import sys
+          root, side, phase = sys.argv[1:]
+          if phase == "math":
+              path = "AllOfMacOS/Views" if side == "base" else "AOMCore/SelectionMath"
+              file = Path(root, path, "SelectionGeometry.swift")
+              old, new = 'return "Freeform"', 'return "AOM_MATH_PROBE_7460"'
+          else:
+              file = Path(root, "AllOfMacOS/Views/StatisticsView.swift")
+              old, new = "Gesture statistics, or the time spent in each app", "AOM_VIEW_PROBE_7460"
+          source = file.read_text()
+          if source.count(old) != 1 or new in source:
+              raise SystemExit(f"Expected one editable literal in {file}")
+          file.write_text(source.replace(old, new))
+          PY
+                fi
+                build "$phase-$side" "$side" "$scratch" -c debug -v
+                if [ "$failed" != 0 ]; then break 2; fi
+                products="$(cd "$root" && swift build -c debug --scratch-path "$scratch" --show-bin-path)"
+                python3 - "$products" "$phase" "$scratch" "$side" <<'PY'
+          from pathlib import Path
+          import json, sys
+          folder, phase, scratch, side = sys.argv[1:]
+          exe = Path(folder, "AllOfMacOS")
+          dylib = Path(folder, "AllOfMacOS.debug.dylib")
+          if not exe.is_file() or not exe.stat().st_size:
+              raise SystemExit("Missing linked application")
+          images = [exe.read_bytes()] + ([dylib.read_bytes()] if dylib.is_file() else [])
+          for marker, expected in [(b"AOM_MATH_PROBE_7460", phase in ("math", "ui")), (b"AOM_VIEW_PROBE_7460", phase == "ui")]:
+              if any(marker in image for image in images) != expected:
+                  raise SystemExit(f"Wrong linked marker for {phase}: {marker}")
+          # Collect evidence independently of Swift Build's task names. Only
+          # record relative paths and file metadata, never object contents.
+          objects = {}
+          for obj in Path(scratch).rglob("*.o"):
+              if obj.is_file():
+                  st = obj.stat()
+                  objects[str(obj.relative_to(scratch))] = [st.st_ino, st.st_mtime_ns, st.st_size]
+          if not objects:
+              raise SystemExit(f"No object files for {phase}-{side}; rebuild scope is unknown")
+          phases = ["clean", "noop", "math", "ui"]
+          previous = phases[phases.index(phase) - 1]
+          before = {} if phase == "clean" else json.loads(Path(f"report/{previous}-{side}.json").read_text())
+          Path(f"report/{phase}-{side}.json").write_text(json.dumps(objects, sort_keys=True, indent=1))
+          changed = sorted(k for k in objects.keys() | before.keys() if objects.get(k) != before.get(k))
+          Path(f"report/{phase}-{side}.changes").write_text("\n".join(changed))
+          print(f"{phase}-{side}: {len(changed)} object paths changed; {len(objects)} now present")
+          PY
+              done
+            done
+          elif [ "$CONFIG" = debug ]; then
             for run in base-1 head-1 head-2 base-2; do
               build "clean-$run" "${run%-*}" "$RUNNER_TEMP/scratch-$run" --build-tests
             done

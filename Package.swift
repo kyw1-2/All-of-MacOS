@@ -25,19 +25,26 @@ let package = Package(
             name: "AOMCore",
             dependencies: ["AOMMenuBarNative"],
             path: "AOMCore",
+            exclude: ["SelectionMath"],
             // 7.29: HardwareController / SMCWriteSession belong to the helper;
             // debug builds keep them for AllOfMacOSTests.
             swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
         ),
+        // An independent leaf, not a prerequisite of AOMCore. Kept under
+        // AOMCore/ for the existing source fingerprint and release path checks.
+        .target(
+            name: "AOMSelectionMath",
+            path: "AOMCore/SelectionMath"
+        ),
         .executableTarget(
             name: "AllOfMacOS",
-            dependencies: ["AOMCore", "AOMMenuBarNative"],
+            dependencies: ["AOMCore", "AOMMenuBarNative", "AOMSelectionMath"],
             path: "AllOfMacOS",
             exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]
         ),
         .testTarget(
             name: "AllOfMacOSTests",
-            dependencies: ["AllOfMacOS", "AOMCore"],
+            dependencies: ["AllOfMacOS", "AOMCore", "AOMSelectionMath"],
             path: "AllOfMacOSTests"
         ),
     ]
