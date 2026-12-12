@@ -74,6 +74,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     var provider = WeatherProvider.openMeteo
     private var item: NSStatusItem?
+    private var trackingMenu: NSMenu?
+    private var lastTracking: ClosedRange<TimeInterval>?
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var inFlight: Task<Void, Never>?
@@ -118,9 +120,17 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             // One item, however often the module is turned off and on.
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             item.autosaveName = "AOMMenuBarWeather"
-            let menu = NSMenu()
-            menu.delegate = self
-            item.menu = menu
+            if #available(macOS 27, *), let button = item.button {
+                // A permanent item.menu bypasses the button action. Own the
+                // press on this separate icon so a second one only dismisses.
+                button.target = self
+                button.action = #selector(weatherPressed(_:))
+                button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+            } else {
+                let menu = NSMenu()
+                menu.delegate = self
+                item.menu = menu
+            }
             self.item = item
         }
         updateItem()
@@ -153,6 +163,10 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         inFlight?.cancel()
         inFlight = nil
         generation += 1
+        let menu = trackingMenu
+        trackingMenu = nil
+        lastTracking = nil
+        menu?.cancelTrackingWithoutAnimation()
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
     }
@@ -434,6 +448,49 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         button.setAccessibilityLabel(spoken)
         // The whole line (when shortened) and when it was measured, also offline.
         button.toolTip = line.full.isEmpty || line.full == line.text ? spoken : "\(line.full)\n\(spoken)"
+    }
+
+    enum MenuPress: Equatable { case open, dismiss, ignore }
+
+    /// A click outside a popup can end native tracking before AppKit delivers
+    /// that same down to the status button. Compare the press, not its delivery
+    /// time: a fresh third click must work immediately. Keyboard and VoiceOver
+    /// actions do not need a mouse event.
+    nonisolated static func menuPress(tracking: Bool, mouseDownAt: TimeInterval?,
+                                      lastTracking: ClosedRange<TimeInterval>?) -> MenuPress {
+        if let mouseDownAt, lastTracking?.contains(mouseDownAt) == true { return .ignore }
+        return tracking ? .dismiss : .open
+    }
+
+    @objc private func weatherPressed(_ sender: NSStatusBarButton) {
+        guard sender === item?.button else { return }
+        let press = NSApp.currentEvent.flatMap { event -> TimeInterval? in
+            guard event.type == .leftMouseDown || event.type == .rightMouseDown else { return nil }
+            return event.timestamp
+        }
+        switch Self.menuPress(tracking: trackingMenu != nil, mouseDownAt: press, lastTracking: lastTracking) {
+        case .ignore: return
+        case .dismiss:
+            trackingMenu?.cancelTrackingWithoutAnimation()
+            return
+        case .open: break
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let start = press.flatMap { $0 > 0 && $0 <= now ? $0 : nil } ?? now
+        let menu = NSMenu()
+        menuNeedsUpdate(menu)
+        trackingMenu = menu
+        let x = sender.userInterfaceLayoutDirection == .rightToLeft ? sender.bounds.maxX : sender.bounds.minX
+        let y = sender.isFlipped ? sender.bounds.maxY : sender.bounds.minY
+        sender.highlight(true)
+        // popUp returns after selection, Escape or an outside click. Keep the
+        // native forecast card, submenu, key equivalents and menu navigation.
+        _ = menu.popUp(positioning: nil, at: NSPoint(x: x, y: y), in: sender)
+        sender.highlight(false)
+        guard trackingMenu === menu else { return } // stopped or moved into AOM's icon
+        trackingMenu = nil
+        lastTracking = start...ProcessInfo.processInfo.systemUptime
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
