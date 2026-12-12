@@ -71,6 +71,9 @@ struct FilesTransferJob: Identifiable, Equatable {
     let source: URL
     let folder: URL
     let move: Bool
+    /// Shared by the batch, including on a retry of one row. Replacing one
+    /// folder must never take another selected source to the Trash with it.
+    let sourceFolders: Set<URL>
     var choice: FilesConflictChoice?
     var reviewedDestination: String?
     var state: State = .waiting
@@ -80,6 +83,32 @@ struct FilesTransferJob: Identifiable, Equatable {
     func mayReplace(current: String?, sourceIdentity: String?) -> Bool {
         guard choice == .replace, let current, let sourceIdentity else { return false }
         return current == reviewedDestination && current != sourceIdentity
+    }
+
+    /// The destination can be a *parent* of the source: e.g. copying
+    /// Photos/Photos to the folder containing Photos. Check the route as
+    /// selected and its real parents (aliases and case-insensitive volumes).
+    /// Only the transfer worker does these lookups, never the UI thread.
+    func replacementPreservesSources(at destination: URL) -> Bool {
+        var target = stat()
+        guard !sourceFolders.isEmpty, lstat(destination.path, &target) == 0 else { return false }
+        let kind = target.st_mode & S_IFMT
+        guard kind == S_IFDIR || kind == S_IFLNK else { return true }
+        let targetPath = destination.standardizedFileURL.path
+        var checked = Set<String>()
+        for folder in sourceFolders {
+            for start in [folder.standardizedFileURL, folder.resolvingSymlinksInPath().standardizedFileURL] {
+                var parent = start
+                while checked.insert(parent.path).inserted {
+                    var info = stat()
+                    guard parent.path != targetPath, lstat(parent.path, &info) == 0,
+                          info.st_dev != target.st_dev || info.st_ino != target.st_ino else { return false }
+                    if parent.path == "/" { break }
+                    parent.deleteLastPathComponent()
+                }
+            }
+        }
+        return true
     }
 
     /// Retry the same row, but never inherit permission to remove an item.
@@ -109,9 +138,10 @@ final class FilesTransferQueue: ObservableObject {
     /// discard work the user just asked for, including earlier queued batches.
     nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
                                   reviewed: [String: String] = [:]) -> [FilesTransferJob] {
-        sources.compactMap { source in
+        let sourceFolders = Set(sources.map { $0.deletingLastPathComponent() })
+        return sources.compactMap { source in
             guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
-            return FilesTransferJob(source: source, folder: folder, move: move, choice: choice,
+            return FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: sourceFolders, choice: choice,
                                     reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil)
         }
     }
@@ -170,7 +200,9 @@ final class FilesTransferQueue: ObservableObject {
 
     static let didFinish = Notification.Name("AOMFilesTransferDidFinish")
 
-    nonisolated static func perform(_ job: FilesTransferJob) -> FilesTransferJob.State {
+    nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }) -> FilesTransferJob.State {
         let fileManager = FileManager.default
         let exists: (URL) -> Bool = { fileManager.fileExists(atPath: $0.path) }
         guard exists(job.source) else { return .failed("it no longer exists") }
@@ -179,12 +211,16 @@ final class FilesTransferQueue: ObservableObject {
         }
         do {
             if exists(destination) {
+                if job.choice == .replace, !job.replacementPreservesSources(at: destination) {
+                    return .failed("A source folder may be affected. Retry with Keep Both.")
+                }
+                // Recheck the exact reviewed identity after the ancestry walk.
                 guard job.mayReplace(current: FileTools.anyIdentity(destination),
                                      sourceIdentity: FileTools.anyIdentity(job.source)) else {
                     return .failed("Destination changed or could not be verified. Try again to review it.")
                 }
                 // Replace: the reviewed item goes to the Trash, so Put Back works.
-                try fileManager.trashItem(at: destination, resultingItemURL: nil)
+                try trash(destination)
             }
             if job.move { try fileManager.moveItem(at: job.source, to: destination) }
             else { try fileManager.copyItem(at: job.source, to: destination) }
