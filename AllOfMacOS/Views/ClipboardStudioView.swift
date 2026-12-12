@@ -389,8 +389,9 @@ struct ClipboardStudioView: View {
             if gridLayout {
                 VStack(spacing: 0) {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.tileMin, maximum: AOMSize.tileMax), spacing: AOMSpace.tileGap)],
-                                  spacing: AOMSpace.tileGap) {
+                        // Paste's rhythm: squares of one size, 24 pt apart.
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: ClipboardStudioCard.side, maximum: ClipboardStudioCard.side), spacing: AOMSpace.x6)],
+                                  spacing: AOMSpace.x6) {
                             ForEach(entries) { entry in libraryCard(entry) }
                         }
                         .padding(.horizontal, AOMSpace.pageMargin)
@@ -399,12 +400,8 @@ struct ClipboardStudioView: View {
                     // 7.46: no ring around the gallery. The selected card carries the
                     // selection, and it greys while the search field has the keyboard.
                     // The hints name only the keys this gallery answers.
-                    Text("Return copies · C copies · Delete removes")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    ClipboardKeyHints()
                         .padding(.bottom, AOMSpace.x2)
-                        .accessibilityHidden(true)
                 }
                 .background(AOMPageTint())
                 .focusable()
@@ -967,7 +964,8 @@ struct ClipboardStudioView: View {
                     .id("all")
                     ForEach(store.boards) { board in
                         let count = boardCounts[board.id] ?? 0
-                        filterChip(board.name, count: count, symbol: "pin", selected: search.board == board.id) {
+                        filterChip(board.name, count: count, symbol: "pin", dot: clipboardBoardColor(board.color),
+                                   selected: search.board == board.id) {
                             search.board = search.board == board.id ? nil : board.id
                         }
                         .id(board.id.uuidString)
@@ -991,13 +989,19 @@ struct ClipboardStudioView: View {
     /// 7.32.3: the count sits beside the name in guide ink, as in
     /// the scope bars elsewhere ("All 12"), not as "Name · 12"; the selected
     /// chip is marked by its plate, so its text stays the label colour.
-    private func filterChip(_ title: String, count: Int? = nil, symbol: String, selected: Bool,
+    private func filterChip(_ title: String, count: Int? = nil, symbol: String, dot: Color? = nil, selected: Bool,
                             action: @escaping () -> Void) -> some View {
         let spoken = count.map { "\(title), \($0)" } ?? title
         return Button(action: action) {
             HStack(spacing: AOMSpace.x1) {
-                Label(title, systemImage: symbol)
-                    .lineLimit(1)
+                // A pinboard is its colour dot and name (Paste); other chips keep their symbol.
+                if let dot {
+                    Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text(title).lineLimit(1)
+                } else {
+                    Label(title, systemImage: symbol)
+                        .lineLimit(1)
+                }
                 if let count {
                     Text("\(count)").monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 }
@@ -1145,6 +1149,31 @@ struct ClipboardStudioView: View {
     private func colorForBoard(_ name: String) -> Color { clipboardBoardColor(name) }
 }
 
+/// The keys the gallery answers, as key caps in a quiet bar under it.
+struct ClipboardKeyHints: View {
+    var body: some View {
+        HStack(spacing: AOMSpace.x4) {
+            hint("return", "Copy")
+            hint("delete.backward", "Delete")
+        }
+        .font(AOMFont.caption)
+        .foregroundStyle(AOMColor.textGuide)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Return copies. Delete removes.")
+    }
+
+    private func hint(_ symbol: String, _ title: String) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            Image(systemName: symbol).imageScale(.small)
+                .padding(.horizontal, AOMSpace.x1)
+                .frame(minWidth: AOMFeatureSize.chip, minHeight: AOMFeatureSize.chip)
+                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            Text(title)
+        }
+    }
+}
+
 /// A pinboard's colour by name: its dot in the gallery and its colour in the
 /// filter bar.
 func clipboardBoardColor(_ name: String) -> Color {
@@ -1175,8 +1204,16 @@ private struct ClipboardStudioCard: View {
     @Environment(\.self) private var environment
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
-    /// 7.34 (Paste): the header wears the source app's colour, with black or
-    /// white ink, whichever reads on it.
+    /// 7.46 (Paste's card, PASTE-UIUX-SPEC §1): a square object, a header in the
+    /// source app's colour with the type and the time, the content as the body,
+    /// and a quiet footer that turns into the quick actions on hover.
+    static let side: CGFloat = 232
+    static let headerHeight: CGFloat = 52
+    static let footerHeight: CGFloat = 34
+    /// The source app's icon, large in the header as Paste draws it.
+    static let iconSide: CGFloat = 28
+
+    /// The source app's colour, with black or white ink, whichever reads on it.
     private var header: (fill: Color, ink: Color) {
         let fill = AppMetadataCache.shared.bannerColor(for: entry.sourceBundleID, name: entry.sourceName)
         let resolved = fill.resolve(in: environment)
@@ -1184,79 +1221,39 @@ private struct ClipboardStudioCard: View {
         return (fill, AOMSwatchContrast.prefersBlack(ns) ? .black : .white)
     }
 
+    private var pinned: [ClipboardPinboard] { boards.filter { entry.pinboardIDs.contains($0.id) } }
+
+    /// The quiet line under the content: what the item is, in numbers or words.
+    private var metadata: String {
+        if ClipboardSecretDisplay.conceals(entry) { return "Hidden" }
+        switch entry.kind {
+        case .text:
+            let count = entry.text?.count ?? entry.previewText.count
+            return count == 1 ? "1 character" : "\(count.formatted()) characters"
+        case .file:
+            let count = entry.fileURLs.count
+            return count == 1 ? "1 file" : "\(count) files"
+        case .link:
+            return URL(string: entry.text ?? "")?.host ?? "Link"
+        case .color:
+            return (entry.text ?? "").uppercased()
+        case .image:
+            return "Image"
+        }
+    }
+
     var body: some View {
         let tint = header
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                if let appIcon {
-                    Image(nsImage: appIcon).resizable().frame(width: AOMFeatureSize.appIcon, height: AOMFeatureSize.appIcon)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: entry.kind.symbol).font(AOMFont.caption).foregroundStyle(tint.ink)
-                }
-                Text(entry.sourceName ?? entry.kind.displayName)
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(tint.ink)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x1)
-                Text(AOMRelativeTime.string(entry.lastCopiedAt))
-                    .font(AOMFont.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(tint.ink.opacity(0.85))
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowSingle + AOMSpace.x1)
-            .background(tint.fill)
-
+            headerStrip(tint)
             Preview(entry: entry)
-                .frame(height: AOMFeatureSize.galleryPreview)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AOMColor.sunken)
-
-            HStack(spacing: AOMSpace.x2) {
-                // Pinboards are dots, one per board the item sits on (Paste).
-                let pinned = boards.filter { entry.pinboardIDs.contains($0.id) }
-                if !pinned.isEmpty {
-                    HStack(spacing: AOMSpace.x1) {
-                        ForEach(pinned) { board in
-                            Circle().fill(clipboardBoardColor(board.color)).frame(width: 7, height: 7)
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Pinned to " + pinned.map(\.name).joined(separator: ", "))
-                }
-                Label(entry.kind.displayName, systemImage: entry.kind.symbol)
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                Spacer(minLength: AOMSpace.x1)
-                Button(action: onCopy) { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .help("Copy").accessibilityLabel("Copy item")
-                Menu {
-                    Button("Copy", action: onCopy)
-                    if !boards.isEmpty {
-                        Menu("Pinboards") {
-                            ForEach(boards) { board in
-                                Button(entry.pinboardIDs.contains(board.id) ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                                    onTogglePin(board)
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Delete", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .tint(AOMColor.textSecondary)
-                .help("Item actions").accessibilityLabel("Item actions")
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowSingle + AOMSpace.x1)
+                .clipped()
+            footer
         }
-        // 7.46: an object card (Paste): hairline, hover lift, and the selection
-        // ring on the card itself, grey while the keyboard is elsewhere.
+        .frame(width: Self.side, height: Self.side)
+        // The selection ring and the hover lift come from the object card (7.46).
         .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.object)
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         .onTapGesture(count: 2, perform: onCopy)
@@ -1278,6 +1275,80 @@ private struct ClipboardStudioCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.kind.displayName): \(ClipboardSecretDisplay.title(entry))")
         .accessibilityAction(named: "Copy", onCopy)
+    }
+
+    private func headerStrip(_ tint: (fill: Color, ink: Color)) -> some View {
+        HStack(alignment: .center, spacing: AOMSpace.x2) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(entry.kind.displayName)
+                    .font(AOMFont.callout.weight(.semibold))
+                    .lineLimit(1)
+                Text(AOMRelativeTime.string(entry.lastCopiedAt))
+                    .font(AOMFont.caption)
+                    .monospacedDigit()
+                    .opacity(0.85)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: AOMSpace.x1)
+            if let appIcon {
+                Image(nsImage: appIcon).resizable().interpolation(.high)
+                    .frame(width: Self.iconSide, height: Self.iconSide)
+                    .accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(tint.ink)
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(height: Self.headerHeight)
+        .frame(maxWidth: .infinity)
+        .background(tint.fill)
+    }
+
+    /// The footer: the metadata at rest; Copy, Pin and Delete while hovered
+    /// (the same three the context menu holds). Pinboards are dots at the end.
+    private var footer: some View {
+        HStack(spacing: AOMSpace.x2) {
+            if isHovered {
+                Button(action: onCopy) { Image(systemName: "doc.on.doc") }
+                    .help("Copy").accessibilityLabel("Copy item")
+                Menu {
+                    ForEach(boards) { board in
+                        Button(entry.pinboardIDs.contains(board.id) ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
+                            onTogglePin(board)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "pin")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .disabled(boards.isEmpty)
+                .help("Pin to a pinboard").accessibilityLabel("Pin to a pinboard")
+                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }
+                    .help("Delete").accessibilityLabel("Delete item")
+                Spacer(minLength: 0)
+            } else {
+                Text(metadata)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: AOMSpace.x1)
+                if !pinned.isEmpty {
+                    HStack(spacing: AOMSpace.x1) {
+                        ForEach(pinned) { board in
+                            Circle().fill(clipboardBoardColor(board.color)).frame(width: 7, height: 7)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Pinned to " + pinned.map(\.name).joined(separator: ", "))
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(AOMColor.textSecondary)
+        .font(AOMFont.callout)
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(height: Self.footerHeight)
+        .frame(maxWidth: .infinity)
     }
 
     fileprivate static func isLikelyCode(_ text: String) -> Bool {
@@ -1337,8 +1408,9 @@ extension ClipboardStudioCard {
                     }
             case .image:
                 if let image = thumbnail?.image {
+                    // Edge to edge in a card (Paste); the inspector keeps a margin.
                     Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                        .padding(AOMSpace.x2)
+                        .padding(large ? AOMSpace.x2 : 0)
                         .overlay(alignment: .bottomTrailing) {
                             if let size = thumbnail?.dimensions {
                                 Text(size).font(AOMFont.badge).monospacedDigit()
@@ -1397,6 +1469,15 @@ extension ClipboardStudioCard {
                         .foregroundStyle(AOMColor.text)
                         .lineLimit(large ? nil : 5)
                         .textSelection(.enabled)
+                        // A card's text fades out at its foot instead of cutting off (Paste).
+                        .mask {
+                            if large {
+                                Rectangle()
+                            } else {
+                                LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)
+                            }
+                        }
                     if large, full.count > 16000 {
                         Text("Preview shortened. Copy includes the full text.")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
