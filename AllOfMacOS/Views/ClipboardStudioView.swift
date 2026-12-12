@@ -387,20 +387,29 @@ struct ClipboardStudioView: View {
         let previewID = target.preview(in: entries.map(\.id), autoHighlight: !isNarrowed)
         return Group {
             if gridLayout {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.tileMin, maximum: AOMSize.tileMax), spacing: AOMSpace.tileGap)],
-                              spacing: AOMSpace.tileGap) {
-                        ForEach(entries) { entry in libraryCard(entry) }
+                VStack(spacing: 0) {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.tileMin, maximum: AOMSize.tileMax), spacing: AOMSpace.tileGap)],
+                                  spacing: AOMSpace.tileGap) {
+                            ForEach(entries) { entry in libraryCard(entry) }
+                        }
+                        .padding(.horizontal, AOMSpace.pageMargin)
+                        .padding(.vertical, AOMSpace.x4)
                     }
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.vertical, AOMSpace.x4)
+                    // 7.46: no ring around the gallery. The selected card carries the
+                    // selection, and it greys while the search field has the keyboard.
+                    // The hints name only the keys this gallery answers.
+                    Text("Return copies · C copies · Delete removes")
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textGuide)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.bottom, AOMSpace.x2)
+                        .accessibilityHidden(true)
                 }
                 .background(AOMPageTint())
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
-                // 7.40.2: the keys act here, so the ring shows where they go.
-                .aomFocusRing(galleryFocused, radius: AOMRadius.control)
                 .onKeyPress(.return) { copyFromSelection() }
                 .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
@@ -827,16 +836,11 @@ struct ClipboardStudioView: View {
     }
 
     private func libraryCard(_ entry: ClipboardEntry) -> some View {
-        ClipboardStudioCard(entry: entry, isHovered: hoveredCardID == entry.id, boards: store.boards,
+        ClipboardStudioCard(entry: entry, isHovered: hoveredCardID == entry.id, isSelected: target.selected == entry.id,
+            keyboardHere: galleryFocused, boards: store.boards,
             onCopy: { copy(addressedTo: entry.id) }, onTogglePin: { board in
                 if let now = liveEntry(addressedTo: entry.id) { togglePin(now, boardID: board.id) }
             }, onDelete: { if let now = liveEntry(addressedTo: entry.id) { delete(now) } })
-            .overlay {
-                if target.selected == entry.id {
-                    RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
             .onTapGesture {
                 if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
             }
@@ -1138,17 +1142,21 @@ struct ClipboardStudioView: View {
                    action: { _ = store.undoDeletion() })
     }
 
-    private func colorForBoard(_ name: String) -> Color {
-        switch name.lowercased() {
-        case "blue": return .blue
-        case "purple": return .purple
-        case "pink": return .pink
-        case "red": return .red
-        case "orange": return .orange
-        case "yellow": return .yellow
-        case "green": return .green
-        default: return .gray
-        }
+    private func colorForBoard(_ name: String) -> Color { clipboardBoardColor(name) }
+}
+
+/// A pinboard's colour by name: its dot in the gallery and its colour in the
+/// filter bar.
+func clipboardBoardColor(_ name: String) -> Color {
+    switch name.lowercased() {
+    case "blue": return .blue
+    case "purple": return .purple
+    case "pink": return .pink
+    case "red": return .red
+    case "orange": return .orange
+    case "yellow": return .yellow
+    case "green": return .green
+    default: return .gray
     }
 }
 
@@ -1157,6 +1165,9 @@ struct ClipboardStudioView: View {
 private struct ClipboardStudioCard: View {
     let entry: ClipboardEntry
     let isHovered: Bool
+    let isSelected: Bool
+    /// False while the search field has the keyboard: the selection greys.
+    let keyboardHere: Bool
     let boards: [ClipboardPinboard]
     let onCopy: () -> Void
     let onTogglePin: (ClipboardPinboard) -> Void
@@ -1187,10 +1198,6 @@ private struct ClipboardStudioCard: View {
                     .font(AOMFont.caption.weight(.semibold))
                     .foregroundStyle(tint.ink)
                     .lineLimit(1)
-                if !entry.pinboardIDs.isEmpty {
-                    Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(tint.ink)
-                        .accessibilityLabel("Pinned")
-                }
                 Spacer(minLength: AOMSpace.x1)
                 Text(AOMRelativeTime.string(entry.lastCopiedAt))
                     .font(AOMFont.caption)
@@ -1207,6 +1214,17 @@ private struct ClipboardStudioCard: View {
                 .background(AOMColor.sunken)
 
             HStack(spacing: AOMSpace.x2) {
+                // Pinboards are dots, one per board the item sits on (Paste).
+                let pinned = boards.filter { entry.pinboardIDs.contains($0.id) }
+                if !pinned.isEmpty {
+                    HStack(spacing: AOMSpace.x1) {
+                        ForEach(pinned) { board in
+                            Circle().fill(clipboardBoardColor(board.color)).frame(width: 7, height: 7)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Pinned to " + pinned.map(\.name).joined(separator: ", "))
+                }
                 Label(entry.kind.displayName, systemImage: entry.kind.symbol)
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer(minLength: AOMSpace.x1)
@@ -1237,10 +1255,10 @@ private struct ClipboardStudioCard: View {
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.rowSingle + AOMSpace.x1)
         }
-        // Hover shifts the fill only; cards never lift or outline (c.6).
-        .aomCardStyle(.paper, radius: AOMRadius.card, padding: 0, hovering: isHovered)
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        // 7.46: an object card (Paste): hairline, hover lift, and the selection
+        // ring on the card itself, grey while the keyboard is elsewhere.
+        .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.object)
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         .onTapGesture(count: 2, perform: onCopy)
         .contextMenu {
             Button("Copy", action: onCopy)

@@ -455,7 +455,7 @@ struct FilesRecentList: View {
         .focusable(loaded && !files.isEmpty)
         .focused($focused)
         .focusEffectDisabled()
-        .aomFocusRing(focused, radius: AOMRadius.card)
+        // 7.46: no ring around the list; the selected row carries the selection.
         .onKeyPress(.space) {
             guard let file = selected else { return .ignored }
             lookAt(file)
