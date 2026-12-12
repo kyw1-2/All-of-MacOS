@@ -11,19 +11,21 @@ final class WindowManager: ObservableObject {
     }
     private struct Saved { let target: Target; let frame: CGRect }
     private var saved: [Saved] = []
-    private var history: [[Saved]] = []
-    private var moving = Set<String>()
-    @Published private(set) var historyCount = 0
+    @Published private var history = PlacementHistory<Saved>()
+    @Published private var moving = Set<String>()
+    var historyCount: Int { history.count }
+    var snapUndo: SnapUndo? { moving.isEmpty ? history.snap : nil }
 
-    /// A single-use receipt for the top history entry, not another stack.
-    /// It carries no window name or AX object. A later move, batch or Undo
-    /// retires it; an open menu must not undo a different placement.
+    /// An offer belongs to the newest request, not the last AX callback.
+    /// It carries no window name or AX object. An old menu item cannot
+    /// restore a different placement.
     struct SnapUndo: Identifiable, Equatable {
-        let id = UUID()
+        let id: UUID
         let landed: CGRect
 
-        init?(successful: Bool, interactiveSnap: Bool, before: CGRect, landed: CGRect) {
+        init?(request: UUID, successful: Bool, interactiveSnap: Bool, before: CGRect, landed: CGRect) {
             guard successful, interactiveSnap, !WindowGeometry.close(before, landed) else { return nil }
+            self.id = request
             self.landed = landed
         }
 
@@ -34,7 +36,65 @@ final class WindowManager: ObservableObject {
         }
     }
 
-    @Published private(set) var snapUndo: SnapUndo?
+    /// Keep regular Undo in completion order. A late move on A still belongs
+    /// to that history, but cannot displace B's more recent snap request.
+    struct PlacementHistory<Frame> {
+        private struct Step {
+            let frames: [Frame]
+            let receipt: SnapUndo?
+        }
+        private var steps: [Step] = []
+        private var latest: UUID?
+        var count: Int { steps.count }
+        private var current: Step? {
+            guard let latest else { return nil }
+            return steps.last { $0.receipt?.id == latest }
+        }
+        var snap: SnapUndo? { current?.receipt }
+
+        mutating func begin() -> UUID {
+            let request = UUID()
+            latest = request
+            return request
+        }
+
+        mutating func invalidate(_ request: UUID? = nil) {
+            if request == nil || latest == request { latest = nil }
+        }
+
+        mutating func append(_ frames: [Frame], snap: SnapUndo? = nil) {
+            guard !frames.isEmpty else { return }
+            steps.append(Step(frames: frames, receipt: frames.count == 1 ? snap : nil))
+            if steps.count > 50 { steps.removeFirst() }
+        }
+
+        mutating func popLast() -> [Frame]? {
+            invalidate()
+            return steps.popLast()?.frames
+        }
+
+        func frame(for request: UUID) -> Frame? {
+            guard request == latest else { return nil }
+            return current?.frames.first
+        }
+
+        /// Only after a successful restore. A later pending native request
+        /// must not be retired by this earlier callback.
+        mutating func consume(_ request: UUID) {
+            guard let index = steps.lastIndex(where: { $0.receipt?.id == request }) else { return }
+            steps.remove(at: index)
+            invalidate(request)
+        }
+    }
+
+    /// The action dispatcher can reject a tile before reaching execute().
+    func discardSnapOffer() { history.invalidate() }
+
+    /// Native tiling runs outside the AX writer. Reserve its place *before*
+    /// opening the menu. Only the AX fallback can produce a verified receipt.
+    @MainActor func beginNativeSnap() -> UUID { history.begin() }
+    @MainActor func endNativeSnap(_ request: UUID) { history.invalidate(request) }
+
     @Published private(set) var layouts: [SavedWindowLayout] = {
         guard let data = UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1"), data.count <= 2_000_000,
               let layouts = try? JSONDecoder().decode([SavedWindowLayout].self, from: data) else { return [] }
@@ -42,12 +102,6 @@ final class WindowManager: ObservableObject {
     }()
     @Published private(set) var layoutBusy = false
     @Published private(set) var lastLayoutResult = ""
-    private func remember(_ frames: [Saved], snap: SnapUndo? = nil) {
-        guard !frames.isEmpty else { return }
-        history.append(frames); if history.count > 50 { history.removeFirst() }
-        snapUndo = frames.count == 1 ? snap : nil
-        historyCount = history.count
-    }
     private func text(_ target: Target, _ attribute: String) -> String {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(target.window, attribute as CFString, &value) == .success else { return "" }
@@ -157,8 +211,6 @@ final class WindowManager: ObservableObject {
 
     func undoLastPlacement(completion: @escaping (Bool) -> Void) {
         guard !layoutBusy, moving.isEmpty, let changes = history.popLast() else { completion(false); return }
-        snapUndo = nil
-        historyCount = history.count
         applyBatch(changes, recordUndo: false) { success, failed in
             self.lastLayoutResult = "Undo: \(success) restored · \(failed) unavailable."
             completion(success > 0 && failed == 0)
@@ -170,7 +222,7 @@ final class WindowManager: ObservableObject {
     @MainActor
     func undoLastSnap(_ request: UUID, completion: @escaping (Bool) -> Void) {
         guard !layoutBusy, moving.isEmpty, let receipt = snapUndo, receipt.id == request,
-              let step = history.last, step.count == 1, let item = step.first,
+              let item = history.frame(for: request),
               !PresetManager.isUIPreview, !PresetManager.isRunningTests,
               AutomationGate.allows(.system), !ScreenLock.isLocked, AXIsProcessTrusted(),
               !TitleBarWindowSnap.appPaused(item.target.pid),
@@ -180,11 +232,7 @@ final class WindowManager: ObservableObject {
               snapUndo?.id == request, !layoutBusy, moving.isEmpty else { completion(false); return }
         layoutBusy = true
         applyFrame(item.frame, target: item.target) { success in
-            if success, self.snapUndo?.id == request {
-                self.history.removeLast()
-                self.snapUndo = nil
-                self.historyCount = self.history.count
-            }
+            if success { self.history.consume(request) }
             self.layoutBusy = false
             completion(success)
         }
@@ -211,11 +259,12 @@ final class WindowManager: ObservableObject {
     }
 
     private func applyBatch(_ changes: [Saved], recordUndo: Bool, completion: @escaping (Int, Int) -> Void) {
+        history.invalidate()
         layoutBusy = true
         var before: [Saved] = []; var successes = 0; var failures = 0
         func step(_ index: Int) {
             guard index < changes.count else {
-                if recordUndo { self.remember(before) }
+                if recordUndo { self.history.append(before) }
                 self.layoutBusy = false; completion(successes, failures); return
             }
             let item = changes[index]
@@ -458,6 +507,7 @@ final class WindowManager: ObservableObject {
         if type == .undoWindowPlacement { undoLastPlacement(completion: completion); return }
         if type == .saveWindowLayout { completion(saveLayout(name: parameters.windowLayoutName ?? "")); return }
         if type == .restoreWindowLayout { restoreLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
+        let request = history.begin()
         guard !layoutBusy else { completion(false); return }
         // Pointer-follow moves and resizes pick their own window under the cursor.
         if WindowDragMath.verb(for: type) != nil {
@@ -636,8 +686,9 @@ final class WindowManager: ObservableObject {
             : (type == .moveWindowNextMonitorAndMaximize ? desired : nil)
         applyFrame(desired, target: target, anchorIn: anchor) { success in
             if let actual = self.frame(of: target), !WindowGeometry.close(undoFrame, actual) {
-                self.remember([Saved(target: target, frame: undoFrame)],
-                              snap: SnapUndo(successful: success, interactiveSnap: anchor != nil, before: undoFrame, landed: actual))
+                self.history.append([Saved(target: target, frame: undoFrame)],
+                                    snap: SnapUndo(request: request, successful: success, interactiveSnap: anchor != nil,
+                                                   before: undoFrame, landed: actual))
             }
             if success && type == .restoreWindowSize {
                 self.saved.removeAll { CFEqual($0.target.window, target.window) && $0.target.pid == target.pid }
@@ -777,7 +828,8 @@ final class WindowManager: ObservableObject {
     /// The completion receives the frame the window really took, or nil.
     @MainActor
     func applySnap(_ desired: CGRect, target: Target, visible: CGRect?, interactiveSnap: Bool = false,
-                   completion: @escaping (CGRect?) -> Void) {
+                   nativeRequest: UUID? = nil, completion: @escaping (CGRect?) -> Void) {
+        let request = nativeRequest ?? history.begin()
         guard !layoutBusy, let current = frame(of: target),
               !moving.contains("\(target.pid):\(CFHash(target.window))") else { completion(nil); return }
         if visible != nil, !saved.contains(where: { $0.target.pid == target.pid && CFEqual($0.target.window, target.window) }) {
@@ -787,9 +839,10 @@ final class WindowManager: ObservableObject {
         applyFrame(desired, target: target, anchorIn: visible, immediate: true) { success in
             let actual = self.frame(of: target)
             if let actual, !WindowGeometry.close(current, actual) {
-                self.remember([Saved(target: target, frame: current)],
-                              snap: SnapUndo(successful: success, interactiveSnap: interactiveSnap && visible != nil,
-                                             before: current, landed: actual))
+                self.history.append([Saved(target: target, frame: current)],
+                                    snap: SnapUndo(request: request, successful: success,
+                                                   interactiveSnap: interactiveSnap && visible != nil,
+                                                   before: current, landed: actual))
             }
             if visible == nil, success, let actual {
                 // A restore that lands on Restore Window Size's saved frame

@@ -8,13 +8,13 @@ final class WindowSnapUndoTests: XCTestCase {
     private let screen = CGRect(x: 0, y: 24, width: 1440, height: 876)
 
     func testNoReceiptForARefusalUnchangedWindowOrBackgroundReflow() {
-        XCTAssertNil(WindowManager.SnapUndo(successful: false, interactiveSnap: true, before: original, landed: landed))
-        XCTAssertNil(WindowManager.SnapUndo(successful: true, interactiveSnap: true, before: original, landed: original))
-        XCTAssertNil(WindowManager.SnapUndo(successful: true, interactiveSnap: false, before: original, landed: landed))
+        XCTAssertNil(WindowManager.SnapUndo(request: UUID(), successful: false, interactiveSnap: true, before: original, landed: landed))
+        XCTAssertNil(WindowManager.SnapUndo(request: UUID(), successful: true, interactiveSnap: true, before: original, landed: original))
+        XCTAssertNil(WindowManager.SnapUndo(request: UUID(), successful: true, interactiveSnap: false, before: original, landed: landed))
     }
 
     func testOnlyTheExactLandedWindowAndReceiptCanBeUndone() throws {
-        let receipt = try XCTUnwrap(WindowManager.SnapUndo(successful: true, interactiveSnap: true, before: original, landed: landed))
+        let receipt = try XCTUnwrap(WindowManager.SnapUndo(request: UUID(), successful: true, interactiveSnap: true, before: original, landed: landed))
         XCTAssertTrue(receipt.canRestore(request: receipt.id, current: landed, original: original, visibleAreas: [screen]))
         XCTAssertFalse(receipt.canRestore(request: UUID(), current: landed, original: original, visibleAreas: [screen]))
         XCTAssertFalse(receipt.canRestore(request: receipt.id, current: landed.offsetBy(dx: 20, dy: 0),
@@ -26,9 +26,83 @@ final class WindowSnapUndoTests: XCTestCase {
     func testCrossDisplayUndoRequiresBothAreasToStillExist() throws {
         let second = screen.offsetBy(dx: screen.width, dy: 0)
         let moved = landed.offsetBy(dx: screen.width, dy: 0)
-        let receipt = try XCTUnwrap(WindowManager.SnapUndo(successful: true, interactiveSnap: true, before: original, landed: moved))
+        let receipt = try XCTUnwrap(WindowManager.SnapUndo(request: UUID(), successful: true, interactiveSnap: true, before: original, landed: moved))
         XCTAssertTrue(receipt.canRestore(request: receipt.id, current: moved, original: original, visibleAreas: [screen, second]))
         XCTAssertFalse(receipt.canRestore(request: receipt.id, current: moved, original: original, visibleAreas: [second]))
         XCTAssertFalse(receipt.canRestore(request: receipt.id, current: moved, original: original, visibleAreas: [screen]))
+    }
+
+    private func receipt(_ id: UUID) throws -> WindowManager.SnapUndo {
+        try XCTUnwrap(WindowManager.SnapUndo(request: id, successful: true, interactiveSnap: true,
+                                             before: original, landed: landed))
+    }
+
+    func testLateWindowNeverStealsNewerSnapOrMakesUndoPopTheWrongHistoryEntry() throws {
+        for finishesBFirst in [true, false] {
+            var history = WindowManager.PlacementHistory<String>()
+            let a = history.begin()
+            let b = history.begin()
+            if finishesBFirst { history.append(["B"], snap: try receipt(b)) }
+            history.append(["A"], snap: try receipt(a))
+            XCTAssertNil(history.frame(for: a))
+            if !finishesBFirst {
+                XCTAssertNil(history.snap)
+                history.append(["B"], snap: try receipt(b))
+            }
+            XCTAssertEqual(history.snap?.id, b)
+            XCTAssertEqual(history.frame(for: b), "B")
+            history.consume(b)
+            XCTAssertNil(history.snap)
+            XCTAssertEqual(history.popLast(), ["A"])
+            XCTAssertEqual(history.count, 0)
+        }
+    }
+
+    func testNativePendingSuccessOrRejectionNeverOffersThePreviousWindow() throws {
+        var history = WindowManager.PlacementHistory<String>()
+        let a = history.begin()
+        history.append(["A"], snap: try receipt(a))
+        XCTAssertEqual(history.snap?.id, a)
+        let native = history.begin()
+        XCTAssertNil(history.snap)
+        XCTAssertNil(history.frame(for: a))
+        history.invalidate(native)
+        XCTAssertNil(history.snap)
+        XCTAssertEqual(history.popLast(), ["A"])
+    }
+
+    func testNativeFallbackReusesItsTicketEvenAfterAnotherWindowTakesPriority() throws {
+        var history = WindowManager.PlacementHistory<String>()
+        let first = history.begin()
+        history.append(["AX fallback"], snap: try receipt(first))
+        XCTAssertEqual(history.snap?.id, first)
+        let late = history.begin()
+        let current = history.begin()
+        history.append(["C"], snap: try receipt(current))
+        history.append(["late fallback"], snap: try receipt(late))
+        history.invalidate(late)
+        XCTAssertEqual(history.frame(for: current), "C")
+        XCTAssertNil(history.frame(for: late))
+        XCTAssertEqual(history.popLast(), ["late fallback"])
+        XCTAssertNil(history.snap)
+        XCTAssertEqual(history.popLast(), ["C"])
+    }
+
+    func testFailedLatestBatchAndEvictionDoNotResurrectAnOldReceipt() throws {
+        var history = WindowManager.PlacementHistory<String>()
+        let a = history.begin()
+        _ = history.begin() // B was refused or did not move.
+        history.append(["A"], snap: try receipt(a))
+        XCTAssertNil(history.snap)
+        let c = history.begin()
+        history.append(["C"], snap: try receipt(c))
+        history.invalidate()
+        history.append(["D", "E"])
+        XCTAssertNil(history.snap)
+        let f = history.begin()
+        history.append(["F"], snap: try receipt(f))
+        for _ in 0..<50 { history.append(["late"]) }
+        XCTAssertNil(history.snap)
+        XCTAssertEqual(history.count, 50)
     }
 }

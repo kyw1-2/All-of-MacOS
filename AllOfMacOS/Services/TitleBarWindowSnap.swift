@@ -1171,7 +1171,8 @@ final class TitleBarWindowSnap {
     /// back here passes its own); nil starts it now.
     @MainActor
     func commitFrame(_ rect: CGRect, target: WindowManager.Target, anchorVisible visible: CGRect,
-                             start: CGRect, restoring: Bool, place: SwishSnap.Place?, generation: Int? = nil) {
+                     start: CGRect, restoring: Bool, place: SwishSnap.Place?, generation: Int? = nil,
+                     nativeRequest: UUID? = nil) {
         committing = true
         let key = Self.key(target)
         let generation = generation ?? landingGeneration
@@ -1179,7 +1180,7 @@ final class TitleBarWindowSnap {
         // kept when an app refuses the cell's size.
         let anchorArea = margin > 0 ? visible.insetBy(dx: margin, dy: margin) : visible
         WindowManager.shared.applySnap(rect, target: target, visible: restoring ? nil : anchorArea,
-                                       interactiveSnap: !restoring) { actual in
+                                       interactiveSnap: !restoring, nativeRequest: nativeRequest) { actual in
             // `applySnap` reports on the main thread (its settle polling runs there).
             MainActor.assumeIsolated {
                 TitleBarWindowSnap.shared.finishCommit(actual, target: target, key: key, start: start,
@@ -1208,20 +1209,24 @@ final class TitleBarWindowSnap {
         committing = true
         let windowKey = Self.key(target)
         let generation = landingGeneration
+        let request = WindowManager.shared.beginNativeSnap()
         NativeTiling.tile(target, key: key, mayContinue: {
             TitleBarWindowSnap.shared.allowedNow && !Self.appPaused(target.pid)
         }) { pressed in
             let service = TitleBarWindowSnap.shared
             guard pressed else {
                 guard service.allowedNow, !Self.appPaused(target.pid) else {
+                    WindowManager.shared.endNativeSnap(request)
                     service.finishCommit(nil, target: target, key: windowKey, start: start, restoring: false, place: place,
                                          generation: generation)
                     return
                 }
                 service.commitFrame(rect, target: target, anchorVisible: visible, start: start, restoring: false,
-                                    place: place, generation: generation)
+                                    place: place, generation: generation, nativeRequest: request)
                 return
             }
+            // A native press supplies no verified single-window AX history.
+            WindowManager.shared.endNativeSnap(request)
             // macOS animates the tile; read where the window landed once it has.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 MainActor.assumeIsolated {

@@ -448,6 +448,7 @@ enum AOMTilingGeometry {
         if action.actionType == .customSnapWindow {
             WindowManager.shared.execute(.customSnapWindow, target: nil, parameters: action.parameters, completion: done)
         } else {
+            WindowManager.shared.discardSnapOffer()
             ActionExecutor.executeActions([action], completion: done)
         }
     }, completion: @escaping (Bool) -> Void) {
