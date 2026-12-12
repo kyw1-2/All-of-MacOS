@@ -53,9 +53,8 @@ struct AOMLauncherField: View {
                     .accessibilityHidden(true)
                 TextField("Find tools or run a command", text: $query)
                     .font(AOMFont.command)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($focused)
-                    .focusEffectDisabled()
                     .accessibilityLabel("Search Workspace and Launcher")
                     .onSubmit {
                         guard pageActivity.isActive,

@@ -147,8 +147,9 @@ final class AOM738Tests: XCTestCase {
         let rail = try XCTUnwrap(wide.range(of: "overviewRail(snapshot)"))
         XCTAssertLessThan(actions.lowerBound, rail.lowerBound, "the quick actions head the rail")
         let tiles = home.components(separatedBy: "private var quickActions: some View {")[1]
-        let pinned = try XCTUnwrap(tiles.range(of: "ForEach(pinned)"))
-        let builtIn = try XCTUnwrap(tiles.range(of: "ForEach(kinds)"))
+        // 7.53: the tiles are numbered (⌘1…) and capped to what fits.
+        let pinned = try XCTUnwrap(tiles.range(of: "ForEach(Array(pins.prefix(visible)"))
+        let builtIn = try XCTUnwrap(tiles.range(of: "ForEach(Array(kinds.prefix("))
         XCTAssertLessThan(pinned.lowerBound, builtIn.lowerBound, "your pinned automations first")
     }
 
