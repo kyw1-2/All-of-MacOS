@@ -184,9 +184,9 @@ enum AOMFont {
     static let pageTitle = Font.title2.weight(.semibold)
     /// Body (13) semibold: a status sentence (a module page's, a compact card's).
     static let pageStatus = Font.body.weight(.semibold)
-    /// Body (13) semibold, shown in secondary colour: section titles
-    /// ("Needs attention", "Rules") that sit above their group and recede.
-    static let section = Font.body.weight(.semibold)
+    /// 7.46: section titles ("Needs attention", "Rules") sit above their group
+    /// in the label colour, a size up (Title 3, semibold); the count stays secondary.
+    static let section = Font.title3.weight(.semibold)
     /// Body (13) medium: card and tile titles, emphasised row titles and values.
     static let headline = Font.body.weight(.medium)
     /// Body (13): rows, sentences, buttons.
@@ -313,8 +313,10 @@ enum AOMColor {
     // Surfaces (opaque; glass is reserved for chrome)
     /// Every page background. 7.0: a warm neutral (#F7F6F3 light, #18181A
     /// dark, Linear and Things) instead of 6.x's cool grey.
-    static let canvas = Color.aomDynamic(light: NSColor(srgbRed: 0.969, green: 0.965, blue: 0.953, alpha: 1),
-                                         dark: NSColor(srgbRed: 0.094, green: 0.094, blue: 0.102, alpha: 1))
+    /// 7.46: a brighter neutral (#FBFBFB light, #1E1E20 dark) so groups and
+    /// objects separate by a step of fill, not by an outline.
+    static let canvas = Color.aomDynamic(light: NSColor(srgbRed: 0.984, green: 0.984, blue: 0.984, alpha: 1),
+                                         dark: NSColor(srgbRed: 0.118, green: 0.118, blue: 0.125, alpha: 1))
     /// Groups of rows and content blocks: opaque white (#FFFFFF) in light
     /// mode, #2A2A2A in dark — one clear step above the canvas, never tinted.
     static let surface = Color.aomDynamic(light: .white,
@@ -341,14 +343,25 @@ enum AOMColor {
     /// 7.46 (DESIGN.md "Calm canvas, real objects"): a group of rows sits on a
     /// soft fill with no edge — about black 3.5 % over the canvas in Light,
     /// white 5.5 % in Dark — drawn opaque so text on it measures the same.
-    static let group = Color.aomDynamic(light: NSColor(srgbRed: 0.945, green: 0.945, blue: 0.953, alpha: 1),
-                                        dark: NSColor(srgbRed: 0.161, green: 0.161, blue: 0.169, alpha: 1),
+    static let group = Color.aomDynamic(light: NSColor(srgbRed: 0.950, green: 0.950, blue: 0.950, alpha: 1),
+                                        dark: NSColor(srgbRed: 0.166, green: 0.166, blue: 0.174, alpha: 1),
                                         highContrastLight: .white,
                                         highContrastDark: NSColor(srgbRed: 0.196, green: 0.196, blue: 0.196, alpha: 1))
+    /// 7.46: a group under the pointer or pressed (a row of a group that
+    /// is a button): one step darker in Light, lighter in Dark.
+    static let groupHover = Color.aomDynamic(light: NSColor(srgbRed: 0.928, green: 0.928, blue: 0.928, alpha: 1),
+                                             dark: NSColor(srgbRed: 0.196, green: 0.196, blue: 0.204, alpha: 1))
+    static let groupPressed = Color.aomDynamic(light: NSColor(srgbRed: 0.905, green: 0.905, blue: 0.905, alpha: 1),
+                                               dark: NSColor(srgbRed: 0.222, green: 0.222, blue: 0.230, alpha: 1))
+    /// 7.46: the soft fill of a selected chip or segment (a label colour at a
+    /// low alpha, so it reads in both appearances without a stroke).
+    static func labelFill(_ scheme: ColorScheme) -> Color {
+        Color.primary.opacity(scheme == .dark ? 0.16 : 0.08)
+    }
     /// 7.46: an object card — a clip, a capture, a tile, a device — one step
     /// above the canvas, with a hairline and a soft shadow (`aomObjectCard`).
     static let object = Color.aomDynamic(light: .white,
-                                         dark: NSColor(srgbRed: 0.188, green: 0.188, blue: 0.196, alpha: 1),
+                                         dark: NSColor(srgbRed: 0.200, green: 0.200, blue: 0.208, alpha: 1),
                                          highContrastLight: .white,
                                          highContrastDark: NSColor(srgbRed: 0.220, green: 0.220, blue: 0.220, alpha: 1))
     /// Segmented tracks and pressed wells.
@@ -577,6 +590,8 @@ extension View {
 
 enum AOMMotion {
     static let quickCurve = Animation.snappy(duration: 0.2)
+    /// 7.46: hover and press fills (rows, buttons, chips): 0.12 s ease-out, no bounce.
+    static let hoverCurve = Animation.easeOut(duration: 0.12)
     static let standardCurve = Animation.smooth(duration: 0.3)
     static let panelCurve = Animation.smooth(duration: 0.35)
     /// What every token becomes under Reduce Motion (pair with `.transition(.opacity)`).
@@ -604,12 +619,13 @@ enum AOMMotion {
 
 /// Motion token names for `aomAnimation(_:value:)`.
 enum AOMMotionToken {
-    case quick, standard
+    case quick, standard, hover
 
     var curve: Animation {
         switch self {
         case .quick: return AOMMotion.quickCurve
         case .standard: return AOMMotion.standardCurve
+        case .hover: return AOMMotion.hoverCurve
         }
     }
 }

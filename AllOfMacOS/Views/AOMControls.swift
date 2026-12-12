@@ -81,8 +81,8 @@ private struct AOMButtonBody: View {
     @State private var hovering = false
 
     /// 7.40: the hover and press fades were literals that ignored Reduce Motion.
-    private static let hoverCurve = Animation.easeOut(duration: 0.12)
-    private static let pressCurve = Animation.easeOut(duration: 0.08)
+    private static let hoverCurve = AOMMotion.hoverCurve
+    private static let pressCurve = AOMMotion.hoverCurve
 
     private var destructive: Bool { configuration.role == .destructive }
 
