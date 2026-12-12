@@ -86,6 +86,21 @@ struct PermissionsSettingsView: View {
         return first.lowercased() + text.dropFirst()
     }
 
+    /// A manual check is not a denial. Never tell someone an optional
+    /// permission is missing when macOS cannot report its state to AOM.
+    static func action(_ status: AOMPermissionStatus) -> String? {
+        switch status {
+        case .granted: return nil
+        case .manualReview: return "Review…"
+        case .denied, .notDetermined: return "Allow…"
+        }
+    }
+
+    static func detail(_ permission: AOMPermission, status: AOMPermissionStatus) -> String {
+        if status == .manualReview { return permission.explanation }
+        return detail(permission, allowed: status == .granted)
+    }
+
     /// The status pill column: as wide as the widest pill ("Check Manually").
     private static let pillColumn: CGFloat = 120
 
@@ -103,15 +118,16 @@ struct PermissionsSettingsView: View {
     /// its System Settings pane, as before.
     private func permissionRow(_ permission: AOMPermission) -> some View {
         let status = statuses[permission] ?? .manualReview
-        let allowed = status == .granted
-        let spoken = allowed ? "Open \(permission.title) settings" : "Allow \(permission.title) in System Settings"
+        let action = Self.action(status)
+        let spoken = status == .manualReview ? "Review \(permission.title) in System Settings"
+            : (status == .granted ? "Open \(permission.title) settings" : "Allow \(permission.title) in System Settings")
         return Button {
             openSettings(permission)
         } label: {
-            AOMInlineSettingRow(permission.title, detail: Self.detail(permission, allowed: allowed), symbol: permission.icon) {
+            AOMInlineSettingRow(permission.title, detail: Self.detail(permission, status: status), symbol: permission.icon) {
                 HStack(spacing: AOMSpace.x3) {
-                    if !allowed {
-                        Text("Allow…")
+                    if let action {
+                        Text(action)
                             .font(AOMFont.body)
                             .foregroundStyle(AOMColor.accent)
                     }
@@ -126,6 +142,7 @@ struct PermissionsSettingsView: View {
         .accessibilityLabel(spoken)
         // 7.36 (§14): the state is read with its fix, as the row shows them.
         .accessibilityValue(status.label)
+        .accessibilityHint(Self.detail(permission, status: status))
         .accessibilityIdentifier("AOMPermissionOpen_\(permission.rawValue)")
     }
 

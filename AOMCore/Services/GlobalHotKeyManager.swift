@@ -50,6 +50,16 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
         }
     }
 
+    /// A read-only check for Settings and Welcome. A negative answer says
+    /// nothing about another app's Carbon registration; never name an owner
+    /// based solely on a key combination. nil means the query failed.
+    @MainActor public static var systemReservesCommandSpace: Bool? {
+        let result = checkCommandSpace()
+        if result == noErr { return false }
+        if result == OSStatus(eventHotKeyExistsErr) { return true }
+        return nil
+    }
+
     @MainActor static func checkCommandSpace() -> OSStatus {
         var records: Unmanaged<CFArray>?
         let result = CopySymbolicHotKeys(&records)

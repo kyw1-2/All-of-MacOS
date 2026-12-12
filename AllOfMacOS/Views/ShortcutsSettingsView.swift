@@ -1,6 +1,7 @@
 import AOMCore
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 
 /// CleanShot X-style dedicated Shortcuts Settings View.
 ///
@@ -238,48 +239,158 @@ struct ShortcutsSettingsView: View {
 
 
 
-/// 6.5: the key that opens ⌘K from any app (Raycast's launcher hot key).
 struct LauncherShortcutSettings: View {
-    @State private var choice = AOMLauncherShortcut.current
-    @State private var attempted = AOMLauncherShortcut.current
-    @State private var result = GlobalHotKeyManager.shared.status
+    var body: some View {
+        LauncherShortcutSection()
+        LauncherOptionsSettings()
+        QuickEntryShortcutSettings()
+    }
+}
 
-    private var detail: String {
-        if GlobalHotKeyManager.shared.status == .active {
-            if case .failed = result { return "\(choice.displayString) still opens the launcher from any app." }
-            return "Opens the ⌘K launcher over any app, without AOM's window."
+/// The registration AOM still has and the replacement it rejected are
+/// different things. Returning from System Settings only rechecks macOS;
+/// no timer or notification may take a key, change defaults or retry it.
+struct LauncherShortcutReview {
+    struct Notice {
+        let title: String
+        let detail: String
+        var informational = false
+    }
+
+    let saved: AOMLauncherShortcut
+    let registration: GlobalHotKeyManager.Status
+    private(set) var requested: AOMLauncherShortcut
+    private(set) var result: GlobalHotKeyManager.Status
+    private(set) var reserved: Bool?
+    private var didReadReservation = false
+    private var sawReservation = false
+
+    init(saved: AOMLauncherShortcut, registration: GlobalHotKeyManager.Status,
+         attempt: (key: AOMLauncherShortcut, result: GlobalHotKeyManager.Status)? = nil) {
+        self.saved = saved
+        self.registration = registration
+        requested = attempt?.key ?? saved
+        result = attempt?.result ?? registration
+    }
+
+    mutating func refresh(saved: AOMLauncherShortcut, registration: GlobalHotKeyManager.Status,
+                          checkSystem: () -> Bool?) {
+        if saved != self.saved || registration != self.registration {
+            self = Self(saved: saved, registration: registration)
         }
-        return "Use ⌘K in AOM or open the launcher from the menu bar."
+        guard requested == .commandSpace else { return }
+        reserved = checkSystem()
+        didReadReservation = true
+        if reserved == true { sawReservation = true }
+    }
+
+    var isActive: Bool { registration == .active && saved != .off }
+    var shouldRetry: Bool {
+        if case .failed = result { return true }
+        return false
+    }
+    var stateLabel: String {
+        if isActive {
+            if saved == .commandSpace && reserved == true { return "Conflict" }
+            return "Registered: \(saved.displayString)"
+        }
+        return saved == .off ? "Off" : "Not registered"
+    }
+    var detail: String {
+        if !isActive { return "You can still open the launcher inside AOM." }
+        if saved == .commandSpace && reserved == true { return "Choose another key or change the macOS shortcut." }
+        if shouldRetry { return "\(saved.displayString) still opens the launcher." }
+        return "Opens the launcher over the app you're using."
+    }
+    var notice: Notice? {
+        if requested == .commandSpace {
+            if reserved == true {
+                return Notice(title: "macOS uses ⌘Space",
+                              detail: "In Keyboard Shortcuts, check Spotlight and Input Sources. Change the conflicting key and return here.")
+            }
+            if didReadReservation && reserved == nil && (isActive || shouldRetry) {
+                return Notice(title: "Couldn’t check ⌘Space",
+                              detail: "Review Keyboard Shortcuts in System Settings, then check again.")
+            }
+            if case .failed(let code) = result, code == OSStatus(eventHotKeyExistsErr) {
+                if sawReservation {
+                    return Notice(title: "macOS no longer reserves ⌘Space",
+                                  detail: "Retry to register it with AOM. Your shortcut hasn’t changed.", informational: true)
+                }
+                return Notice(title: "⌘Space isn’t registered",
+                              detail: "macOS doesn’t reserve it. Check other launchers for this key, then retry.")
+            }
+        }
+        guard let clash = ShortcutClashMessage.make(requested.displayString, status: result) else { return nil }
+        return Notice(title: clash.title, detail: "\(clash.why) \(clash.fix).")
+    }
+}
+
+/// Keep the same binding transaction and recovery actions in both places.
+struct LauncherShortcutSection: View {
+    @State private var review = LauncherShortcutReview(saved: .current, registration: GlobalHotKeyManager.shared.status)
+
+    @AppStorage(AOMLauncherShortcut.defaultsKey) private var savedKey = AOMLauncherShortcut.optionSpace.rawValue
+    @ObservedObject private var capture = CaptureShortcuts.shared
+    @ObservedObject private var clipboard = ClipboardShortcuts.shared
+
+    /// These actions use the event monitor, not Carbon. macOS accepting a
+    /// registration therefore does not mean it has a unique owner in AOM.
+    static func otherAction(for choice: AOMLauncherShortcut, capture: CaptureShortcuts,
+                            clipboard: ClipboardShortcuts) -> String? {
+        guard let key = PaletteHotkeyRules.launcherShortcut(choice) else { return nil }
+        return capture.matchingAction(keyCode: key.keyCode, modifiers: key.modifiers)?.displayName
+            ?? clipboard.matchingCommand(keyCode: key.keyCode, modifiers: key.modifiers)?.title
     }
 
     private func select(_ shortcut: AOMLauncherShortcut) {
-        result = GlobalHotKeyManager.shared.apply(shortcut)
-        attempted = shortcut
-        choice = .current
+        let result = GlobalHotKeyManager.shared.apply(shortcut)
+        review = LauncherShortcutReview(saved: .current, registration: GlobalHotKeyManager.shared.status,
+                                        attempt: (shortcut, result))
+        refresh()
+    }
+
+    private func refresh() {
+        review.refresh(saved: .current, registration: GlobalHotKeyManager.shared.status,
+                       checkSystem: { AOMLauncherShortcut.systemReservesCommandSpace })
     }
 
     var body: some View {
-        AOMSection("Launcher", detail: AOMLauncherShortcut.isRegistered ? choice.displayString : nil) {
-            HubRowShell(icon: "magnifyingglass", tint: .indigo, title: "Open ⌘K from any app", subtitle: detail) {
-                Picker("", selection: Binding(get: { choice }, set: select)) {
-                    ForEach(AOMLauncherShortcut.allCases) { Text($0.displayString).tag($0) }
+        let owner = Self.otherAction(for: review.saved, capture: capture, clipboard: clipboard)
+        let conflict = owner.map { "\($0) also uses \(review.saved.displayString). Change one key in Settings › Shortcuts." }
+        AOMSection("Launcher", detail: conflict != nil && review.isActive ? "Conflict" : review.stateLabel) {
+            AOMSettingRow("Open the launcher from any app", detail: conflict ?? review.detail,
+                          symbol: "magnifyingglass", showsDivider: false) {
+                Picker("", selection: Binding(get: { review.saved }, set: select)) {
+                    ForEach(AOMLauncherShortcut.allCases) { key in
+                        let other = Self.otherAction(for: key, capture: capture, clipboard: clipboard)
+                        Text(other.map { "\(key.displayString) · \($0)" } ?? key.displayString).tag(key)
+                    }
                 }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Launcher shortcut")
+                .accessibilityHint(review.notice.map { "\($0.title). \($0.detail)" } ?? conflict ?? review.detail)
             }
-            if let clash = ShortcutClashMessage.make(attempted.displayString, status: result) {
-                AOMNotice(.warning, clash.title, detail: "\(clash.why) \(clash.fix).") {
-                    if attempted == .commandSpace {
+            if let notice = review.notice {
+                AOMNotice(notice.informational ? .info : .warning, notice.title, detail: notice.detail) {
+                    if review.requested == .commandSpace && !notice.informational {
                         Button("Keyboard Settings…") { TrackpadReadiness.open(.keyboardShortcuts) }
                     }
-                    Button("Retry") { select(attempted) }
-                        .accessibilityLabel("Retry \(attempted.displayString)")
+                    if review.shouldRetry {
+                        Button("Retry") { select(review.requested) }
+                            .accessibilityLabel("Retry \(review.requested.displayString)")
+                    } else {
+                        Button("Check Again") { refresh() }
+                    }
                 }
             }
         }
-        LauncherOptionsSettings()
-        QuickEntryShortcutSettings()
+        .onAppear(perform: refresh)
+        .onChange(of: savedKey) { _, _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
     }
 }
 

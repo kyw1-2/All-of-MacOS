@@ -23,6 +23,7 @@ struct TutorialOverlayView: View {
     @EnvironmentObject var appState: AppState
     @Binding var isPresented: Bool
     @State private var page = 0
+    @State private var shortcutPageHeight: CGFloat?
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
     /// 7.35 (P2-06): a permission whose System Settings pane didn't open,
     /// with the way there by hand (as Settings › Permissions shows it).
@@ -57,7 +58,16 @@ struct TutorialOverlayView: View {
                     switch page {
                     case 0: welcomePage
                     case 1: permissionsPage
-                    default: readyPage
+                    default:
+                        // A collision notice can grow taller than the smallest
+                        // window. Keep Back and Get Started reachable, and
+                        // keep one shortcut picker alive as the notice grows.
+                        ScrollView {
+                            readyPage
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shortcutPageHeight = $0 }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: shortcutPageHeight)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -85,7 +95,14 @@ struct TutorialOverlayView: View {
         }
         .aomAnimation(.standard, value: page)
         .onAppear(perform: refresh)
-        .aomEvery(2, while: page == 1) { refresh() }
+        .aomEvery(5, while: page == 1) { refresh() }
+        .onChange(of: page) { _, next in
+            if next != Self.pageCount - 1 { stopRecording() }
+            if next == 1 { refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if page == 1 { refresh() }
+        }
         // 7.42 (U-10): Esc skips only on the first step; later it goes back
         // one step, so the access step can't be closed by accident.
         .onExitCommand { if page == 0 { finish() } else { page -= 1 } }
@@ -165,6 +182,14 @@ struct TutorialOverlayView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             pageTitle("Allow what you'll use",
                       "macOS asks you to approve each kind of access in System Settings. AOM only reads whether it was given.")
+            HStack {
+                Text(Self.permissionSummary(required: AOMPermission.required, statuses: statuses))
+                    .font(AOMFont.headline)
+                Spacer()
+                Button("Check Again") { refresh() }
+                    .help("Read permission status without recording or requesting access")
+                    .accessibilityLabel("Check permissions again")
+            }
             // On the overlay's glass: a card group, whose first row draws no divider.
             AOMCardGroup(footer: "You can skip this and allow access later in Settings › Permissions.") {
                 ForEach(Array(AOMPermission.required.enumerated()), id: \.element.id) { index, permission in
@@ -178,6 +203,11 @@ struct TutorialOverlayView: View {
         }
     }
 
+    static func permissionSummary(required: [AOMPermission], statuses: [AOMPermission: AOMPermissionStatus]) -> String {
+        let granted = required.filter { statuses[$0] == .granted }.count
+        return "\(granted) of \(required.count) allowed"
+    }
+
     private func permissionRow(_ permission: AOMPermission, first: Bool) -> some View {
         let status = statuses[permission] ?? .notDetermined
         return AOMSettingRow(permission.title, detail: permission.explanation, symbol: permission.icon, showsDivider: !first) {
@@ -188,13 +218,17 @@ struct TutorialOverlayView: View {
                 Button("Allow…") { couldNotOpen = permission.openSettings() ? nil : permission }
                     .help("Opens System Settings › Privacy & Security › \(permission.title)")
                     .accessibilityLabel("Allow \(permission.title) in System Settings")
+                    .accessibilityValue(status.label)
+                    .accessibilityHint(permission.explanation)
             }
         }
     }
 
     private var readyPage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            pageTitle("You're set", "These shortcuts work from any app. Record one that isn't set, or change them later in Settings.")
+            pageTitle("Your shortcuts", "Choose a launcher key or change these shortcuts later in Settings.")
+            LauncherShortcutSection()
+                .disabled(recordingRow != nil)
             AOMCardGroup {
                 shortcutRow("Capture an area", symbol: "viewfinder",
                             keys: CaptureShortcuts.shared.shortcut(for: .captureArea)?.displayString, first: true,
@@ -205,7 +239,7 @@ struct TutorialOverlayView: View {
                 shortcutRow("Measure the screen", symbol: "ruler",
                             keys: CaptureShortcuts.shared.shortcut(for: .measureScreen)?.displayString,
                             record: recorder(.capture(.measureScreen)))
-                shortcutRow("Search everything in AOM", symbol: "magnifyingglass",
+                shortcutRow("Search in the AOM window", symbol: "magnifyingglass",
                             keys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
             }
             AOMCardGroup {
@@ -317,6 +351,7 @@ struct TutorialOverlayView: View {
         var next: [AOMPermission: AOMPermissionStatus] = [:]
         for permission in AOMPermission.required { next[permission] = permission.status }
         if next != statuses { statuses = next }
+        if let couldNotOpen, next[couldNotOpen] == .granted { self.couldNotOpen = nil }
     }
 
     private func finish() {
