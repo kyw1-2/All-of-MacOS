@@ -991,7 +991,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                                bundlePath: Bundle.main.bundleURL.path)
         // Never launch the replacement until the original has finished cleanup.
         do { try task.run() }
-        catch { appDelegateLog.error("Could not schedule restart: \(error.localizedDescription, privacy: .public)"); return }
+        catch {
+            appDelegateLog.error("Could not schedule restart: \(error.localizedDescription, privacy: .public)")
+            // 7.46 audit: a failed restart used to do nothing at all, silently.
+            GestureHUD.shared.show(title: "Restart Didn't Start", detail: "AOM stays open. Quit and open it again.")
+            return
+        }
         NSApp.terminate(nil)
     }
 
