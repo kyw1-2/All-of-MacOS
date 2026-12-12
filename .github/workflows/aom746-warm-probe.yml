@@ -1,0 +1,32 @@
+name: AOM 7.46 ephemeral release probe
+on:
+  push:
+    branches:
+      - experiment/aom746-warm-probe-layout
+      - experiment/aom746-warm-probe
+      - experiment/aom746-warm-probe-full
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.event.deleted == false
+    runs-on: xcode-27
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check release inputs, inspect layout and time scratch reuse
+        run: |
+          set -euo pipefail
+          base=5c34d11f78a23e9044e8e8224a2f8a7748aa5090
+          test "$(git rev-parse HEAD^)" = "$base"
+          git diff --exit-code "$base" HEAD -- . ':!scripts/aom746-warm-probe.py' ':!.github/workflows/aom746-warm-probe.yml'
+          swift --version
+          xcodebuild -version
+          sysctl machdep.cpu.brand_string hw.ncpu hw.memsize
+          python3 -u scripts/aom746-warm-probe.py
