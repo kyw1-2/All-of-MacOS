@@ -24,7 +24,8 @@ name: AOM release-build timing
 # 7.38 (AOMCore): `refs` times another commit (base_ref) against this one on
 # one runner: debug, as tests.yml builds it, clean twice each in the order
 # base, head, head, base, then three edits rebuilt in turn; release, as
-# build-and-sign.sh builds it, once each. ab '[]' runs only `refs`, and
+# build-and-sign.sh builds it, once each. ab defaults to '[]' so a refs
+# comparison won't also start four unrelated pairs of release builds, and
 # refs_configs picks its halves; release_order sets the release builds'
 # order ("head base" is the second, reversed pair).
 on:
@@ -33,8 +34,8 @@ on:
   workflow_dispatch:
     inputs:
       ab:
-        description: 'Variants to time against the release flags on one runner, as a JSON list'
-        default: '["osize", "nowmo", "osize-pkg", "nowmo-pkg"]'
+        description: 'Optional JSON list: osize, nowmo, osize-pkg, nowmo-pkg. Each entry adds two release compiles.'
+        default: '[]'
       base_ref:
         description: 'A commit to time against this ref on one runner (debug and release); empty skips'
         default: ''
@@ -49,6 +50,19 @@ permissions:
   contents: read
 
 jobs:
+  usage:
+    if: github.event_name == 'workflow_dispatch' && inputs.ab == '[]' && inputs.base_ref == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: No benchmark selected
+        run: |
+          cat <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          No Mac builds requested. To time a change, set `base_ref` and choose `refs_configs`.
+          To compare compiler flags, set `ab` explicitly, e.g. `["osize"]` for one pair.
+          The former four-pair matrix is `["osize", "nowmo", "osize-pkg", "nowmo-pkg"]`.
+          EOF
+
   ab:
     if: github.event_name == 'workflow_dispatch' && inputs.ab != '[]'
     runs-on: xcode-27
@@ -222,7 +236,7 @@ jobs:
                 build "$edit-$side" "$side" "$RUNNER_TEMP/scratch-$side-2" --build-tests
               done
             done
-          else
+          elif [ "$CONFIG" = release ]; then
             # The second build of a pair can find the first one's caches warm,
             # so a pair in each order (two runs) cancels that out.
             for side in ${RELEASE_ORDER:-base head}; do
@@ -233,6 +247,9 @@ jobs:
               n=$((n + 1))
               build "release-$side-$n" "$side" "$RUNNER_TEMP/release-$side-$n" -c release
             done
+          else
+            echo "Unknown refs configuration: $CONFIG" >&2
+            exit 2
           fi
           {
             echo "## $CONFIG: $BASE_REF against this ref (same runner)"
