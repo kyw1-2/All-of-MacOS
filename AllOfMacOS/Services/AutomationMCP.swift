@@ -33,6 +33,14 @@ enum AutomationMCP {
              ["bundleID": string, "uid": string], required: ["bundleID", "uid"]),
     ]
 
+    /// Pure (7.46 audit): a save that omits `enabled` keeps an existing
+    /// trigger's state. It used to switch a running automation off silently;
+    /// a new trigger still starts disabled.
+    static func namedTriggerEnabled(argument: Any?, existing: Bool?) -> Bool {
+        if let flag = argument as? Bool { return flag }
+        return existing ?? false
+    }
+
     static func call(_ name: String, _ args: [String: Any]) throws -> [String: Any] {
         func requiredName() throws -> String {
             guard let raw = args["name"] as? String else { throw ClipboardMCPHandler.ToolError("name is required.") }
@@ -73,7 +81,7 @@ enum AutomationMCP {
             guard matches.count <= 1 else { throw ClipboardMCPHandler.ToolError("This name is ambiguous. Edit the app-specific triggers in the main window.") }
             var trigger = matches.first ?? Trigger(name: name, input: .namedTrigger(name))
             trigger.actions = actions
-            trigger.isEnabled = args["enabled"] as? Bool ?? false
+            trigger.isEnabled = Self.namedTriggerEnabled(argument: args["enabled"], existing: matches.first?.isEnabled)
             if matches.isEmpty { app.addTrigger(trigger) } else { app.updateTrigger(trigger) }
             // "saved" means on disk: the debounced save is flushed and its
             // result checked, instead of reporting a write that failed.
