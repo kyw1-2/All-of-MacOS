@@ -88,8 +88,8 @@ struct DisplayWorkspaceScreen: Identifiable {
     }
 }
 
-/// A navigator, not a display configurator: choosing a screen moves its
-/// controls to the top. The main display, resolution and brightness stay put.
+/// A navigator, not a display configurator: choosing a screen inspects its
+/// controls. The main display, resolution and brightness stay put.
 struct DisplayArrangementNavigator: View {
     let screens: [DisplayWorkspaceScreen]
     let first: CGDirectDisplayID
@@ -108,13 +108,13 @@ struct DisplayArrangementNavigator: View {
                 .accessibilityLabel("Display arrangement")
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Picker("Show First", selection: Binding(get: { first }, set: choose)) {
+                    Picker("Display", selection: Binding(get: { first }, set: choose)) {
                         ForEach(screens) { screen in
                             Text(screen.title).tag(screen.id)
                         }
                     }
                     .pickerStyle(.menu)
-                    Text("Select a display to show its controls first.")
+                    Text("Select a display to inspect its controls.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -147,9 +147,9 @@ struct DisplayArrangementNavigator: View {
         .buttonStyle(.plain)
         .accessibilityLabel(screen.title)
         .accessibilityValue(place)
-        .accessibilityHint("Show this display’s controls first.")
+        .accessibilityHint("Inspect this display’s controls.")
         .accessibilityAddTraits(.aomSelected(selected))
-        .help([screen.title, place, "Show controls first"].filter { !$0.isEmpty }.joined(separator: ", "))
+        .help([screen.title, place, "Inspect controls"].filter { !$0.isEmpty }.joined(separator: ", "))
         .position(x: frame.midX, y: frame.midY)
     }
 }

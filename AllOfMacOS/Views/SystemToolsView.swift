@@ -19,6 +19,9 @@ struct SystemToolsView: View {
     @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    // The category content is replaced by search, filters and setup routes.
+    // Keep unsent edits in the page, never in preferences or hardware.
+    @StateObject private var displaySession = DisplayWorkspaceSession(preview: PresetManager.isUIPreview)
     @State private var setupVisit = 0
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
@@ -82,7 +85,7 @@ struct SystemToolsView: View {
                 }
             }
             if !searching && selectedGroup == .display {
-                DisplayWorkspace()
+                DisplayWorkspace(session: displaySession)
             }
             let pinned = visibleFavorites
             let shown = visibleGroups(excluding: pinned)
@@ -164,6 +167,9 @@ struct SystemToolsView: View {
         }
         .onAppear {
             if PresetManager.isUIPreview {
+                if ProcessInfo.processInfo.arguments.contains("--aom-preview-displays") {
+                    selectedGroup = .display
+                }
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-homebrew") {
                     homebrew.loadPreviewSample()
                     homebrew.isPresented = true

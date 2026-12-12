@@ -31,6 +31,8 @@ enum DisplayBrightnessPath: Equatable {
         }
     }
 
+    var rangeLabel: String { self == .software ? "10–100%" : "0–100%" }
+
     var detail: String {
         switch self {
         case .backlight: return "Adjusts the display’s backlight."
@@ -94,41 +96,128 @@ struct DisplayDraftState {
         if value { edited.insert(id) } else { edited.remove(id) }
     }
 
-    mutating func reload(parametersChanged: Bool) {
+    mutating func reload(parametersChanged: Bool, retaining retained: Set<CGDirectDisplayID> = []) {
         // A reconnect can send several notifications in quick succession.
-        cleared = parametersChanged && (cleared || hasEdits)
-        edited.removeAll()
+        cleared = parametersChanged && (cleared || !edited.isSubset(of: retained))
+        edited.formIntersection(retained)
         generation = UUID()
     }
 }
 
+/// A display name is only a label. An old slider must never attach to a
+/// replacement panel or to a new Core Graphics assignment after a reconnect.
+struct DisplayWorkspaceKey: Hashable {
+    let uuid: String
+    let displayID: CGDirectDisplayID
+    let builtIn: Bool
+
+    init(_ screen: DisplayWorkspaceScreen) {
+        uuid = screen.target.id
+        displayID = screen.id
+        builtIn = screen.target.isBuiltIn
+    }
+}
+
+/// Page-local lifetime. Row editors survive selection, category and search
+/// changes. A removed editor cannot write back to a new editor for the same ID.
+@MainActor
+final class DisplayWorkspaceSession: ObservableObject {
+    let preview: Bool
+    @Published private(set) var screens: [DisplayWorkspaceScreen]?
+    @Published private(set) var selection: DisplayWorkspaceKey?
+    @Published var drafts = DisplayDraftState()
+    private var editors = [DisplayWorkspaceKey: DisplayBrightnessEditor]()
+
+    init(preview: Bool) { self.preview = preview }
+
+    var selectedScreen: DisplayWorkspaceScreen? {
+        screens?.first { DisplayWorkspaceKey($0) == selection }
+    }
+
+    func editor(for screen: DisplayWorkspaceScreen) -> DisplayBrightnessEditor? {
+        editors[DisplayWorkspaceKey(screen)]
+    }
+
+    func select(_ screen: DisplayWorkspaceScreen) {
+        let key = DisplayWorkspaceKey(screen)
+        guard editors[key] != nil else { return }
+        selection = key
+    }
+
+    func reconcile(_ next: [DisplayWorkspaceScreen], discardDrafts: Bool = false) {
+        let keys = Set(next.map(DisplayWorkspaceKey.init))
+        let keep = editors.filter { keys.contains($0.key) && (!discardDrafts || $0.value.applying) }
+        drafts.reload(parametersChanged: !discardDrafts, retaining: Set(keep.keys.map(\.displayID)))
+        let revision = drafts.generation
+        editors = keep
+        for screen in next {
+            let key = DisplayWorkspaceKey(screen)
+            let editor = keep[key] ?? DisplayBrightnessEditor(target: screen.target, preview: preview)
+            editor.onEdit = { [weak self] edited in
+                self?.drafts.mark(screen.id, edited: edited, generation: revision)
+            }
+            editors[key] = editor
+        }
+        if selection.map({ keys.contains($0) }) != true {
+            selection = (next.first(where: \.isMain) ?? next.first).map(DisplayWorkspaceKey.init)
+        }
+        screens = next
+    }
+
+    func reload(discardDrafts: Bool = false) {
+        if preview {
+            #if DEBUG || AOM_INTERNAL_PREVIEWS
+            let samples = AOMDisplayPreviewSamples.pair()
+            let next = samples.enumerated().map { index, sample in
+                DisplayWorkspaceScreen(target: sample.target, number: index + 1,
+                    bounds: CGRect(x: CGFloat(index) * 1920, y: 0, width: 1920, height: 1080),
+                    isMain: index == 0, mirrored: false)
+            }
+            let initial = screens == nil
+            reconcile(next, discardDrafts: discardDrafts)
+            for (index, screen) in next.enumerated() {
+                guard let editor = editor(for: screen), editor.mode == nil else { continue }
+                editor.mode = samples[index].mode
+                editor.receive(DisplayBrightnessReading(path: index == 0 ? .combined : .software,
+                                                         level: index == 0 ? 54 : 80))
+                if initial && index == 0 { editor.draft = 72 }
+            }
+            #endif
+            return
+        }
+        reconcile(DisplayWorkspaceScreen.read(), discardDrafts: discardDrafts)
+        readAll()
+    }
+
+    func readAll(afterDiscovery: Bool = false) {
+        guard !preview else { return }
+        for editor in editors.values { editor.read(afterDiscovery: afterDiscovery) }
+    }
+}
+
 struct DisplayWorkspace: View {
+    @ObservedObject var session: DisplayWorkspaceSession
     @ObservedObject private var preview = DisplayPreview.shared
-    @State private var screens: [DisplayWorkspaceScreen]?
-    @State private var first: CGDirectDisplayID?
-    @State private var drafts = DisplayDraftState()
     @State private var confirmRefresh = false
 
-    private func reload(parametersChanged: Bool = false) {
+    private func reload(discardDrafts: Bool = false) {
         confirmRefresh = false
-        drafts.reload(parametersChanged: parametersChanged)
-        screens = DisplayWorkspaceScreen.read()
-        first = nil
-        preview.checkSource()
+        session.reload(discardDrafts: discardDrafts)
+        if !session.preview { preview.checkSource() }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if let screens {
+            if let screens = session.screens {
                 AOMSectionTitle("Connected Displays", detail: DisplayWorkspaceScreen.summary(screens)) {
                     Button {
-                        if drafts.hasEdits { confirmRefresh = true } else { reload() }
+                        if session.drafts.hasEdits { confirmRefresh = true } else { reload() }
                     } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .controlSize(.small)
-                        .help("Read connected displays again and discard brightness drafts")
+                        .help("Read displays again. You’ll be asked before discarding drafts.")
                 }
                 .confirmationDialog("Discard brightness drafts?", isPresented: $confirmRefresh) {
-                    Button("Discard and Refresh", role: .destructive) { reload() }
+                    Button("Discard and Refresh", role: .destructive) { reload(discardDrafts: true) }
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Refreshing clears unsaved brightness changes on all displays.")
@@ -136,13 +225,13 @@ struct DisplayWorkspace: View {
                 if screens.isEmpty {
                     AOMInlineEmpty(symbol: "display", message: "Reconnect your display, then refresh.")
                 }
-                if drafts.cleared {
+                if session.drafts.cleared {
                     HStack {
-                        Label("Display setup changed. Unapplied brightness drafts were cleared.", systemImage: "info.circle")
+                        Label("A display changed. Its unsent brightness draft was cleared.", systemImage: "info.circle")
                             .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: AOMSpace.x1)
-                        Button("Dismiss") { drafts.cleared = false }
+                        Button("Dismiss") { session.drafts.cleared = false }
                     }
                 }
                 if let issue = preview.issue {
@@ -150,54 +239,142 @@ struct DisplayWorkspace: View {
                         .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                let ordered = DisplayWorkspaceScreen.showingFirst(first, in: screens)
-                if screens.count > 1, let top = ordered.first {
-                    DisplayArrangementNavigator(screens: screens, first: top.id) { first = $0 }
-                }
-                let revision = drafts.generation
-                ForEach(ordered) { screen in
-                    DisplayWorkspaceRow(screen: screen, preview: preview,
-                                        previewName: screens.first { $0.id == preview.source }?.title) { edited in
-                        drafts.mark(screen.id, edited: edited, generation: revision)
+                if let selected = session.selectedScreen, let editor = session.editor(for: selected) {
+                    if screens.count > 1 {
+                        navigator(screens, selected: selected)
                     }
-                    .id(revision.uuidString + screen.target.id + String(screen.id))
+                    DisplayWorkspaceRow(screen: selected, editor: editor, preview: preview,
+                                        previewName: screens.first { $0.id == preview.source }?.title)
+                        .id(DisplayWorkspaceKey(selected))
                 }
             } else {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading displays")
             }
         }
-        .onAppear { if screens == nil { reload() } }
+        .onAppear { reload() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            reload(parametersChanged: true)
+            reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            session.readAll()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered)) { _ in
+            session.readAll(afterDiscovery: true)
+        }
+    }
+
+    private func navigator(_ screens: [DisplayWorkspaceScreen], selected: DisplayWorkspaceScreen) -> some View {
+        HStack(alignment: .top, spacing: AOMSpace.x3) {
+            if DisplayWorkspaceScreen.layout(screens, in: CGSize(width: 224, height: 124)) != nil {
+                DisplayArrangementNavigator(screens: screens, first: selected.id) { id in
+                    if let screen = screens.first(where: { $0.id == id }) { session.select(screen) }
+                }
+                .frame(width: 224)
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                ForEach(screens) { screen in
+                    if let editor = session.editor(for: screen) {
+                        DisplayChoice(screen: screen, editor: editor, selected: selected.id == screen.id,
+                                      action: { session.select(screen) })
+                            .id(DisplayWorkspaceKey(screen))
+                    }
+                }
+            }
         }
     }
 }
 
-private struct DisplayWorkspaceRow: View {
+/// A two-line device list, not a second set of controls. Duplicate names have
+/// stable numbers for this arrangement and keep independent drafts.
+private struct DisplayChoice: View {
     let screen: DisplayWorkspaceScreen
-    @ObservedObject var preview: DisplayPreview
-    let previewName: String?
-    let onEdit: (Bool) -> Void
-    @State private var mode: DisplayModeOption?
-    @State private var baseline = DisplayBrightnessReading(path: .backlight, level: nil)
-    @State private var draft: Double = 100
-    @State private var applying = false
-    @State private var awaitingControls = false
-    @State private var problem: String?
-    private var target: DisplayTarget { screen.target }
+    @ObservedObject var editor: DisplayBrightnessEditor
+    let selected: Bool
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    private var state: String {
+        if editor.applying { return "Applying…" }
+        if editor.awaitingControls { return "Checking…" }
+        if editor.problem != nil { return "Check level" }
+        if editor.changed { return "Draft \(editor.percent)%" }
+        return editor.baseline.level.map { "Last known \($0)%" } ?? "Unavailable"
+    }
+
+    private var detail: String {
+        let place = screen.isMain ? "Main" : (screen.target.isBuiltIn ? "Built-in" : "External")
+        if editor.awaitingControls { return place }
+        return AOMMeta.phrase([place, editor.baseline.path.label])
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? AOMColor.accent : AOMColor.textSecondary)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(screen.title).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
+                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                }
+                Spacer(minLength: AOMSpace.x1)
+                Text(state).font(AOMFont.callout.monospacedDigit())
+                    .foregroundStyle(editor.problem == nil ? AOMColor.text : AOMColor.warningText)
+                    .fixedSize()
+            }
+            .padding(AOMSpace.x2)
+            .aomObjectCard(selected: selected)
+            .aomFocusRing(focused, radius: AOMRadius.object)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .focused($focused)
+        .accessibilityLabel(screen.title)
+        .accessibilityValue(AOMMeta.phrase([detail, state]))
+        .accessibilityAddTraits(.aomSelected(selected))
+        .accessibilityHint("Inspect this display without applying changes.")
+        .help(AOMMeta.phrase([screen.title, detail, state]))
+    }
+}
+
+@MainActor
+final class DisplayBrightnessEditor: ObservableObject {
+    let target: DisplayTarget
+    let preview: Bool
+    var onEdit: ((Bool) -> Void)?
+    @Published var mode: DisplayModeOption?
+    @Published private(set) var baseline = DisplayBrightnessReading(path: .backlight, level: nil)
+    @Published var draft: Double = 100 { didSet { reportEdit() } }
+    @Published private(set) var applying = false { didSet { reportEdit() } }
+    @Published private(set) var awaitingControls = false
+    @Published var problem: String?
+    private var reportedEdit = false
+
+    init(target: DisplayTarget, preview: Bool) {
+        self.target = target
+        self.preview = preview
+    }
+
     private var id: CGDirectDisplayID { target.displayID }
-    private var path: DisplayBrightnessPath { baseline.path }
-    private var percent: Int { Int(draft.rounded()) }
-    private var changed: Bool { baseline.level.map { $0 != percent } ?? false }
+    var path: DisplayBrightnessPath { baseline.path }
+    var percent: Int { Int(draft.rounded()) }
+    var changed: Bool { baseline.level.map { $0 != percent } ?? false }
     private var discovering: Bool { !target.isBuiltIn && MonitorControls.shared.discoveryPending(id) }
+
+    private func reportEdit() {
+        let edited = changed && !applying
+        guard edited != reportedEdit else { return }
+        reportedEdit = edited
+        onEdit?(edited)
+    }
 
     private func reset(to reading: DisplayBrightnessReading) {
         baseline = reading
         draft = Double(reading.level ?? 100)
     }
 
-    private func read(afterDiscovery: Bool = false) {
-        guard !applying, !afterDiscovery || !target.isBuiltIn else { return }
+    func read(afterDiscovery: Bool = false) {
+        guard !preview, !applying, !afterDiscovery || !target.isBuiltIn else { return }
         guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
             awaitingControls = false
             mode = nil
@@ -211,8 +388,13 @@ private struct DisplayWorkspaceRow: View {
         guard !discovering else { awaitingControls = true; return }
         if afterDiscovery && !awaitingControls && !baseline.needsDiscoveryRead(.current(target)) { return }
         awaitingControls = false
-        let latest = DisplayBrightnessReading.read(target)
-        if afterDiscovery && latest == baseline { return }
+        receive(DisplayBrightnessReading.read(target))
+    }
+
+    /// Revalidate in place. Equal readings keep the draft; a changed path or
+    /// level clears only this editor, even while another screen is selected.
+    func receive(_ latest: DisplayBrightnessReading) {
+        if latest == baseline { return }
         if changed {
             guard let message = latest.invalidation(since: baseline) else { return }
             problem = message
@@ -220,8 +402,8 @@ private struct DisplayWorkspaceRow: View {
         reset(to: latest)
     }
 
-    private func apply() {
-        guard changed, !applying else { return }
+    func apply() {
+        guard !preview, changed, !applying, !awaitingControls else { return }
         guard !discovering else { awaitingControls = true; return }
         guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
             problem = "Display changed. Refresh and try again."
@@ -235,8 +417,9 @@ private struct DisplayWorkspaceRow: View {
         }
         applying = true
         problem = nil
-        DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { ok in
-            DispatchQueue.main.async {
+        DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { [weak self] ok in
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
                 applying = false
                 guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else { return }
                 guard !discovering else {
@@ -254,11 +437,32 @@ private struct DisplayWorkspaceRow: View {
             }
         }
     }
+}
+
+private struct DisplayWorkspaceRow: View {
+    let screen: DisplayWorkspaceScreen
+    @ObservedObject var editor: DisplayBrightnessEditor
+    @ObservedObject var preview: DisplayPreview
+    let previewName: String?
+    private var target: DisplayTarget { screen.target }
+    private var id: CGDirectDisplayID { screen.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             header
-            if let mode {
+            Divider()
+            brightness
+            if let problem = editor.problem {
+                HStack(spacing: AOMSpace.x2) {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: AOMSpace.x1)
+                    readAgain
+                }
+            }
+            Divider()
+            if let mode = editor.mode {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: AOMSpace.x4) { modeReadings(mode) }
                         .fixedSize(horizontal: true, vertical: false)
@@ -269,31 +473,12 @@ private struct DisplayWorkspaceRow: View {
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             Divider()
-            brightness
-            if let problem {
-                HStack(spacing: AOMSpace.x2) {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: AOMSpace.x1)
-                    readAgain
-                }
-            }
-            Divider()
             livePreview
         }
         // 7.46: a display is an object of its own (Paste's card), not a card
         // of groups laid over the page.
         .padding(AOMSpace.x3)
         .aomObjectCard()
-        .onAppear { read() }
-        .onChange(of: changed && !applying) { _, edited in onEdit(edited) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            read()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered)) { _ in
-            read(afterDiscovery: true)
-        }
     }
 
     private var header: some View {
@@ -329,12 +514,17 @@ private struct DisplayWorkspaceRow: View {
 
     private var displayControls: some View {
         Button {
+            guard !editor.preview, DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
+                editor.problem = "Display changed. Refresh and try again."
+                return
+            }
             DisplayMenu.present(target)
-            read()
+            editor.read()
         } label: {
             Label("Display Controls", systemImage: "slider.horizontal.3")
         }
         .fixedSize()
+        .disabled(editor.preview || editor.applying)
         .accessibilityLabel("Display controls for \(screen.title)")
         .help("Resolution, refresh rate and monitor controls for \(screen.title)")
     }
@@ -357,10 +547,10 @@ private struct DisplayWorkspaceRow: View {
     private var readAgain: some View {
         let source = "Uses macOS or AOM’s cached DDC level. It doesn’t measure the monitor’s output."
         return Button("Read Again") {
-            problem = nil
-            read()
+            editor.problem = nil
+            editor.read()
         }
-        .disabled(applying)
+        .disabled(editor.applying)
         .help(source)
         .accessibilityLabel("Read brightness again for \(screen.title)")
         .accessibilityHint(source)
@@ -379,35 +569,38 @@ private struct DisplayWorkspaceRow: View {
                     comparison
                 }
             }
-            if awaitingControls {
+            if editor.awaitingControls {
                 HStack(spacing: AOMSpace.x2) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text("Checking brightness controls").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 }
-            } else if let saved = baseline.level {
+            } else if let saved = editor.baseline.level {
                 HStack(spacing: AOMSpace.x2) {
-                    Slider(value: $draft, in: Double(path.minimum * 100)...100, step: 1) {
+                    Slider(value: $editor.draft, in: Double(editor.path.minimum * 100)...100, step: 1) {
                         Text("Brightness for \(screen.title)")
                     }
                     .labelsHidden()
-                    .accessibilityLabel("Brightness for \(screen.title), \(path.label)")
-                    .accessibilityValue(changed ? "Draft \(percent) percent, last known \(saved) percent" : "\(percent) percent")
-                    .accessibilityHint("Choose Apply to change the display.")
-                    .disabled(applying)
-                    if applying {
+                    .accessibilityLabel("Brightness for \(screen.title), \(editor.path.label)")
+                    .accessibilityValue(editor.changed ? "Draft \(editor.percent) percent, last known \(saved) percent" : "\(editor.percent) percent")
+                    .accessibilityHint("Range \(editor.path.rangeLabel). Choose Apply to change this display.")
+                    .disabled(editor.applying)
+                    if editor.applying {
                         ProgressView().controlSize(.small).accessibilityLabel("Applying brightness")
                     } else {
-                        Button("Revert") { draft = Double(saved); problem = nil }
-                            .disabled(!changed)
+                        Button("Revert") { editor.draft = Double(saved); editor.problem = nil }
+                            .disabled(!editor.changed)
                             .accessibilityLabel("Revert brightness draft for \(screen.title)")
-                        Button("Apply", action: apply).disabled(!changed)
-                            .accessibilityLabel("Apply \(percent) percent brightness to \(screen.title)")
+                        Button("Apply", action: editor.apply).disabled(!editor.changed || editor.preview)
+                            .accessibilityLabel("Apply \(editor.percent) percent brightness to \(screen.title)")
                     }
                 }
-                if path != .backlight {
-                    Text(path.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                HStack(spacing: AOMSpace.x2) {
+                    Text(editor.path.rangeLabel).monospacedDigit().fixedSize()
+                    Text(editor.path.detail).fixedSize(horizontal: false, vertical: true)
                 }
-            } else if problem == nil {
+                .font(AOMFont.caption)
+                .foregroundStyle(AOMColor.textGuide)
+            } else if editor.problem == nil {
                 HStack {
                     Text("Couldn’t read the backlight.")
                         .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
@@ -420,16 +613,16 @@ private struct DisplayWorkspaceRow: View {
     private var brightnessHeading: some View {
         HStack(spacing: AOMSpace.x2) {
             Label("Brightness", systemImage: "sun.max").font(AOMFont.headline)
-            if !awaitingControls {
-                Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .help(path.detail)
+            if !editor.awaitingControls {
+                Text(editor.path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .help(editor.path.detail)
             }
         }
     }
 
     @ViewBuilder private var comparison: some View {
-        if let value = baseline.comparison(draft: percent) {
-            Text(value).font(AOMFont.metric)
+        if !editor.awaitingControls, let value = editor.baseline.comparison(draft: editor.percent) {
+            Text(editor.changed ? value : "Last known \(value)").font(AOMFont.metric)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
         }
@@ -443,7 +636,9 @@ private struct DisplayWorkspaceRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: AOMSpace.x1)
-            if preview.source == id {
+            if editor.preview {
+                Button("Start Preview") {}.disabled(true)
+            } else if preview.source == id {
                 if preview.ready {
                     Toggle("Click Through", isOn: $preview.passThrough).toggleStyle(.checkbox)
                         .help("Send clicks to the window behind the preview")
@@ -457,11 +652,16 @@ private struct DisplayWorkspaceRow: View {
                     .fixedSize()
                     .accessibilityLabel("Start preview of \(screen.title)")
                     .help("Preview \(screen.title). Requires Screen Recording permission.")
+            } else {
+                Button(preview.ready ? "Stop Preview" : "Cancel Preview") { preview.stop() }
+                    .fixedSize()
+                    .accessibilityLabel("\(preview.ready ? "Stop" : "Cancel") preview of \(previewName ?? "the other display")")
             }
         }
     }
 
     private var previewDetail: String {
+        if editor.preview { return "Excludes AOM windows and audio." }
         if preview.source == id {
             if !preview.ready { return "Starting a silent preview…" }
             return preview.passThrough ? "Live. Stop here while clicks pass through." : "Live. Close the window to stop."
