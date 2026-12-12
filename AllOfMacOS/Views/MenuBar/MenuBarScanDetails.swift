@@ -22,20 +22,40 @@ struct MenuBarScanDetails: View {
                 Label(review.summary, systemImage: "arrow.clockwise")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             } else if !review.positions.isEmpty {
-                DisclosureGroup(isExpanded: $expanded) {
-                    readings
-                } label: {
-                    HStack(spacing: AOMSpace.x1) {
-                        Label(sample ? "Sample positions" : "Shown at last read",
-                              systemImage: review.hasWarning ? "exclamationmark.triangle" : "display")
-                            .font(AOMFont.callout.weight(.medium))
+                HStack(spacing: AOMSpace.x3) {
+                    if let screen = previewScreen {
+                        MenuBarScreenReading(screen: screen, review: review, entries: shown)
+                            .frame(width: 156, height: 30)
+                            .accessibilityHidden(true)
+                            .help("\(screen.name) · Last reported positions of Shown icons")
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        HStack(spacing: AOMSpace.x1) {
+                            Image(systemName: review.hasWarning ? "exclamationmark.triangle.fill" : "display")
+                                .foregroundStyle(review.hasWarning ? AOMColor.warningText : AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                            Text(sample ? "Sample positions" : "Shown at last read")
+                                .font(AOMFont.headline)
+                        }
                         Text(review.summary)
                             .foregroundStyle(review.hasWarning ? AOMColor.warningText : AOMColor.textGuide)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: AOMSpace.x1)
+                    if !expanded { obstructionLinks }
+                    Button {
+                        expanded.toggle()
+                    } label: {
+                        Label(expanded ? "Close" : "Inspect", systemImage: expanded ? "chevron.up" : "chevron.down")
+                            .frame(minHeight: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help("Check where macOS reported each Shown icon")
+                    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 }
-                .help("Check where macOS reported each Shown icon")
-                if !expanded { obstructionLinks }
+                if expanded { readings }
             }
             if !review.gaps.isEmpty { missingApps }
         }
@@ -43,24 +63,35 @@ struct MenuBarScanDetails: View {
         .onChange(of: review.screens) { _, _ in selectedDisplay = nil }
     }
 
+    /// A diagram is meaningful only for one unambiguous display. The
+    /// disclosure retains all screens and the unassigned readings.
+    private var previewScreen: MenuBarPositionReview.Screen? {
+        guard !review.mirrored, !review.stale else { return nil }
+        if let selectedDisplay, expanded {
+            return review.screens.first { $0.id == selectedDisplay }
+        }
+        return review.screens.count == 1 ? review.screens.first : nil
+    }
+
     /// Don't bury the affected names in a disclosure. Three direct links
     /// stay compact; additional results open the full, grouped scan.
     @ViewBuilder private var obstructionLinks: some View {
         let affected = review.obstructions(in: shown)
         if !affected.isEmpty {
-            AOMFlowLayout(spacing: AOMSpace.x2) {
+            AOMFlowLayout(spacing: AOMSpace.x1) {
                 ForEach(affected.prefix(3)) { entry in
                     let name = entry.item.layoutLaneName
                     let detail = review.positions[entry.id]?.label ?? name
                     Button { select(entry) } label: {
                         HStack(spacing: AOMSpace.x1) {
                             Text(name).lineLimit(2).frame(maxWidth: 174, alignment: .leading)
-                            Image(systemName: "arrow.up.left").accessibilityHidden(true)
+                            Image(systemName: "arrow.up.forward").font(AOMFont.caption).accessibilityHidden(true)
                         }
                         .frame(minHeight: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .help(detail)
                     .accessibilityLabel("Select \(name), \(detail)")
                 }
@@ -162,6 +193,42 @@ struct MenuBarScanDetails: View {
             let n = review.gaps.count
             Label("\(n) app\(n == 1 ? "" : "s") not fully checked", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(AOMColor.warningText)
+        }
+    }
+}
+
+/// A narrow slice of the actual screen. The upper cutout and lower marks
+/// share an X axis, so a mark is still readable when it intersects the notch.
+/// Hidden lanes and missing positions never acquire a fabricated coordinate.
+private struct MenuBarScreenReading: View {
+    let screen: MenuBarPositionReview.Screen
+    let review: MenuBarPositionReview
+    let entries: [MenuBarLayoutItem]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                    .fill(AOMColor.sunken)
+                if let notch = screen.span(of: screen.geometry.notch, width: width) {
+                    UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
+                        .fill(AOMColor.text)
+                        .frame(width: notch.upperBound - notch.lowerBound, height: 10)
+                        .offset(x: notch.lowerBound)
+                }
+                ForEach(entries) { entry in
+                    if let reading = review.positions[entry.id], reading.screen?.id == screen.id,
+                       let span = screen.span(of: entry.item.frame, width: width) {
+                        let marked = reading.isObstructed
+                        Capsule()
+                            .fill(marked ? AOMColor.warningText : AOMColor.textGuide)
+                            .frame(width: max(1, span.upperBound - span.lowerBound - 1), height: marked ? 13 : 8)
+                            .offset(x: span.lowerBound, y: marked ? 12 : 17)
+                    }
+                }
+            }
+            .clipped()
         }
     }
 }

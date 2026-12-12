@@ -40,6 +40,7 @@ struct MenuBarLayoutEditor: View {
     @State private var presetName = ""
     /// D23: the icon whose settings show under the lanes.
     @State private var selectedID: String?
+    @State private var wideBoard = false
     /// 7.37 (D4): the map is the page's keyboard way in — the icon its
     /// arrow keys are on, and whether it has the keyboard.
     @State private var cursorID: String?
@@ -53,7 +54,7 @@ struct MenuBarLayoutEditor: View {
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if !hiderOn {
                 AOMNotice(.info, "Hiding is off", detail: "Turn it on to hide the icons you put in Hidden and Always Hidden.") {
                     Button("Turn On") { _ = modules.set(.menuBarHider, on: true) }.controlSize(.small)
@@ -65,22 +66,27 @@ struct MenuBarLayoutEditor: View {
             } else {
                 let lanes = model.lanes
                 header(lanes)
-                // 7.34 (spec §13): the real menu bar's order across the
-                // full width first, each section bracketed under it.
-                MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
-                           ink: laneInk, bar: laneColor, review: model.positionReview)
-                if let review = model.positionReview {
-                    MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
+                               ink: laneInk, bar: laneColor, review: model.positionReview)
+                    if let review = model.positionReview {
+                        MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
+                    }
                 }
+                .padding(AOMSpace.x3)
+                .aomObjectCard()
                 placementBar
                 selectedItemPanel(lanes)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     ForEach(MenuBarSection.allCases) { section in
-                        if section != .shown { Divider().padding(.horizontal, AOMSpace.x3) }
                         strip(section, items: lanes[section] ?? [])
                     }
                 }
-                .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+                .background(GeometryReader { geometry in
+                    Color.clear.onChange(of: geometry.size.width >= 820, initial: true) { _, wide in
+                        wideBoard = wide
+                    }
+                })
                 .coordinateSpace(name: "ConfiguredIconLanes")
                 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .background {
@@ -155,7 +161,8 @@ struct MenuBarLayoutEditor: View {
                     AOMIconButton("xmark.circle.fill", label: "Clear") { findText = "" }
                 }
             }
-            .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: AOMSize.rowStandard)
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .aomFocusRing(findFocused, radius: AOMRadius.control)
             if !findText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -216,7 +223,7 @@ struct MenuBarLayoutEditor: View {
     private func header(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: AOMSpace.x2) {
+                HStack(alignment: findText.isEmpty ? .center : .top, spacing: AOMSpace.x2) {
                     finder(lanes).frame(minWidth: 210, maxWidth: .infinity)
                     layoutControls
                 }
@@ -393,24 +400,38 @@ struct MenuBarLayoutEditor: View {
     private func strip(_ section: MenuBarSection, items: [MenuBarLayoutItem]) -> some View {
         let isTarget = targeted == section && !model.busy && !model.mirrorReadOnly && MenuBarMap.allows(section, hiderOn: hiderOn)
         let targetText = isTarget ? "Drop in \(section.title)" : (model.busy ? "Wait for the scan" : "Placement unavailable")
-        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x2) {
-                Label(section.title, systemImage: section.symbol).font(AOMFont.section)
-                    .fixedSize(horizontal: true, vertical: false)
-                Text("\(items.count)").font(AOMFont.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
-                if newItems == section { pill }
-                Spacer(minLength: AOMSpace.x2)
-                Text(targeted == section ? targetText : section.caption)
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+        let arrangement = wideBoard
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
+        return arrangement {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack(spacing: AOMSpace.x2) {
+                    Label(section.title, systemImage: section.symbol).font(AOMFont.section)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("\(items.count)").font(AOMFont.callout.weight(.medium).monospacedDigit())
+                        .foregroundStyle(AOMColor.textGuide)
+                    if !wideBoard {
+                        if newItems == section { pill }
+                        Spacer(minLength: AOMSpace.x2)
+                        Text(targeted == section ? targetText : section.caption)
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if wideBoard {
+                    Text(targeted == section ? targetText : section.caption)
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if newItems == section { pill }
+                }
             }
+            .frame(width: wideBoard ? 184 : nil, alignment: .leading)
             if items.isEmpty {
                 Text(isTarget ? "Drop here" : "Drag icons here")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
             } else {
-                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x1) {
+                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
                     ForEach(items) { entry in
                         icon(entry)
                             #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -431,7 +452,9 @@ struct MenuBarLayoutEditor: View {
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(.vertical, wideBoard ? AOMSpace.x4 : AOMSpace.x2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .contentShape(Rectangle())
         .aomDropTarget(isTarget, radius: AOMRadius.card)
         .dropDestination(for: String.self) { ids, _ in
@@ -476,9 +499,12 @@ struct MenuBarLayoutEditor: View {
         if let entry = all.first(where: { $0.id == selectedID }) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 HStack(spacing: AOMSpace.x2) {
-                    MenuBarItemGlyph(item: entry.item, size: 22)
+                    MenuBarItemPicture(entry: entry, height: 26, ink: laneInk)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minWidth: AOMSpace.x10, minHeight: AOMSpace.x10)
+                        .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text(entry.item.displayName).font(AOMFont.headline)
+                        Text(entry.item.displayName).font(AOMFont.section)
                         Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     }
                     Spacer(minLength: AOMSpace.x2)
@@ -560,26 +586,47 @@ struct MenuBarLayoutEditor: View {
         let reading = model.positionReview?.positions[entry.id].map { "\nLast read: \($0.label)" } ?? ""
         let helpText: String = "\(entry.item.displayName) — \(entry.item.layoutOwnerName)" + reading
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
-        return HStack(spacing: AOMSpace.x1) {
-            MenuBarItemPicture(entry: entry, height: 18, ink: laneInk)
-                .padding(.horizontal, AOMSpace.x1)
-                .frame(minWidth: 26, minHeight: 24)
-                .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        let tile = wideBoard && showNames
+        let placement = tile
+            ? AnyLayout(VStackLayout(spacing: AOMSpace.x1))
+            : AnyLayout(HStackLayout(spacing: AOMSpace.x1))
+        let obstruction = model.positionReview?.positions[entry.id]?.isObstructed == true
+        return placement {
+            MenuBarItemPicture(entry: entry, height: tile ? 26 : 21, ink: laneInk)
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(minWidth: tile ? AOMSpace.x12 : AOMSpace.x8, minHeight: tile ? 36 : 28)
+                .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             if showNames {
-                Text(entry.item.layoutLaneName)
-                    .font(AOMFont.callout)
-                    .lineLimit(2)
-                    .frame(maxWidth: 176, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if entry.lockedReason != nil {
+                HStack(spacing: AOMSpace.x1) {
+                    if entry.lockedReason != nil {
+                        Image(systemName: "lock.fill").font(AOMFont.caption)
+                    }
+                    Text(entry.item.layoutLaneName)
+                        .font(AOMFont.callout.weight(.medium))
+                        .lineLimit(2)
+                        .multilineTextAlignment(tile ? .center : .leading)
+                        .frame(maxWidth: tile ? 98 : 176)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if entry.lockedReason != nil {
                 Image(systemName: "lock.fill").font(AOMFont.caption)
             }
         }
             .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
-            .padding(.horizontal, AOMSpace.x1)
-            .frame(minHeight: AOMSize.rowStandard)
+            .padding(AOMSpace.x1)
+            .frame(minWidth: tile ? 94 : nil, minHeight: tile ? 68 : AOMSize.rowStandard)
             .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if obstruction {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(AOMFont.caption.weight(.medium))
+                        .foregroundStyle(AOMColor.warningText)
+                        .padding(AOMSpace.x0_5)
+                        .background(AOMColor.overlaySurface, in: Circle())
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+            }
             .aomTapTarget(isSelected: selected) { cursorID = entry.id; selectedID = entry.id }
             .accessibilityLabel(entry.item.displayName)
             .onHover { inside in
@@ -940,7 +987,7 @@ struct MenuBarMap: View {
     let bar: Color
     var review: MenuBarPositionReview? = nil
 
-    static let barHeight: CGFloat = 30
+    static let barHeight: CGFloat = 38
     /// Left to right, as in the menu bar.
     static let order: [MenuBarSection] = [.alwaysHidden, .hidden, .shown]
 
@@ -1079,7 +1126,7 @@ struct MenuBarMap: View {
     private func icon(_ entry: MenuBarLayoutItem, section: MenuBarSection) -> some View {
         let selected = selectedID == entry.id
         let cursor = focused.wrappedValue && cursorID == entry.id
-        return MenuBarItemPicture(entry: entry, height: 18, ink: ink)
+        return MenuBarItemPicture(entry: entry, height: 23, ink: ink)
             .padding(.horizontal, AOMSpace.x1)
             .frame(height: Self.barHeight - 4)
             .opacity(Self.faintness(section))
@@ -1113,8 +1160,8 @@ struct MenuBarMap: View {
                 .overlay(alignment: .trailing) { Rectangle().fill(AOMColor.textTertiary).frame(width: 1, height: 5) }
                 .padding(.horizontal, AOMSpace.x1)
             Text("\(section.title) \(count)")
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(AOMColor.textGuide)
                 .lineLimit(1)
                 .fixedSize()
         }

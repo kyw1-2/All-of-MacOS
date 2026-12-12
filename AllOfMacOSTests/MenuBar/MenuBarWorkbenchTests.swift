@@ -108,6 +108,22 @@ final class MenuBarWorkbenchTests: XCTestCase {
         }
     }
 
+    func testDisplayProjectionUsesLocalCoordinatesAndNeverInventsMirroredReadings() {
+        var left = MenuBarPositionReview.Screen(id: 5, name: "Left",
+            geometry: .init(frame: CGRect(x: -1000, y: 0, width: 1000, height: 700),
+                            notch: CGRect(x: -550, y: 0, width: 100, height: 28)))
+        let notch = left.span(of: left.geometry.notch, width: 200)
+        XCTAssertEqual(notch?.lowerBound ?? -1, 90, accuracy: 0.01)
+        XCTAssertEqual(notch?.upperBound ?? -1, 110, accuracy: 0.01)
+        let edge = CGRect(x: -50, y: 0, width: 75, height: 24)
+        XCTAssertEqual(left.span(of: edge, width: 200), 190...200)
+        XCTAssertNil(left.span(of: nil, width: 200))
+        XCTAssertNil(left.span(of: edge, width: 0))
+        XCTAssertNil(left.span(of: CGRect(x: 4, y: 0, width: 10, height: 24), width: 200))
+        left.mirrored = true
+        XCTAssertNil(left.span(of: edge, width: 200))
+    }
+
     func testPlacementAndObservedObstructionsAreDifferentSets() {
         let visible = entry("visible")
         let notch = entry("notch", x: 490)

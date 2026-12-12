@@ -8,6 +8,19 @@ struct MenuBarPositionReview {
         let name: String
         let geometry: MenuBarStripPolicy.Display
         var mirrored = false
+
+        /// Translate global AX coordinates before projecting a reading,
+        /// including for displays to the left of the primary.
+        func span(of rect: CGRect?, width: CGFloat) -> ClosedRange<CGFloat>? {
+            let screen = geometry.frame
+            guard !mirrored, width.isFinite, width > 0, screen.width.isFinite, screen.width > 0,
+                  let rect, !rect.isInfinite, rect.width > 0, rect.height > 0,
+                  screen.intersects(rect) else { return nil }
+            let start = max(0, (rect.minX - screen.minX) / screen.width)
+            let end = min(1, (rect.maxX - screen.minX) / screen.width)
+            guard start.isFinite, end.isFinite, start < end else { return nil }
+            return (start * width)...(end * width)
+        }
     }
 
     enum State: String {
@@ -33,6 +46,7 @@ struct MenuBarPositionReview {
     struct Position: Equatable {
         let state: State
         var screen: Screen? = nil
+        var isObstructed: Bool { state == .notch || state == .edge || state == .outside }
         var label: String {
             guard let screen else { return state.rawValue }
             return state == .onDisplay ? screen.name : "\(screen.name), \(state.rawValue)"
@@ -95,8 +109,7 @@ struct MenuBarPositionReview {
     /// hidden lane, an unknown position or a mirrored coordinate.
     func obstructions(in shown: [MenuBarLayoutItem]) -> [MenuBarLayoutItem] {
         shown.filter { entry in
-            guard entry.section == .shown, let state = positions[entry.id]?.state else { return false }
-            return state == .notch || state == .edge || state == .outside
+            entry.section == .shown && positions[entry.id]?.isObstructed == true
         }
     }
 
