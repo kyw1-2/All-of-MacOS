@@ -347,6 +347,19 @@ final class FilesPaneModel: ObservableObject {
         guard listedFolder == folder, items.contains(where: { $0.id == item.id }) else { return [] }
         return selection.contains(item.id) ? selectedURLs : [item.url]
     }
+
+    /// Resolve drag IDs at gesture time, in list order. Never send a partial
+    /// selection if a refresh replaced a row between mouse-down and the drag.
+    func dragURLs(for ids: [String]) -> [URL] {
+        guard listedFolder == folder, let first = ids.first,
+              let row = items.first(where: { $0.id == first }) else { return [] }
+        if ids.count > 1 {
+            guard ids.count == selection.count, Set(ids) == selection else { return [] }
+        }
+        let urls = self.urls(for: row)
+        guard !selection.contains(first) || urls.count == selection.count else { return [] }
+        return urls
+    }
 }
 
 extension FilesPaneColumn {
@@ -406,6 +419,7 @@ struct FilesPaneColumn: View {
     /// Use the same destination the controls name, including in a context menu.
     let send: ([URL], URL, Bool) -> Bool
     @State private var targeted = false
+    @Namespace private var dragScope
 
     var body: some View {
         VStack(spacing: 0) {
@@ -463,7 +477,19 @@ struct FilesPaneColumn: View {
         .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { targeted = $0 }
     }
 
-    private var fileList: some View {
+    @ViewBuilder private var fileList: some View {
+        if #available(macOS 26, *) {
+            rows
+                .dragContainer(for: URL.self, itemID: \URL.path, in: dragScope) { (ids: [String]) in
+                    model.dragURLs(for: ids)
+                }
+                .dragContainerSelection(Array(model.selection), containerNamespace: dragScope)
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
         List(model.items, selection: $model.selection) { item in
             HStack(spacing: AOMSpace.x2) {
                 // 7.37 (F2): the shared icon cache, not a lookup per redraw.
@@ -481,7 +507,7 @@ struct FilesPaneColumn: View {
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { open(item) }
             .accessibilityAction(named: "Open") { open(item) }
-            .onDrag { NSItemProvider(object: item.url as NSURL) }
+            .modifier(FilesPaneRowDrag(model: model, item: item, scope: dragScope))
             .contextMenu {
                 let urls = model.urls(for: item)
                 let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
@@ -513,5 +539,26 @@ struct FilesPaneColumn: View {
         guard !FilesPageSamples.enabled, model.listedFolder == model.folder,
               let current = model.items.first(where: { $0.id == item.id }) else { return }
         if current.isFolder { model.open(current.url) } else { NSWorkspace.shared.open(current.url) }
+    }
+}
+
+/// One file URL per dragged item. macOS 14/15 have no drag containers;
+/// keep their single-row drag and the selection bar's multi-file actions.
+private struct FilesPaneRowDrag: ViewModifier {
+    let model: FilesPaneModel
+    let item: FilesPaneModel.Item
+    let scope: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.draggable(containerItemID: item.id, containerNamespace: scope)
+        } else {
+            content.onDrag {
+                guard let url = model.dragURLs(for: [item.id]).first(where: { $0.path == item.id }) else {
+                    return NSItemProvider()
+                }
+                return NSItemProvider(object: url as NSURL)
+            }
+        }
     }
 }

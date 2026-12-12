@@ -59,6 +59,31 @@ final class FilesPaneInteractionTests: XCTestCase {
         XCTAssertTrue(model.urls(for: stale).isEmpty)
     }
 
+    func testDragUsesTheSelectionOnlyFromASelectedRowAndNeverSilentlyDropsAFile() async throws {
+        let model = FilesPaneModel(side: UUID().uuidString) { folder in
+            .success(["A", "한 글.pdf", "c"].map { name in
+                FilesPaneModel.Item(url: folder.appendingPathComponent(name, isDirectory: name == "A"),
+                                    isFolder: name == "A", size: 0, modified: nil)
+            })
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while model.loading && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        guard model.items.count == 3 else { return XCTFail("Missing synthetic rows") }
+        let a = model.items[0], b = model.items[1], c = model.items[2]
+        XCTAssertEqual(model.dragURLs(for: [a.id]), [a.url])
+        model.selection = [b.id, a.id]
+        XCTAssertEqual(model.dragURLs(for: [b.id, a.id]), [a.url, b.url], "list order, not Set iteration order")
+        XCTAssertEqual(model.dragURLs(for: [b.id]), [a.url, b.url])
+        XCTAssertEqual(model.dragURLs(for: [c.id]), [c.url], "unselected row drags alone")
+        XCTAssertTrue(model.dragURLs(for: []).isEmpty)
+        XCTAssertTrue(model.dragURLs(for: [a.id, a.id]).isEmpty)
+        XCTAssertTrue(model.dragURLs(for: [a.id, c.id]).isEmpty)
+        XCTAssertTrue(model.dragURLs(for: ["/test-fixture/gone"]).isEmpty)
+        model.selection = [a.id, "/test-fixture/gone"]
+        XCTAssertTrue(model.dragURLs(for: [a.id, "/test-fixture/gone"]).isEmpty)
+        XCTAssertTrue(model.dragURLs(for: [a.id]).isEmpty)
+    }
+
     func testTheVisibleControlsUseTheGuardedPaths() throws {
         let file = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/Files/FilesDualPaneView.swift")
         let view = try String(contentsOf: file, encoding: .utf8)
@@ -71,5 +96,11 @@ final class FilesPaneInteractionTests: XCTestCase {
         XCTAssertTrue(view.contains("let item = model.singleSelection"))
         XCTAssertTrue(view.contains("hasMarkedText() != true"))
         XCTAssertTrue(view.contains("LazyVStack(alignment: .leading"))
+        XCTAssertTrue(view.contains("draggable(containerItemID: item.id, containerNamespace: scope)"))
+        XCTAssertTrue(view.contains("dragContainerSelection(Array(model.selection), containerNamespace: dragScope)"))
+        XCTAssertTrue(view.contains("model.dragURLs(for: ids)"))
+        XCTAssertFalse(view.contains(".onDrag { NSItemProvider(object: item.url"))
+        XCTAssertTrue(view.contains("move: NSEvent.modifierFlags.contains(.command)"))
+        XCTAssertTrue(view.contains("FilesDualPanePlan.conflicts(sources, in: folder)"))
     }
 }
