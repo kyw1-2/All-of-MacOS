@@ -10,20 +10,54 @@ import SwiftUI
 /// previews as an event or a reminder.
 @MainActor
 final class QuickEntryController: ObservableObject {
-    static let shared = QuickEntryController()
+    typealias Destination = QuickEntryStore.Destination
+    typealias Writer = @MainActor (String, Destination) async -> QuickEntryStore.Outcome
 
-    @Published var text = ""
-    @Published var destination: QuickEntryStore.Destination = QuickEntryStore.shared.lastDestination {
-        didSet { QuickEntryStore.shared.lastDestination = destination }
+    static let shared = QuickEntryController(
+        destination: QuickEntryStore.shared.lastDestination,
+        remember: { QuickEntryStore.shared.lastDestination = $0 },
+        write: { await QuickEntryStore.shared.save($0, to: $1) }
+    )
+
+    @Published var text = "" {
+        didSet { if text != oldValue { invalidateDraft() } }
     }
-    @Published var outcome: QuickEntryStore.Outcome?
-    @Published var saving = false
+    @Published var destination: Destination {
+        didSet {
+            guard destination != oldValue else { return }
+            invalidateDraft()
+            remember(destination)
+        }
+    }
+    @Published private(set) var outcome: QuickEntryStore.Outcome?
+    @Published private(set) var saving = false
+    private let remember: @MainActor (Destination) -> Void
+    private let write: Writer
+    private var revision: UInt64 = 0
     private var panel: SnippetCaretPanel?
     private var keyMonitor: Any?
 
     static let size = CGSize(width: 520, height: 132)
 
+    init(destination: Destination, remember: @escaping @MainActor (Destination) -> Void, write: @escaping Writer) {
+        self._destination = Published(initialValue: destination)
+        self.remember = remember
+        self.write = write
+    }
+
     var isVisible: Bool { panel?.isVisible == true }
+
+    private var composing: Bool {
+        (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
+    enum KeyAction { case save, close }
+    static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, composing: Bool) -> KeyAction? {
+        guard !composing else { return nil }
+        if keyCode == 53 { return .close }
+        if (keyCode == 36 || keyCode == 76), modifiers.contains(.command) { return .save }
+        return nil
+    }
 
     func toggle() { isVisible ? close() : show() }
 
@@ -40,12 +74,16 @@ final class QuickEntryController: ObservableObject {
         panel.orderFrontRegardless()
         panel.makeKey()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.panel else { return event }
-            if event.keyCode == 53 { self.close(); return nil }
-            if (event.keyCode == 36 || event.keyCode == 76), event.modifierFlags.contains(.command) {
-                self.save(); return nil
+            guard let self, let panel = self.panel, event.window === panel,
+                  let action = Self.action(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                                           composing: self.composing) else { return event }
+            if !event.isARepeat {
+                switch action {
+                case .close: self.close()
+                case .save: self.save()
+                }
             }
-            return event
+            return nil
         }
     }
 
@@ -54,22 +92,37 @@ final class QuickEntryController: ObservableObject {
         keyMonitor = nil
         panel?.orderOut(nil)
         panel = nil
-        outcome = nil
+        invalidateDraft()
+    }
+
+    /// The same text can belong to a later edit or a reopened panel.
+    private func invalidateDraft() {
+        revision &+= 1
+        if outcome != nil { outcome = nil }
     }
 
     /// What the field would become, for the preview line.
     var sentence: QuickEntrySentence? { QuickEntryParser.parse(text) }
 
-    func save() {
-        guard !saving else { return }
-        let entry = text
+    /// Only one write may be in flight. Freeze both arguments before the
+    /// task starts, and never apply its receipt to a later draft or session.
+    @discardableResult
+    func save() -> Task<Void, Never>? {
+        guard !saving, !composing else { return nil }
+        let entry = text, target = destination, ticket = revision
         saving = true
-        Task {
-            let result = await QuickEntryStore.shared.save(entry, to: destination)
+        outcome = nil
+        return Task { @MainActor in
+            let result = await write(entry, target)
             saving = false
-            outcome = result
+            guard ticket == revision, !composing else { return }
             if case .saved = result { text = "" }
+            outcome = result
         }
+    }
+
+    static func opensPrivacy(_ fix: String, destination: Destination) -> Bool {
+        destination != .note && fix.hasPrefix("Allow it in System Settings")
     }
 }
 
@@ -88,7 +141,7 @@ struct QuickEntryView: View {
                 .controlSize(.small)
                 .fixedSize()
                 Spacer(minLength: 0)
-                Text("⌘↩ Save · esc Close")
+                Text(controller.saving ? "Saving… · esc Close" : "⌘↩ Save · esc Close")
                     .font(AOMFont.caption)
                     .foregroundStyle(AOMColor.textTertiary)
             }
@@ -127,10 +180,12 @@ struct QuickEntryView: View {
                         .font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.warningText)
                     Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     if let fix {
-                        Button(fix) {
-                            if fix.hasPrefix("Allow") { QuickEntryStore.openPrivacy(for: controller.destination) }
+                        if QuickEntryController.opensPrivacy(fix, destination: controller.destination) {
+                            Button(fix) { QuickEntryStore.openPrivacy(for: controller.destination) }
+                                .buttonStyle(.link).font(AOMFont.caption)
+                        } else {
+                            Text(fix).font(AOMFont.caption)
                         }
-                        .buttonStyle(.link).font(AOMFont.caption)
                     }
                 }
             }
