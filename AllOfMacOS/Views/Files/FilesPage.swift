@@ -106,6 +106,7 @@ struct FilesPage: View {
             favoritesSection
             FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
                                selection: selection, onSelect: { selection = $0 })
+            FilesToolDirectory(model: tools)
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FilesAdaptiveColumns(minimumColumnWidth: 440) {
