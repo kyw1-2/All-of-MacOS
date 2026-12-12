@@ -140,6 +140,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AOMKeyWindowState.start() // 7.27
         AppDelegate.current = self
+        // A capture that hid the desktop icons and never finished (crash, force quit) left them hidden.
+        MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         if appState == nil, let state = AppState.current { appState = state }
         // 7.24: Settings › Appearance styles every AOM window and panel.
         MainActor.assumeIsolated { AOMAppAppearance.start() }
@@ -586,7 +588,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { TimeTracker.shared.save() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
-        MainActor.assumeIsolated { WindowDimmer.shared.stop(); ScratchpadStore.shared.saveNow(); BluetoothBatteries.shared.stop() }
+        MainActor.assumeIsolated { WindowDimmer.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
+        MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
+        MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()
         ActionExecutor.cancelAllSequences()
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.
