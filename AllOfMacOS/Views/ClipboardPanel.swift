@@ -63,6 +63,7 @@ final class ClipboardPanelController {
     }
 
     func detachPreview(_ entry: ClipboardEntry) {
+        guard mayDisplayContent(entry) else { return }
         state.preview = nil
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 480), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = entry.title
@@ -230,7 +231,18 @@ final class ClipboardPanelController {
         if panel?.firstResponder is NSTextView { _ = panel?.makeFirstResponder(nil) }
     }
 
+    /// Keyboard and menu actions must not expand a locked card into an
+    /// unredacted preview, browser, or editor. Copy and paste stay explicit.
+    private func mayDisplayContent(_ entry: ClipboardEntry) -> Bool {
+        guard !ClipboardSecretDisplay.conceals(entry, revealed: state.revealedSecrets) else {
+            state.status = "Choose Show Secret on this item to reveal its contents."
+            return false
+        }
+        return true
+    }
+
     func openPreview(_ entry: ClipboardEntry) {
+        guard mayDisplayContent(entry) else { return }
         previewNavigationGeneration += 1
         state.searchFieldActive = false
         state.select(entry.id, in: state.displayedResults(in: store))
@@ -546,11 +558,14 @@ final class ClipboardPanelController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, self.state.renameRequestID == item.id else { return }
             self.state.renameRequestID = nil
-            self.state.editor = .init(operation: .renameEntry(item.id), title: "Rename Item", text: item.title)
+            guard let current = self.store.entries.first(where: { $0.id == item.id }) else { return }
+            let title = ClipboardSecretDisplay.conceals(current) ? "" : current.title
+            self.state.editor = .init(operation: .renameEntry(item.id), title: "Rename Item", text: title)
         }
     }
 
     func editEntry(_ item: ClipboardEntry) {
+        guard mayDisplayContent(item) else { return }
         if item.kind == .image, let data = item.imageData, !data.isEmpty,
            let source = CGImageSourceCreateWithData(data as CFData, nil),
            let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
@@ -708,7 +723,7 @@ final class ClipboardPanelController {
 
     /// ⌘O: open a link in the browser or a file in its default app.
     func openExternally(_ entry: ClipboardEntry) {
-        guard !PresetManager.isUIPreview else { return }
+        guard !PresetManager.isUIPreview, mayDisplayContent(entry) else { return }
         if !entry.fileURLs.isEmpty {
             hide()
             for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) }

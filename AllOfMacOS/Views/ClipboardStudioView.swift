@@ -76,18 +76,20 @@ enum ClipboardEmptyContent: Equatable {
 }
 
 /// Clipboard library: the full, searchable history and pinboards in the main
-/// window (the ⇧⌘V shelf is the quick-paste surface). Native search field,
-/// segmented type filter, pinboard chips and an adaptive card grid whose
+/// window (the ⇧⌘V shelf is the quick-paste surface). One search field,
+/// pinboard tabs, filter menus and an adaptive card grid whose
 /// image thumbnails decode off the main thread.
 struct ClipboardStudioView: View {
     @ObservedObject private var store = ClipboardStore.shared
     @StateObject private var search = ClipboardPanelState()
+    @ObservedObject private var preferences = ClipboardPreferences.shared
     // 7.34 (DESIGN.md, Paste): Clipboard is a board of cards by default;
     // the list + detail layout stays one click away in the toolbar menu.
     @AppStorage("AOMClipboardGridLayout") private var gridLayout = true
     @State private var target = AOMActionTarget<UUID>()
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var galleryFocused: Bool
+    @FocusState private var listFocused: Bool
     @State private var boardCounts: [UUID: Int] = [:]
     @State private var pinnedCount = 0
     @State private var sources: [ClipboardStore.AppSource] = []
@@ -126,6 +128,13 @@ struct ClipboardStudioView: View {
     @State private var boardCountsRevision: Int?
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
+    /// 7.48: the page's one search field, its first control.
+    @FocusState private var searchFocused: Bool
+    /// 7.48: the card whose preview is open (Space, as Paste and Quick Look).
+    @State private var previewID: UUID?
+    /// 7.48: a pinboard being renamed from its tab's menu, and the new name.
+    @State private var boardBeingRenamed: ClipboardPinboard?
+    @State private var boardNameDraft = ""
 
     private let boardColors = ["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]
 
@@ -138,6 +147,7 @@ struct ClipboardStudioView: View {
         let on = ClipboardPanelState.asksForMeaning(search.query)
         return Button {
             search.query = ClipboardPanelState.togglingMeaning(search.query)
+            searchFocused = true
         } label: {
             Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "sparkle.magnifyingglass")
                 .foregroundStyle(on ? AOMColor.accent : AOMColor.textSecondary)
@@ -146,6 +156,26 @@ struct ClipboardStudioView: View {
         .accessibilityLabel("Search by meaning")
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityAddTraits(.aomIf(on, .isSelected))
+    }
+
+
+    /// One search field in the page header. The toolbar keeps By Meaning.
+    private func searchBar(count: Int?) -> some View {
+        let label = count.map { $0 == 1 ? "1 match" : "\($0.formatted()) matches" }
+        return ClipboardSearchBar(text: $search.query, focus: $searchFocused,
+                                  resultLabel: isNarrowed ? label : nil,
+                                  indexing: store.indexingImages,
+                                  onMoveToResults: moveToResults)
+    }
+
+    /// Return or ↓ in the search: the keyboard goes to the cards, on the
+    /// first one unless a card that is still shown is selected.
+    private func moveToResults() {
+        let entries = filteredEntries
+        guard pageActivity.isActive, !search.isSearchPending, let first = entries.first,
+              (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+        if target.selected.map({ id in entries.contains { $0.id == id } }) != true { target.selected = first.id }
+        if gridLayout { galleryFocused = true } else { listFocused = true }
     }
 
 
@@ -170,11 +200,34 @@ struct ClipboardStudioView: View {
             : AOMStatus("On", tone: .success, symbol: "checkmark")
     }
 
-    private var header: some View {
-        AOMPageHeader("History", subtitle: subtitle,
-                      status: historyStatus,
-                      help: "AOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app.",
-                      active: !store.paused) {
+    private var headerHelp: String {
+        "\(subtitle).\n\nAOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
+    }
+
+    /// 7.48: one line — the history's state with its switch, the search bar
+    /// filling the middle, and the shelf with its keys at the end. The
+    /// explanation and the counts are behind ⓘ.
+    private func header(count: Int?) -> some View {
+        let status = historyStatus
+        return HStack(spacing: AOMSpace.x4) {
+            HStack(spacing: AOMSpace.x2) {
+                Text("History")
+                    .font(AOMFont.pageTitle)
+                    .foregroundStyle(store.paused ? AOMColor.textSecondary : AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol)
+                Toggle("Save clipboard history", isOn: Binding(get: { !store.paused },
+                                                               set: { $0 ? store.resume() : store.pause() }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help(store.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+                    .accessibilityLabel("Save clipboard history")
+                AOMInfoButton(headerHelp, topic: "Clipboard History")
+            }
+            .fixedSize()
+            searchBar(count: count)
+                .frame(minWidth: 200, maxWidth: .infinity)
             Button {
                 ClipboardPanelController.shared.show()
             } label: {
@@ -186,25 +239,21 @@ struct ClipboardStudioView: View {
                 }
             }
             .buttonStyle(AOMSoftButtonStyle())
-            .help("Browse and paste recent copies")
-            Toggle("Save clipboard history", isOn: Binding(get: { !store.paused },
-                                                           set: { $0 ? store.resume() : store.pause() }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .help(store.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
-                .accessibilityLabel("Save clipboard history")
+            .fixedSize()
+            .help("Browse and paste recent copies without leaving your app")
         }
+        .frame(minHeight: ClipboardSearchBar.height)
     }
 
     // 7.38: the page's column is a method of its own; as one chain the body
     // took 0.23 s to type-check.
     private func pageColumn(_ entries: [ClipboardEntry], pending: Bool, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
-            header
+            header(count: pending ? nil : entries.count)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
-                .padding(.bottom, AOMSpace.x2)
-            filterBar(count: pending ? nil : entries.count)
+                .padding(.bottom, AOMSpace.x3)
+            filterBar
             AOMDivider()
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
@@ -228,10 +277,11 @@ struct ClipboardStudioView: View {
                     emptyLibrary(state)
                 } else {
                     library(entries)
+                        .id(preferences.concealSecrets)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
+        }
     }
 
     var body: some View {
@@ -243,10 +293,24 @@ struct ClipboardStudioView: View {
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
-            // 7.40.1: the shelf's By Meaning switch on the library's toolbar
-            // too; it writes the same "~" the field understands.
             ToolbarItem(placement: .primaryAction) { meaningSwitch }
-            AOMToolbarSearchItem(text: $search.query, prompt: "Search text, links and files", focusRequest: $findRequest)
+        }
+        .onChange(of: findRequest) { _, requested in
+            guard requested else { return }
+            findRequest = false
+            searchFocused = true
+        }
+        .onChange(of: preferences.concealSecrets) { _, _ in
+            previewID = nil
+            cancelRename()
+        }
+        .alert("Rename Pinboard", isPresented: Binding(get: { boardBeingRenamed != nil },
+                                                       set: { if !$0 { boardBeingRenamed = nil } })) {
+            TextField("Name", text: $boardNameDraft)
+            Button("Rename") { commitBoardRename() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(boardNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) { boardBeingRenamed = nil }
         }
         // Pinboard counts follow the history while the page is selected and on
         // screen, and catch up on return if the history changed meanwhile.
@@ -276,8 +340,11 @@ struct ClipboardStudioView: View {
         }
         .onChange(of: search.displayedIDs) { _, ids in reconcileSelection(ids, pending: pending) }
         .onChange(of: pending) { _, pending in reconcileSelection(search.displayedIDs, pending: pending) }
-        .onChange(of: target.selected) { _, id in if renamingID != id { cancelRename() } }
-        .onChange(of: gridLayout) { _, _ in cancelRename() }
+        .onChange(of: target.selected) { _, id in
+            if renamingID != id { cancelRename() }
+            if previewID != id { previewID = nil }
+        }
+        .onChange(of: gridLayout) { _, _ in cancelRename(); previewID = nil }
         .onChange(of: store.boards.map(\.id)) { _, ids in
             if let board = search.board, !ids.contains(board) { search.board = nil; target.selected = nil }
         }
@@ -285,7 +352,7 @@ struct ClipboardStudioView: View {
             store.retryLockedStorage()
             let live = filteredEntries
             reconcileSelection(live.map(\.id), pending: search.isSearchPending)
-        }, onDeactivate: { cancelRename() })
+        }, onDeactivate: { cancelRename(); previewID = nil })
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .task {
             guard AOMWorkbenchPreviewData.enabled else { return }
@@ -346,7 +413,7 @@ struct ClipboardStudioView: View {
         let id = entry.id
         // 7.16 (GPT V03): the boards' names and order too — the bar lists them.
         let boards = store.boards.prefix(4).map { $0.id.uuidString + $0.name }.joined(separator: "|")
-        return id.uuidString + entry.pinboardIDs.map(\.uuidString).sorted().joined() + entry.title + "#" + boards
+        return id.uuidString + entry.pinboardIDs.map(\.uuidString).sorted().joined() + ClipboardSecretDisplay.title(entry) + "#" + boards
     }
 
     /// 7.16 (GPT V03): the bar's buttons find the item and the board again
@@ -410,6 +477,14 @@ struct ClipboardStudioView: View {
 
     // MARK: - Library (list + detail like Mail and Notes; Paste's cards for the gallery)
 
+    /// What the gallery's foot says at its leading end, as Finder's status bar.
+    private func galleryCount(_ entries: [ClipboardEntry]) -> String {
+        let shown = entries.count == 1 ? "1 item" : "\(entries.count.formatted()) items"
+        if search.searchesAllLists(in: store) { return "\(shown) across all lists" }
+        guard let board = search.board, let name = store.boards.first(where: { $0.id == board })?.name else { return shown }
+        return "\(shown) on \(name)"
+    }
+
     private func gallery(_ entries: [ClipboardEntry]) -> some View {
         GeometryReader { geometry in
             let gap = AOMSpace.x6
@@ -420,24 +495,45 @@ struct ClipboardStudioView: View {
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
                     ScrollView {
-                        LazyVGrid(columns: Array(repeating: column, count: columns), spacing: gap) {
+                        // Align the first card with the pinboard tabs above.
+                        LazyVGrid(columns: Array(repeating: column, count: columns), alignment: .leading, spacing: gap) {
                             ForEach(entries) { entry in libraryCard(entry, side: layout.side).id(entry.id) }
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, AOMSpace.pageMargin)
-                        .padding(.vertical, AOMSpace.x4)
+                        .padding(.top, AOMSpace.x5)
+                        .padding(.bottom, AOMSpace.x6)
                     }
-                    ClipboardKeyHints()
-                        .padding(.bottom, AOMSpace.x2)
+                    HStack(spacing: AOMSpace.x3) {
+                        Text(galleryCount(entries))
+                            .font(AOMFont.caption.monospacedDigit())
+                            .foregroundStyle(AOMColor.textGuide)
+                            .lineLimit(1)
+                        Spacer(minLength: AOMSpace.x2)
+                        ClipboardKeyHints()
+                    }
+                    .padding(.horizontal, AOMSpace.pageMargin)
+                    .frame(height: AOMSize.rowStandard)
+                    .overlay(alignment: .top) { AOMDivider() }
                 }
                 .background(AOMPageTint())
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
+                .onKeyPress(.space, phases: .down) { press in
+                    guard press.modifiers.intersection([.command, .shift, .option, .control]).isEmpty,
+                          let entry = liveEntry() else { return .ignored }
+                    previewID = previewID == entry.id ? nil : entry.id
+                    return .handled
+                }
                 .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .escape]) { press in
                     guard press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty,
                           pageActivity.isActive else { return .ignored }
                     if press.key == .escape {
+                        if previewID != nil {
+                            previewID = nil
+                            return .handled
+                        }
                         guard target.selected != nil else { return .ignored }
                         target.selected = nil
                         return .handled
@@ -484,6 +580,7 @@ struct ClipboardStudioView: View {
                         // Plain rows with hairlines: alternating fills also striped
                         // the empty space under a short history.
                         .listStyle(.inset(alternatesRowBackgrounds: false))
+                        .focused($listFocused)
                         .scrollContentBackground(.hidden)
                         // Two-line rows (title over source and time), as Mail.
                         .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
@@ -534,6 +631,7 @@ struct ClipboardStudioView: View {
         next.reconcile(in: ids, pending: pending)
         if next != target { target = next }
         if let renamingID, pending || !ids.contains(renamingID) { cancelRename() }
+        if let previewID, pending || !ids.contains(previewID) { self.previewID = nil }
     }
 
     private func copyFromSelection(_ press: KeyPress? = nil) -> KeyPress.Result {
@@ -548,13 +646,25 @@ struct ClipboardStudioView: View {
     /// state. It was one grey line with the explanation behind an ⓘ.
     @ViewBuilder
     private func emptyLibrary(_ state: ClipboardEmptyContent) -> some View {
-        if store.entries.isEmpty {
-            AOMEmptyState(state.title, systemImage: state.systemImage, message: state.message) {
-                if case .empty(paused: true) = state {
+        if store.entries.isEmpty, case .empty(let paused) = state {
+            // 7.48: an empty history invites — the cards it will hold, what
+            // to do, and the way to start (Paste's first run).
+            ClipboardEmptyBoard(state.title, message: state.message) {
+                if paused {
                     Button("Resume History") { store.resume() }.buttonStyle(AOMPrimaryButtonStyle())
                 } else {
-                    storageActions(state)
+                    Button("New Text Item…") {
+                        newText = ""
+                        showingNewTextSheet = true
+                    }
+                    .buttonStyle(AOMPrimaryButtonStyle())
+                    Button("Open Shelf") { ClipboardPanelController.shared.show() }
+                        .buttonStyle(AOMSoftButtonStyle())
                 }
+            }
+        } else if store.entries.isEmpty {
+            AOMEmptyState(state.title, systemImage: state.systemImage, message: state.message) {
+                storageActions(state)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -581,7 +691,7 @@ struct ClipboardStudioView: View {
             .compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x2) {
             Group {
-                if entry.kind == .color, let hex = entry.text {
+                if entry.kind == .color, !ClipboardSecretDisplay.conceals(entry), let hex = entry.text {
                     Circle().fill(Color(hex: hex))
                         .overlay(Circle().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
                         .frame(width: AOMIcon.row - AOMSpace.x1, height: AOMIcon.row - AOMSpace.x1)
@@ -643,10 +753,10 @@ struct ClipboardStudioView: View {
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") { copy(expecting: expected, addressedTo: addressed, plainText: true) }
         }
-        if entry.kind == .link {
+        if entry.kind == .link, !ClipboardSecretDisplay.conceals(entry) {
             Button("Open Link") { openLink(resolve()) }
         }
-        if !entry.fileURLs.isEmpty {
+        if !entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
             Button("Show in Finder") {
                 if let files = resolve()?.fileURLs, !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files) }
             }
@@ -668,7 +778,7 @@ struct ClipboardStudioView: View {
     }
 
     private func openLink(_ entry: ClipboardEntry?) {
-        guard let entry, entry.kind == .link, let text = entry.text,
+        guard let entry, !ClipboardSecretDisplay.conceals(entry), entry.kind == .link, let text = entry.text,
               let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
         NSWorkspace.shared.open(url)
@@ -721,7 +831,7 @@ struct ClipboardStudioView: View {
         [DetailRow(label: "Kind", value: entry.kind.displayName),
          DetailRow(label: "From", value: entry.sourceName ?? "Unknown app"),
          DetailRow(label: "Copied", value: entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)),
-         DetailRow(label: "Contents", value: detailSummary[entry.id] ?? "…"),
+         DetailRow(label: "Contents", value: ClipboardSecretDisplay.conceals(entry) ? "Hidden" : (detailSummary[entry.id] ?? "…")),
          DetailRow(label: "Pinboards", value: pinboardNames(entry) ?? "None")]
     }
 
@@ -843,9 +953,9 @@ struct ClipboardStudioView: View {
     }
 
     private func beginRename(_ entry: ClipboardEntry) {
-        guard !gridLayout else { return }
+        guard !gridLayout, liveEntry(addressedTo: entry.id) != nil else { return }
         target.selected = entry.id
-        renameText = entry.title
+        renameText = ClipboardSecretDisplay.conceals(entry) ? "" : entry.title
         renamingID = entry.id
         renameGeneration.invalidate()
     }
@@ -864,7 +974,7 @@ struct ClipboardStudioView: View {
         cancelRename()
         guard let entry, !trimmed.isEmpty, trimmed != entry.title else { return }
         store.rename(entryID: id, title: trimmed)
-        toast.show("Renamed to “\(trimmed.prefix(40))”")
+        toast.show(ClipboardSecretDisplay.conceals(entry) ? "Renamed hidden item" : "Renamed to “\(trimmed.prefix(40))”")
     }
 
     /// The toast and Edit › Undo each address this command's deletion receipt.
@@ -889,7 +999,12 @@ struct ClipboardStudioView: View {
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
         ClipboardStudioCard(entry: entry, cardSide: side, isSelected: target.selected == entry.id,
             keyboardHere: galleryFocused, boards: store.boards,
-            onCopy: { copy(addressedTo: entry.id) }, onTogglePin: { board in
+            onCopy: { copy(addressedTo: entry.id) }, onPreview: {
+                guard liveEntry(addressedTo: entry.id) != nil else { return }
+                target.selected = entry.id
+                galleryFocused = true
+                previewID = entry.id
+            }, onTogglePin: { board in
                 if let now = liveEntry(addressedTo: entry.id) { togglePin(now, boardID: board.id) }
             }, onDelete: { if let now = liveEntry(addressedTo: entry.id) { delete(now) } })
             .onTapGesture {
@@ -906,6 +1021,40 @@ struct ClipboardStudioView: View {
                 guard let current = liveEntry(addressedTo: entry.id) else { return NSItemProvider() }
                 return ClipboardStudioDrag.provider(for: current)
             }
+            .popover(isPresented: Binding(
+                get: { previewID == entry.id && target.selected == entry.id && pageActivity.isActive },
+                set: { if !$0, previewID == entry.id { previewID = nil } }
+            )) {
+                if let current = liveEntry(expecting: entry.id) {
+                    quickPreview(current)
+                }
+            }
+    }
+
+    /// The library never hands a preview to the shelf's paste controller.
+    /// Its existing local preview keeps hidden content behind an explicit Show.
+    private func quickPreview(_ entry: ClipboardEntry) -> some View {
+        VStack(spacing: AOMSpace.x3) {
+            HStack {
+                Text(ClipboardSecretDisplay.title(entry))
+                    .font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Close") { previewID = nil }
+                    .keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                ClipboardStudioCard.Preview(entry: entry, large: true)
+                    .frame(maxWidth: .infinity, minHeight: AOMSize.tileMin, alignment: .topLeading)
+                    .id(entry.contentVersion)
+            }
+        }
+        .padding(AOMSpace.x4)
+        .frame(width: 420, height: 300)
+        .onKeyPress(.space, phases: .down) { press in
+            guard press.modifiers.intersection([.command, .shift, .option, .control]).isEmpty else { return .ignored }
+            previewID = nil
+            return .handled
+        }
     }
 
     // MARK: - Toolbar
@@ -927,7 +1076,7 @@ struct ClipboardStudioView: View {
                 Button("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled") { ClipboardPanelController.shared.show() }
                 // "History", the page's own word for it; "Recording" is the
                 // screen recorder's (Capture, the status menu).
-                if store.paused && !store.entries.isEmpty {
+                if store.paused {
                     Button("Resume History") {
                         store.resume()
                         showToast("Clipboard history resumed")
@@ -967,144 +1116,45 @@ struct ClipboardStudioView: View {
         }
     }
 
-    // MARK: - Filter bar (pinboards and kinds — this page's own navigation)
+    // MARK: - Filter bar (pinboards first, then the quiet filters)
 
-    /// Board navigation and content type are independent. Keep the type names
-    /// visible and the New Pinboard action outside the scrolling board list.
-    private func filterBar(count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x2) {
-                pinboardsBar
-                sourceAndDateMenu
-                Button { presentNewBoard() } label: {
-                    Label("New Pinboard", systemImage: "plus")
-                }
-                .controlSize(.small)
-                .fixedSize()
-                .help("Create a pinboard")
-            }
-            HStack(spacing: AOMSpace.x2) {
-                AOMScopeBar(items: Self.typeFilters, selection: $search.kind,
-                            accessibilityLabel: "Clipboard type filter", wrapsLabels: true)
-                if isNarrowed {
-                    if let count {
-                        Text(count == 1 ? "1 match" : "\(count.formatted()) matches")
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(AOMColor.textGuide)
-                            .fixedSize()
-                    }
-                    Button("Clear Filters") { search.clearLibraryFilters() }
-                        .controlSize(.small)
-                        .fixedSize()
-                        .help("Clear the search and filters, keeping the current pinboard")
-                }
-            }
+    /// 7.48: one row under the search — the pinboards as Paste's tabs (a
+    /// colour dot and a name; History first), and at its end the type, app
+    /// and date filters, quieter, each naming its current choice.
+    private var filterBar: some View {
+        HStack(alignment: .center, spacing: AOMSpace.x4) {
+            ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
+                                  selection: search.board, paused: store.paused,
+                                  onSelect: { search.board = $0 },
+                                  onNew: presentNewBoard,
+                                  onRename: { board in
+                                      boardNameDraft = board.name
+                                      boardBeingRenamed = board
+                                  },
+                                  onRecolor: { board, color in store.setBoardColor(id: board.id, color: color) },
+                                  onDelete: { boardPendingDeletion = $0 },
+                                  onPin: { id, board in
+                                      guard let entry = liveEntry(addressedTo: id),
+                                            ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
+                                      togglePin(entry, boardID: board.id)
+                                  })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
+                                 sources: sources, narrowed: isNarrowed,
+                                 onClear: { search.clearLibraryFilters() })
         }
         .padding(.horizontal, AOMSpace.pageMargin)
         .padding(.bottom, AOMSpace.x2)
     }
 
-    /// These choices use the shelf's source keys and calendar boundaries.
-    /// The label keeps a narrowed scope visible when the menu closes.
-    private var sourceAndDateMenu: some View {
-        let app = search.source.map { value in
-            sources.first(where: { $0.filterValue == value })?.name ?? AOMAppDisplayName.name(value)
-        }
-        let date = search.recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(search.recentDays)
-        let title = [app, date].compactMap { $0 }.aomMetaLine()
-        return Menu {
-            Picker("Date", selection: $search.recentDays) {
-                Text("Any Time").tag(0)
-                ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
-                    Text(filter.title).tag(filter.code)
-                }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Picker("App", selection: $search.source) {
-                Text("All Apps").tag(String?.none)
-                ForEach(sources) { source in
-                    Text(source.name).tag(Optional(source.filterValue))
-                }
-            }
-            .pickerStyle(.menu)
-        } label: {
-            Label(title.isEmpty ? "App and Date" : title, systemImage: "line.3.horizontal.decrease.circle")
-                .lineLimit(1)
-        }
-        .controlSize(.small)
-        .frame(maxWidth: title.isEmpty ? 126 : 200)
-        .help(title.isEmpty ? "Filter by app and date" : title)
-    }
-
-    private static let typeFilters: [AOMScopeItem<ClipboardEntry.Kind?>] =
-        [AOMScopeItem<ClipboardEntry.Kind?>(id: nil, title: "All Types", symbol: "line.3.horizontal.decrease")]
-        + ClipboardEntry.Kind.allCases.map { AOMScopeItem(id: Optional($0), title: $0.displayName, symbol: $0.symbol) }
-
-    private var pinboardsBar: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    filterChip("All Items", count: store.entries.count, symbol: "tray.full", selected: search.board == nil) {
-                        search.board = nil
-                    }
-                    .id("all")
-                    ForEach(store.boards) { board in
-                        let count = boardCounts[board.id] ?? 0
-                        filterChip(board.name, count: count, symbol: "pin", dot: clipboardBoardColor(board.color),
-                                   selected: search.board == board.id) {
-                            search.board = search.board == board.id ? nil : board.id
-                        }
-                        .id(board.id.uuidString)
-                        .contextMenu {
-                            Button("Delete Pinboard…", role: .destructive) { boardPendingDeletion = board }
-                        }
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .onChange(of: search.board, initial: true) { _, id in
-                proxy.scrollTo(id?.uuidString ?? "all")
-            }
-            .onChange(of: store.boards.map(\.id)) { _, _ in
-                if let id = search.board { proxy.scrollTo(id.uuidString) }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 7.32.3: the count sits beside the name in guide ink, as in
-    /// the scope bars elsewhere ("All 12"), not as "Name · 12"; the selected
-    /// chip is marked by its plate, so its text stays the label colour.
-    private func filterChip(_ title: String, count: Int? = nil, symbol: String, dot: Color? = nil, selected: Bool,
-                            action: @escaping () -> Void) -> some View {
-        let spoken = count.map { "\(title), \($0)" } ?? title
-        return Button(action: action) {
-            HStack(spacing: AOMSpace.x1) {
-                // A pinboard is its colour dot and name (Paste); other chips keep their symbol.
-                if let dot {
-                    Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(title).lineLimit(1)
-                } else {
-                    Label(title, systemImage: symbol)
-                        .lineLimit(1)
-                }
-                if let count {
-                    Text("\(count)").monospacedDigit().foregroundStyle(AOMColor.textGuide)
-                }
-            }
-            .font(AOMFont.callout.weight(.medium))
-            .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(height: AOMFeatureSize.chip)
-            .background(selected ? AOMColor.surface : AOMColor.track,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(.aomSelected(selected))
-        .help(spoken)
+    private func commitBoardRename() {
+        guard let board = boardBeingRenamed else { return }
+        boardBeingRenamed = nil
+        let name = boardNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != board.name,
+              store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
+        store.renameBoard(id: board.id, name: name)
+        showToast("Renamed to “\(name.prefix(40))”")
     }
 
     // MARK: - New Board and New Text sheets
@@ -1182,9 +1232,13 @@ struct ClipboardStudioView: View {
                 Button("Create") {
                     let trimmed = newBoardName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
-                    _ = store.createBoard(name: trimmed, color: newBoardColor)
+                    let board = store.createBoard(name: trimmed, color: newBoardColor)
                     showingNewBoardSheet = false
-                    showToast("Created pinboard “\(trimmed)”")
+                    guard store.boards.contains(where: { $0.id == board.id }) else {
+                        toast.show("Pinboard limit reached", tone: .warning)
+                        return
+                    }
+                    showToast("Created pinboard “\(board.name)”")
                 }
                 .buttonStyle(AOMPrimaryButtonStyle())
                 .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1274,14 +1328,15 @@ struct ClipboardKeyHints: View {
     var body: some View {
         HStack(spacing: AOMSpace.x4) {
             hint("arrow.up.and.down.and.arrow.left.and.right", "Select")
+            hint("space", "Preview")
             hint("return", "Copy")
             hint("delete.backward", "Delete")
         }
         .font(AOMFont.caption)
         .foregroundStyle(AOMColor.textGuide)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Arrow keys select. Return copies. Delete removes.")
+        .accessibilityLabel("Arrow keys select. Space previews. Return copies. Delete removes.")
     }
 
     private func hint(_ symbol: String, _ title: String) -> some View {
@@ -1322,9 +1377,11 @@ private struct ClipboardStudioCard: View {
     let keyboardHere: Bool
     let boards: [ClipboardPinboard]
     let onCopy: () -> Void
+    let onPreview: () -> Void
     let onTogglePin: (ClipboardPinboard) -> Void
     let onDelete: () -> Void
-    @Environment(\.self) private var environment
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
     /// 7.46 (Paste's card, PASTE-UIUX-SPEC §1): a square object, a header in the
@@ -1334,15 +1391,7 @@ private struct ClipboardStudioCard: View {
     static let headerHeight: CGFloat = 52
     static let footerHeight: CGFloat = 34
     /// The source app's icon, large in the header as Paste draws it.
-    static let iconSide: CGFloat = 28
-
-    /// The source app's colour, with black or white ink, whichever reads on it.
-    private var header: (fill: Color, ink: Color) {
-        let fill = AppMetadataCache.shared.bannerColor(for: entry.sourceBundleID, name: entry.sourceName)
-        let resolved = fill.resolve(in: environment)
-        let ns = NSColor(srgbRed: CGFloat(resolved.red), green: CGFloat(resolved.green), blue: CGFloat(resolved.blue), alpha: 1)
-        return (fill, AOMSwatchContrast.prefersBlack(ns) ? .black : .white)
-    }
+    static let iconSide: CGFloat = 52
 
     private var pinned: [ClipboardPinboard] { boards.filter { entry.pinboardIDs.contains($0.id) } }
 
@@ -1367,9 +1416,8 @@ private struct ClipboardStudioCard: View {
     }
 
     var body: some View {
-        let tint = header
         VStack(alignment: .leading, spacing: 0) {
-            headerStrip(tint)
+            headerStrip
             Preview(entry: entry)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AOMColor.sunken)
@@ -1382,6 +1430,7 @@ private struct ClipboardStudioCard: View {
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         .contextMenu {
             Button("Copy", action: onCopy)
+            Button("Preview", action: onPreview)
             if !boards.isEmpty {
                 Menu("Pinboards") {
                     ForEach(boards) { board in
@@ -1405,32 +1454,21 @@ private struct ClipboardStudioCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.kind.displayName): \(ClipboardSecretDisplay.title(entry))")
         .accessibilityAction(named: "Copy", onCopy)
+        .accessibilityAction(named: "Preview", onPreview)
     }
 
-    private func headerStrip(_ tint: (fill: Color, ink: Color)) -> some View {
-        HStack(alignment: .center, spacing: AOMSpace.x2) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text([entry.kind.displayName, entry.sourceName].compactMap { $0 }.aomMetaLine())
-                    .font(AOMFont.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(AOMRelativeTime.string(entry.lastCopiedAt))
-                    .font(AOMFont.caption)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            Spacer(minLength: AOMSpace.x1)
-            if let appIcon {
-                Image(nsImage: appIcon).resizable().interpolation(.high)
-                    .frame(width: Self.iconSide, height: Self.iconSide)
-                    .help(entry.sourceName ?? "Source App")
-                    .accessibilityHidden(true)
-            }
+    private var headerStrip: some View {
+        let style = AppMetadataCache.shared.bannerStyle(for: entry.sourceBundleID, name: entry.sourceName,
+                                                         dark: scheme == .dark, increasedContrast: contrast == .increased)
+        let title = ClipboardCardTitle.header(entry, concealed: ClipboardSecretDisplay.conceals(entry))
+        return ClipboardCardHeader(style: style, icon: appIcon, iconHelp: entry.sourceName,
+                                   height: Self.headerHeight, iconSide: Self.iconSide) {
+            Text(title).font(AOMFont.headline).lineLimit(1)
+            Text([entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine())
+                .font(AOMFont.caption)
+                .monospacedDigit()
+                .lineLimit(1)
         }
-        .foregroundStyle(tint.ink)
-        .padding(.horizontal, AOMSpace.x3)
-        .frame(height: Self.headerHeight)
-        .frame(maxWidth: .infinity)
-        .background(tint.fill)
     }
 
     /// The footer: the metadata at rest; Copy, Pin and Delete while hovered
@@ -1518,11 +1556,11 @@ extension ClipboardStudioCard {
 
         /// 7.22: the item revealed in this preview; a different item is
         /// concealed again.
-        @State private var revealedID: UUID?
+        @State private var revealedVersion: UUID?
 
         @ViewBuilder private var content: some View {
-            if revealedID != entry.id, ClipboardSecretDisplay.conceals(entry) {
-                ClipboardConcealedContent(compact: !large, length: entry.text?.prefix(24).count) { revealedID = entry.id }
+            if revealedVersion != entry.contentVersion, ClipboardSecretDisplay.conceals(entry) {
+                ClipboardConcealedContent(compact: !large, length: entry.text?.prefix(24).count) { revealedVersion = entry.contentVersion }
                     .padding(large ? 0 : AOMSpace.x3)
             } else {
                 kindContent
@@ -1613,7 +1651,7 @@ extension ClipboardStudioCard {
                                                startPoint: .top, endPoint: .bottom)
                             }
                         }
-                    if large, full.count > 16000 {
+                    if large, full.prefix(16001).count > 16000 {
                         Text("Preview shortened. Copy includes the full text.")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
@@ -1631,7 +1669,22 @@ extension ClipboardStudioCard {
 @MainActor
 enum ClipboardStudioDrag {
     static func provider(for entry: ClipboardEntry) -> NSItemProvider {
-        guard !ClipboardSecretDisplay.conceals(entry) else { return NSItemProvider() }
+        guard !ClipboardSecretDisplay.conceals(entry), !entry.hasExpired(at: Date()) else { return NSItemProvider() }
+        let provider = externalProvider(for: entry)
+        let id = entry.id
+        // Private identity supplements the original public drag representation.
+        provider.registerDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType, visibility: .ownProcess) { done in
+            done(Data(id.uuidString.utf8), nil)
+            return nil
+        }
+        return provider
+    }
+
+    static func canPin(_ entry: ClipboardEntry, to board: UUID, now: Date = Date()) -> Bool {
+        !entry.pinboardIDs.contains(board) && !entry.hasExpired(at: now) && !ClipboardSecretDisplay.conceals(entry)
+    }
+
+    private static func externalProvider(for entry: ClipboardEntry) -> NSItemProvider {
         if let url = entry.fileURLs.first {
             return NSItemProvider(object: url as NSURL)
         }

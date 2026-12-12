@@ -81,9 +81,11 @@ struct ClipboardPrivateLinkPreview: NSViewRepresentable {
 
 struct ClipboardCardDrag: ViewModifier {
     let entry: ClipboardEntry
+    let concealed: Bool
     let provider: () -> NSItemProvider
     @ViewBuilder func body(content: Content) -> some View {
-        if entry.fileURLs.isEmpty { content.onDrag(provider) }
+        if concealed { content }
+        else if entry.fileURLs.isEmpty { content.onDrag(provider) }
         else { content.background(ClipboardNativeDragView(entry: entry)) }
     }
 }

@@ -1,0 +1,73 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+@MainActor
+final class ClipboardBoardChromeTests: XCTestCase {
+    func testConcealedCardHasNoDerivedTitleOrDragRepresentations() {
+        let preferences = ClipboardPreferences.shared
+        let previous = preferences.concealSecrets
+        preferences.concealSecrets = true
+        defer { preferences.concealSecrets = previous }
+
+        let sample = "deploy token ghp_" + String(repeating: "a1", count: 12)
+        let entry = ClipboardEntry(title: sample, text: sample, items: [])
+        XCTAssertTrue(ClipboardSecretDisplay.conceals(entry))
+        XCTAssertEqual(ClipboardCardTitle.header(entry, concealed: true), ClipboardSecretDisplay.rowLabel)
+        XCTAssertTrue(ClipboardStudioDrag.provider(for: entry).registeredTypeIdentifiers.isEmpty)
+        XCTAssertFalse(ClipboardStudioDrag.canPin(entry, to: UUID()))
+    }
+
+    func testOrdinaryCardKeepsContentAndPinIdentityButAnExpiredCardOffersNeither() {
+        let board = UUID()
+        var entry = ClipboardEntry(title: "Hello", text: "Hello\nworld", items: [])
+        let provider = ClipboardStudioDrag.provider(for: entry)
+        XCTAssertTrue(provider.hasItemConformingToTypeIdentifier(PasteClipboardDrag.entryType))
+        XCTAssertTrue(provider.canLoadObject(ofClass: NSString.self))
+        XCTAssertTrue(ClipboardStudioDrag.canPin(entry, to: board))
+        entry.pinboardIDs.insert(board)
+        XCTAssertFalse(ClipboardStudioDrag.canPin(entry, to: board))
+        XCTAssertTrue(ClipboardStudioDrag.canPin(entry, to: UUID()))
+        entry.expiresAt = .distantPast
+        XCTAssertFalse(ClipboardStudioDrag.canPin(entry, to: UUID()))
+        XCTAssertTrue(ClipboardStudioDrag.provider(for: entry).registeredTypeIdentifiers.isEmpty)
+    }
+
+    func testDefaultTitlesDescribeTheKindWithoutOverwritingUserLabels() {
+        var entry = ClipboardEntry(title: "Hello", text: "Hello\nworld", items: [])
+        XCTAssertEqual(ClipboardCardTitle.header(entry, concealed: false), "Text")
+        entry.title = "Greeting"
+        XCTAssertEqual(ClipboardCardTitle.header(entry, concealed: false), "Greeting")
+        let files = ["first.txt", "second.txt"].map {
+            [NSPasteboard.PasteboardType.fileURL.rawValue: Data("file:///tmp/\($0)".utf8)]
+        }
+        let pair = ClipboardEntry(title: "first.txt, second.txt", kind: .file, items: files)
+        XCTAssertEqual(ClipboardCardTitle.header(pair, concealed: false), "2 Files")
+        XCTAssertEqual(ClipboardCardTitle.header(pair, concealed: true), ClipboardSecretDisplay.rowLabel)
+    }
+
+    func testBothCardSurfacesUseOpaqueReadableColors() {
+        let palette: [NSColor] = [
+            .white, .black, .init(srgbRed: 0.97, green: 0.81, blue: 0.02, alpha: 1),
+            .init(srgbRed: 0.25, green: 0.52, blue: 0.96, alpha: 1),
+            .init(srgbRed: 0.50, green: 0.50, blue: 0.50, alpha: 0.6)
+        ]
+        for dark in [false, true] {
+            for increased in [false, true] {
+                for color in palette {
+                    let style = ClipboardBannerStyle.resolve(color, dark: dark, increasedContrast: increased)
+                    let ink = NSColor(style.ink)
+                    let fill = NSColor(style.fill)
+                    let fg = ClipboardBannerStyle.luminance(ink)
+                    let bg = ClipboardBannerStyle.luminance(fill)
+                    XCTAssertEqual(ink.alphaComponent, 1, accuracy: 0.001)
+                    XCTAssertEqual(fill.alphaComponent, 1, accuracy: 0.001)
+                    XCTAssertGreaterThanOrEqual((max(bg, fg) + 0.05) / (min(bg, fg) + 0.05),
+                                                increased ? 6.999 : 4.999)
+                }
+            }
+        }
+    }
+}

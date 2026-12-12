@@ -59,22 +59,9 @@ struct ClipboardCardView: View, Equatable {
     }
 
     var accent: Color { AppMetadataCache.shared.bannerColor(for: entry.sourceBundleID, name: entry.sourceName) }
-    /// White on the app's colour like Paste; dark on a light banner (Notes'
-    /// yellow), so the title keeps at least 3:1.
-    private var headerText: Color {
-        AppMetadataCache.shared.bannerUsesDarkText(for: entry.sourceBundleID, name: entry.sourceName)
-            ? Color.black.opacity(0.85) : Color.white
-    }
-    private var headerTitle: String {
-        if concealed { return ClipboardSecretDisplay.rowLabel }
-        if let text = entry.text {
-            return entry.title == Self.automaticTitle(text) ? entry.kind.displayName : entry.title
-        }
-        if entry.kind == .file, entry.title == entry.fileURLs.map(\.lastPathComponent).joined(separator: ", ") {
-            return entry.fileURLs.count == 1 ? "File" : "\(entry.fileURLs.count) Files"
-        }
-        return entry.title
-    }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var headerTitle: String { ClipboardCardTitle.header(entry, concealed: concealed) }
     var appIcon: NSImage? {
         AppMetadataCache.shared.icon(for: entry.sourceBundleID)
     }
@@ -87,12 +74,6 @@ struct ClipboardCardView: View, Equatable {
         if left < 3_600 { return " · \(max(1, Int(left / 60))) min left" }
         if left < 86_400 { return " · \(Int(left / 3_600)) h left" }
         return " · \(Int(left / 86_400)) d left"
-    }
-
-    /// The title `ClipboardEntry.captured` derives (first non-empty line,
-    /// 100 characters) without trimming or splitting the whole clip.
-    static func automaticTitle(_ text: String) -> String {
-        ClipboardCardText.automaticTitle(text)
     }
 
     // 7.38: built in typed steps (header, content, card, accessibility); one
@@ -191,56 +172,36 @@ struct ClipboardCardView: View, Equatable {
     }
 
     private var header: some View {
-        // Paste's header (design-3.4.0 b.17, as AOM had it before the 3.3.5
-        // restyle): the source app's colour, the title over the time, and
-        // the app's icon drawn large at the trailing edge, cut by the card.
-        HStack(alignment: .top, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            VStack(alignment: .leading, spacing: 1) {
-                if isEditingTitle {
-                    TextField("Title", text: $editedTitle)
-                        .textFieldStyle(.plain).focusEffectDisabled().focused($titleFocused)
-                        .font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title)
-                        .onSubmit { commitTitle() }.onExitCommand { cancelTitle() }
-                        .onChange(of: titleFocused) { _, focused in
-                            if !focused && isEditingTitle { commitTitle() }
-                        }
-                } else {
-                    HStack(spacing: AOMSpace.x1) {
-                        if isSuggested {
-                            Image(systemName: "sparkles").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
-                                .help("Suggested for the app you are pasting into")
-                                .accessibilityLabel("Suggested")
-                        }
-                        Text(headerTitle).font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title).lineLimit(1)
+        let style = AppMetadataCache.shared.bannerStyle(for: entry.sourceBundleID, name: entry.sourceName,
+                                                         dark: scheme == .dark, increasedContrast: contrast == .increased)
+        return ClipboardCardHeader(style: style, icon: appIcon, iconHelp: entry.sourceName,
+                                   height: compact ? ShelfCardMetrics.headerCompact : ShelfCardMetrics.header,
+                                   iconSide: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon) {
+            if isEditingTitle {
+                TextField("Title", text: $editedTitle)
+                    .textFieldStyle(.plain).focusEffectDisabled().focused($titleFocused)
+                    .font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title)
+                    .onSubmit { commitTitle() }.onExitCommand { cancelTitle() }
+                    .onChange(of: titleFocused) { _, focused in
+                        if !focused && isEditingTitle { commitTitle() }
                     }
-                }
-                // "16 minutes ago", refreshed while the shelf is open.
-                TimelineView(.everyMinute) { context in
-                    Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
-                         + Self.lifetimeSuffix(entry, now: context.date))
-                        .font(compact ? Font.caption : AOMFont.callout).lineLimit(1)
+            } else {
+                HStack(spacing: AOMSpace.x1) {
+                    if isSuggested {
+                        Image(systemName: "sparkles").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
+                            .help("Suggested for the app you are pasting into")
+                            .accessibilityLabel("Suggested")
+                    }
+                    Text(headerTitle).font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title).lineLimit(1)
                 }
             }
-            .padding(.leading, AOMSpace.x3)
-            .padding(.top, compact ? AOMSpace.x1 + AOMSpace.x0_5 : AOMSpace.x2)
-            // Room for the app icon drawn over the trailing edge.
-            Spacer(minLength: compact ? ShelfCardMetrics.iconCompact - 5 : ShelfCardMetrics.icon - 4)
-        }
-        .foregroundStyle(headerText)
-        .frame(height: compact ? ShelfCardMetrics.headerCompact : ShelfCardMetrics.header, alignment: .top)
-        // 7.0: Paste 7's header — the source colour with a faint top light.
-        .background(accent.overlay(LinearGradient(colors: [Color.white.opacity(0.16), .clear],
-                                                  startPoint: .top, endPoint: .bottom)))
-        .overlay(alignment: .trailing) {
-            if let appIcon {
-                Image(nsImage: appIcon).resizable().scaledToFill()
-                    .frame(width: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon,
-                           height: compact ? ShelfCardMetrics.iconCompact : ShelfCardMetrics.icon)
-                    .offset(x: 3).help(entry.sourceName ?? "Source App")
-                    .accessibilityHidden(true)
+            // "16 minutes ago", refreshed while the shelf is open.
+            TimelineView(.everyMinute) { context in
+                Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
+                     + Self.lifetimeSuffix(entry, now: context.date))
+                    .font(compact ? Font.caption : AOMFont.callout).lineLimit(1)
             }
         }
-        .clipped()
     }
 
     /// The clip's preview, its search match, metadata and drop target.
@@ -299,7 +260,7 @@ struct ClipboardCardView: View, Equatable {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .modifier(ClipboardCardDrag(entry: entry, provider: { dragProvider(entry) }))
+        .modifier(ClipboardCardDrag(entry: entry, concealed: concealed, provider: { dragProvider(entry) }))
         .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: nil) { providers in
             guard let board = state.board, let provider = providers.first else { return false }
             provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) { data, _ in
@@ -493,8 +454,8 @@ struct ClipboardCardView: View, Equatable {
         if !many {
             Button(entry.kind == .image ? "Edit Image…" : "Edit…") { controller.editEntry(entry) }
                 .keyboardShortcut("e", modifiers: .command)
-                .disabled(entry.kind == .file)
-            if entry.kind == .image {
+                .disabled(concealed || entry.kind == .file)
+            if !concealed, entry.kind == .image {
                 Button("Remove Background") { controller.removeBackground(entry) }
             }
             Button("Rename") { controller.requestRename(entry) }
@@ -566,14 +527,14 @@ struct ClipboardCardView: View, Equatable {
                     state.showIn(target, entryID: entry.id)
                 }
             }
-            if !entry.fileURLs.isEmpty || entry.kind == .link {
+            if !concealed, !entry.fileURLs.isEmpty || entry.kind == .link {
                 Button(entry.kind == .link ? "Open Link" : "Open") { controller.openExternally(entry) }
                     .keyboardShortcut("o", modifiers: .command)
             }
-            if !entry.fileURLs.isEmpty {
+            if !concealed, !entry.fileURLs.isEmpty {
                 Button("Reveal in Finder") { if !PresetManager.isUIPreview { NSWorkspace.shared.activateFileViewerSelecting(entry.fileURLs) } }
             }
-            ShareLink(item: shareItem(entry)) { Text("Share…") }
+            if !concealed { ShareLink(item: shareItem(entry)) { Text("Share…") } }
             Divider()
         }
         Button(many ? "Add \(selectionCount) Items to Paste Stack" : "Add to Paste Stack") {
@@ -581,7 +542,7 @@ struct ClipboardCardView: View, Equatable {
             controller.showStack()
         }
         if !many {
-            if entry.kind == .image {
+            if !concealed, entry.kind == .image {
                 Button("Copy Text from Image") {
                     do { try store.copyRecognizedText(entryID: entry.id); state.status = "Image text copied." }
                     catch { state.status = error.localizedDescription }
@@ -609,6 +570,7 @@ struct ClipboardCardView: View, Equatable {
     }
 
     private func dragProvider(_ entry: ClipboardEntry) -> NSItemProvider {
+        guard !ClipboardSecretDisplay.conceals(entry, revealed: state.revealedSecrets) else { return NSItemProvider() }
         let provider: NSItemProvider
         if let (type, data) = Self.imageRepresentation(entry) {
             // Hand over the stored bytes; decoding a large image with NSImage

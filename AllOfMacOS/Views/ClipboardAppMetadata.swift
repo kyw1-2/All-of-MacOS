@@ -54,21 +54,17 @@ final class AppMetadataCache {
         return color
     }
 
-    private var darkTextCache = BoundedLRUCache<String, Bool>(countLimit: 512)
+    private var styleCache = BoundedLRUCache<String, ClipboardBannerStyle>(countLimit: 512)
 
-    /// Whether a banner is light enough that white text would drop under
-    /// 3:1 (WCAG relative luminance), so the header uses dark text.
-    func bannerUsesDarkText(for bundleID: String?, name: String?) -> Bool {
-        let key = (bundleID ?? name ?? "").lowercased()
-        if let cached = darkTextCache[key] { return cached }
-        var dark = false
-        if let color = NSColor(bannerColor(for: bundleID, name: name)).usingColorSpace(.sRGB) {
-            // 7.0 (Codex review): whichever of black and white contrasts more,
-            // not white until it drops under 3:1 — white on red was 4.0:1.
-            dark = AOMSwatchContrast.prefersBlack(color)
-        }
-        darkTextCache[key] = dark
-        return dark
+    /// 7.48: a card header's colour and ink, for the page and the shelf alike
+    /// (`ClipboardBannerStyle.resolve`). Cached per app and appearance.
+    func bannerStyle(for bundleID: String?, name: String?, dark: Bool, increasedContrast: Bool) -> ClipboardBannerStyle {
+        let key = (bundleID ?? name ?? "").lowercased() + (dark ? "|d" : "|l") + (increasedContrast ? "|hc" : "")
+        if let cached = styleCache[key] { return cached }
+        let base = NSColor(bannerColor(for: bundleID, name: name))
+        let style = ClipboardBannerStyle.resolve(base, dark: dark, increasedContrast: increasedContrast)
+        styleCache[key] = style
+        return style
     }
 
     static func dominantColor(of image: NSImage) -> Color? {
@@ -151,6 +147,46 @@ final class AppMetadataCache {
         }
 
         return Color(red: 0.51, green: 0.51, blue: 0.51)
+    }
+}
+
+/// 7.48: the header of a clip card. White ink on the source app's colour, as
+/// Paste draws it, with the colour taken a step deeper until the time line
+/// under the title holds 5:1 (7:1 with Increase Contrast); a light colour that
+/// white can't reach 3:1 on (Notes' yellow) keeps its colour and takes dark
+/// ink instead. In Dark the colour sits a little deeper, so a board of cards
+/// doesn't glare.
+struct ClipboardBannerStyle: Equatable {
+    let fill: Color
+    let ink: Color
+    static func luminance(_ color: NSColor) -> Double {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return 0 }
+        func linear(_ channel: CGFloat) -> Double {
+            let c = Double(min(1, max(0, channel)))
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+    }
+
+    static func resolve(_ base: NSColor, dark: Bool, increasedContrast: Bool) -> ClipboardBannerStyle {
+        guard let rgb = base.usingColorSpace(.sRGB) else {
+            return ClipboardBannerStyle(fill: .black, ink: .white)
+        }
+        // Opaque sRGB on both sides: the contrast we measure is what the user
+        // sees. Do not put a gradient or translucent ink over these colours.
+        var scale: CGFloat = dark ? 0.9 : 1
+        func color(_ scale: CGFloat) -> NSColor {
+            NSColor(srgbRed: rgb.redComponent * scale, green: rgb.greenComponent * scale,
+                    blue: rgb.blueComponent * scale, alpha: 1)
+        }
+        if luminance(color(scale)) >= 0.30 {
+            return ClipboardBannerStyle(fill: Color(nsColor: color(scale)), ink: .black)
+        }
+        let target = increasedContrast ? 7.0 : 5.0
+        while scale > 0, 1.05 / (luminance(color(scale)) + 0.05) < target {
+            scale = max(0, scale - 0.03)
+        }
+        return ClipboardBannerStyle(fill: Color(nsColor: color(scale)), ink: .white)
     }
 }
 
