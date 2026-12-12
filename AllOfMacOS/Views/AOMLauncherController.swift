@@ -51,21 +51,29 @@ final class AOMLauncherPanel: NSPanel {
     var onHeldKey: (() -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
-        if holdsTyping, event.type == .keyDown, !queryOwnsEditor,
+        if holdsTyping, event.type == .keyDown,
            LauncherKeyboardHandoff.holds(keyCode: event.keyCode, modifiers: event.modifierFlags) {
-            if heldKeys.count < LauncherKeyboardHandoff.heldLimit { heldKeys.append(event) }
-            onHeldKey?()
-            return
+            guard queryOwnsEditor else {
+                if heldKeys.count < LauncherKeyboardHandoff.heldLimit { heldKeys.append(event) }
+                onHeldKey?()
+                return
+            }
+            // The editor went live with keys still held: those go first.
+            sendHeldKeys()
         }
         super.sendEvent(event)
     }
 
-    /// Stops holding and types what was held into the query, in order.
-    func releaseHeldKeys() {
+    private func sendHeldKeys() {
         let keys = heldKeys
         heldKeys.removeAll()
-        holdsTyping = false
         for key in keys { super.sendEvent(key) }
+    }
+
+    /// Stops holding and types what was held into the query, in order.
+    func releaseHeldKeys() {
+        sendHeldKeys()
+        holdsTyping = false
     }
 }
 

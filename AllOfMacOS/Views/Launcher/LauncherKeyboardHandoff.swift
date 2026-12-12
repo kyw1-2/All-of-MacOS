@@ -33,6 +33,9 @@ struct LauncherKeyboardHandoff {
     let entry: Entry
     var prepared = false
     private var keyRequests = 0
+    /// Once the deadline has passed it stays passed: a later probe (the
+    /// query check after a reveal is prepared) must not start waiting again.
+    private var pastDeadline = false
 
     init(ticket: Int, origin: pid_t?, kept: Bool, entry: Entry = .globalShortcut) {
         self.ticket = ticket
@@ -49,8 +52,9 @@ struct LauncherKeyboardHandoff {
                        queryReady: Bool, blocked: Bool, expired: Bool = false) -> Step {
         guard entry.requestsTyping, current == ticket, !blocked else { return .cancel }
         if let front, front != own, front != origin { return .cancel }
-        if ownsKey { return queryReady || expired ? .reveal : .focusQuery }
-        if expired { return .cancel }
+        if expired { pastDeadline = true }
+        if ownsKey { return queryReady || pastDeadline ? .reveal : .focusQuery }
+        if pastDeadline { return .cancel }
         guard keyRequests < Self.keyAttempts else { return .wait }
         keyRequests += 1
         return .makeKey

@@ -134,7 +134,7 @@ struct WorkspaceCaptureSummary: Equatable {
     init(_ entries: [CaptureHistoryEntry], now: Date = Date(), headCount: Int = 5) {
         count = entries.count
         let since = now.addingTimeInterval(-WorkspaceClipboardSummary.window)
-        recent = entries.lazy.map(\.capturedAt).filter { $0 >= since }
+        recent = entries.compactMap { $0.capturedAt >= since ? $0.capturedAt : nil }
         head = entries.prefix(headCount).map(\.id)
     }
 

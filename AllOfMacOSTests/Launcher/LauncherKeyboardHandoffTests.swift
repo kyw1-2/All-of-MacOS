@@ -63,6 +63,9 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
         XCTAssertEqual(owned.step(current: 3, own: 2, front: 1, ownsKey: true, queryReady: false, blocked: false, expired: true), .reveal)
         var lost = Handoff(ticket: 3, origin: 1, kept: false)
         XCTAssertEqual(lost.step(current: 3, own: 2, front: 1, ownsKey: false, queryReady: false, blocked: false, expired: true), .cancel)
+        // The probe after a prepared reveal comes without the deadline flag:
+        // it must still reveal, not go back to waiting for the editor.
+        XCTAssertEqual(owned.step(current: 3, own: 2, front: 1, ownsKey: true, queryReady: false, blocked: false), .reveal)
     }
 
     // Keys typed between the shortcut and a live editor are held, in order.
