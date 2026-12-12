@@ -1,0 +1,63 @@
+name: Isolated Swift Build cache round trip
+on:
+  push:
+    branches: [experiment/aom747-cache-layout]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the production snapshot code against a small real Swift Build
+        run: |
+          set -eu
+          export PYTHONPATH="$PWD/scripts"
+          mkdir -p "$RUNNER_TEMP/probe"
+          cp Package.swift "$RUNNER_TEMP/probe"
+          cd "$RUNNER_TEMP/probe"
+          mkdir -p AOMMenuBarNative/include AOMCore AllOfMacOS AllOfMacOSTests
+          echo 'int nativeValue(void);' > AOMMenuBarNative/include/AOMMenuBarNative.h
+          echo 'int nativeValue(void) { return 42; }' > AOMMenuBarNative/native.m
+          echo 'import AOMMenuBarNative
+          public func answer() -> Int32 { nativeValue() }' > AOMCore/Value.swift
+          echo 'import AOMCore
+          print("before", answer())' > AllOfMacOS/main.swift
+          echo 'import XCTest' > AllOfMacOSTests/Dummy.swift
+          python3 -B - <<'PY'
+          import os, shutil, subprocess, time
+          from pathlib import Path
+          from aom_build_cache import *
+          scratch = Path.cwd() / "build"
+          cache = Path.cwd() / "cache"
+          def build(marker):
+              now = time.monotonic()
+              subprocess.run(["swift", "build", "-c", "release", "--scratch-path", str(scratch)], check=True)
+              binary = scratch / "out/Products/Release/AllOfMacOS"
+              assert subprocess.check_output([binary]).decode().strip() == marker + " 42"
+              print(marker, time.monotonic() - now)
+          build("before")
+          for path in scratch.rglob("*"):
+              if path.is_file() and role(path.relative_to(scratch)):
+                  try:
+                      fingerprint(path)
+                      if path.suffix in {".json", ".SwiftFileList", ".modulemap"}:
+                          assert driver_metadata(scratch, path.relative_to(scratch))
+                  except Exception as e:
+                      print("format", path.name, str(e), path.read_bytes()[:150], path.stat().st_nlink)
+          key = stage(scratch, cache, "a"*64, "b"*64)
+          for edit in [False, True]:
+              shutil.rmtree(scratch)
+              state = recover(scratch, cache, "a"*64, ("c" if edit else "b")*64, key)
+              assert state == ("core-only" if edit else "exact")
+              assert not (scratch / "out/Products").exists()
+              if edit:
+                  p = Path("AllOfMacOS/main.swift")
+                  stamp = p.stat().st_mtime_ns
+                  p.write_text(p.read_text().replace("before", "edited"))
+                  os.utime(p, ns=(stamp, stamp))
+              build("edited" if edit else "before")
+          PY
