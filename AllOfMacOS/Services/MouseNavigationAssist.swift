@@ -10,8 +10,8 @@ import Carbon.HIToolbox
 /// JetBrains IDEs do; Finder, VS Code, Xcode, Slack and most others don't).
 /// AOM records the window under the pointer (`CGWindowListCopyWindowInfo`),
 /// and for an app on the list below sends that app's own Back/Forward keys to
-/// its process, swallowing the click. Apps that handle the buttons, apps not
-/// on the list and the desktop get the click untouched,
+/// its process, swallowing the click. Browsers (unless opted in below),
+/// apps not on the list and the desktop get the click untouched,
 /// so an unknown editor never receives ⌘[ (outdent) by accident.
 enum MouseNavigationAssist {
     static let enabledKey = "AOMMouseNavigationAssist"
@@ -49,7 +49,7 @@ enum MouseNavigationAssist {
                                                   forward: (UInt16(kVK_RightArrow), [.maskCommand, .maskAlternate]))
 
     private static let nativeApps: Set<String> = [
-        "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.google.Chrome.canary",
+        "com.apple.SafariTechnologyPreview", "com.google.Chrome.canary",
         "company.thebrowser.Browser", "com.microsoft.edgemac", "com.brave.Browser", "org.mozilla.firefox",
         "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "com.naver.Whale", "org.chromium.Chromium",
     ]
@@ -67,8 +67,28 @@ enum MouseNavigationAssist {
         "md.obsidian": commandOptionArrows,
     ]
 
-    static func policy(for bundleID: String?) -> Policy {
+    /// Only the two named browsers can opt into the alternative. Never
+    /// interpret an arbitrary bundle ID or user-supplied key as a shortcut.
+    enum Browser: String, CaseIterable {
+        case chrome = "com.google.Chrome"
+        case safari = "com.apple.Safari"
+
+        var preferenceKey: String {
+            switch self {
+            case .chrome: "AOMMouseNavigationChromeMode"
+            case .safari: "AOMMouseNavigationSafariMode"
+            }
+        }
+    }
+
+    enum BrowserMode: String { case native, shortcuts }
+
+    static func policy(for bundleID: String?, defaults: UserDefaults = .standard) -> Policy {
         guard let bundleID, !bundleID.isEmpty else { return .unknown }
+        if let browser = Browser(rawValue: bundleID) {
+            return defaults.string(forKey: browser.preferenceKey) == BrowserMode.shortcuts.rawValue
+                ? .keys(bracket) : .native
+        }
         if nativeApps.contains(bundleID) || bundleID.hasPrefix("com.jetbrains.") { return .native }
         if let keys = keyedApps[bundleID] { return .keys(keys) }
         return .unknown
@@ -85,13 +105,18 @@ enum MouseNavigationAssist {
               // on top keep the click; a window beneath them is not the target).
               let owner = PointerNavigationTarget.owner(at: point),
               let app = NSRunningApplication(processIdentifier: owner.pid),
-              case .keys(let keys) = policy(for: app.bundleIdentifier) else { return false }
+              let bundleID = app.bundleIdentifier,
+              case .keys(let keys) = policy(for: bundleID) else { return false }
         let stroke = button == 3 ? keys.back : keys.forward
         // The front app may have several windows. Resolve and verify the
         // actual one off the event tap even if its process is already in front.
         DispatchQueue.global(qos: .userInitiated).async {
             guard let target = PointerNavigationTarget.resolve(at: point, expected: owner) else { return }
             PointerNavigationTarget.bringForward(target) { ready in
+                // Resolving a background window takes time. Do not dispatch
+                // after the user turns off the assist or restores native clicks.
+                guard isEnabled, AutomationGate.allows(.mouse),
+                      policy(for: bundleID) == .keys(keys) else { return }
                 guard ready, target.isFocused() else { return }
                 send(key: stroke.key, flags: stroke.flags, to: target.pid)
                 GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")",
