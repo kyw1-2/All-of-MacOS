@@ -129,11 +129,34 @@ final class AOMLauncherPreviewReplay {
         NSApp.postEvent(event, atStart: false)
     }
 
+    private var activations: [String] = []
+    private var activationWatch: NSObjectProtocol?
+    private var shortcutAt: TimeInterval = 0
+
+    /// Which AOM windows other than the launcher are on screen (titles only).
+    private func otherWindows() -> [String] {
+        NSApp.windows.filter { !($0 is AOMLauncherPanel) && $0.isVisible && $0.occlusionState.contains(.visible) }
+            .map { $0.title.isEmpty ? String(describing: type(of: $0)) : $0.title }
+    }
+
     private func openWhileInactive() {
         inactive["stage"] = "opening"
+        inactive["windowsBefore"] = otherWindows()
+        shortcutAt = ProcessInfo.processInfo.systemUptime
+        // Did AppKit really make AOM the active app, and when?
+        activationWatch = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                 object: NSApp, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let ms = Int((ProcessInfo.processInfo.systemUptime - self.shortcutAt) * 1000)
+                self.activations.append("\(ms) ms, front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")")
+                self.inactive["didBecomeActive"] = self.activations
+            }
+        }
         AOMLauncherController.shared.toggleFromGlobalShortcut()
         guard let panel = AOMLauncherController.shared.previewPanel else { inactive["stage"] = "no-panel"; return }
         inactive["activeAfterShortcut"] = NSApp.isActive
+        inactive["serverActiveAfterShortcut"] = NSRunningApplication.current.isActive
         inactive["holdingAtShortcut"] = panel.holdsTyping
         inactive["editorAtShortcut"] = panel.queryOwnsEditor
         // Typed straight after the shortcut, before SwiftUI has the field.
@@ -151,6 +174,8 @@ final class AOMLauncherPreviewReplay {
             return
         }
         inactive["activeAtReveal"] = NSApp.isActive
+        inactive["serverActiveAtReveal"] = NSRunningApplication.current.isActive
+        inactive["windowsAtReveal"] = otherWindows()
         inactive["frontIsAOMAtReveal"] = NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
         inactive["key"] = panel.isKeyWindow
         inactive["editor"] = panel.queryOwnsEditor
@@ -168,11 +193,14 @@ final class AOMLauncherPreviewReplay {
         let query = [kTISPropertyInputSourceID as String: "com.apple.inputmethod.Korean.2SetKorean"] as CFDictionary
         let source = (TISCreateInputSourceList(query, true)?.takeRetainedValue() as? [TISInputSource])?.first
         var selected = false
+        var record: [String: Any] = ["found": source != nil]
         if let source {
-            TISEnableInputSource(source)
-            selected = TISSelectInputSource(source) == noErr
+            record["enable"] = Int(TISEnableInputSource(source))
+            let status = TISSelectInputSource(source)
+            record["select"] = Int(status)
+            selected = status == noErr
         }
-        var record: [String: Any] = ["selected": selected]
+        record["selected"] = selected
         guard selected else { inactive["korean"] = record; tab(panel); return }
         after(0.3) {
             let before = panel.queryEditorText?.text ?? ""
@@ -199,16 +227,26 @@ final class AOMLauncherPreviewReplay {
         after(0.35) {
             self.inactive["afterTab"] = ["editor": panel.queryOwnsEditor,
                                          "text": self.json(panel.queryEditorText?.text)] as [String: Any]
-            self.post(panel, "\u{1B}", 53)
-            self.after(0.3) {
-                self.inactive["visibleAfterFirstEsc"] = panel.isVisible && panel.alphaValue > 0
-                self.post(panel, "\u{1B}", 53)
-                self.after(0.4) {
-                    self.inactive["closedByEsc"] = !panel.isVisible
-                    self.inactive["activeAtEnd"] = NSApp.isActive
-                    self.inactive["stage"] = "done"
-                }
-            }
+            self.escape(panel, count: 1)
+        }
+    }
+
+    /// Esc goes back one level at a time (Actions, a screen, the query, then
+    /// the launcher); up to four, recording what each one left.
+    private func escape(_ panel: AOMLauncherPanel, count: Int) {
+        post(panel, "\u{1B}", 53)
+        after(0.4) {
+            let open = panel.isVisible && panel.alphaValue > 0
+            var steps = self.inactive["esc"] as? [[String: Any]] ?? []
+            steps.append(["open": open, "text": self.json(panel.queryEditorText?.text)])
+            self.inactive["esc"] = steps
+            if open && count < 4 { self.escape(panel, count: count + 1); return }
+            self.inactive["closedByEsc"] = !panel.isVisible
+            self.inactive["activeAtEnd"] = NSApp.isActive
+            self.inactive["serverActiveAtEnd"] = NSRunningApplication.current.isActive
+            self.inactive["windowsAtEnd"] = self.otherWindows()
+            if let watch = self.activationWatch { NotificationCenter.default.removeObserver(watch) }
+            self.inactive["stage"] = "done"
         }
     }
 

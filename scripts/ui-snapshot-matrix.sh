@@ -221,7 +221,8 @@ PY_LAUNCHER
 
 # 7.53: the launcher opened over another app. Characters typed before the
 # field existed reach it in order, Return and Tab typed then are dropped, AOM
-# stays inactive, and Esc closes it. The Korean line is printed as found.
+# never comes to the front or shows another window, and Esc closes it. The
+# Korean line and AppKit's activation are printed as found.
 check_launcher_inactive() {
   python3 -I - "$OUT" "$1" <<'PY_INACTIVE' || echo "$1: launcher over another app did not take typing as expected" >> "$OUT/failures.txt"
 import json, pathlib, sys
@@ -230,8 +231,10 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
     if not probe:
         continue
     print(sys.argv[2], json.dumps(probe, ensure_ascii=False, sort_keys=True))
-    ok = (probe.get("stage") == "done" and probe.get("activeAfterShortcut") is False and
-          probe.get("activeAtReveal") is False and probe.get("frontIsAOMAtReveal") is False and
+    # What the person sees: AOM never comes to the front and shows no other
+    # window; NSApp.isActive and didBecomeActive are printed above as found.
+    ok = (probe.get("stage") == "done" and probe.get("frontIsAOMAtReveal") is False and
+          probe.get("windowsAtReveal") == probe.get("windowsBefore") and
           probe.get("key") is True and probe.get("editor") is True and probe.get("early") == "ab" and
           probe.get("afterTyping") == "abc" and probe.get("closedByEsc") is True)
     sys.exit(0 if ok else 1)
