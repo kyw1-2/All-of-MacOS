@@ -1,0 +1,68 @@
+name: AOM 7.51 Swift test variant evidence (runner permissions)
+
+# Branch creation only. No dispatch, rerun, release, secrets, cache or packaging.
+on:
+  push:
+    branches: ['experiment/dot-751-variant-proof-preserve-1213']
+
+permissions:
+  contents: read
+
+env:
+  AOM_SOURCE: 621f358e8df22a178097ed222d8fd9ece73607a6
+
+jobs:
+  fixtures:
+    if: >-
+      github.repository == 'kyw1-2/All-of-MacOS' && github.event.created && !github.event.deleted &&
+      github.run_attempt == '1' && contains(github.event.head_commit.message, '[probe-751-preserve]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check harness-only parent, pinned manifest and negative fixtures
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$AOM_SOURCE"
+          git diff --quiet "$AOM_SOURCE" HEAD -- . ':!.github/workflows/experimental-variant-proof.yml' \
+            ':!scripts/ci_variant_proof.py' ':!scripts/test_ci_variant_proof.py'
+          python3 -I -B scripts/test_ci_variant_proof.py
+
+  probe:
+    needs: fixtures
+    if: github.run_attempt == '1'
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: One cold Debug test run on the original tree
+        run: |
+          set -euo pipefail
+          # Keep the stock file modes for the application archive regressions.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$AOM_SOURCE"
+          install -m 600 scripts/ci_variant_proof.py "$RUNNER_TEMP/ci_variant_proof.py"
+          git switch --quiet --detach "$AOM_SOURCE"
+          test "$(git rev-parse HEAD)" = "$AOM_SOURCE"
+          test ! -e .build
+          bash scripts/ci-restore-mtimes.sh
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' AllOfMacOS/App/Info.plist)" = com.kyw.allofmacos
+          bash scripts/typecheck-external-builds.sh > /dev/null 2>&1
+          python3 -I -B "$RUNNER_TEMP/ci_variant_proof.py"
+      - name: Keep only the bounded evidence summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: aom-751-variant-summary-${{ github.run_id }}
+          path: ${{ runner.temp }}/aom-751-variant-summary.json
+          if-no-files-found: error
+          retention-days: 7
