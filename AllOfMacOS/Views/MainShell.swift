@@ -240,6 +240,7 @@ struct AOMSidebar: View, Equatable {
     /// Contrast. The pages' own colours stay on their icons.
     private func sectionHeader(_ title: String) -> some View {
         Text(title).foregroundStyle(AOMColor.textGuide)
+            .font(AOMFont.callout.weight(.semibold))
     }
 
     var body: some View {
@@ -258,6 +259,11 @@ struct AOMSidebar: View, Equatable {
             if !pinned.isEmpty {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab) }
+                        .onMove { source, destination in
+                            var ordered = pinned
+                            ordered.move(fromOffsets: source, toOffset: destination)
+                            favoritesRaw = AOMSidebarFavorites.encode(ordered)
+                        }
                 } header: { sectionHeader("Favorites") }
             }
             ForEach(AOMFeatureGroup.allCases) { group in
@@ -270,8 +276,9 @@ struct AOMSidebar: View, Equatable {
             }
         }
         .listStyle(.sidebar)
-        // Row height, text and glyph size follow the sidebar size chosen in
-        // System Settings › Appearance (HIG Sidebars), so no override here.
+        // Keep the system row height on small windows. A tall window has
+        // room for a larger pointer target without hiding the last tool.
+        .environment(\.defaultMinListRowHeight, short ? AOMSize.rowSingle : AOMSpace.x8)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if short {
@@ -297,35 +304,68 @@ struct AOMSidebar: View, Equatable {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: AOMSpace.x1) {
                 Divider()
-                Button { showsSetupGuide = true } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: "book")
-                            .foregroundStyle(AOMColor.textGuide)
-                            .frame(width: AOMIcon.sidebarGlyph)
-                        Text("Setup Guide")
-                        Spacer()
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(AOMRowButtonStyle())
-                .help("Find a task and open its settings")
-                Button { openSettings() } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: "gearshape")
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .frame(width: AOMIcon.sidebarGlyph)
-                        Text("Settings")
-                        Spacer()
-                        AOMKeycap(text: "⌘,")
-                    }.padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
+                HStack(spacing: AOMSpace.x1) {
+                    Button { openSettings() } label: {
+                        HStack(spacing: AOMSpace.x2) {
+                            Image(systemName: "gearshape").frame(width: AOMIcon.sidebarGlyph)
+                            Text("Settings")
+                            Spacer(minLength: 0)
+                            AOMKeycap(text: "⌘,")
+                        }
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minHeight: AOMSpace.x8)
                         .contentShape(Rectangle())
-                }.buttonStyle(AOMRowButtonStyle())
-            }.padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).padding(.bottom, AOMSpace.x2)
+                    }
+                    .buttonStyle(AOMRowButtonStyle())
+                    .help("Settings (⌘,)")
+                    favoritesEditor
+                    Button { showsSetupGuide = true } label: {
+                        Image(systemName: "questionmark.circle")
+                            .font(AOMFont.section)
+                            .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(AOMRowButtonStyle())
+                    .help("Setup Guide")
+                    .accessibilityLabel("Setup Guide")
+                }
+            }
+            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
+            .padding(.bottom, AOMSpace.x2)
         }
         .accessibilityElement(children: .contain)
         .aomSetupGuide(isPresented: $showsSetupGuide)
+    }
+
+    /// Every page has the same way into Favorites. It used to require
+    /// discovering a secondary click on the right page first.
+    private var favoritesEditor: some View {
+        Menu {
+            Text("Favorites · \(favorites.count) of \(AOMSidebarFavorites.limit)")
+            ForEach(AOMFeatureGroup.allCases) { group in
+                Section {
+                    ForEach(group.tabs, id: \.self) { tab in
+                        Toggle(isOn: Binding(get: { favorites.contains(tab) }, set: { pinned in
+                            favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: pinned)
+                        })) {
+                            Label(tab.title, systemImage: tab.identity.outlineSymbol)
+                        }
+                        .disabled(!favorites.contains(tab) && favorites.count >= AOMSidebarFavorites.limit)
+                    }
+                } header: { sectionHeader(group.rawValue) }
+            }
+        } label: {
+            Image(systemName: favorites.isEmpty ? "star" : "star.fill")
+                .font(AOMFont.section)
+                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Choose favorite pages")
+        .accessibilityLabel("Choose favorite pages")
+        .accessibilityValue("\(favorites.count) of \(AOMSidebarFavorites.limit)")
     }
 
     @ViewBuilder
@@ -412,18 +452,13 @@ struct AOMSidebar: View, Equatable {
     private func navigationItem(_ tab: AOMMainTab) -> some View {
         Label {
             HStack(spacing: AOMSpace.x2) {
-                Text(tab.title).lineLimit(1)
+                Text(tab.title)
+                    .fontWeight(selected == tab ? .semibold : .regular)
+                    .lineLimit(1)
                 Spacer(minLength: AOMSpace.x1)
                 statusBadge(for: tab)
             }
         } icon: {
-            // 5.0: the tool's identity mark (System Settings, Loop), so a
-            // destination is found by colour and shape before its name.
-            // 7.14: solid squircles, as System Settings, Bartender 7 and Ice draw them.
-            // 7.30 (design spec v2, HIG Sidebars): glyphs in the system accent.
-            // 7.34 (DESIGN.md, Line colours): each tool's line colour starts
-            // here, on a solid mark as System Settings draws its panes, and
-            // runs into the page's band and stations.
             AOMToolGlyph(tab, active: tab == .gestures ? engineOn : true)
         }
         .tag(tab)
@@ -614,12 +649,12 @@ private struct AOMSidebarHeader: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 28, height: 28)
+                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
                 .opacity(engineOn ? 1 : 0.6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text("All of MacOS")
-                    .font(AOMFont.headline)
+                    .font(AOMFont.section)
                     .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
                 HStack(spacing: AOMSpace.x1) {
@@ -640,7 +675,7 @@ private struct AOMSidebarHeader: View {
                 .accessibilityLabel("AOM running")
         }
         .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5 + AOMSpace.x1)
-        .padding(.top, AOMSpace.x1)
+        .padding(.vertical, AOMSpace.x1)
         .accessibilityElement(children: .contain)
     }
 }
@@ -658,7 +693,8 @@ private struct AOMSidebarSearchButton: View {
         Button { AOMLauncherController.shared.show() } label: {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 Image(systemName: "magnifyingglass").imageScale(.medium)
-                Text("Launcher").font(AOMFont.callout).lineLimit(1).layoutPriority(1)
+                Text(compact ? "Launcher" : "Open Launcher")
+                    .font(AOMFont.headline).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: AOMSpace.x1)
                 if !compact { AOMKeycap(text: keys) }
             }
@@ -960,6 +996,14 @@ enum AOMSidebarFavorites {
         return raw.split(separator: ",").compactMap { AOMMainTab(rawValue: String($0)) }
             .filter { $0 != .home && seen.insert($0).inserted }
             .prefix(limit).map { $0 }
+    }
+
+    static func updating(_ raw: String, tab: AOMMainTab, pinned: Bool) -> String {
+        let current = decode(raw)
+        if pinned {
+            return encode(current + [tab])
+        }
+        return encode(current.filter { $0 != tab })
     }
 
     static func encode(_ tabs: [AOMMainTab]) -> String {

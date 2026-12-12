@@ -49,6 +49,7 @@ struct AOMHomeView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var showsCustomize = false
     @State private var showsSetupGuide = false
+    @SceneStorage("workspace.showAllCommands") private var showAllCommands = true
     @State private var directoryQuery = ""
     @State private var focusDirectorySearch = false
     /// 6.7: Workspace opens on Now — what is running, what needs you, what
@@ -101,10 +102,7 @@ struct AOMHomeView: View {
         let snapshot = WorkspaceSnapshot(home: self)
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    workspaceStart
-                    WorkspaceStatusLine(state: snapshot.hero) { heroAction(snapshot.hero) }
-                }
+                workspaceStart(snapshot.hero)
                 if recording.isRecording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
@@ -122,6 +120,7 @@ struct AOMHomeView: View {
                 if showsOverview && !usesRail { resumeRow(snapshot) }
                 if !showsOverview {
                     AOMFeatureDirectory(query: $directoryQuery, focusSearch: $focusDirectorySearch)
+                        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { focusDirectorySearch = true })
                     if layout.shows(.quickActions) { quickActions }
                     if snapshot.showsSetup { setupCard(snapshot) }
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
@@ -136,8 +135,8 @@ struct AOMHomeView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                workspaceDestinations
                                 overviewRail(snapshot)
+                                workspaceDestinations
                             }
                             .frame(width: Self.railWidth)
                         }
@@ -209,8 +208,7 @@ struct AOMHomeView: View {
         }
         .aomPageLifecycle(onActivate: openRequestedCustomize)
         .onChange(of: layout.customizeRequested) { _, _ in openRequestedCustomize() }
-        // ⌘N and ⌘F work from the Workspace too: they open the Automation page.
-        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { showsOverview = false; focusDirectorySearch = true })
+        // Each mode supplies Find from the field it actually displays.
         .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation", run: newAutomation))
         .onReceive(stats.hasFiredPublisher) { hasFired = $0 }
         // Polls while Workspace is the selected page and on screen.
@@ -290,20 +288,30 @@ struct AOMHomeView: View {
     @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
     @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
 
-    /// Keep status and urgent fixes directly beside the launcher in reading
-    /// order. The directory has its own links; keep its setup shortcut.
-    @ViewBuilder private var workspaceStart: some View {
-        if showsOverview {
-            AOMLauncherField()
-        } else {
-            HStack(spacing: AOMSpace.x3) {
+    /// The overview has one query field. All Tools has its own filter.
+    /// Permission and pause notices stay full-width, never squeezed into
+    /// the running summary's slot beside a search field.
+    @ViewBuilder private func workspaceStart(_ state: WorkspaceHeroState) -> some View {
+        let inline = showsOverview && state.canUseInlineSummary && contentWidth >= WorkspaceHubLayout.inlineStatusWidth(rail: Self.railWidth)
+        let columns = inline
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
+        columns {
+            if showsOverview {
                 AOMLauncherField()
-                Button { showsSetupGuide = true } label: {
-                    Label("Setup Guide", systemImage: "book")
-                }
-                .buttonStyle(AOMSoftButtonStyle())
-                .help("Find settings for menu bar stats, icons, shortcuts and more")
+                    .frame(maxWidth: .infinity)
             }
+            HStack(spacing: AOMSpace.x3) {
+                WorkspaceStatusLine(state: state) { heroAction(state) }
+                if !showsOverview {
+                    Button { showsSetupGuide = true } label: {
+                        Label("Setup Guide", systemImage: "book")
+                    }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .help("Find settings for menu bar stats, icons, shortcuts and more")
+                }
+            }
+            .frame(width: inline ? Self.railWidth : nil)
         }
     }
 
@@ -497,11 +505,6 @@ struct AOMHomeView: View {
                 overviewCard(shown, snapshot)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(shown)
-                // 7.19 (R10): when these figures were read.
-                (Text("As of ") + Text(Date(), style: .time))
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textTertiary)
-                    .padding(.leading, AOMSpace.rowInset)
             }
         }
     }
@@ -516,8 +519,11 @@ struct AOMHomeView: View {
         case .running:
             Button { appState.toggleGlobalEnabled() } label: {
                 Label("Pause AOM", systemImage: "pause.fill")
+                    .labelStyle(.iconOnly)
+                    .frame(width: AOMSize.rowStandard, height: AOMSize.rowStandard)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(AOMSoftButtonStyle())
+            .buttonStyle(AOMRowButtonStyle())
             .help("Pause every gesture, shortcut, snap and clipboard capture")
         case .paused:
             Button(action: resumeAOM) {
@@ -944,38 +950,63 @@ struct AOMHomeView: View {
 
     // MARK: Quick actions
 
-    /// One grid in reading order: the user's pins, then their saved order of
-    /// built-ins. One traversal drives rendering, keyboard and VoiceOver.
+    /// The first row is the fastest path into the user's own commands.
+    /// Resize, collapse and reordering all use the same visible sequence.
     private var quickActions: some View {
-        let pinned = self.pinned
+        let pins = pinned
         let kinds = layout.visibleQuickActions
-        let count = WorkspaceHubLayout.commandColumns(width: contentWidth, count: pinned.count + kinds.count)
+        let total = pins.count + kinds.count
+        let count = WorkspaceHubLayout.commandColumns(width: contentWidth, count: total)
+        let visible = WorkspaceHubLayout.visibleCommands(total: total, columns: count, expanded: showAllCommands)
         let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: count)
-        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Quick Actions", detail: pinned.isEmpty ? nil : "\(pinned.count) pinned") {
-                AOMCardLink("Customize", symbol: nil) { showsCustomize = true }
+        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            HStack(spacing: AOMSpace.x3) {
+                Text("Quick Actions")
+                    .font(AOMFont.pageDisplay)
+                    .foregroundStyle(AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: AOMSpace.x1)
+                if total > count {
+                    Button {
+                        withAnimation(AOMMotion.standard) { showAllCommands.toggle() }
+                    } label: {
+                        Label(showAllCommands ? "First Row" : "All \(total)",
+                              systemImage: showAllCommands ? "chevron.up" : "chevron.down")
+                            .font(AOMFont.callout.weight(.medium))
+                    }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .accessibilityLabel(showAllCommands ? "Show first row only" : "Show all \(total) quick actions")
+                }
+                Button { showsCustomize = true } label: {
+                    Label("Customize", systemImage: "slider.horizontal.3")
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Reorder or hide quick actions")
             }
-            if kinds.isEmpty && pinned.isEmpty {
+            if total == 0 {
                 hiddenTilesRow("Every quick action is hidden.")
             } else {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                    ForEach(pinned) { trigger in pinnedAction(trigger) }
-                    ForEach(kinds) { kind in quickActionTile(kind) }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: AOMSpace.x2) {
+                    ForEach(Array(pins.prefix(visible).enumerated()), id: \.element.id) { index, trigger in
+                        pinnedAction(trigger, featured: index < count)
+                    }
+                    ForEach(Array(kinds.prefix(max(0, visible - pins.count)).enumerated()), id: \.element.id) { index, kind in
+                        quickActionTile(kind, featured: index + pins.count < count)
+                    }
                 }
-                .aomCard(padding: AOMSpace.x1)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick actions")
     }
 
-    private func pinnedAction(_ trigger: Trigger) -> some View {
+    private func pinnedAction(_ trigger: Trigger, featured: Bool) -> some View {
         let command = WorkspacePinnedCommand(trigger)
         return WorkspaceQuickAction(trigger.displayName, symbol: command.canRun ? "pin.fill" : "pin",
                                     active: command.canRun, keys: command.shortcut,
                                     running: runStates[trigger.id] == .running,
                                     failed: { if case .failed = runStates[trigger.id] { return true }; return false }(),
-                                    help: command.label, pinned: true) {
+                                    help: command.label, pinned: true, featured: featured) {
             if command.canRun { run(trigger) } else { open(trigger) }
         }
         .contextMenu {
@@ -1027,7 +1058,7 @@ struct AOMHomeView: View {
         .accessibilityLabel("Utilities")
     }
 
-    private func quickActionTile(_ kind: WorkspaceQuickActionKind) -> some View {
+    private func quickActionTile(_ kind: WorkspaceQuickActionKind, featured: Bool) -> some View {
         let command = WorkspaceCommand(kind, recording: recording.isRecording, focusing: focusRunning, muted: micMuted)
         let perform = {
             // Never restart a session (or mute a mic) from a stale Stop,
@@ -1043,12 +1074,15 @@ struct AOMHomeView: View {
             if kind == .focusSession { focusRunning = FocusModule.isSessionActive }
             if kind == .muteMicrophone { micMuted = MicMuteController.shared.isMuted }
         }
-        return WorkspaceQuickActionCell(command: command, accepts: { $0 != kind },
+        return WorkspaceQuickActionCell(command: command, featured: featured, accepts: { $0 != kind },
                                         drop: { dragged in move(dragged, before: kind) }, action: perform)
         .contextMenu {
             Button(command.title, action: perform)
             Button("Open \(kind.module.title)") { appState.selectedMainTab = kind.module.tab }
             Divider()
+            if let first = layout.visibleQuickActions.first, first != kind {
+                Button("Move to First Command") { move(kind, before: first) }
+            }
             if layout.canMove(kind, by: -1) { Button("Move Earlier") { move(kind, by: -1) } }
             if layout.canMove(kind, by: 1) { Button("Move Later") { move(kind, by: 1) } }
             Button("Remove from Quick Actions", role: .destructive) { hide(kind.layoutID, name: "Quick Action", title: kind.title) }
@@ -1167,7 +1201,7 @@ struct AOMHomeView: View {
         let days = week()
         let today = days.last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
         let total = days.reduce(0) { $0 + $1.total }
-        return AOMSectionCard("Today", fillsHeight: true, contentPadding: AOMSpace.cardPadding, accessory: {
+        return AOMSectionCard(usesRail ? "Activity" : "Today", fillsHeight: true, contentPadding: AOMSpace.cardPadding, accessory: {
             AOMCardLink("Insights") { appState.selectedMainTab = .insights }
         }) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -1340,6 +1374,11 @@ enum WorkspaceHeroState: Equatable {
     case paused(detail: String?)
     case blocked(AOMPermission, count: Int)
 
+    var canUseInlineSummary: Bool {
+        if case .running = self { return true }
+        return false
+    }
+
     var tone: AOMTone {
         switch self {
         case .running: return .success
@@ -1474,17 +1513,19 @@ private struct WorkspaceQuickAction: View {
     var live = false
     var help: String?
     let pinned: Bool
+    let featured: Bool
     /// 5.0: the hue of the module that runs it.
     var tint: Color = AOMModule.automation.hue
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(_ title: String, symbol: String, active: Bool = true, keys: String? = nil, running: Bool = false,
-         failed: Bool = false, live: Bool = false, help: String? = nil, pinned: Bool = false,
+         failed: Bool = false, live: Bool = false, help: String? = nil, pinned: Bool = false, featured: Bool,
          tint: Color = AOMModule.automation.hue,
          action: @escaping () -> Void) {
         self.failed = failed
         self.pinned = pinned
+        self.featured = featured
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -1540,11 +1581,53 @@ private struct WorkspaceQuickAction: View {
         .contentShape(Rectangle())
     }
 
-    var body: some View {
-        Button(action: action) {
-            row
+    private var prominentCommand: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            HStack(spacing: AOMSpace.x2) {
+                if running {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: symbol)
+                        .font(AOMFont.hero)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(active ? (live ? AOMColor.recording : tint) : AOMColor.textGuide)
+                        .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
+                }
+                Spacer(minLength: AOMSpace.x1)
+                if failed {
+                    Image(systemName: AOMTone.danger.symbol).foregroundStyle(AOMColor.danger)
+                } else if !active {
+                    Label("Open", systemImage: "arrow.up.forward").font(AOMFont.callout)
+                } else if let keys {
+                    AOMKeycap(text: keys, prominent: true)
+                } else if pinned {
+                    Text("Pinned").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                }
+            }
+            .frame(minHeight: AOMIcon.hitArea)
+            Text(title)
+                .font(AOMFont.section)
+                .foregroundStyle(titleColor)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(AOMRowButtonStyle())
+        .padding(.horizontal, AOMSpace.x4)
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity, minHeight: AOMSpace.x10 * 2, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        Group {
+            if featured {
+                Button(action: action) { prominentCommand }
+                    .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.object))
+                    .aomObjectCard()
+            } else {
+                Button(action: action) { row }
+                    .buttonStyle(AOMRowButtonStyle())
+            }
+        }
         .help(tooltip)
         .accessibilityLabel(actionLabel)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")
@@ -1569,6 +1652,7 @@ private struct WorkspaceQuickAction: View {
 /// A built-in action uses the same verb on its tile, menu and accessibility label.
 private struct WorkspaceQuickActionCell: View {
     let command: WorkspaceCommand
+    let featured: Bool
     let accepts: (WorkspaceQuickActionKind) -> Bool
     let drop: (WorkspaceQuickActionKind) -> Void
     let action: () -> Void
@@ -1578,7 +1662,7 @@ private struct WorkspaceQuickActionCell: View {
         let kind = command.kind
         WorkspaceQuickAction(command.title, symbol: command.symbol,
                              keys: kind.shortcut, live: command.endsRecording,
-                             help: command.help, tint: kind.module.hue, action: action)
+                             help: command.help, featured: featured, tint: kind.module.hue, action: action)
             .aomDropTarget(targeted, radius: AOMRadius.well)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in

@@ -15,25 +15,51 @@ struct WorkspaceStatusLine<Action: View>: View {
     var body: some View {
         AOMPageTimeline(every: 30) { context in
             let detail = state.detail(now: context.date)
-            HStack(spacing: AOMSpace.x2) {
-                AOMHeroBand(identity: AOMMainTab.home.identity, active: state.tone != .neutral) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: AOMSpace.x2) {
-                            status
-                            description(detail)
-                        }
-                        .fixedSize()
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            if case let .running(on, total, automations, _) = state {
+                HStack(spacing: AOMSpace.x3) {
+                    ZStack {
+                        Circle().stroke(AOMColor.sunken, lineWidth: AOMSpace.x1)
+                        Circle()
+                            .trim(from: 0, to: WorkspaceHubLayout.activeFraction(on: on, total: total))
+                            .stroke(AOMColor.success, style: StrokeStyle(lineWidth: AOMSpace.x1, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text(on.formatted())
+                            .monospacedDigit()
+                            .font(AOMFont.headline)
+                    }
+                    .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text("Running").font(AOMFont.pageStatus)
+                        Text("\(on)/\(total) tools · \(automations) automation\(automations == 1 ? "" : "s")")
+                            .font(AOMFont.callout)
+                            .monospacedDigit()
+                            .foregroundStyle(AOMColor.textGuide)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(state.sentence)
+                    .accessibilityValue(detail)
+                    Spacer(minLength: 0)
+                    action.fixedSize()
+                }
+                .padding(.leading, AOMSpace.x2)
+                .frame(minHeight: AOMSize.commandField)
+                .help(detail)
+            } else {
+                HStack(spacing: AOMSpace.x2) {
+                    AOMHeroBand(identity: AOMMainTab.home.identity, active: state.tone != .neutral) {
+                        VStack(alignment: .leading, spacing: AOMSpace.x1) {
                             status
                             description(detail)
                         }
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    action.controlSize(.small).fixedSize()
                 }
-                action.controlSize(.small).fixedSize()
+                .padding(.trailing, AOMSpace.rowInset)
             }
-            .padding(.trailing, AOMSpace.rowInset)
         }
         .aomAnimation(.standard, value: state)
         .accessibilityElement(children: .contain)
@@ -162,6 +188,18 @@ struct WorkspaceLinkGrid: View {
 // MARK: - Tool grid
 
 extension WorkspaceHubLayout {
+    /// Keep at least 420 points for the editor, clear control and Launcher.
+    static func inlineStatusWidth(rail: CGFloat) -> CGFloat { 420 + rail + AOMSpace.x4 }
+
+    static func activeFraction(on: Int, total: Int) -> CGFloat {
+        guard total > 0 else { return 0 }
+        return CGFloat(min(total, max(0, on))) / CGFloat(total)
+    }
+
+    static func visibleCommands(total: Int, columns: Int, expanded: Bool) -> Int {
+        max(0, expanded ? total : min(total, max(1, columns)))
+    }
+
     /// Keep space for a live verb, symbol and a multi-modifier shortcut.
     /// Four columns is a ceiling, not a preference to squeeze a fifth in.
     static func commandColumns(width: CGFloat, count: Int) -> Int {

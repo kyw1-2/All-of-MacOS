@@ -320,17 +320,28 @@ struct WorkspaceActivityRow: View {
             HStack(spacing: AOMSpace.x2) {
                 Button(action: event.open) {
                     HStack(spacing: AOMSpace.x2) {
-                        AOMModuleBadge(event.module, size: AOMIcon.row)
+                        Image(systemName: event.module.symbol)
+                            .font(AOMFont.section)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(event.module.hue)
+                            .frame(width: AOMIcon.identityRow)
+                            .accessibilityHidden(true)
                         Text(event.title)
-                            .font(AOMFont.body)
+                            .font(AOMFont.headline)
                             .foregroundStyle(AOMColor.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer(minLength: AOMSpace.x2)
+                        Spacer(minLength: AOMSpace.x1)
+                        if hovering {
+                            Image(systemName: event.openLabel == "Copy" ? "doc.on.doc" : "arrow.up.forward")
+                                .foregroundStyle(AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(event.openLabel) · \(event.title)")
                 if event.count > 1 {
                     Button { withAnimation(AOMMotion.quick) { expanded.toggle() } } label: {
                         HStack(spacing: AOMSpace.x0_5) {
@@ -359,7 +370,7 @@ struct WorkspaceActivityRow: View {
                 }
             }
             .padding(.horizontal, AOMSpace.rowInset)
-            .frame(minHeight: AOMSize.rowStandard)
+            .frame(minHeight: AOMSize.rowDetail)
             if expanded, event.count > 1 {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in

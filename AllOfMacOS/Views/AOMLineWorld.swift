@@ -10,44 +10,128 @@ import SwiftUI
 
 // MARK: - Workspace: the launcher field
 
-/// 7.34 (Raycast, Linear): Workspace opens on the launcher, a full-width
-/// field that runs commands, finds clips and opens tools.
+/// The first keystroke stays in Workspace. Suggestions here navigate only.
+/// A wider search passes the complete query to the real Launcher.
+enum WorkspaceLookup {
+    static func matches(_ input: String) -> [AOMMainTab] {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        let matches = AOMFeatureSearch.results(query: query, group: nil)
+        let folded = query.lowercased()
+        let prefix = matches.filter { $0.title.lowercased().hasPrefix(folded) }
+        return prefix + matches.filter { !prefix.contains($0) }
+    }
+
+    /// A partial match, including a single one, must not take over Return
+    /// from an app, file or command with a similar name.
+    static func exact(_ input: String) -> AOMMainTab? {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        return AOMMainTab.allCases.first { $0 != .home && $0.title.caseInsensitiveCompare(query) == .orderedSame }
+    }
+}
+
 struct AOMLauncherField: View {
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.aomPageActivity) private var pageActivity
+    @FocusState private var focused: Bool
+    @State private var query = ""
+
+    private var keys: String {
+        hotKeys.registeredLauncher?.displayString ?? AOMPaletteShortcut.current(appState.currentPreset).displayString
+    }
 
     var body: some View {
-        // 7.48 (Spotlight, Raycast): the page's one large element — an object
-        // on the canvas, a step above it with a hairline and a soft shadow
-        // that lifts under the pointer, the launcher's keys at its end.
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
-        Button {
-            AOMLauncherController.shared.show()
-        } label: {
+        let matches = WorkspaceLookup.matches(query)
+        let exact = WorkspaceLookup.exact(query)
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
-                    .font(AOMFont.command)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.command.weight(.medium))
+                    .foregroundStyle(focused ? AOMColor.accent : AOMColor.textGuide)
                     .accessibilityHidden(true)
-                Text("Search or run anything")
+                TextField("Find tools or run a command", text: $query)
                     .font(AOMFont.command)
-                    .foregroundStyle(AOMColor.textGuide)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x2)
-                if let shortcut = hotKeys.registeredLauncher {
-                    AOMKeycap(text: shortcut.displayString, prominent: true)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .focusEffectDisabled()
+                    .accessibilityLabel("Search Workspace and Launcher")
+                    .onSubmit {
+                        guard pageActivity.isActive,
+                              (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+                        if let tab = WorkspaceLookup.exact(query) { open(tab) }
+                        else { launch() }
+                    }
+                    .onExitCommand {
+                        if query.isEmpty { focused = false } else { query = "" }
+                    }
+                if !query.isEmpty {
+                    Button { query = ""; focused = true } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textGuide)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
                 }
+                Button(action: launch) {
+                    HStack(spacing: AOMSpace.x2) {
+                        Text("Launcher").font(AOMFont.callout.weight(.medium))
+                        if query.isEmpty { AOMKeycap(text: keys, prominent: true) }
+                        else { Image(systemName: "arrow.up.forward") }
+                    }
+                    .foregroundStyle(AOMColor.textGuide)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowStandard)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle())
+                .fixedSize()
+                .help("Open Launcher with this search")
             }
-            .padding(.leading, AOMSpace.x5)
-            .padding(.trailing, AOMSpace.x4)
+            .padding(.leading, AOMSpace.x4)
+            .padding(.trailing, AOMSpace.x2)
             .frame(height: AOMSize.commandField)
-            .frame(maxWidth: .infinity)
-            .contentShape(shape)
+            if !matches.isEmpty {
+                AOMDivider()
+                VStack(spacing: 0) {
+                    ForEach(matches.prefix(5), id: \.self) { tab in
+                        Button { open(tab) } label: {
+                            HStack(spacing: AOMSpace.x3) {
+                                AOMToolGlyph(tab)
+                                Text(tab.title).font(AOMFont.headline)
+                                Spacer(minLength: AOMSpace.x1)
+                                if exact == tab {
+                                    AOMKeycap(text: "↩")
+                                } else if let keys = tab.pageShortcutLabel {
+                                    AOMKeycap(text: keys)
+                                }
+                                Image(systemName: "chevron.right").foregroundStyle(AOMColor.textGuide)
+                            }
+                            .padding(.horizontal, AOMSpace.x3)
+                            .frame(minHeight: AOMSize.rowDetail)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(AOMRowButtonStyle())
+                        .accessibilityLabel("Open \(tab.title)")
+                    }
+                }
+                .padding(AOMSpace.x1)
+            }
         }
-        .buttonStyle(.plain)
         .aomObjectCard(radius: AOMRadius.panel)
-        .help("Open the launcher")
-        .accessibilityLabel("Open the launcher")
-        .accessibilityHint(hotKeys.registeredLauncher.map { "Shortcut \($0.displayString)" } ?? "")
+        .modifier(AOMFocusRingModifier(isFocused: focused, radius: AOMRadius.panel))
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { focused = true })
+    }
+
+    private func open(_ tab: AOMMainTab) {
+        focused = false
+        query = ""
+        appState.selectedMainTab = tab
+    }
+
+    private func launch() {
+        focused = false
+        AOMLauncherController.shared.show(query: query)
     }
 }
 
