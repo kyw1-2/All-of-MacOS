@@ -42,6 +42,12 @@ struct MainWindow: View {
             .focusedSceneValue(\.aomShellCommands, shellCommands)
             .onAppear {
                 restoreLastPage()
+                if PresetManager.isUIPreview {
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("--aom-preview-welcome-access") || args.contains("--aom-preview-welcome-ready") {
+                        showTutorial = true
+                    }
+                }
                 // Isolated previews can open Settings for review (`--aom-preview-settings`),
                 // once the main window is on screen — the way a person would.
                 if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-settings") {

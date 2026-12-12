@@ -800,24 +800,24 @@ struct PermissionSummaryBadge: View {
     var compact = false
     /// Drawn on the selected (accent) sidebar row.
     var onAccent = false
-    @State private var granted: Int?
+    @State private var review: PermissionSetupProgress?
 
     var body: some View {
         Group {
-            if let granted {
-                let complete = granted == AOMPermission.required.count
+            if let review, !review.isChecking {
+                let complete = review.complete
                 if compact {
                     if !complete {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(AOMFont.caption.weight(.semibold))
                             .foregroundStyle(onAccent ? Color.white : AOMColor.warning)
-                            .help("\(AOMPermission.required.count - granted) permission(s) need attention")
+                            .help("\(review.unresolved.count) permission(s) need attention")
                             .accessibilityLabel("Permissions need attention")
                     }
                 } else {
                     // A text style rather than a fixed 10.5 pt, so it stays
                     // readable and follows the system text size.
-                    Label(complete ? "All allowed" : "\(granted) of \(AOMPermission.required.count) allowed",
+                    Label(complete ? "All allowed" : review.summary,
                           systemImage: complete ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .font(AOMFont.badge)
                         .foregroundStyle(complete ? AOMColor.success : AOMColor.warning)
@@ -825,13 +825,19 @@ struct PermissionSummaryBadge: View {
                 }
             }
         }
-        // Read-only status queries, deferred off the catalog build; the
-        // dashboard sheet owns the periodic re-check.
-        .task {
-            if granted == nil {
-                granted = AOMPermission.required.filter { $0.status == .granted }.count
-            }
+        // Keep the sidebar and search result aligned with Settings after
+        // a visit to Privacy & Security. Never inspect optional access here.
+        .task { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in
+            if review?.required != AOMPermission.required { refresh() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
+    }
+
+    private func refresh() {
+        review = PermissionSetupProgress(required: AOMPermission.required, statuses: PermissionSetupProgress.check(.core))
     }
 }
 

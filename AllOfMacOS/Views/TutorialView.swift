@@ -24,6 +24,12 @@ struct TutorialOverlayView: View {
     @Binding var isPresented: Bool
     @State private var page = 0
     @State private var shortcutPageHeight: CGFloat?
+    @State private var permissionPageHeight: CGFloat?
+    @State private var showsOptional = false
+    @State private var lastManualCheck: Date?
+    private var progress: PermissionSetupProgress {
+        PermissionSetupProgress(required: AOMPermission.required, statuses: statuses)
+    }
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
     /// 7.35 (P2-06): a permission whose System Settings pane didn't open,
     /// with the way there by hand (as Settings › Permissions shows it).
@@ -57,7 +63,15 @@ struct TutorialOverlayView: View {
                 Group {
                     switch page {
                     case 0: welcomePage
-                    case 1: permissionsPage
+                    case 1:
+                        // Expanding optional access never pushes the consent
+                        // choices or Continue button off the bottom.
+                        ScrollView {
+                            permissionsPage
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { permissionPageHeight = $0 }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: permissionPageHeight)
                     default:
                         // A collision notice can grow taller than the smallest
                         // window. Keep Back and Get Started reachable, and
@@ -94,14 +108,22 @@ struct TutorialOverlayView: View {
             .accessibilityAddTraits(.isModal)
         }
         .aomAnimation(.standard, value: page)
-        .onAppear(perform: refresh)
-        .aomEvery(5, while: page == 1) { refresh() }
+        .onAppear {
+            if PresetManager.isUIPreview {
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("--aom-preview-welcome-access") { page = 1 }
+                if args.contains("--aom-preview-welcome-ready") { page = 2 }
+                showsOptional = args.contains("--aom-preview-access-expanded")
+            }
+        }
+        .aomEvery(5, while: page > 0) { refresh() }
+        .onChange(of: showsOptional) { _, _ in if page == 1 { refresh() } }
         .onChange(of: page) { _, next in
             if next != Self.pageCount - 1 { stopRecording() }
-            if next == 1 { refresh() }
+            if next > 0 { refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if page == 1 { refresh() }
+            if page > 0 { refresh() }
         }
         // 7.42 (U-10): Esc skips only on the first step; later it goes back
         // one step, so the access step can't be closed by accident.
@@ -179,47 +201,88 @@ struct TutorialOverlayView: View {
     }
 
     private var permissionsPage: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            pageTitle("Allow what you'll use",
-                      "macOS asks you to approve each kind of access in System Settings. AOM only reads whether it was given.")
-            HStack {
-                Text(Self.permissionSummary(required: AOMPermission.required, statuses: statuses))
-                    .font(AOMFont.headline)
-                Spacer()
-                Button("Check Again") { refresh() }
+        let state = progress
+        return VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            pageTitle("Allow what you’ll use", "Only macOS can grant access. You can continue now and review this later.")
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(state.summary).font(AOMFont.headline)
+                    Spacer(minLength: AOMSpace.x2)
+                    if let lastManualCheck {
+                        Text(lastManualCheck.formatted(date: .omitted, time: .standard))
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                            .accessibilityLabel("Last manual check at \(lastManualCheck.formatted(date: .omitted, time: .standard))")
+                    }
+                    Button("Check Again") {
+                        refresh()
+                        lastManualCheck = Date()
+                    }
                     .help("Read permission status without recording or requesting access")
                     .accessibilityLabel("Check permissions again")
+                }
+                if !state.isChecking {
+                    ProgressView(value: Double(state.allowed.count), total: Double(state.required.count))
+                        .accessibilityLabel("Required permissions").accessibilityValue(state.summary)
+                }
             }
-            // On the overlay's glass: a card group, whose first row draws no divider.
-            AOMCardGroup(footer: "You can skip this and allow access later in Settings › Permissions.") {
-                ForEach(Array(AOMPermission.required.enumerated()), id: \.element.id) { index, permission in
+            AOMCardGroup {
+                ForEach(Array(state.required.enumerated()), id: \.element.id) { index, permission in
                     permissionRow(permission, first: index == 0)
                 }
             }
+            DisclosureGroup(isExpanded: $showsOptional) {
+                AOMCardGroup(footer: "Optional access never counts toward required setup.") {
+                    ForEach(Array(AOMPermission.optional.enumerated()), id: \.element.id) { index, permission in
+                        permissionRow(permission, first: index == 0)
+                    }
+                }
+                .padding(.top, AOMSpace.x2)
+            } label: {
+                Text("Optional & Per-app Permissions").font(AOMFont.headline)
+            }
             if let couldNotOpen {
-                AOMNotice(.warning, "System Settings didn't open",
-                          detail: "Open System Settings › Privacy & Security › \(couldNotOpen.title) and turn on All of MacOS, or skip this for now. AOM checks again when you come back.")
+                AOMNotice(.warning, "System Settings didn’t open",
+                          detail: "Review \(couldNotOpen.title) in System Settings › Privacy & Security. You can also do this later.")
             }
         }
     }
 
     static func permissionSummary(required: [AOMPermission], statuses: [AOMPermission: AOMPermissionStatus]) -> String {
-        let granted = required.filter { statuses[$0] == .granted }.count
-        return "\(granted) of \(required.count) allowed"
+        PermissionSetupProgress(required: required, statuses: statuses).summary
     }
 
     private func permissionRow(_ permission: AOMPermission, first: Bool) -> some View {
-        let status = statuses[permission] ?? .notDetermined
+        let status = statuses[permission] ?? .manualReview
         return AOMSettingRow(permission.title, detail: permission.explanation, symbol: permission.icon, showsDivider: !first) {
-            if status == .granted {
-                AOMStatusPill("Allowed", tone: .success, symbol: "checkmark.circle.fill")
-            } else {
-                // The one verb for opening a permission's pane, as on Workspace.
-                Button("Allow…") { couldNotOpen = permission.openSettings() ? nil : permission }
+            if let action = PermissionsSettingsView.action(status) {
+                Button(action) { couldNotOpen = permission.openSettings() ? nil : permission }
                     .help("Opens System Settings › Privacy & Security › \(permission.title)")
-                    .accessibilityLabel("Allow \(permission.title) in System Settings")
+                    .accessibilityLabel("\(status == .manualReview ? "Review" : "Allow") \(permission.title) in System Settings")
                     .accessibilityValue(status.label)
                     .accessibilityHint(permission.explanation)
+            } else {
+                AOMStatusPill("Allowed", tone: .success, symbol: "checkmark.circle.fill")
+            }
+        }
+    }
+
+    /// Progress is informational. Someone who doesn’t use a feature can
+    /// always finish onboarding without granting its permissions.
+    private var completionSummary: some View {
+        let state = progress
+        return HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Label(state.summary, systemImage: state.complete ? "checkmark.circle" : "info.circle")
+                    .font(AOMFont.headline)
+                Text(state.nextStep).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: AOMSpace.x2)
+            if !state.complete {
+                Button("Review Access") { page = 1 }
+                    .disabled(recordingRow != nil)
+                    .accessibilityHint("Returns to the permission checks without opening System Settings")
             }
         }
     }
@@ -227,6 +290,7 @@ struct TutorialOverlayView: View {
     private var readyPage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             pageTitle("Your shortcuts", "Choose a launcher key or change these shortcuts later in Settings.")
+            completionSummary
             LauncherShortcutSection()
                 .disabled(recordingRow != nil)
             AOMCardGroup {
@@ -348,8 +412,7 @@ struct TutorialOverlayView: View {
     }
 
     private func refresh() {
-        var next: [AOMPermission: AOMPermissionStatus] = [:]
-        for permission in AOMPermission.required { next[permission] = permission.status }
+        let next = PermissionSetupProgress.check(page == 1 && showsOptional ? .welcomeExpanded : .core)
         if next != statuses { statuses = next }
         if let couldNotOpen, next[couldNotOpen] == .granted { self.couldNotOpen = nil }
     }

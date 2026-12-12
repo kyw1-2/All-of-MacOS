@@ -7,13 +7,15 @@ import SwiftUI
 struct PermissionsSettingsView: View {
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
     @State private var refreshDate = Date()
-    @State private var settingsError: String?
+    @State private var failedDestination: AOMPermission?
+    @State private var showsAllowed = false
+    @State private var showsOptional = false
     @State private var permissionChangeMessage: String?
 
     private var requiredPermissions: [AOMPermission] { AOMPermission.required }
     private var optionalPermissions: [AOMPermission] { AOMPermission.optional }
-    private var requiredGranted: Int {
-        requiredPermissions.filter { statuses[$0] == .granted }.count
+    private var progress: PermissionSetupProgress {
+        PermissionSetupProgress(required: requiredPermissions, statuses: statuses)
     }
 
     var body: some View {
@@ -22,53 +24,89 @@ struct PermissionsSettingsView: View {
                 header
 
                 // Notices sit above the lists they are about (e.6).
-                if let settingsError {
-                    AOMNotice(.warning, settingsError)
+                if let failedDestination {
+                    AOMNotice(.warning, "Could not open \(failedDestination.title)",
+                              detail: "Open System Settings › Privacy & Security instead.")
                 }
                 if let permissionChangeMessage {
                     AOMNotice(.info, permissionChangeMessage)
                 }
 
-                AOMSection("Core Permissions", detail: "\(requiredGranted) of \(requiredPermissions.count) allowed",
-                           footer: Self.precheckNote) {
-                    ForEach(requiredPermissions) { permission in
-                        permissionRow(permission)
-                    }
-                }
-
-                AOMSection("Optional & Per-app Permissions",
-                           footer: "“Check Manually”: macOS has no safe read-only check for that access. Some changes apply after AOM restarts.") {
-                    ForEach(optionalPermissions) { permission in
-                        permissionRow(permission)
-                    }
-                }
+                requiredSection
+                if !optionalPermissions.isEmpty { optionalSection }
             }
             .aomSettingsSheetContent()
         }
-        .onAppear(perform: refresh)
+        .onAppear {
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-access-expanded") {
+                showsOptional = true
+            }
+            refresh()
+        }
+        .onChange(of: showsOptional) { _, _ in refresh() }
         .aomEvery(5) { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refresh()
         }
     }
 
-    /// d.9: one sentence for the state of the required permissions and when
-    /// it was read (the count sits on the Core permissions title). The pane
-    /// re-reads every 5 s and on returning to the app, so Refresh is a quiet
-    /// icon at the trailing edge.
+    /// Keep open tasks in front. Granted items remain reachable without
+    /// making the person read past them to find what is still missing.
+    private var requiredSection: some View {
+        let state = progress
+        return AOMSection("Core Permissions", detail: state.summary, footer: Self.precheckNote) {
+            if !state.isChecking {
+                ProgressView(value: Double(state.allowed.count), total: Double(state.required.count))
+                    .accessibilityLabel("Required permissions")
+                    .accessibilityValue(state.summary)
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
+                ForEach(state.unresolved) { permission in permissionRow(permission) }
+                if !state.allowed.isEmpty {
+                    DisclosureGroup(isExpanded: $showsAllowed) {
+                        ForEach(state.allowed) { permission in permissionRow(permission) }
+                    } label: {
+                        Label("Already allowed (\(state.allowed.count))", systemImage: "checkmark.circle")
+                            .foregroundStyle(AOMColor.text)
+                    }
+                    .padding(AOMSpace.rowInset)
+                }
+            }
+        }
+    }
+
+    private var optionalSection: some View {
+        AOMSection(padding: AOMSpace.rowInset) {
+            DisclosureGroup(isExpanded: $showsOptional) {
+                ForEach(optionalPermissions) { permission in permissionRow(permission) }
+                Text("Check Manually means macOS can’t confirm this access here. Some changes apply after a restart.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, AOMSpace.x2)
+            } label: {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text("Optional & Per-app Permissions").font(AOMFont.headline)
+                    Text("Review these only for features you use.")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                }
+            }
+        }
+    }
+
     private var header: some View {
-        let missing = requiredPermissions.count - requiredGranted
-        return AOMPageHeader(missing == 0 ? "All required permissions are allowed"
-                             : "\(missing) required permission\(missing == 1 ? " needs" : "s need") setup",
-                             subtitle: "Checked \(refreshDate.formatted(date: .omitted, time: .shortened)) · updates automatically",
-                             help: "This dashboard reads the permissions of the signed All of MacOS app every few seconds and when you return to it. AOM never changes access itself; you allow it in System Settings › Privacy & Security.") {
+        let state = progress
+        let title = state.isChecking ? "Checking permissions…" : state.complete
+            ? "All required permissions are allowed"
+            : "\(state.unresolved.count) required permission\(state.unresolved.count == 1 ? " needs" : "s need") setup"
+        return AOMPageHeader(title,
+                             subtitle: "Checked \(refreshDate.formatted(date: .omitted, time: .standard)) · updates automatically",
+                             help: "This is a read-only check. Change permissions in System Settings › Privacy & Security.") {
             Button {
                 refresh()
             } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-                    .labelStyle(.iconOnly)
+                Label("Check Again", systemImage: "arrow.clockwise")
             }
-            .help("Check again now")
+            .help("Read permission status without recording or requesting access")
         }
     }
 
@@ -124,7 +162,7 @@ struct PermissionsSettingsView: View {
         return Button {
             openSettings(permission)
         } label: {
-            AOMInlineSettingRow(permission.title, detail: Self.detail(permission, status: status), symbol: permission.icon) {
+            AOMSettingRow(permission.title, detail: Self.detail(permission, status: status), symbol: permission.icon) {
                 HStack(spacing: AOMSpace.x3) {
                     if let action {
                         Text(action)
@@ -147,14 +185,12 @@ struct PermissionsSettingsView: View {
     }
 
     private func openSettings(_ permission: AOMPermission) {
-        settingsError = nil
-        if !permission.openSettings() {
-            settingsError = "Could not open \(permission.title). Open System Settings › Privacy & Security instead."
-        }
+        failedDestination = permission.openSettings() ? nil : permission
     }
 
     private func refresh() {
-        let updated = Dictionary(uniqueKeysWithValues: AOMPermission.allCases.map { ($0, $0.status) })
+        let updated = PermissionSetupProgress.check(showsOptional ? .settingsExpanded : .core)
+        if let failedDestination, updated[failedDestination] == .granted { self.failedDestination = nil }
         let changes = AOMPermissionTransitions.changed(from: statuses, to: updated)
         if let latest = changes.first {
             let text = "\(latest.permission.title): \(latest.to.label)"
