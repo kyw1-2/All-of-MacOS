@@ -1,3 +1,12 @@
+## [7.47.0] - 2026-12-12 — Search scopes, clipboard navigation and editable mouse inputs
+
+- **Launcher** filters a search by app, command, file or automation. Use Control-Tab and Control-Shift-Tab to switch sources without retyping. Command-Space is available in shortcut settings. The current shortcut stays active if registration fails.
+- **Clipboard** filters history by app and date, moves between cards with the arrow keys, and supports dragging visible items out of the board. Concealed items keep their titles hidden in the shelf.
+- **Automation** lets you change a mouse button, gesture and modifiers on an existing rule. Search can combine an app name with an action inside a branch. New rules open in the editor.
+- **Files** shows transfer destinations and failures and preserves pending transfers when trimming history. Workspace brings pinned commands and shortcuts into view.
+- **Back and Forward** allow the window under the pointer to gain focus during lookup while still rejecting another window or app.
+- **Build** validates Swift Build intermediates separately from signed products. Helper checks run alongside release compilation. The DMG and crash symbols are packaged in parallel.
+
 ## [7.46.0] - 2026-12-12 — A clearer workspace, quieter tools and visible keyboard focus
 
 ### Screens
