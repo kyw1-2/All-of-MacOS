@@ -57,6 +57,7 @@ struct FilesTransferJob: Identifiable, Equatable {
     var state: State = .waiting
 
     var verb: String { move ? "Move" : "Copy" }
+    var canClear: Bool { state == .done || state == .skipped }
 }
 
 @MainActor
@@ -69,12 +70,36 @@ final class FilesTransferQueue: ObservableObject {
     var active: Int { jobs.filter { $0.state == .waiting || $0.state == .running }.count }
     var failed: Int { jobs.filter { if case .failed = $0.state { return true } else { return false } }.count }
 
-    func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?) {
-        for source in sources where !FilesDualPanePlan.isNoOp(source, into: folder) {
-            jobs.append(FilesTransferJob(source: source, folder: folder, move: move, choice: choice))
+    /// Plan the entire batch before publishing it. A history limit must never
+    /// discard work the user just asked for, including earlier queued batches.
+    nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?) -> [FilesTransferJob] {
+        sources.compactMap { source in
+            guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
+            return FilesTransferJob(source: source, folder: folder, move: move, choice: choice)
         }
-        if jobs.count > 200 { jobs.removeFirst(jobs.count - 200) }
+    }
+
+    func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?) {
+        let planned = Self.batch(sources, to: folder, move: move, choice: choice)
+        guard !planned.isEmpty else { return }
+        jobs.append(contentsOf: planned)
         runNext()
+    }
+
+    /// Only the same rows Clear Finished can remove count toward the history
+    /// limit. Preserve the order and IDs of pending transfers and retry rows.
+    nonisolated static func record(_ state: FilesTransferJob.State, for id: UUID, in jobs: inout [FilesTransferJob]) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].state = state
+        let historyLimit = 200
+        guard jobs[index].canClear, jobs.count > historyLimit else { return }
+        var excess = jobs.lazy.filter(\.canClear).count - historyLimit
+        guard excess > 0 else { return }
+        jobs.removeAll { job in
+            guard excess > 0, job.canClear else { return false }
+            excess -= 1
+            return true
+        }
     }
 
     func retry(_ id: UUID) {
@@ -84,7 +109,7 @@ final class FilesTransferQueue: ObservableObject {
     }
 
     func clearFinished() {
-        jobs.removeAll { $0.state == .done || $0.state == .skipped }
+        jobs.removeAll(where: \.canClear)
     }
 
     private func runNext() {
@@ -95,7 +120,7 @@ final class FilesTransferQueue: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let state = Self.perform(job)
             await MainActor.run {
-                if let i = self.jobs.firstIndex(where: { $0.id == job.id }) { self.jobs[i].state = state }
+                Self.record(state, for: job.id, in: &self.jobs)
                 self.working = false
                 NotificationCenter.default.post(name: Self.didFinish, object: job.folder)
                 if job.move { NotificationCenter.default.post(name: Self.didFinish, object: job.source.deletingLastPathComponent()) }
