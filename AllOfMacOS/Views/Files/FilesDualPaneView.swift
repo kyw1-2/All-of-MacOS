@@ -12,6 +12,7 @@ struct FilesDualPaneView: View {
     @ObservedObject private var queue = FilesTransferQueue.shared
     @State private var pending: PendingDrop?
     @State private var showsQueue = false
+    @StateObject private var toast = AOMToastModel()
 
     struct PendingDrop: Identifiable {
         let id = UUID()
@@ -24,17 +25,18 @@ struct FilesDualPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
-                FilesPaneColumn(model: left, drop: { drop($0, into: left.folder) },
-                                send: { urls, move in send(urls, into: right.folder, move: move) })
+                FilesPaneColumn(model: left, destination: right.folder,
+                                drop: { drop($0, into: left.folder) }, send: send)
                     .frame(minWidth: 280)
-                FilesPaneColumn(model: right, drop: { drop($0, into: right.folder) },
-                                send: { urls, move in send(urls, into: left.folder, move: move) })
+                FilesPaneColumn(model: right, destination: left.folder,
+                                drop: { drop($0, into: right.folder) }, send: send)
                     .frame(minWidth: 280)
             }
             Divider()
             transferBar
         }
         .frame(minWidth: 640, minHeight: 420)
+        .aomToast(toast)
         .confirmationDialog(dialogTitle, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             presenting: pending) { drop in
             ForEach(FilesConflictChoice.allCases) { choice in
@@ -45,8 +47,9 @@ struct FilesDualPaneView: View {
             }
             Button("Cancel", role: .cancel) { pending = nil }
         } message: { drop in
-            Text(drop.names.count == 1 ? "“\(drop.names[0])” is already in \(drop.folder.lastPathComponent). Replace moves the old one to the Trash."
-                 : "\(drop.names.count) items are already in \(drop.folder.lastPathComponent). Replace moves the old ones to the Trash.")
+            let path = FolderRulesSafety.display(drop.folder)
+            Text(drop.names.count == 1 ? "“\(drop.names[0])” is already in \(path). Replace moves the old one to the Trash."
+                 : "\(drop.names.count) items are already in \(path). Replace moves the old ones to the Trash.")
         }
         .onReceive(NotificationCenter.default.publisher(for: FilesTransferQueue.didFinish)) { note in
             guard let folder = note.object as? URL else { return }
@@ -64,9 +67,12 @@ struct FilesDualPaneView: View {
     }
 
     @discardableResult
-    private func send(_ urls: [URL], into folder: URL, move: Bool) -> Bool {
-        let sources = urls.filter { !FilesDualPanePlan.isNoOp($0, into: folder) }
+    private func send(_ sources: [URL], into folder: URL, move: Bool) -> Bool {
         guard !sources.isEmpty else { return false }
+        if let issue = FilesDualPanePlan.firstObstacle(sources, into: folder) {
+            toast.show(issue.message, tone: .warning)
+            return false
+        }
         let names = FilesDualPanePlan.conflicts(sources, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
         if names.isEmpty {
             queue.enqueue(sources, to: folder, move: move, choice: nil)
@@ -99,7 +105,7 @@ struct FilesDualPaneView: View {
             .buttonStyle(.plain)
             if showsQueue, !queue.jobs.isEmpty {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(queue.jobs.reversed()) { job in jobRow(job) }
                     }
                 }
@@ -107,6 +113,7 @@ struct FilesDualPaneView: View {
                 HStack {
                     Spacer()
                     Button("Clear Finished") { queue.clearFinished() }.controlSize(.small)
+                        .disabled(!queue.jobs.contains(where: \.canClear))
                 }
                 .padding(.horizontal, AOMSpace.x3).padding(.bottom, AOMSpace.x2)
             }
@@ -116,25 +123,29 @@ struct FilesDualPaneView: View {
 
     private var queueTitle: String {
         if queue.jobs.isEmpty { return "Transfers" }
-        return queue.active > 0 ? "Transferring \(queue.active) of \(queue.jobs.count)" : "Transfers · \(queue.jobs.count)"
+        let remaining = queue.active
+        if remaining == 0 { return "Transfers · \(queue.jobs.count)" }
+        return remaining == 1 ? "1 transfer remaining" : "\(remaining) transfers remaining"
     }
 
     private func jobRow(_ job: FilesTransferJob) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Image(systemName: symbol(job.state)).foregroundStyle(tint(job.state))
+            Image(systemName: symbol(job.state)).foregroundStyle(tint(job.state)).accessibilityHidden(true)
             Text("\(job.verb) \(job.source.lastPathComponent) → \(job.folder.lastPathComponent)")
                 .font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
             if case .failed(let reason) = job.state {
-                Text("— \(reason)").font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
+                Text(reason).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+                    .lineLimit(2).help(reason)
                 Spacer()
                 Button("Try Again") { queue.retry(job.id) }.controlSize(.small)
+                    .accessibilityLabel("Retry \(job.verb.lowercased()) of \(job.source.lastPathComponent)")
             } else {
                 Spacer()
                 Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .frame(height: 26)
+        .frame(minHeight: 26)
     }
 
     private func symbol(_ state: FilesTransferJob.State) -> String {
@@ -163,6 +174,28 @@ struct FilesDualPaneView: View {
         case .skipped: "Skipped"
         case .failed: ""
         }
+    }
+}
+
+private extension FilesDualPanePlan.Obstacle {
+    var message: String {
+        switch self {
+        case .sameFolder: "Choose a different destination folder."
+        case .insideSelection: "Choose a folder outside the selection."
+        }
+    }
+}
+
+enum FilesPaneContent: Equatable {
+    case reading, failed(String), empty, list
+
+    init(loading: Bool, hasItems: Bool, problem: String?) {
+        // Keep a populated list in place during a refresh, but never show a
+        // previous failure (or an empty result) while a retry is in flight.
+        if hasItems { self = .list }
+        else if loading { self = .reading }
+        else if let problem { self = .failed(problem) }
+        else { self = .empty }
     }
 }
 
@@ -294,11 +327,25 @@ final class FilesPaneModel: ObservableObject {
         }
     }
 
+    var content: FilesPaneContent {
+        FilesPaneContent(loading: loading, hasItems: !items.isEmpty, problem: problem)
+    }
+
+    var selectedURLs: [URL] {
+        guard listedFolder == folder, !selection.isEmpty else { return [] }
+        return items.filter { selection.contains($0.id) }.map(\.url)
+    }
+
+    var singleSelection: Item? {
+        guard listedFolder == folder, selection.count == 1, let id = selection.first else { return nil }
+        return items.first { $0.id == id }
+    }
+
     /// What a command on `item` acts on: the selection when the item is in
     /// it, else the item — nothing while the list isn't the folder's yet.
     func urls(for item: Item) -> [URL] {
-        guard listedFolder == folder else { return [] }
-        return selection.contains(item.id) ? items.filter { selection.contains($0.id) }.map(\.url) : [item.url]
+        guard listedFolder == folder, items.contains(where: { $0.id == item.id }) else { return [] }
+        return selection.contains(item.id) ? selectedURLs : [item.url]
     }
 }
 
@@ -314,34 +361,50 @@ extension FilesPaneColumn {
 }
 
 extension FilesPaneColumn {
-    /// The selection's verbs sit under the list: the primary one (to the other
-    /// pane) is the prominent button; the Move is plain.
+    /// The destination is part of the action, not just a name in another
+    /// pane. Keep the full path available even with two identically named folders.
     @ViewBuilder private var selectionBar: some View {
-        let chosen = model.items.filter { model.selection.contains($0.id) }.map(\.url)
+        let chosen = model.selectedURLs
         if !chosen.isEmpty {
+            let issue = FilesDualPanePlan.firstObstacle(chosen, into: destination)
+            let path = FolderRulesSafety.display(destination)
             AOMDivider()
-            HStack(spacing: AOMSpace.x2) {
-                Text(chosen.count == 1 ? "1 selected" : "\(chosen.count) selected")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                Spacer(minLength: AOMSpace.x2)
-                Button("Move") { send(chosen, true) }
-                    .controlSize(.small)
-                    .help("Move the selection to the other pane")
-                Button("Copy to Other Pane") { send(chosen, false) }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .help("Copy the selection to the other pane")
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text("\(chosen.count) selected").fixedSize()
+                    if let issue {
+                        Text(issue.message).foregroundStyle(AOMColor.warningText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("To \(path)").lineLimit(1).truncationMode(.middle).help(path)
+                    }
+                }
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                HStack(spacing: AOMSpace.x2) {
+                    Spacer(minLength: 0)
+                    Button("Move") { _ = send(chosen, destination, true) }
+                        .accessibilityLabel("Move \(chosen.count) selected to \(path)")
+                        .help("Move the selection to \(path)")
+                    Button("Copy to Other Pane") { _ = send(chosen, destination, false) }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel("Copy \(chosen.count) selected to \(path)")
+                        .help("Copy the selection to \(path)")
+                }
+                .controlSize(.small)
+                .disabled(issue != nil)
             }
             .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowSingle + AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x2)
         }
     }
 }
 
 struct FilesPaneColumn: View {
     @ObservedObject var model: FilesPaneModel
+    let destination: URL
     let drop: ([URL]) -> Bool
-    /// Copy (false) or move (true) the selection to the other side.
-    let send: ([URL], Bool) -> Void
+    /// Use the same destination the controls name, including in a context menu.
+    let send: ([URL], URL, Bool) -> Bool
     @State private var targeted = false
 
     var body: some View {
@@ -350,7 +413,9 @@ struct FilesPaneColumn: View {
             // guide ink, and the folder's own actions at the trailing end.
             HStack(spacing: AOMSpace.x2) {
                 Button { model.up() } label: { Image(systemName: "chevron.up") }
-                    .buttonStyle(.borderless).help("Enclosing Folder").accessibilityLabel("Enclosing Folder")
+                    .buttonStyle(.borderless).help("Enclosing Folder")
+                    .accessibilityLabel("Enclosing folder for \(model.side) pane")
+                    .disabled(model.folder.deletingLastPathComponent().path == model.folder.path)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(model.folder.lastPathComponent.isEmpty ? "/" : model.folder.lastPathComponent)
                         .font(AOMFont.callout.weight(.semibold)).lineLimit(1)
@@ -359,57 +424,94 @@ struct FilesPaneColumn: View {
                         .lineLimit(1).truncationMode(.head)
                 }
                 Spacer(minLength: AOMSpace.x2)
-                if model.loading {
+                if model.loading && !model.items.isEmpty {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel("Reading the folder")
                 }
-                Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
+                if case .failed = model.content {
+                    Button("Retry") { model.reload() }.controlSize(.small)
+                        .accessibilityLabel("Retry reading \(model.side) pane")
+                } else {
+                    Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload \(model.side) pane")
+                        .disabled(model.loading)
+                }
                 Button("Choose Folder…") { model.choose() }.controlSize(.small)
                     .help("Choose another folder for this pane")
+                    .accessibilityLabel("Choose folder for \(model.side) pane")
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
             AOMDivider()
-            if let problem = model.problem {
+            switch model.content {
+            case .reading:
+                ProgressView("Reading folder…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let problem):
                 AOMNotice(.warning, "Can't list this folder", detail: "Because \(problem).")
                     .padding(AOMSpace.x3)
                 Spacer()
-            } else {
-                List(model.items, selection: $model.selection) { item in
-                    HStack(spacing: AOMSpace.x2) {
-                        // 7.37 (F2): the shared icon cache, not a lookup per redraw.
-                        Image(nsImage: AOMIconCache.file(item.url.path))
-                            .resizable().frame(width: AOMIcon.row + AOMSpace.x2, height: AOMIcon.row + AOMSpace.x2)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            // Kind, size and age in one quiet line, as Finder's list does.
-                            Text(Self.meta(item))
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
-                        }
-                    }
-                    .tag(item.id)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        if item.isFolder { model.open(item.url) } else { NSWorkspace.shared.open(item.url) }
-                    }
-                    .accessibilityAction(named: "Open") {
-                        if item.isFolder { model.open(item.url) } else { NSWorkspace.shared.open(item.url) }
-                    }
-                    .onDrag { NSItemProvider(object: item.url as NSURL) }
-                    .contextMenu {
-                        Button("Copy to Other Side") { send(model.urls(for: item), false) }
-                        Button("Move to Other Side") { send(model.urls(for: item), true) }
-                        Divider()
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(model.urls(for: item)) }
-                    }
-                }
-                .listStyle(.inset)
+            case .empty:
+                AOMEmptyState("No visible items", systemImage: "folder",
+                              message: "Drop files here to copy, or choose another folder.")
+            case .list:
+                fileList
                 selectionBar
             }
         }
         .aomDropTarget(targeted, radius: AOMRadius.dropZone)
         .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { targeted = $0 }
+    }
+
+    private var fileList: some View {
+        List(model.items, selection: $model.selection) { item in
+            HStack(spacing: AOMSpace.x2) {
+                // 7.37 (F2): the shared icon cache, not a lookup per redraw.
+                Image(nsImage: AOMIconCache.file(item.url.path))
+                    .resizable().frame(width: AOMIcon.row + AOMSpace.x2, height: AOMIcon.row + AOMSpace.x2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    // Kind, size and age in one quiet line, as Finder's list does.
+                    Text(Self.meta(item))
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                }
+            }
+            .tag(item.id)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { open(item) }
+            .accessibilityAction(named: "Open") { open(item) }
+            .onDrag { NSItemProvider(object: item.url as NSURL) }
+            .contextMenu {
+                let urls = model.urls(for: item)
+                let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
+                if let issue { Text(issue.message) }
+                Button("Copy to Other Side") { _ = send(model.urls(for: item), destination, false) }
+                    .disabled(urls.isEmpty || issue != nil)
+                Button("Move to Other Side") { _ = send(model.urls(for: item), destination, true) }
+                    .disabled(urls.isEmpty || issue != nil)
+                Divider()
+                Button("Show in Finder") {
+                    let current = model.urls(for: item)
+                    if !current.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(current) }
+                }
+                .disabled(urls.isEmpty)
+            }
+        }
+        .listStyle(.inset)
+        .accessibilityLabel("Files in \(model.side) pane")
+        .onKeyPress(.return, phases: .down) { press in
+            guard press.modifiers.intersection([.command, .control, .option, .shift]).isEmpty,
+                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+                  let item = model.singleSelection else { return .ignored }
+            open(item)
+            return .handled
+        }
+    }
+
+    private func open(_ item: FilesPaneModel.Item) {
+        guard !FilesPageSamples.enabled, model.listedFolder == model.folder,
+              let current = model.items.first(where: { $0.id == item.id }) else { return }
+        if current.isFolder { model.open(current.url) } else { NSWorkspace.shared.open(current.url) }
     }
 }

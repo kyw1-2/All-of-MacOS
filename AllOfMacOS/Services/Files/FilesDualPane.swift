@@ -38,10 +38,28 @@ enum FilesDualPanePlan {
         }
     }
 
-    /// Pure: dropping an item on its own folder, or a folder into itself, does nothing.
-    static func isNoOp(_ source: URL, into folder: URL) -> Bool {
+    enum Obstacle: Equatable {
+        case sameFolder, insideSelection
+    }
+
+    private static func obstacle(_ source: URL, into folder: URL) -> Obstacle? {
         let from = source.standardizedFileURL.path, to = folder.standardizedFileURL.path
-        return source.deletingLastPathComponent().standardizedFileURL.path == to || to == from || to.hasPrefix(from + "/")
+        if source.deletingLastPathComponent().standardizedFileURL.path == to { return .sameFolder }
+        if to == from || to.hasPrefix(from.hasSuffix("/") ? from : from + "/") { return .insideSelection }
+        return nil
+    }
+
+    /// Validate a whole selection before offering a transfer. Silently dropping
+    /// just one folder from a multi-item Move leaves the user guessing.
+    static func firstObstacle(_ sources: [URL], into folder: URL) -> Obstacle? {
+        for source in sources {
+            if let issue = obstacle(source, into: folder) { return issue }
+        }
+        return nil
+    }
+
+    static func isNoOp(_ source: URL, into folder: URL) -> Bool {
+        obstacle(source, into: folder) != nil
     }
 }
 
