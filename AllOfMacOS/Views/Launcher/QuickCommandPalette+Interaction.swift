@@ -21,6 +21,12 @@ extension QuickCommandPalette {
     /// The launcher's own keys (PaletteNavigationKeys); true when used.
     func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
+        if event.keyCode == 48, navigation.isRoot, isSearching, !showsActions,
+           mods == .control || mods == [.control, .shift] {
+            guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+            if !event.isARepeat { selectScope(searchScope.next(backward: mods.contains(.shift))) }
+            return true
+        }
         // 7.11: ⌘[ goes back a screen even though the search field has the
         // cursor — the Back gesture (and mouse button) sends ⌘[ (user report).
         if event.keyCode == 33, mods == .command, navigation.current != .hotkeyFinder, navigation.depth > 0 {
@@ -272,7 +278,7 @@ extension QuickCommandPalette {
             }
         case nil:
             // People and events join the root search once access was given.
-            if isSearching, contacts.people == nil, contacts.access == .granted { DispatchQueue.main.async { contacts.load() } }
+            if searchScope == .all, isSearching, contacts.people == nil, contacts.access == .granted { DispatchQueue.main.async { contacts.load() } }
         default:
             break
         }

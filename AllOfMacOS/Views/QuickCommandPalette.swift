@@ -41,6 +41,7 @@ struct QuickCommandPalette: View {
     var launcherOpaqueBase: Color { launcherLook.shown.base(opacity: 1) }
 
     @State var query = ""
+    @State var searchScope: SearchScope = .all
     @State var selectedID: String?
     @State var showsActions = false
     @State var rootPreviewVisible = false

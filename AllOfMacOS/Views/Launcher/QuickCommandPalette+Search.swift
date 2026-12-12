@@ -171,6 +171,17 @@ extension QuickCommandPalette {
 
     private var allItems: [PaletteItem] {
         var items: [PaletteItem] = []
+        // Build only the requested providers, before allocating action
+        // closures, loading icons or scoring the launcher catalog.
+        if isSearching {
+            switch searchScope {
+            case .apps: return applicationItems().map(withHotkey)
+            case .commands: return (commandItems() + navigationItems() + menuItems() + scriptRootItems()).map(withHotkey)
+            case .automations: return automationItems().map(withHotkey)
+            case .files: return (recentFileItems() + folderFavoriteRows() + [fileSearchItem()]).map(withHotkey)
+            case .all: break
+            }
+        }
         items += recentQueryItems()
         items += upNextItems()
         items += emojiRootItems()
@@ -684,9 +695,11 @@ extension QuickCommandPalette {
         if let screenshot = recentFiles.latestScreenshot {
             items.append(fileItem(screenshot, id: "files.latestScreenshot", title: "Latest Screenshot"))
         }
-        let recent = isSearching
-            ? recentFiles.recent.filter { PaletteFuzzy.score(trimmed, $0.name) != nil }.prefix(6)
-            : recentFiles.recent.prefix(5)
+        let needle = PaletteFuzzy.Query(trimmed)
+        let recent = recentFiles.recent.lazy.filter { file in
+            guard let needle else { return !isSearching }
+            return PaletteFuzzy.score(needle, text: file.name) != nil
+        }.prefix(isSearching ? 6 : 5)
         items += recent.map { fileItem($0, id: "files.recent.\($0.url.path)") }
         return items
     }
@@ -905,12 +918,16 @@ extension QuickCommandPalette {
                                          }, placement: .fallback, accessory: link.keyword))
             }
         }
+        items.append(fileSearchItem())
+        return Self.fallbackOrder(items)
+    }
+
+    private func fileSearchItem() -> PaletteItem {
         let text = trimmed
-        items.append(PaletteItem(id: "files.search", title: "Search Files for “\(text)”",
+        return PaletteItem(id: "files.search", title: "Search Files for “\(text)”",
                                  subtitle: "Spotlight results on this Mac", icon: "doc.text.magnifyingglass", section: .files,
                                  primary: PaletteAction(title: "Search Files", effect: .push(.tool(.files(text)))) {},
-                                 placement: .fallback))
-        return Self.fallbackOrder(items)
+                                 placement: .fallback)
     }
 
     /// Searching ranks one flat list; menus, bookmarks and files are capped
@@ -921,7 +938,8 @@ extension QuickCommandPalette {
     var results: [PaletteItem] {
         let route = navigation.current
         return resultsCache.items(for: .init(query: query, refresh: refreshToken, generation: generation,
-                                             route: route.map { "\($0)" } ?? "")) {
+                                             route: route.map { "\($0)" } ?? "",
+                                             scope: route == nil && isSearching ? searchScope : .all)) {
             let items: [PaletteItem]
             if let route {
                 switch route {

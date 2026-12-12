@@ -59,6 +59,19 @@ final class LauncherRoutingTests: XCTestCase {
         _ = items(.init(query: "saf", refresh: 0, generation: 1))
         _ = items(.init(query: "saf", refresh: 1, generation: 1))
         XCTAssertEqual(builds, 4)
+        _ = items(.init(query: "saf", refresh: 1, generation: 1, scope: .apps))
+        _ = items(.init(query: "saf", refresh: 1, generation: 1, scope: .apps))
+        _ = items(.init(query: "saf", refresh: 1, generation: 1, scope: .files))
+        XCTAssertEqual(builds, 6, "scope changes invalidate results even with the same query")
+    }
+
+    func testSearchScopesWrapAndReverse() {
+        typealias Scope = QuickCommandPalette.SearchScope
+        XCTAssertEqual(Scope.all.next(backward: true), .automations)
+        XCTAssertEqual(Scope.automations.next(backward: false), .all)
+        for scope in Scope.allCases {
+            XCTAssertEqual(scope.next(backward: false).next(backward: true), scope)
+        }
     }
 
     func testLauncherLink() {

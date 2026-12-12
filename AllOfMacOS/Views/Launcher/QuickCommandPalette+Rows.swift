@@ -32,7 +32,7 @@ extension QuickCommandPalette {
                 .buttonStyle(.plain)
                 .help("Back (esc)")
                 .accessibilityLabel("Back from \(route.title)")
-            } else if let match = PaletteQuicklinks.match(query, in: quicklinks.links),
+            } else if searchScope == .all, let match = PaletteQuicklinks.match(query, in: quicklinks.links),
                       !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
                 // The matched quicklink reads as a token before the search.
                 Text(match.link.name)
@@ -65,7 +65,7 @@ extension QuickCommandPalette {
                 // buttons. Mouse clicks stay quiet; Tab makes focus visible.
                 .padding(.vertical, AOMSpace.x1)
                 .aomFocusRing(isFieldFocused && !showsActions, radius: AOMRadius.control)
-            if navigation.isRoot, recentFiles.isLoading {
+            if navigation.isRoot, searchScope == .all || searchScope == .files, recentFiles.isLoading {
                 // Spotlight is still answering (report 04 §5.5).
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Searching files")
@@ -145,6 +145,7 @@ extension QuickCommandPalette {
 
     private var emptyDetail: String {
         switch navigation.current {
+        case nil where searchScope != .all: return "Try another name or search all sources."
         case nil: return "Try an automation name, an app, a menu item or a sum such as 12 × 11."
         case .killApps?: return "Only apps with a Dock icon are listed; Finder and AOM itself are never quit from here."
         case .killProcess?: return "Your apps, menu bar apps, helpers and command-line processes. ↩ force quits the selected one at once."
@@ -170,7 +171,11 @@ extension QuickCommandPalette {
             // The empty state needs a mouse-reachable way out too. 7.12: the
             // way out that fits — Clear Search only when something is typed
             // (an empty Clipboard History offered it with an empty field).
-            if isSearching {
+            if navigation.isRoot && isSearching && searchScope != .all {
+                Button("Search All") { selectScope(.all) }
+                    .buttonStyle(.borderless)
+                    .padding(.top, AOMSpace.x2)
+            } else if isSearching {
                 Button("Clear Search") {
                     query = ""
                     isFieldFocused = true
@@ -224,6 +229,9 @@ extension QuickCommandPalette {
             .onAppear {
                 // Toggling details rebuilds the list; keep the highlighted row on screen.
                 if let id = selected?.id, id != items.first?.id { proxy.scrollTo(id, anchor: nil) }
+            }
+            .onChange(of: searchScope) { _, _ in
+                if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
             }
             .onChange(of: selectedID) { _, id in
                 if let id { proxy.scrollTo(id, anchor: nil) }

@@ -168,7 +168,9 @@ extension QuickCommandPalette {
     }
 
     func snippetItems() -> [PaletteItem] {
-        var items = snippets.map { snippetRow($0, group: "Snippets · \(snippets.count)") }
+        let available = snippets
+        let group = "Snippets · \(available.count)"
+        var items = available.map { snippetRow($0, group: group) }
         if let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty,
            !ClipboardSecretScanner.containsSecret(inText: clip) {
             items.append(screenRow("snippets.fromClipboard", "New Snippet from Clipboard", String(clip.prefix(80)),

@@ -337,6 +337,7 @@ final class PaletteResultsCache: ObservableObject {
         let generation: Int
         /// 6.7: the launcher screen the rows belong to ("" at the root).
         var route: String = ""
+        var scope: QuickCommandPalette.SearchScope = .all
     }
     var key: Key?
     var items: [QuickCommandPalette.PaletteItem] = []
