@@ -859,16 +859,15 @@ struct ModernWindowSnappingView: View {
                 UnevenRoundedRectangle(topLeadingRadius: AOMRadius.well, topTrailingRadius: AOMRadius.well, style: .continuous)
                     .fill(AOMColor.track)
                     .frame(height: bar)
+                // 7.46: the region is a window-sized object on the screen, lit
+                // with a fill while a layout is pointed at, never outlined.
                 RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                    .fill(Color.accentColor.opacity(hoveredLayout == nil ? 0.10 : 0.16))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                            .strokeBorder(Color.accentColor.opacity(hoveredLayout == nil ? 0.30 : 0.6), lineWidth: 1)
-                    }
+                    .fill(hoveredLayout == nil ? AOMColor.raised : Color.accentColor.opacity(0.22))
+                    .shadow(color: .black.opacity(hoveredLayout == nil ? 0.10 : 0.04), radius: 2, y: 1)
                     .overlay {
                         Image(systemName: layout == .nextDisplay ? "display.2" : "macwindow")
                             .font(AOMFont.title.weight(.light))
-                            .foregroundStyle(Color.accentColor.opacity(hoveredLayout == nil ? 0.5 : 1))
+                            .foregroundStyle(hoveredLayout == nil ? AOMColor.textTertiary : Color.accentColor)
                     }
                     .frame(width: max(0, region.width), height: max(0, region.height))
                     .offset(x: inset + region.minX, y: inset + bar + region.minY)
