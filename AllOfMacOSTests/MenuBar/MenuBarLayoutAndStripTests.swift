@@ -11,6 +11,18 @@ final class AOM79Tests: XCTestCase {
                          frame: CGRect(x: x, y: 0, width: 28, height: 24), axDescription: name)
     }
 
+    func testMapActivationDoesNotSelectAStaleOrUnrelatedIconAfterRefresh() {
+        let a = MenuBarLayoutItem(item: item("VPN", x: 20, id: "vpn"), section: .hidden)
+        let b = MenuBarLayoutItem(item: item("Music", x: 70, id: "music"), section: .shown)
+        let lanes = MenuBarLayoutPolicy.lanes([a, b])
+        XCTAssertEqual(MenuBarMapCursor.activation(cursor: a.id, selected: b.id, in: lanes), a.id)
+        XCTAssertEqual(MenuBarMapCursor.activation(cursor: "gone", selected: a.id, in: lanes), a.id)
+        XCTAssertNil(MenuBarMapCursor.activation(cursor: "gone", selected: nil, in: lanes))
+        XCTAssertNil(MenuBarMapCursor.activation(cursor: nil, selected: "removed", in: lanes))
+        XCTAssertNil(MenuBarMapCursor.activation(cursor: "gone", selected: "removed", in: lanes))
+        XCTAssertNil(MenuBarMapCursor.activation(cursor: a.id, selected: a.id, in: [:]))
+    }
+
     // MARK: Lanes
 
     func testSectionsFollowAOMsDividersEvenWhenCollapsed() {

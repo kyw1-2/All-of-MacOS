@@ -515,7 +515,7 @@ struct MenuBarLayoutEditor: View {
                 }
             }
             // D23: a click selects the icon; its settings show under the lanes.
-            .aomTapTarget(isSelected: selectedID == entry.id) { selectedID = entry.id }
+            .aomTapTarget(isSelected: selectedID == entry.id) { cursorID = entry.id; selectedID = entry.id }
             .accessibilityLabel(entry.item.displayName)
             .onHover { inside in
                 hovered = inside ? entry.id : (hovered == entry.id ? nil : hovered)
@@ -530,7 +530,7 @@ struct MenuBarLayoutEditor: View {
             .accessibilityElement()
             .accessibilityLabel(MenuBarMap.accessibilityName(entry, in: model.lanes))
             .accessibilityAddTraits(.aomSelected(selectedID == entry.id, base: .isButton))
-            .accessibilityAction { selectedID = entry.id }
+            .accessibilityAction { cursorID = entry.id; selectedID = entry.id }
     }
 }
 
@@ -881,7 +881,14 @@ struct MenuBarMap: View {
             return .handled
         }
         .onKeyPress(keys: [.space, .return]) { _ in
-            guard let id = cursorID ?? MenuBarMapCursor.landing(cursor: nil, selected: selectedID, in: lanes) else { return .ignored }
+            guard let id = MenuBarMapCursor.activation(cursor: cursorID, selected: selectedID, in: lanes) else {
+                // A refresh removed the focused icon. Show the new landing
+                // point, but do not select an unrelated icon on this press.
+                selectedID = nil
+                cursorID = nil
+                moveCursor(to: MenuBarMapCursor.landing(cursor: nil, selected: nil, in: lanes))
+                return .handled
+            }
             cursorID = id
             selectedID = id
             return .handled
@@ -984,12 +991,12 @@ struct MenuBarMap: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { selectedID = entry.id }
+            .onTapGesture { cursorID = entry.id; selectedID = entry.id; focused.wrappedValue = true }
             .help("\(entry.item.displayName), \(section.title)")
             .accessibilityElement()
             .accessibilityLabel(Self.accessibilityName(entry, in: lanes))
             .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-            .accessibilityAction { selectedID = entry.id }
+            .accessibilityAction { cursorID = entry.id; selectedID = entry.id }
             .id(entry.id)
     }
 
@@ -1078,6 +1085,14 @@ enum MenuBarMapCursor {
         if let cursor, ids.contains(cursor) { return cursor }
         if let selected, ids.contains(selected) { return selected }
         return ids.last
+    }
+
+    /// A refresh may remove the cursor's icon while the map keeps focus.
+    /// Never select a vanished ID or activate a different icon as a fallback.
+    static func activation(cursor: String?, selected: String?, in lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String? {
+        let live = landing(cursor: cursor, selected: selected, in: lanes)
+        guard cursor != nil || selected != nil else { return live }
+        return live == cursor || live == selected ? live : nil
     }
 
     /// One step, stopping at the ends.
