@@ -5,10 +5,9 @@ import SwiftUI
 
 // MARK: - Workspace
 
-/// Workspace leads with the command field and direct destinations, then
-/// gives urgent repairs and active sessions priority over recent activity.
-/// The Quick Actions rail keeps all visible commands and pinned automations
-/// in reach. Tool cards below it collapse to rows at narrow widths.
+/// Workspace opens with the launcher and live status. After any urgent
+/// controls, a full-width deck keeps pins and commands in reading order.
+/// Destinations open pages; they never run the command beside them.
 ///
 /// Every value comes from state the app already publishes (AppState and the
 /// module services); every control calls the same code as its page.
@@ -118,13 +117,9 @@ struct AOMHomeView: View {
                 if showsOverview && snapshot.showsSetup {
                     setupCard(snapshot)
                 }
-                // 7.34 (spec §01, review): Now returns you to your work
-                // before the tools: what you did last, then the actions you
-                // run most. Beside each other only where the rail is (below).
+                // The deck is one region above both columns, not a list
+                // competing with the overview for a narrow, tall rail.
                 if showsOverview && !usesRail { resumeRow(snapshot) }
-                // Dashboard: what you operate on the left, what happened on
-                // the right rail (Xcode Organizer, Activity summary), so the
-                // whole state reads in one screen at the default window size.
                 if !showsOverview {
                     AOMFeatureDirectory(query: $directoryQuery, focusSearch: $focusDirectorySearch)
                     if layout.shows(.quickActions) { quickActions }
@@ -132,22 +127,20 @@ struct AOMHomeView: View {
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
                     utilities
                 } else if usesRail {
-                    // 7.38 (review): recent activity heads the main column and
-                    // the quick actions the rail, so the next section comes up
-                    // under the last record. Side by side in one row of their
-                    // own, the activity card was stretched to the actions'
-                    // height, empty below its three records.
-                    HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
-                            mainColumn(snapshot)
+                    VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                        if layout.shows(.quickActions) { quickActions }
+                        HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                                if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
+                                mainColumn(snapshot)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                                workspaceDestinations
+                                overviewRail(snapshot)
+                            }
+                            .frame(width: Self.railWidth)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            if layout.shows(.quickActions) { quickActions }
-                            overviewRail(snapshot)
-                        }
-                        .frame(width: Self.railWidth)
                     }
                 } else {
                     mainColumn(snapshot)
@@ -297,74 +290,76 @@ struct AOMHomeView: View {
     @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
     @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
 
-    /// The launcher is a full-width button, not a text field trapped in a
-    /// row of accessories. Keep every destination labelled at laptop widths.
-    private var workspaceStart: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            if showsOverview {
+    /// Keep status and urgent fixes directly beside the launcher in reading
+    /// order. The directory has its own links; keep its setup shortcut.
+    @ViewBuilder private var workspaceStart: some View {
+        if showsOverview {
+            AOMLauncherField()
+        } else {
+            HStack(spacing: AOMSpace.x3) {
                 AOMLauncherField()
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x2) {
-                        workspaceDestinations.fixedSize()
-                        Spacer(minLength: 0)
-                        workspaceOptions.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        workspaceDestinations
-                        workspaceOptions
-                    }
+                Button { showsSetupGuide = true } label: {
+                    Label("Setup Guide", systemImage: "book")
                 }
-            } else {
-                HStack(spacing: AOMSpace.x3) {
-                    AOMLauncherField()
-                    setupGuideButton
-                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Find settings for menu bar stats, icons, shortcuts and more")
             }
         }
-        .accessibilityElement(children: .contain)
     }
 
-    private var setupGuideButton: some View {
-        WorkspaceDestinationKey(title: "Setup Guide", symbol: "book") { showsSetupGuide = true }
-            .help("Find settings for menu bar stats, icons, shortcuts and more")
-    }
-
+    /// Opening a tool and performing a command have different consequences.
+    /// Keep these destinations together even when Quick Actions are hidden.
     private var workspaceDestinations: some View {
-        HStack(spacing: AOMSpace.x2) {
-            WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
-            WorkspaceDestinationKey(title: "Mixer", symbol: "slider.vertical.3", action: openAudio)
-            WorkspaceDestinationKey(title: "Menu Bar", symbol: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
-            WorkspaceDestinationKey(title: "Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
-            Menu {
-                ForEach(utilityLinks.filter { $0.id != "globalShortcuts" }) { link in
-                    Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
+        let count = usesRail ? 2 : 3
+        let tracks = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: count)
+        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            AOMSectionTitle("Open") { workspaceOptions }
+            LazyVGrid(columns: tracks, alignment: .leading, spacing: 0) {
+                WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
+                WorkspaceDestinationKey(title: "Mixer", symbol: "slider.vertical.3", action: openAudio)
+                WorkspaceDestinationKey(title: "Menu Bar", symbol: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
+                WorkspaceDestinationKey(title: "Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
+                WorkspaceDestinationKey(title: "Setup Guide", symbol: "book") { showsSetupGuide = true }
+                    .help("Find settings for menu bar stats, icons, shortcuts and more")
+                Menu {
+                    ForEach(utilityLinks.filter { $0.id != "globalShortcuts" }) { link in
+                        Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
+                    }
+                } label: {
+                    Label("Utilities", systemImage: "wrench.and.screwdriver")
+                        .labelStyle(.titleAndIcon)
+                        .font(AOMFont.callout.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-            } label: { Label("Utilities", systemImage: "wrench.and.screwdriver") }
-            .fixedSize()
+                .menuStyle(.borderlessButton)
+                .controlSize(.small)
+                .padding(.horizontal, AOMSpace.x2)
+            }
+            .aomCard(padding: AOMSpace.x1)
         }
-        .controlSize(.small)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Open tools and settings")
     }
 
     private var workspaceOptions: some View {
-        HStack(spacing: AOMSpace.x2) {
-            setupGuideButton
-            Menu {
-                Toggle("Show Tool Groups", isOn: $expandedWorkspace)
-                Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
-                Toggle("Single Column for Tools", isOn: $singleColumn)
-                if layout.hidden.contains(where: { $0.hasPrefix("suggest.") }) {
-                    Button("Restore Suggestions") {
-                        layout.change("Restore Suggestions", undoManager: undoManager) { current in
-                            for id in current.hidden where id.hasPrefix("suggest.") { current.setHidden(id, false) }
-                        }
+        Menu {
+            Toggle("Show Tool Groups", isOn: $expandedWorkspace)
+            Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
+            Toggle("Single Column for Tools", isOn: $singleColumn)
+            if layout.hidden.contains(where: { $0.hasPrefix("suggest.") }) {
+                Button("Restore Suggestions") {
+                    layout.change("Restore Suggestions", undoManager: undoManager) { current in
+                        for id in current.hidden where id.hasPrefix("suggest.") { current.setHidden(id, false) }
                     }
                 }
-                Divider()
-                Button("Customize Workspace…") { showsCustomize = true }
-            } label: { Label("View", systemImage: "rectangle.3.group") }
-            .fixedSize()
-        }
+            }
+            Divider()
+            Button("Customize Workspace…") { showsCustomize = true }
+        } label: { Label("View", systemImage: "rectangle.3.group") }
         .controlSize(.small)
+        .fixedSize()
+        .help("Show or hide parts of Workspace")
     }
 
     private var runningRows: [WorkspaceLiveItem] {
@@ -454,12 +449,12 @@ struct AOMHomeView: View {
     /// 7.18: 260 pt so the rail sits beside two module columns at the
     /// default 1280 × 800 window (content ≈ 1004 pt).
     static let railWidth: CGFloat = 260
-    /// At laptop widths, one readable tool column beside Quick Actions
-    /// beats two columns of tools pushing the actions below the fold.
+    /// If both overviews are hidden, the destinations share the full
+    /// width and the narrow secondary column gives its space back.
     private var usesRail: Bool {
         showsOverview && WorkspaceHubLayout.showsRail(
             contentWidth: contentWidth, railWidth: Self.railWidth,
-            hasContent: layout.shows(.quickActions) || layout.shows(.today) || layout.shows(.thisMac))
+            hasContent: layout.shows(.today) || layout.shows(.thisMac))
     }
     /// Width of the column the module grid and utilities sit in.
     private var mainWidth: CGFloat { usesRail ? contentWidth - Self.railWidth - AOMSpace.sectionGap : contentWidth }
@@ -477,18 +472,15 @@ struct AOMHomeView: View {
         }
     }
 
-    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §01): where you left off, then
-    /// the quick actions. 7.38 (review): stacked below the rail's width, each
-    /// as tall as its content; with the rail they head its two columns.
+    /// Preserve access even in a narrow window or with both overviews hidden.
     @ViewBuilder
     private func resumeRow(_ snapshot: WorkspaceSnapshot) -> some View {
-        if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
         if layout.shows(.quickActions) { quickActions }
+        workspaceDestinations
+        if showRecent && layout.shows(.recent) { recentActivity(snapshot.recent) }
     }
 
-    /// Today, This Mac and Recent activity stacked in the rail.
-    /// D11: the rail shows one of Today, This Mac and Recent at a time,
-    /// picked above it, so the others aren't built or refreshed meanwhile.
+    /// Only the selected overview is built or refreshed.
     private func overviewRail(_ snapshot: WorkspaceSnapshot) -> some View {
         let parts = [AOMWorkspaceLayout.Part.today, .thisMac].filter(layout.shows)
         let shown = WorkspaceRailChoice.resolve(railPart, available: parts)
@@ -937,12 +929,13 @@ struct AOMHomeView: View {
 
     // MARK: Quick actions
 
-
-    /// Pinned automations are objects. The built-ins are one command list,
-    /// not ten more raised cards pushing Focus, Mute and Switcher off screen.
+    /// One grid in reading order: the user's pins, then their saved order of
+    /// built-ins. One traversal drives rendering, keyboard and VoiceOver.
     private var quickActions: some View {
+        let pinned = self.pinned
         let kinds = layout.visibleQuickActions
-        let columns = [GridItem(.adaptive(minimum: 230), spacing: AOMSpace.x2, alignment: .top)]
+        let count = WorkspaceHubLayout.commandColumns(width: contentWidth, count: pinned.count + kinds.count)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: count)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             AOMSectionTitle("Quick Actions", detail: pinned.isEmpty ? nil : "\(pinned.count) pinned") {
                 AOMCardLink("Customize", symbol: nil) { showsCustomize = true }
@@ -950,17 +943,11 @@ struct AOMHomeView: View {
             if kinds.isEmpty && pinned.isEmpty {
                 hiddenTilesRow("Every quick action is hidden.")
             } else {
-                if !pinned.isEmpty {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: AOMSpace.x2) {
-                        ForEach(pinned) { trigger in pinnedAction(trigger) }
-                    }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+                    ForEach(pinned) { trigger in pinnedAction(trigger) }
+                    ForEach(kinds) { kind in quickActionTile(kind) }
                 }
-                if !kinds.isEmpty {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                        ForEach(kinds) { kind in quickActionTile(kind) }
-                    }
-                    .aomCard(padding: AOMSpace.x1)
-                }
+                .aomCard(padding: AOMSpace.x1)
             }
         }
         .accessibilityElement(children: .contain)
@@ -969,7 +956,7 @@ struct AOMHomeView: View {
 
     private func pinnedAction(_ trigger: Trigger) -> some View {
         let command = WorkspacePinnedCommand(trigger)
-        return WorkspaceQuickAction(trigger.displayName, symbol: command.canRun ? "bolt.fill" : "bolt",
+        return WorkspaceQuickAction(trigger.displayName, symbol: command.canRun ? "pin.fill" : "pin",
                                     active: command.canRun, keys: command.shortcut,
                                     running: runStates[trigger.id] == .running,
                                     failed: { if case .failed = runStates[trigger.id] { return true }; return false }(),

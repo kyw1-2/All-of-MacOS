@@ -1,9 +1,8 @@
 import AOMCore
 import SwiftUI
 
-// The command field leads, then direct destinations and live status.
-// Keep the full Quick Actions list visible beside recent work, including
-// its drag handles, pinned automations and shortcuts.
+// Commands are separate from destinations: one runs an action immediately,
+// the other navigates. The live status precedes both.
 
 // MARK: - Status line
 
@@ -66,46 +65,23 @@ struct WorkspaceDestinationKey: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMColor.text)
-                .padding(.horizontal, AOMSpace.rowInset)
-                .frame(minHeight: AOMSize.rowStandard)
-                .fixedSize()
-        }
-        .buttonStyle(WorkspaceKeyButtonStyle())
-    }
-}
-
-private struct WorkspaceKeyButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        WorkspaceKeyBody(configuration: configuration)
-    }
-}
-
-private struct WorkspaceKeyBody: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var hovering = false
-
-    private var fill: Color {
-        configuration.isPressed ? AOMColor.groupPressed : (hovering && isEnabled ? AOMColor.groupHover : AOMColor.group)
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well + AOMSpace.x0_5, style: .continuous)
-        configuration.label
-            .background(fill, in: shape)
-            .overlay {
-                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: symbol)
+                    .frame(width: AOMIcon.row)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.42)
-            .onHover { inside in hovering = inside && isEnabled }
-            .aomAnimation(.hover, value: hovering)
-            .aomAnimation(.hover, value: configuration.isPressed)
+            .font(AOMFont.callout.weight(.medium))
+            .foregroundStyle(AOMColor.text)
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.rowPadding)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .accessibilityLabel("Open \(title)")
     }
 }
 
@@ -221,6 +197,17 @@ struct WorkspaceLinkGrid: View {
 // MARK: - Tool grid
 
 extension WorkspaceHubLayout {
+    /// Keep space for a live verb, symbol and a multi-modifier shortcut.
+    /// Four columns is a ceiling, not a preference to squeeze a fifth in.
+    static func commandColumns(width: CGFloat, count: Int) -> Int {
+        let available = width - 2 * AOMSpace.x1
+        let minimum = AOMSize.toolCardMin + AOMSpace.x5
+        let capacity = (1...4).last { columns in
+            CGFloat(columns) * minimum + CGFloat(columns - 1) * AOMSpace.x2 <= available
+        } ?? 1
+        return max(1, min(capacity, count))
+    }
+
     /// Use a short row when only one item fits. Balance four visible
     /// modules as 2 + 2 instead of leaving a single card on its own.
     static func toolColumns(width: CGFloat, count: Int, singleColumn: Bool) -> Int {
