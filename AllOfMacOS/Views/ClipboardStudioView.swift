@@ -183,7 +183,7 @@ struct ClipboardStudioView: View {
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
                 .padding(.bottom, AOMSpace.x2)
-            filterBar
+            filterBar(count: pending ? nil : entries.count)
             AOMDivider()
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
@@ -463,7 +463,7 @@ struct ClipboardStudioView: View {
 
     /// Whether a search or filter (not the board, which is a place) narrows the library.
     private var isNarrowed: Bool {
-        !search.query.trimmingCharacters(in: .whitespaces).isEmpty || search.kind != nil
+        !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || search.kind != nil
             || search.source != nil || search.recentDays != 0
     }
 
@@ -495,14 +495,18 @@ struct ClipboardStudioView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !search.query.isEmpty {
+        } else if !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             ContentUnavailableView.search(text: search.query)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if isNarrowed {
+            AOMEmptyState("No Items of This Type", systemImage: "line.3.horizontal.decrease",
+                          message: search.board == nil ? "Try another type or clear the filters."
+                              : "Try another type or clear the filters on this pinboard.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            AOMEmptyState(search.board == nil ? "No Items of This Type" : "Pinboard Is Empty", systemImage: "tray",
-                          message: search.board == nil ? "Nothing you copied is of this kind yet."
-                              : "Pin items to this board from their menu.") {
-                Button("Show All Items") { search.query = ""; search.kind = nil; search.board = nil }
+            AOMEmptyState("Pinboard Is Empty", systemImage: "tray",
+                          message: "Pin items to this board from their menu.") {
+                Button("Show All Items") { search.board = nil }
                     .buttonStyle(AOMSoftButtonStyle())
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -864,7 +868,7 @@ struct ClipboardStudioView: View {
                 Button("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled") { ClipboardPanelController.shared.show() }
                 // "History", the page's own word for it; "Recording" is the
                 // screen recorder's (Capture, the status menu).
-                if store.paused {
+                if store.paused && !store.entries.isEmpty {
                     Button("Resume History") {
                         store.resume()
                         showToast("Clipboard history resumed")
@@ -906,90 +910,99 @@ struct ClipboardStudioView: View {
 
     // MARK: - Filter bar (pinboards and kinds — this page's own navigation)
 
-    private var filterBar: some View {
-        HStack(spacing: AOMSpace.x3) {
-            pinboardsBar
-            if store.paused {
-                // Paused is a state (e.6), one click from Resume.
-                Button { store.resume() } label: {
-                    AOMStatusPill("Paused", tone: .neutral, symbol: "pause.circle.fill")
-                }
-                .buttonStyle(.plain)
-                .help("Clipboard history is paused — click to resume")
-                .accessibilityLabel("Clipboard history is paused. Resume")
-            }
-            HStack(spacing: AOMSpace.x0_5) {
-                filterChip("All Types", symbol: "line.3.horizontal.decrease", selected: search.kind == nil, iconOnly: true) {
-                    search.kind = nil
-                }
-                ForEach(ClipboardEntry.Kind.allCases) { kind in
-                    filterChip(kind.displayName, symbol: kind.symbol, selected: search.kind == kind, iconOnly: true) {
-                        search.kind = kind
-                    }
-                }
-            }
-            .padding(AOMSpace.x0_5)
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .fixedSize()
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Clipboard type filter")
-        }
-        .padding(.horizontal, AOMSpace.pageMargin - AOMSpace.x1)
-        .padding(.vertical, AOMSpace.x2)
-        .frame(minHeight: AOMFeatureSize.chip + AOMSpace.x4)
-    }
-
-    private var pinboardsBar: some View {
-        ScrollView(.horizontal) {
+    /// Board navigation and content type are independent. Keep the type names
+    /// visible and the New Pinboard action outside the scrolling board list.
+    private func filterBar(count: Int?) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x2) {
-                filterChip("All Items", count: store.entries.count, symbol: "tray.full", selected: search.board == nil) {
-                    search.board = nil
+                pinboardsBar
+                if store.paused && !store.entries.isEmpty {
+                    Button("Resume History") { store.resume() }
+                        .controlSize(.small)
+                        .fixedSize()
                 }
-                ForEach(store.boards) { board in
-                    let count = boardCounts[board.id] ?? 0
-                    filterChip(board.name, count: count, symbol: "pin", selected: search.board == board.id) {
-                        search.board = search.board == board.id ? nil : board.id
-                    }
-                    .contextMenu {
-                        Button("Delete Pinboard…", role: .destructive) { boardPendingDeletion = board }
-                    }
-                }
-                Button {
-                    presentNewBoard()
-                } label: {
+                Button { presentNewBoard() } label: {
                     Label("New Pinboard", systemImage: "plus")
-                        .font(AOMFont.callout.weight(.medium))
-                        .padding(.horizontal, AOMSpace.x2).frame(height: AOMFeatureSize.chip)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(AOMColor.textSecondary)
+                .controlSize(.small)
+                .fixedSize()
                 .help("Create a pinboard")
             }
+            HStack(spacing: AOMSpace.x2) {
+                AOMScopeBar(items: Self.typeFilters, selection: $search.kind,
+                            accessibilityLabel: "Clipboard type filter", wrapsLabels: true)
+                if isNarrowed {
+                    if let count {
+                        Text(count == 1 ? "1 match" : "\(count.formatted()) matches")
+                            .font(AOMFont.caption.monospacedDigit())
+                            .foregroundStyle(AOMColor.textGuide)
+                            .fixedSize()
+                    }
+                    Button("Clear Filters") { search.clearLibraryFilters() }
+                        .controlSize(.small)
+                        .fixedSize()
+                        .help("Clear the search and filters, keeping the current pinboard")
+                }
+            }
         }
-        .scrollIndicators(.hidden)
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.bottom, AOMSpace.x2)
+    }
+
+    private static let typeFilters: [AOMScopeItem<ClipboardEntry.Kind?>] =
+        [AOMScopeItem<ClipboardEntry.Kind?>(id: nil, title: "All Types", symbol: "line.3.horizontal.decrease")]
+        + ClipboardEntry.Kind.allCases.map { AOMScopeItem(id: Optional($0), title: $0.displayName, symbol: $0.symbol) }
+
+    private var pinboardsBar: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    filterChip("All Items", count: store.entries.count, symbol: "tray.full", selected: search.board == nil) {
+                        search.board = nil
+                    }
+                    .id("all")
+                    ForEach(store.boards) { board in
+                        let count = boardCounts[board.id] ?? 0
+                        filterChip(board.name, count: count, symbol: "pin", selected: search.board == board.id) {
+                            search.board = search.board == board.id ? nil : board.id
+                        }
+                        .id(board.id.uuidString)
+                        .contextMenu {
+                            Button("Delete Pinboard…", role: .destructive) { boardPendingDeletion = board }
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: search.board, initial: true) { _, id in
+                proxy.scrollTo(id?.uuidString ?? "all")
+            }
+            .onChange(of: store.boards.map(\.id)) { _, _ in
+                if let id = search.board { proxy.scrollTo(id.uuidString) }
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 7.32.3: the count sits beside the name in the tertiary colour, as in
+    /// 7.32.3: the count sits beside the name in guide ink, as in
     /// the scope bars elsewhere ("All 12"), not as "Name · 12"; the selected
     /// chip is marked by its plate, so its text stays the label colour.
-    private func filterChip(_ title: String, count: Int? = nil, symbol: String, selected: Bool, iconOnly: Bool = false,
+    private func filterChip(_ title: String, count: Int? = nil, symbol: String, selected: Bool,
                             action: @escaping () -> Void) -> some View {
         let spoken = count.map { "\(title), \($0)" } ?? title
         return Button(action: action) {
             HStack(spacing: AOMSpace.x1) {
                 Label(title, systemImage: symbol)
-                    .labelStyle(ClipboardChipLabelStyle(iconOnly: iconOnly))
-                if let count, !iconOnly {
-                    Text("\(count)").monospacedDigit().foregroundStyle(AOMColor.textTertiary)
+                    .lineLimit(1)
+                if let count {
+                    Text("\(count)").monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 }
             }
             .font(AOMFont.callout.weight(.medium))
-            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+            .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
-            .background(selected ? AOMColor.surface : (iconOnly ? Color.clear : AOMColor.track),
+            .background(selected ? AOMColor.surface : AOMColor.track,
                         in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -1135,17 +1148,6 @@ struct ClipboardStudioView: View {
         case "yellow": return .yellow
         case "green": return .green
         default: return .gray
-        }
-    }
-}
-
-private struct ClipboardChipLabelStyle: LabelStyle {
-    let iconOnly: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            configuration.icon
-            if !iconOnly { configuration.title }
         }
     }
 }

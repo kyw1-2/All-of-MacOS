@@ -108,10 +108,7 @@ struct FocusLengthPicker: View {
     var body: some View {
         let plan = settings.settings.plan
         HStack(spacing: AOMSpace.x3) {
-            Text("Length")
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.textSecondary)
-            Picker("Length", selection: Binding(
+            Picker("Session length", selection: Binding(
                 get: { plan.preset?.id ?? "custom" },
                 set: { id in
                     if let preset = FocusLengthPreset.all.first(where: { $0.id == id }) {
@@ -121,14 +118,16 @@ struct FocusLengthPicker: View {
                     }
                 })) {
                 ForEach(FocusLengthPreset.all) { preset in
-                    Text("\(preset.focusMinutes)m / \(preset.breakMinutes)m").tag(preset.id).accessibilityLabel(preset.accessibilityTitle)
+                    Text(plan.breaksEnabled ? "\(preset.focusMinutes)m / \(preset.breakMinutes)m" : "\(preset.focusMinutes) min")
+                        .tag(preset.id)
+                        .accessibilityLabel(plan.breaksEnabled ? preset.accessibilityTitle : "\(preset.focusMinutes) minutes focus")
                 }
-                Text(plan.preset == nil ? "Custom · \(plan.focusMinutes)m / \(plan.breakMinutes)m" : "Custom…").tag("custom")
+                Text(plan.preset == nil ? "Custom" : "Custom…").tag("custom")
             }
             .aomSegmented()
             .labelsHidden()
             .fixedSize()
-            .help("Focus and break lengths in minutes")
+            .help(plan.breaksEnabled ? "Focus and break lengths in minutes" : "Focus length in minutes")
             .popover(isPresented: $showsCustom, arrowEdge: .bottom) {
                 FocusCustomLengths(session: session, settings: settings)
             }
@@ -137,7 +136,6 @@ struct FocusLengthPicker: View {
                     .buttonStyle(.link)
                     .help("Changes the custom lengths")
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, AOMSpace.x0_5)
     }

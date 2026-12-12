@@ -14,6 +14,7 @@ struct FocusStage: View {
     let ticker: FocusTicker
     @ObservedObject var settings: FocusSettingsStore
     @StateObject private var tick: AOMPageObservation
+    @Environment(\.aomPageActivity) private var pageActivity
 
     init(session: FocusSessionController, ticker: FocusTicker, settings: FocusSettingsStore) {
         self.session = session
@@ -66,27 +67,30 @@ struct FocusStage: View {
                     Button { session.skip() } label: {
                         Label(FocusSessionHeader.skipTitle(run: run, plan: timer.plan), systemImage: "forward.end.fill")
                     }
-                    .help(run.phase == .focus ? "Ends this focus early and starts the break" : "Ends the break and starts the next focus")
+                    .help(run.phase.isBreak ? "Ends the break and starts the next focus"
+                          : (timer.plan.breaksEnabled ? "Ends this focus early and starts the break" : "Ends this focus early"))
                     Button { session.stop() } label: { Label("Stop", systemImage: "stop.fill") }
                         .help("Ends the session; focused minutes stay in the log")
                 }
                 .controlSize(.large)
             } else {
                 phaseLabel("Ready to focus", symbol: "hourglass")
+                FocusLengthPicker(session: session, settings: settings)
                 Text(FocusDurationFormat.countdown(plan.length(of: .focus)))
                     .font(AOMFont.focusStage)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.text)
                     .accessibilityLabel("\(plan.focusMinutes) minutes")
                 // 7.41 (UI/UX review, contrast): the focus and break cycle
                 // measured 3.95:1 on the light stage; guide text holds 4.5:1.
                 Text(FocusSessionHeader.idleDetail(plan: plan))
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .multilineTextAlignment(.center)
+                FocusSchedulePreview(timer: timer, plan: plan, activity: pageActivity)
                 Button { session.start() } label: { Label("Start Focus", systemImage: "play.fill") }
                     .aomPrimaryButton()
                     .controlSize(.large)
                     .aomShortcut(.return, modifiers: [.command])
                     .help("Starts a \(plan.focusMinutes) min focus (⌘↩)")
-                FocusLengthPicker(session: session, settings: settings)
             }
         }
     }
@@ -106,6 +110,63 @@ struct FocusStage: View {
         case .shortBreak: return "cup.and.saucer"
         case .longBreak: return "figure.walk"
         }
+    }
+}
+
+/// Project the same transition as Start on a value copy. This respects the
+/// cycle reset after an absence, a pending long break and the current preset.
+struct FocusSchedule: Equatable {
+    let focusEnd: Date
+    let rest: FocusPhase?
+    let restEnd: Date?
+
+    init?(timer: FocusTimer, plan: FocusPlan, now: Date) {
+        guard timer.isIdle else { return nil }
+        var preview = timer
+        _ = preview.start(plan: plan, at: now)
+        guard let end = preview.nextDeadline else { return nil }
+        focusEnd = end
+        _ = preview.advance(to: end)
+        rest = preview.phase
+        restEnd = preview.nextDeadline
+    }
+}
+
+private struct FocusSchedulePreview: View {
+    let timer: FocusTimer
+    let plan: FocusPlan
+    @ObservedObject var activity: AOMPageActivity
+
+    var body: some View {
+        if activity.isActive {
+            TimelineView(.everyMinute) { context in
+                if let schedule = FocusSchedule(timer: timer, plan: plan, now: context.date) {
+                    HStack(spacing: AOMSpace.x3) {
+                        milestone("Focus until", phase: .focus, end: schedule.focusEnd, now: context.date)
+                        if let rest = schedule.rest, let end = schedule.restEnd {
+                            Image(systemName: "arrow.right")
+                                .foregroundStyle(AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                            milestone(rest == .longBreak ? "Long break until" : "Break until",
+                                      phase: rest, end: end, now: context.date)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private func milestone(_ title: String, phase: FocusPhase, end: Date, now: Date) -> some View {
+        let sameDay = Calendar.current.isDate(end, inSameDayAs: now)
+        return HStack(spacing: AOMSpace.x1) {
+            Image(systemName: FocusStage.symbol(for: phase)).accessibilityHidden(true)
+            Text(title).font(AOMFont.callout)
+            Text(end.formatted(date: sameDay ? .omitted : .abbreviated, time: .shortened))
+                .font(AOMFont.metric)
+                .foregroundStyle(AOMColor.text)
+        }
+        .foregroundStyle(AOMColor.textGuide)
     }
 }
 

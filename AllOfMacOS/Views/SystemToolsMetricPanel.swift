@@ -31,6 +31,8 @@ struct SystemMetricPanel: View {
     private var metric: Metric { Metric(rawValue: metricRaw) ?? .cpu }
 
     var body: some View {
+        let points = metric == .cpu ? SystemCPUChart.points(monitor.snapshot.cpuSamples,
+                                                           now: monitor.snapshot.cpuSampledAt ?? Date()) : []
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(alignment: .firstTextBaseline) {
                 Picker("Metric", selection: $metricRaw) {
@@ -40,13 +42,19 @@ struct SystemMetricPanel: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: AOMSpace.x2)
+                if let range = SystemCPUChart.rangeLabel(points) {
+                    Text(range)
+                        .font(AOMFont.callout.monospacedDigit())
+                        .foregroundStyle(AOMColor.textGuide)
+                        .accessibilityHidden(true) // The chart reads the same range.
+                }
                 Text(reading)
                     .font(AOMFont.metricLarge)
                     .foregroundStyle(AOMColor.text)
                     .contentTransition(.numericText())
             }
             switch metric {
-            case .cpu: cpu
+            case .cpu: cpu(points)
             case .memory: memory
             case .disk: disk
             }
@@ -71,9 +79,7 @@ struct SystemMetricPanel: View {
         }
     }
 
-    @ViewBuilder private var cpu: some View {
-        let now = monitor.snapshot.cpuSampledAt ?? Date()
-        let points = SystemCPUChart.points(monitor.snapshot.cpuSamples, now: now)
+    @ViewBuilder private func cpu(_ points: [SystemCPUChart.Point]) -> some View {
         let runLengths = Dictionary(points.map { ($0.run, 1) }, uniquingKeysWith: +)
         if points.count < 2 {
             AOMInlineEmpty(symbol: "waveform.path.ecg", message: "Collecting the processor's first readings.")
@@ -124,11 +130,10 @@ struct SystemMetricPanel: View {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Self.bar(used, tint: SystemMetricTint.memory(memory.pressureLevel, hue: AOMModule.systemTools.hue))
                 Text("\(Int((used * 100).rounded())) % in use, pressure \(memory.pressure.lowercased())")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
-            .frame(height: Self.chartHeight, alignment: .top)
         } else {
-            AOMInlineEmpty(symbol: "memorychip", message: "Reading the memory in use.").frame(height: Self.chartHeight)
+            AOMInlineEmpty(symbol: "memorychip", message: "Reading the memory in use.")
         }
     }
 
@@ -138,11 +143,10 @@ struct SystemMetricPanel: View {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Self.bar(used, tint: used >= 0.97 ? AOMColor.danger : (used >= 0.9 ? AOMColor.warning : AOMModule.systemTools.hue))
                 Text("\(SystemStatus.size(disk.total - disk.available)) used of \(SystemStatus.size(disk.total))")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
-            .frame(height: Self.chartHeight, alignment: .top)
         } else {
-            AOMInlineEmpty(symbol: "internaldrive", message: "Reading the startup disk.").frame(height: Self.chartHeight)
+            AOMInlineEmpty(symbol: "internaldrive", message: "Reading the startup disk.")
         }
     }
 
@@ -187,6 +191,15 @@ enum SystemCPUChart {
             previousEnd = sample.end
         }
         return points
+    }
+
+    /// Samples only. An unmeasured part of the window never counts as zero.
+    static func rangeLabel(_ points: [Point]) -> String? {
+        guard points.count > 1 else { return nil }
+        let values = points.map(\.percent)
+        guard let low = values.min(), let peak = values.max() else { return nil }
+        let range = "Low \(Int(low.rounded())) %, peak \(Int(peak.rounded())) %"
+        return points.last?.run == 0 ? range : "\(range), with gaps"
     }
 
     /// The chart's period, the readings' span and range, and any gap.

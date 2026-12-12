@@ -41,6 +41,15 @@ final class ClipboardPanelState: ObservableObject {
     @Published var source: String?
     @Published var board: UUID?
     @Published var recentDays = 0
+
+    /// A board is a location. Clearing the search within it must keep it open.
+    func clearLibraryFilters() {
+        query = ""
+        kind = nil
+        source = nil
+        recentDays = 0
+    }
+
     @Published var selected = Set<UUID>()
     @Published var focusedID: UUID?
     @Published var keyboardScrollTarget: UUID?

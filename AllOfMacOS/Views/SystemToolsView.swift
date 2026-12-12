@@ -69,8 +69,7 @@ struct SystemToolsView: View {
                 // bar) instead of a pop-up, so every group is one click away.
                 AOMScopeBar(items: [AOMScopeItem<SystemToolGroup?>(id: nil, title: "All", symbol: "square.grid.2x2")]
                             + SystemToolGroup.allCases.map { AOMScopeItem(id: Optional($0), title: $0.name, symbol: $0.symbol) },
-                            selection: $selectedGroup, accessibilityLabel: "Category")
-                Spacer()
+                            selection: $selectedGroup, accessibilityLabel: "Category", wrapsLabels: true)
                 if selectedGroup != nil || !query.isEmpty {
                     Button("Reset Filters") { selectedGroup = nil; query = "" }
                 }

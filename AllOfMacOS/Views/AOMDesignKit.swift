@@ -262,6 +262,21 @@ struct AOMScopeBar<ID: Hashable>: View {
     let items: [AOMScopeItem<ID>]
     @Binding var selection: ID
     var accessibilityLabel: String = "Filter"
+    /// Pages with room for a second line can keep every choice legible.
+    var wrapsLabels = false
+
+    var body: some View {
+        Group {
+            if wrapsLabels {
+                AOMFlowLayout { chips(compact: false) }
+            } else {
+                singleLine
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityLabel)
+    }
 
     /// Full labels when they fit; then glyph-and-count chips (the selected one
     /// keeps its title, the rest name themselves in a tooltip and to
@@ -269,7 +284,7 @@ struct AOMScopeBar<ID: Hashable>: View {
     /// so a cut-off chip never reads as the last one. 7.38 (review: System
     /// Tools at 980 pt was "All" and ten glyphs): once the chips are glyphs,
     /// a menu at the end lists every choice by name.
-    var body: some View {
+    private var singleLine: some View {
         ViewThatFits(in: .horizontal) {
             row(compact: false)
             HStack(spacing: AOMSpace.x1) {
@@ -288,9 +303,6 @@ struct AOMScopeBar<ID: Hashable>: View {
                 namesMenu
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(accessibilityLabel)
     }
 
     /// Every choice by name and glyph, the current one checked.
@@ -321,16 +333,18 @@ struct AOMScopeBar<ID: Hashable>: View {
     }
 
     private func row(compact: Bool) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            ForEach(items) { item in
-                AOMScopeChip(item: item, selected: item.id == selection,
-                             compact: compact && item.id != selection && (item.symbol != nil || item.dot != nil)) {
-                    selection = item.id
-                }
+        HStack(spacing: AOMSpace.x1) { chips(compact: compact) }
+            .padding(.vertical, 1)
+            .fixedSize()
+    }
+
+    private func chips(compact: Bool) -> some View {
+        ForEach(items) { item in
+            AOMScopeChip(item: item, selected: item.id == selection,
+                         compact: compact && item.id != selection && (item.symbol != nil || item.dot != nil)) {
+                selection = item.id
             }
         }
-        .padding(.vertical, 1)
-        .fixedSize()
     }
 }
 
@@ -367,7 +381,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
                 }
             }
             .font(AOMFont.caption.weight(selected ? .semibold : .medium))
-            .foregroundStyle(selected || hovering ? AOMColor.text : AOMColor.textSecondary)
+            .foregroundStyle(selected || hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
             .background {
