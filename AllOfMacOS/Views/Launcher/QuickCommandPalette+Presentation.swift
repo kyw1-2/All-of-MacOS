@@ -109,9 +109,7 @@ extension QuickCommandPalette {
         // 7.11: kept while hidden — Kill Process stops reading processes, and
         // reads them again (and refreshes everything) when shown as it was.
         .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
-            let visible = note.userInfo?["visible"] as? Bool ?? true
-            if navigation.current == .killProcess { screens.watchProcesses(visible, keepingRows: true) }
-            if visible { sourcesChanged() }
+            launcherVisibilityChanged(note)
         }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in sourcesChanged() }
         // 7.2: the new screens' sources.
@@ -315,6 +313,32 @@ extension QuickCommandPalette {
         } else {
             Color.clear
         }
+    }
+
+    /// A kept panel doesn't get another onAppear. Refresh its sources, but
+    /// only ask for the keyboard on an actual presentation, never a redraw,
+    /// Tab, scope change, IME update or return from an auxiliary window.
+    private func launcherVisibilityChanged(_ note: Notification) {
+        guard host == .launcher else { return }
+        let visible = note.userInfo?["visible"] as? Bool ?? false
+        let kept = note.userInfo?["kept"] as? Bool ?? false
+        if (!visible || kept) && navigation.current == .killProcess {
+            screens.watchProcesses(visible, keepingRows: true)
+        }
+        guard visible else { isFieldFocused = false; return }
+        if kept { sourcesChanged() }
+        guard let window = note.object as? NSPanel, window.isKeyWindow else { return }
+        let editor = window.firstResponder as? NSTextView
+        guard LauncherKeyboardHandoff.canFocusQuery(
+            searchable: navigation.current?.isSearchable != false, actions: showsActions,
+            editing: editor?.isEditable == true || editor?.hasMarkedText() == true,
+            hasSheet: editingQuicklinks || editingLinkRouter || window.attachedSheet != nil || NSApp.modalWindow != nil
+        ) else { return }
+        if let root = window.contentView, let field = LauncherKeyboardHandoff.queryField(in: root),
+           field.currentEditor() == nil {
+            window.makeFirstResponder(field)
+        }
+        isFieldFocused = true
     }
 
     private func appear() {

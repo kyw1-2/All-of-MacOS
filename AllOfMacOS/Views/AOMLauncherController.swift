@@ -45,6 +45,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// 6.8 (Codex review): bumped by every show, so a close animation that
     /// ends after a new open never hides or empties the new panel.
     private var presentation = 0
+    private var keyboardHandoff: LauncherKeyboardHandoff?
+    private var activationObserver: NSObjectProtocol?
+    private var frontObserver: NSObjectProtocol?
+    private var activationExpiry: DispatchWorkItem?
 
     /// 7.11 (Raycast's "Pop to Root Search after 90 seconds"): closed without
     /// running anything — focus moved away, a click outside, Esc, the hotkey —
@@ -105,6 +109,13 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     func toggle() { isVisible ? dismiss(restoringFocus: true) : show() }
 
+    /// Only the global launcher shortcut changes keyboard ownership. An
+    /// invisible row hotkey, menu-bar action or in-app open is not that key.
+    func toggleFromGlobalShortcut() {
+        if isVisible { dismiss(restoringFocus: true) }
+        else { show(initialRoute: nil, globalShortcut: true) }
+    }
+
     /// 6.11: opens straight on a screen (System Tools' Kill Apps…).
     func show(route: PaletteRoute) {
         if isVisible { dismiss(restoringFocus: false) }
@@ -148,7 +159,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func show(initialRoute: PaletteRoute?, runItem: PaletteHotkey? = nil, initialQuery: String? = nil) {
+    private func show(initialRoute: PaletteRoute?, runItem: PaletteHotkey? = nil, initialQuery: String? = nil,
+                      globalShortcut: Bool = false) {
         guard !isVisible, let appState = AppDelegate.current?.appState ?? AppState.current else { return }
         // 7.0: one floating surface at a time — the shelf, the menu bar
         // panel, the switcher or the drop shelf goes before the launcher comes.
@@ -159,15 +171,21 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         hiding = false
         // Raycast's "auto-switch input source": type commands in English.
         // A hotkey's command that never shows the panel leaves it alone.
-        if runItem == nil { PaletteInputSource.switchToEnglish() }
+        if runItem == nil && !globalShortcut { PaletteInputSource.switchToEnglish() }
         let oldTarget = frontApp
         let own = ProcessInfo.processInfo.processIdentifier
-        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != own {
+        let origin = NSWorkspace.shared.frontmostApplication
+        if let front = origin, front.processIdentifier != own {
             previousApp = front
         } else {
             previousApp = PaletteSession.previousApp()
         }
-        let panel = self.panel ?? makePanel()
+        // Capture the target before activating. This helper also puts back
+        // a hidden/covered main window; activation is not a request to open it.
+        if globalShortcut && (!NSApp.isActive || origin?.processIdentifier != own) {
+            AOMOverlayActivation.activateForOverlay()
+        }
+        let panel = panelForOpen(globalShortcut: globalShortcut)
         panelSize = Self.size(fitting: Self.screenUnderPointer()?.visibleFrame ?? CGRect(origin: .zero, size: Self.size))
         teardown?.cancel()
         teardown = nil
@@ -182,6 +200,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             place(panel)
             if let contentHeight { fitContent(contentHeight) }
             panel.alphaValue = 0
+            if globalShortcut {
+                acquireKeyboard(panel, origin: origin?.processIdentifier, kept: true)
+                return
+            }
             if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
             panel.makeKeyAndOrderFront(nil)
             NSAnimationContext.runAnimationGroup { context in
@@ -190,7 +212,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 panel.animator().alphaValue = 1
             }
             watchClicksOutside()
-            NotificationCenter.default.post(name: .aomLauncherVisibility, object: nil, userInfo: ["visible": true])
+            NotificationCenter.default.post(name: .aomLauncherVisibility, object: panel, userInfo: ["visible": true, "kept": true])
             return
         }
         startFresh = false
@@ -210,9 +232,12 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         panel.appearance = AOMLauncherAppearance.shared.shown.appearance
         place(panel)
         panel.alphaValue = 0
-        // A non-activating panel takes the keyboard (and the input method)
-        // while the app in front stays active, as Raycast's and Alfred's do,
-        // so AOM's own window never jumps forward behind the launcher.
+        if globalShortcut {
+            acquireKeyboard(panel, origin: origin?.processIdentifier, kept: false)
+            return
+        }
+        // Other entry points keep their non-activating panel, including
+        // invisible row hotkeys. They do not take over the previous app.
         // `defaults write com.kyw.allofmacos AOMLauncherActivatesApp -bool true`
         // activates AOM as well, should typing ever not reach the panel.
         if activatesForShow || PresetManager.isUIPreview { NSApp.activate(ignoringOtherApps: true) }
@@ -237,6 +262,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             then?(); return
         }
         hiding = true
+        endKeyboardHandoff()
         stopWatchingClicks()
         // 7.8: a theme only tried on in the Theme screen isn't kept.
         AOMLauncherAppearance.shared.preview(nil)
@@ -273,7 +299,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 if restoresInput {
                     // After the app has the keyboard again: switching while the
                     // panel still resigns can change only the menu bar's flag.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { PaletteInputSource.restore() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                        guard self?.presentation == ticket else { return }
+                        PaletteInputSource.restore()
+                    }
                 }
                 if let then {
                     DispatchQueue.main.asyncAfter(deadline: .now() + (target == nil ? 0 : 0.06), execute: then)
@@ -287,6 +316,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// AOM surface is taking over, and a late fade-out completion activating
     /// the old app would steal that surface's keyboard.
     func hideImmediatelyForHandoff() {
+        endKeyboardHandoff()
         overlay.release()
         guard let panel, panel.isVisible else { return }
         // A fade already running ends on an old ticket and does nothing.
@@ -316,9 +346,19 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.panel?.invalidateShadow() }
     }
 
-    private func makePanel() -> AOMLauncherPanel {
+    // The nonactivating style affects keyboard routing at construction.
+    // Never toggle the style on a live/cached panel. A kept shortcut panel
+    // can be reused on the next shortcut, including after a quick dismissal.
+    private func panelForOpen(globalShortcut: Bool) -> AOMLauncherPanel {
+        let style = LauncherKeyboardHandoff.style(globalShortcut: globalShortcut)
+        if let panel {
+            if panel.styleMask.contains(.nonactivatingPanel) == style.contains(.nonactivatingPanel) { return panel }
+            panel.delegate = nil
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
         let panel = AOMLauncherPanel(contentRect: NSRect(origin: .zero, size: Self.size),
-                                     styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+                                     styleMask: style,
                                      backing: .buffered, defer: false)
         panel.isFloatingPanel = true
         panel.level = Self.panelLevel
@@ -333,6 +373,77 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         panel.delegate = self
         self.panel = panel
         return panel
+    }
+
+    /// Order at zero opacity; reveal immediately when the app AND the
+    /// intended panel own the keyboard. No animation or timer gates typing.
+    private func acquireKeyboard(_ panel: AOMLauncherPanel, origin: pid_t?, kept: Bool) {
+        endKeyboardHandoff()
+        let ticket = presentation
+        keyboardHandoff = LauncherKeyboardHandoff(ticket: ticket, origin: origin, kept: kept)
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.advanceKeyboardHandoff(ticket) }
+        }
+        frontObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.advanceKeyboardHandoff(ticket) }
+        }
+        // Activation may be denied with no notification. This is only an
+        // expiry: never retry or raise a window from a delayed callback.
+        let expiry = DispatchWorkItem { [weak self] in self?.advanceKeyboardHandoff(ticket, expired: true) }
+        activationExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: expiry)
+        watchClicksOutside()
+        // Give AppKit a key destination immediately, even while activation
+        // is in flight. If activation chose another AOM window, the handoff
+        // will reassert the intended panel once, not on every key change.
+        panel.makeKeyAndOrderFront(nil)
+        advanceKeyboardHandoff(ticket)
+    }
+
+    private func advanceKeyboardHandoff(_ ticket: Int, expired: Bool = false) {
+        guard let panel, var request = keyboardHandoff, request.ticket == ticket, presentation == ticket else { return }
+        let step = request.step(current: presentation, own: ProcessInfo.processInfo.processIdentifier,
+                                front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                active: NSApp.isActive, ownsKey: panel.isKeyWindow && NSApp.keyWindow === panel,
+                                blocked: hiding || panel.attachedSheet != nil || NSApp.modalWindow != nil,
+                                expired: expired)
+        keyboardHandoff = request
+        switch step {
+        case .wait: return
+        case .makeKey:
+            panel.makeKeyAndOrderFront(nil)
+            advanceKeyboardHandoff(ticket)
+        case .reveal:
+            endKeyboardHandoff()
+            PaletteInputSource.switchToEnglish()
+            panel.contentView?.layoutSubtreeIfNeeded()
+            NotificationCenter.default.post(name: .aomLauncherVisibility, object: panel,
+                                            userInfo: ["visible": true, "kept": request.kept])
+            if presentation == ticket && !hiding { panel.alphaValue = 1 }
+        case .cancel:
+            hideImmediatelyForHandoff()
+        }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let ticket = keyboardHandoff?.ticket, let window = notification.object as? NSWindow,
+              window === panel else { return }
+        // AppKit may publish its key-window pointer after the delegate call.
+        DispatchQueue.main.async { [weak self] in self?.advanceKeyboardHandoff(ticket) }
+    }
+
+    private func endKeyboardHandoff() {
+        keyboardHandoff = nil
+        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
+        if let frontObserver { NSWorkspace.shared.notificationCenter.removeObserver(frontObserver) }
+        activationObserver = nil
+        frontObserver = nil
+        activationExpiry?.cancel()
+        activationExpiry = nil
     }
 
     /// Upper middle of the screen with the pointer (Raycast's place).

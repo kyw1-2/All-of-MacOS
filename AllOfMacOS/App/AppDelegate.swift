@@ -156,7 +156,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview {
             // 6.5: ⌘K from any app (⌥Space unless changed in Settings › Shortcuts).
             MainActor.assumeIsolated {
-                GlobalHotKeyManager.shared.start { AOMLauncherController.shared.toggle() }
+                GlobalHotKeyManager.shared.start { AOMLauncherController.shared.toggleFromGlobalShortcut() }
                 // 7.23: Quick Entry from any app (⌃⌥N unless changed in Settings › Shortcuts).
                 GlobalHotKeyManager.shared.startQuickEntry { QuickEntryController.shared.toggle() }
                 DictationController.shared.refreshShortcut()
