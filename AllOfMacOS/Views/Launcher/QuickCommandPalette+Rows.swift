@@ -56,7 +56,7 @@ extension QuickCommandPalette {
                     TextField("", text: $query, prompt: prompt).accessibilityLabel("Search")
                 }
             }
-                .textFieldStyle(.plain)
+                .textFieldStyle(.plain).focusEffectDisabled()
                 .foregroundStyle(AOMCraftColor.ink)
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))

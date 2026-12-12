@@ -83,7 +83,7 @@ struct AOMFeatureDirectory: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
                 TextField("Filter the tools below — try OCR, volume, or 창 배치", text: $query)
-                    .textFieldStyle(.plain).focused($searchFocused).accessibilityLabel("Find a tool or task")
+                    .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
                         let results = AOMFeatureSearch.results(query: query, group: group)
                         if results.count == 1, let tab = results.first { appState.selectedMainTab = tab }

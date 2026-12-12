@@ -332,7 +332,7 @@ struct ClipboardPanelView: View {
                     TextField("Search Clipboard", text: Binding(
                         get: { ClipboardSearchQuery.editableText(in: state.query) },
                         set: { state.query = ClipboardSearchQuery.updatingEditableText($0, in: state.query) }))
-                        .textFieldStyle(.plain)
+                        .textFieldStyle(.plain).focusEffectDisabled()
                         .font(AOMFont.body)
                         .focused($searchFocused)
                         .frame(width: min(AOMFeatureSize.shelfSearchField.upperBound,

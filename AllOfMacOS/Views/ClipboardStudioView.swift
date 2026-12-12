@@ -724,7 +724,7 @@ struct ClipboardStudioView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 if renamingID == entry.id {
                     TextField("Title", text: $renameText)
-                        .textFieldStyle(.plain)
+                        .textFieldStyle(.plain).focusEffectDisabled()
                         .font(AOMFont.title)
                         .focused($renameFocused)
                         .task(id: renameGeneration.token) { [token = renameGeneration.token] in

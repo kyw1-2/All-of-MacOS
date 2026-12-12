@@ -38,17 +38,10 @@ extension View {
     }
 
     /// The keyboard focus ring for a custom focusable view, in the system
-    /// focus colour, concentric with the view's corners.
+    /// focus colour, concentric with the view's corners. 7.46: only while the
+    /// keyboard drives (`AOMFocusVisibility`) — a click never draws it.
     func aomFocusRing(_ isFocused: Bool, radius: CGFloat = AOMRadius.card) -> some View {
-        overlay {
-            if isFocused {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(AOMColor.focusRing, lineWidth: 3)
-                    .padding(-2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
+        modifier(AOMFocusRingModifier(isFocused: isFocused, radius: radius))
     }
 
     /// The drop-target look: an accent wash under a 2 pt accent ring while a
@@ -730,7 +723,7 @@ struct AOMTokenField: View {
                     AOMTokenPill(token, symbol: symbol?(token)) { remove(token) }
                 }
                 TextField(tokens.isEmpty ? placeholder : "", text: $draft)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .font(AOMFont.body)
                     .focused($focused)
                     .frame(minWidth: 96)

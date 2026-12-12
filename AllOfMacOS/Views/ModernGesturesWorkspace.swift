@@ -933,7 +933,7 @@ struct ModernGesturesWorkspace: View {
                     TextField("Name", text: Binding(get: { memory.name.wrappedValue ?? "" },
                                                     set: { memory.name.wrappedValue = $0 }),
                               prompt: Text(trigger.input.displayName))
-                        .textFieldStyle(.plain)
+                        .textFieldStyle(.plain).focusEffectDisabled()
                         .font(AOMFont.title)
                         .focused($nameFieldFocused)
                         .task(id: visible) {

@@ -197,7 +197,7 @@ struct ClipboardCardView: View, Equatable {
             VStack(alignment: .leading, spacing: 1) {
                 if isEditingTitle {
                     TextField("Title", text: $editedTitle)
-                        .textFieldStyle(.plain).focused($titleFocused)
+                        .textFieldStyle(.plain).focusEffectDisabled().focused($titleFocused)
                         .font(compact ? AOMFont.callout.weight(.semibold) : AOMFont.title)
                         .onSubmit { commitTitle() }.onExitCommand { cancelTitle() }
                         .onChange(of: titleFocused) { _, focused in

@@ -402,7 +402,7 @@ struct MediaHistoryOverlayView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
                 TextField("Search captures", text: $searchQuery)
-                    .focused($searchFocused).textFieldStyle(.plain)
+                    .focused($searchFocused).textFieldStyle(.plain).focusEffectDisabled()
                     .onSubmit {
                         searchFocused = false
                         selectedID = filteredEntries.first?.id

@@ -25,6 +25,7 @@ struct AOMPeakMeterView: View {
 // MARK: - 3. 100% Detent 틱 + 101~400% 앰버 오버드라이브 슬라이더
 
 struct AOMOverdriveSlider: View {
+    @FocusState private var sliderFocused: Bool
     @Binding var value: Double // 0.0 ... 4.0
     let isMuted: Bool
 
@@ -75,6 +76,9 @@ struct AOMOverdriveSlider: View {
             )
         }
         .focusable()
+        .focusEffectDisabled()
+        .focused($sliderFocused)
+        .aomFocusRing(sliderFocused, radius: AOMRadius.control)
         .onMoveCommand { direction in
             switch direction {
             case .left, .down: value = AOMVolumeScale.clamped(AOMVolumeScale.clamped(value) - 0.01)

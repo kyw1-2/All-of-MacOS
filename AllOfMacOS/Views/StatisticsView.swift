@@ -5,6 +5,7 @@ import SwiftUI
 /// Insights: live gesture statistics plus an overview of what is configured,
 /// so the page is informative from the first launch, not a blank chart.
 struct StatisticsView: View {
+    @FocusState private var chartFocused: Bool
     /// Observed through `observation`: GestureStatistics publishes on every
     /// detection, which a hidden Insights page must not render.
     let stats = GestureStatistics.shared
@@ -451,8 +452,11 @@ struct StatisticsView: View {
         }
         .chartXSelection(value: $selectedBucket)
         // 7.36 (spec §08): the keyboard chooses a span too — ←/→ move along
-        // the axis, Esc returns to the whole period.
+        // the axis, Esc returns to the whole period. 7.46: ring for the keyboard only.
         .focusable()
+        .focusEffectDisabled()
+        .focused($chartFocused)
+        .aomFocusRing(chartFocused, radius: AOMRadius.well)
         .onKeyPress(.leftArrow) { moveSelection(-1, in: series) }
         .onKeyPress(.rightArrow) { moveSelection(1, in: series) }
         .onKeyPress(.escape) {

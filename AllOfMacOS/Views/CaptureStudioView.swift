@@ -774,7 +774,9 @@ struct CaptureStudioView: View {
                           message: "No capture matches “\(query)”.") {
                 Button("Clear Search") { query = "" }
                     .focusable()
+                    .focusEffectDisabled()
                     .focused($emptyActionFocused)
+                    .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if history.entries.isEmpty || selectedFilter == .all {
@@ -784,7 +786,9 @@ struct CaptureStudioView: View {
                 Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
                     .buttonStyle(AOMPrimaryButtonStyle())
                     .focusable()
+                    .focusEffectDisabled()
                     .focused($emptyActionFocused)
+                    .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else {
@@ -794,7 +798,9 @@ struct CaptureStudioView: View {
                             : "Captures of this kind appear here.") {
                 Button("Show All") { selectedFilter = .all }
                     .focusable()
+                    .focusEffectDisabled()
                     .focused($emptyActionFocused)
+                    .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         }

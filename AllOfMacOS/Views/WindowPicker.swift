@@ -105,7 +105,7 @@ private struct WindowPickerView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
                 TextField("Search windows", text: $search)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .font(AOMFont.body)
             }
             .padding(AOMSpace.x3)

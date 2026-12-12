@@ -108,7 +108,7 @@ struct BrowseActionsSheet: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                 TextField("Search actions", text: $query)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .accessibilityLabel("Search actions")
                 if !query.isEmpty {
                     Button { query = "" } label: {

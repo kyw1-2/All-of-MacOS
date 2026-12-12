@@ -671,6 +671,7 @@ struct BatchRenameSheet: View {
                 .accessibilityElement(children: .combine)
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .focusEffectDisabled()
             .frame(minHeight: 180)
             HStack {
                 Text(problems > 0 ? "\(problems) name\(problems == 1 ? " needs" : "s need") a change; nothing is renamed until all are fine."

@@ -1602,6 +1602,7 @@ struct AudioChannelStrip: View {
 /// track), with the 100 % line, the fill in the accent (amber beyond 100 %),
 /// and VoiceOver's adjustable action in 5 % steps.
 private struct AudioChannelFader: View {
+    @FocusState private var faderFocused: Bool
     @Binding var volume: Double
     let muted: Bool
     /// False while App Audio is off: the fader sets a saved value, drawn quiet.
@@ -1653,7 +1654,10 @@ private struct AudioChannelFader: View {
         // 7.35 (review): the keyboard moves it too — Tab to the fader, then
         // ↑/↓ in 5 % steps (as VoiceOver's increment), Home/End to 0 and 100 %.
         .focusable(isEnabled)
-        .focusEffectDisabled(false)
+        // 7.46: AOM's ring, keyboard-only — a click no longer draws the system ring.
+        .focusEffectDisabled()
+        .focused($faderFocused)
+        .aomFocusRing(faderFocused, radius: AOMRadius.well)
         .onKeyPress(.upArrow) { step(0.05) }
         .onKeyPress(.downArrow) { step(-0.05) }
         .onKeyPress(.home) { volume = 0; return .handled }

@@ -303,7 +303,7 @@ struct AOMMenuBarCraftPanel: View {
                 .font(AOMFont.callout.weight(.semibold))
                 .foregroundStyle(AOMCraftColor.inkSecondary)
             TextField("Search commands, icons, copies", text: $query)
-                .textFieldStyle(.plain)
+                .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.body)
                 .focused($searchFocused)
                 .onSubmit(runSelected)

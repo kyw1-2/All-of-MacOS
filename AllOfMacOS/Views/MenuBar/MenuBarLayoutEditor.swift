@@ -110,7 +110,7 @@ struct MenuBarLayoutEditor: View {
             HStack(spacing: AOMSpace.x1) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                 TextField("Find an icon by app or name", text: $findText)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($findFocused)
                     .accessibilityLabel("Find a menu bar icon")
                     .onExitCommand { findText = ""; findFocused = false }
@@ -645,7 +645,7 @@ struct MenuBarItemSettingsList: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                 TextField("Filter apps and icons", text: $filter)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($filterFocused)
                     .accessibilityLabel("Filter apps and menu bar icons")
                     .onExitCommand { filter = "" }

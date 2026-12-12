@@ -93,7 +93,7 @@ struct QuickEntryView: View {
                     .foregroundStyle(AOMColor.textTertiary)
             }
             TextField(placeholder, text: $controller.text, axis: .vertical)
-                .textFieldStyle(.plain)
+                .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.entry)
                 .lineLimit(1...3)
                 .focused($focused)

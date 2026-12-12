@@ -541,7 +541,7 @@ private struct WindowSwitcherView: View {
                 .foregroundStyle(AOMColor.textSecondary)
                 .accessibilityHidden(true)
             TextField("Type to search windows", text: $controller.query)
-                .textFieldStyle(.plain)
+                .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.body)
                 .focused($searchFocused)
                 .accessibilityLabel("Search windows")

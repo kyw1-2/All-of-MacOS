@@ -433,6 +433,7 @@ struct CleanupReviewContent: View {
                 }
             }
             .listStyle(.bordered(alternatesRowBackgrounds: !review.groupsByNote))
+            .focusEffectDisabled()
             .frame(minHeight: 240)
             HStack(spacing: AOMSpace.x2) {
                 if review.allowsTrash {
@@ -507,6 +508,7 @@ struct ProcessReviewSheet: View {
                 .help(row.detail)
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .focusEffectDisabled()
             .frame(minHeight: 160)
             HStack {
                 AOMFootnote("Quit sends SIGTERM; other users' processes stay", detail: "Quit asks the process to stop (SIGTERM). Processes of other users can't be stopped from here.")
