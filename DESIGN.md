@@ -20,6 +20,39 @@ stations beside the sections, a mark and Large Title on every page, a black plat
 found it "too unpretty again", and the reports name exactly that — identity colour used as decoration, every page
 opening like an introduction.
 
+## 7.46 — Calm canvas, real objects (wins where older text disagrees)
+
+**Why.** The owner: "a blue border on everything I click, and the whole app reads as AI slop" — the bar is Paste and
+CleanShot X. The Oracle reports name the same tells: every page the same card rhythm (모든 페이지가 같은 카드 리듬),
+screens that fill a template (템플릿을 채운 화면), wireframe look (와이어프레임처럼 보인다), colour as decoration
+(색이 장식). Sources: `PASTE-UIUX-SPEC.md`, `CLEANSHOT-UIUX-SPEC.md` (Oracle `/data/work/rea/design-apps`), the
+7.21 report §5, Apple HIG (focus and selection, materials, sidebars), and the four Apple design skills
+(dickwu apple-design-skill, twostraws SwiftUI skill, heyimjames macOS design, rshankras Apple skills).
+
+**Rules.**
+1. *Content first.* A tool page opens on its content — the clips, the captures, the rules, the mixer — not on a
+   sentence about the tool. The header is one line: the page name, its state as a switch or a pill, and at most
+   three controls. A sentence that explains the tool lives behind ⓘ, not under the title.
+2. *Two surfaces, no more.* **Groups** (settings rows, lists, a form) sit on a soft fill with no edge
+   (`AOMColor.group`: black 3.5 % in Light, white 5.5 % in Dark), radius `AOMRadius.card`. **Objects** (a clip, a
+   capture, a tile, a device) are cards of their own: `AOMColor.raised`, a 0.5 pt hairline, a soft shadow that
+   deepens on hover, radius `AOMRadius.object` (14). A group never holds a card that holds a group.
+3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
+   that are visibly lighter. Never three equal cards in a row as decoration.
+4. *Colour means one thing.* Identity hue: the sidebar glyph and the object's own source (a clip's app colour, a
+   pinboard dot). Accent: the one primary action and the selection. Status: pills with words. Nothing else is
+   coloured — no tinted section backgrounds, no coloured icon tiles in content.
+5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 3 pt accent ring outside its edge
+   (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
+   focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
+   the system's own ring unless they sit in a rounded bar, which then shows focus on the bar.
+6. *Quiet interaction.* Hover is a 5 % fill, press 10 %, 0.12 s ease-out; no scale on rows or cards; objects lift
+   (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
+7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
+   verbs. No "is on" sentences as titles, no helper line under every row.
+8. *Sidebar like the system's.* `List(.sidebar)` rows with an SF Symbol in the tool's hue (no tile behind it),
+   white on the selected row; the window's own translucency; no custom fill.
+
 ## Palette
 
 | Role | Token | Use |
