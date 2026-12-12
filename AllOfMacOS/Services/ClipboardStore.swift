@@ -1248,7 +1248,9 @@ final class ClipboardStore: ObservableObject {
     func flushForQuit() {
         saveTask?.cancel()
         saveTask = nil
-        guard storageWritable, !isLoading, pendingSave else { return }
+        // A debounced save already writing (it cleared pendingSave and awaits
+        // the queue) must land too: wait for it before the process exits.
+        guard storageWritable, !isLoading, pendingSave else { queue.sync {}; return }
         pendingSave = false
         let document = Document(entries: entries, boards: boards)
         let directory = directory
