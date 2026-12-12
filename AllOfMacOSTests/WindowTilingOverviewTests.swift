@@ -49,6 +49,26 @@ final class WindowTilingOverviewTests: XCTestCase {
         XCTAssertNil(WindowTilingOverview.inspectorWidth(contentWidth: .nan, displayCount: 1))
     }
 
+    func testExampleZoneDestinationsUseDisplayOrderAndRefuseMissingSources() {
+        let displays = [
+            AOMMonitorInfo(id: 82, name: "Built-in", frame: .zero, visibleFrame: .zero, isMain: true),
+            AOMMonitorInfo(id: 42, name: "Desk", frame: .zero, visibleFrame: .zero, isMain: false)
+        ]
+        func target(_ display: String, from source: Int?) -> Int? {
+            AOMMonitorCanvasGeometry.exampleDestination(display, from: source, monitors: displays)
+        }
+        XCTAssertEqual(target("primary", from: 42), 82)
+        XCTAssertEqual(target("pointer", from: 42), 42)
+        XCTAssertEqual(target("current", from: 82), 82)
+        XCTAssertEqual(target("next", from: 82), 42)
+        XCTAssertEqual(target("next", from: 42), 82)
+        XCTAssertNil(target("next", from: 11))
+        XCTAssertNil(target("primary", from: nil))
+        XCTAssertNil(target("unknown", from: 42))
+        XCTAssertNil(AOMMonitorCanvasGeometry.exampleDestination("next", from: 42, monitors: []))
+        XCTAssertEqual(AOMMonitorCanvasGeometry.exampleDestination("next", from: 82, monitors: [displays[0]]), 82)
+    }
+
     func testZoneSetsStaySelectableWithoutADuplicatePicker() {
         XCTAssertNil(WindowTilingOverview.collection(for: []))
         for set in CustomSnapZone.Collection.allCases {

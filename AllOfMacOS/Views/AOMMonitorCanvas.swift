@@ -52,6 +52,18 @@ enum AOMMonitorCanvasGeometry {
                       width: w * visible.width, height: h * visible.height)
     }
 
+    /// Read-only examples assume the window and pointer start on the
+    /// selected display. Use the monitor order, never the screen's numeric ID.
+    static func exampleDestination(_ display: String, from sourceID: Int?, monitors: [AOMMonitorInfo]) -> Int? {
+        guard let source = monitors.firstIndex(where: { $0.id == sourceID }) else { return nil }
+        switch display {
+        case "primary": return monitors.first(where: \.isMain)?.id
+        case "next": return monitors[(source + 1) % monitors.count].id
+        case "pointer", "current": return monitors[source].id
+        default: return nil
+        }
+    }
+
     /// What the menu bar and the Dock take from a display, in points.
     static func reserved(frame: CGRect, visible: CGRect) -> (top: CGFloat, bottom: CGFloat, leading: CGFloat, trailing: CGFloat) {
         (top: max(0, frame.maxY - visible.maxY), bottom: max(0, visible.minY - frame.minY),
@@ -75,6 +87,8 @@ struct AOMMonitorCanvas: View {
     var starters: [CustomSnapZone.Collection] = []
     var onStarter: (CustomSnapZone.Collection) -> Void = { _ in }
     @State private var monitors: [AOMMonitorInfo] = []
+    /// Inspect overlapping zones without replacing the set or moving a window.
+    @State private var previewedZoneID: UUID?
     /// The starter set under the pointer; the empty display outlines it.
     @State private var previewedStarter: CustomSnapZone.Collection? = nil
     /// The starter row's own width, read once it is laid out. A display
@@ -114,14 +128,31 @@ struct AOMMonitorCanvas: View {
     }
 
     var body: some View {
-        AOMSection("Displays", padding: AOMSpace.x3) {
+        let enabled = zones.filter(\.isEnabled)
+        let preview = enabled.first { $0.id == previewedZoneID }
+        let targetID = preview.flatMap {
+            AOMMonitorCanvasGeometry.exampleDestination($0.targetDisplay, from: selectedID, monitors: monitors)
+        }
+        return AOMSection("Displays", padding: AOMSpace.x3) {
+            if !enabled.isEmpty, selected != nil {
+                Picker("Preview zone", selection: Binding<UUID?>(get: { preview?.id }, set: { previewedZoneID = $0 })) {
+                    Text("All zones").tag(UUID?.none)
+                    ForEach(enabled) { zone in Text(zone.name).tag(Optional(zone.id)) }
+                }
+                .pickerStyle(.menu)
+                .controlSize(.small)
+                .labelsHidden()
+                .frame(maxWidth: AOMSize.sidebarMin)
+                .help("Preview a drop from the selected display without moving a window")
+            }
+        } content: {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 GeometryReader { proxy in
                     let placed = AOMMonitorCanvasGeometry.layout(monitors, in: proxy.size, padding: AOMSpace.x2)
                     ZStack(alignment: .topLeading) {
                         if placed.count == monitors.count {
                             ForEach(monitors.indices, id: \.self) { index in
-                                display(monitors[index], placed[index])
+                                display(monitors[index], placed[index], enabled: enabled, preview: preview, targetID: targetID)
                             }
                             // Over the display, not inside it: the display is
                             // one VoiceOver element, and these are buttons.
@@ -138,6 +169,10 @@ struct AOMMonitorCanvas: View {
                 .accessibilityLabel("Display arrangement")
                 if let monitor = selected {
                     details(monitor)
+                    if let preview, let target = monitors.first(where: { $0.id == targetID }) {
+                        AOMInspectorRow("Preview", text: "Dashed drop area, filled destination")
+                            .accessibilityLabel("\(preview.name), drop on \(monitor.name), destination \(target.name)")
+                    }
                 } else {
                     Text(selectedID == nil ? "No displays available." : Self.disconnectedMessage)
                         .font(AOMFont.callout)
@@ -146,6 +181,7 @@ struct AOMMonitorCanvas: View {
             }
         }
         .onAppear { refreshScreens() }
+        .onChange(of: zones) { _, _ in previewedZoneID = nil }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             refreshScreens()
         }
@@ -155,9 +191,9 @@ struct AOMMonitorCanvas: View {
     /// is the selected one, the zones. Everything is laid out relative to the
     /// display, which is then moved into place, so its click area is the
     /// display itself.
-    private func display(_ monitor: AOMMonitorInfo, _ place: AOMMonitorCanvasGeometry.Placed) -> some View {
+    private func display(_ monitor: AOMMonitorInfo, _ place: AOMMonitorCanvasGeometry.Placed,
+                         enabled: [CustomSnapZone], preview: CustomSnapZone?, targetID: Int?) -> some View {
         let isSelected = monitor.id == selected?.id
-        let enabled = zones.filter(\.isEnabled)
         let usable = place.visibleFrame.offsetBy(dx: -place.frame.minX, dy: -place.frame.minY)
         let dock = Self.dockRect(frameSize: place.frame.size, usable: usable)
         return ZStack(alignment: .topLeading) {
@@ -177,7 +213,35 @@ struct AOMMonitorCanvas: View {
                     .frame(width: dock.width, height: dock.height)
                     .offset(x: dock.minX, y: dock.minY)
             }
-            if isSelected {
+            if let preview {
+                if targetID == monitor.id {
+                    let rect = AOMMonitorCanvasGeometry.zone(x: preview.targetX, y: preview.targetY, width: preview.targetWidth,
+                                                             height: preview.targetHeight, in: usable)
+                    Rectangle()
+                        .fill(AOMColor.accent.opacity(0.20))
+                        .overlay { Rectangle().strokeBorder(AOMColor.accent, lineWidth: 1) }
+                        .overlay {
+                            if rect.width >= 64, rect.height >= AOMSize.rowStandard {
+                                Text(preview.name)
+                                    .font(AOMFont.caption.weight(.medium))
+                                    .foregroundStyle(AOMColor.text)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, AOMSpace.x1)
+                            }
+                        }
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .help(preview.name)
+                }
+                if isSelected {
+                    let drop = AOMMonitorCanvasGeometry.zone(x: preview.hotX, y: preview.hotY, width: preview.hotWidth,
+                                                             height: preview.hotHeight, in: usable)
+                    Rectangle()
+                        .strokeBorder(AOMColor.text, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .frame(width: drop.width, height: drop.height)
+                        .offset(x: drop.minX, y: drop.minY)
+                }
+            } else if isSelected {
                 if enabled.isEmpty {
                     emptyZones(in: usable)
                 }
@@ -200,7 +264,7 @@ struct AOMMonitorCanvas: View {
         .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { select(monitor.id) }
-        .focusable()
+        .focusable(monitors.count > 1 || !isSelected)
         .onKeyPress(keys: [.space, .return], phases: .down) { press in
             guard press.modifiers.isEmpty else { return .ignored }
             select(monitor.id)
