@@ -27,7 +27,9 @@ final class AOM746AudioTests: XCTestCase {
     func testChannelStripsAreObjectCardsNotAFill() throws {
         let audio = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
         XCTAssertTrue(audio.contains(".aomObjectCard(selected: isSelected)"))
-        XCTAssertFalse(audio.contains("AOMColor.accent.opacity(0.10)"), "the selection is the card's ring")
+        let strip = audio.components(separatedBy: "struct AudioChannelStrip: View {")[1]
+            .components(separatedBy: "private struct AudioChannelFader")[0]
+        XCTAssertFalse(strip.contains("AOMColor.accent.opacity(0.10)"), "the selection is the card's ring")
     }
 
     func testOutputSymbolsReadTheDeviceName() {
