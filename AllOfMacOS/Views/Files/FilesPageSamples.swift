@@ -45,7 +45,11 @@ enum FilesPageSamples {
     /// the sample selects nothing, as a first visit doesn't, so the page has
     /// its whole width and the inspector stays folded.
     static var preselected: FilesLocationSelection? {
-        enabled && CommandLine.arguments.contains("--aom-preview-files-selection")
+        guard enabled else { return nil }
+        if CommandLine.arguments.contains("--aom-preview-files-missing") {
+            return favorites.last.map(FilesLocationSelection.favorite)
+        }
+        return CommandLine.arguments.contains("--aom-preview-files-selection")
             ? favorites.first.map(FilesLocationSelection.favorite) : nil
     }
     #else

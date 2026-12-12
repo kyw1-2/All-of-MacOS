@@ -14,9 +14,13 @@ enum CapturePreviewSamples {
         PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-sample-data")
     }
 
-    static func seedIfRequested(into history: CaptureHistory) {
-        guard isRequested, !seeded, history.entries.isEmpty, PresetManager.previewDirectory != nil else { return }
+    /// A requested selection may only refer to a sample made in this call.
+    @discardableResult
+    static func seedIfRequested(into history: CaptureHistory) -> UUID? {
+        guard isRequested, !seeded, history.entries.isEmpty, PresetManager.previewDirectory != nil else { return nil }
         seeded = true
+        let selectFirst = CommandLine.arguments.contains("--aom-preview-capture-selection")
+        var selected: UUID?
         let now = Date()
         let samples: [(CaptureKind, String?, CGSize, [CGFloat])] = [
             (.window, "Safari — Apple Developer", CGSize(width: 1280, height: 800), [0.20, 0.45, 0.85]),
@@ -35,12 +39,16 @@ enum CapturePreviewSamples {
         // Oldest first, so the newest ends up at the top of the library.
         for (index, sample) in samples.enumerated().reversed() {
             guard let image = draw(size: sample.2, tint: sample.3, seed: index) else { continue }
+            let title = selectFirst && index == 0
+                ? "프로젝트 검토 회의록 — 다음 릴리즈에서 다시 확인할 항목과 담당자 목록" : sample.1
             let result = CaptureResult(image: image, globalRect: CGRect(origin: .zero, size: sample.2), scale: 1,
-                                       kind: sample.0, windowTitle: sample.1,
+                                       kind: sample.0, windowTitle: title,
                                        capturedAt: now.addingTimeInterval(-Double(index) * 37 * 60))
             let entry = history.add(result, url: nil)
+            if selectFirst && index == 0 { selected = entry.id }
             if index == 1 || index == 6 { history.togglePin(entry) }
         }
+        return selected
     }
 
     /// A gradient with a few window-like blocks: enough structure to read as

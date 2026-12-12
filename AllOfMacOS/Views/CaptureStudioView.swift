@@ -120,7 +120,11 @@ struct CaptureStudioView: View {
         HStack(spacing: 0) {
             pageContent
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-                .task { CapturePreviewSamples.seedIfRequested(into: history) }
+                .task {
+                    if let id = CapturePreviewSamples.seedIfRequested(into: history) {
+                        selectedEntryID = id
+                    }
+                }
 #endif
             if inspectorShown {
                 AOMDivider(axis: .vertical)
@@ -757,6 +761,12 @@ struct CaptureStudioView: View {
                     if let entry = liveSelection(snapshot)?.first { CapturePreviewActions.saveAs(entry) }
                 }
                 .help("Choose where to save the image")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                    guard CapturePreviewSamples.isRequested, CommandLine.arguments.contains("--aom-preview-capture-selection") else { return }
+                    AOMPreviewLayoutReport.note("Capture", ["singleUnsavedSelection": laidOut])
+                }
+#endif
             } else if let file = item.file {
                 Button("Show in Finder") {
                     guard liveSelection(snapshot) != nil else { return }

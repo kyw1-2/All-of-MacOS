@@ -42,3 +42,13 @@ Use isolated data only. This is a fixture contract, not a result.
    preserves the query without arming the first result. Check Increase
    Contrast, Reduce Motion and spoken names. A save completing after an
    edit must not associate the older file with the current pixels.
+
+### Narrow opt-in matrix probe
+
+Use the isolated preview harness, both themes, with
+`--aom-preview-sample-data --aom-preview-tab 4 --aom-preview-activate`
+and `--aom-preview-size 980x652 --aom-preview-capture-selection`.
+The window receipt must include `layout.Capture.singleUnsavedSelection == true`.
+This requires nonzero layout of the Save As button for a synthetic unsaved Korean-titled image.
+It does not prove legibility, unclipped content, keyboard access or execution.
+The default matrix remains unselected. Never trigger real actions in this probe.

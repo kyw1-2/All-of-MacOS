@@ -69,6 +69,13 @@ struct FilesInfoInspector: View {
                     Label("This path is unavailable.", systemImage: "questionmark.folder")
                         .font(AOMFont.callout)
                         .foregroundStyle(AOMColor.warningText)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                        .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                            guard FilesPageSamples.enabled, sampleInfo?.exists == false,
+                                  CommandLine.arguments.contains("--aom-preview-files-missing") else { return }
+                            AOMPreviewLayoutReport.note("Files", ["missingInspector": laidOut])
+                        }
+#endif
                 } else {
                     AOMInspectorRow("Kind", text: info?.kind ?? "…")
                     if let bytes = info?.bytes {
@@ -115,6 +122,7 @@ struct FilesInfoInspector: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         .disabled(!canOpen)
                     Button("Copy Path") {
+                        guard sampleInfo == nil else { return }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(url.path, forType: .string)
                     }

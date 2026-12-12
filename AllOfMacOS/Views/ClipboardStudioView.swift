@@ -360,6 +360,10 @@ struct ClipboardStudioView: View {
             guard !Task.isCancelled, store.entries.isEmpty else { return }
             let samples = AOMWorkbenchPreviewData.clipboard()
             store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+            if CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
+               let sample = samples.entries.dropFirst().first, store.entries.contains(where: { $0.id == sample.id }) {
+                target.selected = sample.id
+            }
         }
 #endif
         .sheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
@@ -519,6 +523,12 @@ struct ClipboardStudioView: View {
                     Label("Add to Paste Stack", systemImage: "square.stack")
                 }
                 .help("Queue this item without pasting or starting collection")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                    guard AOMWorkbenchPreviewData.enabled, CommandLine.arguments.contains("--aom-preview-clipboard-selection") else { return }
+                    AOMPreviewLayoutReport.note("Clipboard", ["selectedActionBar": laidOut])
+                }
+#endif
                 Button {
                     copy(expecting: selected, version: entry.contentVersion)
                 } label: {

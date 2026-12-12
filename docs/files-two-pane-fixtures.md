@@ -36,3 +36,13 @@ a machine just to get an image. These are targets, not recorded passes.
    rows cannot retry another job. A real conflict would go through normal
    review, never automatic replacement. Cancel any confirmation and repeat
    the navigation with large type, Increase Contrast and Reduce Motion.
+
+### Narrow opt-in matrix probe
+
+Use the isolated preview harness, both themes, with
+`--aom-preview-sample-data --aom-preview-tab 11 --aom-preview-activate`
+and `--aom-preview-size 1320x860 --aom-preview-files-missing`.
+The window receipt must include `layout.Files.missingInspector == true`.
+This requires nonzero layout of the unavailable-path warning in the missing sample favorite’s inspector.
+It does not prove legibility, unclipped content, keyboard access or execution.
+The default matrix remains unselected. Never trigger real actions in this probe.

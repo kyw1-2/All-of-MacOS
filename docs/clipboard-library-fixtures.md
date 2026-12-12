@@ -40,3 +40,13 @@ These are acceptance targets, not recorded passes.
    fixture (target: 50 ms query response, smooth 60 Hz scroll). Record
    hardware, test set, timings and omissions rather than infer performance
    from screenshots.
+
+### Narrow opt-in matrix probe
+
+Use the isolated preview harness, both themes, with
+`--aom-preview-sample-data --aom-preview-tab 5 --aom-preview-activate`
+and `--aom-preview-size 980x652 --aom-preview-clipboard-selection`.
+The window receipt must include `layout.Clipboard.selectedActionBar == true`.
+This requires nonzero layout of the Add to Paste Stack button for a synthetic Korean text item.
+It does not prove legibility, unclipped content, keyboard access or execution.
+The default matrix remains unselected. Never trigger real actions in this probe.
