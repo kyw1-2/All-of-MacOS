@@ -429,8 +429,7 @@ struct AOMSidebar: View, Equatable {
             // 7.34 (DESIGN.md, Line colours): each tool's line colour starts
             // here, on a solid mark as System Settings draws its panes, and
             // runs into the page's band and stations.
-            AOMAppIcon(tab, size: AOMIcon.sidebarMark,
-                       active: tab == .gestures ? engineOn : true, style: .solid, colored: true)
+            AOMSidebarGlyph(tab, active: tab == .gestures ? engineOn : true)
         }
         .tag(tab)
         .help(tab.pageShortcutLabel.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle)
@@ -651,6 +650,31 @@ private struct AOMSidebarHeader: View {
     }
 }
 
+/// 7.46 (Paste, System Settings): a sidebar row's mark is the tool's SF Symbol
+/// in the tool's hue, hierarchical, with no tile behind it. White on the
+/// selected row while the window is active (`backgroundProminence`), the
+/// selection's grey otherwise.
+private struct AOMSidebarGlyph: View {
+    let tab: AOMMainTab
+    var active = true
+    @Environment(\.backgroundProminence) private var prominence
+
+    init(_ tab: AOMMainTab, active: Bool = true) {
+        self.tab = tab
+        self.active = active
+    }
+
+    var body: some View {
+        let onSelection = prominence == .increased
+        Image(systemName: tab.identity.outlineSymbol)
+            .imageScale(.large)
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(onSelection ? Color.white : (active ? tab.identity.color : AOMColor.textTertiary))
+            .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The way into ⌘K, drawn like the system's sidebar search field: one
 /// standard 28 pt capsule whose fill and label deepen under the pointer,
 /// aligned with the selection inset of the rows below. Its own view, so
@@ -676,12 +700,17 @@ private struct AOMSidebarSearchButton: View {
                 .foregroundStyle(hovering ? AOMColor.text : AOMColor.textSecondary)
                 .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
                 .frame(height: AOMSize.rowStandard)
-                .background(hovering ? AOMColor.surfaceHover : AOMColor.surface, in: Capsule())
+                // 7.46: a search field, not a pill: a soft well with no edge
+                // (an edge only under Increase Contrast), as the system's field.
+                .background(Color.primary.opacity(hovering ? 0.10 : 0.06),
+                            in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
                 .overlay {
-                    Capsule().strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
-                                           lineWidth: contrast == .increased ? 1 : 0.5)
+                    if contrast == .increased {
+                        RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous)
+                            .strokeBorder(AOMColor.strongLine, lineWidth: 1)
+                    }
                 }
-                .contentShape(Capsule())
+                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
