@@ -16,18 +16,20 @@ struct AOMLauncherField: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        // 7.46 (Raycast, Spotlight): the command field is the page's largest
+        // element — a soft well, no edge, the launcher's shortcut at its end.
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
         Button {
             AOMLauncherController.shared.show()
         } label: {
-            HStack(spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
-                    .font(.title3)
+                    .font(AOMFont.title)
                     .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
-                Text("Run a command, find a clip or open a tool")
-                    .font(.title3)
-                    .foregroundStyle(AOMColor.textSecondary)
+                Text("Search or run anything")
+                    .font(AOMFont.title)
+                    .foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if AOMLauncherShortcut.isRegistered {
@@ -35,10 +37,9 @@ struct AOMLauncherField: View {
                 }
             }
             .padding(.horizontal, AOMSpace.x4)
-            .frame(height: AOMSpace.x10 + AOMSpace.x1)
+            .frame(height: AOMSpace.x10 + AOMSpace.x3)
             .frame(maxWidth: .infinity)
-            .background(hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
-            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .background(hovering ? AOMColor.groupHover : AOMColor.group, in: shape)
             .contentShape(shape)
         }
         .buttonStyle(.plain)

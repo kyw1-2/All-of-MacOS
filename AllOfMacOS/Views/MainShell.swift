@@ -429,7 +429,7 @@ struct AOMSidebar: View, Equatable {
             // 7.34 (DESIGN.md, Line colours): each tool's line colour starts
             // here, on a solid mark as System Settings draws its panes, and
             // runs into the page's band and stations.
-            AOMSidebarGlyph(tab, active: tab == .gestures ? engineOn : true)
+            AOMToolGlyph(tab, active: tab == .gestures ? engineOn : true)
         }
         .tag(tab)
         .help(tab.pageShortcutLabel.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle)
@@ -647,31 +647,6 @@ private struct AOMSidebarHeader: View {
         .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5 + AOMSpace.x1)
         .padding(.top, AOMSpace.x1)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// 7.46 (Paste, System Settings): a sidebar row's mark is the tool's SF Symbol
-/// in the tool's hue, hierarchical, with no tile behind it. White on the
-/// selected row while the window is active (`backgroundProminence`), the
-/// selection's grey otherwise.
-private struct AOMSidebarGlyph: View {
-    let tab: AOMMainTab
-    var active = true
-    @Environment(\.backgroundProminence) private var prominence
-
-    init(_ tab: AOMMainTab, active: Bool = true) {
-        self.tab = tab
-        self.active = active
-    }
-
-    var body: some View {
-        let onSelection = prominence == .increased
-        Image(systemName: tab.identity.outlineSymbol)
-            .imageScale(.large)
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(onSelection ? Color.white : (active ? tab.identity.color : AOMColor.textTertiary))
-            .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
-            .accessibilityHidden(true)
     }
 }
 
