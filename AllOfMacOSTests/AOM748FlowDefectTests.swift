@@ -64,6 +64,20 @@ final class AOM748FlowDefectTests: XCTestCase {
         XCTAssertNil(InputSourcesSettingsModel.missingSourceLabel(for: source.id, in: [source]))
     }
 
+    func testAudioInputPickerDoesNotSubstituteTheFirstMicDuringReconnect() {
+        let first = AudioOutputDevice(id: 7, uid: "builtin", name: "Microphone")
+        let replacement = AudioOutputDevice(id: 9, uid: "usb", name: "Microphone")
+        let empty = AudioInputPickerSnapshot()
+        XCTAssertEqual(empty.unavailableLabel, "No Input Device")
+        XCTAssertEqual(empty.selectedUID, "")
+        let stale = AudioInputPickerSnapshot(devices: [first], currentID: replacement.id)
+        XCTAssertEqual(stale.unavailableLabel, "Current Input Unavailable")
+        XCTAssertEqual(stale.selectedUID, "")
+        let ready = AudioInputPickerSnapshot(devices: [first, replacement], currentID: replacement.id)
+        XCTAssertNil(ready.unavailableLabel)
+        XCTAssertEqual(ready.selectedUID, replacement.uid)
+    }
+
     func testRecordedDropoutWithoutAnOverloadDoesNotGetAnAllClear() {
         let now = Date(timeIntervalSince1970: 2_000_000)
         func gap(_ offset: TimeInterval) -> AudioIncidents.Gap {

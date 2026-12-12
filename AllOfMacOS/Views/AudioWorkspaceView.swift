@@ -877,9 +877,26 @@ private struct OutputEffectsPanel: View {
     }
 }
 
+/// Keep the selection and its tags together. Core Audio may report a new
+/// default while the list still contains the disconnected device.
+struct AudioInputPickerSnapshot: Equatable {
+    let devices: [AudioOutputDevice]
+    let selectedUID: String
+
+    init(devices: [AudioOutputDevice] = [], currentID: AudioOutputDevice.ID? = nil) {
+        self.devices = devices
+        selectedUID = currentID.flatMap { id in devices.first { $0.id == id }?.uid } ?? ""
+    }
+
+    var unavailableLabel: String? {
+        guard selectedUID.isEmpty else { return nil }
+        return devices.isEmpty ? "No Input Device" : "Current Input Unavailable"
+    }
+}
+
 private struct InputDeviceRow: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var devices: [AudioOutputDevice] = []
+    @State private var input = AudioInputPickerSnapshot()
     @State private var volume: Double = 80
     @State private var isMuted = false
     @State private var canAdjustVolume = false
@@ -891,10 +908,18 @@ private struct InputDeviceRow: View {
                 DeviceGlyph(symbol: "mic")
                 DeviceTitle("Input")
                 Picker("Input device", selection: Binding(
-                    get: { currentUID },
-                    set: { uid in AudioOutputService.selectInput(uid: uid); refresh() })) {
-                    ForEach(devices) { Text($0.name).tag($0.uid) }
+                    get: { input.selectedUID },
+                    set: { uid in
+                        guard !uid.isEmpty, uid != input.selectedUID else { return }
+                        AudioOutputService.selectInput(uid: uid)
+                        refresh()
+                    })) {
+                    if let message = input.unavailableLabel {
+                        Text(message).tag("").disabled(true)
+                    }
+                    ForEach(input.devices) { Text($0.name).tag($0.uid) }
                 }
+                .disabled(input.devices.isEmpty)
                 .labelsHidden().fixedSize()
             }
             Spacer(minLength: AOMSpace.x2)
@@ -941,17 +966,12 @@ private struct InputDeviceRow: View {
         }
     }
 
-    private var currentUID: String {
-        guard let id = AudioOutputService.currentInputDeviceID(),
-              let current = devices.first(where: { $0.id == id }) else { return "" }
-        return current.uid
-    }
-
     private func refresh() {
-        devices = AudioOutputService.inputDevices()
+        input = AudioInputPickerSnapshot(devices: AudioOutputService.inputDevices(),
+                                         currentID: AudioOutputService.currentInputDeviceID())
         volume = Double(AudioOutputService.currentInputVolume() ?? 0) * 100
-        canAdjustVolume = AudioOutputService.canAdjustInputVolume()
-        canMute = AudioOutputService.canMuteInput()
+        canAdjustVolume = !input.selectedUID.isEmpty && AudioOutputService.canAdjustInputVolume()
+        canMute = !input.selectedUID.isEmpty && AudioOutputService.canMuteInput()
         isMuted = AudioOutputService.isInputMuted()
     }
 }
