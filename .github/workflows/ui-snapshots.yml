@@ -2,31 +2,85 @@ name: AOM UI snapshots
 
 on:
   push:
-    branches: ['feat/**']
+    branches: ['feat/**', 'ui/**']
+  pull_request:
+    paths:
+      - '.github/workflows/ui-snapshots.yml'
+      - 'scripts/ui-snapshot-*.sh'
+      - 'scripts/ui-snapshot-plan.py'
+      - 'scripts/test_ui_snapshot_plan.py'
   workflow_dispatch:
     inputs:
+      scope:
+        description: 'Full by default; smoke = quick light check; changed = affected previews in both appearances'
+        type: choice
+        options: [full, smoke, changed]
+        default: full
+      base_sha:
+        description: 'Changed only: baseline commit SHA (blank = branch point, or preceding release on main)'
+        default: ''
       sizes:
-        description: 'Window frames (title bar and toolbar included; 980x652 is the smallest)'
-        default: '980x652 1320x860'
+        description: 'Optional frames for full/smoke, e.g. 980x652 1320x860'
+        default: ''
       tabs:
-        description: 'Tab numbers (1-13)'
-        default: '1 2 3 4 5 6 7 8 9 10 11 12 13'
+        description: 'Optional tab numbers (1-13) for full/smoke; none = auxiliary windows only'
+        default: ''
+      extras:
+        description: 'Full/smoke: all (baseline), none, or names, e.g. launcher launcher-results launcher-detail'
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    # PRs and ui/** pushes check the planner on Linux, never automatically
+    # enqueue a Mac. Preserve [snapshots] for opt-in full feature builds.
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ui/') || contains(github.event.head_commit.message, '[snapshots]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tabs: ${{ steps.scope.outputs.tabs }}
+      sizes: ${{ steps.scope.outputs.sizes }}
+      extras: ${{ steps.scope.outputs.extras }}
+      modes: ${{ steps.scope.outputs.modes }}
+      count: ${{ steps.scope.outputs.count }}
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.scope == 'changed' && '0' || '1' }}
+          persist-credentials: false
+      - name: Check snapshot selections without launching AOM
+        run: |
+          bash -n scripts/ui-snapshot-matrix.sh
+          python3 -I scripts/test_ui_snapshot_plan.py
+      - name: Select tabs, auxiliary windows and appearances
+        id: scope
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[snapshots]'))
+        env:
+          SNAPSHOT_SCOPE: ${{ inputs.scope || 'full' }}
+          SNAPSHOT_BASE: ${{ inputs.base_sha }}
+          SNAPSHOT_SIZES: ${{ inputs.sizes }}
+          SNAPSHOT_TABS: ${{ inputs.tabs }}
+          SNAPSHOT_EXTRAS: ${{ inputs.extras }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/ui-snapshot-plan.py | tee "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+          {
+            echo '### UI preview plan (count = app launches)'
+            sed 's/^/- /' "$RUNNER_TEMP/plan"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   snapshots:
-    # On feature branches only when the head commit asks for it.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[snapshots]')
+    needs: plan
+    if: needs.plan.outputs.count != '' && needs.plan.outputs.count != '0'
     runs-on: xcode-27
     timeout-minutes: 60
-    # 7.32: light and dark render on two runners at once (about half the wall
-    # time of one runner drawing all 80 windows in turn).
     strategy:
       fail-fast: false
       matrix:
-        mode: [light, dark]
+        mode: ${{ fromJSON(needs.plan.outputs.modes || '["light"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,8 +109,10 @@ jobs:
         # 7.29 security review (C3): the inputs are passed in the environment;
         # written into the script text, a quote in one ran as shell.
         env:
-          SNAPSHOT_SIZES: ${{ inputs.sizes || '980x652 1320x860' }}
-          SNAPSHOT_TABS: ${{ inputs.tabs || '1 2 3 4 5 6 7 8 9 10 11 12 13' }}
+          SNAPSHOT_SIZES: ${{ needs.plan.outputs.sizes }}
+          SNAPSHOT_TABS: ${{ needs.plan.outputs.tabs }}
+          SNAPSHOT_EXTRAS: ${{ needs.plan.outputs.extras }}
+          SNAPSHOT_SCOPE: ${{ needs.plan.outputs.scope }}
           SNAPSHOT_MODES: ${{ matrix.mode }}
         run: |
           BIN="$(swift build --show-bin-path)/AllOfMacOS"

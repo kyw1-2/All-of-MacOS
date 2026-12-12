@@ -158,6 +158,9 @@ struct AOMLauncherFooterBar: View {
     /// 7.36 (§15): what Return does, in words, in place of the path; the
     /// primary button is then its key alone.
     var subject: (verb: String, target: String)? = nil
+    /// At root the highlighted row already names the target. Keep it in the
+    /// button's accessibility label, but show the action beside its key.
+    var compactSubject = false
     let primaryTitle: String?
     var primaryDestructive = false
     var primaryKeys = "↩"
@@ -171,11 +174,16 @@ struct AOMLauncherFooterBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: breadcrumbSymbol)
+                Image(systemName: compactSubject ? "arrow.up.arrow.down" : breadcrumbSymbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
-                if let subject, status == nil {
+                if compactSubject {
+                    Text("Navigate")
+                        .font(.callout)
+                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .accessibilityLabel("Navigate with the up and down arrow keys")
+                } else if let subject, status == nil {
                     Text(subject.verb)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(AOMCraftColor.ink)
@@ -207,7 +215,7 @@ struct AOMLauncherFooterBar: View {
             } else if let primaryTitle {
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: 6) {
-                        if subject == nil || primaryDestructive {
+                        if compactSubject || subject == nil || primaryDestructive {
                             Text(primaryTitle)
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)

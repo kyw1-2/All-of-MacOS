@@ -45,8 +45,8 @@ extension QuickCommandPalette {
             }
             // 7.0: the prompt in launcher ink (the system placeholder is too faint over glass).
             let prompt = Text(navigation.current == .ai && !ai.messages.isEmpty ? "Ask a follow-up…"
-                              : navigation.current?.placeholder ?? "Search apps, commands, menus, files, or calculate…")
-                .foregroundStyle(AOMCraftColor.inkTertiary)
+                              : navigation.current?.placeholder ?? "Search apps, files and commands")
+                .foregroundStyle(AOMCraftColor.inkSecondary)
             Group {
                 // 7.2.2 (audit B11): a script's password argument is typed
                 // into a secure field and never shown.
@@ -61,21 +61,16 @@ extension QuickCommandPalette {
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))
                 .focused($isFieldFocused)
-            if recentFiles.isLoading {
+            if navigation.isRoot, recentFiles.isLoading {
                 // Spotlight is still answering (report 04 §5.5).
-                ProgressView().controlSize(.small).scaleEffect(0.8)
+                ProgressView().controlSize(.small)
                     .accessibilityLabel("Searching files")
             }
             if navigation.current == .ai {
                 // Raycast's model dropdown at the end of the field.
                 AOMAIModelMenu(chat: ai)
             } else if navigation.isRoot {
-                Button(ai.model.title) { push(.aiModels) }
-                    .buttonStyle(.plain).lineLimit(1).help("Choose model (⌘P)")
-                Button("⇥ Ask AI") { quickAsk() }
-                    .buttonStyle(.plain)
-                    .help("Ask the current model using this search")
-                    .accessibilityLabel("Ask AI with Tab")
+                rootSearchControls
             } else if isSearching {
                 Text("\(count) result\(count == 1 ? "" : "s")")
                     .font(AOMFont.caption.monospacedDigit())
@@ -84,6 +79,48 @@ extension QuickCommandPalette {
         }
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: host == .launcher ? PaletteMetrics.launcherSearchHeight : AOMSize.rowDetail)
+    }
+
+    @ViewBuilder
+    private var rootSearchControls: some View {
+        if isSearching {
+            Button { query = ""; isFieldFocused = true } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .frame(width: AOMSize.tokenHeight, height: AOMSize.tokenHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clear search")
+            .help("Clear search (esc)")
+        }
+        if canShowRootPreview {
+            Button {
+                rootPreviewVisible.toggle()
+                showsActions = false
+                isFieldFocused = true
+            } label: {
+                Image(systemName: "sidebar.right")
+                    .foregroundStyle(rootPreviewVisible ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .frame(width: AOMSize.tokenHeight, height: AOMSize.tokenHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("i", modifiers: .command)
+            .accessibilityLabel(rootPreviewVisible ? "Hide details" : "Show details")
+            .help(rootPreviewVisible ? "Hide details (⌘I)" : "Show details (⌘I)")
+        }
+        Button { draftAI() } label: {
+            Label("Ask AI", systemImage: "sparkles")
+                .font(AOMFont.callout.weight(.medium))
+                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .fixedSize()
+                .frame(minHeight: AOMSize.tokenHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Draft a question for \(ai.model.title). Choose model with ⌘P.")
+        .accessibilityHint("Opens a draft with \(ai.model.title) without sending")
     }
 
     /// 6.7: "No search results" and "nothing to list" read differently,
@@ -161,8 +198,8 @@ extension QuickCommandPalette {
                                 .font(AOMFont.caption.weight(.semibold))
                                 .foregroundStyle(AOMCraftColor.inkSecondary)
                                 .padding(.horizontal, AOMSpace.x2)
-                                .padding(.top, index == 0 ? AOMSpace.x1 : AOMSpace.x3)
-                                .padding(.bottom, AOMSpace.x1)
+                                .padding(.top, index == 0 ? 0 : (browsingRoot ? AOMSpace.x1 : AOMSpace.x3))
+                                .padding(.bottom, browsingRoot ? AOMSpace.x0_5 : AOMSpace.x1)
                                 .accessibilityAddTraits(.isHeader)
                         }
                         row(item, selected: item.id == selected?.id, index: index)
@@ -179,6 +216,10 @@ extension QuickCommandPalette {
                     Color.black
                     LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10)
                 }
+            }
+            .onAppear {
+                // Toggling details rebuilds the list; keep the highlighted row on screen.
+                if let id = selected?.id, id != items.first?.id { proxy.scrollTo(id, anchor: nil) }
             }
             .onChange(of: selectedID) { _, id in
                 if let id { proxy.scrollTo(id, anchor: nil) }
@@ -264,7 +305,13 @@ extension QuickCommandPalette {
 
     @ViewBuilder
     func badge(_ item: PaletteItem, selected: Bool) -> some View {
-        if let glyph = item.glyph {
+        if item.section == .recent {
+            Image(systemName: item.icon)
+                .font(AOMFont.body.weight(.medium))
+                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .frame(width: PaletteMetrics.rowBadge)
+                .accessibilityHidden(true)
+        } else if let glyph = item.glyph {
             // 7.2: an emoji is its own badge, drawn large (report 05 §4).
             Text(glyph)
                 .font(.system(size: PaletteMetrics.rowBadge * 0.86))
@@ -335,6 +382,13 @@ extension QuickCommandPalette {
         }
     }
 
+    private var browsingRoot: Bool { host == .launcher && navigation.isRoot && !isSearching }
+
+    /// Allow for section headers without shrinking the text or flattening density preferences.
+    static func resultHeight(rowHeight: CGFloat, browsing: Bool) -> CGFloat {
+        browsing ? max(30, rowHeight - AOMSpace.x2) : rowHeight
+    }
+
     private func standardRow(_ item: PaletteItem, selected: Bool, quickRun: Int? = nil) -> some View {
         // 7.0: Raycast's neutral selection — the row's colours stay, so the
         // subtitle and keys read the same selected or not.
@@ -354,7 +408,7 @@ extension QuickCommandPalette {
                 .lineLimit(1)
                 .layoutPriority(1)
             // Beside a detail pane the row is the title alone (Raycast's List).
-            if !showsDetailPane {
+            if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
                 Text(item.subtitle)
                     .font(.callout)
                     .foregroundStyle(AOMCraftColor.inkSecondary)
@@ -363,11 +417,19 @@ extension QuickCommandPalette {
             }
             Spacer(minLength: AOMSpace.x2)
             if let accessory = item.accessory {
+                // State such as Off or Protected is more important than a category.
                 Text(accessory)
                     .font(.subheadline)
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .foregroundStyle(AOMCraftColor.inkSecondary)
                     .lineLimit(1)
-            } else if isSearching, navigation.isRoot, item.placement == .ranked, !item.pushes {
+                    .layoutPriority(1)
+            } else if item.section == .recent, quickRun == nil {
+                Text(item.subtitle)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .lineLimit(1)
+            } else if isSearching, navigation.isRoot, !showsDetailPane,
+                      item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
                 Text(sectionTitle(item.section))
                     .font(.subheadline)
                     .foregroundStyle(AOMCraftColor.inkTertiary)
@@ -383,7 +445,7 @@ extension QuickCommandPalette {
                     }
                 }
             }
-            if item.pushes {
+            if item.pushes, quickRun == nil, item.shortcut == nil, item.accessory == nil {
                 // Raycast: a command that opens a screen.
                 Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.semibold))
@@ -392,7 +454,7 @@ extension QuickCommandPalette {
             }
         }
         .opacity(item.isDimmed ? 0.55 : 1)
-        .frame(height: PaletteMetrics.rowHeight)
+        .frame(height: Self.resultHeight(rowHeight: PaletteMetrics.rowHeight, browsing: browsingRoot))
     }
 
     /// Raycast's calculator: the question and the answer side by side, large.
@@ -422,10 +484,11 @@ extension QuickCommandPalette {
             breadcrumbSymbol: navigation.current?.symbol ?? "command",
             breadcrumbPath: path,
             subject: subject,
+            compactSubject: navigation.isRoot && status == nil && item?.primary.isDestructive == false,
             primaryTitle: item?.primary.title,
             primaryDestructive: item?.primary.isDestructive ?? false,
             status: status,
-            showsActions: (item.map(panelActions)?.count ?? 0) > 1 && !(item?.isDimmed ?? true),
+            showsActions: hasAdditionalActions(item),
             bindsKeys: false,
             onPrimary: { if let item { perform(item.primary, of: item) } },
             onActionsPanel: { toggleActions(item) })
@@ -445,8 +508,11 @@ extension QuickCommandPalette {
     }
 
     /// Every action of the selected row (⌘K): ↑↓ to move, ↩ to run, esc to close.
-    func actionPanel(_ item: PaletteItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    func actionPanel(_ item: PaletteItem, availableHeight: CGFloat) -> some View {
+        let actions = panelActions(item)
+        let maxHeight = max(AOMSpace.x8, availableHeight - PaletteMetrics.actionBarHeight - AOMSpace.x12)
+        let listHeight = CGFloat(actions.count) * (AOMSpace.x8 + AOMSpace.x0_5)
+        return VStack(alignment: .leading, spacing: 0) {
             Text(item.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AOMCraftColor.inkSecondary)
@@ -454,10 +520,24 @@ extension QuickCommandPalette {
                 .padding(.horizontal, AOMSpace.x3)
                 .padding(.top, AOMSpace.x2 + 2)
                 .padding(.bottom, AOMSpace.x1)
-            ForEach(Array(panelActions(item).enumerated()), id: \.offset) { index, action in
-                actionPanelRow(action, index: index, of: item)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: AOMSpace.x0_5) {
+                        ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                            actionPanelRow(action, index: index, of: item)
+                                .overlay(alignment: .top) {
+                                    if index > 0, actions[index - 1].isDestructive != action.isDestructive {
+                                        AOMDivider().padding(.horizontal, AOMSpace.x3)
+                                    }
+                                }
+                                .id(index)
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: actionIndex) { _, index in proxy.scrollTo(index, anchor: nil) }
             }
-            .padding(.bottom, AOMSpace.x0_5)
+            .frame(height: min(listHeight, maxHeight))
         }
         .padding(.bottom, AOMSpace.x1 + 2)
         .frame(width: PaletteMetrics.actionPanelWidth, alignment: .leading)
@@ -492,11 +572,11 @@ extension QuickCommandPalette {
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x3)
                 if index == 0 { AOMCraftKeycap(text: "↩") }
-                if index == 1 { AOMCraftKeycap(text: "⌘↩") }
+                if index == 1, !item.secondaries.isEmpty { AOMCraftKeycap(text: "⌘↩") }
                 if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
             }
             .padding(.horizontal, AOMSpace.x2 + 2)
-            .frame(height: 32)
+            .frame(height: AOMSpace.x8)
             .background(isCurrent ? launcherSelection : .clear,
                         in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
             .contentShape(Rectangle())

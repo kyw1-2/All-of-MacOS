@@ -51,10 +51,10 @@ extension QuickCommandPalette {
             if !event.isARepeat { if showsActions { showsActions = false } else { pop() } }
             return true
         }
-        if event.keyCode == 48, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift {
+        // At the root, Tab and Shift-Tab belong to the native focus chain.
+        if event.keyCode == 48, !navigation.isRoot, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift {
             guard !event.isARepeat else { return true }
             let backwards = mods == .shift
-            if navigation.isRoot { guard !backwards else { return false }; quickAsk(); return true }
             if navigation.current == .ai { guard !backwards else { return false }; nextModel(); return true }
             if navigation.current == .clipboard { cycleClipboardFilter(backwards: backwards); return true }
             if case .tool(.brew(let tab, _))? = navigation.current { cycleBrewTab(from: tab, backwards: backwards); return true }

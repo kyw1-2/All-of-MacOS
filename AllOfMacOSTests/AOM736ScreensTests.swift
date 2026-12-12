@@ -114,10 +114,41 @@ final class AOM736ScreensTests: XCTestCase {
     func testReturnWhileComposingOnlyCommits() throws {
         let presentation = try String(contentsOf: Self.app.appendingPathComponent("Views/Launcher/QuickCommandPalette+Presentation.swift"),
                                       encoding: .utf8)
-        let returnHandler = try XCTUnwrap(presentation.components(separatedBy: ".onKeyPress(.return, phases: .down)").last)
-        let guardLine = try XCTUnwrap(returnHandler.range(of: "hasMarkedText() == true { return .ignored }"))
-        let killProcess = try XCTUnwrap(returnHandler.range(of: "navigation.current == .killProcess"))
-        XCTAssertLessThan(guardLine.lowerBound, killProcess.lowerBound, "the marked-text check comes first, on every screen")
+        let start = try XCTUnwrap(presentation.range(of: ".onKeyPress(.return, phases: .down)"))
+        let end = try XCTUnwrap(presentation[start.upperBound...].range(of: ".sheet(isPresented:"))
+        let handler = presentation[start.upperBound..<end.lowerBound]
+        let guardLine = try XCTUnwrap(handler.range(of: "hasMarkedText() == true { return .ignored }"))
+        for action in ["Self.blocksRepeatedReturn(on: navigation.current)", "askAI(trimmed)",
+                       "perform(action, of: item)", "perform(item.secondaries.first, of: item)",
+                       "perform(item.primary, of: item)"] {
+            let dispatch = try XCTUnwrap(handler.range(of: action), "missing Return path: \(action)")
+            XCTAssertLessThan(guardLine.lowerBound, dispatch.lowerBound, "commit marked text before \(action)")
+        }
+        XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .killProcess))
+    }
+
+    func testRootSearchKeepsTabForFocusAndComposesBeforeSending() throws {
+        let launcher = Self.app.appendingPathComponent("Views/Launcher")
+        let keys = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Interaction.swift"), encoding: .utf8)
+        let ai = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+AI.swift"), encoding: .utf8)
+        XCTAssertTrue(keys.contains("event.keyCode == 48, !navigation.isRoot"))
+        XCTAssertFalse(keys.contains("askAI("))
+        let start = try XCTUnwrap(ai.range(of: "func draftAI()"))
+        let end = try XCTUnwrap(ai[start.upperBound...].range(of: "func nextModel()"))
+        let draft = ai[start.upperBound..<end.lowerBound]
+        XCTAssertTrue(draft.contains("push(.ai)") && draft.contains("query = draft"))
+        XCTAssertFalse(draft.contains("askAI(") || draft.contains("ai.ask("))
+    }
+
+    func testLauncherDensityAndPreviewEligibility() {
+        for (base, idle) in [(36, 30), (44, 36), (52, 44)] {
+            XCTAssertEqual(QuickCommandPalette.resultHeight(rowHeight: CGFloat(base), browsing: true), CGFloat(idle))
+            XCTAssertEqual(QuickCommandPalette.resultHeight(rowHeight: CGFloat(base), browsing: false), CGFloat(base))
+        }
+        XCTAssertFalse(QuickCommandPalette.supportsRootPreview(width: 599, first: .commands))
+        XCTAssertTrue(QuickCommandPalette.supportsRootPreview(width: 600, first: .commands))
+        XCTAssertFalse(QuickCommandPalette.supportsRootPreview(width: 760, first: nil))
+        XCTAssertFalse(QuickCommandPalette.supportsRootPreview(width: 760, first: .calculator))
     }
 
     // MARK: §16 Menu Bar Panel

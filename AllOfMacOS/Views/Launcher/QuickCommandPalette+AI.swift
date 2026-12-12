@@ -17,8 +17,11 @@ extension QuickCommandPalette {
         ai.ask(question)
     }
 
-    func quickAsk() {
-        if trimmed.isEmpty { push(.ai) } else { askAI(trimmed) }
+    /// Opening the composer is not consent to send a search to a model.
+    func draftAI() {
+        let draft = query
+        push(.ai)
+        query = draft
     }
 
     func nextModel() {

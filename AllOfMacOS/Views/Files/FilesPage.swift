@@ -28,11 +28,15 @@ struct FilesPage: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
-    /// 7.40.2: on only while the Files module runs (Settings › Modules) and
-    /// something of it is turned on.
     private var moduleOn: Bool { modules.isOn(.files) }
-    private var isOn: Bool {
-        moduleOn && (settings.dialogHelper || settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf)
+
+    /// The shelf can still open by button or shortcut with every gesture off.
+    static func headerState(moduleOn: Bool, dialogHelper: Bool, shelfGestures: Bool) -> (title: String, subtitle: String) {
+        guard moduleOn else { return ("Files is off", AOMMainTab.files.subtitle) }
+        if !dialogHelper && !shelfGestures {
+            return ("Drop Shelf is ready", "Shelf gestures and the Open and Save helper are off.")
+        }
+        return ("Files is on", AOMMainTab.files.subtitle)
     }
 
     /// 7.38 (review): the inspector shows what was selected and folds while
@@ -71,11 +75,12 @@ struct FilesPage: View {
     }
 
     private var page: some View {
-        AOMPage {
-            // 7.15 (M01): the toolbar says "Files"; the header says its state.
-            AOMPageHeader(isOn ? "Files is on" : "Files is off", subtitle: AOMMainTab.files.subtitle,
+        let state = Self.headerState(moduleOn: moduleOn, dialogHelper: settings.dialogHelper,
+                                     shelfGestures: settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf)
+        return AOMPage {
+            AOMPageHeader(state.title, subtitle: state.subtitle,
                           help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.",
-                          active: isOn) {
+                          active: moduleOn) {
                 Button {
                     FilesModule.showShelf()
                 } label: {

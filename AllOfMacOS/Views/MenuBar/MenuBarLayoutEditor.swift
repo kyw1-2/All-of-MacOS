@@ -17,6 +17,15 @@ private enum LayoutDrag {
     static let pill = "aom.pill.newItems"
 }
 
+extension AOMMenuShelfItem {
+    /// System extras share one process, but each has its own function.
+    /// Other apps can report long, constantly changing status text in AX.
+    var layoutOwnerName: String { MenuBarSectionStore.systemOwners.contains(ownerBundleID) ? "macOS" : ownerName }
+    @MainActor var layoutLaneName: String {
+        MenuBarSectionStore.systemOwners.contains(ownerBundleID) ? displayName : ownerName
+    }
+}
+
 struct MenuBarLayoutEditor: View {
     @ObservedObject private var model = MenuBarLayoutModel.shared
     @ObservedObject private var modules = AOMModuleSwitches.shared
@@ -122,7 +131,7 @@ struct MenuBarLayoutEditor: View {
                             HStack(spacing: AOMSpace.x2) {
                                 MenuBarItemGlyph(item: entry.item, size: 16)
                                 Text(entry.item.displayName).font(AOMFont.body)
-                                Text(entry.item.ownerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                                Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                                 Spacer(minLength: AOMSpace.x2)
                                 Text(entry.section.title).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                             }
@@ -432,7 +441,7 @@ struct MenuBarLayoutEditor: View {
                         MenuBarItemGlyph(item: entry.item, size: 22)
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(entry.item.displayName).font(AOMFont.headline)
-                            Text(entry.item.ownerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                         }
                         Spacer(minLength: AOMSpace.x2)
                         Button("Rename…") { renaming = entry.id }.controlSize(.small)
@@ -440,7 +449,7 @@ struct MenuBarLayoutEditor: View {
                     }
                     AOMInspectorRow("Section", text: entry.section.title)
                     AOMInspectorRow("Position", text: MenuBarMap.positionText(entry, in: lanes))
-                    if MenuBarNativeHiding.isAvailable {
+                    if MenuBarNativeHiding.isAvailable && !MenuBarSectionStore.systemOwners.contains(entry.item.ownerBundleID) {
                         AOMInspectorRow("Moves with", text: "Every icon of \(entry.item.ownerName) (macOS 27 hides by app)")
                     }
                     if let reason = entry.lockedReason {
@@ -484,12 +493,12 @@ struct MenuBarLayoutEditor: View {
         let sibling = !lit && MenuBarNativeHiding.isAvailable && hoveredApp == entry.item.ownerBundleID
         // 7.32: typed values before the chain (the body took 4.4 s to type-check).
         let fill: Color = lit ? laneInk.opacity(0.16) : (sibling ? laneInk.opacity(0.08) : Color.clear)
-        let helpText: String = "\(entry.item.displayName) — \(entry.item.ownerName)"
+        let helpText: String = "\(entry.item.displayName) — \(entry.item.layoutOwnerName)"
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
         return HStack(spacing: AOMSpace.x1) {
             MenuBarItemPicture(entry: entry, height: 22, ink: laneInk)
             if showNames {
-                Text(entry.item.ownerName)
+                Text(entry.item.layoutLaneName)
                     .font(AOMFont.callout).foregroundStyle(laneInk).lineLimit(1).frame(maxWidth: 116)
                 if entry.lockedReason != nil {
                     Image(systemName: "lock.fill").font(AOMFont.caption).foregroundStyle(laneInk)
@@ -1045,7 +1054,7 @@ enum MenuBarMapCursor {
         let words = fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
         let hits = order(lanes).filter { entry in
-            let haystack = fold(entry.item.displayName + " " + entry.item.ownerName)
+            let haystack = fold(entry.item.displayName + " " + entry.item.layoutOwnerName + " " + entry.item.ownerName)
             return words.allSatisfy { haystack.contains($0) }
         }
         let first = words[0]

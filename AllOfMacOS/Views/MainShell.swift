@@ -283,7 +283,7 @@ struct AOMSidebar: View, Equatable {
                         .buttonStyle(.borderless)
                         .help("Search apps and commands")
                         Spacer(minLength: AOMSpace.x1)
-                        Toggle(engineOn ? "On" : "Paused", isOn: Binding(get: { engineOn }, set: { on in
+                        Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
                             if on != engineOn { appState.toggleGlobalEnabled() }
                         }))
                         .toggleStyle(.switch).controlSize(.mini)

@@ -2,6 +2,10 @@
 # Renders AOM's preview windows with AOM's own renderer (--aom-preview-snapshot),
 # so no Screen Recording permission is needed. Used by .github/workflows/ui-snapshots.yml.
 # usage: scripts/ui-snapshot-matrix.sh <AllOfMacOS binary> <output dir> [sizes] [tabs]
+# SNAPSHOT_EXTRAS defaults to all (baseline). Request launcher-results and
+# launcher-detail explicitly for search fixtures. "none" suppresses previews;
+# use "none" for tabs to capture only auxiliary windows. The Linux plan check
+# sets SNAPSHOT_LIST_ONLY=1 to exercise this same selection without writes.
 #
 # 7.38 (review): a size is the main window's frame, title bar and toolbar
 # included, and a picture is named for the frame it really has. A frame below
@@ -12,12 +16,21 @@ set -u
 BIN="$1"; OUT="$2"
 SIZES="${3:-980x652 1320x860}"
 TABS="${4:-$(seq 1 13)}"
-mkdir -p "$OUT"
+EXTRAS="${SNAPSHOT_EXTRAS:-all}"
+LIST_ONLY="${SNAPSHOT_LIST_ONLY:-0}"
+wants() { [[ "$EXTRAS" = all || " $EXTRAS " = *" $1 "* ]]; }
 DOMAIN=AllOfMacOS
-defaults write "$DOMAIN" AOMHasSeenTutorial -bool true
+SAMPLES=unused
+if [ "$LIST_ONLY" != 1 ]; then
+  mkdir -p "$OUT" || exit 1
+  printf 'scope=%s\nmodes=%s\nsizes=%s\ntabs=%s\nextras=%s\n' \
+    "${SNAPSHOT_SCOPE:-full}" "${SNAPSHOT_MODES:-light dark}" "$SIZES" "$TABS" "$EXTRAS" > "$OUT/plan.txt"
+  defaults write "$DOMAIN" AOMHasSeenTutorial -bool true
+fi
 
-# 7.30: sample files for the tool windows (Archives, Convert Media, Compare Files).
-SAMPLES="$(mktemp -d "${TMPDIR:-/tmp}/AOMSamples-XXXX")"
+if [ "$LIST_ONLY" != 1 ] && { wants tool-archives || wants tool-convert || wants tool-compare; }; then
+SAMPLES="$(mktemp -d "${TMPDIR:-/tmp}/AOMSamples-XXXX")" || exit 1
+trap 'rm -rf "$SAMPLES"' EXIT
 mkdir -p "$SAMPLES/프로젝트/docs" "$SAMPLES/프로젝트/images"
 for i in $(seq 1 18); do printf 'line %s\n' "$i" > "$SAMPLES/프로젝트/docs/노트-$i.txt"; done
 cp /System/Library/Sounds/Glass.aiff "$SAMPLES/프로젝트/images/" 2>/dev/null || true
@@ -26,6 +39,7 @@ seq 1 160 | sed 's/^/let value = /' > "$SAMPLES/before.swift"
 seq 1 160 | sed 's/^/let value = /; 40s/.*/let value = 40 \/\/ changed/; 80,82d; 120a\
 let added = true' > "$SAMPLES/after.swift"
 for s in Glass Ping Submarine; do cp "/System/Library/Sounds/$s.aiff" "$SAMPLES/" 2>/dev/null || true; done
+fi
 
 # 7.35 (P1-11): a shot that captures fewer windows than it needs, or a page
 # that logs a SwiftUI runtime issue, fails the run (named, with the reason);
@@ -34,6 +48,10 @@ for s in Glass Ping Submarine; do cp "/System/Library/Sounds/$s.aiff" "$SAMPLES/
 shot() { # name, extra args...
   local name="$1"; shift
   local need="${MIN_WINDOWS:-1}"
+  if [ "$LIST_ONLY" = 1 ]; then
+    printf '%s %s %s\n' "$name" "$need" "$*"
+    return 0
+  fi
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -53,7 +71,7 @@ shot() { # name, extra args...
     n=$((n+1))
   done
   echo "$name: $n window(s)"
-  check_size "$name"
+  check_size "$name" || echo "$name: invalid window report" >> "$OUT/failures.txt"
   if [ "$n" -lt "$need" ]; then
     echo "$name: $n window(s) captured, $need needed" >> "$OUT/failures.txt"
   fi
@@ -170,41 +188,87 @@ sys.exit(0 if lanes and len(orders) == 1 and counts == [(9, 6, 3)] else 1)
 PY
 }
 
+# Two arbitrary windows aren't evidence that the launcher was visible.
+check_launcher() {
+  python3 -I - "$OUT" "$1" <<'PY_LAUNCHER' || echo "$1: no launcher window" >> "$OUT/failures.txt"
+import json, pathlib, sys
+reports = pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")
+found = any(p.with_suffix(".png").is_file() and json.loads(p.read_text()).get("title") == "All of MacOS Launcher"
+            for p in reports)
+sys.exit(0 if found else 1)
+PY_LAUNCHER
+}
+
 # 7.32: SNAPSHOT_MODES picks the appearances (the workflow runs one per runner).
 for mode in ${SNAPSHOT_MODES:-light dark}; do
-  defaults write "$DOMAIN" AOMAppearance "$mode"
-  for size in $SIZES; do
-    for tab in $TABS; do
-      shot "tab$(printf %02d "$tab")-${size}-${mode}" --aom-preview-size "$size" --aom-preview-tab "$tab" \
-        --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data
+  if [ "$LIST_ONLY" != 1 ]; then defaults write "$DOMAIN" AOMAppearance "$mode"; fi
+  if [ "$TABS" != none ]; then
+    for size in $SIZES; do
+      for tab in $TABS; do
+        shot "tab$(printf %02d "$tab")-${size}-${mode}" --aom-preview-size "$size" --aom-preview-tab "$tab" \
+          --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data
+      done
     done
-  done
-  check_menubar_sample "$mode"
-  MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
-  MIN_WINDOWS=2 shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
-  MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
-  # 7.32: Automation's three panes (list | When→Then | step inspector) with a step inspected.
-  shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \
-    --aom-preview-sample-data --aom-preview-editor-open --aom-preview-step-inspector
-  check_wide "automation-inspector-${mode}" "Automation" list steps inspector
-  # 7.37 (D6): Folder Rules with its inspector open, at 1320 pt.
-  defaults write "$DOMAIN" AOMFolderRulesInspector -bool true
-  shot "folderrules-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 9 --aom-preview-activate \
-    --aom-preview-sample-data
-  defaults delete "$DOMAIN" AOMFolderRulesInspector 2>/dev/null || true
-  check_wide "folderrules-inspector-${mode}" "Folder Rules" list detail inspector
-  # 7.38 (review): Files folds its inspector while nothing is selected (the
-  # tab pictures); here a favorite is selected and the inspector is beside it.
-  shot "files-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 11 --aom-preview-activate \
-    --aom-preview-sample-data --aom-preview-files-selection
-  MIN_WINDOWS=2 shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
-  MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
-  MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
-  check_compare "tool-compare-${mode}"
-  MIN_WINDOWS=2 shot "tool-pdf-empty-${mode}" --aom-preview-file-tool "pdf-empty:sample" --aom-preview-activate
-  MIN_WINDOWS=2 shot "tool-cheat-empty-${mode}" --aom-preview-file-tool "cheat-empty:sample" --aom-preview-activate
-  MIN_WINDOWS=2 shot "tool-twofactor-${mode}" --aom-preview-file-tool "twofactor:sample" --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then check_menubar_sample "$mode"; fi
+  fi
+  if wants settings; then
+    MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
+  fi
+  if wants launcher; then
+    MIN_WINDOWS=2 shot "launcher-${mode}" --aom-preview-launcher --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then check_launcher "launcher-${mode}"; fi
+  fi
+  if [ "$EXTRAS" != all ]; then
+    for state in launcher-results launcher-detail; do
+      wants "$state" || continue
+      args=(--aom-preview-launcher --aom-preview-palette-query window)
+      if [ "$state" = launcher-detail ]; then args+=(--aom-preview-palette-detail); fi
+      MIN_WINDOWS=2 shot "${state}-${mode}" "${args[@]}" --aom-preview-activate
+      if [ "$LIST_ONLY" != 1 ]; then check_launcher "${state}-${mode}"; fi
+    done
+  fi
+  if wants menubarpanel; then
+    MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
+  fi
+  if wants automation-inspector; then
+    shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \
+      --aom-preview-sample-data --aom-preview-editor-open --aom-preview-step-inspector
+    if [ "$LIST_ONLY" != 1 ]; then check_wide "automation-inspector-${mode}" "Automation" list steps inspector; fi
+  fi
+  if wants folderrules-inspector; then
+    if [ "$LIST_ONLY" != 1 ]; then defaults write "$DOMAIN" AOMFolderRulesInspector -bool true; fi
+    shot "folderrules-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 9 --aom-preview-activate \
+      --aom-preview-sample-data
+    if [ "$LIST_ONLY" != 1 ]; then
+      defaults delete "$DOMAIN" AOMFolderRulesInspector 2>/dev/null || true
+      check_wide "folderrules-inspector-${mode}" "Folder Rules" list detail inspector
+    fi
+  fi
+  if wants files-inspector; then
+    shot "files-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 11 --aom-preview-activate \
+      --aom-preview-sample-data --aom-preview-files-selection
+  fi
+  if wants tool-archives; then
+    MIN_WINDOWS=2 shot "tool-archives-${mode}" --aom-preview-file-tool "archives:$SAMPLES/sample.tar.xz" --aom-preview-activate
+  fi
+  if wants tool-convert; then
+    MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
+  fi
+  if wants tool-compare; then
+    MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then check_compare "tool-compare-${mode}"; fi
+  fi
+  if wants tool-pdf-empty; then
+    MIN_WINDOWS=2 shot "tool-pdf-empty-${mode}" --aom-preview-file-tool "pdf-empty:sample" --aom-preview-activate
+  fi
+  if wants tool-cheat-empty; then
+    MIN_WINDOWS=2 shot "tool-cheat-empty-${mode}" --aom-preview-file-tool "cheat-empty:sample" --aom-preview-activate
+  fi
+  if wants tool-twofactor; then
+    MIN_WINDOWS=2 shot "tool-twofactor-${mode}" --aom-preview-file-tool "twofactor:sample" --aom-preview-activate
+  fi
 done
+if [ "$LIST_ONLY" = 1 ]; then exit 0; fi
 defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true
 ls "$OUT" | wc -l
 status=0

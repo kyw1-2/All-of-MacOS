@@ -93,7 +93,7 @@ extension QuickCommandPalette {
               aliases: ["keep awake", "caffeinate", "caffeine", "amphetamine", "잠자기 방지", "카페인"],
               keywords: "sleep timer awake 깨어 있기"),
         .init(id: "ai.screen.ask", route: .ai,
-              subtitle: "Apple Intelligence, Claude, GPT, DeepSeek, local models or your Claude Code · ⇥ asks from any search · AI 질문",
+              subtitle: "Choose a model and write a question · AI 질문",
               aliases: ["ai", "ask", "ask ai", "claude", "claude code", "codex", "chatgpt", "gpt", "deepseek", "ollama",
                         "apple intelligence", "질문", "물어보기", "에이아이"],
               keywords: "llm assistant agent quick ai 클로드 코덱스"),
@@ -884,13 +884,13 @@ extension QuickCommandPalette {
 
     private func fallbackItems() -> [PaletteItem] {
         var items: [PaletteItem] = []
-        // 6.9: Raycast's Quick AI fallback (⇥ does the same from the field).
+        // Only explicitly selecting this row sends the query from root search.
         // 7.41 (UI/UX review L1): built here, listed last (`fallbackOrder`).
         let question = trimmed
         items.append(PaletteItem(id: "fallback.ai", title: "Ask \(ai.model.title) “\(question)”",
-                                 subtitle: "Sends this text to \(ai.model.title) · ⇥", icon: "sparkles", section: .fallback,
+                                 subtitle: "Sends this text to \(ai.model.title)", icon: "sparkles", section: .fallback,
                                  primary: PaletteAction(title: "Ask \(ai.model.title)", symbol: "sparkles", effect: .stay) { askAI(question) },
-                                 placement: .fallback, accessory: "⇥"))
+                                 placement: .fallback))
         if PaletteQuicklinks.match(query, in: quicklinks.links) == nil {
             for keyword in ["g", "n"] {
                 guard let link = quicklinks.links.first(where: { $0.isEnabled && $0.keyword == keyword }),
@@ -997,7 +997,7 @@ extension QuickCommandPalette {
     /// 7.41 (UI/UX review L1): when nothing on this Mac matches, the first
     /// fallback is what Return runs. It searches this Mac (Spotlight in the
     /// launcher); the web searches follow; asking the AI, the one that sends
-    /// the text away, comes last and is chosen with ⇥ or the arrow keys.
+    /// the text away, comes last and must be explicitly selected.
     /// Before, "zzqv91742" left "↩ Ask" as Return's action.
     static func fallbackOrder(_ items: [PaletteItem]) -> [PaletteItem] {
         func rank(_ item: PaletteItem) -> Int {

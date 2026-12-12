@@ -5,6 +5,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Wall clock, not CPU time. Helper work overlaps Swift; do not add the rows.
+checkpoint() {
+    local label="$1" elapsed="$(( SECONDS - $2 ))"
+    echo "==> $label: $elapsed s"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        printf '| %s | %s s |\n' "$label" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
+    fi
+}
+build_start=$SECONDS
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '### Release build (helpers overlap SwiftPM)\n\n| Stage | Wall time |\n|---|---:|\n' >> "$GITHUB_STEP_SUMMARY"
+fi
+
 # SwiftUI macros (@State, @Preview) ship only in the Xcode toolchain; the
 # Command Line Tools toolchain has no libSwiftUIMacros, so a CLT-selected
 # environment fails to compile the Views layer. Prefer Xcode when it is
@@ -53,17 +66,52 @@ iconutil -c icns "$ICON_WORK/AppIcon.iconset" -o "$CONTENTS/Resources/AppIcon.ic
 
 echo "==> Helper tools (in the background)"
 (
+    helper_start=$SECONDS
     "$PWD/XPC/build-runner.sh" "$CONTENTS" "$SIGN_ID"
     bash "$PWD/HardwareHelper/build-helper.sh" "$CONTENTS" "$SIGN_ID"
     bash "$PWD/scripts/bundle-webp.sh" "$CONTENTS" "$SIGN_ID"
     bash "$PWD/scripts/bundle-annotation-preview.sh" "$CONTENTS" "$SIGN_ID"
+    checkpoint "Helpers, extensions and WebP bundling (parallel)" "$helper_start"
 ) > "$SIDE_LOG" 2>&1 &
 SIDE_PID=$!
 
 echo "==> swift build (release; limited parallelism)"
 SCRATCH="${ALLOFMACOS_SCRATCH_PATH:-$PWD/.build}"
-swift build -c release --scratch-path "$SCRATCH" -j "${ALLOFMACOS_BUILD_JOBS:-2}"
+compile_release() {
+    swift build -c release --scratch-path "$SCRATCH" -j "${ALLOFMACOS_BUILD_JOBS:-2}" || return $?
+    # The cache excludes the executable. Even an apparently successful
+    # incremental build must actually recreate a nonempty linked product.
+    BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/AllOfMacOS" || return $?
+    if [ ! -s "$BIN" ] || [ ! -x "$BIN" ]; then
+        echo "SwiftPM did not produce a release executable" >&2
+        return 1
+    fi
+}
+swift_start=$SECONDS
+status=0
+compile_release || status=$?
+if [ "$status" -ne 0 ]; then
+    checkpoint "SwiftPM (failed attempt)" "$swift_start"
+    # A partial or incompatible compiler cache must never supply a product
+    # after a failed build. Only discard this job's dedicated scratch tree.
+    case "${ALLOFMACOS_RELEASE_CACHE:-}" in
+        exact|core-only)
+            if [ "${GITHUB_ACTIONS:-}" != true ] || [ "$SCRATCH" != "$PWD/build/ci-signed-spm" ]; then
+                exit "$status"
+            fi
+            echo "::warning::Warm SwiftPM build failed; retrying once with no restored compiler state."
+            rm -rf "$SCRATCH"
+            swift_start=$SECONDS
+            compile_release
+            checkpoint "SwiftPM (cold retry)" "$swift_start"
+            ;;
+        *) exit "$status" ;;
+    esac
+else
+    checkpoint "SwiftPM (release, including link)" "$swift_start"
+fi
 
+wait_start=$SECONDS
 if ! wait "$SIDE_PID"; then
     SIDE_PID=""
     cat "$SIDE_LOG"
@@ -72,8 +120,8 @@ if ! wait "$SIDE_PID"; then
 fi
 SIDE_PID=""
 cat "$SIDE_LOG"
+checkpoint "Wait for helpers after SwiftPM" "$wait_start"
 
-BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/AllOfMacOS"
 echo "==> App binary"
 cp "$BIN" "$MACOS/$BINARY_NAME"
 # SwiftPM's build records the deployment target (14.0) as the SDK version, so
@@ -93,11 +141,13 @@ fi
 # crash reports), then local symbols are stripped (93 → 34 MB, measured on
 # 7.28.1). AOM looks up no symbol of its own with dlsym, only frameworks'.
 if [ "${ALLOFMACOS_STRIP:-1}" = "1" ]; then
+    symbols_start=$SECONDS
     DSYM_DIR="$PWD/build/dsym"
     rm -rf "$DSYM_DIR"
     mkdir -p "$DSYM_DIR"
     xcrun dsymutil "$MACOS/$BINARY_NAME" -o "$DSYM_DIR/AllOfMacOS.dSYM"
     xcrun strip -x "$MACOS/$BINARY_NAME"
+    checkpoint "dSYM and strip" "$symbols_start"
     echo "==> dSYM at $DSYM_DIR/AllOfMacOS.dSYM; local symbols stripped ($(stat -f %z "$MACOS/$BINARY_NAME") bytes)"
 fi
 
@@ -111,6 +161,7 @@ mkdir -p "$CONTENTS/Resources/Ulanzi"
 ditto "$PWD/Extensions/Ulanzi/com.ulanzi.aom.ulanziPlugin" \
     "$CONTENTS/Resources/Ulanzi/com.ulanzi.aom.ulanziPlugin"
 
+sign_start=$SECONDS
 echo "==> Codesigning with '$SIGN_ID'"
 codesign --force --sign "$SIGN_ID" \
     --entitlements AllOfMacOS/AllOfMacOS.entitlements \
@@ -120,6 +171,8 @@ echo "==> Verifying"
 codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|TeamIdentifier|Authority" || true
 codesign --verify --deep --strict "$APP" 2>&1
 
+checkpoint "App signing and verification" "$sign_start"
+checkpoint "Build and sign total" "$build_start"
 echo "==> Done: $APP"
 echo "    Install separately to avoid overwriting an existing application"
 

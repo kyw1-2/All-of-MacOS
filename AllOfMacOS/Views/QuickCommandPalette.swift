@@ -43,6 +43,7 @@ struct QuickCommandPalette: View {
     @State var query = ""
     @State var selectedID: String?
     @State var showsActions = false
+    @State var rootPreviewVisible = false
     @State var actionIndex = 0
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false

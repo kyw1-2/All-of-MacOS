@@ -326,10 +326,10 @@ struct CaptureStudioView: View {
                                 .lineLimit(3)
                         }
                     } else {
-                        Text("Not saved to a file. Copy it, or set where captures are saved in Capture Settings.")
+                        Text("Not saved to a file.")
                             .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(AOMColor.textGuide)
+                        if !studioView { saveHistoryImage(entry) }
                     }
                 }
                 AOMInspectorSection("Actions") {
@@ -841,6 +841,7 @@ struct CaptureStudioView: View {
         .contextMenu {
             Button("Open & Annotate") { CapturePreviewActions.edit(entry) }
             Button("Copy") { copy(entry) }
+            saveHistoryImage(entry)
             if let url = entry.fileURL {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
@@ -853,6 +854,7 @@ struct CaptureStudioView: View {
         // 7.40: select and preview without the pointer (VO-Space did nothing).
         .accessibilityAction(.default) { selectedEntryID = entry.id; galleryFocused = true }
         .accessibilityAction(named: "Preview") { QuickAccessExpandedPreview.shared.open(entry: entry) }
+        .accessibilityActions { saveHistoryImage(entry) }
     }
 
     private func card(_ entry: CaptureHistoryEntry) -> some View {
@@ -1084,6 +1086,7 @@ private struct CaptureCard: View {
             .accessibilityAction(named: "Copy", onCopy)
             .accessibilityAction(named: isVideo ? "Edit Recording" : "Edit", onEdit)
             .accessibilityAction(named: "Preview", onPreview)
+            .accessibilityActions { saveHistoryImage(entry) }
             .accessibilityAction(named: "Remove from History…", onDelete)
     }
 
@@ -1194,6 +1197,7 @@ private struct CaptureCard: View {
     private var menuItems: some View {
         Button(isVideo ? "Edit Recording" : "Edit", action: onEdit)
         Button("Copy", action: onCopy)
+        saveHistoryImage(entry)
         Button("Preview", action: onPreview)
         Button("Pin to Screen", action: onPin)
         Button("Reopen in Quick Access", action: onRestoreOverlay)
@@ -1304,6 +1308,15 @@ private enum ModuleSettingsSheetMetrics {
 
 // MARK: - Studio subviews (7.34)
 
+/// An unsaved recording has no playable source; never export its poster as an image.
+@MainActor @ViewBuilder
+private func saveHistoryImage(_ entry: CaptureHistoryEntry) -> some View {
+    if entry.fileURL == nil && entry.kind != .videoRecording {
+        Button("Save As…") { CapturePreviewActions.saveAs(entry) }
+            .help("Save this capture to a file")
+    }
+}
+
 /// The stage's full-size pixels and the capture they were decoded for.
 struct CaptureStageImage {
     let id: UUID
@@ -1411,6 +1424,7 @@ private struct CaptureStage: View {
             .labelsHidden()
             .fixedSize()
             .help("Fit (−) the capture, or show it at actual size (=)")
+            saveHistoryImage(entry)
             Button("Copy", action: onCopy)
                 .help("Copy the capture")
             Button("Edit", action: onEdit)

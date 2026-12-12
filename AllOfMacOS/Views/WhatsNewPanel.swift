@@ -29,6 +29,8 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
         // 7.44.0
+        Item(version: "7.44.0", symbol: "magnifyingglass", title: "A Simpler Launcher",
+             detail: "Search results use the full width. Open a preview or choose Ask AI only when you want it; Tab does not send the search.", note: "Changed"),
         Item(version: "7.44.0", symbol: "rectangle.3.group", title: "Everyday Actions in Reach",
              detail: "Workspace gives Quick Actions and active sessions more room and keeps optional suggestions out of Needs Attention.", note: "Changed"),
         Item(version: "7.44.0", symbol: "menubar.rectangle", title: "Arrange Icons or Customize the Panel",
@@ -109,7 +111,7 @@ enum WhatsNew {
              detail: "The stage, the strip and the inspector show the same capture, and VoiceOver names each one by when it was taken and its size.",
              module: .capture, note: "Fixed"),
         Item(version: "7.41.0", symbol: "return", title: "Return Stays on This Mac",
-             detail: "When nothing on this Mac matches, the launcher says so and Return searches your files. Asking the AI is last, with ⇥ or the arrows.",
+             detail: "When nothing on this Mac matches, the launcher says so and Return searches your files. Ask AI is a separate action; use the arrows to select it.",
              note: "New default"),
         Item(version: "7.41.0", symbol: "tray", title: "The Shelf First",
              detail: "Files opens on what is on the Drop Shelf; the ways to open it fold under it.",

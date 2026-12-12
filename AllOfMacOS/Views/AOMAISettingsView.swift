@@ -98,7 +98,7 @@ struct AOMAISettingsView: View {
 
     private var defaults: some View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Ask AI", detail: "⇥ in the launcher asks the model below; ⌘P switches it there too.")
+            AOMSectionTitle("Ask AI", detail: "In the launcher, open Ask AI to draft a question. ⌘P changes the model.")
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 HStack {
                     Text("Model")

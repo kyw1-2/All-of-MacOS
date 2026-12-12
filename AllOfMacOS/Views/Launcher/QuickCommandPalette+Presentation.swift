@@ -45,7 +45,7 @@ extension QuickCommandPalette {
         let size = host == .launcher ? AOMLauncherController.shared.panelSize
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
         // 7.36 (§15): the empty launcher is a small window of recent rows;
-        // typing opens it to the results and the selected row's summary.
+        // typing opens a ranked list. Its summary is opt-in.
         let shownHeight = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight)
         let header = routeHeader
         ZStack {
@@ -60,7 +60,7 @@ extension QuickCommandPalette {
             .frame(width: size.width, height: shownHeight)
             .overlay(alignment: .bottomTrailing) {
                 if showsActions, let selected {
-                    actionPanel(selected)
+                    actionPanel(selected, availableHeight: shownHeight)
                         .padding(.trailing, AOMSpace.x3)
                         .padding(.bottom, PaletteMetrics.actionBarHeight + AOMSpace.x1)
                         // Fades in over the Actions key it belongs to; no scaling (7.0).
@@ -139,6 +139,7 @@ extension QuickCommandPalette {
                 selectedID = nil
             }
             showsActions = false
+            if navigation.isRoot && !isSearching { rootPreviewVisible = false }
             // A confirmation is answered, not searched.
             if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
             queryChanged72()
@@ -209,24 +210,28 @@ extension QuickCommandPalette {
         "\(chat.messages.count)|\(chat.isRunning)|\(chat.lastAnswer == nil)|\(chat.model.key)|\(chat.chatID)|\(chat.pendingScope.summary)|\(chat.historyStart)|\(chat.recentFolders.count)"
     }
 
-    /// 7.0: screens whose rows have something to show beside them. 7.36
-    /// (§15): the typed root search too — the results and, beside them,
-    /// what the selected row is and what Return does with it. Under 600 pt
-    /// the summary folds away and the rows keep their second line.
+    /// Dedicated screens keep their inspector. Root results use the full width
+    /// until the user asks for the selected item's details (⌘I).
     var showsDetailPane: Bool {
         host == .launcher && AOMLauncherController.shared.panelSize.width >= 600
             && (navigation.current == .clipboard || navigation.current == .windowLayouts || showsInfoDetail
-                || showsRootSummary)
+                || (rootPreviewVisible && canShowRootPreview))
     }
 
-    /// A calculator answer keeps the whole width.
-    var showsRootSummary: Bool {
-        navigation.isRoot && isSearching && results.first?.section != .calculator
+    var canShowRootPreview: Bool {
+        guard navigation.isRoot, host == .launcher, isSearching else { return false }
+        return Self.supportsRootPreview(width: AOMLauncherController.shared.panelSize.width,
+                                        first: results.first?.section)
     }
 
-    /// 7.36 (§15): the empty root of the launcher panel, actions closed.
+    static func supportsRootPreview(width: CGFloat, first: Section?) -> Bool {
+        width >= 600 && first != nil && first != .calculator
+    }
+
+    /// The actions popover fits the available height; opening it shouldn't
+    /// move the footer away from the pointer.
     var isCompact: Bool {
-        host == .launcher && navigation.isRoot && !isSearching && !showsActions
+        host == .launcher && navigation.isRoot && !isSearching
     }
 
     /// Pure: the launcher's drawn height — the search field, six and a half
@@ -321,6 +326,7 @@ extension QuickCommandPalette {
         let arguments = ProcessInfo.processInfo.arguments
         if let index = arguments.lastIndex(of: "--aom-preview-palette-query"), arguments.indices.contains(index + 1) {
             query = arguments[index + 1]
+            rootPreviewVisible = arguments.contains("--aom-preview-palette-detail")
         }
         let now = Date()
         recentFiles.showSamples([
@@ -393,11 +399,16 @@ extension QuickCommandPalette {
         }
     }
 
+    func hasAdditionalActions(_ item: PaletteItem?) -> Bool {
+        guard let item, !item.isDimmed, navigation.current != .killProcess else { return false }
+        return panelActions(item).count > 1
+    }
+
     func toggleActions(_ item: PaletteItem?) {
-        // Kill Process has no action menu: ↩ is the only thing a row does (spec §1).
-        guard item != nil, navigation.current != .killProcess else { return }
+        if showsActions { showsActions = false; return }
+        guard hasAdditionalActions(item) else { return }
         actionIndex = 0
-        showsActions.toggle()
+        showsActions = true
     }
 
     func moveSelection(_ offset: Int, in items: [PaletteItem], selected: PaletteItem?) {

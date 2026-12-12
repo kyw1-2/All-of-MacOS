@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Exercise the CI planner and the real matrix's non-rendering enumeration on Linux."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("ui_snapshot_plan", HERE / "ui-snapshot-plan.py")
+PLAN = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PLAN)
+
+
+class SnapshotPlanTests(unittest.TestCase):
+    def enumerate(self, plan):
+        env = dict(os.environ, SNAPSHOT_LIST_ONLY="1", SNAPSHOT_EXTRAS=plan["extras"],
+                   SNAPSHOT_MODES=" ".join(json.loads(plan["modes"])))
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "unused"
+            result = subprocess.run(
+                ["bash", str(HERE / "ui-snapshot-matrix.sh"), "unused", str(out), plan["sizes"], plan["tabs"]],
+                check=True, env=env, capture_output=True, text=True, timeout=10)
+            self.assertFalse(out.exists())
+            self.assertFalse(result.stderr)
+        rows = result.stdout.splitlines()
+        self.assertEqual(len(rows), plan["count"])
+        self.assertEqual(len(set(row.split()[0] for row in rows)), len(rows))
+        return rows
+
+    def test_full_is_still_the_default(self):
+        plan = PLAN.plan({})
+        self.assertEqual(plan["count"], 76)
+        self.assertEqual(plan, PLAN.plan({"SNAPSHOT_EXTRAS": "all"}))
+        rows = self.enumerate(plan)
+        for mode in ("light", "dark"):
+            for name in PLAN.EXTRAS:
+                self.assertTrue(any(row.startswith(f"{name}-{mode} ") for row in rows))
+            self.assertTrue(any(row.startswith(f"tab13-1320x860-{mode} ") for row in rows))
+
+    def test_smoke_does_not_launch_unrelated_tools(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "smoke"})
+        self.assertEqual({row.split()[0] for row in self.enumerate(plan)},
+                         {"tab01-980x652-light", "tab13-980x652-light", "launcher-light", "menubarpanel-light"})
+
+    def test_launchers_are_panels_not_tabs(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
+            "AllOfMacOS/Views/Launcher/QuickCommandPalette+Results.swift",
+            "AllOfMacOS/Services/Palette/PaletteRoutes/PaletteUninstallFlow.swift",
+            "AllOfMacOSTests/AOMLauncherUninstallSafetyTests.swift"])
+        query = " --aom-preview-palette-query window"
+        states = [("launcher", ""), ("launcher-results", query), ("launcher-detail", query + " --aom-preview-palette-detail")]
+        self.assertEqual(self.enumerate(plan),
+                         [f"{state}-{mode} 2 --aom-preview-launcher{flags} --aom-preview-activate"
+                          for mode in ("light", "dark") for state, flags in states])
+        detail = PLAN.plan({"SNAPSHOT_SCOPE": "smoke", "SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "launcher-detail"})
+        self.assertEqual(self.enumerate(detail), [self.enumerate(plan)[2]])
+        mixed = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
+            "AllOfMacOS/Views/MainShell.swift", "AllOfMacOS/Views/Launcher/QuickCommandPalette.swift"])
+        self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 80))
+
+    def test_change_union_and_inspectors(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
+            "AllOfMacOS/Views/Files/FileCompareView.swift", "AllOfMacOS/Views/AutomationRows.swift",
+            "AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift", "docs/readme.md"])
+        self.assertEqual(plan["tabs"], "2 11 13")
+        self.assertEqual(plan["extras"], "menubarpanel automation-inspector files-inspector tool-compare")
+        self.assertEqual(len(self.enumerate(plan)), 20)
+
+    def test_explicit_previews_and_legacy_inputs(self):
+        plan = PLAN.plan({"SNAPSHOT_EXTRAS": "tool-compare", "SNAPSHOT_TABS": "none"})
+        self.assertTrue(all("--aom-preview-file-tool compare:" in row for row in self.enumerate(plan)))
+        legacy = PLAN.plan({"SNAPSHOT_TABS": "4 6", "SNAPSHOT_SIZES": "980x652"})
+        self.assertEqual(len(self.enumerate(legacy)), 28)
+        tabs_only = PLAN.plan({"SNAPSHOT_EXTRAS": "none", "SNAPSHOT_TABS": "4 4"})
+        self.assertEqual(len(self.enumerate(tabs_only)), 4)
+
+    def test_shared_changes_and_unavailable_baselines_preserve_full_checks(self):
+        for paths in [None, ["AllOfMacOS/Views/AOMTokens.swift"], ["Package.swift"], ["unknown/path"],
+                      ["AllOfMacOS/Views/Files/FilesPage.swift", "AllOfMacOS/Views/MainWindow.swift"]]:
+            plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: paths)
+            self.assertEqual((plan["scope"], plan["count"]), ("full-fallback", 76))
+        self.assertEqual(PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: ["docs/guide.md"])["count"], 0)
+
+    def test_reject_unsafe_or_ambiguous_workflow_inputs(self):
+        for env in [{"SNAPSHOT_EXTRAS": "launcher\ncount=0"}, {"SNAPSHOT_TABS": "1; exit"},
+                    {"SNAPSHOT_SIZES": "980x652 ../../unsafe"}, {"SNAPSHOT_TABS": "0"},
+                    {"SNAPSHOT_SCOPE": "changed", "SNAPSHOT_BASE": "--stat"},
+                    {"SNAPSHOT_SCOPE": "changed", "SNAPSHOT_EXTRAS": "none"},
+                    {"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "none"}]:
+            with self.assertRaises(ValueError):
+                PLAN.plan(env)
+
+
+if __name__ == "__main__":
+    unittest.main()

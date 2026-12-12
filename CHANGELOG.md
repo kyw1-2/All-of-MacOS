@@ -1,16 +1,22 @@
-## [7.44.0] - 2026-12-12 — Workspace, menu bar and display controls
+## [7.44.0] - 2026-12-12 — A simpler Launcher, clearer tools and focused UI checks
 
 ### Screens
 
+- **Launcher**: a short search prompt, quieter rows and one column by default leave room for the results. Open the preview only when needed; the footer follows the selected action. Plain Tab does not send a search to AI.
 - **Workspace**: keep everyday destinations beside the launcher when they fit, move Quick Actions up beside recent work on laptop-width windows, and give the tool names room before their charts. Active Sessions gives Focus and clipboard pauses their remaining time. Needs Attention is for repairs; dismissed suggestions can be restored from View.
-- **Menu Bar**: distinguish Hidden from Always Hidden with their own reveal instructions, show scanning and partial results as separate states, and put arranging icons and customizing the AOM panel on separate routes. Keyboard selection follows the visible module and command rows.
+- **Menu Bar**: distinguish Hidden from Always Hidden with their own reveal instructions, show scanning and partial results as separate states, and put arranging icons and customizing the AOM panel on separate routes. Keyboard selection follows the visible module and command rows. System icons show names like Battery or Clock, not their shared process name.
 - **Displays**: show logical size, rendered size and refresh rate separately for the selected display. Brightness exposes the control path and a draft that can be reverted before applying. A changed display or brightness reading invalidates the draft. Picture in Picture names the source display.
 
 ### Safety and Accessibility
 
 - **Launcher Uninstall**: review the app and its checked support files before opening a separate confirmation. Cancel is the default and a held Return cannot advance the review. Nothing queues a move while the scan is running.
-- **Capture Studio**: review the exact capture or history set before removing it. Unsaved captures and kept items are identified, and a changed target cancels the operation. Saved files are not deleted. The filmstrip announces the time and position of each capture.
-- **Files**: VoiceOver no longer offers Open or Quick Look for a missing Drop Shelf file. Favorites still offer Relink.
+- **Capture Studio**: review the exact capture or history set before removing it. Unsaved captures and kept items are identified, and a changed target cancels the operation. Saved files are not deleted. The filmstrip announces the time and position of each capture. Unsaved screenshots offer Save As before they are removed.
+- **Files**: VoiceOver no longer offers Open or Quick Look for a missing Drop Shelf file. Favorites still offer Relink. The header distinguishes a manually opened Drop Shelf from a disabled Files module.
+
+### Build and Verification
+
+- Snapshot runs can select the changed pages and auxiliary windows, or run a small smoke check. Global or unknown changes still get the full matrix.
+- Official releases keep full tests and package verification. The signed build records separate timings and can reuse compatible SwiftPM compiler intermediates from trusted main; it makes a fresh signed app and DMG.
 
 ## [7.43.2] - 2026-12-12 — Clipboard filters by name, Focus shows when it ends, the processor's low and peak
 
