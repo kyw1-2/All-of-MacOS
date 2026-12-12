@@ -17,6 +17,7 @@ import Combine
 /// menu; Show Welcome Again in Help.
 struct AOMMainShell<Content: View>: View {
     @EnvironmentObject var appState: AppState
+    @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
     @Binding var showingCommandPalette: Bool
     @Binding var showLog: Bool
     @Binding var showTouchVisualizer: Bool
@@ -46,11 +47,13 @@ struct AOMMainShell<Content: View>: View {
     }
 
     var body: some View {
+        let launcherKeys = hotKeys.registeredLauncher?.displayString
+            ?? AOMPaletteShortcut.current(appState.currentPreset).displayString
         NavigationSplitView(columnVisibility: columnVisibility) {
             AOMSidebarHost(appState: appState,
                            engineOn: appState.globalEnabled,
                            snappingOn: appState.currentPreset.snappingEnabled,
-                           paletteKeys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
+                           paletteKeys: launcherKeys)
                 .navigationSplitViewColumnWidth(min: AOMSidebarDensity.minimum(compact: compactSidebar),
                                                 ideal: AOMSidebarDensity.ideal(compact: compactSidebar),
                                                 max: AOMSize.sidebarMax)
@@ -107,8 +110,7 @@ struct AOMMainShell<Content: View>: View {
                 }
                 AOMSelectionToolbarItem(
                     appState: appState,
-                    paletteKeys: AOMLauncherShortcut.isRegistered ? AOMLauncherShortcut.current.displayString
-                        : AOMPaletteShortcut.current(appState.currentPreset).displayString,
+                    paletteKeys: launcherKeys,
                     showingCommandPalette: $showingCommandPalette
                 )
                 if showLog || showTouchVisualizer {
@@ -648,11 +650,8 @@ private struct AOMSidebarHeader: View {
 private struct AOMSidebarSearchButton: View {
     let keys: String
     var compact = false
-    @AppStorage(AOMLauncherShortcut.defaultsKey) private var shortcut = AOMLauncherShortcut.optionSpace
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovering = false
-
-    private var shortcutLabel: String { AOMLauncherShortcut.isRegistered ? shortcut.displayString : keys }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well + AOMSpace.x0_5, style: .continuous)
@@ -661,7 +660,7 @@ private struct AOMSidebarSearchButton: View {
                 Image(systemName: "magnifyingglass").imageScale(.medium)
                 Text("Launcher").font(AOMFont.callout).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: AOMSpace.x1)
-                if !compact { AOMKeycap(text: shortcutLabel) }
+                if !compact { AOMKeycap(text: keys) }
             }
             .foregroundStyle(hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.rowInset)
@@ -675,9 +674,9 @@ private struct AOMSidebarSearchButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .aomAnimation(.hover, value: hovering)
-        .help("Search apps, commands and settings (\(shortcutLabel))")
+        .help("Search apps, commands and settings (\(keys))")
         .accessibilityLabel("Open the launcher")
-        .accessibilityHint("Shortcut \(shortcutLabel)")
+        .accessibilityHint("Shortcut \(keys)")
     }
 }
 

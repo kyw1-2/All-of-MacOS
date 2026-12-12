@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 
 /// The shortcut that opens ⌘K from any app (6.5, Raycast's launcher key).
 /// ⌥Space by default. ⌘Space is opt-in when Spotlight has released it.
@@ -73,6 +74,7 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
 /// tokens to exercise the same transaction without registering live shortcuts.
 struct LauncherHotKeyBinding<Token> {
     private var active: (shortcut: AOMLauncherShortcut, token: Token)?
+    var registeredShortcut: AOMLauncherShortcut? { active?.shortcut }
 
     init() {}
 
@@ -111,13 +113,17 @@ struct LauncherHotKeyBinding<Token> {
 /// background or another app is full screen, and the key press is consumed,
 /// so ⌥Space never types a non-breaking space into the front app.
 @MainActor
-public final class GlobalHotKeyManager {
+public final class GlobalHotKeyManager: ObservableObject {
     public static let shared = GlobalHotKeyManager()
 
     /// The status of the saved key. A rejected replacement returns its own
     /// failure to Settings without hiding a key that's still working.
     public enum Status: Equatable { case off, active, failed(OSStatus) }
     public private(set) var status: Status = .off
+
+    /// Registration can succeed at startup or on Retry without changing
+    /// defaults. Hints must follow the token, not the last requested key.
+    @Published public private(set) var registeredLauncher: AOMLauncherShortcut?
 
     private let signature: OSType = 0x414F_4D4C // 'AOML'
     private let hotKeyNumber: UInt32 = 1
@@ -155,6 +161,9 @@ public final class GlobalHotKeyManager {
             GestureLog.shared.logFromAnyThread("Launcher shortcut \(shortcut.displayString) not registered (\(code))", level: .error)
         } else {
             status = attempt
+        }
+        if registeredLauncher != launcher.registeredShortcut {
+            registeredLauncher = launcher.registeredShortcut
         }
         return attempt
     }
@@ -199,6 +208,7 @@ public final class GlobalHotKeyManager {
         if let quickEntryRef { UnregisterEventHotKey(quickEntryRef); self.quickEntryRef = nil }
         if let handlerRef { RemoveEventHandler(handlerRef); self.handlerRef = nil }
         status = .off
+        registeredLauncher = nil
     }
 
     private func installHandler() {
@@ -229,7 +239,7 @@ extension AOMLauncherShortcut {
     /// panel) only while the registration really holds; a key another app
     /// took is not advertised as the way in.
     @MainActor public static var isRegistered: Bool {
-        current != .off && GlobalHotKeyManager.shared.status == .active
+        GlobalHotKeyManager.shared.registeredLauncher == current
     }
 }
 

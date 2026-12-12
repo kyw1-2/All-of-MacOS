@@ -13,7 +13,7 @@ import SwiftUI
 /// 7.34 (Raycast, Linear): Workspace opens on the launcher, a full-width
 /// field that runs commands, finds clips and opens tools.
 struct AOMLauncherField: View {
-    @AppStorage(AOMLauncherShortcut.defaultsKey) private var shortcut = AOMLauncherShortcut.optionSpace
+    @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
 
     var body: some View {
         // 7.48 (Spotlight, Raycast): the page's one large element — an object
@@ -33,7 +33,7 @@ struct AOMLauncherField: View {
                     .foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
-                if AOMLauncherShortcut.isRegistered {
+                if let shortcut = hotKeys.registeredLauncher {
                     AOMKeycap(text: shortcut.displayString, prominent: true)
                 }
             }
@@ -47,7 +47,7 @@ struct AOMLauncherField: View {
         .aomObjectCard(radius: AOMRadius.panel)
         .help("Open the launcher")
         .accessibilityLabel("Open the launcher")
-        .accessibilityHint(AOMLauncherShortcut.isRegistered ? "Shortcut \(shortcut.displayString)" : "")
+        .accessibilityHint(hotKeys.registeredLauncher.map { "Shortcut \($0.displayString)" } ?? "")
     }
 }
 

@@ -86,20 +86,25 @@ final class LauncherCommandSpaceTests: XCTestCase {
             }, unregister: { events.append("release \($0)") }, remember: { events.append("save \($0.rawValue)") })
         }
 
+        XCTAssertNil(binding.registeredShortcut)
         XCTAssertEqual(select(.optionSpace), .active)
+        XCTAssertEqual(binding.registeredShortcut, .optionSpace)
         XCTAssertEqual(events, ["register optionSpace", "save optionSpace"])
         events.removeAll()
         XCTAssertEqual(select(.commandSpace, reserved: true), .failed(inUse))
         XCTAssertEqual(events, ["check"], "Spotlight holds it; no registration, save or release")
         events.removeAll()
         XCTAssertEqual(select(.commandSpace, refused: true), .failed(inUse))
+        XCTAssertEqual(binding.registeredShortcut, .optionSpace, "A failed replacement keeps the live hint")
         XCTAssertEqual(select(.optionSpace), .active)
         XCTAssertEqual(events, ["check", "register commandSpace"], "A refused key must not displace the old one")
         events.removeAll()
         XCTAssertEqual(select(.commandSpace), .active)
+        XCTAssertEqual(binding.registeredShortcut, .commandSpace)
         XCTAssertEqual(events, ["check", "register commandSpace", "release optionSpace", "save commandSpace"])
         events.removeAll()
         XCTAssertEqual(select(.off), .off)
+        XCTAssertNil(binding.registeredShortcut)
         XCTAssertEqual(events, ["release commandSpace", "save off"])
     }
 
