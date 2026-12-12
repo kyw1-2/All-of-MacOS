@@ -1,0 +1,21 @@
+name: Launcher search comparison
+on:
+  push:
+    branches: [experiment/aom747-launcher-bench]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: xcode-27
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/ci-restore-mtimes.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: .build
+          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-e07e92807c3f247db78f39a0f2bdf17cfb605096
+      - run: swift test -j "$(sysctl -n hw.ncpu)" --filter LauncherTimingComparison
