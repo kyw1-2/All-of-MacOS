@@ -28,6 +28,13 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.45.0
+        Item(version: "7.45.0", symbol: "chart.xyaxis.line", title: "Live Stats in the Menu Bar",
+             detail: "Click the AOM icon and choose Set Up › System Stats to show CPU, memory or network speed beside the icon.", note: "New"),
+        Item(version: "7.45.0", symbol: "book", title: "Find a Task in Setup Guide",
+             detail: "Open Setup Guide from the sidebar or Workspace. Search in English or Korean to see what to click next and open the right pane.", note: "New"),
+        Item(version: "7.45.0", symbol: "magnifyingglass", title: "Search Settings in Your Own Words",
+             detail: "Try “Show CPU and RAM” or “Hide icons” in Settings to find the controls for your menu bar."),
         // 7.44.0
         Item(version: "7.44.0", symbol: "magnifyingglass", title: "A Simpler Launcher",
              detail: "Search results use the full width. Open a preview or choose Ask AI only when you want it; Tab does not send the search.", note: "Changed"),

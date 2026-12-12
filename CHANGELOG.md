@@ -1,3 +1,12 @@
+## [7.45.0] - 2026-12-12 — Live menu bar stats and a searchable Setup Guide
+
+### Screens
+
+- **System Stats** lets you show CPU usage, memory usage, both percentages or network download and upload speeds beside the AOM icon. Choose a reading in Menu Bar › System Stats or Settings › Menu Bar. Turn it off to restore your previous pinned item. Readings refresh every two seconds while visible and work with icon hiding turned off.
+- **Setup Guide** opens from the sidebar and both Workspace views. Search 16 tasks in English or Korean, read the next step and open the right pane. Try “iStat Menus” or “속도” for live stats. Opening a destination leaves its switches unchanged.
+- **Menu Bar** puts System Stats, panel customization, icon layout and Settings in the panel’s Set Up menu. The guide’s display shortcut clears any previous System Tools search so the display controls are visible.
+- **Settings** adds short descriptions and search suggestions. Everyday phrases such as “Show CPU and RAM” and “Hide icons” lead to the relevant controls.
+
 ## [7.44.0] - 2026-12-12 — A simpler Launcher, clearer tools and focused UI checks
 
 ### Screens
