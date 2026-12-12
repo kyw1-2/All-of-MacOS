@@ -165,7 +165,7 @@ struct StatisticsView: View {
                                 .disabled(stats.totalGestures == 0)
                                 .help("Start counting again from zero")
                         } content: {
-                            overviewStrip(figures, columns: geometry.size.width >= Self.stripSingleRowWidth ? nil : 2)
+                            overviewStrip(figures)
                         }
                         switch layout {
                         case .threeColumns, .twoColumns:
@@ -225,9 +225,6 @@ struct StatisticsView: View {
         if fired == 0 { return "No automation runs \(scope)" }
         return "\(fired.formatted()) automation \(fired == 1 ? "run" : "runs") \(scope)"
     }
-
-    /// Below this width the four figures wrap onto two rows.
-    static let stripSingleRowWidth: CGFloat = 760
 
     // MARK: - Activity chart (design-336 #26–28, #70, #84)
 
@@ -511,21 +508,32 @@ struct StatisticsView: View {
 
     // MARK: - Overview Cards
 
-    private func overviewStrip(_ figures: Figures, columns: Int?) -> some View {
-        // Two lines per figure: the header and the toolbar already name the
-        // period and the match rate.
-        return AOMStatStrip(items: [
-            AOMStatItem(title: "Automations run", value: figures.fired.formatted(), unit: "runs",
-                        systemImage: "bolt.fill", tint: AOMColor.success),
-            // The match rate is in the header line, so no figure carries a
-            // third line and the four values stay on one baseline.
-            AOMStatItem(title: "Inputs recognized", value: figures.detected.formatted(), unit: "inputs",
-                        systemImage: "hand.raised.fingers.spread", tint: AOMColor.accent),
-            AOMStatItem(title: "Nothing assigned", value: (period == .all ? stats.unmatchedCount : figures.unmatched).formatted(),
-                        unit: "inputs", systemImage: "questionmark.circle", tint: AOMColor.orange),
-            AOMStatItem(title: "Different inputs", value: figures.distinct.formatted(), unit: "inputs",
-                        systemImage: "square.grid.2x2", tint: AOMColor.purple)
-        ], columns: columns)
+    /// 7.46: the totals read as a plain list, one figure per line, not as
+    /// tinted stat tiles: the chart above is the page's one dominant figure.
+    private func overviewStrip(_ figures: Figures) -> some View {
+        let rows: [(title: String, value: Int)] = [
+            ("Automations run", figures.fired),
+            ("Inputs recognized", figures.detected),
+            ("Nothing assigned", period == .all ? stats.unmatchedCount : figures.unmatched),
+            ("Different inputs", figures.distinct)
+        ]
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { AOMRowDivider() }
+                HStack(spacing: AOMSpace.x2) {
+                    Text(row.title)
+                        .font(AOMFont.body)
+                        .foregroundStyle(AOMColor.text)
+                    Spacer(minLength: AOMSpace.x2)
+                    Text(row.value.formatted())
+                        .font(AOMFont.body.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AOMColor.text)
+                }
+                .padding(.vertical, AOMSpace.x2)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     // MARK: - Gesture Breakdown
