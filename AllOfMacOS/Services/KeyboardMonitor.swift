@@ -626,15 +626,26 @@ class KeyboardMonitor: ObservableObject {
                 }
                 for trigger in matches where trigger.pressCount < 2 { handledByPressCount.insert(trigger.id) }
             } else {
-                let singles = matches.filter { $0.pressCount < 2 }
-                let token = UUID()
-                deferredSingles[gateKey] = token
-                scheduler(window) { [weak self] in
-                    guard let self, self.deferredSingles[gateKey] == token else { return }
-                    self.deferredSingles.removeValue(forKey: gateKey)
-                    for trigger in singles { self.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
+                // 7.46: only a single press that acts at once waits for the
+                // window. A key-up, quick-release, long-press or hold trigger on
+                // the same chord keeps its own timing below; firing it here too
+                // ran it twice (on release and after the window) or on a tap.
+                let singles = matches.filter { trigger in
+                    trigger.pressCount < 2 && TriggerKeyHold.plan(phase: trigger.keyboardPhase,
+                        minHoldMs: trigger.minHoldMs, longPressMs: longPressMs) == .immediately
                 }
-                for trigger in matches { handledByPressCount.insert(trigger.id) }
+                if !singles.isEmpty {
+                    let token = UUID()
+                    deferredSingles[gateKey] = token
+                    scheduler(window) { [weak self] in
+                        guard let self, self.deferredSingles[gateKey] == token else { return }
+                        self.deferredSingles.removeValue(forKey: gateKey)
+                        for trigger in singles { self.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
+                    }
+                }
+                for trigger in singles { handledByPressCount.insert(trigger.id) }
+                // The pair's own triggers wait for the second press.
+                for trigger in doubleTriggers { handledByPressCount.insert(trigger.id) }
             }
         }
         // 7.25: two or more automations on this press ask which one runs
