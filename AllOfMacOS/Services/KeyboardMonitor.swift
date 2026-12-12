@@ -596,7 +596,6 @@ class KeyboardMonitor: ObservableObject {
             if handled { pressed[keyCode] = [] }
             return handled
         }
-        pressed[keyCode] = matches
         let pressApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         pressApps[keyCode] = pressApp
         let pressedAt = clock()
@@ -608,31 +607,24 @@ class KeyboardMonitor: ObservableObject {
         // binding. Hold the single press for one multi-click window so the
         // second press can cancel it — otherwise both actions ran, and the
         // UGREEN side buttons needed a 600 ms delay to fake the distinction.
+        var eligible = matches
         var handledByPressCount = Set<UUID>()
         let doubleTriggers = matches.filter { $0.pressCount >= 2 }
         if !doubleTriggers.isEmpty {
             let window = Double(TriggerTimingSettings.keyboardDoublePressMs(timingDefaults)) / 1000
             let gateKey = "\(keyCode)-\(shortcut.modifiers.rawValue)"
-            if doublePressGate.register(gateKey, now: clock(), window: window) {
-                // Second press: the pair's own triggers run now, the deferred
-                // single-press actions are dropped.
+            if doublePressGate.register(gateKey, now: pressedAt, window: window) {
+                // Only the second physical press may arm a pair's release or
+                // hold. Its timing starts now, not on the first key down.
                 deferredSingles.removeValue(forKey: gateKey)
-                for trigger in doubleTriggers {
-                    if case .immediately = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
-                                                               longPressMs: longPressMs) {
-                        fire(trigger, keyCode: keyCode, pressedAt: pressedAt)
-                    }
-                    handledByPressCount.insert(trigger.id)
-                }
-                for trigger in matches where trigger.pressCount < 2 { handledByPressCount.insert(trigger.id) }
+                eligible = doubleTriggers
             } else {
-                // 7.46: only a single press that acts at once waits for the
-                // window. A key-up, quick-release, long-press or hold trigger on
-                // the same chord keeps its own timing below; firing it here too
-                // ran it twice (on release and after the window) or on a tap.
-                let singles = matches.filter { trigger in
-                    trigger.pressCount < 2 && TriggerKeyHold.plan(phase: trigger.keyboardPhase,
-                        minHoldMs: trigger.minHoldMs, longPressMs: longPressMs) == .immediately
+                eligible = matches.filter { $0.pressCount < 2 }
+                // Only immediate singles wait for the double-press window.
+                // Release and hold singles still use their own phase.
+                let singles = eligible.filter { trigger in
+                    TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
+                                        longPressMs: longPressMs) == .immediately
                 }
                 if !singles.isEmpty {
                     let token = UUID()
@@ -644,13 +636,14 @@ class KeyboardMonitor: ObservableObject {
                     }
                 }
                 for trigger in singles { handledByPressCount.insert(trigger.id) }
-                // The pair's own triggers wait for the second press.
-                for trigger in doubleTriggers { handledByPressCount.insert(trigger.id) }
             }
         }
+        // Key-up consumes this exact set, including an empty set on the
+        // first press of a double-only shortcut. Do not re-match on release.
+        pressed[keyCode] = eligible
         // 7.25: two or more automations on this press ask which one runs
         // (Keyboard Maestro's conflict palette) instead of running them all.
-        let immediate = matches.filter { trigger in
+        let immediate = eligible.filter { trigger in
             guard !handledByPressCount.contains(trigger.id) else { return false }
             if case .immediately = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
                                                        longPressMs: longPressMs) { return true }
@@ -667,7 +660,7 @@ class KeyboardMonitor: ObservableObject {
                 }
             }
         }
-        for trigger in matches where !handledByPressCount.contains(trigger.id) {
+        for trigger in eligible where !handledByPressCount.contains(trigger.id) {
             switch TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs, longPressMs: longPressMs) {
             case .immediately: fire(trigger, keyCode: keyCode, pressedAt: pressedAt)
             case .onRelease: break

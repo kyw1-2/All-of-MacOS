@@ -17,7 +17,7 @@ enum AutomationMCP {
     static let tools: [[String: Any]] = [
         tool("catalog", "List native AOM action names and categories. These are AOM identifiers, not BTT action IDs.", readOnly: true),
         tool("list_triggers", "List stored named triggers with their AOM JSON actions and enabled state.", readOnly: true),
-        tool("save_named_trigger", "Create or replace a native named trigger. Actions use AOM TriggerAction JSON. New or replaced triggers are disabled unless enabled is explicitly true.",
+        tool("save_named_trigger", "Create or replace a native named trigger. Actions use AOM TriggerAction JSON. When enabled is omitted, new triggers start disabled and replacements keep their current enabled state. Set enabled to false to disable a replacement.",
              ["name": string, "actions": ["type": "array", "items": ["type": "object"]], "enabled": ["type": "boolean"]], required: ["name", "actions"]),
         tool("run_named_trigger", "Queue an enabled stored named trigger. Its normal app conditions and execution policy apply. A queued response is not proof of successful completion.", ["name": string], required: ["name"]),
         tool("list_menus", "List reusable floating menus and their native JSON definitions.", readOnly: true),
