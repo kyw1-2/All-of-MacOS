@@ -75,10 +75,12 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         AOMOverlayCoordinator.shared.present(.menuBarPanel, dismiss: { [weak self] in self?.close() }) { [weak self] in
             self?.overlay.hold($0)
         }
+        // The first SwiftUI layout must use this icon's display, even when
+        // the previous panel was on a taller external monitor.
+        let visible = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        screenVisibleFrame = visible
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
-        let visible = (button.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
-        screenVisibleFrame = visible
         // The window grows to the content; only past the screen's bottom does the content scroll.
         size.height = min(size.height, Self.maxHeight(visible: visible))
         let panel = AOMStatusPanelWindow(contentRect: NSRect(origin: .zero, size: size),

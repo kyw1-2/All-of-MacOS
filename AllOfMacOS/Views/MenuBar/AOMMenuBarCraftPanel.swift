@@ -1,4 +1,5 @@
 import AOMCore
+import AppKit
 import SwiftUI
 
 /// The click panel keeps live work first. Sound and the shelf share one
@@ -142,6 +143,7 @@ struct AOMMenuBarCraftPanel: View {
     /// 7.42 (U-05): with the field empty, ↑↓ move through the tool rows,
     /// ↩ turns the selected one on or off and → opens its choices.
     @State private var selectedModule: Int?
+    @State private var selectedModuleID: String?
     /// 7.42.1 (startup report U03): with a tool's choices open, ↑↓ and ↩
     /// act on its choices, not on the tool rows behind them.
     @State private var selectedOption: Int?
@@ -150,7 +152,8 @@ struct AOMMenuBarCraftPanel: View {
     /// stays under 560 pt even on a laptop with the battery row.
     @AppStorage("AOMPanelClipsExpanded") private var clipsExpanded = false
 
-    /// The body's height laid out in full (a hidden copy, measured).
+    /// Measure the one visible body. Hosting a second, hidden copy would
+    /// duplicate the live controls, layout work and accessibility tree.
     @State private var naturalBodyHeight: CGFloat = 0
     /// 7.43.1: the quick actions past two rows, shown.
     @State private var quickExpanded = false
@@ -162,23 +165,33 @@ struct AOMMenuBarCraftPanel: View {
         AOMStatusPanelController.maxHeight(visible: AOMStatusPanelController.shared.screenVisibleFrame) - 140
     }
 
-    private var bodyMeasure: some View {
+    @State private var headerHeight: CGFloat = 36
+
+    /// Reserve the actual header including a wrapped pause reason. The other
+    /// fixed controls and three gaps are shared by search, options and home.
+    static func availableHeight(limit: CGFloat, header: CGFloat) -> CGFloat {
+        let chrome = header + AOMMenuBarPanelStyle.fieldHeight + AOMMenuBarPanelStyle.footerHeight
+            + 2 * AOMMenuBarPanelStyle.inset + 3 * AOMMenuBarPanelStyle.sectionGap
+        return max(1, limit - max(0, chrome - 140))
+    }
+
+    private var availableHeight: CGFloat { Self.availableHeight(limit: Self.bodyLimit, header: headerHeight) }
+
+    private var measuredBody: some View {
         mainBody
             .fixedSize(horizontal: false, vertical: true)
-            .hidden()
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
             .background(GeometryReader { geometry in
-                Color.clear
-                    .onAppear { naturalBodyHeight = geometry.size.height }
-                    .onChange(of: geometry.size.height) { _, height in
-                        naturalBodyHeight = height
-                        // 7.25.1: the window follows the content down.
-                        DispatchQueue.main.async { onResize() }
-                    }
+                Color.clear.onChange(of: geometry.size.height, initial: true) { _, height in
+                    guard height > 0, abs(height - naturalBodyHeight) > 0.5 else { return }
+                    naturalBodyHeight = height
+                    bodyHeight = min(availableHeight, max(180, height))
+                    DispatchQueue.main.async { onResize() }
+                }
             })
-            .frame(height: 0, alignment: .top)
-            .clipped()
+    }
+
+    private var isComposing: Bool {
+        (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
     }
 
     /// 7.42.2 (earlier report item 1): spaces, tabs and new lines alone are
@@ -198,6 +211,12 @@ struct AOMMenuBarCraftPanel: View {
     var body: some View {
         VStack(spacing: AOMMenuBarPanelStyle.sectionGap) {
             header
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { geometry in
+                    Color.clear.onChange(of: geometry.size.height, initial: true) { _, height in
+                        if height > 0 { headerHeight = height }
+                    }
+                })
             searchField
             if !queryIsBlank {
                 resultsList.frame(height: bodyHeight)
@@ -207,30 +226,31 @@ struct AOMMenuBarCraftPanel: View {
                 // footer stay where they were (Capture grew the panel from
                 // 558 to 699 pt when its choices slid in below the rows).
                 optionsDetail(tile, commands).frame(height: bodyHeight, alignment: .top)
-            } else if naturalBodyHeight > Self.bodyLimit {
+            } else if naturalBodyHeight > availableHeight {
                 // 7.25.1: only when even the whole screen height isn't
                 // enough (a small display with everything open) does the
                 // body scroll; otherwise the window grows to fit it.
                 ScrollViewReader { proxy in
-                    ScrollView { mainBody }
-                        .frame(height: Self.bodyLimit)
-                        .background(bodyMeasure)
-                        .onAppear { bodyHeight = Self.bodyLimit }
+                    ScrollView { measuredBody }
+                        .frame(height: availableHeight)
                         .onChange(of: selectedModule, initial: true) { _, index in
                             guard let index, toggles.indices.contains(index) else { return }
                             proxy.scrollTo(toggles[index].id)
                         }
                 }
             } else {
-                mainBody
-                    .background(bodyMeasure)
-                    .background(GeometryReader { geometry in
-                        Color.clear
-                            .onAppear { bodyHeight = max(180, geometry.size.height) }
-                            .onChange(of: geometry.size.height) { _, height in bodyHeight = max(180, height) }
-                    })
+                measuredBody
             }
             footer
+        }
+        .onChange(of: availableHeight) { _, limit in
+            bodyHeight = min(limit, max(180, naturalBodyHeight))
+            DispatchQueue.main.async { onResize() }
+        }
+        .onChange(of: toggles.map(\.id)) { _, ids in
+            selectedModule = Self.moduleIndex(selectedModuleID, in: ids)
+            if selectedModule == nil { selectedModuleID = nil }
+            if let openMenu, !ids.contains(openMenu) { toggleMenu(nil) }
         }
         .padding(AOMMenuBarPanelStyle.inset)
         .frame(width: Self.width)
@@ -259,20 +279,25 @@ struct AOMMenuBarCraftPanel: View {
 
     private var header: some View {
         HStack(spacing: AOMSpace.x2) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text("All of MacOS").font(AOMFont.section)
+                HStack(spacing: AOMSpace.x1) {
+                    Image(systemName: isEngineRunning && !triggersPaused ? "checkmark.circle.fill" : "pause.circle.fill")
+                        .foregroundStyle(isEngineRunning && !triggersPaused ? AOMColor.successText : AOMColor.warningText)
+                        .accessibilityHidden(true)
+                    Text(Self.stateText(engineOn: isEngineRunning, triggersPaused: triggersPaused))
+                        .foregroundStyle(isEngineRunning && !triggersPaused ? AOMColor.textGuide : AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(AOMFont.caption.weight(.medium))
+            }
+            .accessibilityElement(children: .combine)
             Toggle("Automation engine", isOn: Binding(get: { isEngineRunning }, set: { _ in onToggleMaster() }))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.regular)
                 .help(isEngineRunning ? "Pause All of MacOS" : "Resume All of MacOS")
-            VStack(alignment: .leading, spacing: 0) {
-                Text("All of MacOS").font(AOMFont.headline.weight(.semibold))
-                Text(Self.stateText(engineOn: isEngineRunning, triggersPaused: triggersPaused))
-                    .font(AOMFont.caption)
-                    .foregroundStyle(isEngineRunning && !triggersPaused ? AOMColor.textGuide : AOMColor.warningText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: AOMSpace.x1)
+            Spacer(minLength: 0)
             Button(action: onArrangeIcons) {
                 Label("Arrange", systemImage: "menubar.rectangle")
                     .font(AOMFont.callout.weight(.medium))
@@ -317,10 +342,10 @@ struct AOMMenuBarCraftPanel: View {
                 .font(AOMFont.body)
                 .focused($searchFocused)
                 .onSubmit(runSelected)
-                .onKeyPress(.downArrow) { move(1); return .handled }
-                .onKeyPress(.upArrow) { move(-1); return .handled }
+                .onKeyPress(.downArrow) { navigate(1) }
+                .onKeyPress(.upArrow) { navigate(-1) }
                 .onKeyPress(.rightArrow) {
-                    guard queryIsBlank, let index = selectedModule, toggles.indices.contains(index),
+                    guard !isComposing, queryIsBlank, let index = currentModuleIndex,
                           let commands = toggles[index].menu else { return .ignored }
                     if openMenu != toggles[index].id { toggleMenu(toggles[index].id) }
                     selectedOption = commands.isEmpty ? nil : 0
@@ -328,11 +353,25 @@ struct AOMMenuBarCraftPanel: View {
                     return .handled
                 }
                 .onKeyPress(.leftArrow) {
-                    guard queryIsBlank, openMenu != nil else { return .ignored }
+                    guard !isComposing, queryIsBlank, openMenu != nil else { return .ignored }
                     closeMenuToModule()
                     return .handled
                 }
                 .accessibilityLabel("Search the panel")
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AOMColor.textGuide)
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+                .help("Clear search (Esc)")
+            }
             // 7.42.2 (N03): the keycap is the key that works here (⌘K); the
             // launcher's own key is in the tooltip, and what is typed goes
             // along (it opened empty).
@@ -346,7 +385,7 @@ struct AOMMenuBarCraftPanel: View {
             .help(Self.launcherHelp(global: launcherShortcutText))
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: AOMMenuBarPanelStyle.fieldHeight)
         .background(AOMMenuBarPanelStyle.controlFill, in: AOMMenuBarPanelStyle.row)
         .aomFocusRing(searchFocused, radius: AOMMenuBarPanelStyle.rowRadius)
     }
@@ -360,7 +399,7 @@ struct AOMMenuBarCraftPanel: View {
     /// ← and Esc from the choices: they close, and the tool whose choices
     /// they were is the selected row again.
     private func closeMenuToModule() {
-        if let openMenu, let index = toggles.firstIndex(where: { $0.id == openMenu }) { selectedModule = index }
+        selectModule(Self.moduleIndex(openMenu, in: toggles.map(\.id)))
         toggleMenu(nil)
     }
 
@@ -391,10 +430,30 @@ struct AOMMenuBarCraftPanel: View {
         switch Self.escapeStep(query: query, choicesOpen: openMenu != nil, rowSelected: selectedModule != nil) {
         case .clearSearch: query = ""
         case .closeChoices: closeMenuToModule()
-        case .clearSelection: selectedModule = nil
+        case .clearSelection: selectModule(nil)
         case .closePanel: return false
         }
         return true
+    }
+
+    /// A live control can disappear while arrows are held. Never send Return
+    /// to the item that happens to have inherited its row.
+    static func moduleIndex(_ id: String?, in ids: [String]) -> Int? {
+        guard let id, let index = ids.firstIndex(of: id), index == ids.lastIndex(of: id) else { return nil }
+        return index
+    }
+
+    private var currentModuleIndex: Int? { Self.moduleIndex(selectedModuleID, in: toggles.map(\.id)) }
+
+    private func selectModule(_ index: Int?) {
+        selectedModule = index
+        selectedModuleID = index.map { toggles[$0].id }
+    }
+
+    private func navigate(_ delta: Int) -> KeyPress.Result {
+        guard !isComposing else { return .ignored }
+        move(delta)
+        return .handled
     }
 
     private func move(_ delta: Int) {
@@ -407,7 +466,7 @@ struct AOMMenuBarCraftPanel: View {
         if queryIsBlank {
             let count = toggles.count
             guard count > 0 else { return }
-            selectedModule = selectedModule.map { ($0 + delta + count) % count } ?? (delta > 0 ? 0 : count - 1)
+            selectModule(currentModuleIndex.map { ($0 + delta + count) % count } ?? (delta > 0 ? 0 : count - 1))
             return
         }
         let list = results
@@ -420,6 +479,7 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     private func runSelected() {
+        guard !isComposing else { return }
         if queryIsBlank {
             // With choices open, ↩ runs the highlighted choice and nothing
             // else: never the tool row behind it.
@@ -435,7 +495,7 @@ struct AOMMenuBarCraftPanel: View {
                 onCommand(command)
                 return
             }
-            if let index = selectedModule, toggles.indices.contains(index) { badgeAction(toggles[index]) }
+            if let index = currentModuleIndex { badgeAction(toggles[index]) }
             return
         }
         let list = results
@@ -743,7 +803,7 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMSpace.x1) {
             HStack {
                 Text("Quick Actions")
-                    .font(AOMFont.callout.weight(.semibold))
+                    .font(AOMFont.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Customize This Panel…", action: onEditMenu)
@@ -827,9 +887,20 @@ struct AOMMenuBarCraftPanel: View {
                 .layoutPriority(1)
                 .help("\(sound.deviceName) · Sound output and mixer")
                 .accessibilityLabel("Sound output, \(sound.deviceName)")
-                Spacer(minLength: 4)
-                if sound.appAudioOn {
-                    Text("Per-app").font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
+                Spacer(minLength: 0)
+                if sound.appAudioAvailable {
+                    Button(action: sound.onOpenMixer) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(AOMFont.body.weight(.medium))
+                            .foregroundStyle(sound.appAudioOn ? AOMColor.accent : AOMColor.textGuide)
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+                    .accessibilityLabel("Open audio mixer")
+                    .accessibilityValue(sound.appAudioOn ? "Per-app volume on" : "Per-app volume off")
+                    .help(sound.appAudioOn ? "Open Mixer · Per-app volume on" : "Open Mixer")
                 }
             }
             .padding(.horizontal, 10)
@@ -888,23 +959,37 @@ struct AOMMenuBarCraftPanel: View {
             .padding(.horizontal, 10)
             .frame(height: 26)
             ForEach(clipsExpanded ? recentClips : Array(recentClips.prefix(1))) { clip in
-                Button(action: clip.onPaste) {
-                    HStack(spacing: 10) {
-                        mark(clip.concealed ? "lock.fill" : clip.symbol)
-                        Text(clip.title).font(AOMFont.body).lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 6)
-                        Text(clip.detail).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMCraftColor.inkTertiary)
-                            .lineLimit(1).fixedSize()
+                HStack(spacing: AOMSpace.x1) {
+                    Button(action: clip.onPaste) {
+                        HStack(spacing: AOMSpace.x2) {
+                            mark(clip.concealed ? "lock.fill" : clip.symbol)
+                            Text(clip.title).font(AOMFont.body).lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 0)
+                            Text(clip.detail).font(AOMFont.caption.monospacedDigit())
+                                .foregroundStyle(AOMColor.textGuide).lineLimit(1).fixedSize()
+                        }
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(height: AOMMenuBarPanelStyle.rowHeight)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: AOMMenuBarPanelStyle.rowHeight)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+                    .help("Paste into the app in front (⌥-click copies)")
+                    .accessibilityLabel(clip.concealed ? "Hidden secret" : clip.title)
+                    .accessibilityHint("Pastes it into the app in front")
+                    if !clip.concealed {
+                        Button(action: clip.onCopy) {
+                            Image(systemName: "doc.on.doc")
+                                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+                        .accessibilityLabel("Copy without pasting")
+                        .help("Copy without pasting")
+                        .padding(.trailing, AOMSpace.x2)
+                    }
                 }
-                .buttonStyle(.plain)
-                .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
-                .help("Paste into the app in front (⌥-click copies)")
-                .accessibilityLabel(clip.concealed ? "Hidden secret" : clip.title)
-                .accessibilityHint("Pastes it into the app in front")
             }
         }
         .padding(.bottom, 2)
@@ -921,7 +1006,7 @@ struct AOMMenuBarCraftPanel: View {
                 Label("Open All of MacOS", systemImage: "macwindow")
                     .font(AOMFont.caption.weight(.semibold))
                     .padding(.horizontal, 10)
-                    .frame(height: 26)
+                    .frame(height: AOMMenuBarPanelStyle.footerHeight)
                     .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
             }
             .buttonStyle(.plain)
@@ -935,7 +1020,7 @@ struct AOMMenuBarCraftPanel: View {
                     .font(AOMFont.caption.weight(.medium))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .padding(.horizontal, 8)
-                    .frame(height: 26)
+                    .frame(height: AOMMenuBarPanelStyle.footerHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -947,7 +1032,7 @@ struct AOMMenuBarCraftPanel: View {
                     .font(AOMFont.caption.weight(.medium))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .padding(.horizontal, 8)
-                    .frame(height: 26)
+                    .frame(height: AOMMenuBarPanelStyle.footerHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1050,7 +1135,8 @@ struct AOMMenuBarCraftPanel: View {
         Button(action: shelf.onOpen) {
             VStack(spacing: AOMSpace.x0_5) {
                 Image(systemName: shelf.count == 0 ? "tray" : "tray.full.fill")
-                    .font(AOMFont.headline)
+                    .font(AOMFont.pageTitle)
+                    .foregroundStyle(shelf.count > 0 ? AOMColor.accent : AOMColor.text)
                     .accessibilityHidden(true)
                 Text("Drop Shelf").font(AOMFont.callout.weight(.medium))
                 Text(Self.shelfText(shelf.count))
@@ -1092,6 +1178,9 @@ enum AOMMenuBarPanelStyle {
     /// of a divider (it starts under the name, past the mark).
     static let inset: CGFloat = AOMSpace.cardPadding
     static let sectionGap: CGFloat = 10
+    static let fieldHeight: CGFloat = 36
+    static let footerHeight: CGFloat = 28
+    static let commandHeight: CGFloat = 56
     static let rowHeight: CGFloat = AOMSize.rowDetail
     static let liveRowHeight: CGFloat = 46
     static let dividerInset: CGFloat = 44
@@ -1122,36 +1211,31 @@ struct AOMMenuBarPanelMark: View {
 }
 
 /// The actual command surface, also used by both read-only previews.
-/// Avoid a ring of eight identical monochrome circles. A full key is the
-/// target; narrow editor columns can put the label under its symbol.
+/// Give each key the same baseline, even for short labels. Full actions are
+/// announced and available on hover when a custom name wraps.
 struct AOMPanelCommandKey: View {
     let title: String
     let symbol: String
     var selected = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x1) {
-                glyph
-                Text(title).lineLimit(1).fixedSize()
-            }
-            VStack(spacing: AOMSpace.x0_5) {
-                glyph
-                Text(title).lineLimit(2).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(spacing: AOMSpace.x1) {
+            Image(systemName: symbol)
+                .font(AOMFont.command.weight(.medium))
+                .symbolRenderingMode(.hierarchical)
+                .frame(height: AOMSpace.x5)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(AOMFont.caption.weight(.medium))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .font(AOMFont.caption.weight(.medium))
         .foregroundStyle(AOMColor.text)
-        .padding(.horizontal, AOMSpace.x1)
-        .padding(.vertical, AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
+        .padding(AOMSpace.x1)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight)
         .background(selected ? AOMMenuBarPanelStyle.selectionFill : AOMMenuBarPanelStyle.controlFill,
                     in: AOMMenuBarPanelStyle.row)
         .contentShape(Rectangle())
-    }
-
-    private var glyph: some View {
-        Image(systemName: symbol).font(AOMFont.callout.weight(.medium)).accessibilityHidden(true)
     }
 }
