@@ -86,7 +86,7 @@ struct PermissionsSettingsView: View {
         AOMSection(padding: AOMSpace.rowInset) {
             DisclosureGroup(isExpanded: $showsOptional) {
                 ForEach(optionalPermissions) { permission in permissionRow(permission) }
-                Text("Check Manually means macOS can’t confirm this access here. Some changes apply after a restart.")
+                Text("Check Manually: AOM can’t tell if access is allowed.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, AOMSpace.x2)
