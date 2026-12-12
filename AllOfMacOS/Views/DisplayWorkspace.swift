@@ -35,7 +35,7 @@ struct DisplayWorkspace: View {
             }
             Text("Preview excludes AOM windows and audio.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                .help("Close the preview to stop capture. With Click Through on, use Displays › Stop Display Preview.")
+                .help("Close it to stop capture, or use Displays › Stop Display Preview.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in reload() }
     }
