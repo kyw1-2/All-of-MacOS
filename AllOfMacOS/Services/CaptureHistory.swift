@@ -551,6 +551,10 @@ final class CaptureHistory: ObservableObject {
         }
     }
 
+    /// Quit path: writes queued before this call (index saves, cache deletions) reach the disk
+    /// before the process exits. applicationWillTerminate runs on the main thread, so the wait is short.
+    static func drainPendingWritesForQuit() { captureHistoryIOQueue.sync {} }
+
     private func persistIndex() {
         if manifestUnreadable { retryUnreadableIndex(); return }
         guard !manifestWritesBlocked else { return }

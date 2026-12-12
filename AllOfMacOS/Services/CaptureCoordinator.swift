@@ -710,6 +710,9 @@ final class CaptureCoordinator {
         guard CaptureSettings.hidesDesktopIcons else { return nil }
         let domain = "com.apple.finder" as CFString
         let previous = (CFPreferencesCopyAppValue("CreateDesktop" as CFString, domain) as? Bool) ?? true
+        // Remember what to put back: if AOM quits or crashes mid-capture, the next launch or
+        // quit restores it (restoreInterruptedDesktopIcons) instead of leaving the icons hidden.
+        UserDefaults.standard.set(previous, forKey: Self.desktopIconsRestoreKey)
         CFPreferencesSetAppValue("CreateDesktop" as CFString, false as CFBoolean, domain)
         CFPreferencesAppSynchronize(domain)
         Self.restartFinder()
@@ -718,10 +721,25 @@ final class CaptureCoordinator {
 
     private func restoreDesktopIconsIfNeeded(_ previous: Bool?) {
         guard let previous else { return }
+        Self.writeDesktopIcons(previous)
+        UserDefaults.standard.removeObject(forKey: Self.desktopIconsRestoreKey)
+    }
+
+    private static let desktopIconsRestoreKey = "AOMCaptureDesktopIconsRestore"
+
+    private static func writeDesktopIcons(_ visible: Bool) {
         let domain = "com.apple.finder" as CFString
-        CFPreferencesSetAppValue("CreateDesktop" as CFString, previous as CFBoolean, domain)
+        CFPreferencesSetAppValue("CreateDesktop" as CFString, visible as CFBoolean, domain)
         CFPreferencesAppSynchronize(domain)
-        Self.restartFinder()
+        restartFinder()
+    }
+
+    /// Launch and quit: a capture that was still hiding the desktop icons when AOM ended
+    /// (quit, crash, force quit) puts the icons back. Does nothing when no capture was interrupted.
+    static func restoreInterruptedDesktopIcons() {
+        guard let previous = UserDefaults.standard.object(forKey: desktopIconsRestoreKey) as? Bool else { return }
+        UserDefaults.standard.removeObject(forKey: desktopIconsRestoreKey)
+        writeDesktopIcons(previous)
     }
 
     private static func waitForFinder(timeout: TimeInterval) async {

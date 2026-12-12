@@ -1242,6 +1242,22 @@ final class ClipboardStore: ObservableObject {
         if pendingSave { await persist() }
     }
 
+    /// Quit path (applicationWillTerminate cannot await). The debounced save waits 0.8 s after the
+    /// last change, so a copy made just before Quit was never written. Writes now, in order behind any
+    /// save already queued on `queue`.
+    func flushForQuit() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard storageWritable, !isLoading, pendingSave else { return }
+        pendingSave = false
+        let document = Document(entries: entries, boards: boards)
+        let directory = directory
+        let encrypt = !isolated
+        let success = queue.sync { Self.writeIndex(document, directory: directory, encrypt: encrypt) }
+        if !success { pendingSave = true; return }
+        releaseWrittenPayloads()
+    }
+
     /// Applies the age, item and storage limits to unpinned history.
     /// Explicit user actions (unpinning, deleting a pinboard) collect what
     /// they push out so it can go to Undo Delete; periodic expiry does not.
@@ -1487,70 +1503,74 @@ final class ClipboardStore: ObservableObject {
         return .blob(name)
     }
 
+    /// Writes the index and its payload blobs. Pure file work, so the debounced save runs it on
+    /// `queue` and the quit path runs it at once (see `flushForQuit`).
+    nonisolated private static func writeIndex(_ document: Document, directory: URL, encrypt: Bool) -> Bool {
+        do {
+            try Self.prepare(directory: directory)
+            let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
+            try Self.prepare(directory: blobs)
+            var referenced = Set<String>()
+            var index = document
+            index.blobFormat = Self.blobFormat
+            for entryIndex in index.entries.indices {
+                for itemIndex in index.entries[entryIndex].items.indices {
+                    for (type, data) in index.entries[entryIndex].items[itemIndex] {
+                        // 7.29: a payload still in its blob is written as its reference.
+                        if let lazy = ClipboardBlobVault.parse(data),
+                           FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
+                            referenced.insert(lazy.name)
+                            index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: lazy.name)
+                            continue
+                        }
+                        guard data.count > Self.blobThreshold else {
+                            let value = Self.indexValue(for: data, blobName: nil)
+                            if value.count != data.count { index.entries[entryIndex].items[itemIndex][type] = value }
+                            continue
+                        }
+                        let name = data.sha256Hex
+                        referenced.insert(name)
+                        let file = blobs.appendingPathComponent(name)
+                        if !FileManager.default.fileExists(atPath: file.path) {
+                            try autoreleasepool {
+                                let stored = try encrypt ? ClipboardArchiveEncryption.encrypt(data) : data
+                                try stored.write(to: file, options: .atomic)
+                                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                            }
+                        }
+                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypt)
+                        index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: name)
+                    }
+                }
+            }
+            let file = directory.appendingPathComponent(encrypt ? "history-v3.encrypted" : "history-v3.json")
+            if try Self.isSymlink(file) { throw StoreError.storageUnavailable }
+            let plain = try JSONEncoder().encode(index)
+            let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            // Older formats go only after the new index is safely written.
+            for legacyName in ["history-v2.encrypted", "history-v1.json"] {
+                let legacy = directory.appendingPathComponent(legacyName)
+                if FileManager.default.fileExists(atPath: legacy.path), !(try Self.isSymlink(legacy)) {
+                    try FileManager.default.removeItem(at: legacy)
+                }
+            }
+            // Payloads no entry refers to any more.
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
+                try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
+            }
+            return true
+        } catch { return false }
+    }
+
     private func persist() async {
         guard storageWritable, !isLoading, pendingSave else { return }
         pendingSave = false
         let document = Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
-        let success = await onQueue { () -> Bool in
-            do {
-                try Self.prepare(directory: directory)
-                let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
-                try Self.prepare(directory: blobs)
-                var referenced = Set<String>()
-                var index = document
-                index.blobFormat = Self.blobFormat
-                for entryIndex in index.entries.indices {
-                    for itemIndex in index.entries[entryIndex].items.indices {
-                        for (type, data) in index.entries[entryIndex].items[itemIndex] {
-                            // 7.29: a payload still in its blob is written as its reference.
-                            if let lazy = ClipboardBlobVault.parse(data),
-                               FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
-                                referenced.insert(lazy.name)
-                                index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: lazy.name)
-                                continue
-                            }
-                            guard data.count > Self.blobThreshold else {
-                                let value = Self.indexValue(for: data, blobName: nil)
-                                if value.count != data.count { index.entries[entryIndex].items[itemIndex][type] = value }
-                                continue
-                            }
-                            let name = data.sha256Hex
-                            referenced.insert(name)
-                            let file = blobs.appendingPathComponent(name)
-                            if !FileManager.default.fileExists(atPath: file.path) {
-                                try autoreleasepool {
-                                    let stored = try encrypt ? ClipboardArchiveEncryption.encrypt(data) : data
-                                    try stored.write(to: file, options: .atomic)
-                                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-                                }
-                            }
-                            ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypt)
-                            index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: name)
-                        }
-                    }
-                }
-                let file = directory.appendingPathComponent(encrypt ? "history-v3.encrypted" : "history-v3.json")
-                if try Self.isSymlink(file) { throw StoreError.storageUnavailable }
-                let plain = try JSONEncoder().encode(index)
-                let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
-                try data.write(to: file, options: .atomic)
-                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-                // Older formats go only after the new index is safely written.
-                for legacyName in ["history-v2.encrypted", "history-v1.json"] {
-                    let legacy = directory.appendingPathComponent(legacyName)
-                    if FileManager.default.fileExists(atPath: legacy.path), !(try Self.isSymlink(legacy)) {
-                        try FileManager.default.removeItem(at: legacy)
-                    }
-                }
-                // Payloads no entry refers to any more.
-                for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
-                    try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
-                }
-                return true
-            } catch { return false }
-        }
+        let success = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt) }
         if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return }
         releaseWrittenPayloads()
     }
