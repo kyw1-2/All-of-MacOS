@@ -39,6 +39,7 @@ class MouseButtonMonitor {
     private var sideDeduplicator = MouseSideButtonDeduplicator()
     private var hidGeneration = 0
     private var eventTap: CFMachPort?
+    private var installedTapOptions: CGEventTapOptions?
     private var runLoopSource: CFRunLoopSource?
     private(set) var entries: [Entry] = []
     private var recognizer = MouseGestureRecognizer(config: .init(), wanted: [])
@@ -68,6 +69,28 @@ class MouseButtonMonitor {
 
     /// Whether anything needs the tap: triggers, a swallowed release, or the assist.
     private var needsTap: Bool { !entries.isEmpty || !suppressedButtons.isEmpty || MouseNavigationAssist.isEnabled }
+
+    private func reserved(_ button: Int) -> Bool {
+        entries.contains { !$0.spec.kind.isScroll && $0.spec.button == button }
+    }
+
+    /// A replacement shortcut must suppress the original click. If active
+    /// monitoring is unavailable, passive triggers can still observe clicks,
+    /// but the assist must not send a second navigation action.
+    func tapPlan(assistEnabled: Bool, trusted: Bool) -> [CGEventTapOptions] {
+        if !suppressedButtons.isEmpty || entries.contains(where: \.suppressClick) { return [.defaultTap] }
+        var plan: [CGEventTapOptions] = []
+        if assistEnabled && trusted && (!reserved(3) || !reserved(4)) { plan.append(.defaultTap) }
+        if !entries.isEmpty { plan.append(.listenOnly) }
+        return plan
+    }
+
+    func replaceSideClick(_ event: MouseInputEvent, via options: CGEventTapOptions?,
+                          using assist: (Int, CGPoint) -> Bool = MouseNavigationAssist.handle) -> Bool {
+        guard options == .defaultTap, event.kind == .down, (3...4).contains(event.button),
+              (event.modifiers & TriggerResolver.modifierMask) == 0, !reserved(event.button) else { return false }
+        return assist(event.button, CGPoint(x: event.x, y: event.y))
+    }
 
     func registerTriggers(_ triggers: [Trigger], groups: [ActivationGroup] = []) {
         lastRegistration = (triggers, groups)
@@ -171,9 +194,7 @@ class MouseButtonMonitor {
             // 7.20: Back/Forward for apps that only take them from the keyboard,
             // sent to the app under the pointer — only when no trigger of yours
             // uses this button and no modifier is held.
-            if !swallow, (3...4).contains(event.button), (event.modifiers & TriggerResolver.modifierMask) == 0,
-               !entries.contains(where: { !$0.spec.kind.isScroll && $0.spec.button == event.button }),
-               MouseNavigationAssist.handle(button: event.button, at: CGPoint(x: event.x, y: event.y)) {
+            if !swallow, replaceSideClick(event, via: installedTapOptions) {
                 swallow = true
             }
             if swallow { suppressedButtons.insert(event.button) }
@@ -300,6 +321,10 @@ class MouseButtonMonitor {
                 } else {
                     guard self.needsTap else { return }
                     if let tap = self.eventTap, !CFMachPortIsValid(tap) { self.removeTap() }
+                    if self.installedTapOptions == .listenOnly,
+                       self.tapPlan(assistEnabled: MouseNavigationAssist.isEnabled, trusted: AXIsProcessTrusted()).first == .defaultTap {
+                        self.removeTap()
+                    }
                     if self.eventTap == nil { self.installTap() }
                     if let tap = self.eventTap, !CGEvent.tapIsEnabled(tap: tap) {
                         self.tapWasDisabled()
@@ -325,6 +350,7 @@ class MouseButtonMonitor {
         }
         if let source = runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         eventTap = nil
+        installedTapOptions = nil
         runLoopSource = nil
     }
 
@@ -363,29 +389,24 @@ class MouseButtonMonitor {
             return monitor.handle(input) ? nil : Unmanaged.passUnretained(event)
         }
 
-        // A tap that never suppresses anything only needs to observe. A
-        // listen-only tap is handed a copy it cannot modify, so it stays off
-        // the input hot path and out of the tapDisabledByTimeout failure mode
-        // where a slow callback makes macOS disable the tap and delay events
-        // system-wide. Escalate to an active tap only when a trigger actually
-        // needs to swallow the click.
-        let needsSuppression = !suppressedButtons.isEmpty || entries.contains { $0.suppressClick }
-        eventTap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap,
-            options: needsSuppression ? .defaultTap : .listenOnly,
-            eventsOfInterest: mask, callback: callback, userInfo: nil)
-
-        if let tap = eventTap {
-            runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            if let source = runLoopSource {
-                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-                CGEvent.tapEnable(tap: tap, enable: true)
+        for options in tapPlan(assistEnabled: MouseNavigationAssist.isEnabled, trusted: AXIsProcessTrusted()) {
+            guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
+                                             options: options, eventsOfInterest: mask,
+                                             callback: callback, userInfo: nil) else { continue }
+            guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+                CFMachPortInvalidate(tap)
+                continue
             }
-            let registered = entries.count, tapKind = needsSuppression ? "active" : "listen-only"
+            eventTap = tap
+            installedTapOptions = options
+            runLoopSource = source
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            let registered = entries.count, tapKind = options == .defaultTap ? "active" : "listen-only"
             mouseLog.info("Registered \(registered) triggers with a \(tapKind, privacy: .public) event tap")
-        } else {
-            mouseLog.error("Failed to create CGEventTap — check Accessibility permissions")
+            return
         }
+        mouseLog.error("Failed to create CGEventTap — check Accessibility permissions")
     }
 
     static func normalize(type: CGEventType, event: CGEvent, time: TimeInterval) -> MouseInputEvent? {
