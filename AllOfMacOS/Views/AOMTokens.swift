@@ -280,6 +280,8 @@ enum AOMRadius {
     static let panel: CGFloat = 14
     /// 7.23: dashed drop zones, a little inside a card's 12.
     static let dropZone: CGFloat = 10
+    /// 7.46: object cards (a clip, a capture, a tile) — Paste's card corner.
+    static let object: CGFloat = 14
 
     /// HUDs, toasts and the recording bar.
     static let hud = panel
@@ -336,6 +338,19 @@ enum AOMColor {
     static let sunken = Color(nsColor: .tertiarySystemFill)
     /// Hover cards, dragged tiles, the chrome fallback under Reduce Transparency.
     static let raised = Color(nsColor: .controlBackgroundColor)
+    /// 7.46 (DESIGN.md "Calm canvas, real objects"): a group of rows sits on a
+    /// soft fill with no edge — about black 3.5 % over the canvas in Light,
+    /// white 5.5 % in Dark — drawn opaque so text on it measures the same.
+    static let group = Color.aomDynamic(light: NSColor(srgbRed: 0.945, green: 0.945, blue: 0.953, alpha: 1),
+                                        dark: NSColor(srgbRed: 0.161, green: 0.161, blue: 0.169, alpha: 1),
+                                        highContrastLight: .white,
+                                        highContrastDark: NSColor(srgbRed: 0.196, green: 0.196, blue: 0.196, alpha: 1))
+    /// 7.46: an object card — a clip, a capture, a tile, a device — one step
+    /// above the canvas, with a hairline and a soft shadow (`aomObjectCard`).
+    static let object = Color.aomDynamic(light: .white,
+                                         dark: NSColor(srgbRed: 0.188, green: 0.188, blue: 0.196, alpha: 1),
+                                         highContrastLight: .white,
+                                         highContrastDark: NSColor(srgbRed: 0.220, green: 0.220, blue: 0.220, alpha: 1))
     /// Segmented tracks and pressed wells.
     static let track = Color(nsColor: .quaternarySystemFill)
     /// 0.5 pt edges; 1 pt with Increase Contrast or Show Borders.

@@ -57,3 +57,54 @@ struct AOMFocusRingModifier: ViewModifier {
         }
     }
 }
+
+// MARK: - Object cards (7.46)
+
+extension View {
+    /// 7.46 (DESIGN.md "Calm canvas, real objects"): the card of an object —
+    /// a clip, a capture, a tile. `AOMColor.object` with a hairline and a soft
+    /// shadow that lifts on hover; a selected card gets a 3 pt accent ring
+    /// outside its edge, grey while the window is inactive or `dimSelection`
+    /// (the search field has the keyboard). No scale, ever.
+    func aomObjectCard(selected: Bool = false, dimSelection: Bool = false,
+                       radius: CGFloat = AOMRadius.object) -> some View {
+        modifier(AOMObjectCard(selected: selected, dimSelection: dimSelection, radius: radius))
+    }
+}
+
+struct AOMObjectCard: ViewModifier {
+    var selected: Bool
+    var dimSelection: Bool
+    var radius: CGFloat
+    @State private var hovering = false
+    @Environment(\.controlActiveState) private var activeState
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dark = scheme == .dark
+        content
+            .clipShape(shape)
+            .background {
+                shape.fill(AOMColor.object)
+                    .shadow(color: .black.opacity(dark ? (hovering ? 0.42 : 0.28) : (hovering ? 0.11 : 0.05)),
+                            radius: hovering ? 10 : 3, y: hovering ? 4 : 1)
+            }
+            .overlay {
+                shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
+                                   lineWidth: contrast == .increased ? 1 : 0.5)
+            }
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+                        .strokeBorder(activeState == .inactive || dimSelection ? AOMColor.textTertiary : AOMColor.accent,
+                                      lineWidth: 3)
+                        .padding(-4)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onHover { inside in withAnimation(AOMMotion.quick) { hovering = inside } }
+    }
+}
