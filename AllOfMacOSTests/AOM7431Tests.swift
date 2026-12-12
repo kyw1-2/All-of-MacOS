@@ -74,6 +74,15 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertTrue(AOMMenuBarCraftPanel.quickShown(count: 11, columns: 4, expanded: true) == (11, true), "and Less once open")
     }
 
+    func testTheShelfIsntBothARowAndAQuickButton() {
+        let actions = ["qa.captureArea", "qa.dropShelf", "bar.revealAll"].map {
+            AOMMenuBarCraftPanel.QuickAction(id: $0, title: $0, symbol: "circle") {}
+        }
+        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: true).map(\.id),
+                       ["qa.captureArea", "bar.revealAll"])
+        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: false).count, 3)
+    }
+
     // MARK: Uninstall App: Return, Return
 
     func testReturnOnMoveToTrashMovesInEveryPhase() {

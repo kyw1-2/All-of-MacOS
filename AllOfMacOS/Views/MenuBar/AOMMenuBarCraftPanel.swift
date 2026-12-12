@@ -507,8 +507,13 @@ struct AOMMenuBarCraftPanel: View {
 
     /// The pinned actions without the ones a tool row already runs.
     private var pinnedActions: [QuickAction] {
-        let covered = Set(toggles.compactMap { $0.primary?.title })
-        return quickActions.filter { !covered.contains($0.title) }
+        Self.pinned(quickActions, coveredTitles: Set(toggles.compactMap { $0.primary?.title }), hasShelfRow: shelf != nil)
+    }
+
+    /// Pure: 7.43.1 — the Drop Shelf has its own row, so its quick button
+    /// would open the same thing twice.
+    static func pinned(_ actions: [QuickAction], coveredTitles: Set<String>, hasShelfRow: Bool) -> [QuickAction] {
+        actions.filter { !coveredTitles.contains($0.title) && !(hasShelfRow && $0.id == "qa.dropShelf") }
     }
 
     /// 7.43.1: every row's mark is one shape — a 24 pt squircle with the
