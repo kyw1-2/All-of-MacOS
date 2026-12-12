@@ -125,14 +125,10 @@ class AppState: ObservableObject {
         if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-palette") {
             showingCommandPalette = true
         }
-        if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher") {
-            // Exercise the real controller callback without registering or
-            // synthesizing a system shortcut in an isolated UI preview.
-            let globalEntry = ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-global")
-            let open: @MainActor () -> Void = {
-                if globalEntry { AOMLauncherController.shared.toggleFromGlobalShortcut() }
-                else { AOMLauncherController.shared.show() }
-            }
+        // The global callback fixture starts after Workspace activation in AppDelegate.
+        if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher"),
+           !ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-global") {
+            let open: @MainActor () -> Void = { AOMLauncherController.shared.show() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { open() }
             // 7.11: `--aom-preview-launcher-reopen` closes it as a focus change
             // would and opens it again, to check the screen comes back as it was.

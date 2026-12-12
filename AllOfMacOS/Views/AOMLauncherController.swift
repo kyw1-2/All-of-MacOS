@@ -85,9 +85,6 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private var queryCheck: DispatchWorkItem?
     private var handoffClickMonitor: Any?
     private var ownerObserver: NSObjectProtocol?
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-    private(set) var previewGlobalEditorKept: [Bool] = []
-#endif
 
     /// 7.11 (Raycast's "Pop to Root Search after 90 seconds"): closed without
     /// running anything — focus moved away, a click outside, Esc, the hotkey —
@@ -321,6 +318,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                     self?.keptUntil = 0
                 }
                 self?.hiding = false
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.didDismiss(panel, ticket: ticket) }
+#endif
                 if let target, !target.isTerminated { target.activate(options: []) }
                 if restoresInput {
                     // After the app has the keyboard again: switching while the
@@ -475,11 +475,6 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 return
             }
             endKeyboardHandoff()
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-            if PresetManager.isUIPreview, request.entry == .globalShortcut, panel.queryOwnsEditor {
-                previewGlobalEditorKept.append(request.kept)
-            }
-#endif
             // A floating panel can stay on screen after deactivation even
             // if AppKit never calls windowDidResignKey. Never leave a
             // visible search field over another app that now has the keys.
@@ -492,8 +487,18 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                     self.dismiss(restoringFocus: false)
                 }
             }
-            if presentation == ticket && !hiding { panel.alphaValue = 1 }
+            if presentation == ticket && !hiding {
+                panel.alphaValue = 1
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.presented(panel, request: request) }
+#endif
+            }
         case .cancel:
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            if PresetManager.isUIPreview, request.entry == .globalShortcut {
+                AOMLauncherPreviewReplay.shared.cancelled(expired: expired)
+            }
+#endif
             hideImmediatelyForHandoff()
         }
     }

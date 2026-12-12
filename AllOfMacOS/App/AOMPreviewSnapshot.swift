@@ -73,9 +73,12 @@ enum AOMPreviewSnapshot {
             "layout": AOMPreviewLayoutReport.pages,
             "tables": tables(in: view),
         ]
+        let replay = AOMLauncherPreviewReplay.shared
+        if replay.stage != "idle" { info["launcherReplayStage"] = replay.stage }
         if let launcher = window as? AOMLauncherPanel {
             info["launcherKeyboard"] = [
-                "globalEditorKept": AOMLauncherController.shared.previewGlobalEditorKept,
+                "globalEditorKept": replay.editorKept,
+                "sameHost": replay.sameHost(launcher),
                 "active": NSApp.isActive,
                 "front": NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
                 "key": launcher.isKeyWindow && NSApp.keyWindow === launcher,

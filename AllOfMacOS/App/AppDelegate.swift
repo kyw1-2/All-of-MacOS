@@ -402,6 +402,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.previewPanelWindow = window
                 }
             }
+            if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.startIfRequested() }
             let visits = appState.map(AOMPreviewVisit.runIfRequested) ?? 0
             AOMPreviewSnapshot.scheduleIfRequested(after: visits)
 #endif

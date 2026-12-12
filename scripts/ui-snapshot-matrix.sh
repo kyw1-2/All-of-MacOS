@@ -204,6 +204,8 @@ import json, pathlib, sys
 reports = pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")
 for path in reports:
     info = json.loads(path.read_text())
+    if "launcherReplayStage" in info:
+        print(sys.argv[2], "replay:", info["launcherReplayStage"])
     if not path.with_suffix(".png").is_file() or info.get("title") != "All of MacOS Launcher":
         continue
     if not sys.argv[2].startswith("launcher-results-"):
@@ -211,8 +213,8 @@ for path in reports:
     # An isolated callback test, not a claim that a physical hotkey fired.
     keyboard = info.get("launcherKeyboard", {})
     print(sys.argv[2], keyboard)
-    sys.exit(0 if keyboard.get("globalEditorKept") == [False, True] and
-             all(keyboard.get(k) is True for k in ("active", "front", "key", "visible", "editor")) else 1)
+    sys.exit(0 if keyboard.get("globalEditorKept") == [False, True] and info.get("launcherReplayStage") == "verified" and
+             all(keyboard.get(k) is True for k in ("active", "front", "key", "visible", "editor", "sameHost")) else 1)
 sys.exit(1)
 PY_LAUNCHER
 }
