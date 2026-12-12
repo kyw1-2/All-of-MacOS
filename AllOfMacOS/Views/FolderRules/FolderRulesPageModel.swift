@@ -18,7 +18,18 @@ final class FolderRulesPageModel: ObservableObject {
 
     @Published var selection: Selection? { didSet { if selection != oldValue { selectionChanged() } } }
     /// The rule in the editor.
-    @Published var draft: FolderRule?
+    @Published var draft: FolderRule? {
+        didSet {
+            if FolderRulesPreviewFreshness.isStale(previewFor: oldValue, draft: draft) {
+                // A result evaluated for different conditions must never
+                // appear beside the edited conditions.
+                testTicket &+= 1
+                testResult = nil
+                testing = false
+            }
+        }
+    }
+    @Published var editingNewRule: UUID?
     /// The engine's version of `draft` when it was loaded.
     private(set) var draftBase: FolderRule?
     @Published var preview: FolderRulePreview? { didSet { prunePicked() } }
@@ -46,6 +57,7 @@ final class FolderRulesPageModel: ObservableObject {
     @Published var showsInlinePreview = false
     @Published var testResult: FolderRulePreviewItem?
     @Published var testFile: URL?
+    @Published private(set) var testing = false
     /// 6.7 (Codex report A1): the exact rule `turnOnPreview` was made for;
     /// an edit after the preview needs a new one before Turn On.
     private var turnOnPreviewRule: FolderRule?
@@ -111,7 +123,10 @@ final class FolderRulesPageModel: ObservableObject {
     private func selectionChanged() {
         flushCommit()
         loadDraft()
-        turnOnPreview = nil
+        cancelTurnOn()
+        editingNewRule = nil
+        testTicket &+= 1
+        testing = false
         testResult = nil
         testFile = nil
         preview = nil
@@ -302,6 +317,8 @@ final class FolderRulesPageModel: ObservableObject {
     func test(_ file: URL) {
         guard let rule = draft else { return }
         testFile = file
+        testResult = nil
+        testing = true
         testTicket &+= 1
         let ticket = testTicket
         Task { [weak self] in
@@ -309,6 +326,7 @@ final class FolderRulesPageModel: ObservableObject {
             let result = await engine.test(rule, file: file)
             // A newer file (or an edited rule) answers for itself.
             guard ticket == testTicket, testFile == file, draft?.id == rule.id else { return }
+            testing = false
             testResult = result
             if result == nil { toast.show("“\(file.lastPathComponent)” can't be tested: rules skip hidden items and links.", tone: .warning) }
         }
@@ -330,10 +348,11 @@ final class FolderRulesPageModel: ObservableObject {
 
     // MARK: Adding and removing
 
-    func newRule() {
-        guard let folder = targetFolder else { addFolder(); return }
-        let rule = engine.newRule(in: folder.id)
+    func newRule(in folderID: UUID? = nil) {
+        guard let id = folderID ?? targetFolder?.id else { addFolder(); return }
+        let rule = engine.newRule(in: id)
         selection = .rule(rule.id)
+        editingNewRule = rule.id
     }
 
     func add(_ template: FolderRuleTemplate) {
@@ -422,9 +441,25 @@ final class FolderRulesPageModel: ObservableObject {
         selection = .rule(copy.id)
     }
 
+    func canMove(_ rule: FolderRule, by offset: Int) -> Bool {
+        let peers = rules(in: rule.folderID)
+        guard let position = peers.firstIndex(where: { $0.id == rule.id }) else { return false }
+        return peers.indices.contains(position + offset)
+    }
+
     func moveSelectedRule(by offset: Int) {
-        guard case .rule(let id) = selection else { return }
-        engine.move(id, by: offset)
+        guard let selectedRule else { return }
+        move(selectedRule, by: offset)
+    }
+
+    func move(_ rule: FolderRule, by offset: Int) {
+        guard !FolderRulesPageSamples.enabled, canMove(rule, by: offset) else { return }
+        engine.move(rule.id, by: offset)
+        // Precedence changes which rule handles a match first.
+        if selectedFolder?.id == rule.folderID {
+            cancelTurnOn()
+            refreshPreview()
+        }
     }
 
     // MARK: Activity

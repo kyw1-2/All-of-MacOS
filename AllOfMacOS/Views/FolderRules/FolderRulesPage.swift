@@ -46,19 +46,22 @@ struct FolderRulesPage: View {
         if fits != inspectorFits { inspectorFits = fits }
     }
 
-    private var isInspectorShown: Bool { showsInspector && inspectorFits }
+    private var isInspectorShown: Bool { showsInspector && inspectorFits && model.draft != nil }
+    private var inspectorOpen: Bool {
+        model.draft != nil && (inspectorFits ? isInspectorShown : model.showsInlinePreview)
+    }
 
     private var shownInspectorWidth: CGFloat {
         AOMPaneWidth.effective(stored: inspectorWidth, range: Self.inspectorRange, fallback: Double(AOMSize.inspectorIdeal),
                                available: inspectorRoom, reserved: 0)
     }
 
-    private func showPreview() {
-        model.refreshPreview()
+    private func toggleInspector() {
+        guard model.draft != nil else { return }
         if inspectorFits {
-            withAnimation(AOMMotion.panel) { showsInspector = true }
+            withAnimation(AOMMotion.panel) { showsInspector.toggle() }
         } else {
-            withAnimation(AOMMotion.standard) { model.showsInlinePreview = true }
+            withAnimation(AOMMotion.standard) { model.showsInlinePreview.toggle() }
         }
     }
 
@@ -74,12 +77,22 @@ struct FolderRulesPage: View {
                         .onChange(of: proxy.size.width) { _, width in pageWidth = width; updateInspectorFits() }
                 }
             }
-            .onChange(of: inspectorFits) { _, fits in if fits { model.showsInlinePreview = false } }
+            .onChange(of: inspectorFits) { _, fits in
+                if fits && model.showsInlinePreview {
+                    showsInspector = true
+                    model.showsInlinePreview = false
+                } else if !fits && showsInspector && model.draft != nil {
+                    model.showsInlinePreview = true
+                }
+            }
             // Dragging the list wider can leave no room for the inspector.
             .onChange(of: listWidth) { _, _ in updateInspectorFits() }
         .aomPage("Folder Rules")
         .aomToolbarSubtitle(toolbarSubtitle)
         .aomPageToolbar { toolbarContent }
+        .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Rule") {
+            if !FolderRulesPageSamples.enabled { model.newRule() }
+        })
         .aomToast(model.toast)
         .aomPageDeleteCommand {
             if !FolderRulesPageSamples.enabled { model.removeSelection(undoManager: undoManager) }
@@ -115,8 +128,12 @@ struct FolderRulesPage: View {
     /// 7.40.2: Esc goes out one level, as on Files: the inspector folds
     /// first, then the selection clears. It did nothing here before.
     private func escape() -> KeyPress.Result {
-        if isInspectorShown {
-            withAnimation(AOMMotion.panel) { showsInspector = false }
+        if model.turnOnPreview != nil {
+            model.cancelTurnOn()
+            return .handled
+        }
+        if inspectorOpen {
+            toggleInspector()
             return .handled
         }
         guard model.selection != nil else { return .ignored }
@@ -136,7 +153,7 @@ struct FolderRulesPage: View {
             AOMResizeDivider(width: $listWidth, range: AOMSize.moduleListRange, paneEdge: .leading,
                              displayed: clampedListWidth,
                              maximum: pageWidth > 0 ? pageWidth - AOMSize.detailMinimum - AOMWorkbenchPolicy.dividerAllowance : nil)
-            FolderRulesDetail(model: model, engine: engine, showPreview: showPreview)
+            FolderRulesDetail(model: model, engine: engine, inspectorOpen: inspectorOpen, toggleInspector: toggleInspector)
                 .disabled(FolderRulesPageSamples.enabled)
                 .frame(minWidth: AOMSize.detailMinimum, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if isInspectorShown {
@@ -186,20 +203,12 @@ struct FolderRulesPage: View {
             .disabled(FolderRulesPageSamples.enabled)
         }
         ToolbarItem(placement: .automatic) {
-            Button {
-                if inspectorFits {
-                    withAnimation(AOMMotion.panel) { showsInspector.toggle() }
-                } else {
-                    withAnimation(AOMMotion.standard) { model.showsInlinePreview.toggle() }
-                    model.refreshPreview()
-                }
-            } label: {
-                Label(isInspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
+            Button(action: toggleInspector) {
+                Label(inspectorOpen ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
-            .help(inspectorFits
-                  ? (showsInspector ? "Hide the preview and history (⌥⌘I)" : "Show the preview and history (⌥⌘I)")
-                  : "Shows the rule's preview in the page; widen the window for the inspector (⌥⌘I)")
+            .help(inspectorOpen ? "Hide file test and history (⌥⌘I)" : "Show file test and history (⌥⌘I)")
+            .disabled(model.draft == nil)
         }
     }
 }
@@ -213,10 +222,11 @@ struct FolderRulesHeader: View {
         // 7.40.2: the module switch (Settings › Modules) stops the engine too.
         let moduleOn = modules.isOn(.folderRules)
         let on = engine.config.isEnabled && moduleOn
-        AOMPageHeader(on ? "Folder Rules is on" : "Folder Rules is off", subtitle: engine.statusDetail, status: status,
+        AOMPageHeader("Folder Rules", subtitle: engine.statusDetail,
+                      status: status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral),
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.",
                       active: on) {
-            Button("Run Now") { engine.runNow() }
+            Button("Run All", systemImage: "play") { engine.runNow() }
                 .disabled(!engine.isActive)
                 .help("Checks the watched folders now")
             Toggle("Folder Rules", isOn: Binding(get: { engine.config.isEnabled }, set: { engine.setMasterEnabled($0) }))
@@ -259,7 +269,7 @@ struct FolderRulesNotices: View {
         }
         ForEach(deniedFolders) { folder in
             AOMNotice(.warning, "macOS doesn't let All of MacOS read \(folder.name)",
-                      detail: "Allow it in System Settings › Privacy & Security › Files and Folders, then choose Run Now.") {
+                      detail: "Allow it in System Settings › Privacy & Security › Files and Folders, then choose Run All.") {
                 Button("Open Privacy Settings") { FolderRulesPrivacy.openFilesAndFolders() }
             }
         }
@@ -332,49 +342,41 @@ struct FolderRulesListColumn: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        AOMListColumn(rows: {
-            List(selection: $model.selection) {
-                AOMListRow("Activity", detail: activityDetail) {
-                    Image(systemName: "clock.arrow.circlepath").imageScale(.medium)
-                }
-                .tag(FolderRulesPageModel.Selection.activity)
-                Section("Folders") {
-                    ForEach(model.config.folders) { folder in
-                        if FolderRulesPageSamples.enabled {
-                            Label(folder.name, systemImage: "folder")
-                                .tag(FolderRulesPageModel.Selection.folder(folder.id))
-                        } else {
-                            folderRow(folder)
-                                .tag(FolderRulesPageModel.Selection.folder(folder.id))
-                        }
-                        ForEach(model.rules(in: folder.id)) { rule in
-                            if FolderRulesPageSamples.enabled {
-                                AOMListRow(rule.name, detail: FolderRulesText.summary(rule)) {
-                                    Image(systemName: "circle")
-                                }
-                                .padding(.leading, AOMSpace.x4)
-                                .tag(FolderRulesPageModel.Selection.rule(rule.id))
-                            } else {
-                                ruleRow(rule)
-                                    .tag(FolderRulesPageModel.Selection.rule(rule.id))
-                            }
-                        }
-                    }
-                    Button {
-                        model.addFolder()
-                    } label: {
-                        Label("Add Folder…", systemImage: "plus")
-                            .font(AOMFont.body)
-                            .foregroundStyle(AOMColor.accent)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, AOMSpace.x1)
-                    .help("Choose another folder to watch")
+        AOMListColumn(header: {
+            HStack {
+                Text("Folders").font(AOMFont.section).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Add Folder…", systemImage: "folder.badge.plus") { model.addFolder() }
+                    .buttonStyle(AOMSoftButtonStyle())
                     .disabled(FolderRulesPageSamples.enabled)
+            }
+        }, rows: {
+            List(selection: $model.selection) {
+                ForEach(model.config.folders) { folder in
+                    let rules = model.rules(in: folder.id)
+                    folderRow(folder, rules: rules)
+                        .tag(FolderRulesPageModel.Selection.folder(folder.id))
+                    ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
+                        ruleRow(rule, position: index + 1)
+                            .tag(FolderRulesPageModel.Selection.rule(rule.id))
+                    }
+                }
+                Section("History") {
+                    AOMListRow("Activity", detail: activityDetail) {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .tag(FolderRulesPageModel.Selection.activity)
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
+            .accessibilityLabel("Folders and rules in priority order")
+            .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+                guard key.modifiers == .option, let rule = model.selectedRule,
+                      !FolderRulesPageSamples.enabled else { return .ignored }
+                model.move(rule, by: key.key == .upArrow ? -1 : 1)
+                return .handled
+            }
             .dropDestination(for: URL.self) { urls, _ in
                 guard !FolderRulesPageSamples.enabled else { return false }
                 let folders = urls.filter { url in
@@ -395,8 +397,8 @@ struct FolderRulesListColumn: View {
                 }
                 Divider()
                 Button("Duplicate Rule") { model.duplicateSelectedRule() }.disabled(!isRuleSelected)
-                Button("Move Rule Up") { model.moveSelectedRule(by: -1) }.disabled(!isRuleSelected)
-                Button("Move Rule Down") { model.moveSelectedRule(by: 1) }.disabled(!isRuleSelected)
+                Button("Move Rule Up") { model.moveSelectedRule(by: -1) }.disabled(!canMove(-1))
+                Button("Move Rule Down") { model.moveSelectedRule(by: 1) }.disabled(!canMove(1))
             }
             .disabled(FolderRulesPageSamples.enabled)
         })
@@ -405,6 +407,10 @@ struct FolderRulesListColumn: View {
     private var isRuleSelected: Bool {
         if case .rule = model.selection { return true }
         return false
+    }
+
+    private func canMove(_ offset: Int) -> Bool {
+        model.selectedRule.map { model.canMove($0, by: offset) } ?? false
     }
 
     private var canRemove: Bool {
@@ -424,30 +430,34 @@ struct FolderRulesListColumn: View {
         return today == 0 ? "Nothing today" : "\(today) \(today == 1 ? "file" : "files") today"
     }
 
-    private func folderRow(_ folder: FolderRuleFolder) -> some View {
-        let rules = engine.config.rules(in: folder.id)
-        let on = rules.filter(\.isEnabled).count
+    private func folderRow(_ folder: FolderRuleFolder, rules: [FolderRule]) -> some View {
         let problem = engine.folderStates[folder.id]?.problem
-        let detail = problem ?? (rules.isEmpty ? "No rules" : "\(rules.count) \(rules.count == 1 ? "rule" : "rules") · \(on) on")
-        return AOMListRow(folder.name, detail: detail) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: folder.path))
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-        } trailing: {
-            if problem != nil {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(AOMColor.warning)
-                    .help(problem ?? "")
-                    .accessibilityLabel("Needs attention")
+        return HStack(spacing: AOMSpace.x2) {
+            Image(systemName: "folder.fill").font(AOMFont.section).symbolRenderingMode(.hierarchical)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(folder.name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(AOMFont.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if rules.isEmpty {
+                    Text("No rules").font(AOMFont.callout).foregroundStyle(.secondary)
+                }
             }
+            Spacer(minLength: 0)
+            Button { model.newRule(in: folder.id) } label: {
+                Image(systemName: "plus").frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+            }
+            .buttonStyle(.borderless)
+            .help("New rule in " + folder.name)
+            .accessibilityLabel("New rule in " + folder.name)
+            .disabled(FolderRulesPageSamples.enabled)
         }
+        .padding(.vertical, AOMSpace.x1)
+        .contentShape(Rectangle())
         .help(FolderRulesSafety.display(folder.url))
         .contextMenu {
-            Button("New Rule") {
-                let rule = engine.newRule(in: folder.id)
-                model.selection = .rule(rule.id)
-            }
+            Button("New Rule") { model.newRule(in: folder.id) }.disabled(FolderRulesPageSamples.enabled)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
@@ -455,40 +465,56 @@ struct FolderRulesListColumn: View {
             }
             Divider()
             Button("Stop Watching Folder", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }
+                .disabled(FolderRulesPageSamples.enabled)
         }
     }
 
-    private func ruleRow(_ rule: FolderRule) -> some View {
-        AOMListRow(rule.name.isEmpty ? "Untitled rule" : rule.name, detail: FolderRulesText.summary(rule), dimmed: !rule.isEnabled,
-                   detailLines: 2) {
-            Image(systemName: rule.isEnabled ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(rule.isEnabled ? AOMColor.success : AOMColor.textTertiary)
-        } trailing: {
-            if !rule.problems.isEmpty {
+    private func ruleRow(_ rule: FolderRule, position: Int) -> some View {
+        let name = rule.name.isEmpty ? "Untitled rule" : rule.name
+        return AOMListRow(name, detail: FolderRulesText.summary(rule), detailLines: 2) {
+            if rule.problems.isEmpty {
+                Text(position.formatted()).font(AOMFont.metric.monospacedDigit())
+                    .accessibilityLabel("Priority \(position)")
+            } else {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(AOMColor.warning)
                     .help(rule.problems.joined(separator: " "))
                     .accessibilityLabel("Incomplete")
             }
-        }
-        .padding(.leading, AOMSpace.x4)
-        .accessibilityValue(rule.isEnabled ? "On" : "Off")
-        .contextMenu {
-            if rule.isEnabled {
-                Button("Turn Off") { engine.setRule(rule.id, enabled: false) }
-            } else {
-                Button("Turn On…") {
+        } trailing: {
+            Toggle(name, isOn: Binding(get: { rule.isEnabled }, set: { enabled in
+                if enabled {
                     model.selection = .rule(rule.id)
                     model.setEnabled(true)
+                } else {
+                    engine.setRule(rule.id, enabled: false)
                 }
+            }))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .disabled(FolderRulesPageSamples.enabled)
+            .help(rule.isEnabled ? "Turn off " + name : "Review matching items before turning on " + name)
+        }
+        .padding(.leading, AOMSpace.x2)
+        .accessibilityValue(rule.isEnabled ? "On" : "Off")
+        .help("First match wins. Move this rule with ⌥↑ or ⌥↓.")
+        .contextMenu {
+            if !FolderRulesPageSamples.enabled {
+                if rule.isEnabled {
+                    Button("Turn Off") { engine.setRule(rule.id, enabled: false) }
+                } else {
+                    Button("Turn On…") {
+                        model.selection = .rule(rule.id)
+                        model.setEnabled(true)
+                    }
+                }
+                Button("Duplicate") {
+                    if let copy = engine.duplicate(rule.id) { model.selection = .rule(copy.id) }
+                }
+                Button("Move Up") { model.move(rule, by: -1) }.disabled(!model.canMove(rule, by: -1))
+                Button("Move Down") { model.move(rule, by: 1) }.disabled(!model.canMove(rule, by: 1))
+                Divider()
+                Button("Delete Rule", role: .destructive) { model.deleteRule(rule.id, undoManager: undoManager) }
             }
-            Button("Duplicate") {
-                if let copy = engine.duplicate(rule.id) { model.selection = .rule(copy.id) }
-            }
-            Button("Move Up") { engine.move(rule.id, by: -1) }
-            Button("Move Down") { engine.move(rule.id, by: 1) }
-            Divider()
-            Button("Delete Rule", role: .destructive) { model.deleteRule(rule.id, undoManager: undoManager) }
         }
     }
 }
@@ -498,21 +524,24 @@ struct FolderRulesListColumn: View {
 struct FolderRulesDetail: View {
     @ObservedObject var model: FolderRulesPageModel
     @ObservedObject var engine: FolderRulesEngine
-    /// Opens the inspector on the rule's preview.
-    var showPreview: () -> Void = {}
+    let inspectorOpen: Bool
+    let toggleInspector: () -> Void
 
     var body: some View {
         switch model.selection {
         case .activity:
             FolderRulesActivityView(model: model, engine: engine)
         case .folder(let id):
-            if let folder = engine.config.folder(id) {
+            if let folder = model.config.folder(id) {
                 FolderRulesFolderView(model: model, engine: engine, folder: folder)
             } else {
                 empty
             }
         case .rule:
-            if model.draft != nil { FolderRulesRuleEditor(model: model, engine: engine, showPreview: showPreview) } else { empty }
+            if let rule = model.draft {
+                FolderRulesRuleEditor(model: model, engine: engine, inspectorOpen: inspectorOpen, toggleInspector: toggleInspector)
+                    .id(rule.id)
+            } else { empty }
         case nil:
             empty
         }

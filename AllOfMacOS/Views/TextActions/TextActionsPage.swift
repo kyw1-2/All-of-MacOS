@@ -47,7 +47,7 @@ struct TextActionsPage: View {
         // their order and the excluded apps.
         AOMListDetail(listWidth: $listWidth, showsInspector: .constant(false), narrowInspector: .inDetail,
                       onArrangementChange: { arrangement = $0 }) {
-            AOMListColumn(rows: { list }, footer: { footer })
+            AOMListColumn(rows: { list }, footer: { barSettings })
         } detail: {
             // 7.36 (frontend-design: hierarchy): the page's title and band
             // first, the stage right under it — not above the band.
@@ -77,45 +77,45 @@ struct TextActionsPage: View {
     private var previewPane: some View {
         var previewSettings = settings
         if let id = selectedAction { previewSettings.setAction(id, isOn: true) }
+        let effective = sampleChosen ? sample : (selectedAction.map(TextActionsPreviewSample.best(for:)) ?? sample)
         return TextActionsPreviewPane(settings: previewSettings, selectedAction: selectedAction,
                                       actionIsOn: selectedAction.map { settings.isOn($0) } ?? true,
-                                      sample: sampleChosen ? sample : (selectedAction.map(TextActionsPreviewSample.best(for:)) ?? sample),
-                                      barSample: Binding(get: { sample }, set: { sample = $0; sampleChosen = true }))
-    }
-
-    /// The stage: the preview, centred, with the note that it runs here even
-    /// while Text Actions is off.
-    private var stage: some View {
-        VStack(spacing: AOMSpace.x1) {
-            previewPane
-                .frame(maxWidth: 560)
-            if !settings.isOn {
-                Label("Text Actions is off. This preview runs on this page only.", systemImage: "eye")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
-        }
-        .padding(.vertical, AOMSpace.x3)
-        .padding(.horizontal, AOMSpace.x3)
-        .frame(maxWidth: .infinity)
-        .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+                                      sample: Binding(get: { effective }, set: { sample = $0; sampleChosen = true }),
+                                      edit: { selection = .action($0) })
     }
 
     /// The stage for the details that show the bar (the bar and each action).
     private var shownStage: AnyView? {
-        showsPreview && previewAvailable ? AnyView(stage) : nil
+        showsPreview && previewAvailable ? AnyView(previewPane) : nil
     }
 
     // MARK: List
 
     private var list: some View {
-        List(selection: $selection) {
+        ScrollViewReader { proxy in
+            actionList
+                .onChange(of: selection) { _, item in
+                    if let item, case .action = item { proxy.scrollTo(item) }
+                }
+        }
+    }
+
+    /// The two native lists share a selection. A list losing focus or
+    /// clearing its old row must never undo the other list’s selection.
+    private func listSelection(actions: Bool) -> Binding<TextActionsPageItem?> {
+        Binding(get: { (selectedAction != nil) == actions ? selection : nil },
+                set: { if let item = $0 { selection = item } })
+    }
+
+    private var actionList: some View {
+        List(selection: listSelection(actions: true)) {
             // 7.46: the actions are the content, so they lead; the bar's
             // settings, the excluded apps and the click hints are secondary.
             Section("Actions") {
                 ForEach(settings.actions) { action in
-                    AOMListRow(action.id.title, detail: Self.rowDetail(action), dimmed: !settings.isOn || !action.isOn) {
+                    AOMListRow(action.id.title, dimmed: !action.isOn) {
                         Image(systemName: action.id.symbol)
+                            .font(AOMFont.body.weight(.medium))
                     } trailing: {
                         Toggle(action.id.title, isOn: switchBinding(action.id))
                             .disabled(!settings.isOn)
@@ -131,34 +131,24 @@ struct TextActionsPage: View {
                             .help("Drag to reorder; Option–Up or Option–Down also moves the selected action")
                             .accessibilityHidden(true)
                     }
+                    .help(Self.rowDetail(action) ?? action.id.detail)
+                    .accessibilityHint(action.id.detail)
                     .aomDropTarget(dropTarget == action.id, radius: AOMRadius.well)
                     .dropDestination(for: String.self) { values, location in
                         guard values.count == 1, let payload = values.first else { return false }
-                        return drop(payload, at: action.id, after: location.y > AOMSize.rowDetail / 2)
+                        return drop(payload, at: action.id, after: location.y > AOMSize.rowSingle / 2)
                     } isTargeted: { targeted in
                         if targeted { dropTarget = action.id }
                         else if dropTarget == action.id { dropTarget = nil }
                     }
                     .tag(TextActionsPageItem.action(action.id))
+                    .id(TextActionsPageItem.action(action.id))
                     .contextMenu {
                         Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }.disabled(!settings.isOn)
                         Button("Move Up") { move(action.id, by: -1) }.disabled(!canMove(action.id, by: -1))
                         Button("Move Down") { move(action.id, by: 1) }.disabled(!canMove(action.id, by: 1))
                     }
                 }
-            }
-            Section("Bar and Apps") {
-                AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off", dimmed: !settings.isOn) {
-                    Image(systemName: "character.cursor.ibeam")
-                }
-                .tag(TextActionsPageItem.bar)
-                AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
-                                                     : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
-                    Image(systemName: "hand.raised")
-                }
-                .tag(TextActionsPageItem.excludedApps)
-                ClickHintsListRow()
-                    .tag(TextActionsPageItem.clickHints)
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
@@ -172,6 +162,32 @@ struct TextActionsPage: View {
         .accessibilityLabel("Text Actions")
     }
 
+    /// Keep the bar controls in reach even with all actions enabled.
+    private var barSettings: some View {
+        VStack(spacing: 0) {
+            footer
+            AOMDivider()
+            List(selection: listSelection(actions: false)) {
+                Section("Bar and Apps") {
+                    AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off", dimmed: !settings.isOn) {
+                        Image(systemName: "character.cursor.ibeam")
+                    }
+                    .tag(TextActionsPageItem.bar)
+                    AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
+                                                         : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
+                        Image(systemName: "hand.raised")
+                    }
+                    .tag(TextActionsPageItem.excludedApps)
+                    ClickHintsListRow()
+                        .tag(TextActionsPageItem.clickHints)
+                }
+            }
+            .listStyle(.inset(alternatesRowBackgrounds: false))
+            .frame(height: 176)
+            .accessibilityLabel("Bar and Apps")
+        }
+    }
+
     private var footer: some View {
         VStack(spacing: 0) {
             AOMDivider()
@@ -181,7 +197,16 @@ struct TextActionsPage: View {
                 AOMIconButton("arrow.down", label: "Move Down") { moveSelected(by: 1) }
                     .disabled(!canMoveSelected(by: 1))
                 Spacer(minLength: 0)
+                if selectedAction != nil {
+                    Text("Reorder  ⌥↑  ⌥↓")
+                        .help("Move the selected action up or down")
+                } else {
+                    Text("\(settings.enabledActions.count) of \(settings.actions.count) enabled")
+                }
             }
+            .font(AOMFont.callout.monospacedDigit())
+            .foregroundStyle(AOMColor.textGuide)
+            .padding(.trailing, AOMSpace.x2)
             .padding(.horizontal, AOMSpace.x1)
             .padding(.vertical, AOMSpace.x0_5)
         }

@@ -20,7 +20,7 @@ struct AutomationStepDropTarget<Row: View>: View {
                 .font(AOMFont.callout.weight(.medium))
                 .foregroundStyle(AOMColor.textSecondary)
                 .opacity(showsGrip ? 1 : 0)
-                .frame(width: AOMIcon.hitArea, height: AOMSize.rowSingle)
+                .frame(width: AOMIcon.row, height: AOMSize.rowDetail)
                 .contentShape(Rectangle())
                 .draggable(payload)
                 .help("Drag to reorder this step within its group")

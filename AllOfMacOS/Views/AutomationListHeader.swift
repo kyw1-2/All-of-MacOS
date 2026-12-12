@@ -17,12 +17,12 @@ struct AutomationListHeader: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
 
-    /// Labels stay in the same place when selection moves. At list widths
-    /// two short rows fit all six names. Tables can use one row.
+    /// Fixed places for all inputs, even when one has no rules. Counts
+    /// belong to the tooltip and the selected input's summary.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            choices(columns: 6)
-            choices(columns: 3)
+            strip(compact: false)
+            strip(compact: true)
             Picker("Input", selection: $input) {
                 ForEach(inputs) { choice in
                     Text("\(choice.title) (\(choice.count))").tag(choice.category)
@@ -30,39 +30,40 @@ struct AutomationListHeader: View {
             }
         }
         .padding(.horizontal, AOMSpace.x2)
-        .padding(.top, AOMSpace.x2)
-        .padding(.bottom, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter by input")
     }
 
-    private func choices(columns: Int) -> some View {
-        Grid(horizontalSpacing: AOMSpace.x1, verticalSpacing: AOMSpace.x1) {
-            ForEach(0..<((inputs.count + columns - 1) / columns), id: \.self) { row in
-                GridRow {
-                    ForEach(Array(inputs.dropFirst(row * columns).prefix(columns))) { choice in
-                        segment(choice)
-                    }
-                }
+    private func strip(compact: Bool) -> some View {
+        HStack(spacing: AOMSpace.x0_5) {
+            ForEach(inputs) { choice in
+                segment(choice, compact: compact)
             }
         }
     }
 
-    private func segment(_ choice: AutomationInputChoice) -> some View {
+    private func segment(_ choice: AutomationInputChoice, compact: Bool) -> some View {
         let selected = choice.category == input
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        let title: String = switch choice.category {
+        case .keyboard where compact: "Keys"
+        case .trackpad where compact: "Pad"
+        case .drawings where compact: "Draw"
+        default: choice.title
+        }
         return Button { input = choice.category } label: {
-            HStack(spacing: AOMSpace.x1) {
-                Text(choice.title)
+            VStack(spacing: AOMSpace.x1) {
+                Image(systemName: choice.category.iconName)
+                    .font(AOMFont.title)
+                    .frame(height: AOMIcon.row)
+                Text(title)
                     .font(AOMFont.callout.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(AOMColor.text)
-                Text("\(choice.count)")
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .fixedSize()
             }
-            .fixedSize()
-            .padding(.horizontal, AOMSpace.x1)
-            .frame(maxWidth: .infinity, minHeight: 26)
+            .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
+            .padding(.horizontal, compact ? AOMSpace.x0_5 : AOMSpace.x1)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(selected ? AOMColor.labelFill(scheme) : Color.clear, in: shape)
             .overlay {
                 if selected && (contrast == .increased || differentiate) {
@@ -71,7 +72,8 @@ struct AutomationListHeader: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMRowButtonStyle())
+        .help("\(choice.title) (\(choice.count))")
         .accessibilityLabel(choice.title)
         .accessibilityValue(choice.count == 1 ? "1 automation" : "\(choice.count) automations")
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))

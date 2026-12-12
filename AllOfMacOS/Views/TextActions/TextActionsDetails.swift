@@ -59,7 +59,8 @@ struct TextActionsBarDetail: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            AOMPageHeader(settings.isOn ? "Text Actions is on" : "Text Actions is off", subtitle: "Actions over the text you select in any app",
+            AOMPageHeader("Selection Bar", subtitle: "Actions over the text you select in any app",
+                          status: AOMStatus(settings.isOn ? "On" : "Off", tone: settings.isOn ? .success : .neutral),
                           help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.",
                           active: settings.isOn) {
                 Toggle("Text Actions", isOn: $settings.isOn)
@@ -69,13 +70,14 @@ struct TextActionsBarDetail: View {
                     .accessibilityLabel("Text Actions")
             }
             if let stage { stage }
+            presentationControls
             TextActionsStatusNotices(isOn: settings.isOn)
 
             // 7.38 (review): the rows dim while Text Actions is off (inside the
             // section, as `aomDependentRows` asks); the title and the line
             // that tells them from the preview keep their contrast.
             AOMSection("Show the Bar When",
-                       footer: settings.isOn ? nil : "These apply once Text Actions is on. The preview above works while it's off.") {
+                       footer: settings.isOn ? nil : "Turn on the selection bar to use these triggers.") {
                 Group {
                     AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
                     AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
@@ -85,25 +87,15 @@ struct TextActionsBarDetail: View {
                 .aomDependentRows(enabled: settings.isOn)
             }
 
-            AOMSection("Timing and Position") {
+            AOMSection("Timing") {
                 AOMSettingRow("Show after") {
                     AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
                                  format: AOMRowSlider.seconds)
-                }
-                AOMSettingRow("Position") {
-                    Picker("Position", selection: $settings.position) {
-                        ForEach(TextActionBarPosition.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    // 7.19: menu pickers in this row measured to one letter.
-                    .frame(minWidth: 170)
                 }
                 AOMSettingRow("Hide after", detail: "Once the pointer is away from the bar") {
                     AOMRowSlider("Hide after", value: $settings.hideDelay, in: TextActionsSettings.hideDelayRange, step: 0.5,
                                  format: AOMRowSlider.seconds)
                 }
-                AOMToggleRow("Show action names", detail: "Names next to the icons", isOn: $settings.showsNames)
             }
 
             .aomDependentRows(enabled: settings.isOn)
@@ -125,6 +117,39 @@ struct TextActionsBarDetail: View {
                 }
             }
         }
+    }
+
+    /// Layout and labels change the stage itself. They are safe to
+    /// configure before the system-wide selection monitor is enabled.
+    private var presentationControls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x4) {
+                placement
+                Spacer(minLength: 0)
+                names
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                placement
+                names
+            }
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+    }
+
+    private var placement: some View {
+        Picker("Position", selection: $settings.position) {
+            Text("Above").tag(TextActionBarPosition.above)
+            Text("Below").tag(TextActionBarPosition.below)
+        }
+        .aomSegmented()
+        .fixedSize()
+        .accessibilityLabel("Position relative to selection")
+    }
+
+    private var names: some View {
+        Toggle("Show action names", isOn: $settings.showsNames)
+            .toggleStyle(.checkbox)
+            .fixedSize()
     }
 
     private var shortcutDetail: String {

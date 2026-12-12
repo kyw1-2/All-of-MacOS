@@ -124,14 +124,13 @@ struct AOMAutomationRow: View, Equatable {
 
 // MARK: - 6.2 list row
 
-/// One automation in the 6.2 list (the owner: rows were cut off, hard to read,
-/// and the selection a grey block). The input's mark, the name on up to two
-/// lines (never cut), what it does on one line, its keys; the switch appears
-/// under the pointer or when selected, "Off" otherwise marks a disabled one.
-/// Selected: a raised card with an accent edge (Things, Linear).
+/// Source row: a custom name where present, then the actual input,
+/// its action and a trailing switch. A preview never implies selection.
 struct AutomationListRow: View, Equatable {
     let trigger: Trigger
     let isSelected: Bool
+    var isPreviewed = false
+    var sharedInput = false
     var lastRun: Date?
     var scope: String?
     let setEnabled: (Bool) -> Void
@@ -141,6 +140,7 @@ struct AutomationListRow: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.trigger == rhs.trigger && lhs.isSelected == rhs.isSelected
             && lhs.lastRun == rhs.lastRun && lhs.scope == rhs.scope
+            && lhs.isPreviewed == rhs.isPreviewed && lhs.sharedInput == rhs.sharedInput
     }
 
     /// 6.11: the gesture itself for trackpad and mouse rows (BTT), the
@@ -167,75 +167,97 @@ struct AutomationListRow: View, Equatable {
         return parts.filter { !$0.isEmpty }.aomMetaLine()
     }
 
+    private var active: Bool { activeState != .inactive }
+    private var ink: Color {
+        isSelected ? AOMColor.selectionInk(active: active) : (trigger.isEnabled ? AOMColor.text : AOMColor.textGuide)
+    }
+    private var secondary: Color {
+        isSelected ? AOMColor.selectionInkSecondary(active: active) : AOMColor.textGuide
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         let enabled = trigger.isEnabled
-        let active = activeState != .inactive
-        HStack(alignment: .top, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-            // 7.46: the trigger is its glyph, not a coloured tile; the keys
-            // and the flow carry the rest.
-            // A keycap well for the trigger: the gesture or key glyph on a
-            // neutral well, so the input reads at a glance like a key.
+        HStack(alignment: .center, spacing: AOMSpace.x2) {
             Image(systemName: symbol)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(enabled ? AOMColor.text : AOMColor.textTertiary)
-                .frame(width: 30, height: 26)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
-                .padding(.top, 1)
+                .font(AOMFont.title)
+                .foregroundStyle(ink)
+                .frame(width: AOMIcon.hitArea)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                     if trigger.isFavorite {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AOMModule.automation.hue)
+                        Image(systemName: "pin.fill").font(AOMFont.caption)
                             .accessibilityLabel("Pinned")
                     }
-                    Text(trigger.aomListTitle)
-                        .font(.body.weight(isSelected ? .semibold : .medium))
-                        .foregroundStyle(enabled ? AOMColor.text : AOMColor.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !trigger.aomHasCustomName, case .keyboardShortcut(let shortcut) = trigger.input {
+                        AOMShortcutKeys(shortcut: shortcut, onSelection: isSelected && active)
+                    } else {
+                        Text(trigger.aomListTitle)
+                            .font(AOMFont.body.weight(isSelected || isPreviewed ? .semibold : .medium))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if sharedInput {
+                        Image(systemName: "exclamationmark.triangle")
+                            .help("Another enabled automation uses this input in the same scope")
+                            .accessibilityLabel("Shared input")
+                    }
                 }
-                // 7.34 (Shortcuts, BetterTouchTool): the row reads as its flow.
-                AutomationFlowLine(input: trigger.aomFlowInput, action: trigger.aomActionSummary,
-                                   meta: flowMeta, enabled: enabled)
-                    .help(detail)
+                .foregroundStyle(ink)
+                flow
+                if let flowMeta {
+                    Text(flowMeta)
+                        .font(AOMFont.caption)
+                        .foregroundStyle(secondary)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: AOMSpace.x1) {
-                // 7.46: the switch is always on the row, so the list scans as
-                // on and off at a glance (not only under the pointer).
-                Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .accessibilityLabel("Enable \(trigger.aomListTitle)")
-                if case .keyboardShortcut(let shortcut) = trigger.input {
-                    AOMShortcutKeys(shortcut: shortcut)
-                }
-            }
+            Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityLabel("Enable \(trigger.aomListTitle)")
         }
-        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(.horizontal, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
         .background {
-            // 7.46: a selected row is a full-row fill (the system's selection,
-            // grey while the window is inactive), never an accent border.
             if isSelected {
-                shape.fill(AOMColor.selectionFill(active: active).opacity(active ? 0.22 : 0.6))
-            } else if hovering {
+                shape.fill(AOMColor.selectionFill(active: active))
+            } else if hovering || isPreviewed {
                 shape.fill(AOMColor.rowHover)
             }
         }
         .contentShape(shape)
         .onHover { hovering = $0 }
+        .help(detail)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(trigger.aomListTitle)
-        .accessibilityValue("\(enabled ? "On" : "Off"), \(detail)")
+        .accessibilityValue("\(enabled ? "On" : "Off"), \(detail)\(sharedInput ? ", shared input" : "")")
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
     }
-}
 
+    private var flow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+            if trigger.aomHasCustomName {
+                if case .keyboardShortcut(let shortcut) = trigger.input {
+                    AOMShortcutKeys(shortcut: shortcut, onSelection: isSelected && active)
+                } else if let input = trigger.aomFlowInput {
+                    Text(input).lineLimit(2).truncationMode(.middle)
+                }
+            }
+            Image(systemName: "arrow.right").font(AOMFont.caption)
+                .accessibilityHidden(true)
+            Text(trigger.aomActionSummary)
+                .lineLimit(2)
+                .truncationMode(.middle)
+        }
+        .font(AOMFont.callout)
+        .foregroundStyle(secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
 
 /// 6.11 (BTT's trigger list): the gesture itself, not one hand for every
 /// trackpad row — swipe direction, pinch, rotation, corner, tap, force click.

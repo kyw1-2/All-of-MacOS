@@ -28,129 +28,100 @@ struct ActionCardView: View {
     var branch: ActionTree.Branch? = nil
     var onMoveToOtherBranch: () -> Void = {}
     var onMoveOut: () -> Void = {}
-    /// Workbench 2 (D12): this step's options are open in the step inspector;
-    /// the card is outlined in the accent instead of expanding.
     var isInspected = false
+    var total: Int
+    @Environment(\.controlActiveState) private var activeState
+
+    private var optionsVisible: Bool { isExpanded || isInspected }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if isExpanded {
-                // In-place parameter configuration; its groups draw their own
-                // hairline above, so it needs no divider of its own.
                 ActionConfigView(keyboardMonitor: keyboardMonitor, trigger: trigger, action: action)
             }
         }
-        .aomCard(padding: 0)
-        .overlay {
-            if isInspected {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(AOMColor.accent, lineWidth: 2)
-                    .accessibilityHidden(true)
-            }
+        .background {
+            let active = activeState != .inactive
+            let selected = AOMColor.selectionFill(active: active).opacity(active ? 0.16 : 0.7)
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+                .fill(isInspected ? selected : AOMColor.group)
         }
         .accessibilityAddTraits(.aomSelected(isInspected))
-        .padding(.leading, CGFloat(depth) * AOMSpace.x5)
-        .opacity(action.isEnabled ? 1 : 0.55)
+        .padding(.leading, CGFloat(min(depth, 5)) * AOMSpace.x4)
         .animation(AOMMotion.panel, value: isExpanded)
     }
 
     private var header: some View {
         HStack(spacing: AOMSpace.x2) {
-            // 6.0: the step's mark with its number in a corner badge, the
-            // way Shortcuts numbers nothing and Raycast marks every command.
-            AOMAppIcon(AOMIdentity(symbol: action.actionType.iconName,
-                                   color: action.isEnabled ? AOMModule.automation.hue : AOMBrand.graphite),
-                       size: 26, active: action.isEnabled)
-                .overlay(alignment: .bottomTrailing) {
-                    Text("\(index)")
-                        .font(.caption2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .padding(.horizontal, 3)
-                        .frame(minWidth: 14, minHeight: 14)
-                        .background(AOMColor.surface, in: Capsule())
-                        .overlay { Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
-                        .offset(x: 5, y: 4)
+            Button(action: onToggleExpand) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(index.formatted())
+                        .font(AOMFont.metric)
+                        .foregroundStyle(AOMColor.textGuide)
+                        .frame(minWidth: AOMIcon.row)
+                    Image(systemName: action.actionType.iconName)
+                        .font(AOMFont.title)
+                        .frame(width: AOMIcon.row)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        if let branch {
+                            Label(branch == .then ? "Then" : "Else",
+                                  systemImage: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
+                                .font(AOMFont.callout.weight(.semibold))
+                                .foregroundStyle(AOMColor.textGuide)
+                        } else if isElse {
+                            Text("Else").font(AOMFont.callout.weight(.semibold))
+                        }
+                        Text(action.displayName)
+                            .font(AOMFont.headline)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let detail = actionDetail, !detail.isEmpty {
+                            Text(detail).font(AOMFont.callout)
+                                .foregroundStyle(AOMColor.textGuide)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .help(detail)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: optionsVisible ? "chevron.down" : "chevron.right")
+                        .font(AOMFont.caption.weight(.semibold))
+                        .foregroundStyle(AOMColor.textGuide)
                 }
-                .padding(.trailing, AOMSpace.x0_5)
-                .accessibilityLabel("Step \(index)")
-
-            // 7.36 (UX-08): every step of an If says which list it is in.
-            if let branch {
-                AOMStatusPill(branch == .then ? "Then" : "Else", tone: .neutral,
-                              symbol: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
-            } else if isElse {
-                AOMStatusPill("Else", tone: .neutral, symbol: "arrow.triangle.branch")
+                .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textGuide)
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
+                .padding(.vertical, AOMSpace.x2)
+                .frame(minHeight: AOMSize.rowDetail)
             }
-
-            // The name; its parameter value rides at the trailing edge.
-            Text(action.displayName)
-                .font(AOMFont.headline)
-                .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textSecondary)
-                .lineLimit(1)
-                .layoutPriority(1)
-
-            Spacer(minLength: AOMSpace.x2)
-
-            if let detail = actionDetail {
-                Text(detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(detail)
-            }
-
-            // The step's own switch (it was a row inside the options).
-            // 7.21 (Shortcuts, iStat Menus 7, Linear 2026): a step's switch
-            // and options button come forward while the pointer is over the
-            // step or it is open; at rest a six-step recipe no longer shows
-            // six switches and six buttons. A step that is off keeps its
-            // switch visible, so "off" is never hidden.
+            .buttonStyle(AOMRowButtonStyle())
+            .help(optionsVisible ? "Close step options" : "Edit this step")
+            .accessibilityLabel("Step \(index) of \(total), \(spokenName)")
+            .accessibilityValue(optionsVisible ? "Expanded" : "Collapsed")
             Toggle("Enabled", isOn: Binding(get: { action.isEnabled }, set: { _ in onToggleEnable() }))
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()
                 .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
                 .accessibilityLabel("Step \(index) enabled")
-                .opacity(revealsControls || !action.isEnabled ? 1 : 0)
-
-            Menu {
-                stepMenuItems
-            } label: {
-                Image(systemName: "ellipsis.circle")
+            Menu { stepMenuItems } label: {
+                Image(systemName: "ellipsis.circle").font(AOMFont.body)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .tint(AOMColor.textSecondary)
-            .opacity(revealsControls ? 1 : 0)
             .fixedSize()
             .help("Action options")
             .accessibilityLabel("Options for \(action.displayName)")
-
-            Button(action: onToggleExpand) {
-                Image(systemName: "chevron.right")
-                    .imageScale(.small)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .frame(width: AOMIcon.row, height: AOMIcon.row)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(isExpanded ? "Hide options" : "Show options")
-            .accessibilityLabel(isExpanded ? "Collapse action options" : "Expand action options")
         }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-        .frame(minHeight: AOMSize.rowDetail)
-        .contentShape(Rectangle())
-        .onTapGesture { onToggleExpand() }
-        .onHover { hovering = $0 }
+        .padding(.horizontal, AOMSpace.x2)
         .contextMenu { stepMenuItems }
     }
 
-    @State private var hovering = false
-    private var revealsControls: Bool { hovering || isExpanded || isInspected }
+    private var spokenName: String {
+        let prefix = branch.map { $0 == .then ? "Then, " : "Else, " } ?? ""
+        return prefix + action.displayName + (actionDetail.map { ", " + $0 } ?? "")
+    }
 
     /// The step's commands: the options button and the card's right-click menu.
     @ViewBuilder private var stepMenuItems: some View {
@@ -178,7 +149,13 @@ struct ActionCardView: View {
     private var actionDetail: String? {
         switch action.actionType {
         case .actionGroup: return "\(action.parameters.children?.count ?? 0) actions"
-        case .ifElse: return "Then \(action.parameters.children?.count ?? 0), Else \(action.parameters.elseChildren?.count ?? 0)"
+        case .ifElse:
+            let p = action.parameters
+            if p.conditionKind == "appName", let app = p.conditionValue, !app.isEmpty,
+               let op = WorkflowBranchCondition.operators.first(where: { $0.id == (p.conditionOperator ?? "equals") }) {
+                return "Frontmost app " + op.title + " “" + app + "”"
+            }
+            return "Then \(p.children?.count ?? 0), Else \(p.elseChildren?.count ?? 0)"
         case .setVariable: return "\(action.parameters.variableName ?? "") = \(action.parameters.variableValue ?? "")"
         case .customSnapWindow: return "\(Int((action.parameters.snapWidth ?? 0.5) * 100))% × \(Int((action.parameters.snapHeight ?? 1) * 100))%"
         case .wait: return "\(action.parameters.waitMs ?? 250) ms"

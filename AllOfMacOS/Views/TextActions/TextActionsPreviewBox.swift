@@ -21,12 +21,12 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
 
     var text: String {
         switch self {
-        case .text: return "The quick brown fox jumps over the lazy dog"
+        case .text: return "The quick brown fox"
         case .korean: return "선택한 문장을 바로 번역해 보세요"
         case .link: return "github.com/apple/swift"
         case .email: return "hello@example.com"
         case .sum: return "(1280 × 3) + 64"
-        case .json: return #"{"name": "AOM", "version": "3.4.0"}"#
+        case .json: return #"{"city":"Seoul","time":9}"#
         }
     }
 
@@ -43,104 +43,190 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
     }
 }
 
-/// The preview stays separate from the scrolling settings at either width.
-struct TextActionsPreviewPane: View {
-    let settings: TextActionsSettings
-    let selectedAction: TextActionID?
-    let actionIsOn: Bool
-    let sample: TextActionsPreviewSample
-    @Binding var barSample: TextActionsPreviewSample
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("Live Preview") {
-                AOMInfoButton(help, topic: "Live Preview")
-                // 7.36 (spec §10): the samples (Korean, a link, long JSON …)
-                // are the stage's own picker, whatever is selected.
-                Picker("Sample Text", selection: $barSample) {
-                    ForEach(TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .frame(minWidth: 96)
-                .layoutPriority(1)
-            }
-            TextActionsPreviewBox(settings: settings, sample: sample)
-            if let selectedAction, !actionIsOn {
-                Text("Showing \(selectedAction.title) as if it were on.")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
-        }
-        .padding(AOMSpace.x3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var help: String {
-        selectedAction.map(TextActionDetail.appearsWhen)
-            ?? "Some actions appear only for matching text. This preview doesn't run actions."
-    }
-}
-
-/// The bar exactly as it will look with the current settings, over a mock
-/// selection in a text field. The items show their tooltips; clicking runs
-/// nothing except paging and the transform menus.
-struct TextActionsPreviewBox: View {
-    let settings: TextActionsSettings
-    let sample: TextActionsPreviewSample
-    @StateObject private var model = TextActionBarModel()
-    @State private var hasItems = true
-    @State private var barWidth: CGFloat = 220
-
-    /// The preview pages at a width that fits the detail column.
-    static let maxBarWidth: CGFloat = 420
-
-    var body: some View {
-        VStack(spacing: AOMSpace.x2) {
-            if hasItems {
-                TextActionBarView(model: model, inWindow: true)
-                    .accessibilityLabel("Preview of the Text Actions bar")
-            } else {
-                Text("No switched-on action applies to this text.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(height: TextActionBarMetrics.height)
-            }
-            Text(sample.text)
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, AOMSpace.x0_5)
-                .background(AOMColor.selection.opacity(0.35), in: RoundedRectangle(cornerRadius: AOMRadius.keycap - 2, style: .continuous))
-                .accessibilityLabel("Selected text: \(sample.text)")
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, AOMSpace.x3)
-        .padding(.horizontal, AOMSpace.x3)
-        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
-            barWidth = min(Self.maxBarWidth, max(150, width - 2 * AOMSpace.x3))
-        }
-        .task(id: PreviewKey(settings: settings, sample: sample, width: barWidth)) { rebuild() }
-    }
-
-    private struct PreviewKey: Equatable {
-        let settings: TextActionsSettings
-        let sample: TextActionsPreviewSample
-        let width: CGFloat
-    }
-
-    private func rebuild() {
+/// The stage uses only the sample. No clipboard, paste events, external
+/// apps or network requests are involved in showing the result.
+enum TextActionsStage {
+    static func items(settings: TextActionsSettings, sample: TextActionsPreviewSample,
+                      installed: Bool) -> [TextActionBarItem] {
         let traits = TextSelectionClassifier.classify(sample.text)
         let context = TextActionContext(
             editability: .editable,
             calculation: traits.isCalculatorCandidate ? AOMCalculator.evaluate(traits.text) : nil,
-            chatGPTInstalled: TextActionPerformer.chatGPTApplicationURL() != nil,
+            chatGPTInstalled: installed,
             clipboardHasContent: true)
         let actions = TextActionApplicability.actions(settings: settings, traits: traits, context: context)
-        let items = TextActionBarItems.make(actions, traits: traits, context: context, speaking: false)
-        hasItems = !items.isEmpty
+        return TextActionBarItems.make(actions, traits: traits, context: context, speaking: false)
+    }
+
+    static func variants(_ item: TextActionBarItem) -> [TextTransformVariant] {
+        switch item.kind {
+        case .menu(let variants): return variants
+        case .transform(let variant): return [variant]
+        default: return []
+        }
+    }
+
+    static func result(_ item: TextActionBarItem, variant: TextTransformVariant?,
+                       sample: TextActionsPreviewSample) -> String {
+        let variants = Self.variants(item)
+        if let choice = variant.flatMap({ variants.contains($0) ? $0 : nil }) ?? variants.first {
+            return TextActionTransforms.apply(choice, to: sample.text) ?? choice.help
+        }
+        switch item.kind {
+        case .chip: return item.accessibilityLabel
+        case .result: return item.title
+        default: return item.id.detail
+        }
+    }
+}
+
+struct TextActionsPreviewPane: View {
+    let settings: TextActionsSettings
+    let selectedAction: TextActionID?
+    let actionIsOn: Bool
+    @Binding var sample: TextActionsPreviewSample
+    let edit: (TextActionID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMSectionTitle("Live Preview", detail: settings.isOn ? nil : "Preview only") {
+                AOMInfoButton("Choose an action on the sample bar to see its effect. Nothing is sent, copied or changed.", topic: "Live Preview")
+            }
+            VStack(spacing: AOMSpace.x3) {
+                Picker("Sample text", selection: $sample) {
+                    ForEach(TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .aomSegmented()
+                .controlSize(.regular)
+                TextActionsPreviewBox(settings: settings, sample: sample, selectedAction: selectedAction, edit: edit)
+                if let selectedAction, !actionIsOn {
+                    Text("Previewing \(selectedAction.title) while it’s off.")
+                        .font(AOMFont.callout)
+                        .foregroundStyle(AOMColor.textGuide)
+                }
+            }
+            .padding(AOMSpace.x4)
+            .frame(maxWidth: .infinity)
+            .aomObjectCard()
+        }
+    }
+}
+
+/// Pages at the measured width. Picking an action in the source list
+/// reveals its page, including after a live resize or a names-mode change.
+struct TextActionsPreviewBox: View {
+    let settings: TextActionsSettings
+    let sample: TextActionsPreviewSample
+    let selectedAction: TextActionID?
+    let edit: (TextActionID) -> Void
+    @StateObject private var model = TextActionBarModel()
+    @State private var inspected: TextActionID?
+    @State private var variant: TextTransformVariant?
+    @State private var barWidth: CGFloat = 240
+    @State private var installed = false
+
+    var body: some View {
+        VStack(spacing: AOMSpace.x3) {
+            VStack(spacing: AOMSpace.x3) {
+                if settings.position == .above { sampleBar }
+                Text(sample.text)
+                    .font(sample == .json ? AOMFont.section.monospaced() : AOMFont.section)
+                    .foregroundStyle(AOMColor.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AOMSpace.x1)
+                    .padding(.vertical, AOMSpace.x0_5)
+                    .background(AOMColor.selection.opacity(0.25), in: Rectangle())
+                    .accessibilityLabel("Selected text: \(sample.text)")
+                if settings.position == .below { sampleBar }
+            }
+            .frame(maxWidth: .infinity, minHeight: 104)
+            AOMDivider()
+            feedback
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+            barWidth = min(TextActionBarMetrics.maxWidth, max(150, width - 2 * AOMSpace.x1))
+        }
+        .onChange(of: PreviewKey(actions: settings.enabledActions, names: settings.showsNames, sample: sample,
+                                 installed: installed, width: barWidth), initial: true) { previous, next in
+            if previous.sample != next.sample { variant = nil }
+            rebuild()
+        }
+        .onChange(of: selectedAction) { _, _ in
+            inspected = nil
+            variant = nil
+            rebuild()
+        }
+        .aomPageLifecycle(onActivate: { installed = TextActionPerformer.chatGPTApplicationURL() != nil })
+    }
+
+    @ViewBuilder private var sampleBar: some View {
+        if model.items.isEmpty {
+            Label("No actions for this sample", systemImage: "character.cursor.ibeam")
+                .font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+                .frame(height: TextActionBarMetrics.height)
+        } else {
+            TextActionBarView(model: model, inWindow: true, previewSelection: inspected ?? selectedAction, inspect: { item in
+                inspected = item.id
+                variant = nil
+            })
+            .accessibilityLabel("Preview of the Text Actions bar")
+        }
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if let id = inspected ?? selectedAction,
+           let item = model.items.first(where: { $0.id == id }) {
+            let variants = TextActionsStage.variants(item)
+            let result = TextActionsStage.result(item, variant: variant, sample: sample)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack {
+                    Label(id.title, systemImage: id.symbol).font(AOMFont.headline)
+                    Spacer(minLength: AOMSpace.x1)
+                    if variants.count > 1, let first = variants.first {
+                        Picker("Rewrite", selection: Binding(get: { variant ?? first }, set: { variant = $0 })) {
+                            ForEach(variants) { Text($0.fullTitle).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if id != selectedAction {
+                        Button("Edit") { edit(id) }.help("Edit " + id.title)
+                    }
+                }
+                Text(result)
+                    .font(variants.isEmpty ? AOMFont.body : AOMFont.body.monospaced())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Preview result: \(result)")
+            }
+        } else if let id = selectedAction {
+            Text(TextActionDetail.appearsWhen(id))
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Label(model.items.isEmpty ? "Enable an action or choose another sample." : "Choose an action above to preview its effect.",
+                  systemImage: model.items.isEmpty ? "info.circle" : "cursorarrow.click")
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private struct PreviewKey: Equatable {
+        let actions: [TextActionID]
+        let names: Bool
+        let sample: TextActionsPreviewSample
+        let installed: Bool
+        let width: CGFloat
+    }
+
+    private func rebuild() {
+        let items = TextActionsStage.items(settings: settings, sample: sample, installed: installed)
         model.set(items, showsNames: settings.showsNames, maxWidth: barWidth)
-        model.perform = { _, _, _ in }
+        if let inspected, !items.contains(where: { $0.id == inspected }) { self.inspected = nil }
+        if let id = inspected ?? selectedAction, let index = items.firstIndex(where: { $0.id == id }),
+           let page = model.pages.firstIndex(where: { $0.contains(index) }) {
+            for _ in 0..<page { model.nextPage() }
+        }
     }
 }

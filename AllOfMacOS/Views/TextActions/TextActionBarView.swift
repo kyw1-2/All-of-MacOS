@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 
@@ -8,6 +9,10 @@ import SwiftUI
 struct TextActionBarView: View {
     @ObservedObject var model: TextActionBarModel
     var inWindow = false
+    /// Only the settings stage supplies these. A click there inspects an
+    /// action, even a count chip, without invoking the system performer.
+    var previewSelection: TextActionID?
+    var inspect: ((TextActionBarItem) -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -34,7 +39,11 @@ struct TextActionBarView: View {
                 }
                 ForEach(Array(model.visibleItems.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { TextActionBarSeparator() }
-                    itemView(item)
+                    if let inspect {
+                        previewButton(item, inspect: inspect)
+                    } else {
+                        itemView(item)
+                    }
                 }
                 if model.hasNextPage {
                     TextActionBarSeparator()
@@ -48,6 +57,20 @@ struct TextActionBarView: View {
         .aomFloatingSurface(.bar, radius: TextActionBarMetrics.height / 2, inWindow: inWindow)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Text Actions")
+    }
+
+    private func previewButton(_ item: TextActionBarItem, inspect: @escaping (TextActionBarItem) -> Void) -> some View {
+        let textOnly = item.kind == .result || item.kind == .chip
+        let selected = previewSelection == item.id
+        let help = "Preview " + item.id.title
+        return TextActionBarButton(title: item.title, symbol: textOnly ? nil : item.symbol,
+                                   showsTitle: textOnly || model.showsNames, help: help,
+                                   accessibilityLabel: help, monospaced: item.kind == .result) { _ in
+            inspect(item)
+        }
+        .background(selected ? AOMColor.selection.opacity(0.22) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .accessibilityAddTraits(.aomSelected(selected))
     }
 
     @ViewBuilder

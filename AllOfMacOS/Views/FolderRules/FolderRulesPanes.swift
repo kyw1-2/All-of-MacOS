@@ -4,118 +4,64 @@ import SwiftUI
 
 // MARK: - Inspector
 
-/// The trailing inspector: the dry run for the selected rule, a test file
-/// with ✓ and ✗ per condition, and the rule's history with Undo.
+/// File testing and history share the same content beside the preview
+/// and in the compact inspector. The file list only appears in the editor.
 struct FolderRulesInspector: View {
     @ObservedObject var model: FolderRulesPageModel
     @ObservedObject var engine: FolderRulesEngine
+    var inline = false
     @State private var testTargeted = false
 
     var body: some View {
-        AOMInspector {
-            if let rule = model.draft {
-                AOMInspectorSection("Preview", showsDivider: false) { preview(rule) }
-                AOMInspectorSection("Test a File") { test(rule) }
-                AOMInspectorSection("History") { history(rule) }
-            } else {
-                AOMInspectorSection("Preview", showsDivider: false) {
-                    Text("Select a rule to see which items it would act on.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        if inline {
+            VStack(alignment: .leading, spacing: 0) { sections }
+                .aomCard(padding: 0)
+        } else {
+            AOMInspector { sections }
         }
     }
 
-    @ViewBuilder private func preview(_ rule: FolderRule) -> some View {
-        HStack {
-            if model.previewLoading, model.preview == nil {
-                ProgressView().controlSize(.small).accessibilityLabel("Loading the preview")
-            } else if model.preview == nil {
-                Text("No preview yet.").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-            }
-            Spacer(minLength: AOMSpace.x1)
-            AOMIconButton("arrow.clockwise", label: "Refresh Preview") { model.refreshPreview() }
-        }
-        if model.previewLoading, model.preview != nil {
-            Label("Updating the preview…", systemImage: "arrow.triangle.2.circlepath")
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
-        } else if model.isPreviewStale {
-            // D27: an edit since the preview; the list below is the old answer.
-            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                Label("Out of date: the rule changed since this preview.", systemImage: "clock.arrow.circlepath")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.warningText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button("Refresh") { model.refreshPreview() }
-                    .controlSize(.small)
-            }
-            .accessibilityElement(children: .combine)
-        }
-        if let preview = model.preview {
-            AOMInspectorRow("Scanned", text: preview.scanned.formatted())
-            AOMInspectorRow("Would run", text: preview.willRun.count.formatted())
-            if let problem = preview.folderState.problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.warningText)
-            }
-            if preview.willRun.count > 0 { pickBar(rule, preview) }
-            ForEach(preview.items.prefix(20)) { item in
-                FolderRulesPreviewRow(item: item, showsDivider: true,
-                                      picked: item.state == .willRun ? model.pickedPreviewItems.contains(item.id) : nil,
-                                      onPick: { model.togglePicked(item) })
-                    .padding(.horizontal, -AOMSpace.rowInset)
-            }
-            if preview.items.count > 20 {
-                Text("and \(preview.items.count - 20) more")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
-        }
-    }
-
-    /// 7.2.2 (audit N03): pick items and run the rule on just those.
-    @ViewBuilder private func pickBar(_ rule: FolderRule, _ preview: FolderRulePreview) -> some View {
-        let count = model.pickedItems.count
-        let all = count == preview.willRun.count
-        HStack(spacing: AOMSpace.x2) {
-            Button(all ? "Select None" : "Select All") { model.pickAll(!all) }
-                .buttonStyle(.link)
-                .font(AOMFont.callout)
-            Spacer(minLength: AOMSpace.x1)
-            Button(count == 0 ? "Run Selected" : "Run on \(count) Selected") { model.runPicked() }
-                .controlSize(.small)
-                // D05/D27: items picked from an out-of-date or refreshing preview don't run.
-                .disabled(!model.canRunPicked || engine.isRunning)
-                .help(rule.actionsNeedingApproval.isEmpty
-                      ? "Runs the rule on the checked items now"
-                      : "Runs the rule on the checked items now — this counts as your OK for them")
+    @ViewBuilder private var sections: some View {
+        if let rule = model.draft {
+            AOMInspectorSection("Test a File", showsDivider: false) { test(rule) }
+            AOMInspectorSection("Rule History") { history(rule) }
         }
     }
 
     @ViewBuilder private func test(_ rule: FolderRule) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Text(model.testFile?.lastPathComponent ?? "Drop a file here")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(model.testFile == nil ? AOMColor.textSecondary : AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: AOMSpace.x1)
-                Button("Choose…") { model.chooseTestFile() }
+            Button { model.chooseTestFile() } label: {
+                VStack(spacing: AOMSpace.x2) {
+                    Image(systemName: model.testFile == nil ? "doc.badge.plus" : "doc.text")
+                        .font(AOMFont.pageTitle).foregroundStyle(AOMColor.textGuide)
+                    Text(model.testFile?.lastPathComponent ?? "Drop a file here")
+                        .font(AOMFont.body.weight(.medium))
+                        .lineLimit(2).truncationMode(.middle)
+                    Text(model.testFile == nil ? "Choose File…" : "Choose Another…")
+                        .font(AOMFont.callout)
+                }
+                .padding(AOMSpace.x4)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
             }
-            .padding(AOMSpace.x2)
-            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .aomDropTarget(testTargeted, radius: AOMRadius.well)
+            .buttonStyle(AOMRowButtonStyle())
+            .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            .aomDropTarget(testTargeted, radius: AOMRadius.card)
+            .accessibilityHint("Tests the rule without changing the file")
             .dropDestination(for: URL.self) { urls, _ in
-                guard let file = urls.first else { return false }
+                guard !FolderRulesPageSamples.enabled, let file = urls.first else { return false }
                 model.test(file)
                 return true
             } isTargeted: { testTargeted = $0 }
+            if model.testing {
+                ProgressView("Testing file…").controlSize(.small)
+            } else if let file = model.testFile {
+                Button("Test Again", systemImage: "arrow.clockwise") { model.test(file) }
+            } else {
+                Text("Check the conditions without changing the file.")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let result = model.testResult {
                 // D27: match, no match or can't tell, per condition and overall.
                 let verdicts = FolderRulesVerdict.conditions(rule.conditions, results: result.conditionResults, state: result.state)
@@ -137,9 +83,9 @@ struct FolderRulesInspector: View {
                     Text(reason).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(result.state == .noMatch ? "The rule wouldn't act on this item." : "The rule would:")
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.text)
+                if result.state == .willRun {
+                    Text("Expected Result").font(AOMFont.headline)
+                }
                 ForEach(Array(result.steps.enumerated()), id: \.offset) { _, step in
                     Text(step).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -340,7 +286,7 @@ struct FolderRulesFolderView: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let rules = engine.config.rules(in: folder.id)
+        let rules = model.rules(in: folder.id)
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader(folder.name, subtitle: FolderRulesSafety.display(folder.url),
                           status: state, active: engine.config.isEnabled && rules.contains(where: \.isEnabled), identity: false) {
@@ -351,8 +297,7 @@ struct FolderRulesFolderView: View {
                 if rules.isEmpty {
                     AOMInlineEmpty(symbol: "folder.badge.gearshape", message: "No rules for \(folder.name) yet.",
                                    actionTitle: "New Rule") {
-                        let rule = engine.newRule(in: folder.id)
-                        model.selection = .rule(rule.id)
+                        model.newRule(in: folder.id)
                     }
                 } else {
                     ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
@@ -368,6 +313,8 @@ struct FolderRulesFolderView: View {
                                         engine.setRule(rule.id, enabled: false)
                                     }
                                 }))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
                                 .help(rule.isEnabled ? "Turns the rule off" : "Shows its preview, then turns it on")
                             }
                         }
