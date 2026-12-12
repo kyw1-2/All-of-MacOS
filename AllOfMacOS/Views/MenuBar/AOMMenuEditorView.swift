@@ -503,6 +503,13 @@ struct AOMMenuEditorView: View {
             .labelsHidden().aomSegmented()
             .onChange(of: previewRunning) { _, _ in previewExpanded = false }
             ScrollView {
+                HStack {
+                    Label("Sound", systemImage: "speaker.wave.2")
+                    Spacer()
+                    Label("Drop Shelf", systemImage: "tray.fill")
+                }
+                .font(AOMFont.callout)
+                Divider()
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
                                          count: plan.columns), spacing: AOMSpace.x1) {
                     ForEach(plan.ids.prefix(amount), id: \.self) { id in
@@ -517,7 +524,7 @@ struct AOMMenuEditorView: View {
                         } else if id == AOMPanelPreviewPlan.focus {
                             previewCell("Focus", symbol: "timer")
                         } else if id == AOMPanelPreviewPlan.awake {
-                            previewCell("Keep Awake 1 h", symbol: "cup.and.saucer")
+                            previewCell("Awake 1 h", symbol: "cup.and.saucer")
                         }
                     }
                     if plan.visibleCount < plan.ids.count {
@@ -527,9 +534,6 @@ struct AOMMenuEditorView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Divider()
-                Label("Drop Shelf", systemImage: "tray.fill")
-                    .font(AOMFont.callout).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(AOMSpace.x2)
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
@@ -539,14 +543,7 @@ struct AOMMenuEditorView: View {
     }
 
     private func previewCell(_ title: String, symbol: String, selected: Bool = false) -> some View {
-        VStack(spacing: AOMSpace.x1) {
-            Image(systemName: symbol).font(AOMFont.body.weight(.medium))
-            Text(title).font(AOMFont.caption).lineLimit(2).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, minHeight: 56)
-        .background(selected ? AOMColor.accent.opacity(0.16) : AOMColor.surface,
-                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        .contentShape(Rectangle())
+        AOMPanelCommandKey(title: title, symbol: symbol, selected: selected)
     }
 
     private var footer: some View {

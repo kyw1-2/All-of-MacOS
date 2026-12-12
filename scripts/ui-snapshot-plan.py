@@ -17,6 +17,7 @@ EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
           "folderrules-inspector", "files-inspector", "tool-archives", "tool-convert",
           "tool-compare", "tool-pdf-empty", "tool-cheat-empty", "tool-twofactor")
 SETUP_STATES = ("setup-guide", "system-stats", "menu-settings")
+MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
 LAUNCHER_STATES = ("launcher-results", "launcher-detail")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
@@ -118,7 +119,7 @@ def plan(env, diff=changed_paths):
     tabs = select(env.get("SNAPSHOT_TABS", ""), TABS, ("1", "13") if smoke else TABS)
     # Keep the full baseline (including explicit 'all') at 76 launches.
     raw_extras = env.get("SNAPSHOT_EXTRAS", "").strip()
-    extras = select(raw_extras, EXTRAS if raw_extras == "all" else EXTRAS + LAUNCHER_STATES + SETUP_STATES,
+    extras = select(raw_extras, EXTRAS if raw_extras == "all" else EXTRAS + LAUNCHER_STATES + SETUP_STATES + MENU_STATES,
                     ("launcher", "menubarpanel") if smoke else EXTRAS)
     if scope == "changed":
         if any(env.get(k, "").strip() for k in ("SNAPSHOT_TABS", "SNAPSHOT_EXTRAS", "SNAPSHOT_SIZES")):

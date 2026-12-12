@@ -188,6 +188,15 @@ sys.exit(0 if lanes and len(orders) == 1 and counts == [(9, 6, 3)] else 1)
 PY
 }
 
+# Check the popover itself (not the Workspace behind it) and the frames
+# of all 18 configured icons, not just the source IDs and their order.
+check_menu() {
+  if [ "$LIST_ONLY" != 1 ]; then
+    python3 -I "$(dirname "$0")/ui-snapshot-menu.py" "$OUT" "$1" ||
+      echo "$1: missing or clipped menu bar content" >> "$OUT/failures.txt"
+  fi
+}
+
 # Two arbitrary windows aren't evidence that the launcher was visible.
 check_launcher() {
   python3 -I - "$OUT" "$1" <<'PY_LAUNCHER' || echo "$1: no launcher window" >> "$OUT/failures.txt"
@@ -210,6 +219,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       done
     done
     if [ "$LIST_ONLY" != 1 ]; then check_menubar_sample "$mode"; fi
+    if [[ " $TABS " = *" 13 "* ]]; then check_menu "tab13-*-$mode"; fi
   fi
   if [ "$EXTRAS" != all ]; then
     if wants setup-guide; then
@@ -218,8 +228,21 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if wants system-stats; then
       shot "system-stats-${mode}" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-tab stats --aom-preview-activate
     fi
+    if wants menu-live; then
+      MIN_WINDOWS=2 shot "menu-live-$mode" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-menu-live --aom-preview-activate
+      check_menu "menu-live-$mode"
+    fi
+    if wants menu-selection; then
+      shot "menu-selection-$mode" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-sample --aom-preview-menu-selection --aom-preview-activate
+      check_menu "menu-selection-$mode"
+    fi
+    if wants menu-customize; then
+      shot "menu-customize-$mode" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-sample --aom-preview-menubar-tab aomMenu --aom-preview-activate
+      check_menu "menu-customize-$mode"
+    fi
     if wants menu-settings; then
       MIN_WINDOWS=2 shot "menu-settings-${mode}" --aom-preview-settings --aom-preview-menu-settings --aom-preview-activate
+      check_menu "menu-settings-$mode"
     fi
   fi
   if wants settings; then
@@ -240,6 +263,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   fi
   if wants menubarpanel; then
     MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
+    check_menu "menubarpanel-$mode"
   fi
   if wants automation-inspector; then
     shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \

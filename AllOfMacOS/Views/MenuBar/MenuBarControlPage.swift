@@ -7,7 +7,7 @@ import SwiftUI
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats
     static let key = "AOMMenuBarSettingsTab"
-    static let quickPanes: [Self] = [.layout, .items, .stats, .aomMenu, .weather, .hotkeys, .general]
+    static let quickPanes: [Self] = [.layout, .aomMenu, .items, .stats, .weather, .hotkeys, .general]
     static let otherPanes = allCases.filter { !quickPanes.contains($0) }
 
     var shortTitle: String {
@@ -81,7 +81,7 @@ struct MenuBarControlPage: View {
         switch tab {
         case .general: MenuBarGeneralPane()
         case .layout:
-            AOMSection(padding: 16) { MenuBarLayoutEditor() }
+            MenuBarLayoutEditor()
         case .items:
             AOMSection("Icons by App", padding: 14) { MenuBarItemSettingsList() }
         case .bar: MenuBarBarPane()
@@ -110,7 +110,9 @@ struct MenuBarControlPage: View {
 
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
-            AOMPageHeader(headline, subtitle: summary, active: modules.isOn(.menuBarHider) || layout.isSample) {
+            AOMPageHeader(tab == .layout ? "Arrange Icons" : tab.shortTitle, subtitle: summary,
+                          status: AOMStatus(headline, tone: headerTone),
+                          active: modules.isOn(.menuBarHider) || layout.isSample) {
                 if showsReadAgain { readAgainButton }
                 Button { setup = true } label: { Label("Icon Guide", systemImage: "questionmark.circle") }
                     .controlSize(.small)
@@ -120,8 +122,13 @@ struct MenuBarControlPage: View {
         }
     }
 
+    private var headerTone: AOMTone {
+        if layout.isSample || layout.busy || !modules.isOn(.menuBarHider) { return .neutral }
+        return !AXIsProcessTrusted() || (layout.lastRefresh != nil && !layout.lastScanComplete) ? .warning : .neutral
+    }
+
     var body: some View {
-        AOMPage(spacing: AOMSpace.x4) {
+        AOMPage(spacing: AOMSpace.x2) {
             pageHeader
             if tab == .layout && !setupDone && !bannerDismissed && !PresetManager.isUIPreview {
                 AOMNotice(.info, "Set up the menu bar", detail: "A short guide shows Shown, Hidden and Always Hidden and how to move icons.") {
@@ -151,7 +158,11 @@ struct MenuBarControlPage: View {
         .sheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
         .onReceive(NotificationCenter.default.publisher(for: .aomMenuBarSetup)) { _ in setup = true }
         .onAppear {
-            if let raw = MenuBarPreviewFlags.tab { tabRaw = raw }
+            if let raw = MenuBarPreviewFlags.tab {
+                tabRaw = raw
+            } else if MenuBarLayoutModel.showsSample {
+                tabRaw = MenuBarSettingsTab.layout.rawValue
+            }
             if MenuBarPreviewFlags.setup { setup = true }
         }
         .aomPageLifecycle(minimumInterval: 20, onActivate: {
@@ -217,6 +228,9 @@ struct MenuBarControlPage: View {
         if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && AXIsProcessTrusted() {
             return "Updating the menu bar…"
         }
+        if tab == .layout && (layout.isSample || (modules.isOn(.menuBarHider) && AXIsProcessTrusted() && layout.lastScanComplete && layout.lastRefresh != nil)) {
+            return MenuBarHeadline.configuration(layout.lanes)
+        }
         return MenuBarHeadline.text(hidingOn: modules.isOn(.menuBarHider) || layout.isSample,
                              canRead: layout.isSample || AXIsProcessTrusted(),
                              readOnce: layout.isSample || layout.lastRefresh != nil,
@@ -279,6 +293,13 @@ enum MenuBarReadAgain {
 
 /// 7.16 (GPT V07): the Menu Bar page's headline, pure for the tests.
 enum MenuBarHeadline {
+    /// Preferences are not a claim about which icons are visible right now.
+    static func configuration(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String {
+        let count = lanes.values.reduce(0) { $0 + $1.count }
+        let hidden = (lanes[.hidden]?.count ?? 0) + (lanes[.alwaysHidden]?.count ?? 0)
+        return "\(count) icon\(count == 1 ? "" : "s") · \(hidden) set to hide"
+    }
+
     /// The ordinary click never reveals the Always Hidden lane.
     static func revealHint(hidden: Int, always: Int) -> String {
         switch (hidden, always) {

@@ -571,14 +571,20 @@ struct MenuBarAOMMenuPane: View {
     private let pinned = Pref(read: { MainActor.assumeIsolated { AOMMenuBarStatus.pinned } },
                               write: { choice in MainActor.assumeIsolated { AOMMenuBarStatus.setPinned(choice) } })
 
+    @ObservedObject private var workspace = AOMWorkspaceLayout.shared
+    @State private var running = false
+
     var body: some View {
-        AOMSection("AOM Icon") {
-            AOMSettingRow("Click panel", detail: panelSummary, symbol: "square.grid.2x2") {
-                Button("Edit Panel…") { AOMMenuEditorNavigation.open(target: .panel) }.controlSize(.small)
-            }
-            AOMSettingRow("Right-click menu", detail: menuStore.layout.menu == nil ? "Standard commands" : "Custom commands and groups",
-                          symbol: "list.bullet") {
-                Button("Edit Menu…") { AOMMenuEditorNavigation.open(target: .menu) }.controlSize(.small)
+        AOMSection("Quick Actions", detail: panelSummary, padding: AOMSpace.cardPadding) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: AOMSpace.x5) {
+                    panelPreview.frame(width: 336)
+                    editActions.frame(minWidth: 206, maxWidth: .infinity)
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                    panelPreview
+                    editActions
+                }
             }
         }
         // 7.42.2 (7.42.1 menu bar report): one running state and one chosen
@@ -598,9 +604,82 @@ struct MenuBarAOMMenuPane: View {
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
     }
 
+    /// Same ordered command IDs and two-row rule as the live popover.
+    /// No command closures are attached to this settings preview.
+    private var panelPreview: some View {
+        let index = AOMMenuCommandCatalog.index()
+        let ids = AOMStatusMenuStore.resolvedIDs(custom: menuStore.layout.panel,
+            workspace: workspace.visibleQuickActions.map(\.layoutID))
+        let plan = AOMPanelPreviewPlan(ids: ids.filter { index[$0] != nil },
+                                       columns: menuStore.layout.effectivePanelColumns, running: running)
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Picker("Preview", selection: $running) {
+                Text("Idle").tag(false)
+                Text("In Session").tag(true)
+            }
+            .aomSegmented()
+            .controlSize(.small)
+            if plan.ids.isEmpty {
+                Text("Use Edit Panel to add a quick action.")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
+                                         count: plan.columns), spacing: AOMSpace.x1) {
+                    ForEach(plan.ids.prefix(plan.visibleCount), id: \.self) { id in
+                        if let command = index[id] {
+                            AOMPanelCommandKey(title: AOMMenuBarPanel.shortTitle(command), symbol: command.symbol)
+                                .help(AOMMenuBarPanel.actionDescription(command))
+                                .accessibilityLabel(AOMMenuBarPanel.actionDescription(command))
+                        } else if id == AOMPanelPreviewPlan.focus {
+                            AOMPanelCommandKey(title: "Focus", symbol: "timer")
+                        } else if id == AOMPanelPreviewPlan.awake {
+                            AOMPanelCommandKey(title: "Awake 1 h", symbol: "cup.and.saucer")
+                        }
+                    }
+                    if plan.visibleCount < plan.ids.count {
+                        AOMPanelCommandKey(title: "More", symbol: "ellipsis")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Quick actions preview")
+            }
+            let extra = plan.ids.count - plan.visibleCount
+            Text(extra > 0 ? "\(extra) more in More · Shelf stays beside Sound" : "Shelf stays beside Sound")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear {
+            if PresetManager.isUIPreview {
+                AOMPreviewLayoutReport.note("Menu Bar Customization", [
+                    "columns": plan.columns, "slots": plan.ids.count, "visible": plan.visibleCount
+                ])
+            }
+        }
+        #endif
+    }
+
+    private var editActions: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Text("Click").font(AOMFont.body.weight(.medium))
+            Text("Choose the actions, order and row size.")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Edit Panel…") { AOMMenuEditorNavigation.open(target: .panel) }
+                .buttonStyle(.borderedProminent)
+            Text("Right-click").font(AOMFont.body.weight(.medium))
+                .padding(.top, AOMSpace.x1)
+            Text(menuStore.layout.menu == nil ? "Standard commands" : "Custom commands and groups")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Edit Menu…") { AOMMenuEditorNavigation.open(target: .menu) }
+        }
+        .controlSize(.small)
+    }
+
     private var panelSummary: String {
         let columns = AOMMenuBarCraftPanel.quickColumns(menuStore.layout.effectivePanelColumns)
-        let source = menuStore.layout.panel == nil ? "Follows Workspace" : "Custom quick actions"
+        let source = menuStore.layout.panel == nil ? "Defaults + Workspace" : "Custom quick actions"
         return "\(source), \(columns) per row"
     }
 }

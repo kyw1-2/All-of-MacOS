@@ -12,6 +12,9 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("ui_snapshot_plan", HERE / "ui-snapshot-plan.py")
 PLAN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PLAN)
+MENU_SPEC = importlib.util.spec_from_file_location("ui_snapshot_menu", HERE / "ui-snapshot-menu.py")
+MENU = importlib.util.module_from_spec(MENU_SPEC)
+MENU_SPEC.loader.exec_module(MENU)
 
 
 class SnapshotPlanTests(unittest.TestCase):
@@ -46,6 +49,31 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(len(rows), 6)
         for flag in ["--aom-preview-setup-guide", "--aom-preview-menubar-tab stats", "--aom-preview-menu-settings"]:
             self.assertEqual(sum(flag in row for row in rows), 2)
+
+    def test_menu_states_are_real_panels_and_tabs_in_both_appearances(self):
+        plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "menu-live menu-selection menu-customize"})
+        rows = self.enumerate(plan)
+        self.assertEqual(len(rows), 6)
+        for mode in ("light", "dark"):
+            self.assertIn(f"menu-live-{mode} 2 --aom-preview-menubar-panel --aom-preview-menubar-sample "
+                          "--aom-preview-menu-live --aom-preview-activate", rows)
+            for state, flag in [("selection", "menu-selection"), ("customize", "menubar-tab aomMenu")]:
+                self.assertIn(f"menu-{state}-{mode} 1 --aom-preview-tab 13 --aom-preview-size 980x652 "
+                              f"--aom-preview-menubar-sample --aom-preview-{flag} --aom-preview-activate", rows)
+
+    def test_layout_receipt_rejects_a_clipped_or_missing_first_icon(self):
+        ids = [str(n) for n in range(18)]
+        frames = {key: [10 + (i % 6) * 85, 5 + (i // 6) * 30, 70, 25] for i, key in enumerate(ids)}
+        info = {"menuBarSample": dict(shown=ids[:9], hidden=ids[9:15], alwaysHidden=ids[15:]),
+                "layout": {"Menu Bar": {"laneSize": [550, 95], "names": True, "selected": ids[0]},
+                           "Menu Bar Lanes": frames}, "contentLayoutRect": [980, 600]}
+        MENU.check_lanes(info, selection=True)
+        frames[ids[0]][0] = -15
+        with self.assertRaises(ValueError):
+            MENU.check_lanes(info)
+        del frames[ids[0]]
+        with self.assertRaises(ValueError):
+            MENU.check_lanes(info)
 
     def test_smoke_does_not_launch_unrelated_tools(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "smoke"})

@@ -5,7 +5,7 @@ extension SettingsCategory {
     var purpose: String {
         switch self {
         case .general: "Choose how AOM looks and starts"
-        case .menuBar: "Show CPU, memory or network usage"
+        case .menuBar: "Arrange icons, quick actions and readings"
         case .windows: "Snap windows and set trackpad gestures"
         case .input: "Switch languages and dictate text"
         case .capture: "Set up screenshots and recordings"
@@ -53,15 +53,22 @@ extension SettingsCatalog {
     static func menuBarItems() -> [SettingItem] {
         let bar = ["menubar", "status bar", "메뉴 막대", "메뉴바", "상단바", "상태바"]
         @MainActor func link(_ id: String, _ route: AOMSetupRoute, _ title: String,
-                             _ detail: String, _ terms: String) -> SettingItem {
+                             _ detail: String, _ action: String, _ terms: String) -> SettingItem {
             let row = AOMSettingRow(title, detail: detail, symbol: route.symbol, showsDivider: false,
                                     onLabelTap: { route.open() }) {
-                Button("Open") { route.open() }
-                    .accessibilityLabel("Open \(title) in the main window")
+                Button { route.open() } label: {
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(action)
+                        Spacer(minLength: AOMSpace.x1)
+                        Image(systemName: "arrow.up.forward").accessibilityHidden(true)
+                    }
+                    .frame(width: 110)
+                }
+                    .accessibilityLabel("\(action) in the main window")
                     .help("Open \(route.destination) in the main window")
             }
             return SettingItem(id: id, category: .menuBar, title: title, subtitle: detail,
-                               keywords: bar + [route.keywords, route.goal, route.destination, terms],
+                               keywords: bar + [route.keywords, route.goal, route.destination, terms, action],
                                content: AnyView(row), group: "In the Main Window")
         }
         return [
@@ -75,16 +82,16 @@ extension SettingsCatalog {
                             "프로세서 CPU와 CPU 사용률 메모리와 전송량 상시 표시"
                         ], content: AnyView(MenuBarReadings()), group: "AOM Icon and System Stats"),
             link("menuBarLayout", .layout, "Arrange icons",
-                 "Move icons or hide the ones you rarely use",
-                 "reorder hidden always hide icons layout 아이콘 숨기기 가리기 순서 이동"),
+                 "See which icons overlap the notch or sit off screen", "Arrange Icons",
+                 "reorder hidden always hide icons layout move icons notch overflow 아이콘 숨기기 가리기 순서 이동 노치 가림"),
             link("menuBarPanel", .panel, "Customize the panel and menu",
-                 "Choose quick actions and put them in order",
+                 "Preview the click panel or edit the right-click menu", "Panel & Menu",
                  "customize panel right click 꾸미기 사용자화 빠른 동작"),
             link("menuBarWeather", .weather, "Weather",
-                 "Choose a city, units and what to show",
+                 "Choose a city, units and what to show", "Set Weather",
                  "celsius fahrenheit 예보 섭씨"),
             link("menuBarHotkeys", .hotkeys, "Menu bar hotkeys",
-                 "Open an icon with a keyboard shortcut",
+                 "Open an icon with a keyboard shortcut", "Set Hotkeys",
                  "assign keys 설정 지정"),
             SettingItem(id: "panelCalendar", category: .menuBar, title: "Month and world clocks",
                         subtitle: "A month and other cities’ time in the menu bar panel",

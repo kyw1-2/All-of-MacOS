@@ -67,10 +67,15 @@ enum AOMMenuBarPanelSearch {
         for entry in MenuBarLayoutModel.shared.items where entry.section != .shown {
             let name = entry.item.displayName
             guard let s = score(name, query: trimmed) else { continue }
-            let item = entry.item, section = entry.section
-            scored.append((s + 1, .init(id: "m." + entry.id, title: name, subtitle: "Hidden menu bar icon · opens its menu",
-                                        symbol: "menubar.arrow.up.rectangle",
-                                        run: later { MenuBarStripController.shared.openItem(item, section: section) })))
+            let identified = entry.item.canOpenIdentifiedMenu
+            let scope = entry.section == .alwaysHidden ? "Always Hidden" : "Hidden"
+            let action = identified ? "Open menu" : "Review layout"
+            let id = "m.\(entry.id).\(entry.item.axIdentifier).\(entry.section.rawValue).\(action)"
+            scored.append((s + 1, .init(id: id, title: name, subtitle: "\(scope) · \(action)",
+                                        symbol: "menubar.arrow.up.rectangle", run: later {
+                if identified { MenuBarExplicitMenu.open(entry) }
+                else { MenuBarNavigation.open(tab: .layout) }
+            })))
         }
         // 7.40.1: hidden secrets are left out before the four are taken.
         for entry in ClipboardStore.shared.filtered(query: trimmed).lazy.filter({ !ClipboardSecretDisplay.conceals($0) }).prefix(4) {

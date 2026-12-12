@@ -26,10 +26,35 @@ struct AOMMenuCommand: Identifiable {
 enum AOMMenuCommandCatalog {
     static let menuItemPrefix = "item:"
 
-    /// Every command, in the editor's order.
-    static func all() -> [AOMMenuCommand] {
+    /// A button can survive the state that gave it its name: panel close
+    /// defers execution, and a menu may stay open over a session change.
+    /// Keep the advertised action or decline; never perform its opposite.
+    static func workspaceCommand(_ snapshot: WorkspaceCommand) -> AOMMenuCommand {
+        let kind = snapshot.kind
+        return AOMMenuCommand(id: kind.layoutID, title: snapshot.title, symbol: snapshot.symbol,
+                              category: category(kind.module)) {
+            switch kind {
+            case .focusSession, .recordScreen, .muteMicrophone:
+                guard snapshot.matches(recording: ScreenRecordingService.shared.isRecording,
+                                       focusing: FocusModule.isSessionActive, muted: MicMuteController.shared.isMuted) else {
+                    GestureHUD.shared.show(title: "Action Changed", detail: "Check its new name and try again.")
+                    return
+                }
+            default: break
+            }
+            kind.run()
+        }
+    }
+
+    /// Every command, in the editor's order. A real panel can also supply
+    /// the snapshot used for its live rows, keeping both surfaces in sync.
+    static func all(panel: AOMMenuBarPanelModel? = nil) -> [AOMMenuCommand] {
+        let live = !PresetManager.isUIPreview && !PresetManager.isRunningTests
+        let recording = panel?.recording ?? (live && ScreenRecordingService.shared.isRecording)
+        let focusing = panel?.focusRunning ?? (live && FocusModule.isSessionActive)
+        let muted = panel?.micMuted ?? (live && MicMuteController.shared.isMuted)
         var commands: [AOMMenuCommand] = WorkspaceQuickActionKind.allCases.map { kind in
-            AOMMenuCommand(id: kind.layoutID, title: kind.title, symbol: kind.symbol, category: category(kind.module)) { kind.run() }
+            workspaceCommand(WorkspaceCommand(kind, recording: recording, focusing: focusing, muted: muted))
         }
         commands += [
             AOMMenuCommand(id: "aom.launcher", title: "Open Launcher", symbol: "magnifyingglass", category: "All of MacOS") {
@@ -75,9 +100,7 @@ enum AOMMenuCommandCatalog {
             AOMMenuCommand(id: "bar.strip", title: "Menu Bar Strip", symbol: "menubar.rectangle", category: "Menu Bar") {
                 MenuBarStripController.shared.toggle()
             },
-            AOMMenuCommand(id: "bar.revealAll", title: "Show All Hidden Icons", symbol: "chevron.left.2", category: "Menu Bar") {
-                MenuBarHider.shared.expand(all: true)
-            },
+            revealCommand(running: MenuBarLayoutModel.showsSample || MenuBarHider.shared.isRunning),
         ]
         if #available(macOS 14.2, *) {
             commands += [
@@ -109,6 +132,19 @@ enum AOMMenuCommandCatalog {
         return commands
     }
 
+    /// Snapshot the advertised intent too: a control labelled Set Up must
+    /// never reveal Always Hidden if the hider starts before the click.
+    static func revealCommand(running: Bool) -> AOMMenuCommand {
+        AOMMenuCommand(id: "bar.revealAll", title: running ? "Show All Hidden Icons" : "Set Up Icon Hiding",
+                       symbol: running ? "chevron.left.2" : "eye.slash", category: "Menu Bar") {
+            guard running, MenuBarHider.shared.isRunning else {
+                MenuBarNavigation.open(tab: .general)
+                return
+            }
+            MenuBarHider.shared.revealFromTrigger(includeAlways: true)
+        }
+    }
+
     static func category(_ module: AOMModule) -> String {
         switch module {
         case .capture: return "Capture"
@@ -121,8 +157,8 @@ enum AOMMenuCommandCatalog {
         }
     }
 
-    static func index() -> [String: AOMMenuCommand] {
-        Dictionary(all().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    static func index(panel: AOMMenuBarPanelModel? = nil) -> [String: AOMMenuCommand] {
+        Dictionary(all(panel: panel).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -253,8 +289,8 @@ final class AOMStatusMenuStore: ObservableObject {
         return (defaultPanelCommandIDs + workspace).filter { seen.insert($0).inserted }
     }
 
-    func panelCommands() -> [AOMMenuCommand] {
-        let index = AOMMenuCommandCatalog.index()
+    func panelCommands(panel: AOMMenuBarPanelModel? = nil) -> [AOMMenuCommand] {
+        let index = AOMMenuCommandCatalog.index(panel: panel)
         let ids = Self.resolvedIDs(custom: layout.panel,
             workspace: AOMWorkspaceLayout.shared.visibleQuickActions.map(\.layoutID))
         return ids.compactMap { index[$0] }

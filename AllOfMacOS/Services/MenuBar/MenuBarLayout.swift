@@ -533,12 +533,20 @@ final class MenuBarLayoutModel: ObservableObject {
 
     // MARK: Moving
 
+    /// An AX position that belongs to multiple screens cannot safely be
+    /// used for a move. This check does not alter any hiding preference.
+    var mirrorReadOnly: Bool { !isSample && positionReview?.mirrored == true }
+
     /// Moves the real item to `section`, before `neighbor` in that lane (or
     /// at the lane's end nearest the divider), then reads the menu bar again
     /// and says whether macOS put it there.
     func move(_ id: String, to section: MenuBarSection, before neighbor: String? = nil) {
         guard !isSample else { sampleMove(id, to: section, before: neighbor); return }
         guard !busy, let entry = items.first(where: { $0.id == id }) else { return }
+        guard !mirrorReadOnly, !MenuBarPositionReview.currentScreens().contains(where: { $0.mirrored }) else {
+            status = "Turn off display mirroring and read the icons again before moving them."
+            return
+        }
         if let reason = entry.lockedReason { status = "\(entry.item.displayName) can't move: \(reason)."; return }
         if MenuBarNativeHiding.isAvailable { assign(entry.item.ownerBundleID, to: section, name: entry.item.ownerName); return }
         let hider = MenuBarHider.shared

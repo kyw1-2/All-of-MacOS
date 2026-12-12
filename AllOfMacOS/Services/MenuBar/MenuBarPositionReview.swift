@@ -91,6 +91,19 @@ struct MenuBarPositionReview {
         return "\(screens.count) displays, one shared layout"
     }
 
+    /// Only verified collisions belong in the visible shortcuts, not a
+    /// hidden lane, an unknown position or a mirrored coordinate.
+    func obstructions(in shown: [MenuBarLayoutItem]) -> [MenuBarLayoutItem] {
+        shown.filter { entry in
+            guard entry.section == .shown, let state = positions[entry.id]?.state else { return false }
+            return state == .notch || state == .edge || state == .outside
+        }
+    }
+
+    var mirrored: Bool {
+        screens.contains { $0.mirrored } || positions.values.contains { $0.state == .mirrored }
+    }
+
     var hasWarning: Bool {
         stale || positions.values.contains { $0.state != .onDisplay && $0.state != .mirrored }
     }

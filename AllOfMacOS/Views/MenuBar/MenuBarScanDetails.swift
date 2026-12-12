@@ -9,9 +9,15 @@ struct MenuBarScanDetails: View {
     let select: (MenuBarLayoutItem) -> Void
     @State private var expanded = false
     @State private var showGaps = false
+    @State private var selectedDisplay: UInt32?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            if review.mirrored {
+                Label("Shared display area. Stop mirroring and read again to move icons.", systemImage: "rectangle.on.rectangle")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if review.stale {
                 Label(review.summary, systemImage: "arrow.clockwise")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -29,10 +35,41 @@ struct MenuBarScanDetails: View {
                     }
                 }
                 .help("Check where macOS reported each Shown icon")
+                if !expanded { obstructionLinks }
             }
             if !review.gaps.isEmpty { missingApps }
         }
         .font(AOMFont.callout)
+        .onChange(of: review.screens) { _, _ in selectedDisplay = nil }
+    }
+
+    /// Don't bury the affected names in a disclosure. Three direct links
+    /// stay compact; additional results open the full, grouped scan.
+    @ViewBuilder private var obstructionLinks: some View {
+        let affected = review.obstructions(in: shown)
+        if !affected.isEmpty {
+            AOMFlowLayout(spacing: AOMSpace.x2) {
+                ForEach(affected.prefix(3)) { entry in
+                    let name = entry.item.layoutLaneName
+                    let detail = review.positions[entry.id]?.label ?? name
+                    Button { select(entry) } label: {
+                        HStack(spacing: AOMSpace.x1) {
+                            Text(name).lineLimit(2).frame(maxWidth: 174, alignment: .leading)
+                            Image(systemName: "arrow.up.left").accessibilityHidden(true)
+                        }
+                        .frame(minHeight: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help(detail)
+                    .accessibilityLabel("Select \(name), \(detail)")
+                }
+                if affected.count > 3 {
+                    Button("Review All \(affected.count)") { selectedDisplay = nil; expanded = true }
+                        .controlSize(.small)
+                }
+            }
+        }
     }
 
     private var readings: some View {
@@ -40,7 +77,19 @@ struct MenuBarScanDetails: View {
             Text("One shared layout. Select an icon to find it on the map.")
                 .foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(review.screens.filter { !$0.mirrored }) { screen in
+            let displays = review.screens.filter { !$0.mirrored }
+            if displays.count > 1 {
+                Picker("Readings on", selection: $selectedDisplay) {
+                    Text("All Displays").tag(Optional<UInt32>.none)
+                    ForEach(displays) { screen in
+                        let n = shown.filter { review.positions[$0.id]?.screen?.id == screen.id }.count
+                        Text("\(screen.name) (\(n))").tag(Optional(screen.id))
+                    }
+                }
+                .controlSize(.small)
+                .help("Filter only the readings. Icon positions are shared across displays.")
+            }
+            ForEach(displays.filter { selectedDisplay == nil || $0.id == selectedDisplay }) { screen in
                 let entries = shown.filter { review.positions[$0.id]?.screen?.id == screen.id }
                 if !entries.isEmpty {
                     row(screen.name, entries: entries)
@@ -51,7 +100,7 @@ struct MenuBarScanDetails: View {
             }
             ForEach([MenuBarPositionReview.State.edge, .outside, .missing, .mirrored], id: \.self) { state in
                 let entries = shown.filter { review.positions[$0.id]?.state == state }
-                if !entries.isEmpty { row(state.rawValue, entries: entries) }
+                if selectedDisplay == nil && !entries.isEmpty { row(state.rawValue, entries: entries) }
             }
         }
         .padding(.vertical, AOMSpace.x1)
@@ -75,7 +124,7 @@ struct MenuBarScanDetails: View {
                     } label: {
                         HStack(spacing: AOMSpace.x1) {
                             MenuBarItemGlyph(item: entry.item, size: 16)
-                            Text(entry.item.displayName).lineLimit(1).frame(maxWidth: 150)
+                            Text(entry.item.displayName).lineLimit(2).frame(maxWidth: 174)
                             if overlaps {
                                 Label("Notch", systemImage: "exclamationmark.triangle")
                                     .foregroundStyle(AOMColor.warningText)
