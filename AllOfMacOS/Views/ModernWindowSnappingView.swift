@@ -2,16 +2,9 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// Window Tiling (3.3.3 layout, ux-refs §d.9, e.1–e.4).
-///
-/// One page header (status sentence, which snap modes are on, ⓘ), then
-/// sections of at most a handful of rows each: Title-bar snap, Gestures,
-/// Modifiers, Grid & layout, Keyboard, Dock & menu bar, Advanced and Readiness
-/// on the left; Drag to Snap, Tile the front window, Always on Top and Zones &
-/// layouts on the right. Each mode's switch is the first row of its own
-/// section. Longer explanations live in one ⓘ per section (plus the few rows
-/// that need their own) and in each row's tooltip instead of caption walls.
-/// Every row, key and binding of 3.3.2 is kept.
+/// Window Tiling opens on the connected displays beside the profile and
+/// controls that govern them. Manual tiling stays independent of both
+/// automatic modes; gesture tuning lives below the working area.
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
     @State private var hoveredLayout: CustomSnapZone.Layout?
@@ -112,14 +105,9 @@ struct ModernWindowSnappingView: View {
         appState.activeSnapProfile?.showsPreview ?? appState.currentPreset.snappingShowsPreview
     }
 
-    /// The collection whose layouts exactly match the enabled zones, if any.
+    /// Match the set once for the strip, not once per chip and picker.
     private var currentCollection: CustomSnapZone.Collection? {
-        let enabled = appState.effectiveSnapZones.filter(\.isEnabled)
-        return CustomSnapZone.Collection.allCases.first { collection in
-            collection.replacing(enabled).count == enabled.count
-                && collection.layouts.count == enabled.count
-                && collection.replacing(enabled).allSatisfy { candidate in enabled.contains { $0.id == candidate.id } }
-        }
+        WindowTilingOverview.collection(for: appState.effectiveSnapZones)
     }
 
     /// D02: one or two columns, with hysteresis (see `updateWide`).
@@ -134,44 +122,16 @@ struct ModernWindowSnappingView: View {
                 // controls) of all eleven sections each time it opens.
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     header
-                    // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §03): the map
-                    // of the real displays takes over half the editing area,
-                    // with its toolbar (on or off, applied or not), the chosen
-                    // display's details and Edit Snap Zones… under it, and the
-                    // zone sets as a strip. Each choice is offered once: the
-                    // tool cards below hold Display Profiles, Saved Windows,
-                    // Scenes and Window Switcher (no "Zones & Layouts" rows).
-                    mapToolbar
-                    // 7.24: no zones yet — three starter sets instead of an empty screen.
-                    // 7.38: offered on the empty display itself; the chips of
-                    // every set wait under the map until there are zones.
-                    let startsEmpty = appState.effectiveSnapZones.filter(\.isEnabled).isEmpty
-                        && appState.activeSnapProfile == nil
-                    AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
-                                     onEditZones: { editZones(for: $0) },
-                                     height: Self.mapHeight(for: geometry.size.height),
-                                     starters: startsEmpty ? SnapZoneStarters.sets : [],
-                                     onStarter: { SnapZoneStarters.apply($0, to: appState) })
-                    if !startsEmpty { zoneSetStrip }
-                    quickZonesBar
+                    displayWorkbench(size: geometry.size)
                     if wide {
                         HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                            LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                dragSection
-                            }
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                            LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                gallerySection(compact: true)
-                                WindowPinningCard()
-                            }
-                            // Grows a little on wide windows so rows wrap less;
-                            // never below 320 pt, so the layout gallery's
-                            // diagrams and the zone rows have room at 13 pt.
-                            .frame(width: min(400, max(320, geometry.size.width * 0.33)))
+                            gallerySection(compact: false)
+                                .frame(maxWidth: .infinity)
+                            WindowPinningCard()
+                                .frame(width: AOMSize.inspectorIdeal)
                         }
                     } else {
-                        dragSection
-                        gallerySection(compact: false)
+                        gallerySection(compact: geometry.size.width < 530)
                         WindowPinningCard()
                     }
                     DisclosureGroup(isExpanded: $showsMore) {
@@ -256,39 +216,71 @@ struct ModernWindowSnappingView: View {
 
     // MARK: - Header
 
-    /// The status sentence and which mode is on, once. The two switches are
-    /// the first rows of Drag to Snap and Title-bar snap, so the header
-    /// carries no control of its own.
     /// Pure: the map's height, over half of what the window leaves below the
     /// header, never under 240 pt.
     static func mapHeight(for windowHeight: CGFloat) -> CGFloat {
         max(240, (windowHeight - 180) * 0.55)
     }
 
-    /// The map's toolbar: turning Drag to Snap on and whether it is applied.
-    /// 7.36: the display chosen, its zones and Edit Snap Zones… are said once,
-    /// under the map beside the display's name, not here as well.
-    private var mapToolbar: some View {
-        let on = appState.currentPreset.snappingEnabled
-        return HStack(spacing: AOMSpace.x3) {
-            Toggle("Drag to Snap", isOn: Binding(get: { on }, set: { appState.setSnappingEnabled($0) }))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            AOMStatusPill(on && appState.globalEnabled ? "Applied" : "Not applied",
-                          tone: on && appState.globalEnabled ? .success : .neutral,
-                          symbol: on && appState.globalEnabled ? "checkmark.circle.fill" : "pause.circle")
-            Spacer(minLength: AOMSpace.x2)
+    /// The same map and controls at every width. AnyLayout preserves the
+    /// monitor selection and the starter offer as the window is resized.
+    private func displayWorkbench(size: CGSize) -> some View {
+        let width = min(size.width, AOMMainTab.snapping.archetype.maxWidth) - 2 * AOMSpace.pageMargin
+        let inspector = WindowTilingOverview.inspectorWidth(contentWidth: width, displayCount: appState.displayIDs.count)
+        let arrangement = inspector == nil
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x4))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+        let controls = inspector == nil && width >= 560
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.sectionGap))
+        let startsEmpty = !appState.effectiveSnapZones.contains(where: \.isEnabled) && appState.activeSnapProfile == nil
+        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            arrangement {
+                AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
+                                 onEditZones: { editZones(for: $0) },
+                                 height: Self.mapHeight(for: size.height),
+                                 starters: startsEmpty ? SnapZoneStarters.sets : [],
+                                 onStarter: { SnapZoneStarters.apply($0, to: appState) })
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                controls {
+                    profileSection
+                    snapControls
+                }
+                .frame(width: inspector, alignment: .topLeading)
+            }
+            if !startsEmpty { zoneSetStrip }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Map toolbar")
+    }
+
+    /// A name always refers to the complete connected display set, never
+    /// just the display selected for zone editing in the map.
+    private var profileSection: some View {
+        let automatic = appState.currentPreset.automaticSnapProfiles
+        let profile = WindowTilingOverview.Profile(automatic: automatic, profiles: appState.currentPreset.snapProfiles,
+                                                   displayIDs: appState.displayIDs)
+        return AOMSection("Display Profile",
+                          help: "A saved profile matches this whole group of displays. Switch automatically to use it when the same displays reconnect.") {
+            if profile.matched { AOMStatusPill("Active", tone: .success) }
+        } content: {
+            AOMSettingRow(profile.name, detail: profile.detail) {
+                Button(profile.matched ? "Manage…" : "Save…") { showingProfiles = true }
+                    .help("Save or manage layouts for these displays")
+                    .accessibilityLabel("Save or manage display profiles")
+            }
+            .help("\(profile.name). \(profile.detail)")
+            AOMToggleRow("Switch automatically",
+                         isOn: Binding(get: { appState.currentPreset.automaticSnapProfiles },
+                                       set: { appState.setAutomaticSnapProfiles($0) }))
+        }
     }
 
     /// The zone sets as a strip under the map; the current one is marked.
     private var zoneSetStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let selected = currentCollection
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AOMSpace.x2) {
                 ForEach(CustomSnapZone.Collection.allCases) { collection in
-                    let current = currentCollection == collection
+                    let current = selected == collection
                     Button { applyCollection(collection) } label: {
                         // 7.36 (frontend-design: no middle-dot meta strings):
                         // the set's name, its zone count quieter beside it.
@@ -320,24 +312,23 @@ struct ModernWindowSnappingView: View {
 
     private var header: some View {
         let drag = appState.currentPreset.snappingEnabled
-        let on = drag || trackpadSnapOn
-        let paused = !appState.globalEnabled
-        let title = paused ? "Window Tiling is paused" : (on ? "Window Tiling is on" : "Window Tiling is off")
-        let subtitle: String
-        switch (drag, trackpadSnapOn) {
-        case (true, true): subtitle = "Drag to Snap and title-bar snap are on"
-        case (false, false): subtitle = "Drag to Snap and title-bar snap are off"
-        case (true, false): subtitle = "Drag to Snap is on, title-bar snap is off"
-        case (false, true): subtitle = "Title-bar snap is on, Drag to Snap is off"
-        }
-        return AOMPageHeader(title, subtitle: subtitle,
-                             status: headerStatus(paused: paused, drag: drag),
-                             help: "Drag a window to a screen edge, corner or snap zone to fill that part of the screen, or swipe two fingers on its title bar. Tile the front window moves the front window right away.",
-                             active: on && !paused) {
+        let status = WindowTilingOverview.status(global: appState.globalEnabled, drag: drag, swipe: trackpadSnapOn,
+                                                  hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
+                                                  monitoring: appState.snapMonitoring)
+        return AOMPageHeader("Automatic Snapping", status: status,
+                             help: "Set up where windows land when you drag them or swipe a title bar. To place the front window once, choose a tile below.",
+                             active: appState.globalEnabled && (drag || trackpadSnapOn)) {
             if let run = snapUndoCommand.run {
                 Button("Undo Last Snap", action: run)
                     .help("Return the last window AOM snapped to its previous position")
             }
+            Button("Saved Windows…") { showingWindowLayouts = true }
+                .help("Save, preview or restore window positions")
+            Menu("Tools") {
+                Button("Scenes…") { showingScenes = true }
+                Button("Window Switcher") { WindowSwitcherController.shared.show() }
+            }
+            .accessibilityLabel("Scenes and Window Switcher")
         }
     }
 
@@ -358,57 +349,6 @@ struct ModernWindowSnappingView: View {
         })
     }
 
-    /// Paused, or the two Drag to Snap states that leave it doing nothing
-    /// (`AppState.snapStatus` words them for the zone editor).
-    private func headerStatus(paused: Bool, drag: Bool) -> AOMStatus? {
-        if paused { return AOMStatus("Paused", tone: .neutral) }
-        guard drag else { return nil }
-        if !appState.effectiveSnapZones.contains(where: \.isEnabled) { return AOMStatus("No zones on", tone: .warning) }
-        return appState.snapMonitoring ? nil : AOMStatus("Not listening", tone: .warning)
-    }
-
-    private var quickZonesBar: some View {
-        // 6.1: tool cards with their live detail (Rectangle Pro's Layouts,
-        // Raycast's command tiles) instead of a row of capsules. 7.36: Edit
-        // Snap Zones lives beside the display under the map, so not here too.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: AOMSpace.x2)], spacing: AOMSpace.x2) {
-            quickZoneButton(
-                title: "Display Profiles",
-                subtitle: appState.activeSnapProfile?.name ?? "Per-monitor layouts",
-                symbol: "display.2"
-            ) {
-                showingProfiles = true
-            }
-            quickZoneButton(
-                title: "Saved Windows",
-                subtitle: "Snapshots & restore",
-                symbol: "macwindow.on.rectangle"
-            ) {
-                showingWindowLayouts = true
-            }
-            quickZoneButton(
-                title: "Scenes",
-                subtitle: SceneStore.shared.scenes.isEmpty ? "Apps, windows, sound, focus" : "\(SceneStore.shared.scenes.count) scene\(SceneStore.shared.scenes.count == 1 ? "" : "s")",
-                symbol: "theatermasks"
-            ) {
-                showingScenes = true
-            }
-            quickZoneButton(
-                title: "Window Switcher",
-                subtitle: "Thumbnail overlay",
-                symbol: "rectangle.stack"
-            ) {
-                WindowSwitcherController.shared.show()
-            }
-        }
-    }
-
-    /// A tool card: tinted mark, name and its live detail.
-    private func quickZoneButton(title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
-        AOMToolCard(title: title, detail: subtitle,
-                    identity: AOMIdentity(symbol: symbol, color: AOMModule.tiling.hue), action: action)
-    }
-
     // MARK: - Title-bar snap
 
     private var swipeHelp: String {
@@ -416,14 +356,8 @@ struct ModernWindowSnappingView: View {
     }
 
     private var titleBarSection: some View {
-        // The one footer for every section that needs this switch (Gestures,
-        // Modifiers, Grid & layout, Keyboard and Advanced dim with it).
         AOMSection("Title-bar Snap", help: swipeHelp,
-                   footer: trackpadSnapOn ? nil : "Turn on Swipe to snap to use the gestures, modifiers, grid, keyboard and advanced options below.") {
-            AOMToggleRow("Swipe to snap",
-                         isOn: Binding(get: { trackpadSnapOn },
-                                       set: { trackpadSnapOn = $0; TitleBarWindowSnap.shared.refreshEnabled() }))
-                .help("Swipe two fingers on a title bar or toolbar to snap the window")
+                   footer: trackpadSnapOn ? nil : "Turn on Swipe on title bars in Snap Controls.") {
             Group {
                 AOMToggleRow("Haptic feedback", indent: true, isOn: $trackpadSnapHaptic)
                 AOMSettingRow("Swipe sensitivity", indent: true, help: Self.sensitivityHelp) {
@@ -467,7 +401,7 @@ struct ModernWindowSnappingView: View {
             .dependentSetting(on: trackpadSnapOn)
             // Swish's cancel: rest the fingers without moving. Shared by the
             // title-bar snap, the top-bar Space swipe and every menu-bar and
-            // Dock gesture, so it is not indented under Swipe to snap and
+            // Dock gesture, so it is not indented under Swipe on title bars and
             // stays available while that is off.
             AOMSettingRow("Hold still to cancel", help: Self.holdCancelHelp) {
                 Picker("Hold still to cancel", selection: holdCancelSelection) {
@@ -493,7 +427,7 @@ struct ModernWindowSnappingView: View {
     }
 
     private var gesturesSection: some View {
-        // Every row needs Swipe to snap; Title-bar snap's footer says so.
+        // Every row needs Swipe on title bars; Title-bar snap's footer says so.
         AOMSection("Gestures", help: gesturesHelp) {
             Group {
                 AOMSettingRow("Double tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
@@ -533,7 +467,7 @@ struct ModernWindowSnappingView: View {
     /// Where swipes and hotkeys put windows (3.3.2: Swish's grid, almost
     /// maximize, margin and Stage Manager offset).
     private var gridSection: some View {
-        // Only the rows dim while Swipe to snap is off; the section title
+        // Only the rows dim while Swipe on title bars is off; the section title
         // stays readable and Title-bar snap's footer says why.
         AOMSection("Grid & Layout", help: gridHelp) {
             Group {
@@ -600,7 +534,7 @@ struct ModernWindowSnappingView: View {
 
     private var keyboardSection: some View {
         let hotkeysOn = trackpadSnapHotkeys != SwishSnap.HotkeyScheme.off.rawValue
-        // Title-bar snap's footer covers Swipe to snap being off.
+        // Title-bar snap's footer covers Swipe on title bars being off.
         let footer = trackpadSnapOn && !hotkeysOn ? "Choose a key set to use the center key." : nil
         return AOMSection("Keyboard", help: Self.hotkeysHelp, footer: footer) {
             AOMSettingRow("Keyboard shortcuts") {
@@ -777,48 +711,33 @@ struct ModernWindowSnappingView: View {
         }
     }
 
-    // MARK: - Drag to Snap
+    // MARK: - Snap controls
 
-    /// The Drag to Snap switch heads its own section (it used to sit in the
-    /// page header, away from the options it turns on); the options are
-    /// indented under it and dim while it is off.
-    private var dragSection: some View {
+    /// Both master switches live beside the map. Only the two drag options
+    /// depend on Drag to Snap; title-bar gestures can be used independently.
+    private var snapControls: some View {
         let on = appState.currentPreset.snappingEnabled
-        return AOMSection("Drag to Snap",
-                          help: "Drag a window to a screen edge, corner or snap zone and it fills that part of the screen. Zones chooses the set of places; Edit Snap Zones… under the map draws your own.") {
-            AOMToggleRow("Snap windows by dragging",
+        return AOMSection("Snap Controls",
+                          help: "Drag a window to an edge, corner or zone. Hold Option if required. To snap using a trackpad instead, swipe two fingers on a title bar.") {
+            AOMToggleRow("Drag to Snap",
                          isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                        set: { appState.setSnappingEnabled($0) }))
-                .help("Snap windows when you drag them to an edge, corner or zone")
             Group {
-                AOMSettingRow("Zones", indent: true) {
-                    Picker("Zones", selection: Binding<CustomSnapZone.Collection?>(
-                        get: { currentCollection },
-                        set: { if let collection = $0 { applyCollection(collection) } }
-                    )) {
-                        ForEach(CustomSnapZone.Collection.allCases) { collection in
-                            Text("\(collection.rawValue) (\(collection.layouts.count))").tag(Optional(collection))
-                        }
-                        if currentCollection == nil {
-                            Text("Custom").tag(CustomSnapZone.Collection?.none)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-                AOMSettingRow("Require ⌥ Option", indent: true) {
-                    Toggle("Hold ⌥ Option while dragging", isOn: Binding(
-                        get: { requiresOption },
-                        set: { updateBehavior(requiresOption: $0, showsPreview: showsPreview) }
-                    ))
-                }
-                AOMSettingRow("Show snap preview", indent: true) {
-                    Toggle("Show snap preview", isOn: Binding(
-                        get: { showsPreview },
-                        set: { updateBehavior(requiresOption: requiresOption, showsPreview: $0) }
-                    ))
-                }
+                AOMToggleRow("Require ⌥ Option", indent: true, isOn: Binding(
+                    get: { requiresOption },
+                    set: { updateBehavior(requiresOption: $0, showsPreview: showsPreview) }
+                ))
+                .help("Hold ⌥ Option while dragging")
+                AOMToggleRow("Show snap preview", indent: true, isOn: Binding(
+                    get: { showsPreview },
+                    set: { updateBehavior(requiresOption: requiresOption, showsPreview: $0) }
+                ))
             }
             .dependentSetting(on: on)
+            AOMToggleRow("Swipe on title bars", help: swipeHelp,
+                         isOn: Binding(get: { trackpadSnapOn },
+                                       set: { trackpadSnapOn = $0; TitleBarWindowSnap.shared.refreshEnabled() }))
+                .help("Swipe two fingers on a title bar or toolbar to snap the window")
         }
     }
 
@@ -1041,7 +960,11 @@ struct ModernWindowSnappingView: View {
             showsPreview: appState.activeSnapProfile?.showsPreview ?? appState.currentPreset.snappingShowsPreview,
             profileID: appState.activeSnapProfile?.id
         )
-        showToast("Applied “\(collection.rawValue)” snap layout set")
+        guard appState.effectiveSnapZones == newZones else {
+            toast.show("Couldn’t update the zones. Check the current display profile.", tone: .warning)
+            return
+        }
+        showToast("Selected “\(collection.rawValue)” zones")
     }
 
     /// The action can fail or be cancelled after it has been queued. Show

@@ -200,6 +200,12 @@ struct AOMMonitorCanvas: View {
         .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { select(monitor.id) }
+        .focusable()
+        .onKeyPress(keys: [.space, .return], phases: .down) { press in
+            guard press.modifiers.isEmpty else { return .ignored }
+            select(monitor.id)
+            return .handled
+        }
         .offset(x: place.frame.minX, y: place.frame.minY)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(monitor.name)
