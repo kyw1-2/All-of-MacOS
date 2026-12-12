@@ -302,6 +302,41 @@ final class FilesPaneModel: ObservableObject {
     }
 }
 
+extension FilesPaneColumn {
+    /// Kind · size · age for a row's second line; a folder has no size.
+    static func meta(_ item: FilesPaneModel.Item) -> String {
+        let kind = item.isFolder ? "Folder" : (item.url.pathExtension.isEmpty ? "File" : item.url.pathExtension.uppercased())
+        var parts = [kind]
+        if !item.isFolder { parts.append(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)) }
+        if let modified = item.modified { parts.append(AOMRelativeTime.string(modified)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension FilesPaneColumn {
+    /// The selection's verbs sit under the list: the primary one (to the other
+    /// pane) is the prominent button; the Move is plain.
+    @ViewBuilder private var selectionBar: some View {
+        let chosen = model.items.filter { model.selection.contains($0.id) }.map(\.url)
+        if !chosen.isEmpty {
+            AOMDivider()
+            HStack(spacing: AOMSpace.x2) {
+                Text(chosen.count == 1 ? "1 selected" : "\(chosen.count) selected")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                Spacer(minLength: AOMSpace.x2)
+                Button("Move") { send(chosen, true) }
+                    .controlSize(.small)
+                    .help("Move the selection to the other pane")
+                Button("Copy to Other Pane") { send(chosen, false) }
+                    .buttonStyle(.borderedProminent).controlSize(.small)
+                    .help("Copy the selection to the other pane")
+            }
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMSize.rowSingle + AOMSpace.x2)
+        }
+    }
+}
+
 struct FilesPaneColumn: View {
     @ObservedObject var model: FilesPaneModel
     let drop: ([URL]) -> Bool
@@ -311,23 +346,31 @@ struct FilesPaneColumn: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: AOMSpace.x1) {
+            // The path bar (Finder): the folder's name, its full path under it in
+            // guide ink, and the folder's own actions at the trailing end.
+            HStack(spacing: AOMSpace.x2) {
                 Button { model.up() } label: { Image(systemName: "chevron.up") }
                     .buttonStyle(.borderless).help("Enclosing Folder").accessibilityLabel("Enclosing Folder")
-                Text(FolderRulesSafety.display(model.folder))
-                    .font(AOMFont.callout).lineLimit(1).truncationMode(.head)
-                Spacer()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.folder.lastPathComponent.isEmpty ? "/" : model.folder.lastPathComponent)
+                        .font(AOMFont.callout.weight(.semibold)).lineLimit(1)
+                    Text(FolderRulesSafety.display(model.folder))
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.head)
+                }
+                Spacer(minLength: AOMSpace.x2)
                 if model.loading {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel("Reading the folder")
                 }
                 Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
-                Button("Choose…") { model.choose() }.controlSize(.small)
+                Button("Choose Folder…") { model.choose() }.controlSize(.small)
+                    .help("Choose another folder for this pane")
             }
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(height: 32)
-            Divider()
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
+            AOMDivider()
             if let problem = model.problem {
                 AOMNotice(.warning, "Can't list this folder", detail: "Because \(problem).")
                     .padding(AOMSpace.x3)
@@ -337,12 +380,13 @@ struct FilesPaneColumn: View {
                     HStack(spacing: AOMSpace.x2) {
                         // 7.37 (F2): the shared icon cache, not a lookup per redraw.
                         Image(nsImage: AOMIconCache.file(item.url.path))
-                            .resizable().frame(width: AOMIcon.row, height: AOMIcon.row)
-                        Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        if !item.isFolder {
-                            Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
-                                .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                            .resizable().frame(width: AOMIcon.row + AOMSpace.x2, height: AOMIcon.row + AOMSpace.x2)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                            // Kind, size and age in one quiet line, as Finder's list does.
+                            Text(Self.meta(item))
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                         }
                     }
                     .tag(item.id)
@@ -362,6 +406,7 @@ struct FilesPaneColumn: View {
                     }
                 }
                 .listStyle(.inset)
+                selectionBar
             }
         }
         .aomDropTarget(targeted, radius: AOMRadius.dropZone)
