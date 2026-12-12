@@ -219,6 +219,14 @@ sys.exit(1)
 PY_LAUNCHER
 }
 
+# Consume the planner's fixed argument vectors. Read each field literally,
+# including Korean phrases with spaces, without evaluating shell code.
+planner="$(dirname "$0")/ui-snapshot-plan.py"
+fixture_rows=""
+if [ "$EXTRAS" != all ] && [ "$EXTRAS" != none ]; then
+  fixture_rows="$(python3 -I "$planner" --fixture-args "$EXTRAS")" || exit 1
+fi
+
 # 7.32: SNAPSHOT_MODES picks the appearances (the workflow runs one per runner).
 for mode in ${SNAPSHOT_MODES:-light dark}; do
   if [ "$LIST_ONLY" != 1 ]; then defaults write "$DOMAIN" AOMAppearance "$mode"; fi
@@ -255,6 +263,16 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       MIN_WINDOWS=2 shot "menu-settings-${mode}" --aom-preview-settings --aom-preview-menu-settings --aom-preview-activate
       check_menu "menu-settings-$mode"
     fi
+  fi
+  if [ -n "$fixture_rows" ]; then
+    while IFS=$'\t' read -r -a row; do
+      state="${row[0]}"
+      MIN_WINDOWS="${row[1]}" shot "$state-$mode" "${row[@]:2}"
+      if [ "$LIST_ONLY" != 1 ]; then
+        python3 -I "$planner" --check-fixture "$OUT" "$state" "$mode" ||
+          echo "$state-$mode: requested section or frame not verified" >> "$OUT/failures.txt"
+      fi
+    done <<< "$fixture_rows"
   fi
   if wants settings; then
     MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate

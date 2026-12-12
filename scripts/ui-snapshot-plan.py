@@ -10,6 +10,8 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+from typing import NamedTuple
 
 TABS = tuple(str(n) for n in range(1, 14))
 SIZES = ("980x652", "1320x860")
@@ -107,6 +109,119 @@ def select(raw, allowed, default):
     return list(dict.fromkeys(words))
 
 
+# Explicit-only reviews. One entry is one launch per appearance, with no
+# size cross-product and no new work in full, changed, "all" or smoke.
+# The shell reads this same registry (TSV, never eval), preserving queries
+# with spaces. Secondary widths refer to Settings, not Workspace behind it.
+class Fixture(NamedTuple):
+    args: tuple
+    title: str
+    frame: tuple
+    section: str
+    expected: dict
+    layout: bool = False
+
+    @property
+    def windows(self):
+        return 2 if self.section.startswith("settings.") else 1
+
+
+def settings(width, section, expected, *args):
+    return Fixture(("--aom-preview-settings", "--aom-preview-settings-width", str(width), *args),
+                   "", (width,), "settings." + section, expected)
+
+
+def page(tab, title, size, section, expected, *args, layout=False):
+    return Fixture(("--aom-preview-tab", str(tab), "--aom-preview-size", size,
+                    "--aom-preview-sample-data", *args), title, tuple(map(int, size.split("x"))),
+                   section, expected, layout)
+
+
+def access(ready, expanded=False):
+    return dict(checking=False, complete=ready, monitoringPending=not ready, optionalExpanded=expanded)
+
+
+FIXTURES = {
+    **{f"settings-shortcuts-{width}": settings(width, "shortcuts",
+        dict(launcherRegistered=False, entryRegistered=False), "--aom-preview-settings-pane", "shortcuts")
+       for width in (800, 920, 1100)},  # Isolated previews never register system keys.
+    "settings-search-launcher": settings(800, "hit.launcherShortcut", dict(selected=True),
+                                         "--aom-preview-settings-query", "런처 단축키"),
+    "settings-search-quick": settings(920, "hit.quickEntryShortcut", dict(selected=True),
+                                      "--aom-preview-settings-query", "빠른 입력"),
+    "settings-access-partial": settings(800, "access", access(False),
+        "--aom-preview-settings-pane", "permissions", "--aom-preview-access-partial"),
+    "settings-access-ready": settings(1100, "access", access(True, True),
+        "--aom-preview-settings-pane", "permissions", "--aom-preview-access-ready", "--aom-preview-access-expanded"),
+    "welcome-access": page(1, "Workspace", SIZES[0], "welcome", dict(page=1, **access(False, True)),
+        "--aom-preview-welcome-access", "--aom-preview-access-partial", "--aom-preview-access-expanded"),
+    "welcome-ready": page(1, "Workspace", SIZES[0], "welcome", dict(page=2, **access(False)),
+        "--aom-preview-welcome-ready", "--aom-preview-access-partial"),
+    "welcome-complete": page(1, "Workspace", SIZES[0], "welcome", dict(page=2, **access(True)),
+        "--aom-preview-welcome-ready", "--aom-preview-access-ready"),
+    "audio-outputs": page(6, "Audio", SIZES[0], "audio.outputs",
+        dict(count=2, sampleSpeakers=True, headphones=True)),
+    "display-draft": page(7, "System Tools", SIZES[1], "display.draft",
+        dict(sample=True, count=2, selected=1, hasDraft=True), "--aom-preview-displays"),
+    "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
+        "--aom-preview-capture-selection", layout=True),
+    "clipboard-selection": page(5, "Clipboard", SIZES[0], "Clipboard", dict(selectedActionBar=True),
+        "--aom-preview-clipboard-selection", layout=True),
+    "files-missing": page(11, "Files", SIZES[1], "Files", dict(missingInspector=True),
+        "--aom-preview-files-missing", layout=True),
+    "tiling-profile": page(3, "Window Tiling", SIZES[1], "Window Tiling",
+        dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
+        "--aom-preview-tiling-profile", layout=True),
+}
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + SETUP_STATES + MENU_STATES + tuple(FIXTURES)
+
+
+def fixture_rows(raw):
+    if raw.strip() == "all":
+        return
+    for key in select(raw, NAMED_EXTRAS, ()):
+        if key in FIXTURES:
+            item = FIXTURES[key]
+            yield (key, str(item.windows), *item.args, "--aom-preview-journey", "--aom-preview-activate")
+
+
+def check_fixture(folder, key, mode):
+    item = FIXTURES[key]
+    if mode not in ("light", "dark"):
+        raise ValueError("Unexpected appearance")
+    prefix = f"{key}-{mode}"
+    reports = []
+    for path in folder.glob(prefix + "-w*.json"):
+        info = json.loads(path.read_text())
+        if item.title and info.get("title") != item.title:
+            continue
+        facts = info.get("layout" if item.layout else "sections", {}).get(item.section)
+        if facts is None:
+            continue
+        if not path.with_suffix(".png").is_file():
+            raise ValueError(f"{prefix}: missing PNG for {item.section}")
+        reports.append((info, facts))
+    if len(reports) != 1:
+        raise ValueError(f"{prefix}: expected a single visible {item.section}, found {len(reports)}")
+    info, facts = reports[0]
+    frame = info["frame"]
+    if any(abs(frame[i] - pt) > 0.5 for i, pt in enumerate(item.frame)):
+        raise ValueError(f"{prefix}: frame {frame}, expected {item.frame}")
+    if any(abs(info["png"][i] - frame[i] * info["backingScaleFactor"]) > 1 for i in range(2)):
+        raise ValueError(f"{prefix}: PNG does not match the window frame")
+    if not item.layout:
+        if (facts.get("appearance") != mode or min(facts["visible"]) <= 0 or
+                facts["visible"][0] + 1 < facts["size"][0]):
+            raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
+        if item.windows == 2 and "settings.window" not in info["sections"]:
+            raise ValueError(f"{prefix}: not the actual Settings window")
+    for field, value in item.expected.items():
+        actual = facts.get(field)
+        if type(actual) is not type(value) or actual != value:
+            raise ValueError(f"{prefix}: expected {field}={value}, found {actual}")
+    print(f"{prefix}: {item.section} visible at {frame}, state verified")
+
+
 def plan(env, diff=changed_paths):
     scope = env.get("SNAPSHOT_SCOPE", "") or "full"
     if scope not in ("full", "changed", "smoke"):
@@ -119,7 +234,7 @@ def plan(env, diff=changed_paths):
     tabs = select(env.get("SNAPSHOT_TABS", ""), TABS, ("1", "13") if smoke else TABS)
     # Keep the full baseline (including explicit 'all') at 76 launches.
     raw_extras = env.get("SNAPSHOT_EXTRAS", "").strip()
-    extras = select(raw_extras, EXTRAS if raw_extras == "all" else EXTRAS + LAUNCHER_STATES + SETUP_STATES + MENU_STATES,
+    extras = select(raw_extras, EXTRAS if raw_extras == "all" else NAMED_EXTRAS,
                     ("launcher", "menubarpanel") if smoke else EXTRAS)
     if scope == "changed":
         if any(env.get(k, "").strip() for k in ("SNAPSHOT_TABS", "SNAPSHOT_EXTRAS", "SNAPSHOT_SIZES")):
@@ -146,7 +261,15 @@ def plan(env, diff=changed_paths):
 
 if __name__ == "__main__":
     try:
-        for key, value in plan(os.environ).items():
-            print(f"{key}={value}")
+        if len(sys.argv) == 3 and sys.argv[1] == "--fixture-args":
+            for row in fixture_rows(sys.argv[2]):
+                print("\t".join(row))
+        elif len(sys.argv) == 5 and sys.argv[1] == "--check-fixture":
+            check_fixture(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        elif len(sys.argv) == 1:
+            for key, value in plan(os.environ).items():
+                print(f"{key}={value}")
+        else:
+            sys.exit("Expected a plan, --fixture-args names or --check-fixture folder name mode")
     except ValueError as error:
         sys.exit(str(error))

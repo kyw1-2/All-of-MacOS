@@ -121,6 +121,71 @@ class SnapshotPlanTests(unittest.TestCase):
             self.assertEqual((plan["scope"], plan["count"]), ("full-fallback", 76))
         self.assertEqual(PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: ["docs/guide.md"])["count"], 0)
 
+    def test_journeys_are_single_opt_in_launch_vectors_not_a_size_cross_product(self):
+        names = " ".join(PLAN.FIXTURES)
+        plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": names, "SNAPSHOT_SIZES": "900x660"})
+        rows = self.enumerate(plan)
+        self.assertEqual(len(rows), 2 * len(PLAN.FIXTURES))
+        self.assertFalse(list(PLAN.fixture_rows("all")))
+        self.assertFalse(list(PLAN.fixture_rows(PLAN.plan({})["extras"])))
+        self.assertFalse(list(PLAN.fixture_rows("none")))
+        for mode in ("light", "dark"):
+            for key, item in PLAN.FIXTURES.items():
+                self.assertIn(f"{key}-{mode} {item.windows} " + " ".join(item.args) +
+                              " --aom-preview-journey --aom-preview-activate", rows)
+            for width in (800, 920, 1100):
+                self.assertTrue(any(row.startswith(f"settings-shortcuts-{width}-{mode} 2 "
+                               f"--aom-preview-settings --aom-preview-settings-width {width} ") for row in rows))
+        # The Korean search phrase must be a single argument, not two tokens.
+        self.assertIn("빠른 입력", next(PLAN.fixture_rows("settings-search-quick")))
+        for name in ("capture-selection", "clipboard-selection", "files-missing", "tiling-profile"):
+            item = PLAN.FIXTURES[name]
+            self.assertIn("--aom-preview-sample-data", item.args)
+            self.assertIn("--aom-preview-" + name, item.args)
+        with self.assertRaises(ValueError):
+            list(PLAN.fixture_rows("audio-outputs;echo"))
+
+    def test_settings_receipt_cannot_be_satisfied_by_workspace_or_a_clipped_wrong_theme(self):
+        key = "settings-search-quick"
+        section = "settings.hit.quickEntryShortcut"
+        good = dict(selected=True, appearance="dark", visible=[450, 42], size=[450, 42])
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            name = out / f"{key}-dark-w1.json"
+            def write(width=920, settings=True, **overrides):
+                sections = {section: dict(good, **overrides)}
+                if settings:
+                    sections["settings.window"] = {"search": True}
+                name.write_text(json.dumps(dict(title="Search Results", frame=[width, 608], sections=sections,
+                                                backingScaleFactor=2, png=[2 * width, 1216])))
+            write()
+            with self.assertRaises(ValueError):
+                PLAN.check_fixture(out, key, "dark")  # no corresponding image
+            name.with_suffix(".png").write_bytes(b"paired image")
+            PLAN.check_fixture(out, key, "dark")
+            for change in (dict(width=800), dict(settings=False), dict(appearance="light"), dict(selected=False),
+                           dict(selected=1), dict(visible=[0, 0]), dict(visible=[400, 42])):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "dark")
+
+    def test_sample_state_must_belong_to_the_rendered_main_page(self):
+        key = "tiling-profile"
+        expected = PLAN.FIXTURES[key].expected
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            name = out / f"{key}-light-w0.json"
+            name.with_suffix(".png").write_bytes(b"paired image")
+            def write(title="Window Tiling", **overrides):
+                name.write_text(json.dumps(dict(title=title, frame=[1320, 860], backingScaleFactor=1,
+                                                png=[1320, 860], layout={"Window Tiling": dict(expected, **overrides)})))
+            write()
+            PLAN.check_fixture(out, key, "light")
+            for change in (dict(title="Workspace"), dict(displayCount=1), dict(sideBySide=False), dict(status="On")):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
     def test_reject_unsafe_or_ambiguous_workflow_inputs(self):
         for env in [{"SNAPSHOT_EXTRAS": "launcher\ncount=0"}, {"SNAPSHOT_TABS": "1; exit"},
                     {"SNAPSHOT_SIZES": "980x652 ../../unsafe"}, {"SNAPSHOT_TABS": "0"},
