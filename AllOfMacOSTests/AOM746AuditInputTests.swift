@@ -91,8 +91,13 @@ final class AOM746AuditInputTests: XCTestCase {
         let manager = try source("AllOfMacOS/Services/WindowManager.swift")
         let body = manager.components(separatedBy: "func captureTarget(atMousePoint point: CGPoint)")[1]
             .components(separatedBy: "func ")[0]
-        XCTAssertTrue(body.contains("AXUIElementSetMessagingTimeout(system, 0.1)"),
+        XCTAssertTrue(body.contains("titleBarHit(atMousePoint: point, pid: owner, timeout: 0.25, budget: 0.5, anywhere: true)"),
                       "a hung app under the pointer blocked the main thread for seconds")
-        XCTAssertTrue(body.contains("AXUIElementSetMessagingTimeout(current, 0.1)"))
+        // A limit on the system-wide element is process-wide: every AX call in AOM would take it.
+        XCTAssertFalse(body.contains("AXUIElementCreateSystemWide"))
+        XCTAssertFalse(body.contains("AXUIElementSetMessagingTimeout("))
+        // The bounded walk hands the window back with the default timeout for its writes.
+        let walk = manager.components(separatedBy: "func titleBarHit(")[1]
+        XCTAssertTrue(walk.contains("AXUIElementSetMessagingTimeout(window, 0)"))
     }
 }

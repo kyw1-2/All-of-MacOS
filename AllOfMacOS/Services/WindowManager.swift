@@ -178,37 +178,19 @@ final class WindowManager: ObservableObject {
     /// app's window clicked before it becomes frontmost. macOS AX coordinates
     /// are top-left based, unlike NSEvent.mouseLocation.
     func captureTarget(atMousePoint point: CGPoint) -> Target? {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        var hit: AXUIElement?
-        // 7.46: runs on the main thread (snap-zone drags, pins). A hung app
-        // under the pointer answers no AX call, and the default timeout is
-        // seconds per call, over up to 24 parents: bound every call.
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.1)
-        let error = AXUIElementCopyElementAtPosition(system,
-            Float(point.x), Float(top - point.y), &hit)
-        guard error == .success, let hit else { return nil }
-        var current = hit
-        for _ in 0..<24 {
-            AXUIElementSetMessagingTimeout(current, 0.1)
-            var pid: pid_t = 0
-            guard AXUIElementGetPid(current, &pid) == .success, pid > 0 else { return nil }
-            var role: CFTypeRef?
-            if AXUIElementCopyAttributeValue(current, kAXRoleAttribute as CFString, &role) == .success,
-               role as? String == (kAXWindowRole as String) {
-                return Target(window: current, pid: pid)
-            }
-            var window: CFTypeRef?
-            if AXUIElementCopyAttributeValue(current, kAXWindowAttribute as CFString, &window) == .success,
-               let window, CFGetTypeID(window) == AXUIElementGetTypeID() {
-                return Target(window: window as! AXUIElement, pid: pid)
-            }
-            var parent: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
-                  let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
-            current = parent as! AXUIElement
-        }
-        return nil
+        // 7.46 audit: this runs on the main thread (snap-zone drags, pins) and
+        // hit-tested the system-wide element with no limit of its own, so a
+        // hung app under the pointer held AOM for the 6 s default. A limit set
+        // on the system-wide element would change every AX call in AOM, so the
+        // window server names the owner of the window a click would hit, and
+        // only that app is hit-tested, each request bounded (titleBarHit's
+        // AXDeadline). The window handed back gets the default timeout again,
+        // so the snap's or pin's own writes are not cut short.
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        guard number > 0,
+              let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(number)) as? [[String: Any]])?.first,
+              let owner = info[kCGWindowOwnerPID as String] as? pid_t, owner > 0 else { return nil }
+        return titleBarHit(atMousePoint: point, pid: owner, timeout: 0.25, budget: 0.5, anywhere: true)?.target
     }
     /// The window under the pointer and whether the element under it belongs
     /// to the window's title bar or toolbar: the window itself (empty title
