@@ -1,0 +1,176 @@
+name: AOM 7.49 cold debug reuse experiment v2
+
+# One opt-in comparison, NOT a release or a replacement for either CI gate.
+# Push to the dedicated branch with the marker; rerun ALL jobs for another trial.
+on:
+  push:
+    branches: ['experiment/dot-749-share-debug-v2-1212']
+
+permissions:
+  contents: read
+
+env:
+  AOM_SOURCE: 5700abec530896badf89a1e9369380916f3b9e4a
+  SNAPSHOT_SCOPE: manual
+  SNAPSHOT_SIZES: '980x652 1320x860'
+  SNAPSHOT_TABS: '2 3 5 6 11 13'
+  SNAPSHOT_EXTRAS: 'settings setup-guide menubarpanel menu-settings launcher launcher-results launcher-detail'
+
+jobs:
+  fixture:
+    name: Freeze fixture
+    if: >-
+      github.repository == 'kyw1-2/All-of-MacOS' && github.event.created && !github.event.deleted &&
+      contains(github.event.head_commit.message, '[share-debug-v2-749]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require one harness-only commit and verify report fixtures before reserving Macs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$AOM_SOURCE"
+          git diff --exit-code "$AOM_SOURCE" HEAD -- . ':!.github/workflows/experimental-shared-debug.yml' \
+            ':!scripts/ci-shared-debug-report.py' ':!scripts/test_ci_shared_debug_report.py'
+          python3 -I -B scripts/test_ci_shared_debug_report.py
+          git switch --detach "$AOM_SOURCE"
+      - name: Validate suite prerequisites and freeze the 38-launch manual matrix
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$AOM_SOURCE"
+          python3 -B scripts/test_aom_build_cache.py
+          bash -n scripts/ui-snapshot-matrix.sh
+          env -u SNAPSHOT_SCOPE -u SNAPSHOT_SIZES -u SNAPSHOT_TABS -u SNAPSHOT_EXTRAS python3 -I scripts/test_ui_snapshot_plan.py
+          SNAPSHOT_SCOPE=full python3 -I scripts/ui-snapshot-plan.py | tee "$RUNNER_TEMP/plan"
+          grep -Fx 'count=38' "$RUNNER_TEMP/plan"
+          grep -Fx 'modes=["light", "dark"]' "$RUNNER_TEMP/plan"
+
+  compare:
+    name: Cold ${{ matrix.lane }}
+    needs: fixture
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [suite, light, dark, shared]
+    env:
+      LANE: ${{ matrix.lane }}
+    steps:
+      # Exactly the candidate, not the instrumentation commit or a moving ref.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.AOM_SOURCE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm cold checkout and record runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$AOM_SOURCE"
+          test ! -e .build
+          mkdir "$RUNNER_TEMP/proof"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/proof/source"
+          echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+          {
+            swift --version
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-version
+            sw_vers -productVersion
+            uname -m
+            sysctl machdep.cpu.brand_string hw.ncpu hw.memsize
+            xcrun --sdk macosx --show-sdk-build-version
+          } | tee "$RUNNER_TEMP/proof/runner"
+          bash scripts/ci-restore-mtimes.sh
+      - name: Helper and extension checks
+        if: matrix.lane == 'suite' || matrix.lane == 'shared'
+        run: |
+          set -euo pipefail
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' AllOfMacOS/App/Info.plist)" = com.kyw.allofmacos
+          bash scripts/typecheck-external-builds.sh
+      - name: Full swift test
+        if: matrix.lane == 'suite' || matrix.lane == 'shared'
+        run: |
+          set -euo pipefail
+          test ! -e .build
+          swift test -c debug -j "$JOBS" 2>&1 | tee "$RUNNER_TEMP/suite.log"
+          grep -E 'Executed [0-9]+ tests|Test Case .* (started|passed|skipped|failed)' "$RUNNER_TEMP/suite.log" > "$RUNNER_TEMP/proof/suite"
+      - name: Independent swift build
+        if: matrix.lane == 'light' || matrix.lane == 'dark'
+        run: |
+          set -euo pipefail
+          test ! -e .build
+          swift build -c debug -j "$JOBS"
+      - name: Require an existing debug executable without a fallback build
+        run: |
+          set -euo pipefail
+          bin="$(swift build -c debug --show-bin-path)/AllOfMacOS"
+          test -x "$bin"
+          shasum -a 256 "$bin" | awk '{print $1}' | tee "$RUNNER_TEMP/proof/sha256"
+          echo "AOM_BIN=$bin" >> "$GITHUB_ENV"
+      - name: Render selected appearances
+        if: matrix.lane != 'suite'
+        run: |
+          set -euo pipefail
+          modes="$LANE"
+          if [ "$LANE" = shared ]; then modes='light dark'; fi
+          for mode in $modes; do
+            export SNAPSHOT_MODES="$mode"
+            out="$RUNNER_TEMP/proof/$mode"
+            mkdir "$out"
+            args=("$AOM_BIN" "$out" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS")
+            SNAPSHOT_LIST_ONLY=1 bash scripts/ui-snapshot-matrix.sh "${args[@]}" > "$out/expected"
+            test "$(wc -l < "$out/expected")" -eq 19
+            start="$(date +%s)"
+            bash scripts/ui-snapshot-matrix.sh "${args[@]}"
+            echo "$(( $(date +%s) - start ))" > "$out/seconds"
+            test ! -s "$out/unverified.txt"
+            shasum -a 256 "$AOM_BIN" | awk '{print $1}' > "$out/sha256"
+            cmp "$RUNNER_TEMP/proof/sha256" "$out/sha256"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: debug749-${{ github.run_attempt }}-${{ matrix.lane }}
+          path: ${{ runner.temp }}/proof/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  report:
+    needs: [fixture, compare]
+    if: always() && needs.fixture.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: debug749-${{ github.run_attempt }}-*
+          path: evidence
+      - name: Compare verified outputs and separate queue from execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir report
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          gh api "$endpoint" --jq '{id,run_attempt,head_sha,event,created_at,run_started_at}' > report/run.json
+          gh api "$endpoint/jobs?per_page=100" \
+            --jq '[.jobs[] | {name,conclusion,created_at,started_at,completed_at,run_attempt,steps}]' > report/jobs.json
+          python3 -I scripts/ci-shared-debug-report.py | tee report/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: debug749-results-${{ github.run_attempt }}
+          path: report/
+          retention-days: 14
