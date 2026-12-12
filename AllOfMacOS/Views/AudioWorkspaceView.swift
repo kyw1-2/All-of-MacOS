@@ -191,21 +191,21 @@ struct AudioWorkspaceView: View {
         }
     }
 
-    private var headerTitle: String {
-        guard service.isSupported else { return "Per-app audio isn't available" }
-        return service.soundEnabled ? "App audio is on" : "App audio is off"
-    }
+    /// 7.46: a noun, as the page is named; the state is the first word of the line.
+    private var headerTitle: String { "App Audio" }
 
-    /// One line, in the Workspace tile's words.
+    /// One line: the state in words, then what it is doing.
     private var subtitle: String {
-        guard service.isSupported else { return "Per-app audio needs macOS 14.2 or newer" }
-        guard service.soundEnabled else { return "Apps play directly with your settings kept" }
-        var parts: [String] = []
+        guard service.isSupported else { return "Unavailable, needs macOS 14.2 or newer" }
+        guard service.soundEnabled else { return "Off, apps play directly with your settings kept" }
+        var parts: [String] = ["On"]
         let playing = service.apps.filter(\.isPlaying).count
         parts.append(playing == 1 ? "1 app playing" : "\(playing) apps playing")
-        if service.allAppsBoostEnabled { parts.append("Magic Boost") }
-        if service.eqEnabled { parts.append("EQ \(service.eqPreset)") }
-        if service.airPlayProcessingActive { parts.append("HomePod effects") }
+        var effects: [String] = []
+        if service.allAppsBoostEnabled { effects.append("Magic Boost") }
+        if service.eqEnabled { effects.append("EQ \(service.eqPreset)") }
+        if service.airPlayProcessingActive { effects.append("HomePod effects") }
+        if let first = effects.first { parts.append(first) }
         return AOMMeta.phrase(parts)
     }
 
@@ -354,17 +354,16 @@ struct AudioWorkspaceView: View {
         // the one to name; on, the engine names AOM's path for each app.
         let outputIsAirPlay = !service.soundEnabled && AudioOutputService.isAirPlayOutput()
         return ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 0) {
+            // 7.46: each app is an object of its own, so the strips sit apart
+            // with room for the selection ring around their edges.
+            LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
                 ForEach(apps, id: \.bundleID) { app in
                     AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
                                       outputIsAirPlay: outputIsAirPlay,
                                       onSelect: { selectedBundleID = app.bundleID })
-                    if app.bundleID != apps.last?.bundleID {
-                        AOMDivider(axis: .vertical)
-                    }
                 }
             }
-            .padding(.horizontal, AOMSpace.x2)
+            .padding(AOMSpace.x2)
         }
         .scrollIndicators(.automatic)
         .background {
@@ -554,10 +553,11 @@ private struct BoostColumnsPlaceholder: View {
     }
 }
 
-/// 7.34 (review, SoundSource): Audio's master line, the output's own
-/// control on the dark plate: where the sound goes, mute, the volume and its
-/// value, how many apps play, and the Devices fold. Read every 2 s while the
-/// page is on screen; a drag is never overwritten by a read.
+/// 7.46 (docs/AOM-7.33-Redesign-Spec-KO.md §06, SoundSource): the output as
+/// objects. Each device is a tile you pick, the current one selected; under
+/// them the master volume and mute sit on a soft group, with Devices folding
+/// the equalizer and effects beneath. Read every 2 s while the page is on
+/// screen; a drag is never overwritten by a read.
 private struct AudioMasterLine: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var service: AppAudioMixerService
@@ -572,19 +572,21 @@ private struct AudioMasterLine: View {
 
     var body: some View {
         let playing = service.apps.filter(\.isPlaying).count
-        AOMDisplayPlate(compact: true) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "hifispeaker.fill")
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .accessibilityHidden(true)
-                Picker("Output device", selection: deviceSelection) {
-                    ForEach(devices) { Text($0.name).tag($0.uid) }
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            if devices.isEmpty {
+                AOMInlineEmpty(symbol: "hifispeaker", message: "No output device found. Connect one, then it appears here.")
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 240), spacing: AOMSpace.x2)],
+                          alignment: .leading, spacing: AOMSpace.x2) {
+                    ForEach(devices) { device in
+                        let isCurrent = device.uid == currentUID
+                        AudioOutputTile(device: device, isCurrent: isCurrent,
+                                        state: isCurrent ? (isMuted ? "Muted" : "\(Int(volume.rounded()))%") : "Available",
+                                        action: { choose(device) })
+                    }
                 }
-                .labelsHidden()
-                .frame(minWidth: 120, maxWidth: 220)
-                .help("Where the sound plays")
+                .padding(AOMSpace.x2)
             }
-            .layoutPriority(1)
             HStack(spacing: AOMSpace.x2) {
                 Button {
                     AudioOutputService.shared.toggleOutputMute { _ in refresh() }
@@ -602,7 +604,7 @@ private struct AudioMasterLine: View {
                     isMuted = false
                     AudioOutputService.shared.setVolume(percent: newValue) { _ in }
                 }), in: 0...100)
-                .frame(minWidth: 100, maxWidth: 240)
+                .frame(minWidth: 120, maxWidth: 300)
                 .disabled(!canAdjustVolume)
                 .accessibilityLabel("Output volume")
                 .accessibilityValue("\(Int(volume.rounded())) percent")
@@ -614,21 +616,28 @@ private struct AudioMasterLine: View {
                     .contentTransition(.numericText())
                     .frame(minWidth: 44, alignment: .trailing)
                     .accessibilityHidden(true)
-            }
-            Spacer(minLength: AOMSpace.x2)
-            AOMPlateReading(label: "Playing", value: "\(playing)", live: playing == 0 ? nil : AOMColor.success)
-            Button {
-                withAnimation(AOMMotion.panel) { devicesShown.toggle() }
-            } label: {
-                HStack(spacing: AOMSpace.x1) {
-                    Text("Devices")
-                    Image(systemName: "chevron.down")
-                        .font(AOMFont.caption.weight(.semibold))
-                        .rotationEffect(.degrees(devicesShown ? 180 : 0))
+                Spacer(minLength: AOMSpace.x2)
+                Text(playing == 1 ? "1 playing" : "\(playing) playing")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textSecondary)
+                Button {
+                    withAnimation(AOMMotion.panel) { devicesShown.toggle() }
+                } label: {
+                    HStack(spacing: AOMSpace.x1) {
+                        Text("Devices")
+                        Image(systemName: "chevron.down")
+                            .font(AOMFont.caption.weight(.semibold))
+                            .rotationEffect(.degrees(devicesShown ? 180 : 0))
+                    }
                 }
+                .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input under the apps")
+                .accessibilityValue(devicesShown ? "Expanded" : "Collapsed")
             }
-            .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input under the apps")
-            .accessibilityValue(devicesShown ? "Expanded" : "Collapsed")
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2)
+            .background {
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
+            }
         }
         .contextMenu {
             Button(isMuted ? "Unmute Output" : "Mute Output") {
@@ -651,18 +660,15 @@ private struct AudioMasterLine: View {
     }
 
     /// The system's output device; only a real choice changes it (a
-    /// reconnecting AirPlay device re-syncs the picker by itself and must not
+    /// reconnecting AirPlay device re-syncs the output by itself and must not
     /// pull every app onto it).
-    private var deviceSelection: Binding<String> {
-        Binding(get: { currentUID }, set: { uid in
-            guard !isSwitchingOutput, uid != currentUID, !uid.isEmpty,
-                  let device = devices.first(where: { $0.uid == uid }) else { return }
-            isSwitchingOutput = true
-            AudioOutputService.shared.select(name: device.name, uid: device.uid) { _ in
-                isSwitchingOutput = false
-                refresh()
-            }
-        })
+    private func choose(_ device: AudioOutputDevice) {
+        guard !isSwitchingOutput, device.uid != currentUID, !device.uid.isEmpty else { return }
+        isSwitchingOutput = true
+        AudioOutputService.shared.select(name: device.name, uid: device.uid) { _ in
+            isSwitchingOutput = false
+            refresh()
+        }
     }
 
     private var currentUID: String {
@@ -676,6 +682,65 @@ private struct AudioMasterLine: View {
         volume = Double(AudioOutputService.currentVolume() ?? 0) * 100
         canAdjustVolume = AudioOutputService.canAdjustOutputVolume()
         isMuted = AudioOutputService.isOutputMuted()
+    }
+}
+
+/// One output device as an object: its symbol, name and state in words; the
+/// current output is the selected card.
+private struct AudioOutputTile: View {
+    let device: AudioOutputDevice
+    let isCurrent: Bool
+    let state: String
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Image(systemName: AudioOutputSymbol.symbol(for: device.name))
+                    .font(AOMFont.headline)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(isCurrent ? AOMColor.accent : AOMColor.textSecondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(device.name)
+                        .font(AOMFont.headline)
+                        .foregroundStyle(AOMColor.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(isCurrent ? "Output, \(state)" : state)
+                        .font(AOMFont.caption)
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(AOMSpace.x3)
+            .aomObjectCard(selected: isCurrent)
+            .aomFocusRing(focused, radius: AOMRadius.object)
+            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .focused($focused)
+        .help(isCurrent ? "Current output: \(device.name)" : "Send the sound to \(device.name)")
+        .accessibilityLabel(device.name)
+        .accessibilityValue(isCurrent ? "Output, \(state)" : state)
+        .accessibilityAddTraits(.aomSelected(isCurrent))
+    }
+}
+
+/// The symbol a device's tile wears, read from its name (AirPods, HomePod,
+/// headphones, a display); a plain speaker otherwise.
+enum AudioOutputSymbol {
+    static func symbol(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("airpods") { return "airpods" }
+        if lower.contains("homepod") { return "homepod" }
+        if lower.contains("headphone") || lower.contains("headset") { return "headphones" }
+        if lower.contains("macbook") { return "laptopcomputer" }
+        if lower.contains("display") || lower.contains("monitor") || lower.contains("studio") { return "display" }
+        return "hifispeaker"
     }
 }
 
@@ -1583,11 +1648,7 @@ struct AudioChannelStrip: View {
         .padding(.vertical, AOMSpace.x3)
         .padding(.horizontal, AOMSpace.x2)
         .frame(width: Self.width)
-        .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.accent.opacity(0.10))
-            }
-        }
+        .aomObjectCard(selected: isSelected)
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { onSelect() })
         .onChange(of: app.gain) { _, _ in volume = combined }
