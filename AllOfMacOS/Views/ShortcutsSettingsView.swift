@@ -277,8 +277,18 @@ struct LauncherShortcutSettings: View {
             .launcher(saved: launcher, registered: manager.registeredLauncher),
             .quickEntry(saved: entry, registered: manager.registeredQuickEntry)
         ])
-        AOMSection("From Any App", detail: summary) {
+        AOMSection("From Any App", detail: summary, accessory: {
+            Button {
+                guard !PresetManager.isUIPreview else { return }
+                AOMLauncherController.shared.show(query: "")
+            } label: {
+                Label("Open Launcher", systemImage: "magnifyingglass")
+            }
+            .controlSize(.small)
+            .help("Open the launcher directly, even when its global shortcut is unavailable")
+        }) {
             LauncherShortcutSection(embedded: true, visit: visit)
+            AOMDivider().padding(.leading, AOMSpace.rowSymbolInset)
             QuickEntryShortcutSettings(visit: visit)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -502,24 +512,87 @@ struct QuickEntryShortcutSettings: View {
     }
 }
 
+/// Compare actual row heights in place. The selected option and the
+/// launcher read the same preference, including changes made with ⌘- or ⌘=.
+private struct LauncherDensityChoices: View {
+    @Binding var density: AOMLauncherDensity
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                ForEach(AOMLauncherDensity.allCases) { option in
+                    let active = option == density
+                    Button {
+                        density = option
+                    } label: {
+                        VStack(spacing: AOMSpace.x1) {
+                            HStack(spacing: AOMSpace.x2) {
+                                Image(systemName: "macwindow")
+                                    .font(AOMFont.body)
+                                    .frame(width: option.badge, height: option.badge)
+                                    .foregroundStyle(AOMColor.textGuide)
+                                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                                    Text("Window Tiling").font(AOMFont.body.weight(.medium))
+                                    if option != .compact {
+                                        Text("Workspace").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                                    }
+                                }
+                                .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, AOMSpace.x2)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: option.rowHeight)
+                            .background(AOMColor.groupHover, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                            .frame(height: AOMLauncherDensity.spacious.rowHeight)
+                            HStack(spacing: AOMSpace.x1) {
+                                Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(active ? AOMColor.accent : AOMColor.textGuide)
+                                Text(option.title).font(AOMFont.callout.weight(active ? .semibold : .regular))
+                                Text("\(Int(option.rowHeight)) pt")
+                                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                            }
+                        }
+                        .padding(AOMSpace.x1)
+                        .frame(minWidth: 145, maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .aomCalmHover(radius: AOMRadius.well)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(option.title), \(Int(option.rowHeight)) points")
+                    .accessibilityAddTraits(.aomSelected(active, base: .isButton))
+                }
+            }
+            Picker("Row size", selection: $density) {
+                ForEach(AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
+            }
+            .aomSegmented()
+        }
+        .padding(AOMSpace.x2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Launcher row size")
+        .help("Change row size here or with ⌘- and ⌘= in the launcher")
+    }
+}
+
 /// 7.2: the launcher's row size and the hotkeys its rows were given
 /// (⌘K › Set Hotkey… in the launcher).
 struct LauncherOptionsSettings: View {
     var visit: ShortcutSettingsDestination.Visit?
-    @State private var density = AOMLauncherDensity.current
+    @AppStorage(AOMLauncherDensity.key) private var density = AOMLauncherDensity.regular
     @ObservedObject private var hotkeys = PaletteHotkeyStore.shared
 
     var body: some View {
-        AOMSection("Launcher Rows", detail: density.title) {
-            HubRowShell(icon: "list.bullet", tint: .indigo, title: "Row size",
-                        subtitle: "Compact fits more results, Spacious is easier to read. ⌘- and ⌘= change it in the launcher.") {
-                Picker("", selection: $density) {
-                    ForEach(AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 140)
-                .accessibilityLabel("Launcher row size")
+        AOMSection("Launcher Rows", detail: density.title, accessory: {
+            Button("Try in Launcher") {
+                guard !PresetManager.isUIPreview else { return }
+                AOMLauncherController.shared.show(query: "window")
             }
+            .controlSize(.small)
+            .help("Preview the selected row size with a search for “window”")
+        }) {
+            LauncherDensityChoices(density: $density)
         }
         .shortcutDestination(.density, visit: visit)
         .onChange(of: density) { _, value in AOMLauncherDensity.current = value }

@@ -843,10 +843,64 @@ struct PermissionSummaryBadge: View {
 
 // MARK: - Hub
 
+/// Category history stays in this window. A search has its own return
+/// position and takes precedence over pane navigation until it is dismissed.
+struct SettingsPaneHistory {
+    private(set) var previous: [SettingsCategory] = []
+    private(set) var next: [SettingsCategory] = []
+    private(set) var current: SettingsCategory
+
+    init(_ first: SettingsCategory = .general) { current = first }
+
+    mutating func visit(_ category: SettingsCategory) {
+        guard category != current else { return }
+        previous.append(current)
+        if previous.count > 32 { previous.removeFirst() }
+        current = category
+        next.removeAll()
+    }
+
+    mutating func back() -> SettingsCategory {
+        guard let category = previous.popLast() else { return current }
+        next.append(current)
+        current = category
+        return current
+    }
+
+    mutating func forward() -> SettingsCategory {
+        guard let category = next.popLast() else { return current }
+        previous.append(current)
+        current = category
+        return current
+    }
+}
+
+enum SettingsPaneGroup: String, CaseIterable {
+    case essentials = "Essentials"
+    case tools = "Tools"
+    case system = "System"
+
+    var categories: [SettingsCategory] {
+        switch self {
+        case .essentials: [.general, .shortcuts, .menuBar]
+        case .tools: [.windows, .input, .capture, .clipboard, .automation, .ai]
+        case .system: [.permissions, .data, .about]
+        }
+    }
+}
+
 struct SettingsHubView: View {
     @EnvironmentObject var appState: AppState
     @State private var query = ""
     @State private var category: SettingsCategory = .general
+    @State private var history = SettingsPaneHistory()
+    @State private var groupJump: GroupJump?
+
+    private struct GroupJump: Equatable {
+        let category: SettingsCategory
+        let row: String
+        let token = UUID()
+    }
     @State private var sheet: AdvancedSheet?
     @State private var savedFlash = false
     @State private var flashTask: Task<Void, Never>?
@@ -984,10 +1038,16 @@ struct SettingsHubView: View {
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-settings") { category = .menuBar }
                 return
             }
-            if let last = SettingsCategory(rawValue: storedCategory) { category = last }
+            if let last = SettingsCategory(rawValue: storedCategory) {
+                category = last
+                history = SettingsPaneHistory(last)
+            }
             if !storedReturnQuery.isEmpty { returnQuery = storedReturnQuery }
         }
-        .onChange(of: category) { _, next in storedCategory = next.rawValue }
+        .onChange(of: category) { _, next in
+            history.visit(next)
+            storedCategory = next.rawValue
+        }
         .onChange(of: query) { _, next in
             // A fresh search starts at its best match. Back to Results
             // explicitly restores the old row instead.
@@ -1015,19 +1075,27 @@ struct SettingsHubView: View {
 
     private var sidebar: some View {
         List(selection: sidebarSelection) {
-            ForEach(SettingsCategory.allCases) { cat in
-                HStack(spacing: AOMSpace.x2) {
-                    // The same unplated outline glyphs as the main sidebar.
-                    Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
-                        AOMToolGlyph(cat.identity)
+            ForEach(SettingsPaneGroup.allCases, id: \.self) { group in
+                Section {
+                    ForEach(group.categories) { cat in
+                        HStack(spacing: AOMSpace.x1) {
+                            Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
+                                AOMToolGlyph(cat.identity)
+                            }
+                            .help("\(cat.title)\n\(cat.purpose)")
+                            .accessibilityLabel(cat.title)
+                            .accessibilityHint(cat.purpose)
+                            Spacer(minLength: 0)
+                            if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
+                        }
+                        .frame(minHeight: AOMSize.rowSingle)
+                        .contentShape(Rectangle())
+                        .tag(cat)
                     }
-                    .help("\(cat.title)\n\(cat.purpose)")
-                    .accessibilityLabel(cat.title)
-                    .accessibilityHint(cat.purpose)
-                    Spacer(minLength: 0)
-                    if cat == .permissions { PermissionSummaryBadge(compact: true, onAccent: false) }
+                } header: {
+                    Text(group.rawValue).font(AOMFont.caption.weight(.semibold))
+                        .foregroundStyle(AOMColor.textGuide)
                 }
-                .tag(cat)
             }
         }
         .listStyle(.sidebar)
@@ -1037,7 +1105,10 @@ struct SettingsHubView: View {
     }
 
     private var detailPane: some View {
-        content
+        VStack(spacing: 0) {
+            if !isSearching { paneControls }
+            content
+        }
             .aomButtonDefaults()
             // The Settings window is not under MainShell, so it sets the
             // shell's content default itself: Body text, regular controls.
@@ -1045,17 +1116,7 @@ struct SettingsHubView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(AOMColor.canvas)
             .navigationTitle(isSearching ? "Search Results" : category.title)
-            .navigationSubtitle(isSearching ? "" : category.purpose)
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    if let returnQuery, !isSearching {
-                        Button { backToResults() } label: {
-                            Label("Back to Results", systemImage: "chevron.backward")
-                        }
-                        .help("Back to the results for “\(returnQuery)”")
-                        .accessibilityLabel("Back to the results for \(returnQuery)")
-                    }
-                }
                 ToolbarItem(placement: .automatic) {
                     if savedFlash {
                         Label("Saved", systemImage: "checkmark.circle.fill")
@@ -1067,6 +1128,73 @@ struct SettingsHubView: View {
                     }
                 }
             }
+    }
+
+    /// Pane history, jump points and the purpose share a single fixed row,
+    /// so a long page can be navigated without first scrolling to the top.
+    private var paneControls: some View {
+        HStack(spacing: AOMSpace.x2) {
+            if let returnQuery {
+                Button { backToResults() } label: {
+                    Label("Back to Results", systemImage: "chevron.backward")
+                        .lineLimit(1)
+                }
+                .help("Back to the results for “\(returnQuery)”")
+                .accessibilityLabel("Back to the results for \(returnQuery)")
+                .keyboardShortcut("[", modifiers: .command)
+                .fixedSize()
+            } else {
+                HStack(spacing: AOMSpace.x1) {
+                    Button { category = history.back() } label: {
+                        Image(systemName: "chevron.backward")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
+                    }
+                    .disabled(history.previous.isEmpty)
+                    .keyboardShortcut("[", modifiers: .command)
+                    .help(history.previous.last.map { "Back to \($0.title) (⌘[)" } ?? "Back")
+                    .accessibilityLabel("Previous settings pane")
+                    Button { category = history.forward() } label: {
+                        Image(systemName: "chevron.forward")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
+                    }
+                    .disabled(history.next.isEmpty)
+                    .keyboardShortcut("]", modifiers: .command)
+                    .help(history.next.last.map { "Forward to \($0.title) (⌘])" } ?? "Forward")
+                    .accessibilityLabel("Next settings pane")
+                }
+                .buttonStyle(.borderless)
+            }
+            Text(category.purpose)
+                .font(AOMFont.callout.weight(.medium))
+                .foregroundStyle(AOMColor.textGuide)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: AOMSpace.x2)
+            if !category.isDashboard {
+                let destinations = groups(visibleSections.flatMap(\.items))
+                if destinations.count > 1 {
+                    Menu {
+                        ForEach(Array(destinations.enumerated()), id: \.offset) { _, group in
+                            if let row = group.rows.first {
+                                Button(group.title ?? row.title) {
+                                    guard row.category == category, !isSearching else { return }
+                                    groupJump = GroupJump(category: category, row: row.id)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Jump To", systemImage: "list.bullet")
+                    }
+                    .fixedSize()
+                    .help("Go to a section in \(category.title)")
+                }
+            }
+        }
+        .controlSize(.small)
+        .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.top, AOMSpace.x2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -1107,8 +1235,14 @@ struct SettingsHubView: View {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if isSearching {
                         HStack(spacing: AOMSpace.x2) {
+                            Text(displayedQuery)
+                                .font(AOMFont.pageTitle)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                             Text(hits.count == 1 ? "1 result" : "\(hits.count) results")
-                                .font(AOMFont.callout.weight(.medium))
+                                .font(AOMFont.callout.monospacedDigit())
+                                .foregroundStyle(AOMColor.textGuide)
+                                .fixedSize()
                             Spacer(minLength: AOMSpace.x2)
                             Text("↑↓ Select   ↩ Open   esc Clear")
                                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -1124,6 +1258,7 @@ struct SettingsHubView: View {
                         } else {
                             ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
                                 groupView(group.title, rows: group.rows)
+                                    .id("settings.group." + (group.rows.first?.id ?? ""))
                             }
                         }
                     }
@@ -1152,6 +1287,10 @@ struct SettingsHubView: View {
                         return navigateSearch(event, hits: hits, proxy: proxy)
                     })
                 }
+            }
+            .onChange(of: groupJump) { _, request in
+                guard let request, !isSearching, request.category == category else { return }
+                proxy.scrollTo("settings.group." + request.row, anchor: .top)
             }
             .onChange(of: query) { _, _ in
                 if isSearching, let first = hits.first, searchSelectionID == nil {

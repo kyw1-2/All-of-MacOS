@@ -5,6 +5,29 @@ import XCTest
 
 @MainActor
 final class SettingsSearchRankingTests: XCTestCase {
+    func testSettingsGroupsGiveEveryPaneOneDestination() {
+        let categories = SettingsPaneGroup.allCases.flatMap(\.categories)
+        XCTAssertEqual(categories.count, SettingsCategory.allCases.count)
+        XCTAssertEqual(Set(categories), Set(SettingsCategory.allCases))
+    }
+
+    func testBackForwardAndABranchKeepOnlyReachablePanes() {
+        var history = SettingsPaneHistory(.menuBar)
+        XCTAssertEqual(history.back(), .menuBar)
+        history.visit(.capture)
+        history.visit(.clipboard)
+        XCTAssertEqual(history.back(), .capture)
+        history.visit(.capture)
+        XCTAssertEqual(history.forward(), .clipboard)
+        XCTAssertEqual(history.back(), .capture)
+        history.visit(.shortcuts)
+        XCTAssertEqual(history.forward(), .shortcuts)
+        XCTAssertEqual(history.back(), .capture)
+        XCTAssertEqual(history.back(), .menuBar)
+        for _ in 0..<25 { history.visit(.general); history.visit(.windows) }
+        XCTAssertEqual(history.previous.count, 32)
+    }
+
     private func row(_ id: String, _ category: SettingsCategory, _ title: String,
                      subtitle: String = "", keywords: [String] = [], group: String? = nil) -> SettingItem {
         SettingItem(id: id, category: category, title: title, subtitle: subtitle,

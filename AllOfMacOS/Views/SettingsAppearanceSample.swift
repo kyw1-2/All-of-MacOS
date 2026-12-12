@@ -51,7 +51,7 @@ struct AppearanceSampleRow: View {
             Label(glassNote, systemImage: Self.glassSymbol(userOn: translucent, reduceTransparency: reduceTransparency,
                                                             increaseContrast: increaseContrast))
                 .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x3)
@@ -72,7 +72,8 @@ struct AppearanceSampleRow: View {
                 Button { choose(choice) } label: {
                     VStack(spacing: AOMSpace.x1) {
                         sample(for: choice)
-                            .frame(width: Self.sampleSize.width, height: Self.sampleSize.height)
+                            .frame(minWidth: Self.sampleSize.width, maxWidth: 210)
+                            .frame(height: Self.sampleSize.height + AOMSpace.x4)
                             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous)
@@ -80,9 +81,14 @@ struct AppearanceSampleRow: View {
                                     .padding(-3)
                             )
                             .accessibilityHidden(true)
-                        Text(choice.title)
-                            .font(selected ? AOMFont.caption.weight(.medium) : AOMFont.caption)
-                            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+                        HStack(spacing: AOMSpace.x1) {
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected ? appState.accentColorChoice.color : AOMColor.textGuide)
+                            Text(choice.title)
+                                .font(AOMFont.callout.weight(selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
+                        }
+                        .padding(.top, AOMSpace.x1)
                     }
                     .padding(AOMSpace.x0_5)
                     .contentShape(Rectangle())
@@ -175,7 +181,7 @@ private struct SampleWindow: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
                     trafficLights
-                    ForEach(0..<4, id: \.self) { index in sidebarRow(index) }
+                    ForEach(0..<5, id: \.self) { index in sidebarRow(index) }
                     Spacer(minLength: 0)
                 }
                 .padding(5)
@@ -195,6 +201,13 @@ private struct SampleWindow: View {
                             }
                             .padding(5)
                         }
+                    HStack(spacing: AOMSpace.x1) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(ink)
+                                .frame(height: 16)
+                        }
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 7)
