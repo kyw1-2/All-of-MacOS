@@ -1,3 +1,10 @@
+## [7.52.0] - 2026-12-12 — Shortcuts, window tiling and media controls
+
+- Settings search opens the matching shortcut and lets you return to the selected result. Welcome and Permissions show which setup steps remain.
+- Window Tiling shows display profiles, drop areas and destinations. Undo a supported snap from Window Tiling without taking over the document’s Undo command.
+- Capture adds an Unsaved filter and protects newer edits during export. Clipboard separates search recovery from filters, and Files brings Two-Pane to the header.
+- Audio separates Mac output from app routing and highlights missing devices. Display controls keep brightness drafts with the selected monitor.
+
 ## [7.51.0] - 2026-12-12 — Launcher focus, Workspace and Menu Bar
 
 - The Launcher checks that its search field has keyboard focus when opened from a global shortcut or reopened. Shortcut hints follow the registered shortcut.
