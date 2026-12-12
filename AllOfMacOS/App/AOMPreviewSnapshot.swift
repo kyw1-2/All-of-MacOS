@@ -75,7 +75,7 @@ enum AOMPreviewSnapshot {
         ]
         if let launcher = window as? AOMLauncherPanel {
             info["launcherKeyboard"] = [
-                "globalEditorOpens": AOMLauncherController.shared.previewGlobalEditorOpens,
+                "globalEditorKept": AOMLauncherController.shared.previewGlobalEditorKept,
                 "active": NSApp.isActive,
                 "front": NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
                 "key": launcher.isKeyWindow && NSApp.keyWindow === launcher,

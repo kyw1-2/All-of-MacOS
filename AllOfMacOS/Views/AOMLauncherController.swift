@@ -86,7 +86,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private var handoffClickMonitor: Any?
     private var ownerObserver: NSObjectProtocol?
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-    private(set) var previewGlobalEditorOpens = 0
+    private(set) var previewGlobalEditorKept: [Bool] = []
 #endif
 
     /// 7.11 (Raycast's "Pop to Root Search after 90 seconds"): closed without
@@ -216,6 +216,15 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         } else {
             previousApp = PaletteSession.previousApp()
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        // The isolated global-reopen fixture has no preceding user app.
+        // A stable, nonprivate stand-in exercises the real same-target guard
+        // instead of accidentally testing the fresh path twice.
+        if PresetManager.isUIPreview, entry == .globalShortcut,
+           ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-reopen") {
+            previousApp = NSRunningApplication.current
+        }
+#endif
         // Capture the target before activating. This helper also puts back
         // a hidden/covered main window; activation is not a request to open it.
         // Only explicit requests to open the launcher take the keyboard.
@@ -468,7 +477,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             endKeyboardHandoff()
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             if PresetManager.isUIPreview, request.entry == .globalShortcut, panel.queryOwnsEditor {
-                previewGlobalEditorOpens += 1
+                previewGlobalEditorKept.append(request.kept)
             }
 #endif
             // A floating panel can stay on screen after deactivation even

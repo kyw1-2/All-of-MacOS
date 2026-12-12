@@ -211,7 +211,7 @@ for path in reports:
     # An isolated callback test, not a claim that a physical hotkey fired.
     keyboard = info.get("launcherKeyboard", {})
     print(sys.argv[2], keyboard)
-    sys.exit(0 if keyboard.get("globalEditorOpens") == 2 and
+    sys.exit(0 if keyboard.get("globalEditorKept") == [False, True] and
              all(keyboard.get(k) is True for k in ("active", "front", "key", "visible", "editor")) else 1)
 sys.exit(1)
 PY_LAUNCHER
