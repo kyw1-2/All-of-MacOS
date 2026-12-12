@@ -599,13 +599,44 @@ extension TitleBarWindowSnap {
 
     // MARK: Re-snapping after display changes (3.3.2)
 
+    /// A display change can be waiting for the Dock, reading frames off
+    /// main, or applying a batch. Undo must win at all three boundaries
+    /// without cancelling another window or changing the snap chain.
+    struct ResnapQueue {
+        private var keys = Set<String>()
+        private var generation = UUID()
+        private(set) var queued = false
+
+        mutating func schedule(_ candidates: Set<String>) {
+            generation = UUID()
+            keys = candidates
+            queued = true
+        }
+
+        mutating func take() -> (id: UUID, keys: Set<String>)? {
+            guard queued else { return nil }
+            queued = false
+            return (generation, keys)
+        }
+
+        mutating func cancel(_ key: String) { keys.remove(key) }
+        func allows(_ id: UUID, key: String) -> Bool {
+            id == generation && !queued && keys.contains(key)
+        }
+    }
+
+    @MainActor
+    func cancelResnap(for target: WindowManager.Target) {
+        resnapQueue.cancel(Self.key(target))
+    }
+
     /// The displays are about to change (the reconfiguration callback's begin
     /// flag, before macOS moves windows off a display that goes away): note
     /// which snapped windows still sit where they were snapped.
     @MainActor
     func displaysWillChange() {
-        guard resnapKeys == nil, active, Self.resnapOn(), !history.entries.isEmpty else { return }
-        resnapKeys = snappedInPlace()
+        guard !resnapQueue.queued, active, Self.resnapOn(), !history.entries.isEmpty else { return }
+        resnapQueue.schedule(snappedInPlace())
         scheduleResnap()
     }
 
@@ -613,8 +644,8 @@ extension TitleBarWindowSnap {
     /// not pass through the reconfiguration callback): re-snap once settled.
     @MainActor
     func displaysChanged() {
-        guard active, Self.resnapOn(), !history.entries.isEmpty else { resnapKeys = nil; return }
-        if resnapKeys == nil { resnapKeys = snappedInPlace() }
+        guard active, Self.resnapOn(), !history.entries.isEmpty else { resnapQueue = ResnapQueue(); return }
+        if !resnapQueue.queued { resnapQueue.schedule(snappedInPlace()) }
         scheduleResnap()
     }
 
@@ -653,9 +684,7 @@ extension TitleBarWindowSnap {
     @MainActor
     private func resnap() {
         resnapWork = nil
-        let keys = resnapKeys ?? []
-        resnapKeys = nil
-        guard !keys.isEmpty, Self.resnapOn(), resnapAllowedNow else { return }
+        guard let batch = resnapQueue.take(), !batch.keys.isEmpty, Self.resnapOn(), resnapAllowedNow else { return }
         let screens = WindowManager.shared.screens()
         let frames = screens.map(\.frame)
         let areas = screens.map { Self.snapArea($0.visible) }
@@ -663,7 +692,7 @@ extension TitleBarWindowSnap {
         // 7.27: the windows' frames are read (Accessibility IPC, up to a
         // second for many windows) on a utility queue, not the main thread;
         // the moves are applied back on main.
-        let candidates = keys.sorted().compactMap { key -> (String, SwishSnap.Place, WindowManager.Target)? in
+        let candidates = batch.keys.sorted().compactMap { key -> (String, SwishSnap.Place, WindowManager.Target)? in
             guard let place = history.entries[key]?.place, let target = snapTargets[key], mayWriteBackground(target) else { return nil }
             return (key, place, target)
         }
@@ -687,7 +716,7 @@ extension TitleBarWindowSnap {
                     let service = TitleBarWindowSnap.shared
                     guard service.resnapAllowedNow else { return }
                     GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
-                    service.applyResnaps(moves[...])
+                    service.applyResnaps(moves[...], request: batch.id)
                 }
             }
         }
@@ -696,11 +725,12 @@ extension TitleBarWindowSnap {
     /// One window at a time, each once the last has landed; right before each
     /// write the pause, AOM's own and the window's app's, is asked again (S03).
     @MainActor
-    private func applyResnaps(_ moves: ArraySlice<Resnap>) {
+    private func applyResnaps(_ moves: ArraySlice<Resnap>, request: UUID) {
         SwishGatedBatch.run(moves, mayWrite: { move in
             MainActor.assumeIsolated {
                 let service = TitleBarWindowSnap.shared
-                return service.resnapAllowedNow && service.mayWriteBackground(move.target)
+                return service.resnapQueue.allows(request, key: move.key)
+                    && Self.resnapOn() && service.resnapAllowedNow && service.mayWriteBackground(move.target)
             }
         }, apply: { move, done in
             MainActor.assumeIsolated {
@@ -713,7 +743,7 @@ extension TitleBarWindowSnap {
             }
         }, finished: { written in
             if written < moves.count {
-                GestureLog.shared.logFromAnyThread("Resnapping: \(moves.count - written) window(s) skipped (paused)",
+                GestureLog.shared.logFromAnyThread("Resnapping: \(moves.count - written) window(s) skipped (paused or superseded)",
                                                    level: .detect)
             }
         })

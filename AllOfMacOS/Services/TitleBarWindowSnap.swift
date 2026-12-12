@@ -424,7 +424,7 @@ final class TitleBarWindowSnap {
     @MainActor var drag: DragState?
     /// The history windows still where they were snapped as the displays
     /// began to change, and the debounced re-snap.
-    @MainActor var resnapKeys: Set<String>?
+    @MainActor var resnapQueue = ResnapQueue()
     @MainActor var resnapWork: DispatchWorkItem?
     /// 3.3.3: the window gestures go to wherever the pointer is (multi-motion,
     /// `beginChain`, a detached tab), and its element.
@@ -570,7 +570,7 @@ final class TitleBarWindowSnap {
             lastTap = nil
             cancel()
             drag = nil
-            resnapWork?.cancel(); resnapWork = nil; resnapKeys = nil
+            resnapWork?.cancel(); resnapWork = nil; resnapQueue = ResnapQueue()
             endChain("the snap is off or paused")
             touchSpent = false
             touchLive = false

@@ -105,4 +105,30 @@ final class WindowSnapUndoTests: XCTestCase {
         XCTAssertNil(history.snap)
         XCTAssertEqual(history.count, 50)
     }
+
+    func testUndoCancelsOnlyItsWindowBeforeAndAfterDisplayFrameRead() throws {
+        var queue = TitleBarWindowSnap.ResnapQueue()
+        queue.schedule(["A", "B", "C"])
+        queue.cancel("A") // Waiting for the displays to settle.
+        let batch = try XCTUnwrap(queue.take())
+        XCTAssertEqual(batch.keys, Set(["B", "C"]))
+        queue.cancel("B") // The worker already copied B's frame.
+        XCTAssertFalse(queue.allows(batch.id, key: "A"))
+        XCTAssertFalse(queue.allows(batch.id, key: "B"))
+        XCTAssertTrue(queue.allows(batch.id, key: "C"))
+        XCTAssertNil(queue.take())
+    }
+
+    func testFreshDisplayChangeCannotAuthoriseAnEarlierPendingWrite() throws {
+        var queue = TitleBarWindowSnap.ResnapQueue()
+        queue.schedule(["A", "B"])
+        let first = try XCTUnwrap(queue.take())
+        queue.cancel("A")
+        queue.schedule(["A", "B"])
+        let second = try XCTUnwrap(queue.take())
+        XCTAssertFalse(queue.allows(first.id, key: "A"))
+        XCTAssertFalse(queue.allows(first.id, key: "B"))
+        XCTAssertTrue(queue.allows(second.id, key: "A"))
+        XCTAssertTrue(queue.allows(second.id, key: "B"))
+    }
 }

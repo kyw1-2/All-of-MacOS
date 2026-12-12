@@ -232,7 +232,10 @@ final class WindowManager: ObservableObject {
               snapUndo?.id == request, !layoutBusy, moving.isEmpty else { completion(false); return }
         layoutBusy = true
         applyFrame(item.frame, target: item.target) { success in
-            if success { self.history.consume(request) }
+            if success {
+                TitleBarWindowSnap.shared.cancelResnap(for: item.target)
+                self.history.consume(request)
+            }
             self.layoutBusy = false
             completion(success)
         }
