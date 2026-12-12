@@ -1,18 +1,17 @@
-import AOMCore
 import Foundation
 import CoreGraphics
 import VisionKit
 
 /// Low-latency interactive path: choose one recognizer and copy its result.
 /// Geometry consumers keep using TextRecognitionEngine's detailed pipeline.
-enum TextCaptureInstant {
+package enum TextCaptureInstant {
     static func prefersLiveText(engine: TextRecognitionEngineMode, primaryLanguage: String?) -> Bool {
         if engine == .liveText { return true }
         guard engine == .automatic, let language = primaryLanguage else { return false }
         return ["ko", "ja", "zh", "yue"].contains(language.components(separatedBy: "-")[0])
     }
 
-    static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+    package static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
         guard options.prefersSpeed else {
             return try await TextRecognitionEngine.recognize(image, options: options)
         }

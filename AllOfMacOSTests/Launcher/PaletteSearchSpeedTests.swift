@@ -1,5 +1,6 @@
 import XCTest
 @testable import AOMCore
+import AOMTextProcessing
 @testable import AllOfMacOS
 
 /// The launcher's search and Compare got faster without changing an answer:

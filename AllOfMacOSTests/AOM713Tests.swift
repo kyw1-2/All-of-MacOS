@@ -1,5 +1,6 @@
 import XCTest
 @testable import AOMCore
+import AOMTextProcessing
 @testable import AllOfMacOS
 
 /// 7.13: fixes checked against the GPT 7.12.1 spec (F01–F11, F17–F18,

@@ -1,5 +1,6 @@
 import XCTest
 @testable import AOMCore
+import AOMTextProcessing
 @testable import AllOfMacOS
 
 /// 7.16: GPT's independent review of 7.15 (V01–V16).

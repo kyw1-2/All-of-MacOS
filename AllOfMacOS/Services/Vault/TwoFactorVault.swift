@@ -1,4 +1,5 @@
 import AOMCore
+import AOMTextProcessing
 import AppKit
 import LocalAuthentication
 import ScreenCaptureKit

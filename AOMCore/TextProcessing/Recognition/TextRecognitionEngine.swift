@@ -1,4 +1,3 @@
-import AOMCore
 import Foundation
 import CoreGraphics
 import CoreImage
@@ -8,16 +7,16 @@ import NaturalLanguage
 
 // 7.27: split out of TextCaptureEngine.swift (one type per file).
 
-enum TextRecognitionEngine {
-    enum EngineError: LocalizedError {
+package enum TextRecognitionEngine {
+    package enum EngineError: LocalizedError {
         case requestFailed(String)
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self { case .requestFailed(let reason): return "Text recognition failed: \(reason)" }
         }
     }
 
     /// Full pipeline: passes, fusion, layout and post-processing.
-    static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+    package static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
         let size = CGSize(width: image.width, height: image.height)
         guard image.width >= 2, image.height >= 2 else { return .empty(size) }
         let priority = options.languages.isEmpty
@@ -257,7 +256,7 @@ enum TextRecognitionEngine {
 
     /// Loads Vision's accurate text model off the main thread so the first
     /// Capture Text of a session is as quick as the rest.
-    static func prewarm() {
+    package static func prewarm() {
         DispatchQueue.global(qos: .utility).async {
             _ = TextCaptureLanguages.supported
             guard let context = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
@@ -286,7 +285,7 @@ enum TextRecognitionEngine {
         return min(4, max(2, (30 / max(median, 6)).rounded(.up)))
     }
 
-    static func dominantLanguage(_ text: String) -> String? {
+    package static func dominantLanguage(_ text: String) -> String? {
         guard text.count >= 2 else { return nil }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(text.prefix(2000)))
@@ -397,7 +396,7 @@ enum TextRecognitionEngine {
     // MARK: Barcodes
 
     /// Every symbology Vision supports (QR, Aztec, PDF417, EAN, Code 128…).
-    static func detectBarcodes(_ image: CGImage, symbologies: [VNBarcodeSymbology]? = nil) async throws -> [TextCaptureBarcode] {
+    package static func detectBarcodes(_ image: CGImage, symbologies: [VNBarcodeSymbology]? = nil) async throws -> [TextCaptureBarcode] {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let request = VNDetectBarcodesRequest()

@@ -1,26 +1,7 @@
 import AOMCore
+import AOMTextProcessing
 import Foundation
 import Combine
-
-/// Which recogniser Capture Text uses.
-enum TextRecognitionEngineMode: String, CaseIterable, Identifiable {
-    /// Vision multi-pass per script group, cross-checked by Live Text.
-    case automatic
-    /// VisionKit Live Text transcript first (TextSniper's CJK path).
-    case liveText
-    /// Vision only (no VisionKit).
-    case vision
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .automatic: return "Automatic (Vision + Live Text)"
-        case .liveText: return "Live Text"
-        case .vision: return "Vision"
-        }
-    }
-}
 
 /// Capture Text (OCR) preferences.
 ///

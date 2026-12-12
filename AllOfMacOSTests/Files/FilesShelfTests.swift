@@ -1,6 +1,7 @@
 import PDFKit
 import XCTest
 @testable import AOMCore
+import AOMTextProcessing
 @testable import AllOfMacOS
 
 /// 7.12: Codex's 2026-11-23 specs (FIX-1, FIX-2, NEW-1, UX-1, NEW-2 and the

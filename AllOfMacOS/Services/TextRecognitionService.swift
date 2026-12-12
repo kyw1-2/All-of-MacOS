@@ -1,4 +1,5 @@
 import AOMCore
+import AOMTextProcessing
 import Foundation
 import CoreGraphics
 import ImageIO
