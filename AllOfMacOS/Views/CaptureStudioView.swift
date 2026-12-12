@@ -28,6 +28,7 @@ struct CaptureStudioView: View {
     @State private var selection: Set<UUID> = []
     @State private var copyingSelection = false
     @State private var query = ""
+    @State private var gallerySearch = CaptureGallerySearch()
     @State private var galleryWidth: CGFloat = 0
     @State private var showingSettingsSheet = false
     @State private var pendingRemoval: CaptureRemovalReview?
@@ -70,34 +71,18 @@ struct CaptureStudioView: View {
         var id: String { rawValue }
     }
 
-    private func matches(_ entry: CaptureHistoryEntry, _ filter: CaptureFilter) -> Bool {
-        switch filter {
-        case .all: return true
-        case .screenshots: return entry.kind != .videoRecording
-        case .recordings: return entry.kind == .videoRecording
-        case .kept: return entry.isPinned
-        }
+    private var searchResults: CaptureGallerySearch.Results {
+        gallerySearch.results(in: history.entries, query: query)
     }
 
     private var filteredEntries: [CaptureHistoryEntry] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return history.entries.filter { entry in
-            guard matches(entry, selectedFilter) else { return false }
-            guard !needle.isEmpty else { return true }
-            return entry.displayName.localizedStandardContains(needle)
-                || entry.kind.displayName.localizedStandardContains(needle)
-                || (entry.fileURL?.lastPathComponent.localizedStandardContains(needle) ?? false)
-        }
+        searchResults.entries(in: selectedFilter)
     }
 
     /// Library thumbnail size: 0 small, 1 medium, 2 large (Bear, Nova).
     @AppStorage(CaptureSettings.PreferenceKey.gridDensity) private var density = 1
 
     private var gridMinimum: CGFloat { CaptureGalleryMetrics.columnMinimum[min(2, max(0, density))] }
-
-    private func count(_ filter: CaptureFilter) -> Int {
-        history.entries.filter { matches($0, filter) }.count
-    }
 
     /// The selected capture, only while it is one of the captures shown.
     private var selectedEntry: CaptureHistoryEntry? {
@@ -672,9 +657,10 @@ struct CaptureStudioView: View {
     /// What the gallery shows, then the thumbnail size — or, with several
     /// captures chosen, what to do with them.
     private var filterBar: some View {
-        HStack(spacing: AOMSpace.x3) {
+        let results = searchResults
+        return HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: CaptureFilter.allCases.map { filter in
-                AOMScopeItem(id: filter, title: filter.rawValue, count: count(filter))
+                AOMScopeItem(id: filter, title: filter.rawValue, count: results.count(filter))
             }, selection: $selectedFilter, accessibilityLabel: "Show")
             if chosenEntries.count > 1 {
                 selectionActions
@@ -852,16 +838,36 @@ struct CaptureStudioView: View {
 
     @ViewBuilder
     private var emptyGallery: some View {
-        if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-            AOMEmptyState("No Results", systemImage: "magnifyingglass",
-                          message: "No capture matches “\(query)”.") {
+        let results = searchResults
+        if let action = results.showAllAction(from: selectedFilter) {
+            AOMEmptyState("No Matches in \(selectedFilter.rawValue)", systemImage: "magnifyingglass",
+                          message: selectedFilter == .kept
+                            ? "Saving a file doesn’t mark it as kept. Use Keep in History to add a match here."
+                            : "Other captures match “\(results.query)”.") {
+                Button(action) {
+                    // Widen only the scope, never the user's selection. In particular,
+                    // no previously hidden capture should become a Delete target.
+                    clearSelection()
+                    selectedFilter = .all
+                    DispatchQueue.main.async { galleryFocused = true }
+                }
+                .focusable()
+                .focusEffectDisabled()
+                .focused($emptyActionFocused)
+                .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
+            }
+            .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
+        } else if !results.query.isEmpty {
+            VStack(spacing: AOMSpace.x2) {
+                ContentUnavailableView.search(text: results.query)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Clear Search") { query = "" }
                     .focusable()
                     .focusEffectDisabled()
                     .focused($emptyActionFocused)
                     .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
             }
-            .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
+            .frame(maxWidth: .infinity, minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if history.entries.isEmpty || selectedFilter == .all {
             // 7.48: an invitation under the bar — the key that captures from
             // any app, the one click that does it here, and an image to open.
@@ -1218,6 +1224,73 @@ struct CaptureStudioView: View {
             if chosen.count > 1 { copy(chosen) } else { copy(selected) }
             return .handled
         }
+    }
+}
+
+/// The gallery, scope chips, inspector and key handlers all ask for the same
+/// search. Index metadata once, not once per chip or consumer. Never decode a
+/// thumbnail or keep an entry (and its pixels) alive after it leaves history.
+@MainActor
+final class CaptureGallerySearch {
+    typealias Scope = CaptureStudioView.CaptureFilter
+
+    struct Results {
+        let query: String
+        fileprivate let history: [CaptureHistoryEntry]
+        fileprivate let indices: [Scope: [Int]]
+
+        func count(_ scope: Scope) -> Int { indices[scope]?.count ?? 0 }
+
+        func entries(in scope: Scope) -> [CaptureHistoryEntry] {
+            if scope == .all && query.isEmpty { return history }
+            return (indices[scope] ?? []).map { history[$0] }
+        }
+
+        func showAllAction(from scope: Scope) -> String? {
+            let total = count(.all)
+            guard !query.isEmpty, count(scope) == 0, total > 0 else { return nil }
+            return total == 1 ? "See 1 match" : "See all \(total) matches"
+        }
+    }
+
+    // Identity covers immutable title/kind. Save, edit and Keep can change
+    // these two fields in place without changing a capture's ID or order.
+    private struct Source {
+        weak var entry: CaptureHistoryEntry?
+        let file: URL?
+        let kept: Bool
+
+        func represents(_ other: CaptureHistoryEntry) -> Bool {
+            entry === other && file == other.fileURL && kept == other.isPinned
+        }
+    }
+
+    private var sources: [Source] = []
+    private var needle = ""
+    private var indices: [Scope: [Int]] = [:]
+    private(set) var scans = 0
+
+    func results(in entries: [CaptureHistoryEntry], query: String) -> Results {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term != needle || sources.count != entries.count
+            || !entries.indices.allSatisfy({ sources[$0].represents(entries[$0]) }) {
+            scans += 1
+            needle = term
+            sources.removeAll(keepingCapacity: true)
+            indices.removeAll(keepingCapacity: true)
+            for (index, entry) in entries.enumerated() {
+                sources.append(Source(entry: entry, file: entry.fileURL, kept: entry.isPinned))
+                guard term.isEmpty
+                    || entry.displayName.localizedStandardContains(term)
+                    || entry.kind.displayName.localizedStandardContains(term)
+                    || entry.fileURL?.lastPathComponent.localizedStandardContains(term) == true else { continue }
+                indices[.all, default: []].append(index)
+                let kind: Scope = entry.kind == .videoRecording ? .recordings : .screenshots
+                indices[kind, default: []].append(index)
+                if entry.isPinned { indices[.kept, default: []].append(index) }
+            }
+        }
+        return Results(query: term, history: entries, indices: indices)
     }
 }
 

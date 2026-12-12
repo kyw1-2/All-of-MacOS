@@ -5,12 +5,80 @@ import XCTest
 /// No screen capture, shared history, or system pasteboard access.
 @MainActor
 final class CaptureGalleryTests: XCTestCase {
-    private func sample(_ kind: CaptureKind = .area) throws -> CaptureHistoryEntry {
+    private func sample(_ kind: CaptureKind = .area, title: String? = nil) throws -> CaptureHistoryEntry {
         let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         return CaptureHistoryEntry(image: try XCTUnwrap(context.makeImage()), kind: kind,
-                                   capturedAt: Date(), windowTitle: nil, fileURL: nil)
+                                   capturedAt: Date(), windowTitle: title, fileURL: nil)
+    }
+
+    func testSearchScopesCountActualMatchesAndRecoverWithoutReselecting() throws {
+        let search = CaptureGallerySearch()
+        let a = try sample(.window, title: "Budget"), b = try sample(), movie = try sample(.videoRecording)
+        a.isPinned = true
+        b.fileURL = URL(fileURLWithPath: "/tmp/Budget.png")
+        movie.isPinned = true
+        let history = [b, movie, a]
+        let results = search.results(in: history, query: "  budget\n")
+        XCTAssertEqual(results.count(.all), 2)
+        XCTAssertEqual(results.count(.screenshots), 2)
+        XCTAssertEqual(results.count(.recordings), 0)
+        XCTAssertEqual(results.count(.kept), 1, "Kept is independent of saving a file")
+        XCTAssertEqual(results.entries(in: .kept).map(\.id), [a.id])
+        XCTAssertNil(results.showAllAction(from: .kept))
+        XCTAssertEqual(results.showAllAction(from: .recordings), "See all 2 matches")
+
+        let empty = CaptureGallerySelection.reconcile(anchor: movie.id, others: [a.id],
+                                                       order: results.entries(in: .recordings).map(\.id), stage: false)
+        let all = search.results(in: history, query: "budget").entries(in: .all).map(\.id)
+        XCTAssertEqual(all, [b.id, a.id])
+        XCTAssertEqual(search.scans, 1, "Changing scope must not repeat the query")
+        XCTAssertEqual(CaptureGallerySelection.reconcile(anchor: empty.anchor, others: empty.others,
+                                                         order: all, stage: false),
+                       .init(anchor: nil, others: []))
+    }
+
+    func testSearchSeparatesAnEmptyScopeFromNoMatchAndNoQuery() throws {
+        let search = CaptureGallerySearch()
+        let movie = try sample(.videoRecording, title: "Demo")
+        let result = search.results(in: [movie], query: "screen recording")
+        XCTAssertEqual(result.showAllAction(from: .kept), "See 1 match")
+        XCTAssertNil(result.showAllAction(from: .all))
+        XCTAssertEqual(result.entries(in: .recordings).map(\.id), [movie.id])
+        let missing = search.results(in: [movie], query: "absent")
+        XCTAssertFalse(missing.query.isEmpty)
+        XCTAssertEqual(missing.count(.all), 0)
+        XCTAssertNil(missing.showAllAction(from: .kept))
+        let blank = search.results(in: [movie], query: " \t\n")
+        XCTAssertTrue(blank.query.isEmpty)
+        XCTAssertNil(blank.showAllAction(from: .screenshots))
+        XCTAssertEqual(blank.count(.all), 1)
+        XCTAssertEqual(search.results(in: [], query: "Demo").count(.all), 0)
+    }
+
+    func testSearchTracksInPlaceSaveEditKeepAndHistoryOrder() throws {
+        let search = CaptureGallerySearch()
+        let a = try sample(), b = try sample(.window, title: "문서")
+        func matches() -> CaptureGallerySearch.Results { search.results(in: [a, b], query: "문서") }
+        XCTAssertEqual(matches().count(.all), 1)
+        a.fileURL = URL(fileURLWithPath: "/tmp/문서.png")
+        XCTAssertEqual(matches().entries(in: .all).map(\.id), [a.id, b.id])
+        a.isPinned = true
+        XCTAssertEqual(matches().entries(in: .kept).map(\.id), [a.id])
+        XCTAssertEqual(search.results(in: [b, a], query: "문서").entries(in: .all).map(\.id), [b.id, a.id])
+        a.fileURL = nil
+        XCTAssertEqual(matches().count(.kept), 0)
+        XCTAssertEqual(matches().entries(in: .all).map(\.id), [b.id])
+    }
+
+    func testSearchIndexDoesNotRetainRemovedCaptures() throws {
+        let search = CaptureGallerySearch()
+        var history = [try sample()]
+        weak var removed = history.first
+        XCTAssertEqual(search.results(in: history, query: "Area").count(.all), 1)
+        history.removeAll()
+        XCTAssertNil(removed)
     }
 
     func testCommandClickAddsTogglesAndPromotesAVisibleAnchor() {
