@@ -64,8 +64,10 @@ final class ClipboardPanelState: ObservableObject {
         didSet { if commandHeld, visibleCardIDs != oldValue { objectWillChange.send() } }
     }
     func setCommandHeld(_ held: Bool) { if commandHeld != held { commandHeld = held } }
+    private var stackGeneration: UInt64 = 0
     @Published var stack: [UUID] = [] {
         didSet {
+            stackGeneration &+= 1
             // Collecting again after a finished batch starts a fresh meter.
             if oldValue.isEmpty && !stack.isEmpty { resetStackProgress() }
         }
@@ -73,10 +75,48 @@ final class ClipboardPanelState: ObservableObject {
     @Published private(set) var stackCompleted = 0
     @Published private(set) var stackReceipt: ClipboardStackReceipt?
     @Published var stackNotice = ""
-    @Published var stackMonitorAvailable = true
-    var stackOrder: ClipboardStackOrder { .init(ids: stack, reversed: stackReversed) }
+    var stackOrder: ClipboardStackOrder { .init(ids: stack, reversed: stackReversed, generation: stackGeneration) }
+
+    /// Adding a selection, collecting copies and taking over ⌘V are three
+    /// independent actions. Only the session's explicit switch may arm ⌘V.
+    enum StackRouting: Equatable { case manual, enabled, unavailable }
+    @Published private(set) var stackRouting: StackRouting = .manual
+
+    func setStackRouting(_ enable: Bool, start: () -> Bool, stop: () -> Void) {
+        if !enable {
+            stackRouting = .manual
+            stop()
+        } else if stackRouting != .enabled {
+            stackRouting = start() ? .enabled : .unavailable
+            if stackRouting == .unavailable { stop() }
+        }
+    }
+
+    func shouldRouteStackPaste(stackVisible: Bool, historyVisible: Bool, externalTarget: Bool) -> Bool {
+        stackRouting == .enabled && stackVisible && !historyVisible && externalTarget && !stack.isEmpty
+    }
+
+    func queueSelection(_ ids: [UUID]) {
+        var queued = Set(stack)
+        let additions = ids.filter { queued.insert($0).inserted }
+        if !additions.isEmpty { stack.append(contentsOf: additions) }
+    }
+
+    func collectStackCopy(_ id: UUID) {
+        if stackMode { stack.append(id) }
+    }
+
+    func isCurrentStackRequest(_ entry: ClipboardEntry, order: ClipboardStackOrder,
+                               in entries: [ClipboardEntry], now: Date = Date()) -> Bool {
+        guard stackOrder == order, nextStackID == entry.id else { return false }
+        return entries.contains {
+            $0.id == entry.id && $0.contentVersion == entry.contentVersion &&
+                $0.pastesOnce == entry.pastesOnce && $0.expiresAt == entry.expiresAt && !$0.hasExpired(at: now)
+        }
+    }
 
     func resetStackProgress() {
+        stackGeneration &+= 1
         stackCompleted = 0
         stackReceipt = nil
         stackNotice = ""
@@ -103,7 +143,7 @@ final class ClipboardPanelState: ObservableObject {
         if let expected, expected != stackOrder { return nil }
         pruneStack(in: entries)
         guard let id = nextStackID, let entry = entries.first(where: { $0.id == id }) else { return nil }
-        if let displayed, displayed.id != id || displayed.contentVersion != entry.contentVersion { return nil }
+        if let displayed, !isCurrentStackRequest(displayed, order: stackOrder, in: [entry]) { return nil }
         return entry
     }
 
@@ -130,7 +170,10 @@ final class ClipboardPanelState: ObservableObject {
     @Published var stackMode = false
     /// Paste Stack direction toggle: newest copy first when true.
     @Published var stackReversed = UserDefaults.standard.bool(forKey: "AOMPasteStackReversed") {
-        didSet { UserDefaults.standard.set(stackReversed, forKey: "AOMPasteStackReversed") }
+        didSet {
+            stackGeneration &+= 1
+            UserDefaults.standard.set(stackReversed, forKey: "AOMPasteStackReversed")
+        }
     }
     /// The item that ⌘V / Paste Next will deliver, honoring the direction.
     var nextStackID: UUID? { stackReversed ? stack.last : stack.first }

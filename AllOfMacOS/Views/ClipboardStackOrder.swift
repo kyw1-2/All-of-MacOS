@@ -6,6 +6,9 @@ import AppKit
 struct ClipboardStackOrder: Equatable, Codable {
     let ids: [UUID]
     let reversed: Bool
+    // Identical IDs do not imply the same queue: a duplicate can move,
+    // or an old session can be closed and another opened with the same IDs.
+    var generation: UInt64 = 0
 
     enum Edit { case first, last, up, down, remove }
 
@@ -77,8 +80,8 @@ enum ClipboardStackKey: Equatable {
     case up, down, putBack
 
     static func action(code: UInt16, modifiers: NSEvent.ModifierFlags, query: String, actionsOpen: Bool,
-                       composing: Bool, editorCanUndo: Bool) -> Self? {
-        guard query.isEmpty, !actionsOpen, !composing,
+                       composing: Bool, editorCanUndo: Bool, editingText: Bool = false) -> Self? {
+        guard query.isEmpty, !actionsOpen, !composing, !editingText,
               modifiers.intersection([.command, .option, .control, .shift]) == .command else { return nil }
         switch code {
         case 126: return .up

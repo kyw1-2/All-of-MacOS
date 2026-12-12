@@ -16,7 +16,7 @@ struct ClipboardStackView: View {
 
     private var notice: String {
         if !state.stackNotice.isEmpty { return state.stackNotice }
-        return state.stackMonitorAvailable ? "" : "Enable Accessibility for ⌘V. Paste Next remains available."
+        return state.stackRouting == .unavailable ? "Enable Accessibility for ⌘V. Paste Next remains available." : ""
     }
 
     var body: some View {
@@ -47,12 +47,18 @@ struct ClipboardStackView: View {
                     .help(notice)
             }
             AOMDivider()
+            Toggle("Use ⌘V for Stack", isOn: Binding(
+                get: { state.stackRouting == .enabled },
+                set: { controller.setStackRouting($0) }
+            ))
+            .toggleStyle(.switch).controlSize(.small)
+            .help("While this panel is open, ⌘V in other apps uses the queue instead of the clipboard.")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
             HStack(spacing: AOMSpace.x2) {
-                Button { state.stackMode.toggle() } label: {
-                    AOMStatusPill(state.stackMode ? "Collecting" : "Paused", tone: state.stackMode ? .success : .neutral)
-                }
-                .buttonStyle(.plain)
-                .help(state.stackMode ? "New copies are added to the stack" : "New copies are not added")
+                Toggle("Collect copies", isOn: $state.stackMode)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .help("Add future copies to the stack without changing what ⌘V does")
                 Spacer()
                 Button(store.settings.pasteDirectly ? "Paste Next" : "Copy Next") {
                     guard let next = rows.first else { return }
@@ -116,7 +122,7 @@ struct ClipboardStackView: View {
 
     private var emptyState: some View {
         AOMEmptyState(state.stackCompleted > 0 ? "Stack Finished" : "Stack Is Empty", systemImage: "doc.on.clipboard",
-                      message: state.stackMode ? "Copy items to queue them here." : "Resume collecting to add new copies.") {
+                      message: state.stackMode ? "Copy items to queue them here." : "Turn on Collect copies to queue new items.") {
             Button("Open Clipboard Library") {
                 let delegate = AppDelegate.current
                 delegate?.appState?.selectedMainTab = .clipboard

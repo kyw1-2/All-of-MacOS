@@ -538,8 +538,8 @@ struct ClipboardCardView: View, Equatable {
             Divider()
         }
         Button(many ? "Add \(selectionCount) Items to Paste Stack" : "Add to Paste Stack") {
-            for id in targets where !state.stack.contains(id) { state.stack.append(id) }
-            controller.showStack()
+            state.queueSelection(targets)
+            controller.showStack(startCollecting: false)
         }
         if !many {
             if !concealed, entry.kind == .image {

@@ -50,10 +50,10 @@ extension QuickCommandPalette {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
         if navigation.current == .tool(.pasteStack) {
             let editor = event.window?.firstResponder as? NSTextView
-            if let editor, !isFieldFocused || !editor.string.isEmpty { return false }
+            let editingText = editor.map { !isFieldFocused || !$0.string.isEmpty } ?? false
             if let key = ClipboardStackKey.action(code: event.keyCode, modifiers: mods, query: query,
                                                   actionsOpen: showsActions, composing: editor?.hasMarkedText() == true,
-                                                  editorCanUndo: editor?.undoManager?.canUndo == true) {
+                                                  editorCanUndo: editor?.undoManager?.canUndo == true, editingText: editingText) {
                 let state = ClipboardPanelController.shared.state
                 if key == .putBack {
                     guard let receipt = state.stackReceipt, receipt.available(in: clipboardStore.entries) else { return false }

@@ -1153,7 +1153,8 @@ final class ClipboardStore: ObservableObject {
     var prepareWriteOverride: (@Sendable ([ClipboardEntry], Bool, String) throws -> [[String: Data]])?
     /// Selection and focus stay responsive while a large rich payload is built.
     /// A newer copy/cancel invalidates this request before replacing the board.
-    func writeAsync(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true) async throws -> Int {
+    func writeAsync(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true,
+                    shouldCommit: @MainActor () -> Bool = { true }) async throws -> Int {
         let selected = try selectedEntries(entryIDs)
         let expected = pasteboard.changeCount
         let prepare = prepareWriteOverride
@@ -1169,7 +1170,8 @@ final class ClipboardStore: ObservableObject {
         guard pasteboard.changeCount == expected else { throw StoreError.cannotWrite }
         let current = try selectedEntries(entryIDs)
         guard current.map(\.contentVersion) == selected.map(\.contentVersion) else { throw StoreError.emptySelection }
-        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound)
+        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound,
+                               shouldCommit: { !Task.isCancelled && shouldCommit() })
     }
 
     private func selectedEntries(_ entryIDs: [UUID]) throws -> [ClipboardEntry] {
@@ -1185,13 +1187,17 @@ final class ClipboardStore: ObservableObject {
         return selected
     }
 
-    private func commitWrite(_ payload: [[String: Data]], ids seen: Set<UUID>, playSound: Bool) throws -> Int {
+    private func commitWrite(_ payload: [[String: Data]], ids seen: Set<UUID>, playSound: Bool,
+                             shouldCommit: @MainActor () -> Bool = { true }) throws -> Int {
         let objects = payload.map { data in
             let item = NSPasteboardItem()
             for (type, value) in data { item.setData(value, forType: .init(type)) }
             return item
         }
         guard !objects.isEmpty else { throw StoreError.emptySelection }
+        // The payload may have been prepared while a queue row was moved or
+        // its session closed. From here through consumption there is no await.
+        guard shouldCommit() else { throw CancellationError() }
         pasteboard.clearContents()
         let result = pasteboard.writeObjects(objects)
         lastChangeCount = pasteboard.changeCount
@@ -1209,7 +1215,7 @@ final class ClipboardStore: ObservableObject {
         }
         if playSound { ClipboardAudioFeedback.copy() }
         let once = entries.filter { seen.contains($0.id) && $0.pastesOnce }.map(\.id)
-        if !once.isEmpty { scheduleBurn(once, changeCount: lastChangeCount) }
+        if !once.isEmpty, shouldCommit() { scheduleBurn(once, changeCount: lastChangeCount) }
         return lastChangeCount
     }
 

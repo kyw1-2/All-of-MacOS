@@ -1268,7 +1268,7 @@ struct ClipboardStudioView: View {
         guard let current, current.id == shown.id, current.contentVersion == shown.contentVersion,
               !current.hasExpired(at: Date()) else { return }
         let controller = ClipboardPanelController.shared
-        if !controller.state.stack.contains(current.id) { controller.state.stack.append(current.id) }
+        controller.state.queueSelection([current.id])
         controller.showStack(startCollecting: false)
     }
 

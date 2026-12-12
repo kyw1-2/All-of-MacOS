@@ -188,7 +188,7 @@ struct ClipboardSettingsView: View {
 
     private var pastingSection: some View {
         AOMSection("Pasting",
-                   help: "Select several cards with ⌘-click to combine text, or add them to the paste stack and press ⌘V repeatedly in the destination app to insert them one at a time.") {
+                   help: "Select several cards with ⌘-click to combine text, or add them to Paste Stack. Choose Paste Next for one item, or turn on Use ⌘V for Stack to use it in other apps.") {
             AOMToggleRow("Paste directly into the previous app", help: "Turn off direct paste to copy only.",
                          isOn: $store.settings.pasteDirectly)
             AOMToggleRow("Paste text without formatting by default", isOn: $store.settings.plainText)

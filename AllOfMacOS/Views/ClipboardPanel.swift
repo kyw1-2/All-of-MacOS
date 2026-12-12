@@ -60,8 +60,8 @@ final class ClipboardPanelController {
         // Keep both the empty-state action and the final Put Back reachable.
         let rows = CGFloat(state.stack.count) * (AOMSize.rowDouble + 1)
         let content: CGFloat = state.stack.isEmpty ? 190 : rows
-        let notice: CGFloat = state.stackNotice.isEmpty && state.stackMonitorAvailable ? 0 : AOMSize.rowDouble
-        let height = min(content + 106 + notice, min(600, limit - 40))
+        let notice: CGFloat = state.stackNotice.isEmpty && state.stackRouting != .unavailable ? 0 : AOMSize.rowDouble
+        let height = min(content + 106 + AOMSize.rowSingle + notice, min(600, limit - 40))
         var frame = window.frame; frame.origin.y += frame.height - height; frame.size.height = height
         window.setFrame(frame, display: true)
     }
@@ -90,7 +90,7 @@ final class ClipboardPanelController {
     private var pasteTaskIsStack = false
     private let stackPasteMonitor = ClipboardStackPasteMonitor()
     private var stackPasteTask: Task<Void, Never>?
-    private var pendingStackPastes: [(NSRunningApplication, Bool)] = []
+    private var pendingStackPastes: [(target: NSRunningApplication, plain: Bool, order: ClipboardStackOrder)] = []
     private var dismissalGeneration = 0
     private var previewNavigationGeneration = 0
     private var slidingOut = false
@@ -102,10 +102,7 @@ final class ClipboardPanelController {
     func showStack(startCollecting: Bool = true) {
         state.pruneStack(in: store.entries)
         if startCollecting { state.stackMode = true }
-        store.onCapture = { [weak self] id in
-            guard let self, self.state.stackMode else { return }
-            self.state.stack.append(id)
-        }
+        store.onCapture = { [weak self] id in self?.state.collectStackCopy(id) }
         if stackPanel == nil {
             // Paste's stack panel is a narrow 264 pt column beside the destination.
             let window = ClipboardStackPanel(contentRect: NSRect(x: 0, y: 0, width: 264, height: 420),
@@ -129,25 +126,36 @@ final class ClipboardPanelController {
         stackPanel?.sharingType = ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
         fitStackPanel()
         stackPanel?.orderFrontRegardless()
-        stackPasteMonitor.onPaste = { [weak self] plainText in
-            guard let self, self.stackPanel?.isVisible == true, !self.isVisible,
-                  let target = NSWorkspace.shared.frontmostApplication,
-                  target.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return false }
-            guard self.pendingStackPastes.count < 32 else { return true }
-            // Never read promised clipboard data inside a consuming event tap.
-            // If a fresh copy is still being captured, the worker waits for it.
-            self.pendingStackPastes.append((target, plainText))
-            self.drainStackPastes()
-            return true
-        }
-        state.stackMonitorAvailable = stackPasteMonitor.start()
-        if !state.stackMonitorAvailable {
-            state.status = "Enable Accessibility access for repeated ⌘V in Paste Stack. Paste Next remains available."
-        }
+    }
+
+    func setStackRouting(_ enabled: Bool) {
+        guard !enabled || stackPanel?.isVisible == true else { return }
+        state.setStackRouting(enabled, start: {
+            stackPasteMonitor.onPaste = { [weak self] plainText in
+                guard let self, let target = NSWorkspace.shared.frontmostApplication,
+                      self.state.shouldRouteStackPaste(
+                        stackVisible: self.stackPanel?.isVisible == true,
+                        historyVisible: self.isVisible,
+                        externalTarget: target.processIdentifier != ProcessInfo.processInfo.processIdentifier
+                      ) else { return false }
+                guard self.pendingStackPastes.count < 32 else { return true }
+                // Never read promised clipboard data in the consuming tap.
+                self.pendingStackPastes.append((target, plainText, self.state.stackOrder))
+                self.drainStackPastes()
+                return true
+            }
+            return stackPasteMonitor.start()
+        }, stop: {
+            stackPasteMonitor.onPaste = nil
+            stackPasteMonitor.stop()
+            stackPasteTask?.cancel()
+            pendingStackPastes.removeAll()
+        })
+        state.stackNotice = ""
     }
 
     private func drainStackPastes() {
-        guard stackPasteTask == nil else { return }
+        guard state.stackRouting == .enabled, stackPasteTask == nil else { return }
         stackPasteTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
@@ -156,30 +164,38 @@ final class ClipboardPanelController {
                 if !pendingStackPastes.isEmpty, stackPanel?.isVisible == true { drainStackPastes() }
             }
             while !Task.isCancelled, !pendingStackPastes.isEmpty {
-                let (target, plainText) = pendingStackPastes.removeFirst()
+                let (target, plainText, order) = pendingStackPastes.removeFirst()
+                guard order == state.stackOrder, let id = state.nextStackID,
+                      let next = store.entries.first(where: { $0.id == id }) else { continue }
                 store.poll()
                 await store.finishPendingCaptures()
-                guard !Task.isCancelled, stackPanel?.isVisible == true,
-                      !target.isTerminated,
-                      NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
+                // An older cancelled worker must not clear the new session's events.
+                guard !Task.isCancelled else { return }
+                guard state.shouldRouteStackPaste(stackVisible: stackPanel?.isVisible == true, historyVisible: isVisible,
+                                                  externalTarget: !target.isTerminated &&
+                                                    NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier) else {
                     pendingStackPastes.removeAll()
                     return
                 }
                 state.pruneStack(in: store.entries)
-                let order = state.stackOrder
-                let next = state.nextStackID.flatMap { id in store.entries.first { $0.id == id } }
+                // Waiting for a capture must not retarget a keypress to a
+                // different, newly arrived or rearranged item.
+                guard state.isCurrentStackRequest(next, order: order, in: store.entries) else {
+                    state.stackNotice = "Queue changed. Press ⌘V again."
+                    continue
+                }
                 do {
-                    if let next {
-                        // Write before replaying the intercepted event. Do not
-                        // pre-load the following item until this paste settles.
-                        _ = try store.write(entryIDs: [next.id], plainText: plainText || store.settings.plainText, playSound: false)
-                    }
+                    _ = try store.write(entryIDs: [next.id], plainText: plainText || store.settings.plainText, playSound: false)
                     guard ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
-                    if let next {
-                        state.completeStackItem(next, expected: order)
-                        ClipboardAudioFeedback.paste()
-                        state.status = state.stack.isEmpty ? "Stack finished." : "\(state.stack.count) items remaining — press ⌘V."
+                    state.completeStackItem(next, expected: order)
+                    // Advance rapid, explicitly pressed repeats only over our
+                    // own delivery. An intervening user edit still cancels them.
+                    let advanced = state.stackOrder
+                    for index in pendingStackPastes.indices where pendingStackPastes[index].order == order {
+                        pendingStackPastes[index].order = advanced
                     }
+                    ClipboardAudioFeedback.paste()
+                    state.status = state.stack.isEmpty ? "Stack finished." : "\(state.stack.count) items remaining — press ⌘V."
                     // Consumers retrieve pasteboard data after processing their
                     // event. Serialize rapid repeats instead of replacing it
                     // immediately after posting the first key pair.
@@ -198,9 +214,7 @@ final class ClipboardPanelController {
         state.stackMode = false
         state.resetStackProgress()
         if pasteTaskIsStack { pasteTask?.cancel() }
-        stackPasteMonitor.stop()
-        stackPasteTask?.cancel()
-        pendingStackPastes.removeAll()
+        setStackRouting(false)
         store.onCapture = nil
         stackPanel?.orderOut(nil)
     }
@@ -503,9 +517,9 @@ final class ClipboardPanelController {
     }
 
     func enqueueSelection() {
-        for id in state.selectedIDs(in: store) where !state.stack.contains(id) { state.stack.append(id) }
-        showStack()
-        state.status = "\(state.stack.count) items queued. Press ⌘V in your destination to paste them in order."
+        state.queueSelection(state.selectedIDs(in: store))
+        showStack(startCollecting: false)
+        state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
     }
 
     func paste(ids: [UUID], plainText: Bool = false, dismissAfterCopy: Bool = false,
@@ -520,9 +534,7 @@ final class ClipboardPanelController {
             guard let self else { return }
             let stillCurrent = { [self] in
                 guard let request = stackRequest else { return true }
-                return state.stackOrder == request.order && store.entries.contains {
-                    $0.id == request.entry.id && $0.contentVersion == request.entry.contentVersion && !$0.hasExpired(at: Date())
-                }
+                return state.isCurrentStackRequest(request.entry, order: request.order, in: store.entries)
             }
             let report: (String) -> Void = { [self] message in
                 state.status = message
@@ -535,7 +547,8 @@ final class ClipboardPanelController {
             let clipboardVersion: Int
             do {
                 clipboardVersion = try await store.writeAsync(entryIDs: ids,
-                    plainText: plainText || store.settings.plainText, playSound: false)
+                    plainText: plainText || store.settings.plainText, playSound: false,
+                    shouldCommit: { [self] in dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
             catch { report(error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
