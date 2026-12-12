@@ -104,6 +104,9 @@ final class SelectionOverlayController {
         // Remember who owned the keyboard before the overlay takes it, so a
         // cancelled selection can hand it back. Captured before `activate`.
         capturePreviousFrontmost()
+        // 7.43.1: the panel is key before AOM activates, so the activation
+        // has a key window of its own and doesn't make the main window key.
+        windows.first?.makeKey()
         AOMOverlayActivation.activateForOverlay()
         windows.first?.makeKey()
         CaptureCoordinator.textLog.info("selection overlay presented")
@@ -240,9 +243,17 @@ final class SelectionOverlayController {
             // of leaving Escape waiting on an already-busy main queue.
             completion(nil)
         } else {
-            // A successful capture must not pull focus back: the capture target
-            // (or whatever the user is doing now) keeps the keyboard.
+            // 7.43.1: after the capture, the app it was taken over gets the
+            // keyboard back unless AOM showed a window of its own for it (the
+            // editor, a save panel). Kept in front, AOM handed the typing to a
+            // main window hidden behind that app.
+            let previous = previousFrontmost
             previousFrontmost = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnFocusDelay) {
+                guard Self.returnsFocusAfterCapture(
+                    keyWindowIsAOMs: NSApp.keyWindow.map { $0 !== AOMOverlayActivation.mainWindow && $0.isVisible } ?? false) else { return }
+                Self.restore(previous)
+            }
             // A successful capture requires one runloop turn for the selection
             // windows to disappear before ScreenCaptureKit reads any pixels.
             DispatchQueue.main.async { [completion] in
@@ -250,6 +261,14 @@ final class SelectionOverlayController {
             }
         }
     }
+
+    /// 7.43.1: how long after a capture AOM waits to see whether it opened a
+    /// window of its own before handing the keyboard back.
+    static let returnFocusDelay: TimeInterval = 0.3
+
+    /// Pure: after a capture the previous app gets the keyboard back unless an
+    /// AOM window (other than the main window) is key.
+    static func returnsFocusAfterCapture(keyWindowIsAOMs: Bool) -> Bool { !keyWindowIsAOMs }
 
     /// Snapshots the frontmost app before `NSApp.activate` takes over.
     ///
@@ -269,8 +288,13 @@ final class SelectionOverlayController {
     /// Reactivates the app the overlay took activation from, if it is still the
     /// right thing to do. Consumes the snapshot so it runs at most once.
     private func restorePreviousFrontmostIfNeeded() {
-        guard let previous = previousFrontmost else { return }
+        let previous = previousFrontmost
         previousFrontmost = nil
+        Self.restore(previous)
+    }
+
+    private static func restore(_ previous: SelectionOverlayFocusPolicy.Snapshot?) {
+        guard let previous else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let current = NSWorkspace.shared.frontmostApplication.map {
             SelectionOverlayFocusPolicy.Snapshot(processIdentifier: $0.processIdentifier,

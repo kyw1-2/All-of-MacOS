@@ -90,15 +90,39 @@ public enum AOMOverlayActivation {
     public static func activateForOverlay() {
         MainActor.assumeIsolated {
             let window = mainWindow
+            let wasActive = NSApp.isActive
             let wasVisible = window?.isVisible ?? false
-            let coveredBy = (wasVisible && !NSApp.isActive) ? window.flatMap(windowDirectlyAbove) : nil
+            let coveredBy = (wasVisible && !wasActive) ? window.flatMap(windowDirectlyAbove) : nil
             suppressReopenUntil = Date().addingTimeInterval(3)
             NSApp.activate(ignoringOtherApps: true)
-            guard let window else { return }
-            putBack(window, wasVisible: wasVisible, coveredBy: coveredBy)
-            // SwiftUI can re-order the window on the next display cycle.
-            DispatchQueue.main.async { putBack(window, wasVisible: wasVisible, coveredBy: coveredBy) }
+            guard let window, !wasActive else { return }
+            let settle = { putBack(window, wasVisible: wasVisible, coveredBy: coveredBy) }
+            settle()
+            // 7.43.1 ("capture pops the main window up"): the activation lands
+            // after this returns, and macOS raises the main window when it
+            // does — after the old one-turn put-back had already run. The
+            // window goes back when the activation lands, and twice more for
+            // SwiftUI's own re-ordering.
+            let observer = ActivationObserver()
+            observer.token = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main) { _ in
+                MainActor.assumeIsolated { settle(); observer.stop() }
+            }
+            for delay in settleDelays {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    settle()
+                    if delay == settleDelays.last { observer.stop() }
+                }
+            }
         }
+    }
+
+    /// 7.43.1: when the main window is put back after an overlay's activation.
+    public static let settleDelays: [TimeInterval] = [0, 0.08, 0.25]
+
+    private final class ActivationObserver {
+        var token: NSObjectProtocol?
+        func stop() { if let token { NotificationCenter.default.removeObserver(token) }; token = nil }
     }
 
     @MainActor

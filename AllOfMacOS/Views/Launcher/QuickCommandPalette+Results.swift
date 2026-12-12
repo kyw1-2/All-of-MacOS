@@ -239,7 +239,8 @@ extension QuickCommandPalette {
             let key = PaletteApplications.key(for: app.url)
             var item = screenRow("uninstall.\(app.url.path)", app.name, folder(of: app.url.path), icon: "app",
                            group: "Installed apps · \(apps.count)",
-                           primary: PaletteAction(title: "Review…", symbol: "list.bullet.rectangle",
+                           // 7.43.1: Return here, Return on Move to Trash — gone.
+                           primary: PaletteAction(title: "Uninstall…", symbol: "trash",
                                                   effect: .push(.uninstallReview(app.url))) {},
                            secondaries: [PaletteAction(title: "Show in Finder", symbol: "folder") {
                                NSWorkspace.shared.activateFileViewerSelecting([app.url])
@@ -254,12 +255,24 @@ extension QuickCommandPalette {
         guard let flow = screens.uninstall else { return [] }
         let back = screenRow("uninstall.back", "Back to Installed Apps", "Nothing changes", icon: "chevron.left", group: nil,
                        primary: PaletteAction(title: "Back", effect: .stay) { pop() })
+        // 7.43.1 ("Enter, Enter and it's gone"): the first row is the move
+        // itself, under the same id in every phase, so the selection stays on
+        // it while the check runs and one Return moves the app and the
+        // leftovers ticked by default.
+        let moveNow = { (subtitle: String) in
+            screenRow("uninstall.trashNow", "Move \(flow.name) to Trash", subtitle, icon: "trash", group: nil,
+                      primary: PaletteAction(title: "Move to Trash", symbol: "trash", effect: .stay) { flow.trashNowOrWhenReady() })
+        }
         switch flow.phase {
-        case .checking, .scanning, .quitting, .moving:
+        case .checking, .scanning, .quitting:
+            return [moveNow(flow.trashWhenReady ? "Moves as soon as the check ends" : "Checking its leftovers… Return moves it when the check ends"),
+                    back]
+        case .moving:
             return []
         case .needsQuit(let name):
-            return [screenRow("uninstall.quit", "Quit \(name) and Review", "\(name) is asked to quit the normal way first; it can still ask to save",
-                        icon: "xmark.circle", group: nil,
+            return [moveNow("\(name) is asked to quit first (it can still ask to save), then it and its leftovers go"),
+                    screenRow("uninstall.quit", "Quit \(name) and Review", "Choose the leftovers yourself before anything moves",
+                        icon: "list.bullet.rectangle", group: nil,
                         primary: PaletteAction(title: "Quit and Review", effect: .stay) { flow.quitAndReview() }),
                     back]
         case .failed:
@@ -286,8 +299,12 @@ extension QuickCommandPalette {
             return items
         case .review:
             let count = flow.chosen.count
-            let trashTitle = "Move \(count) Item\(count == 1 ? "" : "s") to Trash…"
-            return flow.candidates.map { candidate in
+            let trashTitle = "Move \(count) Item\(count == 1 ? "" : "s") to Trash"
+            let appTicked = flow.chosen.contains { $0.url == flow.app }
+            let leftovers = count - (appTicked ? 1 : 0)
+            let summary = count == 0 ? "Tick something below first"
+                : "\(appTicked ? "The app and " : "")\(leftovers) leftover\(leftovers == 1 ? "" : "s") · \(SystemStatus.size(flow.selectedSize)) · Put Back restores them"
+            return [moveNow(summary)] + flow.candidates.map { candidate in
                 let ticked = flow.selected.contains(candidate.id)
                 let nameOnly = flow.isNameOnly(candidate)
                 let path = (candidate.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
@@ -297,7 +314,7 @@ extension QuickCommandPalette {
                                primary: PaletteAction(title: ticked ? "Untick" : "Tick", effect: .stay) { flow.toggle(candidate.id) },
                                secondaries: (count > 0 ? [
                                    PaletteAction(title: trashTitle, symbol: "trash", effect: .stay, isDestructive: true) {
-                                       confirmTrash(flow)
+                                       flow.trashNowOrWhenReady()
                                    }] : []) + [
                                    PaletteAction(title: "Show in Finder", symbol: "folder") {
                                        NSWorkspace.shared.activateFileViewerSelecting([candidate.url])
@@ -311,16 +328,6 @@ extension QuickCommandPalette {
                 return item
             }
         }
-    }
-
-    private func confirmTrash(_ flow: PaletteUninstallFlow) {
-        let chosen = flow.chosen
-        guard !chosen.isEmpty else { screens.show("Tick at least one item first"); return }
-        let appIncluded = chosen.contains { $0.url == flow.app }
-        confirm(PaletteConfirmation(
-            title: "Move \(chosen.count) Item\(chosen.count == 1 ? "" : "s") to the Trash?",
-            message: "\(appIncluded ? "\(flow.name) and \(chosen.count - 1) leftover\(chosen.count == 2 ? "" : "s")" : "\(chosen.count) leftover\(chosen.count == 1 ? "" : "s")") · \(SystemStatus.size(flow.selectedSize)). Finder's Put Back can restore them.",
-            confirmTitle: "Move to Trash", symbol: "trash.fill") { flow.trash() })
     }
 
     // Sound devices (Raycast's Manage Sound Output/Input Devices).

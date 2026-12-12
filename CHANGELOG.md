@@ -1,3 +1,17 @@
+## [7.43.1] - 2026-12-12 — A calmer menu bar panel, Capture leaves the main window alone, Uninstall in two Returns
+
+### Screens
+
+- **The menu bar panel, rebuilt** (Oracle report "AOM 7.21 상용앱 역공학" §5.4, with Control Center, iStat Menus and Raycast): one large switch on top beside the status, the search, what is running on the first rows, the quick starts and pinned actions as one grid of round buttons (two rows, then More), the sound output and the Drop Shelf as one group (per-app volume and the mixer moved into the output's menu), then the tools as one column — a 24 pt mark, the name, its state and its switch. Every row has the same height and mark; colour is only on a mark that is on (the accent) or running (its status), never a tool's identity colour. 396 → 360 pt wide. The battery row takes the same mark.
+
+### Fixed
+
+- **Capture brought the main window up**: the capture overlay activated AOM, and macOS raised the main window with the activation, which lands after the call returns — after the window had been put back. It now goes back when the activation lands (and twice more for SwiftUI), the selection is key before AOM activates, and after a capture the app it was taken over gets the keyboard back unless AOM opened a window for it (the editor, a save panel); before, the keyboard went to the main window hidden behind that app.
+
+### Launcher
+
+- **Uninstall App in two Returns**: Return on an app (Uninstall…), then Return on the first row, Move to Trash, and the app and the leftovers ticked by default go to the Trash — no ⌘K, no dialog; Finder's Put Back restores them. A Return during the check or the scan moves it when they end; an open app is asked to quit the normal way first. The leftovers can still be ticked and unticked below the first row.
+
 ## [7.43.0] - 2026-12-12 — Workspace, the menu bar and connected displays
 
 ### Screens

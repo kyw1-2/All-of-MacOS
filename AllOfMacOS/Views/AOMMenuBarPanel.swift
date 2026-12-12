@@ -180,9 +180,9 @@ struct AOMMenuBarPanel: View {
     /// 7.24: the recent copies strip.
     @ObservedObject private var clipboard = ClipboardStore.shared
 
-    /// 7.0: drawn by the craft panel (Control Center 26): live sessions on
-    /// top, tinted tiles, labelled quick actions with More for the rest,
-    /// the launcher bar and the utility row.
+    /// Drawn by the craft panel (7.43.1): the switch and the search, live
+    /// sessions, one grid of quick buttons, the output and the shelf, the
+    /// tools as one column.
     var body: some View {
         AOMMenuBarCraftPanel(
             isEngineRunning: model.engineOn,
@@ -392,10 +392,10 @@ struct AOMMenuBarPanel: View {
 
     private var batteryRow: some View {
         let power = battery.power
-        return HStack(spacing: AOMSpace.x2) {
-            Image(systemName: power?.isCharging == true ? "battery.100percent.bolt" : "battery.75percent")
-                .foregroundStyle(battery.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
-                .frame(width: 20)
+        return HStack(spacing: 10) {
+            // 7.43.1: the panel's one mark shape.
+            AOMMenuBarPanelMark(symbol: power?.isCharging == true ? "battery.100percent.bolt" : "battery.75percent",
+                                glyph: battery.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
             VStack(alignment: .leading, spacing: 0) {
                 Text(power?.percent.map { "Battery \($0)%" } ?? "Battery").font(AOMFont.body.weight(.medium))
                 Text(BatteryCareSection.stateLine(power: power, limit: battery.nativeLimit, discharging: battery.dischargeTarget,
@@ -424,8 +424,8 @@ struct AOMMenuBarPanel: View {
             } label: { Text(battery.nativeLimit.map { "\($0)%" } ?? "No limit").font(AOMFont.caption) }
             .menuStyle(.borderlessButton).fixedSize()
         }
-        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-        .frame(height: 40)
+        .padding(.horizontal, 10)
+        .frame(height: 42)
         // 7.40: the same group surface as the panel's other groups (it was its own 60 % surface).
         .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }

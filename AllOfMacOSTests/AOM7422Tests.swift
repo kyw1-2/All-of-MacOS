@@ -92,7 +92,8 @@ final class AOM7422Tests: XCTestCase {
         XCTAssertLessThan(mic.lowerBound, focus.lowerBound, "the menu bar's order")
         XCTAssertTrue(sessions.contains("stopLabel: \"Stop and Save\""))
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains("if index == 0 {\n                            Button(session.stopLabel, action: session.onStop)\n                                .buttonStyle(.borderedProminent)"))
+        let squashed = panel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(squashed.contains("if index == 0 { Button(session.stopLabel, action: session.onStop) .buttonStyle(.borderedProminent)"))
     }
 
     func testTheHeaderSaysWhenGesturesArePaused() {

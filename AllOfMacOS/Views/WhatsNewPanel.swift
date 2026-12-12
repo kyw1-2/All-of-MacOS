@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.43.1
+        Item(version: "7.43.1", symbol: "menubar.rectangle", title: "A Calmer Menu Bar Panel",
+             detail: "One switch on top, then what is running, the quick actions as round buttons, the sound output with the Drop Shelf, and the tools as one column: a mark, the name and its switch.",
+             note: "Changed"),
+        Item(version: "7.43.1", symbol: "camera.viewfinder", title: "Capture Leaves the Main Window Alone",
+             detail: "Starting a capture no longer brings All of MacOS's window up, and after the capture the app you were in has the keyboard again.",
+             note: "Fixed"),
+        Item(version: "7.43.1", symbol: "trash", title: "Uninstall in Two Returns",
+             detail: "In the launcher's Uninstall App, Return on the app and Return on Move to Trash: the app and its leftovers go to the Trash, and Put Back restores them.",
+             note: "Changed"),
         // 7.43.0
         Item(version: "7.43.0", symbol: "display", title: "Control Each Display",
              detail: "Open System Tools › Display to check size, brightness and refresh rate or preview a screen in Picture in Picture. Displays is also in the menu bar panel.", module: .systemTools),
