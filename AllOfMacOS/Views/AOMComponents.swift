@@ -208,17 +208,19 @@ struct AOMPageHeader<Trailing: View>: View {
         }
     }
 
+    /// 7.46: the tool variant is one line — the page's name, its state as a
+    /// pill, and the explanation behind ⓘ. Nothing sits under the title.
     private var toolText: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            headline(font: AOMFont.pageTitle)
-            if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        headline(font: AOMFont.pageTitle, info: explanation)
     }
 
-    private func headline(font: Font) -> some View {
+    /// The subtitle and the help, read together behind the ⓘ button.
+    private var explanation: String? {
+        let parts = [shownSubtitle, help].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    private func headline(font: Font, info: String? = nil) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if let headline = shownHeadline {
                 Text(headline).font(font).foregroundStyle(AOMColor.text)
@@ -226,7 +228,7 @@ struct AOMPageHeader<Trailing: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if let status = shownStatus { AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol) }
-            if let help { AOMInfoButton(help, topic: title) }
+            if let text = info ?? help { AOMInfoButton(text, topic: title) }
         }
     }
 
@@ -254,8 +256,8 @@ struct AOMPageHeader<Trailing: View>: View {
 
 // MARK: - Section
 
-/// A section title in sentence case (Callout semibold, secondary, so it
-/// recedes behind its rows) with an optional count or detail in Caption and a
+/// A section title in title case (7.46: semibold, a size up, in the label
+/// colour; the count stays secondary) with an optional count or detail in Caption and a
 /// trailing accessory such as `AOMCardLink("View All")`. It is inset by
 /// `AOMSpace.rowInset`, so the title starts on the rows' label line and the
 /// accessory ends on their control line. `help` becomes the title's tooltip.
@@ -302,7 +304,7 @@ struct AOMSectionTitle<Accessory: View>: View {
     private var titleText: some View {
         Text(title)
             .font(AOMFont.section)
-            .foregroundStyle(AOMColor.textSecondary)
+            .foregroundStyle(AOMColor.text)
             .lineLimit(AOMSectionTitleText.lines)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)

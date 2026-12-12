@@ -356,6 +356,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     /// Increase Contrast and Differentiate Without Color outline the selected
@@ -367,10 +368,14 @@ private struct AOMScopeChip<ID: Hashable>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         Button(action: action) {
+            // 7.46 (Paste, CleanShot): text-only capsules. A glyph appears only
+            // when the chip has become one (compact), and a coloured dot when
+            // the choice has one (a clip's app, a status).
             HStack(spacing: AOMSpace.x1 + 1) {
                 if let dot = item.dot {
                     Circle().fill(dot).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                } else if let symbol = item.symbol {
+                }
+                if compact, let symbol = item.symbol {
                     Image(systemName: symbol).imageScale(.small)
                 }
                 if !compact { Text(item.title).lineLimit(1) }
@@ -386,14 +391,15 @@ private struct AOMScopeChip<ID: Hashable>: View {
             .frame(height: AOMFeatureSize.chip)
             .background {
                 if selected {
-                    shape.fill(AOMColor.surface)
+                    shape.fill(AOMColor.labelFill(scheme))
                 } else if hovering {
                     shape.fill(AOMColor.rowHover)
                 }
             }
             .overlay {
-                if selected {
-                    shape.strokeBorder(outlined ? Color.primary : AOMColor.hairline, lineWidth: outlined ? 1.2 : 0.5)
+                // Only Increase Contrast and Differentiate Without Color draw an edge.
+                if outlined {
+                    shape.strokeBorder(Color.primary, lineWidth: 1.2)
                 }
             }
             .contentShape(shape)
@@ -401,8 +407,8 @@ private struct AOMScopeChip<ID: Hashable>: View {
         .buttonStyle(.plain)
         .help(compact ? item.title : "")
         .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
-        .aomAnimation(.quick, value: selected)
+        .aomAnimation(.hover, value: hovering)
+        .aomAnimation(.hover, value: selected)
         .accessibilityLabel(item.count.map { "\(item.title), \($0)" } ?? item.title)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
