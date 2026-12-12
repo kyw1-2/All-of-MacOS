@@ -20,9 +20,15 @@ struct AOMHomeView: View {
     /// poll interval waits for the rest of it instead of polling at once.
     @State private var statusClock = AOMRefreshClock()
     @State private var weekCache = WorkspaceWeekCache()
-    @ObservedObject private var clipboard = ClipboardStore.shared
-    @ObservedObject private var history = CaptureHistory.shared
-    @ObservedObject private var recording = ScreenRecordingService.shared
+    /// 7.53: read in actions, not observed. The page redraws from the
+    /// summaries below, which change only when what it shows changes.
+    private let clipboard = ClipboardStore.shared
+    private let history = CaptureHistory.shared
+    private let recording = ScreenRecordingService.shared
+    @StateObject private var clipboardSummary = WorkspaceValueProjection(clipboard: ClipboardStore.shared)
+    @StateObject private var captureSummary = WorkspaceValueProjection(captures: CaptureHistory.shared)
+    @StateObject private var storeStatus = WorkspaceValueProjection(clipboard: ClipboardStore.shared,
+                                                                   recorder: ScreenRecordingService.shared)
     private let audio = AppAudioMixerService.shared
     @StateObject private var audioDisplay = WorkspaceValueProjection(audio: AppAudioMixerService.shared)
     @ObservedObject private var keepAwake = KeepAwakeService.shared
@@ -103,7 +109,7 @@ struct AOMHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 workspaceStart(snapshot.hero)
-                if recording.isRecording { recordingStrip }
+                if storeStatus.value.recording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
                 if showsOverview && !snapshot.attention.isEmpty {
@@ -394,8 +400,8 @@ struct AOMHomeView: View {
                 micMuted = MicMuteController.shared.isMuted
             })
         }
-        if clipboard.paused {
-            let minutes = Int((Double(clipboard.pauseRemainingSeconds) / 60).rounded(.up))
+        if storeStatus.value.clipboardPaused {
+            let minutes = storeStatus.value.clipboardPauseMinutes
             let detail = minutes > 0 ? "The pause ends in \(minutes) min." : "New copies aren't saved"
             rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", title: "Clipboard history paused",
                               detail: detail, button: "Resume") {
@@ -543,14 +549,13 @@ struct AOMHomeView: View {
 
     private var recordingStrip: some View {
         HStack(spacing: AOMSpace.x2) {
-            WorkspaceRecordingGlyph(paused: recording.isPaused)
-            Text(recording.isPaused ? "Recording paused" : "Recording screen")
+            WorkspaceRecordingGlyph(paused: storeStatus.value.recordingPaused)
+            Text(storeStatus.value.recordingPaused ? "Recording paused" : "Recording screen")
                 .font(AOMFont.headline)
-            Text(Self.elapsed(recording.elapsedSeconds))
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+            // 7.53: the only part of the page that changes every second.
+            WorkspaceRecordingClock()
             Spacer(minLength: AOMSpace.x2)
-            Button(recording.isPaused ? "Resume" : "Pause") { recording.togglePause() }
+            Button(storeStatus.value.recordingPaused ? "Resume" : "Pause") { recording.togglePause() }
                 .buttonStyle(AOMSoftButtonStyle())
             Button {
                 stopRecording()
@@ -567,7 +572,7 @@ struct AOMHomeView: View {
                     in: RoundedRectangle(cornerRadius: AOMRadius.concentric(AOMRadius.card, inset: AOMSpace.x2),
                                          style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Recording, \(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))")
+        .accessibilityLabel("Recording")
     }
 
     static func elapsed(_ seconds: Int) -> String { AOMFormatters.clock(seconds) }
@@ -657,7 +662,7 @@ struct AOMHomeView: View {
                     shortcutConflict = nil
                 })
         }
-        if let notice = WorkspaceStorageNotice(status: clipboard.storageStatus, loading: clipboard.isLoading) {
+        if let notice = WorkspaceStorageNotice(status: storeStatus.value.clipboardStorage, loading: storeStatus.value.clipboardLoading) {
             // A failure to save history must not disappear below Show All.
             items.insert(WorkspaceAttention(id: "clipboard.storage", kind: .fixNow, tone: .danger,
                                             text: notice.message, actionTitle: notice.actionTitle) {
@@ -759,7 +764,7 @@ struct AOMHomeView: View {
                           status: globalPaused ? "Paused" : (triggers.isEmpty ? "Create one to start"
                               : "\(enabled) on" + (latest.map { ", last ran \(AOMRelativeTime.string($0).lowercased())" } ?? "")),
                           statusTone: globalPaused ? .neutral : nil,
-                          history: AOMDailyCounts.counts(GestureStatistics.shared.events.lazy.filter(\.fired).map(\.timestamp)),
+                          history: AOMDailyCounts.counts(activity.value.lazy.map(\.timestamp)),
                           active: !globalPaused && enabled > 0,
                           menuButton: true,
                           open: { appState.selectedMainTab = .gestures }) {
@@ -796,21 +801,21 @@ struct AOMHomeView: View {
             }
         case .capture:
             let today = Calendar.current.startOfDay(for: Date())
-            let count = history.entries.filter { $0.capturedAt >= today }.count
+            let count = captureSummary.value.capturedToday(now: today)
             let needsSetup = snapshot.status(.screenRecording) != .granted && snapshot.status(.screenRecording) != nil
             AOMModuleTile(.capture,
                           metric: "\(count)", unit: count == 1 ? "capture today" : "captures today",
-                          status: recording.isRecording ? "Recording · \(Self.elapsed(recording.elapsedSeconds))"
+                          status: storeStatus.value.recording ? "Recording"
                               : (needsSetup ? "Needs Screen Recording"
                                  : (history.entries.first.map { "Last: \($0.kind.displayName) · \(AOMRelativeTime.string($0.capturedAt).lowercased())" }
                                     ?? "No captures yet")),
-                          statusTone: recording.isRecording ? .recording : (needsSetup ? .warning : nil),
-                          history: AOMDailyCounts.counts(history.entries.lazy.map(\.capturedAt)),
+                          statusTone: storeStatus.value.recording ? .recording : (needsSetup ? .warning : nil),
+                          history: AOMDailyCounts.counts(captureSummary.value.recent),
                           active: !needsSetup,
-                          running: recording.isRecording,
+                          running: storeStatus.value.recording,
                           menuButton: true,
                           open: { appState.selectedMainTab = .capture }) {
-                if recording.isRecording {
+                if storeStatus.value.recording {
                     Button {
                         stopRecording()
                     } label: { Label("Stop Recording", systemImage: "stop.fill") }
@@ -830,28 +835,29 @@ struct AOMHomeView: View {
                     .help("Capture Area" + (captureKeys(.captureArea).map { " (\($0))" } ?? ""))
                 }
             } menu: {
-                if !needsSetup && !recording.isRecording {
+                if !needsSetup && !storeStatus.value.recording {
                     AOMFeatureMenus.menuItems(AOMFeatureMenus.capture())
                     Button("Record Screen") { recording.toggleRecording() }
                 }
                 tileMenu(.capture)
             }
         case .clipboard:
-            let count = clipboard.entries.count
-            let pinnedCount = clipboard.entries.filter { !$0.pinboardIDs.isEmpty }.count
+            let count = clipboardSummary.value.count
+            let pinnedCount = clipboardSummary.value.pinned
+            let clipStatus = storeStatus.value
             // 7.40.2: the line says whether copies are saved: AOM paused and
             // a locked Keychain stop saving too, not only Clipboard's pause.
-            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, paused: clipboard.paused,
-                                                            resumesSoon: clipboard.pauseRemainingSeconds > 0,
-                                                            loading: clipboard.isLoading, storage: clipboard.storageStatus)
+            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, paused: clipStatus.clipboardPaused,
+                                                            resumesSoon: clipStatus.clipboardPauseMinutes > 0,
+                                                            loading: clipStatus.clipboardLoading, storage: clipStatus.clipboardStorage)
             let saving = savingStatus.isSaving
             AOMModuleTile(.clipboard,
-                          metric: clipboard.isLoading && count == 0 ? "" : count.formatted(),
-                          unit: clipboard.isLoading && count == 0 ? nil : Self.plural(count, "item"),
-                          status: savingStatus == .locked && clipboard.isLoading ? "Unlocking history"
+                          metric: clipStatus.clipboardLoading && count == 0 ? "" : count.formatted(),
+                          unit: clipStatus.clipboardLoading && count == 0 ? nil : Self.plural(count, "item"),
+                          status: savingStatus == .locked && clipStatus.clipboardLoading ? "Unlocking history"
                               : savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
                           statusTone: savingStatus.tone,
-                          history: AOMDailyCounts.counts(clipboard.entries.lazy.map(\.createdAt)),
+                          history: AOMDailyCounts.counts(clipboardSummary.value.created),
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
@@ -910,7 +916,7 @@ struct AOMHomeView: View {
     @ViewBuilder
     private func clipboardTileControl(_ status: ClipboardSavingStatus, globalPaused: Bool) -> some View {
         switch status {
-        case .locked where clipboard.isLoading:
+        case .locked where storeStatus.value.clipboardLoading:
             clipboardProgress
         case .locked:
             Button("Try Again") { Task { await clipboard.retrySavingNow() } }
@@ -923,11 +929,11 @@ struct AOMHomeView: View {
         default:
             HStack(spacing: AOMSpace.x1) {
                 if status == .loading { clipboardProgress }
-                Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused && !globalPaused },
+                Toggle("Save clipboard history", isOn: Binding(get: { !storeStatus.value.clipboardPaused && !globalPaused },
                                                                set: { $0 ? clipboard.resume() : clipboard.pause() }))
                     .disabled(globalPaused)
                     .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
-                          : clipboard.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+                          : storeStatus.value.clipboardPaused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
             }
         }
     }
@@ -1059,7 +1065,7 @@ struct AOMHomeView: View {
     }
 
     private func quickActionTile(_ kind: WorkspaceQuickActionKind, featured: Bool) -> some View {
-        let command = WorkspaceCommand(kind, recording: recording.isRecording, focusing: focusRunning, muted: micMuted)
+        let command = WorkspaceCommand(kind, recording: storeStatus.value.recording, focusing: focusRunning, muted: micMuted)
         let perform = {
             // Never restart a session (or mute a mic) from a stale Stop,
             // End or Unmute label while the four-second poll catches up.
@@ -1193,8 +1199,8 @@ struct AOMHomeView: View {
     /// (ClipboardStore), for today and each of the last seven days.
     fileprivate func week(now: Date = Date()) -> [WorkspaceDay] {
         weekCache.days(actions: activity.value.map(\.timestamp),
-                       captures: history.entries.map(\.capturedAt),
-                       copies: clipboard.entries.map(\.lastCopiedAt), now: now)
+                       captures: captureSummary.value.recent,
+                       copies: clipboardSummary.value.copied, now: now)
     }
 
     private var todayCard: some View {
@@ -1260,7 +1266,7 @@ struct AOMHomeView: View {
                                                    ("Show in Capture", { appState.selectedMainTab = .capture })],
                                             openLabel: "Edit", groupKey: "capture.\(entry.id)"))
         }
-        for entry in clipboard.entries.prefix(Self.recentLimit) {
+        for entry in clipboardSummary.value.head.prefix(Self.recentLimit) {
             let source = entry.sourceName.map { " from \($0)" } ?? ""
             // 7.40.1: a hidden secret's title is the start of its value; the
             // activity line names it by the lock label, as Clipboard's list does.
@@ -1294,7 +1300,7 @@ struct AOMHomeView: View {
     fileprivate var isPaused: Bool { !appState.globalEnabled || suppressionPaused }
     fileprivate var pauseDetail: String? { suppressionDescription }
     fileprivate var isFreshSetup: Bool {
-        !setupSkipped && triggers.isEmpty && history.entries.isEmpty && !hasFired
+        !setupSkipped && triggers.isEmpty && captureSummary.value.count == 0 && !hasFired
     }
     fileprivate var moduleOnCount: Int {
         toolsOnCount + AOMModuleStatusBoard.all.filter { $0.isOn == true }.count
@@ -1306,14 +1312,14 @@ struct AOMHomeView: View {
         if enabled && triggers.contains(where: \.isEnabled) { count += 1 }
         if enabled && (appState.currentPreset.snappingEnabled || titleBarSnapOn) { count += 1 }
         if permissions.first(where: { $0.0 == .screenRecording })?.1 == .granted { count += 1 }
-        if enabled && !clipboard.paused { count += 1 }
+        if enabled && !storeStatus.value.clipboardPaused { count += 1 }
         if audio.soundEnabled { count += 1 }
         count += 1 // System Tools are always available.
         return count
     }
     fileprivate var automationsOnCount: Int { triggers.filter(\.isEnabled).count }
     fileprivate var lastActionDate: Date? {
-        [lastRuns.values.max(), history.entries.first?.capturedAt, clipboard.entries.first?.lastCopiedAt]
+        [lastRuns.values.max(), history.entries.first?.capturedAt, clipboardSummary.value.head.first?.lastCopiedAt]
             .compactMap { $0 }.max()
     }
 }

@@ -86,3 +86,107 @@ final class WorkspaceWeekCache {
         return cached
     }
 }
+
+// MARK: - 7.53: the stores Workspace shows, read once per change
+
+/// What Workspace shows from the clipboard history. Through 7.52 the page
+/// observed the whole store and, on every redraw, counted the pinned items and
+/// bucketed every item's dates for the sparkline and the Today card: with a
+/// long history that was several passes over every item, and the store
+/// publishes every second while history is paused. Now the items are read once
+/// when they change, and only the last eight days of dates are kept (the
+/// sparkline and the Today card show seven).
+struct WorkspaceClipboardSummary: Equatable {
+    static let window: TimeInterval = 8 * 86_400
+
+    var count = 0
+    var pinned = 0
+    /// When the recent items were first copied, and last copied.
+    var created: [Date] = []
+    var copied: [Date] = []
+    /// The newest items, as the recent activity lists them.
+    var head: [ClipboardEntry] = []
+
+    init() {}
+
+    init(_ entries: [ClipboardEntry], now: Date = Date(), headCount: Int = 5) {
+        count = entries.count
+        let since = now.addingTimeInterval(-Self.window)
+        for entry in entries {
+            if !entry.pinboardIDs.isEmpty { pinned += 1 }
+            if entry.createdAt >= since { created.append(entry.createdAt) }
+            if entry.lastCopiedAt >= since { copied.append(entry.lastCopiedAt) }
+        }
+        head = Array(entries.prefix(headCount))
+    }
+}
+
+/// What Workspace shows from the capture history, read once per change.
+struct WorkspaceCaptureSummary: Equatable {
+    var count = 0
+    /// When the recent captures were taken (the last eight days).
+    var recent: [Date] = []
+    /// The newest captures, as the recent activity lists them.
+    var head: [UUID] = []
+
+    init() {}
+
+    init(_ entries: [CaptureHistoryEntry], now: Date = Date(), headCount: Int = 5) {
+        count = entries.count
+        let since = now.addingTimeInterval(-WorkspaceClipboardSummary.window)
+        recent = entries.lazy.map(\.capturedAt).filter { $0 >= since }
+        head = entries.prefix(headCount).map(\.id)
+    }
+
+    func capturedToday(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let today = calendar.startOfDay(for: now)
+        return recent.filter { $0 >= today }.count
+    }
+}
+
+/// The few switches Workspace shows from the clipboard and the screen
+/// recorder. The recorder's clock and the pause countdown tick every second;
+/// only the strip's own clock follows them (`WorkspaceRecordingClock`), and
+/// the countdown is kept in whole minutes, as the notice says it.
+struct WorkspaceStoreStatus: Equatable {
+    var clipboardPaused = false
+    var clipboardPauseMinutes = 0
+    var clipboardLoading = false
+    var clipboardStorage: ClipboardStore.StorageStatus = .ok
+    var recording = false
+    var recordingPaused = false
+
+    static func minutes(_ seconds: Int) -> Int { Int((Double(seconds) / 60).rounded(.up)) }
+
+    @MainActor
+    static func read(_ clipboard: ClipboardStore, _ recorder: ScreenRecordingService) -> Self {
+        Self(clipboardPaused: clipboard.paused, clipboardPauseMinutes: minutes(clipboard.pauseRemainingSeconds),
+             clipboardLoading: clipboard.isLoading, clipboardStorage: clipboard.storageStatus,
+             recording: recorder.isRecording, recordingPaused: recorder.isPaused)
+    }
+}
+
+extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
+    /// `$entries` sends the new items before they are stored: summarise those.
+    convenience init(clipboard: ClipboardStore) {
+        self.init(initial: WorkspaceClipboardSummary(clipboard.entries), publisher: clipboard.$entries) {
+            WorkspaceClipboardSummary($0)
+        }
+    }
+}
+
+extension WorkspaceValueProjection where Value == WorkspaceCaptureSummary {
+    convenience init(captures: CaptureHistory) {
+        self.init(initial: WorkspaceCaptureSummary(captures.entries), publisher: captures.$entries) {
+            WorkspaceCaptureSummary($0)
+        }
+    }
+}
+
+extension WorkspaceValueProjection where Value == WorkspaceStoreStatus {
+    convenience init(clipboard: ClipboardStore, recorder: ScreenRecordingService) {
+        // objectWillChange precedes storage; read after its main-queue turn.
+        let changes = clipboard.objectWillChange.merge(with: recorder.objectWillChange).receive(on: DispatchQueue.main)
+        self.init(initial: .read(clipboard, recorder), publisher: changes) { _ in .read(clipboard, recorder) }
+    }
+}

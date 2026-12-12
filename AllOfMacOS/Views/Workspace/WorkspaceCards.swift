@@ -226,6 +226,19 @@ private struct WorkspaceFlowRow: Layout {
     }
 }
 
+/// 7.53: the recording strip's clock observes the recorder on its own, so
+/// its tick each second redraws this text and not the whole Workspace page.
+struct WorkspaceRecordingClock: View {
+    @ObservedObject private var recording = ScreenRecordingService.shared
+
+    var body: some View {
+        Text(AOMHomeView.elapsed(recording.elapsedSeconds))
+            .font(AOMFont.caption.monospacedDigit())
+            .foregroundStyle(AOMColor.textSecondary)
+            .accessibilityLabel(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))
+    }
+}
+
 struct WorkspaceRecordingGlyph: View {
     let paused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

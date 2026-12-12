@@ -86,4 +86,49 @@ final class AOM753HandoffTests: XCTestCase {
         XCTAssertTrue(body.contains("guard AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) else { return false }"))
         XCTAssertTrue(body.contains("return !hadWindow"))
     }
+
+    // MARK: Workspace redraws from what it shows (7.53)
+
+    func testClipboardSummaryCountsOnceAndKeepsOnlyTheRecentDays() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let board: Set<UUID> = [UUID()]
+        let entries = [
+            ClipboardEntry(title: "new", createdAt: now.addingTimeInterval(-60), pinboardIDs: board, items: []),
+            ClipboardEntry(title: "week", createdAt: now.addingTimeInterval(-3 * 86_400), items: []),
+            ClipboardEntry(title: "old", createdAt: now.addingTimeInterval(-30 * 86_400),
+                           lastCopiedAt: now.addingTimeInterval(-120), items: []),
+        ]
+        let summary = WorkspaceClipboardSummary(entries, now: now, headCount: 2)
+        XCTAssertEqual(summary.count, 3)
+        XCTAssertEqual(summary.pinned, 1)
+        XCTAssertEqual(summary.created.count, 2, "a month-old item is not in the week's sparkline")
+        XCTAssertEqual(summary.copied.count, 3, "copied again two minutes ago counts today")
+        XCTAssertEqual(summary.head.map(\.title), ["new", "week"])
+        XCTAssertEqual(AOMDailyCounts.counts(summary.created, now: now),
+                       AOMDailyCounts.counts(entries.map(\.createdAt), now: now), "the same sparkline as reading every item")
+    }
+
+    func testPauseCountdownChangesTheStatusOncePerMinute() {
+        XCTAssertEqual(WorkspaceStoreStatus.minutes(0), 0)
+        XCTAssertEqual(WorkspaceStoreStatus.minutes(1), 1)
+        XCTAssertEqual(WorkspaceStoreStatus.minutes(59), 1)
+        XCTAssertEqual(WorkspaceStoreStatus.minutes(60), 1)
+        XCTAssertEqual(WorkspaceStoreStatus.minutes(61), 2)
+    }
+
+    func testWorkspaceNoLongerObservesWholeStoresOrScansThemInItsBody() throws {
+        let home = try source("AllOfMacOS/Views/HomeDashboardView.swift")
+        for store in ["ClipboardStore.shared", "CaptureHistory.shared", "ScreenRecordingService.shared"] {
+            XCTAssertFalse(home.contains("@ObservedObject private var clipboard = \(store)"))
+            XCTAssertFalse(home.contains("@ObservedObject private var history = \(store)"))
+            XCTAssertFalse(home.contains("@ObservedObject private var recording = \(store)"))
+        }
+        for scan in ["clipboard.entries.filter", "AOMDailyCounts.counts(clipboard.entries", "history.entries.filter",
+                     "AOMDailyCounts.counts(history.entries", "GestureStatistics.shared.events.lazy",
+                     "clipboard.entries.map", "history.entries.map", "recording.elapsedSeconds"] {
+            XCTAssertFalse(home.contains(scan), "Workspace's body scans a store: \(scan)")
+        }
+        let cards = try source("AllOfMacOS/Views/Workspace/WorkspaceCards.swift")
+        XCTAssertTrue(cards.contains("struct WorkspaceRecordingClock: View"), "the clock ticks on its own")
+    }
 }
