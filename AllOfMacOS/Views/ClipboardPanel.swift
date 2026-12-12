@@ -534,21 +534,21 @@ final class ClipboardPanelController {
             guard let self else { return }
             let stillCurrent = { [self] in
                 guard let request = stackRequest else { return true }
-                return state.isCurrentStackRequest(request.entry, order: request.order, in: store.entries)
+                return self.state.isCurrentStackRequest(request.entry, order: request.order, in: self.store.entries)
             }
             let report: (String) -> Void = { [self] message in
-                state.status = message
-                if stackRequest != nil { state.stackNotice = message }
+                self.state.status = message
+                if stackRequest != nil { self.state.stackNotice = message }
             }
             let complete = { [self] in
-                if let request = stackRequest { state.completeStackItem(request.entry, expected: request.order) }
+                if let request = stackRequest { self.state.completeStackItem(request.entry, expected: request.order) }
             }
             guard !Task.isCancelled, stillCurrent() else { return }
             let clipboardVersion: Int
             do {
                 clipboardVersion = try await store.writeAsync(entryIDs: ids,
                     plainText: plainText || store.settings.plainText, playSound: false,
-                    shouldCommit: { [self] in dismissalGeneration == versionAtRequest && stillCurrent() })
+                    shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
             catch { report(error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
