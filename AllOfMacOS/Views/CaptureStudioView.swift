@@ -556,45 +556,52 @@ struct CaptureStudioView: View {
     // method the toolbar took 0.33 s to type-check.
     private func captureToolbar(titles: Bool, shortcuts: Bool) -> some View {
         let all = tools
-        return HStack(spacing: AOMSpace.x1) {
+        // 7.46: one bar of modes — each an icon over its name, with its
+        // shortcut under it (CleanShot's capture bar), on one quiet group.
+        return HStack(spacing: AOMSpace.x0_5) {
             ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
                 toolbarButton(tool, titles: titles, shortcuts: shortcuts)
             }
             moreMenu(all)
-            Spacer(minLength: 0)
         }
+        .padding(AOMSpace.x1)
+        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// A capture mode button's corner (it was `AOMRadius.control + 3` twice).
     private static let toolRadius: CGFloat = AOMRadius.control + 3
 
     private func toolbarButton(_ tool: Tool, titles: Bool, shortcuts: Bool) -> some View {
-        // 7.40 (design-7.39 §5.4, left open): Record Screen is the one filled
-        // button, so the capture that keeps running reads apart from the
-        // one-shot modes. While it records it is disabled and plain again.
-        // 7.40.2: on an empty Capture the empty state's Capture Area is the
-        // one way to start; Record stays red but plain until there is history.
+        // Record Screen is the one filled tile, while it can be started.
         let primary = tool.id == "record" && !tool.disabled && !history.entries.isEmpty
-        let shape = RoundedRectangle(cornerRadius: Self.toolRadius, style: .continuous)
-        let glyph: Color = primary ? .white : (tool.tint == AOMColor.text ? AOMColor.textSecondary : tool.tint)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        let glyph: Color = primary ? .white : (tool.tint == AOMColor.text ? AOMColor.text : tool.tint)
         return Button(action: tool.action) {
-            HStack(spacing: AOMSpace.x1) {
-                // 7.32.3: controls never take a module hue; only Record keeps its red.
-                Image(systemName: tool.symbol).foregroundStyle(glyph)
+            VStack(spacing: AOMSpace.x1) {
+                Image(systemName: tool.symbol)
+                    .font(AOMFont.section)
+                    .foregroundStyle(glyph)
+                    .frame(height: AOMIcon.row)
                 if titles {
-                    Text(tool.title).font(AOMFont.callout.weight(primary ? .semibold : .medium)).lineLimit(1).fixedSize()
+                    Text(tool.title)
+                        .font(AOMFont.callout.weight(primary ? .semibold : .medium))
                         .foregroundStyle(primary ? Color.white : AOMColor.text)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 if shortcuts, let shortcut = tool.shortcut {
                     Text(shortcut).font(AOMFont.caption)
-                        .foregroundStyle(primary ? Color.white.opacity(0.85) : AOMColor.textTertiary)
-                        .lineLimit(1).fixedSize()
+                        .foregroundStyle(primary ? Color.white.opacity(0.85) : AOMColor.textGuide)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(height: 32)
-            .background(primary ? AOMColor.dangerText : AOMColor.surface, in: shape)
-            .overlay(shape.strokeBorder(primary ? Color.clear : AOMColor.hairline, lineWidth: 0.5))
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2)
+            .frame(minWidth: AOMSize.rowDetail + AOMSpace.x6)
+            .background(primary ? AOMColor.dangerText : Color.clear, in: shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(tool.disabled)
