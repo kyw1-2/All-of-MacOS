@@ -87,7 +87,8 @@ final class AOM68Tests: XCTestCase {
         waitFor { flow.phase == .review }
         flow.toggle(app.path)   // keep the app, move only its preferences
         try FileManager.default.removeItem(at: byHost)   // one leftover vanishes before the move
-        flow.trash()
+        let selection = try XCTUnwrap(flow.trashSelection)
+        flow.confirmTrash(selection)
         waitFor { if case .done = flow.phase { return true }; return false }
         guard case .done(let outcome) = flow.phase else { return XCTFail("\(flow.phase)") }
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.path), "the app stays")

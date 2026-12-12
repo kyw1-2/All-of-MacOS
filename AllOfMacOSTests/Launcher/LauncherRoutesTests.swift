@@ -154,7 +154,7 @@ final class AOM67LauncherTests: XCTestCase {
         guard case .failed(let title, _) = flow.phase else { return XCTFail("\(flow.phase)") }
         XCTAssertTrue(title.contains("Calculator"))
         XCTAssertTrue(flow.candidates.isEmpty)
-        flow.trash()
+        XCTAssertNil(flow.trashSelection)
         XCTAssertNotEqual(flow.phase, .moving, "nothing moves without a review")
     }
 
@@ -190,7 +190,7 @@ final class AOM67LauncherTests: XCTestCase {
         XCTAssertFalse(names.contains("Notes Plus"), "a name-only folder starts unticked")
         flow.selectNone()
         XCTAssertTrue(flow.chosen.isEmpty)
-        flow.trash()
+        XCTAssertNil(flow.trashSelection)
         XCTAssertEqual(flow.phase, .review, "nothing ticked, nothing moves")
         flow.cancel()
     }
