@@ -1259,13 +1259,12 @@ private struct QuickAccessIconStyle: ButtonStyle {
 }
 
 private struct QuickAccessPillStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
+        // 7.46: quiet press — the fill deepens (mediaPill), no scale.
         configuration.label
             .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: Capsule())
             .overlay(Capsule().strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)
     }
