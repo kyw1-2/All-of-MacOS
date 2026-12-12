@@ -1,3 +1,17 @@
+## [7.46.0] - 2026-12-12 — A clearer workspace, quieter tools and visible keyboard focus
+
+### Screens
+
+- **Workspace and sidebar** put search and everyday actions first. The sidebar uses symbols without boxed backgrounds, and tool pages use quieter headers and clearer groups.
+- **Clipboard and Files** give clip previews more room, sharpen the dual-pane file rows and add a path bar. **Capture** and **Launcher** show keyboard focus when navigating by key; the Capture library keeps a keyboard-selected item in view.
+- **Audio, menu bar, Automation, Window Tiling and Focus** use controls and layouts suited to each tool rather than repeating the same card layout.
+
+### Fixed
+
+- **Mouse Back and Forward** verify the intended window before sending the action. If focus changed or the window cannot be verified, the action is not sent to another window.
+- **Double-press automations** only run a double-press release or hold after the second key press. Editing an automation without an enabled value preserves its existing state.
+- **Clipboard and capture history** finish outstanding saves when AOM quits; interrupted capture restores desktop icons. A microphone change ends dictation with an explanation.
+
 ## [7.45.0] - 2026-12-12 — Live menu bar stats and a searchable Setup Guide
 
 ### Screens
