@@ -164,9 +164,11 @@ final class AOM7402Tests: XCTestCase {
 
     func testKeyboardAreasDrawTheirFocusRing() throws {
         for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"), ("ClipboardStudioView.swift", "galleryFocused"),
-                                 ("CaptureStudioView.swift", "galleryFocused"), ("AOMActionBar.swift", "focused")] {
+                                 ("AOMActionBar.swift", "focused")] {
             XCTAssertTrue(try source("AllOfMacOS/Views/\(page)").contains(".aomFocusRing(\(variable)"), page)
         }
+        // 7.46: Capture's page and grid keep the keys without a ring; the selected object carries the selection.
+        XCTAssertFalse(try source("AllOfMacOS/Views/CaptureStudioView.swift").contains(".aomFocusRing(galleryFocused"))
         XCTAssertTrue(try source("AllOfMacOS/Views/FolderRules/FolderRulesPage.swift").contains(".onKeyPress(.escape) { escape() }"))
     }
 
