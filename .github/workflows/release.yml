@@ -56,6 +56,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # Keep both preflight checks on the parallel suite runner. Publishing
+      # requires this job even if the signed app finishes first.
+      - name: Check compiler cache isolation
+        run: python3 -B scripts/test_aom_build_cache.py
+      - name: Type-check the helpers and extensions that compile app sources
+        run: bash scripts/typecheck-external-builds.sh
       - name: Restore source modification times
         run: bash scripts/ci-restore-mtimes.sh
       - name: Cache the debug build
@@ -92,12 +98,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-
-      # 7.38 (review): the helpers and extensions that compile app sources,
-      # type-checked before the 25-minute build that would otherwise be the
-      # first to find one broken (7.38's packaged test build did).
-      - name: Type-check the helpers and extensions that compile app sources
-        run: bash scripts/typecheck-external-builds.sh
 
       - name: Ensure signing secrets exist
         env:
@@ -145,24 +145,19 @@ jobs:
           if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
             export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
           fi
-          family="$({
+          CACHE_CONTEXT="$({
             uname -m
+            sysctl -n hw.ncpu
             xcodebuild -version
             swift --version
             xcrun --sdk macosx --show-sdk-path
             xcrun --sdk macosx --show-sdk-build-version
             echo "$GITHUB_WORKSPACE"
-            git ls-files -s -- Package.swift Package.resolved build-and-sign.sh .github/workflows/release.yml \
-              scripts/ci-restore-mtimes.sh AOMCore AOMMenuBarNative
           } | shasum -a 256 | awk '{print $1}')"
-          # Info.plist is excluded from SwiftPM and copied fresh into the bundle.
-          app="$(git ls-files -s -- AllOfMacOS ':(exclude)AllOfMacOS/App/Info.plist' | shasum -a 256 | awk '{print $1}')"
-          prefix="spm-signed-main-v1-$family-"
-          {
-            echo "prefix=$prefix"
-            echo "key=$prefix$app"
-            echo "start=$(date +%s)"
-          } >> "$GITHUB_OUTPUT"
+          export CACHE_CONTEXT
+          echo "context=$CACHE_CONTEXT" >> "$GITHUB_OUTPUT"
+          python3 -B scripts/aom_build_cache.py key >> "$GITHUB_OUTPUT"
+          echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Restore trusted release compiler state before importing the key
         if: steps.release-key.outcome == 'success'
@@ -171,44 +166,45 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         with:
-          path: build/ci-signed-spm
-          key: ${{ steps.release-key.outputs.key }}
-          restore-keys: ${{ steps.release-key.outputs.prefix }}
+          path: build/ci-signed-cache-v2
+          # Saved keys also contain a 64-digit inventory digest. Prefer a
+          # complete source match before falling back to Core/native only.
+          key: ${{ steps.release-key.outputs.key }}lookup
+          restore-keys: |
+            ${{ steps.release-key.outputs.key }}
+            ${{ steps.release-key.outputs.prefix }}
 
       - name: Reject incomplete or incompatible compiler state
         id: release-state
         shell: bash
         env:
           PRIMARY: ${{ steps.release-key.outputs.key }}
-          PREFIX: ${{ steps.release-key.outputs.prefix }}
+          CACHE_CONTEXT: ${{ steps.release-key.outputs.context }}
+          RESTORED: ${{ steps.release-restore.outcome }}
           MATCHED: ${{ steps.release-restore.outputs.cache-matched-key }}
           START: ${{ steps.release-key.outputs.start }}
         run: |
           set -euo pipefail
-          scratch="$ALLOFMACOS_SCRATCH_PATH"
+          # Only the validated copy goes into the scratch. Discard even
+          # partially extracted downloads before importing signing keys.
+          rm -rf build/ci-signed-spm
           state=disabled
           if [ "$USE_RELEASE_CACHE" = true ]; then
             state=cold
-            if [[ "$MATCHED" == "$PREFIX"* && -n "$PREFIX" && ! -L "$scratch" ]] &&
-               [[ "$(cat "$scratch/.aom-key" 2>/dev/null || true)" == "$MATCHED" ]] &&
-               [[ -s "$scratch/build.db" && "$(sqlite3 -readonly "$scratch/build.db" 'PRAGMA quick_check;' || true)" == ok ]] &&
-               [[ -s "$scratch/.aom-objects" ]] && shasum -a 256 --status -c "$scratch/.aom-objects"; then
-              rm -rf "$scratch"/*/release/AllOfMacOS "$scratch"/*/release/AllOfMacOS.dSYM
-              state=exact
-              if [ "$MATCHED" != "$PRIMARY" ]; then
-                state=core-only
-                for dir in "$scratch"/*/release; do
-                  rm -rf "$dir/AllOfMacOS.build" "$dir/AllOfMacOS.product" "$dir/Modules"/AllOfMacOS.*
-                done
+            if [ "$RESTORED" = success ] && [ -n "$MATCHED" ]; then
+              if candidate="$(python3 -B scripts/aom_build_cache.py restore)" &&
+                 [[ "$candidate" == exact || "$candidate" == core-only ]]; then
+                state="$candidate"
+              else
+                echo "::warning::Invalid compiler snapshot. Building cold."
+                rm -rf build/ci-signed-spm
               fi
-            else
-              # Also discard a partial extraction after a failed cache download.
-              rm -rf "$scratch"
             fi
           fi
+          rm -rf build/ci-signed-cache-v2
           echo "state=$state" >> "$GITHUB_OUTPUT"
           now="$(date +%s)"
-          echo "Release compiler cache: **$state** (restore + validation: $(( now - ${START:-$now} )) s)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release compiler cache: **$state** (restore + validation: $(( now - ${START:-$now} )) s)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Import AOM Dev signing identity into ephemeral keychain
         # 7.29 security review (C2): pinned to the commit v7.2.0 names (a tag
@@ -316,6 +312,13 @@ jobs:
           echo "minos=${minos:-unknown}" >> "$GITHUB_OUTPUT"
           mkdir -p build/releases
           dmg="$PWD/build/releases/All-of-MacOS-${version}-b${build}-g${short}-AOM-Dev.dmg"
+          # 7.29 (audit §4.3): the dSYM build-and-sign.sh split off, zipped
+          # beside the DMG, so a crash report from this build can be symbolicated.
+          dsym_zip="$PWD/build/releases/AllOfMacOS-${version}-b${build}-g${short}-dSYM.zip"
+          test -d build/dsym/AllOfMacOS.dSYM
+          ditto -c -k --keepParent build/dsym/AllOfMacOS.dSYM "$dsym_zip" &
+          zip_pid=$!
+          trap 'if [ -n "$zip_pid" ]; then kill "$zip_pid" 2>/dev/null || true; fi' EXIT
           # hdiutil create fails intermittently on hosted runners (exit 1 with
           # -quiet hid why; 6.7.0 and 6.8.0 both needed a rerun). Retry, with
           # the error shown, a few times.
@@ -332,11 +335,9 @@ jobs:
           hdiutil verify "$dmg"
           test "$(stat -f %z "$dmg")" -lt 2147483648
           checksum="$(shasum -a 256 "$dmg" | awk '{print $1}')"
-          # 7.29 (audit §4.3): the dSYM build-and-sign.sh split off, zipped
-          # beside the DMG, so a crash report from this build can be symbolicated.
-          dsym_zip="$PWD/build/releases/AllOfMacOS-${version}-b${build}-g${short}-dSYM.zip"
-          test -d build/dsym/AllOfMacOS.dSYM
-          ditto -c -k --keepParent build/dsym/AllOfMacOS.dSYM "$dsym_zip"
+          wait "$zip_pid"
+          zip_pid=""
+          test -s "$dsym_zip"
           {
             echo "dsym=$(basename "$dsym_zip")"
             echo "dsym_path=$dsym_zip"
@@ -362,21 +363,16 @@ jobs:
       # Cache only SwiftPM intermediates after validation. The linked product,
       # app, WebP tree, keychain, dSYMs and DMG never travel in this cache.
       - name: Prepare compiler-only cache
-        if: steps.release-key.outcome == 'success' && steps.release-restore.outputs.cache-hit != 'true'
+        if: steps.release-key.outcome == 'success' && steps.release-state.outputs.state != 'exact'
         id: prepare-cache
         continue-on-error: true
         env:
           PRIMARY: ${{ steps.release-key.outputs.key }}
+          CACHE_CONTEXT: ${{ steps.release-key.outputs.context }}
         shell: bash
         run: |
           set -euo pipefail
-          scratch="$ALLOFMACOS_SCRATCH_PATH"
-          test -s "$scratch/build.db"
-          rm -rf "$scratch"/*/release/AllOfMacOS "$scratch"/*/release/AllOfMacOS.dSYM
-          # A valid build database alone cannot detect damaged object files.
-          find "$scratch" -type f \( -name '*.o' -o -name '*.swiftmodule' \) -exec shasum -a 256 {} + > "$scratch/.aom-objects"
-          test -s "$scratch/.aom-objects"
-          echo "$PRIMARY" > "$scratch/.aom-key"
+          python3 -B scripts/aom_build_cache.py stage >> "$GITHUB_OUTPUT"
           echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Save trusted release compiler state
@@ -386,8 +382,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         with:
-          path: build/ci-signed-spm
-          key: ${{ steps.release-key.outputs.key }}
+          path: build/ci-signed-cache-v2
+          key: ${{ steps.prepare-cache.outputs.key }}
 
       - name: Report release cache save time
         if: steps.prepare-cache.outcome == 'success'

@@ -176,12 +176,13 @@ final class AOM738Tests: XCTestCase {
         XCTAssertFalse(workflow.contains("980x600"), "a frame below the window's minimum is not asked for")
     }
 
-    // MARK: CI — the signed release checks the helpers first
+    // MARK: CI — helper checks gate publishing alongside the signed build
 
-    func testTheSignedReleaseTypeChecksTheHelpersBeforeItBuilds() throws {
+    func testTheSignedReleaseRequiresHelperChecksBeforePublishing() throws {
         let release = try source(".github/workflows/release.yml")
         let check = try XCTUnwrap(release.range(of: "run: bash scripts/typecheck-external-builds.sh"))
-        let build = try XCTUnwrap(release.range(of: "Import AOM Dev signing identity"))
+        let build = try XCTUnwrap(release.range(of: "  signed-release:"))
+        XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-oldest-macos]"))
         XCTAssertLessThan(check.lowerBound, build.lowerBound)
         let kind = try source("scripts/ci-change-kind.sh")
         XCTAssertTrue(kind.contains("scripts/ci-change-kind.sh|scripts/typecheck-external-builds.sh)"),
