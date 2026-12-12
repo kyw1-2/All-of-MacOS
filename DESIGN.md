@@ -58,7 +58,7 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 | Role | Token | Use |
 |---|---|---|
 | Identity | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` | the tool's sidebar mark, Workspace's hero, and the tool's own data series — nothing else |
-| Ground | `AOMColor.canvas`, cards `AOMColor.surface` with a hairline edge | pages and grouped content |
+| Ground | `AOMColor.canvas` (#FBFBFB light, #1E1E20 dark); groups `AOMColor.group` (black 3.5 % in Light, white 5.5 % in Dark, no edge); objects `AOMColor.object` with a 0.5 pt hairline | pages, grouped content and objects |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
 
@@ -74,17 +74,35 @@ Controls and page chrome never take an identity colour.
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
 - Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
 - Nothing in a sentence is below 11 pt (`AOMFont.caption`).
+- Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 semibold in the label colour, a size
+  above the rows; the count beside them stays secondary.
 - Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
   headers ("Recent Searches", "Show the Bar When"); articles, conjunctions and short prepositions stay lower case
   inside a title. Row labels, descriptions and sentences stay sentence case.
 
 ## Surfaces
 
-- Cards (`aomCard`, `AOMSection`) are opaque `surface` with a 0.5 pt hairline edge (1 pt with Increase Contrast or
-  Show Borders), so they read as surfaces and not wireframes.
+- Groups (`aomCard`, `AOMCardSurface(.paper)`, `AOMSection`, settings rows) are a soft `AOMColor.group` fill with
+  no edge; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt hairline appears only with Increase
+  Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs, floating panels), never a card.
+- Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object` with a 0.5 pt hairline and a soft
+  shadow that lifts on hover, radius `AOMRadius.object` (14). A selected object gets a 3 pt ring outside its edge.
+- Selected chips and segments take `AOMColor.labelFill(scheme)` (a soft label fill) with a semibold label; text-only
+  scope chips draw no edge unless Increase Contrast or Differentiate Without Color is on.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
 - No page-wide tints, bands or rails. The canvas is `AOMPageTint` (the window's glass level) and nothing on top.
+- Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 5 % and 10 % of the label colour,
+  buttons a soft fill one step deeper. Nothing scales.
+
+## Header and sidebar (7.46)
+
+- A tool page's header is one line: the page's name (`AOMFont.pageTitle`), its state as a pill, and the
+  explanation (subtitle and help together) behind ⓘ. Nothing sits under the title. At most three controls trail
+  it. The Workspace keeps its one large title (`pageDisplay`) and the launcher field under it.
+- The sidebar's mark is the tool's outline SF Symbol in the tool's hue, hierarchical, with no tile behind it
+  (`AOMSidebarGlyph`); white on the selected row while the window is active, grey when it is not. The header
+  shows the app icon and name, and the search button is a soft field (⌘K, the launcher).
 
 ## Page structures (archetypes)
 
@@ -148,6 +166,11 @@ actions, then one column of modules with their state.
   typing have their own); a selected row in a window that can lose focus greys with it
   (`AOMColor.selectionFill(active:)` with `controlActiveState`); a dialog's button names what runs ("Split",
   "Continue"), not "OK"; the screen says "color" and "and", not "colour" and "&" in page subtitles.
+- since 7.46 (`AOM746FoundationTests`): the canvas is #FBFBFB light and #1E1E20 dark, and a group and an object
+  each sit a quiet step from it; a card is a group with no edge (a hairline only under Increase Contrast or Show
+  Borders); glass is never a card's fill; the object radius is 14; hover and press take 0.12 s (`hoverCurve`);
+  a tool header keeps its explanation behind ⓘ (`toolText` has no subtitle line); the sidebar mark is
+  `AOMSidebarGlyph` with no tile; scope chips are text-only with a label fill for the selection.
 
 ## Retired rules (and why)
 

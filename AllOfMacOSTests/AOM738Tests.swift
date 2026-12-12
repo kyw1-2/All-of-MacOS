@@ -113,9 +113,10 @@ final class AOM738Tests: XCTestCase {
     func testGuideTextHoldsFourAndAHalfToOneOnWellsCardsAndThePage() {
         let looks: [(String, NSAppearance.Name, NSColor, [NSColor])] = [
             ("light", .aqua, AOMGuideInk.light,
-             [.white, NSColor(srgbRed: 0.969, green: 0.965, blue: 0.953, alpha: 1)]),
+             [.white, NSColor(srgbRed: 0.984, green: 0.984, blue: 0.984, alpha: 1), NSColor(srgbRed: 0.950, green: 0.950, blue: 0.950, alpha: 1)]),
+            // 7.46: the group (soft fill) and the canvas are the grounds read on.
             ("dark", .darkAqua, AOMGuideInk.dark,
-             [NSColor(srgbRed: 0.133, green: 0.133, blue: 0.145, alpha: 1), NSColor(srgbRed: 0.094, green: 0.094, blue: 0.102, alpha: 1)]),
+             [NSColor(srgbRed: 0.166, green: 0.166, blue: 0.174, alpha: 1), NSColor(srgbRed: 0.118, green: 0.118, blue: 0.125, alpha: 1)]),
         ]
         for (look, appearance, ink, grounds) in looks {
             let fill = resolved(.tertiarySystemFill, appearance)
