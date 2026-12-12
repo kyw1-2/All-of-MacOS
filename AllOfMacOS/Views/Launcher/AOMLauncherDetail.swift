@@ -164,6 +164,86 @@ struct AOMLauncherInfo {
     }
 }
 
+/// Pick a layout to inspect. This control has no action executor: opening a
+/// preview always leaves Apply to the Window Management screen.
+struct LauncherLayoutChooser: View {
+    struct Choice: Identifiable {
+        let id: String
+        let title: String
+        let rect: CGRect
+    }
+
+    static func choices(from items: [QuickCommandPalette.PaletteItem]) -> [Choice] {
+        ["left", "right", "maximize", "leftThird", "centerThird", "rightThird"].compactMap { key in
+            let id = "window." + key
+            guard let item = items.first(where: { $0.id == id }), !item.isDimmed, !item.pushes,
+                  !item.primary.isDestructive, let rect = AOMLauncherWindowDetail.target(for: id) else { return nil }
+            return Choice(id: id, title: item.title, rect: rect)
+        }
+    }
+
+    let title: String
+    let choices: [Choice]
+    let inspect: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                Text(title).font(AOMFont.pageTitle).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: 3),
+                          spacing: AOMSpace.x3) {
+                    ForEach(choices) { choice in
+                        Button {
+                            inspect(choice.id)
+                        } label: {
+                            VStack(spacing: AOMSpace.x2) {
+                                miniature(choice.rect)
+                                Text(choice.title)
+                                    .font(AOMFont.callout.weight(.medium))
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(AOMSpace.x2)
+                            .frame(maxWidth: .infinity, minHeight: 82, alignment: .top)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .aomCalmHover(radius: AOMRadius.well)
+                        .accessibilityLabel("Preview \(choice.title)")
+                        .help("Preview \(choice.title) in Window Management")
+                    }
+                }
+                AOMDivider()
+                Label("Choose a layout to preview it before applying.", systemImage: "macwindow")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(AOMSpace.x5)
+        }
+    }
+
+    private func miniature(_ target: CGRect) -> some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                    .fill(AOMColor.sunken)
+                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                        .strokeBorder(AOMColor.textGuide.opacity(0.6), lineWidth: 1))
+                RoundedRectangle(cornerRadius: AOMSpace.x1, style: .continuous)
+                    .fill(AOMColor.textGuide)
+                    .frame(width: max(1, (size.width - 8) * target.width),
+                           height: max(1, (size.height - 8) * target.height))
+                    .offset(x: 4 + (size.width - 8) * target.minX,
+                            y: 4 + (size.height - 8) * target.minY)
+            }
+        }
+        .aspectRatio(1.6, contentMode: .fit)
+        .frame(maxWidth: 84)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Root search is a glance, not a document. A short description sizes to
 /// its text; a long title, path or action still has a full, scrollable view.
 struct AOMLauncherSummaryDetail: View {

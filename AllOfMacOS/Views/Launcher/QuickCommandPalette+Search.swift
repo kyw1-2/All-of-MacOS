@@ -173,14 +173,19 @@ extension QuickCommandPalette {
         var items: [PaletteItem] = []
         // Build only the requested providers, before allocating action
         // closures, loading icons or scoring the launcher catalog.
-        if isSearching {
-            switch searchScope {
-            case .apps: return applicationItems().map(withHotkey)
-            case .commands: return (commandItems() + navigationItems() + menuItems() + scriptRootItems()).map(withHotkey)
-            case .automations: return automationItems().map(withHotkey)
-            case .files: return (recentFileItems() + folderFavoriteRows() + [fileSearchItem()]).map(withHotkey)
-            case .all: break
-            }
+        switch searchScope {
+        case .apps:
+            return applicationItems().map(withHotkey)
+        case .commands:
+            let related = isSearching ? menuItems() + scriptRootItems() : []
+            return (commandItems() + navigationItems() + related).map(withHotkey)
+        case .automations:
+            return automationItems().map(withHotkey)
+        case .files:
+            let search = isSearching ? [fileSearchItem()] : []
+            return (recentFileItems() + folderFavoriteRows() + search).map(withHotkey)
+        case .all:
+            break
         }
         items += recentQueryItems()
         items += upNextItems()
@@ -755,7 +760,15 @@ extension QuickCommandPalette {
     private func applicationItems() -> [PaletteItem] {
         let runningKeys = PaletteAppControl.runningKeys()
         let apps = PaletteApplications.listed(running: runningAppURLs)
-        return PaletteApplications.matching(trimmed, in: apps).map { applicationItem($0, runningKeys: runningKeys) }
+        let visible = Self.visibleApps(query: trimmed, apps: apps, runningKeys: runningKeys)
+        return visible.map { applicationItem($0, runningKeys: runningKeys) }
+    }
+
+    /// An explicit click on Apps can browse running apps without a query.
+    /// Use snapshot keys and allocate icons and commands only for visible rows.
+    static func visibleApps(query: String, apps: [PaletteApplications.App], runningKeys: Set<String>) -> [PaletteApplications.App] {
+        if !PaletteSearch.trimmedQuery(query).isEmpty { return PaletteApplications.matching(query, in: apps) }
+        return apps.filter { runningKeys.contains(PaletteApplications.key(for: $0.url)) }
     }
 
     /// 6.7 (report L3): apps picked from a search come back under
@@ -939,7 +952,7 @@ extension QuickCommandPalette {
         let route = navigation.current
         return resultsCache.items(for: .init(query: query, refresh: refreshToken, generation: generation,
                                              route: route.map { "\($0)" } ?? "",
-                                             scope: route == nil && isSearching ? searchScope : .all)) {
+                                             scope: route == nil ? searchScope : .all)) {
             let items: [PaletteItem]
             if let route {
                 switch route {

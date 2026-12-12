@@ -174,15 +174,27 @@ struct AOMLauncherFooterBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: compactSubject ? "arrow.up.arrow.down" : breadcrumbSymbol)
+                Image(systemName: breadcrumbSymbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
                 if compactSubject {
-                    Text("Navigate")
-                        .font(.callout)
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
-                        .accessibilityLabel("Navigate with the up and down arrow keys")
+                    Text(breadcrumbPath)
+                        .font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(AOMColor.textGuide)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let target = subject?.target, !target.isEmpty {
+                        Image(systemName: "chevron.right")
+                            .font(AOMFont.caption)
+                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .accessibilityHidden(true)
+                        Text(target)
+                            .font(AOMFont.callout.weight(.medium))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(AOMCraftColor.ink)
+                    }
                 } else if let subject, status == nil {
                     Text(subject.verb)
                         .font(.callout.weight(.semibold))
@@ -228,6 +240,8 @@ struct AOMLauncherFooterBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .background(compactSubject ? AOMColor.groupHover : Color.clear,
+                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .modifier(LauncherDefaultAction(enabled: bindsKeys && !primaryDestructive))
                 .aomCalmHover(radius: 6)
                 .accessibilityLabel(subject.map { "\($0.verb) \($0.target), \(primaryKeys)" } ?? "\(primaryTitle), \(primaryKeys)")

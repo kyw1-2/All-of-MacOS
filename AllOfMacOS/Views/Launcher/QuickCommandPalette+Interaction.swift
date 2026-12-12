@@ -68,7 +68,7 @@ extension QuickCommandPalette {
                 return true
             }
         }
-        if event.keyCode == 48, navigation.isRoot, isSearching, !showsActions,
+        if event.keyCode == 48, navigation.isRoot, !showsActions,
            mods == .control || mods == [.control, .shift] {
             guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
             if !event.isARepeat { selectScope(searchScope.next(backward: mods.contains(.shift))) }

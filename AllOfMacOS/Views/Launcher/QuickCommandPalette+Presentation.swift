@@ -141,7 +141,7 @@ extension QuickCommandPalette {
                 selectedID = nil
             }
             showsActions = false
-            if navigation.isRoot && !isSearching { rootPreviewVisible = false; searchScope = .all }
+            if navigation.isRoot && !isSearching { rootPreviewVisible = false }
             // A confirmation is answered, not searched.
             if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
             queryChanged72()
@@ -157,14 +157,23 @@ extension QuickCommandPalette {
             // Esc goes back one level: the Actions panel, the screen (6.7),
             // the query, then the palette.
             if showsActions { showsActions = false; return }
+            if navigation.isRoot && !isSearching && searchScope != .all { selectScope(.all); return }
             switch PaletteSearch.escapeOutcome(query: query, depth: navigation.depth) {
             case .pop: pop()
             case .clearQuery: query = ""
             case .close: close()
             }
         }
-        .onKeyPress(.upArrow) { moveSelection(-1, in: items, selected: selected); return .handled }
-        .onKeyPress(.downArrow) { moveSelection(1, in: items, selected: selected); return .handled }
+        .onKeyPress(.upArrow) {
+            guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+            moveSelection(-1, in: items, selected: selected)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+            moveSelection(1, in: items, selected: selected)
+            return .handled
+        }
         .onKeyPress(.return, phases: .down) { press in
             // 7.36 (§15): a Return that commits Korean (or any marked) input
             // only commits it, on every screen — never the selected row too.
@@ -236,7 +245,7 @@ extension QuickCommandPalette {
     /// The actions popover fits the available height; opening it shouldn't
     /// move the footer away from the pointer.
     var isCompact: Bool {
-        host == .launcher && navigation.isRoot && !isSearching
+        host == .launcher && navigation.isRoot && !isSearching && searchScope == .all
     }
 
     /// Pure: the launcher's drawn height — the search field, six and a half
@@ -251,7 +260,7 @@ extension QuickCommandPalette {
     private func paletteContents(items: [PaletteItem], selected: PaletteItem?, header: RouteHeader?) -> some View {
         VStack(spacing: 0) {
             searchField(count: items.count)
-            if navigation.isRoot && isSearching { scopeStrip }
+            if navigation.isRoot { scopeStrip(count: items.count) }
             AOMDivider()
             if navigation.current == .ai {
                 // 7.0: Raycast's Quick AI — the model on top, then the
@@ -311,7 +320,18 @@ extension QuickCommandPalette {
         } else if let info = item.flatMap(detailInfo) {
             AOMLauncherInfoDetail(info: info)
         } else if navigation.isRoot, let item {
-            if let target = Self.rootWindowTarget(item) {
+            if !item.isDimmed, item.primary.effect == .push(.windowLayouts) {
+                let choices = LauncherLayoutChooser.choices(from: routeItems(.windowLayouts))
+                LauncherLayoutChooser(title: item.title, choices: choices) { id in
+                    guard !showsActions, navigation.isRoot,
+                          (selectedID ?? results.first?.id) == item.id,
+                          choices.contains(where: { $0.id == id }) else { return }
+                    let hadQuery = !query.isEmpty
+                    perform(item.primary, of: item)
+                    guard navigation.current == .windowLayouts else { return }
+                    if hadQuery { pendingSelection = id } else { selectedID = id }
+                }
+            } else if let target = Self.rootWindowTarget(item) {
                 AOMWindowLayoutMiniPreview(normalizedTarget: target, title: item.title, shortcut: item.shortcut)
             } else {
                 AOMLauncherSummaryDetail(info: Self.rootSummary(item, kind: sectionTitle(item.section), query: trimmed))

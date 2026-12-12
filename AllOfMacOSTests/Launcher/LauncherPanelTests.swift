@@ -74,6 +74,45 @@ final class LauncherRoutingTests: XCTestCase {
         }
     }
 
+    func testChooseAppsBeforeTypingShowsRunningCopiesAndThenSearchesInstalledApps() {
+        let here = PaletteApplications.App(name: "RunningExample", url: URL(fileURLWithPath: "/Sample/RunningExample.app"))
+        let installed = PaletteApplications.App(name: "InactiveExample", url: URL(fileURLWithPath: "/Sample/InactiveExample.app"))
+        let apps = [here, installed]
+        let running = Set([here.url.path])
+        XCTAssertEqual(QuickCommandPalette.visibleApps(query: "  ", apps: apps, runningKeys: running), [here])
+        XCTAssertEqual(QuickCommandPalette.visibleApps(query: "Inactive", apps: apps, runningKeys: running), [installed])
+        XCTAssertTrue(QuickCommandPalette.visibleApps(query: "", apps: apps, runningKeys: []).isEmpty)
+    }
+
+    func testResultSubtitleNeverCompetesWithThePreviewOrCompactRows() {
+        for height in [36, 44, 52] {
+            for root in [true, false] {
+                for detail in [true, false] {
+                    for search in [true, false] {
+                        XCTAssertEqual(QuickCommandPalette.stacksResult(isRoot: root, searching: search,
+                                                                    detail: detail, height: CGFloat(height)),
+                                       root && search && !detail && height >= 44)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testLayoutChooserOffersOnlyRealEnabledPositionsForInspection() {
+        typealias Item = QuickCommandPalette.PaletteItem
+        func make(_ id: String, disabled: Bool = false) -> Item {
+            Item(id: id, title: id, subtitle: "", icon: "macwindow", section: .commands,
+                 primary: .init(title: "Apply") { XCTFail("Building the preview cannot apply a layout") },
+                 isDimmed: disabled)
+        }
+        let choices = LauncherLayoutChooser.choices(from: [
+            make("window.right"), make("window.left"), make("window.maximize", disabled: true), make("window.pinFront")
+        ])
+        XCTAssertEqual(choices.map(\.id), ["window.left", "window.right"])
+        XCTAssertEqual(choices.map(\.rect.minX), [0, 0.5])
+    }
+
     func testLauncherLink() {
         XCTAssertEqual(AOMCaptureDeepLink.parse(URL(string: "aom://open-launcher")!), .openLauncher)
         XCTAssertNil(AOMCaptureDeepLink.parse(URL(string: "aom://open-launcher?query=x")!))

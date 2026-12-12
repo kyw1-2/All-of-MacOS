@@ -14,6 +14,26 @@ extension QuickCommandPalette {
             return scopes[(index + (backward ? scopes.count - 1 : 1)) % scopes.count]
         }
 
+        var prompt: String {
+            switch self {
+            case .all: "Search apps, files and commands"
+            case .apps: "Search installed apps"
+            case .commands: "Find a command or setting"
+            case .files: "Search files and folders"
+            case .automations: "Find an automation"
+            }
+        }
+
+        var emptyTitle: String {
+            switch self {
+            case .all: "Nothing here yet"
+            case .apps: "No running apps to show"
+            case .commands: "No commands to show"
+            case .files: "No recent files or favorite folders"
+            case .automations: "No automations in this preset"
+            }
+        }
+
         var symbol: String {
             switch self {
             case .all: "magnifyingglass"
@@ -26,6 +46,7 @@ extension QuickCommandPalette {
     }
 
     func selectScope(_ scope: SearchScope) {
+        guard scope != searchScope else { isFieldFocused = true; return }
         searchScope = scope
         selectedID = nil
         pendingSelection = nil
@@ -36,23 +57,36 @@ extension QuickCommandPalette {
 
     /// Keep the query intact when switching sources. The keyboard shortcut
     /// works with the field editor active, independently of plain Tab’s draft shortcut.
-    var scopeStrip: some View {
-        ViewThatFits(in: .horizontal) {
-            scopeButtons(icons: true)
-            scopeButtons(icons: false)
-            Menu {
-                ForEach(SearchScope.allCases, id: \.self) { scope in
-                    Button { selectScope(scope) } label: { Label(scope.rawValue, systemImage: scope.symbol) }
+    func scopeStrip(count: Int) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            ViewThatFits(in: .horizontal) {
+                scopeButtons(icons: true)
+                scopeButtons(icons: false)
+                Menu {
+                    ForEach(SearchScope.allCases, id: \.self) { scope in
+                        Button { selectScope(scope) } label: { Label(scope.rawValue, systemImage: scope.symbol) }
+                    }
+                } label: {
+                    Label(searchScope.rawValue, systemImage: searchScope.symbol)
                 }
-            } label: {
-                Label(searchScope.rawValue, systemImage: searchScope.symbol)
+                .fixedSize()
             }
-            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help("Change search scope (⌃⇥ or ⌃⇧⇥)")
+            if host == .launcher, AOMLauncherController.shared.panelSize.width >= 660 {
+                if isSearching {
+                    Text(count == 1 ? "1 result" : "\(count) results")
+                        .font(AOMFont.caption.monospacedDigit())
+                        .foregroundStyle(AOMColor.textGuide)
+                        .fixedSize()
+                } else {
+                    AOMCraftKeycap(text: "⌃⇥")
+                        .accessibilityLabel("Control Tab changes the search scope")
+                }
+            }
         }
-        .help("Change search scope (⌃⇥ or ⌃⇧⇥)")
-        .padding(.horizontal, AOMSpace.x3)
+        .padding(.horizontal, AOMSpace.x4)
         .padding(.bottom, AOMSpace.x2)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func scopeButtons(icons: Bool) -> some View {
@@ -67,16 +101,14 @@ extension QuickCommandPalette {
                     .font(AOMFont.callout.weight(active ? .semibold : .regular))
                     .foregroundStyle(active ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
                     .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.tokenHeight)
-                    .background(active ? launcherSelection : Color.clear, in: Capsule())
-                    .contentShape(Capsule())
+                    .frame(minHeight: AOMSize.rowSingle)
+                    .background(active ? launcherSelection : Color.clear,
+                                in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .aomCalmHover(radius: AOMRadius.control)
                 .accessibilityAddTraits(.aomSelected(active, base: .isButton))
-            }
-            if icons {
-                Text("⌃⇥").font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
-                    .padding(.leading, AOMSpace.x1).accessibilityHidden(true)
             }
         }
         .fixedSize()

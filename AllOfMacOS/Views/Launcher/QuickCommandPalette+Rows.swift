@@ -10,8 +10,8 @@ extension QuickCommandPalette {
         // section titles, row icons and the action bar start 16 pt in,
         // and the query lines up with the row titles.
         HStack(spacing: AOMSpace.x2) {
-            Image(systemName: "magnifyingglass")
-                .font(AOMFont.body.weight(.medium))
+            Image(systemName: navigation.isRoot ? searchScope.symbol : "magnifyingglass")
+                .font(AOMFont.command.weight(.medium))
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .frame(width: PaletteMetrics.rowBadge)
                 .accessibilityHidden(true)
@@ -45,8 +45,8 @@ extension QuickCommandPalette {
             }
             // 7.0: the prompt in launcher ink (the system placeholder is too faint over glass).
             let prompt = Text(navigation.current == .ai && !ai.messages.isEmpty ? "Ask a follow-up…"
-                              : navigation.current?.placeholder ?? "Search apps, files and commands")
-                .foregroundStyle(AOMCraftColor.inkSecondary)
+                              : navigation.current?.placeholder ?? searchScope.prompt)
+                .foregroundStyle(AOMColor.textGuide)
             Group {
                 // 7.2.2 (audit B11): a script's password argument is typed
                 // into a secure field and never shown.
@@ -147,7 +147,7 @@ extension QuickCommandPalette {
     /// and a screen never falls back to a web search.
     private var emptyTitle: String {
         switch navigation.current {
-        case nil: return "No results for “\(query)”"
+        case nil: return isSearching ? "No results for “\(query)”" : searchScope.emptyTitle
         case .killApps?: return isSearching ? "No running app matches “\(query)”" : "No app AOM can quit is running"
         case .killProcess?: return screens.processes == nil ? "Reading processes…" : (isSearching ? "No process matches “\(query)”" : "No process to end")
         case .uninstallApps?: return isSearching ? "No installed app matches “\(query)”" : "No app AOM can uninstall"
@@ -187,8 +187,8 @@ extension QuickCommandPalette {
             // The empty state needs a mouse-reachable way out too. 7.12: the
             // way out that fits — Clear Search only when something is typed
             // (an empty Clipboard History offered it with an empty field).
-            if navigation.isRoot && isSearching && searchScope != .all {
-                Button("Search All") { selectScope(.all) }
+            if navigation.isRoot && searchScope != .all {
+                Button(isSearching ? "Search All" : "Show All") { selectScope(.all) }
                     .buttonStyle(.borderless)
                     .padding(.top, AOMSpace.x2)
             } else if isSearching {
@@ -218,10 +218,9 @@ extension QuickCommandPalette {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if showsHeader(at: index, in: items) {
-                            // Sentence case, no tracking (c.2).
                             Text(headerTitle(item, index: index))
-                                .font(AOMFont.caption.weight(.semibold))
-                                .foregroundStyle(AOMCraftColor.inkSecondary)
+                                .font(AOMFont.callout.weight(.semibold))
+                                .foregroundStyle(AOMColor.textGuide)
                                 .padding(.horizontal, AOMSpace.x2)
                                 .padding(.top, index == 0 ? 0 : (browsingRoot ? AOMSpace.x1 : AOMSpace.x3))
                                 .padding(.bottom, browsingRoot ? AOMSpace.x0_5 : AOMSpace.x1)
@@ -265,6 +264,7 @@ extension QuickCommandPalette {
             // this Mac matched; the header says so before offering them.
             return Self.fallbackHeader(leadsResults: index == 0 && isSearching, standard: sectionTitle(.fallback))
         }
+        if !isSearching, searchScope == .apps, !item.isSuggestion { return "Running Apps" }
         return item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }
 
@@ -352,12 +352,12 @@ extension QuickCommandPalette {
                 .frame(width: PaletteMetrics.rowBadge, height: PaletteMetrics.rowBadge)
                 .accessibilityHidden(true)
         } else {
-            // 5.0: every row wears a mark — the destination's own, the hue
-            // of the tool a command belongs to, or its section's hue
-            // (Raycast's coloured command icons).
+            // Let file and application artwork stand out. Only a known
+            // destination carries the same identity colour as its sidebar.
             AOMAppIcon(item.identity ?? AOMIdentity(symbol: item.icon,
                                                     color: Self.commandColor(id: item.id) ?? Self.sectionColor(item.section)),
-                       size: PaletteMetrics.rowBadge, active: !item.isDimmed)
+                       size: PaletteMetrics.rowBadge, active: !item.isDimmed,
+                       style: .glyph, colored: item.section == .navigation && item.identity != nil)
         }
     }
 
@@ -417,6 +417,12 @@ extension QuickCommandPalette {
         browsing ? max(30, rowHeight - AOMSpace.x2) : rowHeight
     }
 
+    /// Compact density and the preview column keep a single title line.
+    /// A regular search has room for a second, aligned path or description.
+    static func stacksResult(isRoot: Bool, searching: Bool, detail: Bool, height: CGFloat) -> Bool {
+        isRoot && searching && !detail && height >= 44
+    }
+
     private func standardRow(_ item: PaletteItem, selected: Bool, quickRun: Int? = nil) -> some View {
         // 7.0: Raycast's neutral selection — the row's colours stay, so the
         // subtitle and keys read the same selected or not.
@@ -430,19 +436,26 @@ extension QuickCommandPalette {
                     .accessibilityHidden(true)
             }
             badge(item, selected: selected)
-            Text(item.title)
-                .font(.body.weight(.medium))
-                .foregroundStyle(destructive ? AOMColor.dangerText : AOMCraftColor.ink)
-                .lineLimit(1)
-                .layoutPriority(1)
-            // Beside a detail pane the row is the title alone (Raycast's List).
-            if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
-                Text(item.visibleSubtitle(for: query))
-                    .font(.callout)
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+            let twoLines = Self.stacksResult(isRoot: navigation.isRoot, searching: isSearching,
+                                             detail: showsDetailPane, height: PaletteMetrics.rowHeight)
+            let layout = twoLines
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
+                : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
+            layout {
+                Text(item.title)
+                    .font(AOMFont.body.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(destructive ? AOMColor.dangerText : AOMCraftColor.ink)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
+                    Text(item.visibleSubtitle(for: query))
+                        .font(twoLines ? AOMFont.caption : AOMFont.callout)
+                        .foregroundStyle(AOMColor.textGuide)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
+            .layoutPriority(1)
             Spacer(minLength: AOMSpace.x2)
             if let accessory = item.accessory {
                 // State such as Off or Protected is more important than a category.
@@ -459,9 +472,10 @@ extension QuickCommandPalette {
             } else if isSearching, navigation.isRoot, !showsDetailPane,
                       item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
                 Text(sectionTitle(item.section))
-                    .font(.subheadline)
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1)
+                    .fixedSize()
             }
             if let quickRun {
                 // 7.2: ⌘ held — ⌘1…⌘9 run these rows (Alfred, Raycast).
