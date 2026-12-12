@@ -44,11 +44,8 @@ extension SettingsSearch {
 
 extension SettingItem {
     func matchesSettingsQuery(_ query: String) -> Bool {
-        let context = [category.title, category.sidebarTitle, group ?? "", SettingsSearch.aliases[id] ?? ""]
-        let terms = query.split(whereSeparator: { $0.isWhitespace || "+/,".contains($0) })
-        guard !terms.isEmpty else { return false }
-        return SettingsSearch.matches(query: terms.joined(separator: " "), title: title, subtitle: subtitle,
-                                      keywords: keywords + context)
+        guard let search = SettingsSearch.Query(query) else { return false }
+        return SettingsSearch.IndexedRow(self).rank(search) != nil
     }
 }
 

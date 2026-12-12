@@ -85,16 +85,7 @@ enum SettingsSearch {
     }
 
     static func sections(in items: [SettingItem], query: String, category: SettingsCategory) -> [SettingsSectionGroup] {
-        if let target = literalShortcutID(query),
-           let item = items.first(where: { $0.id == target && $0.category == .shortcuts }) {
-            return [SettingsSectionGroup(category: .shortcuts, items: [item])]
-        }
-        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let pool = items.filter { searching ? $0.matchesSettingsQuery(query) : $0.category == category }
-        return SettingsCategory.allCases.compactMap { cat in
-            let rows = pool.filter { $0.category == cat }
-            return rows.isEmpty ? nil : SettingsSectionGroup(category: cat, items: rows)
-        }
+        Index(items).sections(query: query, category: category)
     }
 
     /// Every whitespace-separated token must appear in the row's title,
@@ -862,18 +853,18 @@ struct SettingsHubView: View {
 
     /// 7.19 (R09): the catalog is built once per window, not on every body —
     /// each row's view observes its own state, so a cached row stays live.
-    @State private var catalog: [SettingItem] = []
-
-    private var allItems: [SettingItem] {
-        catalog.isEmpty ? SettingsCatalog.items(sheet: $sheet) : catalog
-    }
+    @State private var catalog: SettingsSearch.Index?
+    @State private var searchSelection: SettingsSearchNavigation.Selection?
+    private var searchSelectionID: String? { searchSelection?.rowID(for: query) }
+    @Environment(\.controlActiveState) private var controlActiveState
 
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var visibleSections: [SettingsSectionGroup] {
-        SettingsSearch.sections(in: allItems, query: query, category: category)
+        let index = catalog ?? SettingsSearch.Index(SettingsCatalog.items(sheet: $sheet))
+        return index.sections(query: query, category: category)
     }
 
     /// The category's rows in their groups, in catalog order.
@@ -971,7 +962,7 @@ struct SettingsHubView: View {
                 }
             }
         }
-        .onAppear { if catalog.isEmpty { catalog = SettingsCatalog.items(sheet: $sheet) } }
+        .onAppear { if catalog == nil { catalog = SettingsSearch.Index(SettingsCatalog.items(sheet: $sheet)) } }
         .onAppear {
             // 7.36 (§14): Settings opens where it was left, with its way back
             // to the results. Isolated previews always open on General.
@@ -984,6 +975,9 @@ struct SettingsHubView: View {
         }
         .onChange(of: category) { _, next in storedCategory = next.rawValue }
         .onChange(of: query) { _, next in
+            // A fresh search starts at its best match. Back to Results
+            // explicitly restores the old row instead.
+            if searchSelection?.query != next { searchSelection = nil }
             // A new search replaces the one to go back to.
             if !next.isEmpty, next != returnQuery { setReturn(nil, row: nil) }
         }
@@ -1052,6 +1046,7 @@ struct SettingsHubView: View {
 
     @ViewBuilder
     private var content: some View {
+        let sections = visibleSections
         if !isSearching && category.isDashboard {
             // The panes bring their own 16 pt margins and column, like the rest.
             Group {
@@ -1062,7 +1057,7 @@ struct SettingsHubView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        } else if visibleSections.isEmpty {
+        } else if sections.isEmpty {
             VStack(spacing: AOMSpace.x4) {
                 ContentUnavailableView.search(text: query)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1077,16 +1072,17 @@ struct SettingsHubView: View {
             }
             .frame(maxHeight: .infinity)
         } else {
+            let displayedQuery = query
+            let hits = isSearching ? sections.flatMap(\.items) : []
+            let selected = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID)
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    ForEach(visibleSections) { section in
+                    ForEach(sections) { section in
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
-                            ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
-                                groupView(SettingsSearchPath.title(section.category, group: group.title),
-                                          rows: group.rows, revealCategory: section.category)
-                            }
+                            groupView(SettingsSearchPath.title(section.category, group: section.items.first?.group),
+                                      rows: section.items, revealCategory: section.category, selectedID: selected?.id)
                         } else {
                             ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
                                 groupView(group.title, rows: group.rows)
@@ -1107,13 +1103,27 @@ struct SettingsHubView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.hidden)
+            .background {
+                if isSearching {
+                    // The existing local bridge is scoped to this window,
+                    // excludes sheets and lets marked text keep its keys.
+                    PaletteNavigationKeys(handle: { event in
+                        guard displayedQuery == query else { return false }
+                        return navigateSearch(event, hits: hits, proxy: proxy)
+                    })
+                }
+            }
+            .onChange(of: query) { _, _ in
+                if isSearching, let first = hits.first, searchSelectionID == nil {
+                    proxy.scrollTo(first.id, anchor: .center)
+                }
+            }
             // Isolated previews only: `--aom-preview-scroll-bottom` or
             // `--aom-preview-scroll-fraction` open a long pane part-way down.
             .defaultScrollAnchor(PreviewScrollAnchor.current)
             .onAppear {
                 // Back in the results: the row they were left at.
-                if isSearching, let row = returnRowID {
-                    returnRowID = nil
+                if isSearching, let row = searchSelectionID {
                     DispatchQueue.main.async { proxy.scrollTo(row, anchor: .center) }
                     return
                 }
@@ -1126,6 +1136,25 @@ struct SettingsHubView: View {
             // shortcut arrives. The sidebar search field keeps its identity.
             .id(isSearching ? (SettingsSearch.literalShortcutID(query) ?? "search") : category.id)
         }
+    }
+
+    private func navigateSearch(_ event: NSEvent, hits: [SettingItem], proxy: ScrollViewProxy) -> Bool {
+        guard sheet == nil, isSearching,
+              let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
+              let action = SettingsSearchNavigation.action(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                                                          isRepeat: event.isARepeat, composing: editor.hasMarkedText()),
+              let field = editor.delegate as? NSSearchField, field.currentEditor() === editor,
+              field.window === event.window, editor.string == query else { return false }
+        switch action {
+        case .move(let step):
+            guard let next = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID, step: step) else { return false }
+            searchSelection = .init(query: query, id: next.id)
+            proxy.scrollTo(next.id, anchor: .center)
+        case .reveal:
+            guard let row = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID) else { return false }
+            reveal(row, in: row.category)
+        }
+        return true
     }
 
     /// D31: from a search result to its place — the category in the sidebar,
@@ -1149,20 +1178,21 @@ struct SettingsHubView: View {
     /// toolbar's Back to Results or Esc), at the row it was opened at.
     private func backToResults() {
         guard let saved = returnQuery, !saved.isEmpty else { return }
-        returnRowID = returnRowID ?? revealedRowID
+        searchSelection = returnRowID.map { .init(query: saved, id: $0) }
         query = saved
-        setReturn(nil, row: returnRowID)
+        setReturn(nil, row: nil)
     }
 
     private func setReturn(_ text: String?, row: String?) {
         returnQuery = (text?.isEmpty ?? true) ? nil : text
-        if returnQuery != nil { returnRowID = row }
+        returnRowID = returnQuery == nil ? nil : row
         storedReturnQuery = returnQuery ?? ""
     }
 
     /// e.2: the title above the card in the Section style every main-window
     /// page uses, the rows inside with dividers inset to the title text.
-    private func groupView(_ title: String?, rows: [SettingItem], revealCategory: SettingsCategory? = nil) -> some View {
+    private func groupView(_ title: String?, rows: [SettingItem], revealCategory: SettingsCategory? = nil,
+                           selectedID: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let title {
                 if let revealCategory, let first = rows.first {
@@ -1187,7 +1217,7 @@ struct SettingsHubView: View {
                                 row.content
                                 Button { reveal(row, in: revealCategory) } label: {
                                     Image(systemName: "arrow.right.circle")
-                                        .foregroundStyle(AOMColor.textSecondary)
+                                        .foregroundStyle(row.id == selectedID ? AOMColor.accent : AOMColor.textSecondary)
                                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                                         .contentShape(Rectangle())
                                 }
@@ -1195,8 +1225,12 @@ struct SettingsHubView: View {
                                 .disabled(sheet != nil)
                                 .help("Show \(row.title) in \(revealCategory.title)")
                                 .accessibilityLabel("Show \(row.title) in \(revealCategory.title)")
+                                .accessibilityAddTraits(.aomSelected(row.id == selectedID))
                                 .padding(.trailing, AOMSpace.x1)
                             }
+                            .background(row.id == selectedID
+                                ? AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14)
+                                : Color.clear)
                             .contextMenu {
                                 Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
                                     .disabled(sheet != nil)
@@ -1287,8 +1321,9 @@ struct SettingsHubView: View {
 
 struct SettingsSectionGroup: Identifiable {
     let category: SettingsCategory
-    let items: [SettingItem]
-    var id: String { category.id }
+    var items: [SettingItem]
+    // A ranked search can return to the same pane further down the list.
+    var id: String { category.id + ":" + (items.first?.id ?? "") }
 }
 
 /// Settings window sizes the shared scale does not name.
