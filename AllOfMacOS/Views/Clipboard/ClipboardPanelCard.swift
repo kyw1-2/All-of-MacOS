@@ -66,6 +66,7 @@ struct ClipboardCardView: View, Equatable {
             ? Color.black.opacity(0.85) : Color.white
     }
     private var headerTitle: String {
+        if concealed { return ClipboardSecretDisplay.rowLabel }
         if let text = entry.text {
             return entry.title == Self.automaticTitle(text) ? entry.kind.displayName : entry.title
         }
@@ -159,7 +160,7 @@ struct ClipboardCardView: View, Equatable {
         }
         .onHover { isHovered = $0 }
         .task(id: entry.contentVersion) {
-            if entry.text != nil {
+            if entry.kind == .text, entry.text != nil {
                 // UTF-16 counting is linear for native non-ASCII strings.
                 // A large Korean clip must not block the key/scroll loop.
                 let content = await ClipboardPreviewCache.shared.content(for: entry)
@@ -169,7 +170,7 @@ struct ClipboardCardView: View, Equatable {
         }
         .task(id: entry.contentVersion) {
             guard let data = entry.imageData else { imagePreview = nil; return }
-            let preview = await ClipboardThumbnailCache.shared.preview(id: entry.id, revision: entry.contentVersion, data: data)
+            let preview = await ClipboardThumbnailCache.shared.cancellablePreview(id: entry.id, revision: entry.contentVersion, data: data)
             guard !Task.isCancelled else { return }
             imagePreview = preview
         }
@@ -217,7 +218,7 @@ struct ClipboardCardView: View, Equatable {
                 TimelineView(.everyMinute) { context in
                     Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
                          + Self.lifetimeSuffix(entry, now: context.date))
-                        .font(compact ? Font.caption : AOMFont.callout).opacity(0.85).lineLimit(1)
+                        .font(compact ? Font.caption : AOMFont.callout).lineLimit(1)
                 }
             }
             .padding(.leading, AOMSpace.x3)
@@ -278,7 +279,7 @@ struct ClipboardCardView: View, Equatable {
             } else if ![.color, .image, .link].contains(entry.kind) {
                 HStack(spacing: AOMSpace.x1) {
                     Spacer(minLength: 0)
-                    Text(metadataLabel).font(compact ? AOMFont.badge : AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(metadataLabel).font(compact ? AOMFont.caption : AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                         .truncationMode(entry.kind == .file ? .head : .tail)
                     if entry.kind != .image { Spacer(minLength: 0) }
                     if isHovered && entry.kind != .image {
@@ -310,6 +311,7 @@ struct ClipboardCardView: View, Equatable {
     }
 
     private var metadataLabel: String {
+        if concealed { return "Hidden" }
         if entry.kind == .image { return imagePreview?.dimensions ?? "Image" }
         if entry.kind == .file {
             return entry.fileURLs.count == 1 ? Self.abbreviatedPath(entry.fileURLs[0]) : "\(entry.fileURLs.count) files"
@@ -323,7 +325,7 @@ struct ClipboardCardView: View, Equatable {
     @ViewBuilder
     private var previewContent: some View {
         if concealed {
-            ClipboardConcealedContent(compact: compact || side < 150, length: entry.text?.count) {
+            ClipboardConcealedContent(compact: compact || side < 150, length: entry.text?.prefix(24).count) {
                 state.revealedSecrets.insert(entry.id)
             }
         } else if compact && side < 150 {
@@ -444,7 +446,8 @@ struct ClipboardCardView: View, Equatable {
     }
 
     func beginTitleEdit() {
-        editedTitle = entry.title
+        // Renaming must not reveal an automatic title derived from the secret.
+        editedTitle = concealed ? "" : entry.title
         isEditingTitle = true
         state.editingTitleID = entry.id
         titleFocused = true

@@ -22,6 +22,7 @@ struct ClipboardPanelView: View {
     private var sources: [ClipboardStore.AppSource] { store.availableAppSources }
 
     var body: some View {
+        let results = entries
         VStack(spacing: 0) {
             PastePanelResizeGrip()
                 .frame(height: 4)
@@ -53,7 +54,7 @@ struct ClipboardPanelView: View {
                     .padding(.horizontal, Self.shelfInset)
                     .padding(.bottom, AOMSpace.x1)
             }
-            carouselContent
+            carouselContent(results)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Messages float over the shelf instead of pushing the cards up, and
@@ -147,7 +148,7 @@ struct ClipboardPanelView: View {
         .onChange(of: state.kind) { _, _ in state.clearSelection() }
         .onChange(of: state.source) { _, _ in state.clearSelection() }
         .onChange(of: state.recentDays) { _, _ in state.clearSelection() }
-        .onChange(of: entries.map(\.id)) { _, ids in
+        .onChange(of: state.displayedIDs) { _, ids in
             let visible = Set(ids)
             let selection = state.selected.intersection(visible)
             if state.selected != selection { state.selected = selection }
@@ -722,9 +723,14 @@ struct ClipboardPanelView: View {
 
     // MARK: - Resizable timeline / automatic compact mode
 
-    private var carouselContent: some View {
+    /// Stable identity for reordering without an eager array of every clip and its index.
+    private struct ShelfPosition: Identifiable {
+        let index: Int
+        let id: UUID
+    }
+
+    private func carouselContent(_ entries: [ClipboardEntry]) -> some View {
         GeometryReader { geometry in
-            let _ = entries // Start a pending search before choosing its progress state.
             let compact = geometry.size.height < 205
             let cardSide = min(240, max(100, geometry.size.height - (compact ? AOMSpace.x6 : AOMSpace.x10 + AOMSpace.x1)))
             Group {
@@ -750,7 +756,10 @@ struct ClipboardPanelView: View {
                             .multilineTextAlignment(.center)
                         // One quiet action per state: fix a broken store, or
                         // resume recording; a merely empty history stays text-only.
-                        if !store.isLoading && !isFiltering && state.board == nil {
+                        if isFiltering {
+                            Button("Clear Filters") { state.clearLibraryFilters() }
+                                .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                        } else if !store.isLoading && state.board == nil {
                             if store.storageStatus == .transientFailure {
                                 Button("Try Again") { Task { await store.recoverStorage() } }
                                     .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
@@ -765,9 +774,9 @@ struct ClipboardPanelView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    let entries = self.entries
+                    let positions = entries.indices.lazy.map { ShelfPosition(index: $0, id: entries[$0].id) }
                     let spacing: CGFloat = compact ? AOMSpace.x3 - AOMSpace.x0_5 : AOMSpace.x3 + AOMSpace.x0_5
-                    let quickIDs = state.quickPasteIDs(in: store)
+                    let quickIDs = state.commandHeld ? state.quickPasteIDs(in: store) : []
                     let suggested = Set(state.suggestedIDs)
                     let boards = store.boards
                     let linkCards = preferences.networkPreviews && preferences.linkCards
@@ -776,7 +785,9 @@ struct ClipboardPanelView: View {
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: spacing) {
-                                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                ForEach(positions) { item in
+                                    let index = item.index
+                                    let entry = entries[index]
                                     ClipboardCardView(entry: entry, revision: store.revision, number: index + 1,
                                                       compact: compact, side: cardSide,
                                                       isSelected: state.selected.contains(entry.id),
@@ -804,7 +815,7 @@ struct ClipboardPanelView: View {
                         }
                         .coordinateSpace(name: "clipboardViewport")
                         .modifier(ClipboardVisibleRangeTracker(
-                            ids: entries.map(\.id), pitch: cardSide + spacing, side: cardSide,
+                            ids: state.displayedIDs, pitch: cardSide + spacing, side: cardSide,
                             inset: Self.shelfInset, viewportWidth: geometry.size.width, state: state))
                         .scrollIndicators(.hidden)
                         .background(NativeScrollChrome(.hidden))

@@ -126,7 +126,13 @@ final class ClipboardPanelState: ObservableObject {
         let source: String?, board: UUID?, recentDays: Int, day: Date, suggested: [UUID]
         let concealSecrets: Bool, revealedSecrets: Set<UUID>
     }
-    private var resultsCache: (key: ResultsKey, value: [ClipboardEntry])?
+    private var resultsCache: (key: ResultsKey, value: [ClipboardEntry])? {
+        didSet { cachedIDs = resultsCache?.value.map(\.id) ?? [] }
+    }
+    // Share the ordered identities with both views. Rebuilding them on every
+    // selection, scroll or modifier change copied the entire history.
+    private var cachedIDs: [UUID] = []
+    var displayedIDs: [UUID] { isSearchPending ? [] : cachedIDs }
 
     /// A query, or a filter chosen while the search is open.
     var isSearching: Bool {
@@ -192,7 +198,7 @@ final class ClipboardPanelState: ObservableObject {
         let range = Self.dateRange(for: recentDays)
         var value = store.filtered(query: query, kind: kind, source: source,
                                    board: key.board, since: range.since)
-            .filter { range.before == nil || $0.lastCopiedAt < range.before! }
+        if let before = range.before { value.removeAll { $0.lastCopiedAt >= before } }
         if !suggestedIDs.isEmpty, board == nil, query.isEmpty, kind == nil, source == nil, recentDays == 0 {
             value = Self.promoting(suggestedIDs, in: value)
         }
