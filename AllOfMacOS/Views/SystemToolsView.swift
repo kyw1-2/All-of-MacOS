@@ -52,8 +52,8 @@ struct SystemToolsView: View {
             if let result = model.lastResult {
                 lastResultStrip(result)
             } else {
-                AOMPageHeader("Maintenance and quick fixes", subtitle: "Check this Mac or find a tool by name.",
-                              help: "Star a tool to keep it at the top.") {
+                // 7.46: a noun for the title; the explanation sits behind ⓘ.
+                AOMPageHeader("Maintenance", help: "Check this Mac or find a tool by name. Star a tool to keep it at the top.") {
                     Button { AOMSetupRoute.stats.open() } label: {
                         Label("Menu Bar Stats", systemImage: "cpu")
                     }
@@ -211,9 +211,11 @@ struct SystemToolsView: View {
 
     // MARK: - Pieces
 
+    /// 7.46: each tool is an object of its own (a tile with its live reading
+    /// and one action), not a row inside one card.
     private func grid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x1)],
-                  alignment: .leading, spacing: 0) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x2)],
+                  alignment: .leading, spacing: AOMSpace.x2) {
             ForEach(tools) { info in
                 SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
@@ -221,8 +223,6 @@ struct SystemToolsView: View {
                                dropApp: info.id == .uninstall ? { model.reviewUninstall($0) } : nil)
             }
         }
-        .padding(AOMSpace.x1)
-        .aomCard(padding: 0)
     }
 
     private func toggleGrid(_ tools: [SystemToolInfo]) -> some View {

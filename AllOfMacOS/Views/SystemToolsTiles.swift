@@ -33,9 +33,9 @@ private struct SystemTileButtonBody: View {
 
 // MARK: - Tool tiles
 
-/// A compact command: a monochrome glyph, the name, the value when
-/// there is one, and a chevron for tools that open a sheet. One row tall, a
-/// row of its section's frosted pane rather than a box of its own.
+/// 7.46 (Paste's and CleanShot's objects): a tool as a tile of its own — a
+/// monochrome glyph, the name, its live reading in words, and one action at
+/// the foot ("Run", "Open…", "Choose…"). Favourites show a star at the top.
 struct SystemToolTile: View {
     let info: SystemToolInfo
     let state: SystemToolState?
@@ -49,72 +49,79 @@ struct SystemToolTile: View {
     @State private var dropTargeted = false
     @State private var hovering = false
 
+    private var actionTitle: String {
+        if dropApp != nil { return "Choose…" }
+        return info.kind == .sheet ? "Open…" : "Run"
+    }
+
+    /// The live reading in words. A tool with no reading says what it takes,
+    /// and while an app hovers over a drop target it says so.
+    private var reading: String? {
+        if isRunning { return "Working…" }
+        if let state { return state.text }
+        if dropApp != nil { return dropTargeted ? "Release to review it" : "Drop an app here" }
+        return nil
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: run) {
-                HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-                    Image(systemName: info.symbol)
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .frame(width: AOMIcon.hitArea)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text(info.title)
-                            .font(AOMFont.body.weight(.medium))
-                            .foregroundStyle(AOMColor.text)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let state, !isRunning {
-                            Text(state.text).font(AOMFont.caption)
-                                .foregroundStyle(state.tone == .success ? AOMColor.successText : AOMColor.textSecondary)
-                                .lineLimit(1)
-                        } else if dropApp != nil, !isRunning {
-                            // 7.23 (DeepSeek design reference §2.4, AppCleaner): the drop is said, short, with the verb bold.
-                            Text(dropTargeted ? "Release to review it" : "**Drop** an app here, or click to choose")
-                                .font(AOMFont.caption)
-                                .foregroundStyle(dropTargeted ? AOMColor.accent : AOMColor.textSecondary)
-                                .lineLimit(1)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    if isRunning { ProgressView().controlSize(.small) }
-                    if info.kind == .sheet {
-                        Image(systemName: "ellipsis")
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textTertiary)
-                            .accessibilityHidden(true)
-                    }
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                Image(systemName: info.symbol)
+                    .font(AOMFont.headline)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Button(action: toggleFavorite) {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(isFavorite ? AOMColor.accent : AOMColor.textSecondary)
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
                 }
-                .padding(.horizontal, AOMSpace.rowInset)
-                .padding(.vertical, AOMSpace.x1)
-                .frame(maxWidth: .infinity, minHeight: state == nil && dropApp == nil ? AOMSize.rowStandard : AOMSize.rowDetail, alignment: .leading)
+                .buttonStyle(.plain)
+                .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                .accessibilityLabel("\(isFavorite ? "Unfavorite" : "Favorite") \(info.title)")
+                // Shown while the tile is hovered or when it is a favourite.
+                .opacity(isFavorite || hovering ? 1 : 0)
             }
-            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))
-            .disabled(isRunning)
-            .help(info.help)
-            .contextMenu {
-                Button("Run") { run() }.disabled(isRunning)
-                Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: toggleFavorite)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(info.title)
+                    .font(AOMFont.headline)
+                    .foregroundStyle(AOMColor.text)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let reading {
+                    Text(reading)
+                        .font(AOMFont.callout)
+                        .foregroundStyle(state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .aomDropTarget(dropTargeted, radius: AOMRadius.well)
-            .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))
-            .accessibilityLabel(info.title)
-            .accessibilityValue(isRunning ? "Running" : (state?.text ?? ""))
-            .accessibilityHint(info.help)
-            .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
-            Button(action: toggleFavorite) {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .foregroundStyle(isFavorite ? AOMColor.accent : AOMColor.textSecondary)
-                    .frame(width: AOMSize.rowStandard, height: AOMSize.rowStandard)
-                    .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                if isRunning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(actionTitle, action: run)
+                        .controlSize(.small)
+                        .help(info.help)
+                        .accessibilityHint(info.help)
+                }
             }
-            .buttonStyle(.plain)
-            .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
-            .accessibilityLabel("\(isFavorite ? "Unfavorite" : "Favorite") \(info.title)")
-            // Shown while the row is hovered or when it is a favourite
-            // (Raycast's favourite stars), so a page of rows is not a column of stars.
-            .opacity(isFavorite || hovering ? 1 : 0)
         }
+        .padding(AOMSpace.x3)
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .aomObjectCard()
+        .aomDropTarget(dropTargeted, radius: AOMRadius.object)
+        .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Run") { run() }.disabled(isRunning)
+            Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: toggleFavorite)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
     }
 }
 
@@ -275,16 +282,22 @@ struct SystemStatusStrip: View {
     /// gap at the end, no truncated values); a wrapping grid otherwise.
     var body: some View {
         let figures = figures
+        // 7.46: one soft group, its figures divided by hairlines; no card per figure.
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.tileGap) {
-                ForEach(figures) { figure in
+            HStack(spacing: 0) {
+                ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
+                    if index > 0 { AOMDivider(axis: .vertical) }
                     cell(figure).frame(minWidth: 132, maxWidth: .infinity)
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: AOMSpace.tileGap)], alignment: .leading,
-                      spacing: AOMSpace.tileGap) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: AOMSpace.x1)], alignment: .leading,
+                      spacing: AOMSpace.x1) {
                 ForEach(figures) { figure in cell(figure) }
             }
+        }
+        .padding(AOMSpace.x1)
+        .background {
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
         }
     }
 
@@ -311,7 +324,7 @@ struct SystemStatusStrip: View {
                 .help(figure.title)
                 .accessibilityLabel("\(figure.title), \(figure.value)")
         } else {
-            content.aomCard(padding: 0)
+            content
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(figure.title), \(figure.value)")
         }
