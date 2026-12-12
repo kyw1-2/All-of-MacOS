@@ -19,8 +19,10 @@ These are acceptance targets, not recorded passes.
    cards at minimum size; five columns and all fifteen at wide size.
    No cut-off footer or age. List and Gallery are directly visible; the
    previous layout preference wins. No new default written on launch.
-2. **C2 Selection.** Select a middle card. Preview, Add to Paste Stack
-   and Copy replace the keyboard hints without moving the board. Arrow
+2. **C2 Selection.** Select a middle card. Exactly one bottom strip
+   replaces the keyboard hints. Check one title, Copy (⌘↩), Preview,
+   Add to Paste Stack and More (including Copy as Plain Text). List
+   places Plain Text directly and does not add another Preview button. Arrow
    pitch follows a resize; Esc deselects. Space, Return, keyboard-only Tab
    and VoiceOver lead to the same selected item. Queuing cannot enable
    collection, global ⌘V or paste.
