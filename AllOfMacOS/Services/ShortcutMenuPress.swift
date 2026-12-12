@@ -84,7 +84,8 @@ enum ShortcutMenuPress {
 
     /// Chooses a menu command in the front app when a text field has focus.
     /// Bounded depth, work and AX timeout; no menu expansion or UI mutation.
-    static func pressIfTyping(keyCode: UInt16, flags: NSEvent.ModifierFlags, expectedPID: pid_t? = nil) -> Bool {
+    static func pressIfTyping(keyCode: UInt16, flags: NSEvent.ModifierFlags, expectedPID: pid_t? = nil,
+                              canPress: () -> Bool = { true }) -> Bool {
         guard AXIsProcessTrusted(), let modifiers = menuModifiers(flags), let character = character(for: keyCode),
               let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
@@ -110,7 +111,7 @@ enum ShortcutMenuPress {
             AXUIElementSetMessagingTimeout(cached, 0.08)
             if (attribute(cached, kAXEnabledAttribute) as? Bool) == true,
                NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier,
-               AXUIElementPerformAction(cached, kAXPressAction as CFString) == .success {
+               canPress(), AXUIElementPerformAction(cached, kAXPressAction as CFString) == .success {
                 return true
             }
             MenuItemCache.shared.forget(cacheKey)
@@ -126,7 +127,7 @@ enum ShortcutMenuPress {
                        cmdModifiers: (attribute(node, "AXMenuItemCmdModifiers") as? NSNumber)?.intValue,
                        character: character, modifiers: modifiers),
                (attribute(node, kAXEnabledAttribute) as? Bool) == true,
-               NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier {
+               NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier, canPress() {
                 let pressed = AXUIElementPerformAction(node, kAXPressAction as CFString) == .success
                 if pressed { MenuItemCache.shared.store(node, for: cacheKey, now: ProcessInfo.processInfo.systemUptime) }
                 return pressed

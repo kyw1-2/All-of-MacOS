@@ -8,7 +8,7 @@ import Carbon.HIToolbox
 /// macOS delivers a side-button press to the app under the pointer, which
 /// ignores it unless it handles "other mouse" buttons itself (browsers and
 /// JetBrains IDEs do; Finder, VS Code, Xcode, Slack and most others don't).
-/// AOM looks up the window under the pointer once (`CGWindowListCopyWindowInfo`),
+/// AOM records the window under the pointer (`CGWindowListCopyWindowInfo`),
 /// and for an app on the list below sends that app's own Back/Forward keys to
 /// its process, swallowing the click. Apps that handle the buttons, apps not
 /// on the list and the desktop get the click untouched,
@@ -75,7 +75,7 @@ enum MouseNavigationAssist {
     }
 
     /// Called on a side-button press (3 or 4) with no modifiers and no user
-    /// trigger for that button. True when AOM sent the app's keys and the
+    /// trigger for that button. True when AOM accepted the press and the
     /// click (and its release) must be swallowed.
     static func handle(button: Int, at point: CGPoint) -> Bool {
         // 7.46: not refused while Secure Input is on — it is global, so a
@@ -83,41 +83,33 @@ enum MouseNavigationAssist {
         guard isEnabled, (3...4).contains(button),
               // 7.46: the same window rule as the triggers (AOM's own windows
               // on top keep the click; a window beneath them is not the target).
-              let pid = PointerNavigationTarget.ownerPID(at: point),
-              let app = NSRunningApplication(processIdentifier: pid),
+              let owner = PointerNavigationTarget.owner(at: point),
+              let app = NSRunningApplication(processIdentifier: owner.pid),
               case .keys(let keys) = policy(for: app.bundleIdentifier) else { return false }
         let stroke = button == 3 ? keys.back : keys.forward
-        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-        GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")"
-                                           + (frontmost ? "" : " (under the pointer)"), level: .action)
-        if frontmost {
-            send(key: stroke.key, flags: stroke.flags, to: nil)
-        } else {
-            // 7.46: raise the pointer's window before the keys, as the triggers
-            // do (ActionExecutor). Keys posted to a background process reached
-            // no key window, so Back did nothing in an app beside the front one.
-            // The click is already swallowed; the keys follow once the app is in front.
-            DispatchQueue.global(qos: .userInitiated).async {
-                guard let target = PointerNavigationTarget.resolve(at: point), target.pid == pid else {
-                    send(key: stroke.key, flags: stroke.flags, to: pid); return
-                }
-                PointerNavigationTarget.bringForward(target) { front in
-                    send(key: stroke.key, flags: stroke.flags, to: front ? nil : pid)
-                }
+        // The front app may have several windows. Resolve and verify the
+        // actual one off the event tap even if its process is already in front.
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let target = PointerNavigationTarget.resolve(at: point), target.owner == owner else { return }
+            PointerNavigationTarget.bringForward(target) { ready in
+                guard ready, target.isFocused() else { return }
+                send(key: stroke.key, flags: stroke.flags, to: target.pid)
+                GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")",
+                                                   level: .action)
             }
         }
         return true
     }
 
-    /// Posts the keystroke to the session (front app) or straight to a
-    /// background app's process, tagged so AOM's own taps ignore it.
-    private static func send(key: UInt16, flags: CGEventFlags, to pid: pid_t?) {
+    /// Pin both halves of the stroke to the verified PID. Never fall back to
+    /// global delivery if another app takes focus during dispatch.
+    private static func send(key: UInt16, flags: CGEventFlags, to pid: pid_t) {
         let source = CGEventSource(stateID: .privateState)
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
-            if let pid { event.postToPid(pid) } else { event.post(tap: .cgSessionEventTap) }
+            event.postToPid(pid)
         }
     }
 }

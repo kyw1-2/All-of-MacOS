@@ -908,24 +908,44 @@ class ActionExecutor {
             // side button of a mouse does in a browser — not on the app that
             // happened to be in front (the chat window beside the browser, a
             // pinned KakaoTalk the cursor crossed).
-            let point = CGEvent(source: nil)?.location ?? .zero
+            guard let point = CGEvent(source: nil)?.location,
+                  let owner = PointerNavigationTarget.owner(at: point) else { completion(false); return }
             navigationMenuQueue.async {
                 let target = PointerNavigationTarget.resolve(at: point)
                 DispatchQueue.main.async {
-                    guard !isCancelled() else { completion(false); return }
-                    guard let target, target.needsFocus else {
-                        sendNavigationToFront(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion); return
-                    }
-                    PointerNavigationTarget.bringForward(target) { front in
-                        guard !isCancelled() else { completion(false); return }
-                        if front {
-                            sendNavigationToFront(keyCode: keyCode, flags: flags, isCancelled: isCancelled, completion: completion)
-                        } else {
-                            // The app would not come forward in time: its process gets the keys.
-                            completion(sendViaCGEvent(keyCode: keyCode, flags: flags, tapPoint: .cgSessionEventTap,
-                                                      label: "navigation→pid", pid: target.pid))
+                    guard !isCancelled(), let target, target.owner == owner else { completion(false); return }
+                    PointerNavigationTarget.bringForward(target) { ready in
+                        DispatchQueue.main.async {
+                            guard ready, !isCancelled() else { completion(false); return }
+                            sendPointerNavigation(to: target, keyCode: keyCode, flags: flags,
+                                                  isCancelled: isCancelled, completion: completion)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Keep the resolved window across the menu lookup. A menu may take time to
+    /// enumerate; if focus changed, neither a menu action nor a fallback key is safe.
+    private static func sendPointerNavigation(to target: PointerNavigationTarget, keyCode: UInt16,
+                                              flags: NSEvent.ModifierFlags, isCancelled: @escaping () -> Bool,
+                                              completion: @escaping (Bool) -> Void) {
+        navigationMenuQueue.async {
+            var lostFocus = false
+            let pressed = ShortcutMenuPress.pressIfTyping(keyCode: keyCode, flags: flags, expectedPID: target.pid) {
+                if !target.isFocused() { lostFocus = true }
+                return !lostFocus
+            }
+            let cancelledByFocus = lostFocus
+            DispatchQueue.main.async {
+                if pressed { completion(true); return }
+                guard !cancelledByFocus, !isCancelled() else { completion(false); return }
+                navigationMenuQueue.async {
+                    let sent = target.isFocused() && sendViaCGEvent(keyCode: keyCode, flags: flags,
+                                                                  tapPoint: .cgSessionEventTap,
+                                                                  label: "pointer-navigation", pid: target.pid)
+                    DispatchQueue.main.async { completion(sent) }
                 }
             }
         }

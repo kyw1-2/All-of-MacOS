@@ -122,7 +122,7 @@ final class AOM746AuditInputTests: XCTestCase {
         let assist = try source("AllOfMacOS/Services/MouseNavigationAssist.swift")
         XCTAssertFalse(assist.contains("static func ownerPID(at point: CGPoint)"),
                        "a second window walk let the app beneath AOM's own window take the click's Back")
-        XCTAssertTrue(assist.contains("PointerNavigationTarget.ownerPID(at: point)"))
+        XCTAssertTrue(assist.contains("PointerNavigationTarget.owner(at: point)"))
     }
 
     func testMouseNavigationAssistRaisesTheWindowBeforeItsKeys() throws {

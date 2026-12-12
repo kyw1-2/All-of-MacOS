@@ -8,32 +8,40 @@ import ApplicationServices
 /// with the chat app focused beside a browser, or a pinned KakaoTalk the
 /// cursor had crossed, the side button did nothing where the user pointed.
 struct PointerNavigationTarget {
-    let pid: pid_t
-    let window: AXUIElement?
-    /// False when the pointer's window already is the front app's focused window.
-    let needsFocus: Bool
+    struct Owner: Equatable {
+        let pid: pid_t
+        let number: CGWindowID
+        let frontPID: pid_t
+
+        /// A new third app took focus after the press. Do not steal it back.
+        func canActivate(from current: pid_t?) -> Bool {
+            current == frontPID || current == pid
+        }
+    }
+
+    let owner: Owner
+    var pid: pid_t { owner.pid }
+    let window: AXUIElement
 
     private static let queue = DispatchQueue(label: "com.kyw.allofmacos.pointer-navigation", qos: .userInitiated)
 
-    /// Off the main thread. Nil over the desktop, the Dock, the menu bar and
-    /// AOM's own windows (a pin, a panel): those leave the keys to the front app.
+    /// Off the main thread. A missing window is not permission to send a key to
+    /// the front app. Reject a different window occupying the same point, too.
     static func resolve(at point: CGPoint) -> PointerNavigationTarget? {
-        guard AXIsProcessTrusted(), let pid = ownerPID(at: point) else { return nil }
-        let app = AXUIElementCreateApplication(pid)
+        guard AXIsProcessTrusted(), let owner = Self.owner(at: point) else { return nil }
+        let app = AXUIElementCreateApplication(owner.pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
-        let window = windowElement(in: app, at: point)
-        var focused: CFTypeRef?
-        let focusedWindow: AXUIElement? = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused) == .success
-            ? axElement(focused) : nil
-        let sameWindow = window.map { mine in focusedWindow.map { CFEqual(mine, $0) } ?? false } ?? true
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        return PointerNavigationTarget(pid: pid, window: window, needsFocus: front != pid || !sameWindow)
+        var windowPID: pid_t = 0
+        guard let window = windowElement(in: app, at: point),
+              AXUIElementGetPid(window, &windowPID) == .success, windowPID == owner.pid,
+              Self.owner(at: point) == owner else { return nil }
+        return PointerNavigationTarget(owner: owner, window: window)
     }
 
     /// The app of the topmost normal window under `point` (global, top-left
     /// origin). Overlays of other apps above normal windows are looked through;
     /// AOM's own window on top means the pointer is on AOM (nil).
-    static func ownerPID(at point: CGPoint) -> pid_t? {
+    static func owner(at point: CGPoint) -> Owner? {
         let own = ProcessInfo.processInfo.processIdentifier
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return nil }
@@ -42,7 +50,12 @@ struct PointerNavigationTarget {
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
             let layer = window[kCGWindowLayer as String] as? Int ?? 0
-            if let decision = decide(layer: layer, isOwn: pid == own) { return decision ? pid : nil }
+            if let decision = decide(layer: layer, isOwn: pid == own) {
+                guard decision, let number = window[kCGWindowNumber as String] as? CGWindowID,
+                      number != kCGNullWindowID,
+                      let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+                return Owner(pid: pid, number: number, frontPID: frontPID)
+            }
         }
         return nil
     }
@@ -79,34 +92,55 @@ struct PointerNavigationTarget {
         return (value as! AXUIElement) // swiftlint:disable:this force_cast
     }
 
-    /// Raises the window and brings its app forward, then reports on the main
-    /// queue whether the app is in front (at most ~0.35 s).
+    /// Check the front process on both sides of the potentially blocking AX
+    /// request. PID equality alone cannot distinguish two documents in one app.
+    static func focusMatches(pid: pid_t, frontPID: () -> pid_t?, focusedWindowMatches: () -> Bool) -> Bool {
+        frontPID() == pid && focusedWindowMatches() && frontPID() == pid
+    }
+
+    /// Only call on a worker queue. Unknown or unavailable focus fails closed.
+    func isFocused() -> Bool {
+        Self.focusMatches(pid: pid, frontPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier }) {
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 0.08)
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
+                  let focused = Self.axElement(value) else { return false }
+            return CFEqual(window, focused)
+        }
+    }
+
+    /// Completion runs on the worker queue. A successful raise merely starts a
+    /// bounded wait; only the exact focused AX window authorizes delivery.
     static func bringForward(_ target: PointerNavigationTarget, completion: @escaping (Bool) -> Void) {
         queue.async {
-            let app = AXUIElementCreateApplication(target.pid)
-            AXUIElementSetMessagingTimeout(app, 0.1)
-            if let window = target.window {
-                AXUIElementSetMessagingTimeout(window, 0.1)
-                AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            if target.isFocused() { completion(true); return }
+            guard target.owner.canActivate(from: NSWorkspace.shared.frontmostApplication?.processIdentifier) else {
+                completion(false); return
             }
-            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-            DispatchQueue.main.async {
-                if NSWorkspace.shared.frontmostApplication?.processIdentifier != target.pid {
-                    _ = NSRunningApplication(processIdentifier: target.pid)?.activate(options: [])
-                }
-                let deadline = ProcessInfo.processInfo.systemUptime + 0.35
-                func check() {
-                    if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid {
-                        // One more turn so the raised window is key when the keys land.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { completion(true) }
-                    } else if ProcessInfo.processInfo.systemUptime >= deadline {
-                        completion(false)
-                    } else {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { check() }
-                    }
-                }
+            AXUIElementSetMessagingTimeout(target.window, 0.1)
+            guard AXUIElementPerformAction(target.window, kAXRaiseAction as CFString) == .success else {
+                completion(false); return
+            }
+            AXUIElementSetAttributeValue(target.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.35
+            func check() {
+                guard ProcessInfo.processInfo.systemUptime < deadline,
+                      target.owner.canActivate(from: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+                else { completion(false); return }
+                if target.isFocused() { completion(true); return }
+                queue.asyncAfter(deadline: .now() + 0.015) { check() }
+            }
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid {
                 check()
+            } else {
+                DispatchQueue.main.async {
+                    guard target.owner.canActivate(from: NSWorkspace.shared.frontmostApplication?.processIdentifier) else {
+                        queue.async { completion(false) }; return
+                    }
+                    _ = NSRunningApplication(processIdentifier: target.pid)?.activate(options: [])
+                    queue.async { check() }
+                }
             }
         }
     }
