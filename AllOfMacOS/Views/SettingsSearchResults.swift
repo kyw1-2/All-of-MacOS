@@ -22,6 +22,12 @@ extension SettingsSearch {
         private let keywords: String
         private let path: String
 
+        private static let controlNames: [String: Set<String>] = [
+            "launcherShortcut": ["런처", "런치바", "실행기", "launcher", "launchbar", "런처 단축키", "런치바 단축키"],
+            "quickEntryShortcut": ["빠른 입력", "빠른입력", "빠른 메모", "퀵엔트리"],
+            "shortcutRecorder": ["캡처 단축키", "캡쳐 단축키", "스크린샷 단축키"]
+        ]
+
         init(_ item: SettingItem) {
             self.item = item
             title = item.title.lowercased()
@@ -41,6 +47,12 @@ extension SettingsSearch {
                 else if path.contains(word) { score += 2 }
                 else if subtitle.contains(word) { score += 1 }
                 else { return nil }
+            }
+            // A named control comes before a passing reference to it
+            // (launcher before its theme, capture keys before save options).
+            // Exact English titles still win; do not hide other matches.
+            if Self.controlNames[item.id]?.contains(query.phrase) == true {
+                return (2, score + 1)
             }
             let tier = title == query.phrase ? 3 : title.hasPrefix(query.phrase) ? 2 : title.contains(query.phrase) ? 1 : 0
             return (tier, score)
@@ -123,6 +135,13 @@ enum SettingsSearchNavigation {
     }
 
     enum Action: Equatable { case move(Int), reveal }
+    enum Escape: Equatable { case results, clear }
+
+    static func escape(searching: Bool, hasReturn: Bool, blocked: Bool) -> Escape? {
+        guard !blocked else { return nil }
+        if searching { return .clear }
+        return hasReturn ? .results : nil
+    }
 
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
                        isRepeat: Bool, composing: Bool) -> Action? {

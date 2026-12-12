@@ -10,6 +10,8 @@ import Carbon.HIToolbox
 struct ShortcutsSettingsView: View {
     /// The page header; Settings' own pane header names the page there.
     var showsBanner = true
+    var visit: ShortcutSettingsDestination.Visit?
+    @State private var confirmingCaptureReset = false
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @State private var recordingAction: CaptureShortcutAction? = nil
     @State private var eventMonitor: Any? = nil
@@ -28,10 +30,22 @@ struct ShortcutsSettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            shortcutsList
+                .onAppear {
+                    if let destination = visit?.destination {
+                        DispatchQueue.main.async { proxy.scrollTo(destination, anchor: .center) }
+                    }
+                }
+        }
+        .onDisappear { stopRecording() }
+    }
+
+    private var shortcutsList: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 if showsBanner { headerBanner }
-                LauncherShortcutSettings()
+                LauncherShortcutSettings(visit: visit)
 
                 // Restore sits on the first section's title row, the recorder
                 // tips under the last card; no separate Defaults card.
@@ -43,7 +57,11 @@ struct ShortcutsSettingsView: View {
                                    if group.name == groups.first?.name { restoreDefaultsLink }
                                }) {
                         ForEach(group.actions) { action in
-                            shortcutRow(for: action)
+                            if action == .captureArea {
+                                shortcutRow(for: action).shortcutDestination(.capture, visit: visit)
+                            } else {
+                                shortcutRow(for: action)
+                            }
                         }
                     }
                 }
@@ -54,9 +72,6 @@ struct ShortcutsSettingsView: View {
         }
         // Isolated previews only (`--aom-preview-scroll-bottom`); nil otherwise.
         .defaultScrollAnchor(PreviewScrollAnchor.current)
-        .onDisappear {
-            stopRecording()
-        }
     }
 
     private static let recorderTips = "Escape cancels recording; Delete clears a shortcut. To use ⇧⌘3 or ⇧⌘4, "
@@ -65,16 +80,28 @@ struct ShortcutsSettingsView: View {
     /// Scoped: Screen Capture and Tools & Utilities only; pinning, switching
     /// and Keep Awake assignments survive (`resetCaptureDefaults`).
     private var restoreDefaultsLink: some View {
-        AOMCardLink("Restore Capture Defaults", symbol: nil) {
-            shortcuts.resetCaptureDefaults()
+        let changed = CaptureShortcutAction.allCases.filter {
+            ($0.categoryName == "Screen Capture" || $0.categoryName == "Tools & Utilities")
+                && shortcuts.shortcut(for: $0) != $0.defaultShortcut
+        }.count
+        return AOMCardLink("Restore Capture Defaults…", symbol: nil) {
+            stopRecording()
+            confirmingCaptureReset = true
         }
-        .accessibilityHint("Pinning, switching and Keep Awake keep their keys")
+        .disabled(changed == 0)
+        .accessibilityHint("Only Screen Capture and Tools & Utilities shortcuts will change")
+        .confirmationDialog("Restore Capture Defaults?", isPresented: $confirmingCaptureReset, titleVisibility: .visible) {
+            Button("Restore Defaults", role: .destructive) { shortcuts.resetCaptureDefaults() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restore \(changed) changed shortcut\(changed == 1 ? "" : "s") in Screen Capture and Tools & Utilities. All other shortcuts stay as they are.")
+        }
     }
 
     // MARK: - Header
 
     private var headerBanner: some View {
-        AOMPageHeader("Capture shortcuts", subtitle: "Trigger screenshots and tools instantly from anywhere on your Mac",
+        AOMPageHeader("Shortcuts", subtitle: "Open the launcher, take a note or capture your screen",
                       help: "Click a shortcut, then press the new keys with at least one modifier. Escape cancels, and Delete clears the shortcut.")
     }
 
@@ -240,10 +267,21 @@ struct ShortcutsSettingsView: View {
 
 
 struct LauncherShortcutSettings: View {
+    var visit: ShortcutSettingsDestination.Visit?
+    @ObservedObject private var manager = GlobalHotKeyManager.shared
+    @AppStorage(AOMLauncherShortcut.defaultsKey) private var launcher = AOMLauncherShortcut.optionSpace
+    @AppStorage(QuickEntryShortcut.defaultsKey) private var entry = QuickEntryShortcut.controlOptionN
+
     var body: some View {
-        LauncherShortcutSection()
-        LauncherOptionsSettings()
-        QuickEntryShortcutSettings()
+        let summary = ShortcutRegistrationSummary.sectionDetail([
+            .launcher(saved: launcher, registered: manager.registeredLauncher),
+            .quickEntry(saved: entry, registered: manager.registeredQuickEntry)
+        ])
+        AOMSection("From Any App", detail: summary) {
+            LauncherShortcutSection(embedded: true, visit: visit)
+            QuickEntryShortcutSettings(visit: visit)
+        }
+        LauncherOptionsSettings(visit: visit)
     }
 }
 
@@ -328,6 +366,9 @@ struct LauncherShortcutReview {
 
 /// Keep the same binding transaction and recovery actions in both places.
 struct LauncherShortcutSection: View {
+    var embedded = false
+    var visit: ShortcutSettingsDestination.Visit?
+    @ObservedObject private var manager = GlobalHotKeyManager.shared
     @State private var review = LauncherShortcutReview(saved: .current, registration: GlobalHotKeyManager.shared.status)
 
     @AppStorage(AOMLauncherShortcut.defaultsKey) private var savedKey = AOMLauncherShortcut.optionSpace.rawValue
@@ -356,11 +397,35 @@ struct LauncherShortcutSection: View {
     }
 
     var body: some View {
+        let value = ShortcutRegistrationSummary.launcher(saved: review.saved, registered: manager.registeredLauncher)
         let owner = Self.otherAction(for: review.saved, capture: capture, clipboard: clipboard)
-        let conflict = owner.map { "\($0) also uses \(review.saved.displayString). Change one key in Settings › Shortcuts." }
-        AOMSection("Launcher", detail: conflict != nil && review.isActive ? "Conflict" : review.stateLabel) {
-            AOMSettingRow("Open the launcher from any app", detail: conflict ?? review.detail,
-                          symbol: "magnifyingglass", showsDivider: false) {
+        let conflict = owner.map { "\($0) also uses \(review.saved.displayString). Choose a different shortcut." }
+        Group {
+            if embedded {
+                rows(value, conflict: conflict)
+            } else {
+                AOMSection("Launcher", detail: conflict == nil ? value.label : "Conflict") {
+                    rows(value, conflict: conflict)
+                }
+            }
+        }
+        .onAppear(perform: refresh)
+        .onChange(of: savedKey) { _, _ in refresh() }
+        .onChange(of: manager.registeredLauncher) { _, _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ value: ShortcutRegistrationSummary, conflict: String?) -> some View {
+        let hint = value.registered == nil ? "Open it inside AOM." : "Search apps, files and commands."
+        let fallback = review.shouldRetry ? value.registered.map { "\($0) is still registered." } : nil
+        let detail = conflict ?? fallback ?? "\(value.status) · \(hint)"
+        AOMSettingRow(embedded ? "Launcher" : "Open the launcher from any app", detail: detail,
+                      symbol: "magnifyingglass", showsDivider: false) {
+            HStack(spacing: AOMSpace.x2) {
+                if value.modified { ShortcutChangedMark(defaultKey: value.defaultKey) }
                 Picker("", selection: Binding(get: { review.saved }, set: select)) {
                     ForEach(AOMLauncherShortcut.allCases) { key in
                         let other = Self.otherAction(for: key, capture: capture, clipboard: clipboard)
@@ -370,26 +435,22 @@ struct LauncherShortcutSection: View {
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Launcher shortcut")
-                .accessibilityHint(review.notice.map { "\($0.title). \($0.detail)" } ?? conflict ?? review.detail)
-            }
-            if let notice = review.notice {
-                AOMNotice(notice.informational ? .info : .warning, notice.title, detail: notice.detail) {
-                    if review.requested == .commandSpace && !notice.informational {
-                        Button("Keyboard Settings…") { TrackpadReadiness.open(.keyboardShortcuts) }
-                    }
-                    if review.shouldRetry {
-                        Button("Retry") { select(review.requested) }
-                            .accessibilityLabel("Retry \(review.requested.displayString)")
-                    } else {
-                        Button("Check Again") { refresh() }
-                    }
-                }
+                .accessibilityHint(review.notice.map { "\($0.title). \($0.detail)" } ?? detail)
             }
         }
-        .onAppear(perform: refresh)
-        .onChange(of: savedKey) { _, _ in refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refresh()
+        .shortcutDestination(.launcher, visit: visit)
+        if let notice = review.notice {
+            AOMNotice(notice.informational ? .info : .warning, notice.title, detail: notice.detail) {
+                if review.requested == .commandSpace && !notice.informational {
+                    Button("Keyboard Settings…") { TrackpadReadiness.open(.keyboardShortcuts) }
+                }
+                if review.shouldRetry {
+                    Button("Retry") { select(review.requested) }
+                        .accessibilityLabel("Retry \(review.requested.displayString)")
+                } else {
+                    Button("Check Again") { refresh() }
+                }
+            }
         }
     }
 }
@@ -397,6 +458,7 @@ struct LauncherShortcutSection: View {
 /// 7.23: the Quick Entry key, with Things' three-part message when it
 /// can't be registered (what, why, what to do).
 struct QuickEntryShortcutSettings: View {
+    var visit: ShortcutSettingsDestination.Visit?
     @ObservedObject private var manager = GlobalHotKeyManager.shared
     @AppStorage(QuickEntryShortcut.defaultsKey) private var saved = QuickEntryShortcut.controlOptionN
     @State private var rejected: (key: QuickEntryShortcut, result: GlobalHotKeyManager.Status)?
@@ -409,34 +471,35 @@ struct QuickEntryShortcutSettings: View {
     var body: some View {
         let requested = rejected?.key ?? saved
         let status = rejected?.result ?? manager.quickEntryStatus
-        let current = manager.registeredQuickEntry
-        let detail = current?.displayString ?? (saved == .off ? "Off" : "Not registered")
-        let subtitle = current == nil ? "Open Quick Entry from the launcher."
-            : "A small field over the app you're in; ⌘↩ saves, esc closes."
-        AOMSection("Quick Entry", detail: detail) {
-            HubRowShell(icon: "square.and.pencil", tint: .orange, title: "Write a clipboard note, reminder or event from any app",
-                        subtitle: subtitle) {
+        let value = ShortcutRegistrationSummary.quickEntry(saved: saved, registered: manager.registeredQuickEntry)
+        let hint = value.registered == nil ? "Open it in the launcher." : "⌘↩ saves a note, reminder or event."
+        AOMSettingRow("Quick Entry", detail: "\(value.status) · \(hint)", symbol: "square.and.pencil") {
+            HStack(spacing: AOMSpace.x2) {
+                if value.modified { ShortcutChangedMark(defaultKey: value.defaultKey) }
                 Picker("", selection: Binding(get: { saved }, set: select)) {
                     ForEach(QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
                 }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Quick Entry shortcut")
-            }
-            if let clash = ShortcutClashMessage.make(requested.displayString, status: status) {
-                AOMNotice(.warning, clash.title, detail: "\(clash.why) \(clash.fix).") {
-                    Button("Retry") { select(requested) }
-                        .accessibilityLabel("Retry \(requested.displayString)")
-                }
+                .accessibilityHint("\(value.status). \(hint)")
             }
         }
+        .shortcutDestination(.quickEntry, visit: visit)
         .onChange(of: manager.registeredQuickEntry) { _, _ in rejected = nil }
+        if let clash = ShortcutClashMessage.make(requested.displayString, status: status) {
+            AOMNotice(.warning, clash.title, detail: "\(clash.why) \(clash.fix).") {
+                Button("Retry") { select(requested) }
+                    .accessibilityLabel("Retry \(requested.displayString)")
+            }
+        }
     }
 }
 
 /// 7.2: the launcher's row size and the hotkeys its rows were given
 /// (⌘K › Set Hotkey… in the launcher).
 struct LauncherOptionsSettings: View {
+    var visit: ShortcutSettingsDestination.Visit?
     @State private var density = AOMLauncherDensity.current
     @ObservedObject private var hotkeys = PaletteHotkeyStore.shared
 
@@ -452,8 +515,8 @@ struct LauncherOptionsSettings: View {
                 .accessibilityLabel("Launcher row size")
             }
         }
+        .shortcutDestination(.density, visit: visit)
         .onChange(of: density) { _, value in AOMLauncherDensity.current = value }
-        FreeTimesHoursSettings()
         AOMSection("Launcher Hotkeys", detail: hotkeys.bindings.isEmpty ? nil : "\(hotkeys.bindings.count)") {
             if hotkeys.bindings.isEmpty {
                 HubRowShell(icon: "keyboard", tint: .indigo, title: "No hotkeys yet",
@@ -472,6 +535,8 @@ struct LauncherOptionsSettings: View {
                 }
             }
         }
+        .shortcutDestination(.commands, visit: visit)
+        FreeTimesHoursSettings()
     }
 }
 

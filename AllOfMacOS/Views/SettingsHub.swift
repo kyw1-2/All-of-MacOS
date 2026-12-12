@@ -80,6 +80,8 @@ enum SettingsSearch {
         case "cmdspace", "commandspace", "⌘space", "cmdspacebar", "commandspacebar", "⌘spacebar",
              "커맨드스페이스", "커맨드스페이스바":
             return "launcherShortcut"
+        case "⌃⌥n", "⌃⌥j", "⌥⇧space", "ctrloptn", "ctrloptj", "controloptionn", "controloptionj":
+            return "quickEntryShortcut"
         default: return nil
         }
     }
@@ -109,6 +111,8 @@ struct SettingItem: Identifiable {
     let content: AnyView
     /// The titled group inside the category ("Screenshots", "Recording").
     var group: String?
+    /// This catalog row is a link, not an independently editable control.
+    var navigationOnly = false
 }
 
 /// 7.36 (§14): a search result group's title is its way there,
@@ -124,8 +128,8 @@ enum SettingsSearchPath {
 enum SettingsSearchReveal {
     struct Target: Equatable {
         let category: SettingsCategory
-        /// The row to scroll to and mark; nil for panes that draw their own
-        /// rows (Shortcuts, Permissions, AI), which open at the top.
+        /// A regular settings row or a known dashboard anchor; nil when
+        /// the destination has no addressable control and opens at the top.
         let rowID: String?
     }
 
@@ -133,7 +137,8 @@ enum SettingsSearchReveal {
     /// the pane under a sheet would leave its unsaved edits behind.
     static func target(category: SettingsCategory, rowID: String, sheetOpen: Bool) -> Target? {
         guard !sheetOpen else { return nil }
-        return Target(category: category, rowID: category.isDashboard ? nil : rowID)
+        let anchored = category == .shortcuts && ShortcutSettingsDestination(rawValue: rowID) != nil
+        return Target(category: category, rowID: category.isDashboard && !anchored ? nil : rowID)
     }
 }
 
@@ -507,32 +512,27 @@ enum SettingsCatalog {
             + aiItems() + dataItems(sheet: sheet) + aboutItems()
     }
 
-    /// 7.18: the AI pane is a dashboard, so its settings had no search
-    /// entries; each one opens the AI category.
+    /// A search-only dashboard row cannot clear the query or change panes
+    /// on its own. Click, Return and the context menu all use reveal().
+    private static func destination(_ id: String, _ category: SettingsCategory, _ title: String,
+                                    _ detail: String, _ keywords: [String], _ symbol: String) -> SettingItem {
+        let label = SettingsDashboardResult(id: id, title: title, detail: detail, symbol: symbol)
+        return SettingItem(id: id, category: category, title: title, subtitle: detail, keywords: keywords,
+                           content: AnyView(label), group: groups[id], navigationOnly: true)
+    }
+
     private static func aiItems() -> [SettingItem] {
-        func open(_ title: String, _ subtitle: String, _ icon: String) -> AnyView {
-            AnyView(HubActionRow(icon: icon, tint: .purple, title: title, subtitle: subtitle) {
-                Button("Show") {
-                    NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.ai.rawValue)
-                }
-            })
-        }
-        return [
-            item("ai-providers", .ai, "AI Providers", "API keys and local models for Ask AI",
-                 ["ai", "provider", "api key", "ollama", "claude", "openai", "인공지능", "모델", "키"],
-                 open("AI Providers", "API keys and local models for Ask AI", "sparkles")),
-            item("ai-model", .ai, "Ask AI Model", "Model and effort for Ask AI in the launcher",
-                 ["ask ai", "model", "effort", "launcher", "모델", "질문"],
-                 open("Ask AI Model", "Model and effort for Ask AI in the launcher", "text.bubble")),
-            item("ai-instructions", .ai, "AI Instructions", "Added to every question",
-                 ["instructions", "prompt", "tone", "language", "지시", "프롬프트"],
-                 open("AI Instructions", "Added to every question", "text.quote")),
-            item("ai-records", .ai, "AI Records Access", "What a question may read (@mentions)",
-                 ["records", "mentions", "@mac", "wiki", "privacy", "기록", "개인정보"],
-                 open("AI Records Access", "What a question may read (@mentions)", "lock.doc")),
-            item("ai-agents", .ai, "Agents", "Claude Code and Codex in the launcher",
-                 ["agent", "claude code", "codex", "cli", "에이전트"],
-                 open("Agents", "Claude Code and Codex in the launcher", "terminal")),
+        [
+            destination("ai-providers", .ai, "AI Providers", "API keys and local models for Ask AI",
+                        ["ai", "provider", "api key", "ollama", "claude", "openai", "인공지능", "모델", "키"], "sparkles"),
+            destination("ai-model", .ai, "Ask AI Model", "Model and effort for Ask AI in the launcher",
+                        ["ask ai", "model", "effort", "launcher", "모델", "질문"], "text.bubble"),
+            destination("ai-instructions", .ai, "AI Instructions", "Added to every question",
+                        ["instructions", "prompt", "tone", "language", "지시", "프롬프트"], "text.quote"),
+            destination("ai-records", .ai, "AI Records Access", "What a question may read (@mentions)",
+                        ["records", "mentions", "@mac", "wiki", "privacy", "기록", "개인정보"], "lock.doc"),
+            destination("ai-agents", .ai, "Agents", "Claude Code and Codex in the launcher",
+                        ["agent", "claude code", "codex", "cli", "에이전트"], "terminal"),
         ]
     }
 
@@ -585,6 +585,8 @@ enum SettingsCatalog {
         "clipboardStorage": "History",
         "gestures": "Automations", "bttPreset": "Import", "forceTouchStageHysteresis": "Force Touch",
         "hyperKey": "Keyboard & Mouse", "keyRemaps": "Keyboard & Mouse", "reverseWheel": "Keyboard & Mouse", "mouseNavigationAssist": "Keyboard & Mouse",
+        "launcherShortcut": "From Any App", "quickEntryShortcut": "From Any App",
+        "launcherRows": "Launcher", "launcherHotkeys": "Launcher", "shortcutRecorder": "Screen Capture",
         "permissions": "Access", "privacySettings": "Access",
         "backups": "Your Data", "reset": "Your Data", "tutorial": "Help",
     ]
@@ -602,7 +604,7 @@ enum SettingsCatalog {
             item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
             item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
             // 7.8: the launcher's theme (Raycast), opacity and material.
-            item("launcherTheme", .general, "Launcher theme", "Colors of the ⌥Space launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
+            item("launcherTheme", .general, "Launcher theme", "Colors for the launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], AnyView(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: "Liquid Glass needs macOS 26", key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
             item("hud", .general, "On-screen HUD", "Show feedback when actions run", ["hud", "오버레이", "알림"], AnyView(HubToggleRow(icon: "rectangle.on.rectangle", tint: .teal, title: "On-screen HUD", subtitle: "Show feedback when actions run", key: AOMDefaultsKey.hudEnabled, fallback: true))),
@@ -713,16 +715,18 @@ enum SettingsCatalog {
             item("gestures", .automation, "Gestures & triggers", "Edit gestures, actions and profiles", ["제스처", "트리거", "동작"], AnyView(HubActionRow(icon: "hand.draw", tint: .orange, title: "Gestures & triggers", subtitle: "Edit gestures, actions and profiles") {
                 Button("Edit…") { sheet.wrappedValue = .gestures }
             })),
-            item("launcherShortcut", .shortcuts, "Launcher shortcut", "Open the launcher from any app",
-                 ["⌘Space", "⌥Space", "command space", "cmd", "spacebar", "hotkey", "keyboard", "launchbar", "spotlight", "raycast",
-                  "런치바", "런처", "단축키", "커맨드스페이스바", "스포트라이트"],
-                 AnyView(HubActionRow(icon: "magnifyingglass", tint: .indigo, title: "Launcher shortcut", subtitle: "Open the launcher from any app") {
-                     Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue) }
-                         .accessibilityLabel("Show launcher shortcut")
-                 })),
-            item("shortcutRecorder", .shortcuts, "Capture shortcuts", "Record and change the keys for every capture tool", ["단축키", "키보드", "hotkey", "shortcut"], AnyView(HubActionRow(icon: "command", tint: .indigo, title: "Capture shortcuts", subtitle: "Record and change the keys for every capture tool") {
-                Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue) }
-            })),
+            destination("launcherShortcut", .shortcuts, "Launcher shortcut", "Search apps, files and commands from any app",
+                        ["⌘Space", "⌥Space", "command space", "cmd", "spacebar", "hotkey", "keyboard", "launchbar", "spotlight", "raycast",
+                         "런치바", "런처", "실행기", "단축키", "커맨드스페이스바", "스포트라이트"], "magnifyingglass"),
+            destination("quickEntryShortcut", .shortcuts, "Quick Entry shortcut", "Save a clipboard note, reminder or event",
+                        ["quickentry", "⌃⌥N", "⌃⌥J", "⌥⇧Space", "hotkey", "keyboard", "빠른 입력", "빠른 메모", "빠른입력",
+                         "퀵엔트리", "즉시 입력", "미리 알림", "일정", "클립보드 메모", "단축키"], "square.and.pencil"),
+            destination("shortcutRecorder", .shortcuts, "Capture shortcuts", "Record and change capture and tool shortcuts",
+                        ["캡처", "캡쳐", "스크린샷", "단축키", "키보드", "hotkey", "shortcut"], "command"),
+            destination("launcherRows", .shortcuts, "Launcher row size", "Fit more results or use more space",
+                        ["compact", "spacious", "density", "런치바", "런처", "행 크기", "간격", "밀도"], "list.bullet"),
+            destination("launcherHotkeys", .shortcuts, "Launcher command keys", "Review or remove shortcuts for individual commands",
+                        ["hotkeys", "command shortcuts", "런치바", "런처", "명령 키", "개별 명령", "바로가기"], "keyboard"),
             // 7.25: Keyboard Maestro's conflict palette.
             item("conflictPalette", .automation, "Ask when a shortcut runs several automations", "Pick one with 1–9, or A for all; off runs them all", ["conflict", "충돌", "palette", "팔레트", "shortcut", "단축키", "duplicate", "중복", "keyboard maestro"], AnyView(HubToggleRow(icon: "list.number", tint: .orange, title: "Ask when a shortcut runs several automations", subtitle: "Pick one with 1–9, or A for all; off runs them all", key: ConflictPaletteSettings.key, fallback: true))),
             item("bttPreset", .automation, "Import BTT preset", "Import BetterTouchTool presets: .bttpreset files or copied JSON triggers", ["btt", "프리셋", "Import", "bttpreset", "bettertouchtool", "가져오기"], AnyView(HubActionRow(icon: "square.and.arrow.down", tint: .green, title: "Import BTT preset", subtitle: "Import BetterTouchTool .bttpreset files or copied JSON triggers") {
@@ -743,10 +747,8 @@ enum SettingsCatalog {
 
     private static func permissionItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
-            item("permissions", .permissions, "Permission dashboard", "Accessibility, Screen Recording and Input Monitoring", ["권한", "개인정보", "접근성"], AnyView(HubActionRow(icon: "checkmark.shield", tint: .green, title: "Permission dashboard", subtitle: "Accessibility, Screen Recording and Input Monitoring") {
-                PermissionSummaryBadge()
-                Button("Show") { NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.permissions.rawValue) }
-            })),
+            destination("permissions", .permissions, "Permission dashboard", "Accessibility, Screen Recording and Input Monitoring",
+                        ["권한", "개인정보", "접근성", "손쉬운 사용", "입력 모니터링", "화면 기록"], "checkmark.shield"),
             item("privacySettings", .permissions, "Open System Settings", "Open macOS privacy settings", ["시스템 설정", "개인정보"], AnyView(HubActionRow(icon: "gearshape.2", tint: .gray, title: "Open System Settings", subtitle: "Privacy & Security") {
                 Button("Open…") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
@@ -927,6 +929,8 @@ struct SettingsHubView: View {
                    args.indices.contains(index + 1), let pane = SettingsCategory(rawValue: args[index + 1]) {
                     category = pane
                 }
+                if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-query"),
+                   args.indices.contains(index + 1) { query = args[index + 1] }
                 // …and one of its sheets (`--aom-preview-settings-sheet linkRules`).
                 if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-sheet"),
                    args.indices.contains(index + 1), let preview = AdvancedSheet(rawValue: args[index + 1]) {
@@ -985,7 +989,15 @@ struct SettingsHubView: View {
             // A new search replaces the one to go back to.
             if !next.isEmpty, next != returnQuery { setReturn(nil, row: nil) }
         }
-        .onExitCommand { if returnQuery != nil, !isSearching { backToResults() } }
+        .onExitCommand {
+            let composing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
+            switch SettingsSearchNavigation.escape(searching: isSearching, hasReturn: returnQuery != nil,
+                                                   blocked: composing || sheet != nil || NSApp.modalWindow != nil) {
+            case .results: backToResults()
+            case .clear: query = ""
+            case nil: break
+            }
+        }
         .frame(minWidth: SettingsHubMetrics.windowMinWidth, idealWidth: SettingsHubMetrics.windowIdealWidth,
                maxWidth: .infinity, minHeight: SettingsHubMetrics.windowMinHeight,
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
@@ -1055,7 +1067,9 @@ struct SettingsHubView: View {
             // The panes bring their own 16 pt margins and column, like the rest.
             Group {
                 switch category {
-                case .shortcuts: ShortcutsSettingsView(showsBanner: false)
+                case .shortcuts:
+                    ShortcutsSettingsView(showsBanner: false,
+                                          visit: ShortcutSettingsDestination.Visit(rowID: revealedRowID, token: revealFocusToken))
                 case .ai: AOMAISettingsView()
                 default: PermissionsSettingsView()
                 }
@@ -1082,6 +1096,17 @@ struct SettingsHubView: View {
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if isSearching {
+                        HStack(spacing: AOMSpace.x2) {
+                            Text(hits.count == 1 ? "1 result" : "\(hits.count) results")
+                                .font(AOMFont.callout.weight(.medium))
+                            Spacer(minLength: AOMSpace.x2)
+                            Text("↑↓ Select   ↩ Open   esc Clear")
+                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                                .accessibilityLabel("Use the arrow keys to select, Return to open, Escape to clear")
+                        }
+                        .padding(.horizontal, AOMSpace.rowInset)
+                    }
                     ForEach(sections) { section in
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
@@ -1100,11 +1125,13 @@ struct SettingsHubView: View {
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.x4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                footer
-                    .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.bottom, AOMSpace.x6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !isSearching || hits.contains(where: { !$0.navigationOnly }) {
+                    footer
+                        .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
+                        .padding(.horizontal, AOMSpace.pageMargin)
+                        .padding(.bottom, AOMSpace.x6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .scrollIndicators(.hidden)
             .background {
@@ -1199,7 +1226,7 @@ struct SettingsHubView: View {
                            selectedID: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let title {
-                if let revealCategory, let first = rows.first {
+                if let revealCategory, !revealCategory.isDashboard, let first = rows.first {
                     // Search results: the way to the rows' own pane.
                     AOMSectionTitle(title) {
                         Button("Show in \(revealCategory.title)") { reveal(first, in: revealCategory) }
@@ -1215,7 +1242,23 @@ struct SettingsHubView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     Group {
-                        if let revealCategory {
+                        if let revealCategory, row.navigationOnly {
+                            Button { reveal(row, in: revealCategory) } label: {
+                                row.content.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(sheet != nil)
+                            .help("Open \(row.title) in \(revealCategory.title)")
+                            .accessibilityHint("Opens \(revealCategory.title). Escape returns to these results.")
+                            .accessibilityAddTraits(.aomSelected(row.id == selectedID))
+                            .background(row.id == selectedID
+                                ? AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14)
+                                : Color.clear)
+                            .contextMenu {
+                                Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
+                                    .disabled(sheet != nil)
+                            }
+                        } else if let revealCategory {
                             // 7.19 (R08): every result has its own way to its place.
                             HStack(spacing: 0) {
                                 row.content
