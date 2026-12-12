@@ -9,13 +9,14 @@ public protocol DictationSpeechSession {
 }
 
 public enum DictationError: LocalizedError {
-    case microphone, speech, noInput
+    case microphone, speech, noInput, inputChanged
 
     public var errorDescription: String? {
         switch self {
         case .microphone: "Allow microphone access to dictate."
         case .speech: "On-device recognition is unavailable for this language."
         case .noInput: "The Mac has no available microphone input."
+        case .inputChanged: "The microphone changed while dictating. Start dictation again."
         }
     }
 }
