@@ -735,7 +735,14 @@ class PresetManager {
             }
             return restored
         }
-        return Self.loadLatestBackup()
+        // 7.46 audit: a backup that replaces an unreadable master is written
+        // back, as the committed copy is above. The unreadable file was
+        // copied aside already; without this every launch copied it again.
+        let fromBackup = Self.loadLatestBackup()
+        if let fromBackup, !masterWritesBlocked, let data = try? PresetCodec.encode(fromBackup) {
+            try? data.write(to: masterPresetURL, options: .atomic)
+        }
+        return fromBackup
     }
 
     private static func noteUnreadable(kept: URL?) {
