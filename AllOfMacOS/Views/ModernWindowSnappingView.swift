@@ -1020,20 +1020,26 @@ struct ModernWindowSnappingView: View {
         showToast("Applied “\(collection.rawValue)” snap layout set")
     }
 
-    /// Says what really happened: a failed move is a danger toast with the
-    /// usual reason, never "Tiled".
+    /// The action can fail or be cancelled after it has been queued. Show
+    /// success only after the existing window action has actually succeeded.
     private func executeSnap(_ layout: CustomSnapZone.Layout) {
         AOMTilingGeometry.apply(layout) { success in
-            guard success else {
-                toast.show("Couldn't move the front window. Check that a window is open and Accessibility is allowed.",
-                           tone: .danger)
-                return
+            let result = Self.tileResult(layout, success: success, displayCount: NSScreen.screens.count)
+            toast.show(result.message, tone: result.tone)
+        }
+    }
+
+    static func tileResult(_ layout: CustomSnapZone.Layout, success: Bool, displayCount: Int) -> (message: String, tone: AOMTone) {
+        guard success else {
+            if layout == .nextDisplay, displayCount < 2 {
+                return ("Connect a second display to move the window there.", .warning)
             }
-            switch layout {
-            case .center: showToast("Centered the front window")
-            case .nextDisplay: showToast("Moved the front window to the next display")
-            default: showToast("Tiled the front window: \(layout.rawValue)")
-            }
+            return ("Couldn't move the front window. Check that a window is open and Accessibility is allowed.", .danger)
+        }
+        switch layout {
+        case .center: return ("Centered the front window", .success)
+        case .nextDisplay: return ("Moved the front window to the next display", .success)
+        default: return ("Tiled the front window: \(layout.rawValue)", .success)
         }
     }
 

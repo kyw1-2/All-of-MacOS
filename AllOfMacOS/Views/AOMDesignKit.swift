@@ -442,8 +442,17 @@ enum AOMTilingGeometry {
 
     /// Moves the front window into a layout, the way the Window menu would.
     @MainActor
-    static func apply(_ layout: CustomSnapZone.Layout, completion: @escaping (Bool) -> Void = { _ in }) {
+    static func apply(_ layout: CustomSnapZone.Layout, perform: ActionSequenceRunner.Perform = { action, done in
+        // Keep Center's direct route and the other layouts' normal action
+        // sequence. Being accepted by the dispatcher is not a successful move.
+        if action.actionType == .customSnapWindow {
+            WindowManager.shared.execute(.customSnapWindow, target: nil, parameters: action.parameters, completion: done)
+        } else {
+            ActionExecutor.executeActions([action], completion: done)
+        }
+    }, completion: @escaping (Bool) -> Void) {
         let actionType: ActionType
+        var params = ActionParameters()
         switch layout {
         case .leftHalf: actionType = .snapWindowLeft
         case .rightHalf: actionType = .snapWindowRight
@@ -455,13 +464,11 @@ enum AOMTilingGeometry {
         case .bottomLeft: actionType = .snapWindowBottomLeft
         case .bottomRight: actionType = .snapWindowBottomRight
         case .center:
-            var params = ActionParameters()
+            actionType = .customSnapWindow
             params.snapX = 0.15
             params.snapY = 0.15
             params.snapWidth = 0.70
             params.snapHeight = 0.70
-            WindowManager.shared.execute(.customSnapWindow, target: nil, parameters: params) { completion($0) }
-            return
         case .leftThird: actionType = .snapWindowLeftThird
         case .centerThird: actionType = .snapWindowCenterThird
         case .rightThird: actionType = .snapWindowRightThird
@@ -469,8 +476,7 @@ enum AOMTilingGeometry {
         case .rightTwoThirds: actionType = .snapWindowRightTwoThirds
         case .nextDisplay: actionType = .moveWindowNextMonitorAndMaximize
         }
-        ActionExecutor.executeAction(TriggerAction(actionType: actionType))
-        completion(true)
+        perform(TriggerAction(actionType: actionType, parameters: params), completion)
     }
 }
 
