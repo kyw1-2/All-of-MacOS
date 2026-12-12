@@ -463,7 +463,8 @@ extension QuickCommandPalette {
                                answer: item.title, answerLabel: selected ? "↩ Copy Answer" : "Answer")
             .overlay {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(selected ? AOMColor.accent.opacity(0.7) : .clear, lineWidth: 1.5)
+                    // 7.46: the selection is neutral, like every other row (no blue edge).
+                    .strokeBorder(selected ? AOMColor.strongLine : .clear, lineWidth: 1)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .allowsHitTesting(false)
             }

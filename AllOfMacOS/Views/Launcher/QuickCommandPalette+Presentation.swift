@@ -501,30 +501,29 @@ extension QuickCommandPalette {
 
     private func routeHeaderView(_ header: RouteHeader, fills: Bool) -> some View {
         HStack(alignment: .top, spacing: AOMSpace.x3) {
+            // 7.46: no coloured tile in the content. An app's own icon stays;
+            // otherwise the symbol is drawn in its hue, without a plate.
             ZStack(alignment: .bottomTrailing) {
                 if let image = header.image {
                     Image(nsImage: image).resizable().interpolation(.high).frame(width: 40, height: 40)
-                } else {
-                    Image(systemName: header.symbol)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(header.tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                if header.image != nil {
                     Image(systemName: header.symbol)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(header.tint, in: Circle())
                         .offset(x: 4, y: 4)
+                } else {
+                    Image(systemName: header.symbol)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(header.tint)
+                        .frame(width: 40, height: 40, alignment: .topLeading)
                 }
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(spacing: AOMSpace.x2) {
                     Text(header.title).font(AOMFont.headline).foregroundStyle(AOMCraftColor.ink)
-                    if header.busy { ProgressView().controlSize(.small).scaleEffect(0.8) }
+                    if header.busy { ProgressView().controlSize(.small) }
                 }
                 Text(header.detail)
                     .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
@@ -538,7 +537,6 @@ extension QuickCommandPalette {
         .padding(.horizontal, AOMSpace.x4)
         .padding(.vertical, AOMSpace.x3)
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
-        .background(header.tint.opacity(contrast == .increased ? 0.14 : 0.06))
         .accessibilityElement(children: .combine)
     }
 
@@ -551,7 +549,6 @@ extension QuickCommandPalette {
         }
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: 28)
-        .background(AOMColor.accent.opacity(0.08))
         .accessibilityAddTraits(.updatesFrequently)
     }
 }

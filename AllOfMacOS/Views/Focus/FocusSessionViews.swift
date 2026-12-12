@@ -195,20 +195,25 @@ struct FocusTodaySection: View {
         stats.lastSevenDays.filter { $0.minutes > 0 }.max { $0.minutes < $1.minutes }
     }
 
+    /// 7.46: the week as one sentence ("5 sessions, 3 h 20 min focused, best on
+    /// Tuesday, 1 h 10 min today"), not a strip of figure tiles.
+    static func summary(_ stats: FocusStats) -> String {
+        var parts = ["\(stats.weekSessions) \(stats.weekSessions == 1 ? "session" : "sessions")",
+                     "\(hours(stats.weekMinutes)) focused"]
+        if let best = bestDay(stats) {
+            parts.append("best on \(best.day.formatted(.dateTime.weekday(.wide)))")
+        }
+        if stats.todayMinutes > 0 { parts.append("\(hours(stats.todayMinutes)) today") }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
-        let best = Self.bestDay(stats)
         AOMSection("This Week", help: "A session counts when a focus runs to its end. Stopped or skipped focus keeps its minutes.") {
-            AOMStatStrip(items: [
-                AOMStatItem(title: "Sessions", value: "\(stats.weekSessions)", unit: nil, detail: "\(stats.todaySessions) today",
-                            systemImage: "checkmark.circle", tint: AOMModule.focus.hue),
-                AOMStatItem(title: "Focused", value: FocusTodaySection.hours(stats.weekMinutes), unit: nil,
-                            detail: "\(FocusTodaySection.hours(stats.todayMinutes)) today",
-                            systemImage: "timer", tint: AOMModule.focus.hue),
-                AOMStatItem(title: "Best Day", value: best.map { $0.day.formatted(.dateTime.weekday(.wide)) } ?? "None yet",
-                            unit: nil, detail: best.map { FocusTodaySection.hours($0.minutes) },
-                            systemImage: "calendar", tint: AOMModule.focus.hue)
-            ])
-            AOMRowDivider()
+            Text(Self.summary(stats))
+                .font(AOMFont.body)
+                .foregroundStyle(AOMColor.text)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .frame(minHeight: AOMSize.rowStandard, alignment: .leading)
             if stats.lastSevenDays.contains(where: { $0.minutes > 0 }) {
                 FocusWeekChart(days: stats.lastSevenDays)
                     .frame(height: 112)
