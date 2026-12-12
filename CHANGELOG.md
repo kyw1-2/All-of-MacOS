@@ -1,3 +1,10 @@
+## [7.49.0] - 2026-12-12 — Ask AI by Tab and safer actions
+
+- Press Tab from a launcher search to open an Ask AI draft. The query is sent only when you submit it.
+- Settings prioritizes more relevant matches and supports keyboard navigation. Launcher shortcut conflicts and permission checks are clearer in setup.
+- Clipboard deletions and Undo target the reviewed items. Files rechecks destinations before replacing anything. Automation records into the preset and trigger that started the recording.
+- Window snap previews track the correct display, input source feedback stays on the intended screen, audio status handles device disconnects and HomePod incidents better, and menu bar keyboard selection follows the current icon.
+
 ## [7.48.0] - 2026-12-12 — Workspace, Capture, and Clipboard
 
 - Workspace leads with the command field, keeps sessions accessible, and adapts tool cards to compact windows. Settings and the sidebar use shorter search prompts.
