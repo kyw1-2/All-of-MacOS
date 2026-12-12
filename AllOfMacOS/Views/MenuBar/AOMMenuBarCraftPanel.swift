@@ -539,9 +539,10 @@ struct AOMMenuBarCraftPanel: View {
         AOMMenuBarPanelMark(symbol: symbol, fill: fill, glyph: glyph)
     }
 
-    /// "On" and "Off" beside a switch say the switch twice.
+    /// 7.46: a row names its state in words, "On" or "Off" beside its switch
+    /// too, so the list reads without looking at the switches.
     static func rowDetail(_ subtitle: String, hasSwitch: Bool) -> String? {
-        hasSwitch && (subtitle == "On" || subtitle == "Off") ? nil : subtitle
+        subtitle.isEmpty ? nil : subtitle
     }
 
     /// A tool as one row (report §5.4: mark, name, switch): the mark runs it
