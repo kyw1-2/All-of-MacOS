@@ -247,6 +247,13 @@ struct ModernWindowSnappingView: View {
                     snapControls
                 }
                 .frame(width: inspector, alignment: .topLeading)
+                #if DEBUG || AOM_INTERNAL_PREVIEWS
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured in
+                    guard WindowTilingPreview.enabled, measured > 0 else { return }
+                    AOMPreviewLayoutReport.note("Window Tiling", ["sideBySide": inspector != nil,
+                                                                 "inspectorWidth": Double(measured)])
+                }
+                #endif
             }
             if !startsEmpty { zoneSetStrip }
         }
@@ -272,6 +279,11 @@ struct ModernWindowSnappingView: View {
                          isOn: Binding(get: { appState.currentPreset.automaticSnapProfiles },
                                        set: { appState.setAutomaticSnapProfiles($0) }))
         }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear {
+            if WindowTilingPreview.enabled { AOMPreviewLayoutReport.note("Window Tiling", ["profileMatched": profile.matched]) }
+        }
+        #endif
     }
 
     /// The zone sets as a strip under the map; the current one is marked.
@@ -330,6 +342,11 @@ struct ModernWindowSnappingView: View {
             }
             .accessibilityLabel("Scenes and Window Switcher")
         }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear {
+            if WindowTilingPreview.enabled { AOMPreviewLayoutReport.note("Window Tiling", ["status": status.text]) }
+        }
+        #endif
     }
 
     /// The captured ID, not a fresh lookup when an old menu item fires.

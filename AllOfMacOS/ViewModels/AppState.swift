@@ -114,6 +114,18 @@ class AppState: ObservableObject {
         if !preset.triggers.isEmpty {
             presetManager.saveInBackground(preset)
         }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if WindowTilingPreview.enabled {
+            // Only in memory, after the startup backup. Preview mode below
+            // still suppresses monitoring; never set snapMonitoring here.
+            let profile = WindowTilingPreview.profile
+            displayIDs = profile.displayIDs
+            currentPreset.snapProfiles = [profile]
+            currentPreset.automaticSnapProfiles = true
+            currentPreset.snappingEnabled = true
+            globalEnabled = true
+        }
+        #endif
         // Isolated UI previews can open on a given page (`--aom-preview-tab <1-12>`,
         // sidebar order), so screens are reviewed without driving the window with key events.
         if PresetManager.isUIPreview, let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--aom-preview-tab"),

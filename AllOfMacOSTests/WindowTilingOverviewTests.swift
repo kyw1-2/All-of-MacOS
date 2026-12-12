@@ -69,6 +69,21 @@ final class WindowTilingOverviewTests: XCTestCase {
         XCTAssertEqual(AOMMonitorCanvasGeometry.exampleDestination("next", from: 82, monitors: [displays[0]]), 82)
     }
 
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
+    func testSyntheticProfileNeedsAnIsolatedExplicitSamplePreview() {
+        let fixture = "--aom-preview-tiling-profile"
+        let sample = "--aom-preview-sample-data"
+        XCTAssertFalse(WindowTilingPreview.shouldEnable(isolated: false, arguments: [fixture, sample]))
+        XCTAssertFalse(WindowTilingPreview.shouldEnable(isolated: true, arguments: [fixture]))
+        XCTAssertFalse(WindowTilingPreview.shouldEnable(isolated: true, arguments: [sample]))
+        XCTAssertTrue(WindowTilingPreview.shouldEnable(isolated: true, arguments: [sample, fixture]))
+        XCTAssertTrue(WindowTilingPreview.profile.isValid)
+        XCTAssertEqual(WindowTilingPreview.profile.zones.count, 2)
+        XCTAssertEqual(WindowTilingPreview.monitors.count, 2)
+        XCTAssertTrue(WindowTilingPreview.monitors.allSatisfy { $0.id < 0 })
+    }
+    #endif
+
     func testZoneSetsStaySelectableWithoutADuplicatePicker() {
         XCTAssertNil(WindowTilingOverview.collection(for: []))
         for set in CustomSnapZone.Collection.allCases {

@@ -121,6 +121,16 @@ struct AOMMonitorCanvas: View {
     }
 
     private func refreshScreens() {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if WindowTilingPreview.enabled {
+            monitors = WindowTilingPreview.monitors
+            previewedZoneID = zones.first?.id
+            if selectedID == nil { selectedID = monitors.first(where: \.isMain)?.id }
+            AOMPreviewLayoutReport.note("Window Tiling", ["displayCount": monitors.count,
+                                                         "zoneCount": zones.filter(\.isEnabled).count])
+            return
+        }
+        #endif
         monitors = Self.readScreens()
         // Choose an initial display once. Retain a disconnected ID until the
         // user explicitly picks a different display.
