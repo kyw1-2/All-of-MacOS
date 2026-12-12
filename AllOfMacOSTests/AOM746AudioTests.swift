@@ -39,6 +39,12 @@ final class AOM746AudioTests: XCTestCase {
         XCTAssertEqual(AudioOutputSymbol.symbol(for: "Built-in Speakers"), "hifispeaker")
     }
 
+    func testApplicationsSitOnTheCanvasNotInACard() throws {
+        let audio = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
+        XCTAssertFalse(audio.contains("AOMSectionCard(\"Applications\""), "the channels are objects on the page")
+        XCTAssertTrue(audio.contains("applicationsContent(total: total)"))
+    }
+
     func testAudioHeaderNamesThePageAndSaysTheStateInWords() throws {
         let audio = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
         XCTAssertTrue(audio.contains("private var headerTitle: String { \"App Audio\" }"))

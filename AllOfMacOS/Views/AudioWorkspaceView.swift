@@ -286,12 +286,23 @@ struct AudioWorkspaceView: View {
 
     // MARK: Applications
 
+    /// 7.46: the applications sit on the canvas, not in a card of their own:
+    /// a title line with its controls, then each app as an object (a strip,
+    /// or a row in the table on its soft group).
     private var applicationsCard: some View {
         let lists = service.listedApps(matching: searchText)
         let total = lists.favorites.count + lists.active.count + lists.other.count + service.hiddenListed(matching: searchText).count
-        return AOMSectionCard("Applications", symbol: "square.grid.2x2", detail: total > 0 ? "\(total)" : nil, contentPadding: 0,
-                              accessory: {
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
+                Text("Applications")
+                    .font(AOMFont.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if total > 0 {
+                    Text("\(total)")
+                        .font(AOMFont.caption.monospacedDigit())
+                        .foregroundStyle(AOMColor.textSecondary)
+                }
+                Spacer(minLength: AOMSpace.x2)
                 Picker("Mixer", selection: $prefersChannels) {
                     Text("Channels").tag(true)
                     Text("Rows").tag(false)
@@ -307,41 +318,49 @@ struct AudioWorkspaceView: View {
                 Button { pickAndAddApplication() } label: { Label("Add…", systemImage: "plus") }
                     .help("Choose an application to add to your favorites")
             }
-        }) {
-            // In-card empty states (design-3.4.0 b.6): one sentence, one action.
-            if !service.isSupported {
-                AOMInlineEmpty(symbol: "exclamationmark.triangle",
-                               message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.")
-            } else if total == 0 {
-                if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    AOMInlineEmpty(symbol: "magnifyingglass", message: "No application matches “\(searchText)”.",
-                                   actionTitle: "Clear Filter") { searchText = "" }
-                } else {
-                    AOMInlineEmpty(symbol: "waveform",
-                                   message: "No app is playing audio. Apps appear here while they play and for a minute afterwards.",
-                                   actionTitle: "Show All Running Apps") { service.showAllApps = true }
-                }
-            } else if showsChannels {
-                channelBank(lists.favorites + lists.active + lists.other)
+            applicationsContent(total: total)
+        }
+    }
+
+    /// In-card empty states became inline ones (7.46): one sentence, one action.
+    @ViewBuilder
+    private func applicationsContent(total: Int) -> some View {
+        let lists = service.listedApps(matching: searchText)
+        if !service.isSupported {
+            AOMInlineEmpty(symbol: "exclamationmark.triangle",
+                           message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.")
+        } else if total == 0 {
+            if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                AOMInlineEmpty(symbol: "magnifyingglass", message: "No application matches “\(searchText)”.",
+                               actionTitle: "Clear Filter") { searchText = "" }
             } else {
-                VStack(spacing: 0) {
-                    // 7.19 (D17): the mixer reads as a table — every column
-                    // is titled once, above rows that share its widths.
-                    AudioMixerHeader(inspectorShown: inspectorShown)
-                    AOMRowDivider()
-                    Color.clear.frame(height: 0)
-                        .background {
-                            GeometryReader { proxy in
-                                Color.clear
-                                    .onAppear { mixerWidth = proxy.size.width }
-                                    .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
-                            }
+                AOMInlineEmpty(symbol: "waveform",
+                               message: "No app is playing audio. Apps appear here while they play and for a minute afterwards.",
+                               actionTitle: "Show All Running Apps") { service.showAllApps = true }
+            }
+        } else if showsChannels {
+            channelBank(lists.favorites + lists.active + lists.other)
+        } else {
+            VStack(spacing: 0) {
+                // 7.19 (D17): the mixer reads as a table — every column
+                // is titled once, above rows that share its widths.
+                AudioMixerHeader(inspectorShown: inspectorShown)
+                AOMRowDivider()
+                Color.clear.frame(height: 0)
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear
+                                .onAppear { mixerWidth = proxy.size.width }
+                                .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
                         }
-                    section("Favorites", lists.favorites)
-                    section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active)
-                    section("Other running apps", lists.other)
-                    section("Hidden", service.hiddenListed(matching: searchText))
-                }
+                    }
+                section("Favorites", lists.favorites)
+                section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active)
+                section("Other running apps", lists.other)
+                section("Hidden", service.hiddenListed(matching: searchText))
+            }
+            .background {
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
             }
         }
     }
