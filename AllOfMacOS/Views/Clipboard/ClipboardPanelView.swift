@@ -424,7 +424,7 @@ struct ClipboardPanelView: View {
                         // key its pinboards are missing; say so where they
                         // would be, with the way to unlock them.
                         if store.storageStatus == .transientFailure {
-                            Button { Task { await store.recoverStorage() } } label: {
+                            Button { Task { await store.retrySavingNow() } } label: {
                                 Label("Pinboards locked", systemImage: "lock.fill")
                                     .font(AOMFont.callout.weight(.medium))
                                     .foregroundStyle(AOMColor.warningText)
@@ -763,7 +763,7 @@ struct ClipboardPanelView: View {
                                 .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                         } else if !store.isLoading && state.board == nil {
                             if store.storageStatus == .transientFailure {
-                                Button("Try Again") { Task { await store.recoverStorage() } }
+                                Button("Try Again") { Task { await store.retrySavingNow() } }
                                     .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                             } else if store.storageStatus != .ok {
                                 Button("Open Clipboard Settings…") { controller.openSettings() }

@@ -306,7 +306,7 @@ struct ClipboardSettingsView: View {
                 if store.storageStatus == .unreadableArchive {
                     Button("Recover Clipboard Storage…") { recoverConfirmation = true }
                 } else {
-                    Button("Retry Saving Now") { Task { await store.recoverStorage() } }
+                    Button("Retry Saving Now") { Task { await store.retrySavingNow() } }
                 }
             }
         }

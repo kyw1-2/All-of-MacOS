@@ -471,7 +471,7 @@ struct ClipboardStudioView: View {
     private func storageActions(_ state: ClipboardEmptyContent) -> some View {
         switch state {
         case .keychainUnavailable:
-            Button("Try Again") { Task { await store.recoverStorage() } }
+            Button("Try Again") { Task { await store.retrySavingNow() } }
                 .buttonStyle(AOMPrimaryButtonStyle())
         case .unreadableArchive:
             HStack(spacing: AOMSpace.x2) {
@@ -1813,7 +1813,7 @@ struct ClipboardLockNotice: View {
         // 7.36 (Codex Clipboard P1): VoiceOver can try again from the notice.
         .accessibilityActions {
             if !store.isLoading {
-                Button("Try Again") { Task { await store.recoverStorage() } }
+                Button("Try Again") { Task { await store.retrySavingNow() } }
             }
         }
     }
@@ -1827,7 +1827,7 @@ struct ClipboardLockNotice: View {
                     .foregroundStyle(AOMColor.textSecondary)
             }
         } else {
-            Button("Try Again") { Task { await store.recoverStorage() } }
+            Button("Try Again") { Task { await store.retrySavingNow() } }
                 .controlSize(compact ? .small : .regular)
                 .help("Ask macOS for the key now, then choose Always Allow")
         }

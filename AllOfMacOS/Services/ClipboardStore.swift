@@ -1849,6 +1849,14 @@ final class ClipboardStore: ObservableObject {
         if storageStatus == .ok, pendingSave { await persist() }
     }
 
+    /// A delayed Try Again (including VoiceOver) does not authorize moving
+    /// an archive aside, even if a background read has since failed to decode it.
+    func retrySavingNow() async {
+        guard storageStatus == .transientFailure, !isLoading else { return }
+        storageRetryAttempts = 0
+        await retryStorage()
+    }
+
     /// User-initiated recovery from a blocked persistence state.
     /// - `.transientFailure`: retry now and reset the automatic retry budget.
     /// - `.unreadableArchive`: move the unreadable archive aside (its bytes are
@@ -1859,8 +1867,7 @@ final class ClipboardStore: ObservableObject {
         case .ok:
             return
         case .transientFailure:
-            storageRetryAttempts = 0
-            await retryStorage()
+            await retrySavingNow()
         case .unreadableArchive:
             await quarantineUnreadableArchive()
         }
