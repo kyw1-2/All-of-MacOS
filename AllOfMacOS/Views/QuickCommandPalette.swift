@@ -284,18 +284,51 @@ struct QuickCommandPalette: View {
 
         /// Lower rank sorts first; nil means the item does not match.
         static func rank(of item: PaletteItem, matching query: String, matchingSection: Bool = true) -> Int? {
-            let needle = query.lowercased()
-            if item.aliases.contains(where: { $0.lowercased() == needle }) { return 0 }
-            if item.title.lowercased().hasPrefix(needle) { return 0 }
-            if needle.count >= 3, item.aliases.contains(where: { $0.lowercased().hasPrefix(needle) }) { return 2 }
-            if item.title.localizedCaseInsensitiveContains(query) { return 1 }
-            if item.subtitle.localizedCaseInsensitiveContains(query) { return 2 }
-            if !item.keywords.isEmpty,
-               SettingsSearch.matches(query: query, title: item.title, subtitle: item.subtitle, keywords: [item.keywords]) { return 2 }
-            // A screen's rows share one section; its name matching would list them all.
-            if matchingSection, item.section.rawValue.localizedCaseInsensitiveContains(query) { return 3 }
-            if let score = PaletteFuzzy.score(query, item.title), score >= PaletteFuzzy.subsequenceFloor + 40 { return 4 }
-            return nil
+            Matcher(query).match(item, matchingSection: matchingSection)?.rank
+        }
+
+        /// Normalize the query once, including Korean initial consonants.
+        /// Keep the fuzzy score for the tie-breaker instead of scoring twice.
+        private struct Matcher {
+            let query: String
+            let needle: String
+            let allowAliasPrefix: Bool
+            let fuzzy: PaletteFuzzy.Query?
+            let words: [Substring]
+
+            init(_ text: String) {
+                query = text
+                let lower = text.lowercased()
+                needle = lower
+                allowAliasPrefix = lower.count >= 3
+                fuzzy = PaletteFuzzy.Query(text)
+                words = lower.split(whereSeparator: { $0.isWhitespace })
+            }
+
+            func match(_ item: PaletteItem, matchingSection: Bool) -> (rank: Int, closeness: Int)? {
+                let title = item.title.lowercased()
+                if title.hasPrefix(needle) { return (0, 0) }
+                var aliasPrefix = false
+                for alias in item.aliases {
+                    let lower = alias.lowercased()
+                    if lower == needle { return (0, 0) }
+                    if allowAliasPrefix && lower.hasPrefix(needle) { aliasPrefix = true }
+                }
+                if aliasPrefix { return (2, 0) }
+                if item.title.localizedCaseInsensitiveContains(query) { return (1, 0) }
+                if item.subtitle.localizedCaseInsensitiveContains(query) { return (2, 0) }
+                if !item.keywords.isEmpty {
+                    let subtitle = item.subtitle.lowercased()
+                    let keywords = item.keywords.lowercased()
+                    if words.allSatisfy({ title.contains($0) || subtitle.contains($0) || keywords.contains($0) }) {
+                        return (2, 0)
+                    }
+                }
+                if matchingSection, item.section.rawValue.localizedCaseInsensitiveContains(query) { return (3, 0) }
+                guard let fuzzy, let score = PaletteFuzzy.score(fuzzy, text: item.title),
+                      score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
+                return (4, -score)
+            }
         }
 
         /// `knowledge`: what ⌘K learnt from use. With an empty query up to
@@ -313,15 +346,16 @@ struct QuickCommandPalette: View {
                     item.isSuggestion = true
                     return item
                 }
-                let rest = ranked.filter { !suggested.contains($0.id) }
-                return suggestions + Section.emptyOrder.flatMap { section in rest.filter { $0.section == section } }
+                let groups = Dictionary(grouping: ranked.lazy.filter { !suggested.contains($0.id) }, by: \.section)
+                return suggestions + Section.emptyOrder.flatMap { groups[$0] ?? [] }
             }
             // Fuzzy matches (rank 4) are ordered by how well they match:
             // "pms" puts Paste and Match Style before Pick Color from Screen.
+            let matcher = Matcher(trimmed)
             let pick = knowledge.pick(for: trimmed)
             var ordered = ranked.compactMap { item -> (item: PaletteItem, rank: Int, closeness: Int, use: Double)? in
-                guard let level = Self.rank(of: item, matching: trimmed) else { return nil }
-                return (item: item, rank: level, closeness: level == 4 ? -(PaletteFuzzy.score(trimmed, item.title) ?? 0) : 0,
+                guard let result = matcher.match(item, matchingSection: true) else { return nil }
+                return (item: item, rank: result.rank, closeness: result.closeness,
                         use: -knowledge.decayedScore(item.id, now: now))
             }
                 .enumerated()
@@ -340,10 +374,11 @@ struct QuickCommandPalette: View {
         static func filtered(_ items: [PaletteItem], query: String) -> [PaletteItem] {
             let trimmed = trimmedQuery(query)
             guard !trimmed.isEmpty else { return items }
+            let matcher = Matcher(trimmed)
             var groupOrder: [String: Int] = [:]
             for item in items where groupOrder[item.group ?? ""] == nil { groupOrder[item.group ?? ""] = groupOrder.count }
             return items.enumerated().compactMap { offset, item -> (item: PaletteItem, key: (Int, Int, Int))? in
-                guard let level = rank(of: item, matching: trimmed, matchingSection: false) else { return nil }
+                guard let level = matcher.match(item, matchingSection: false)?.rank else { return nil }
                 return (item, (groupOrder[item.group ?? ""] ?? 0, level, offset))
             }
             .sorted { $0.key < $1.key }

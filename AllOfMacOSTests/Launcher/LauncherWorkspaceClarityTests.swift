@@ -25,6 +25,18 @@ final class LauncherWorkspaceClarityTests: XCTestCase {
         XCTAssertEqual(summary.fields.map(\.0), ["Kind"], "Open is already in the footer")
     }
 
+    func testSearchAcceptsWordsFromDifferentFieldsAndPreservesExactAliasPriority() {
+        var item = Item(id: "layout", title: "Window Layout", subtitle: "Move to display",
+                        icon: "rectangle", section: .commands, primary: Action(title: "Open") {})
+        item.aliases = ["window arrangement", "arrange screen", "arrange"]
+        item.keywords = "모니터 정렬"
+        typealias Search = QuickCommandPalette.PaletteSearch
+        XCTAssertEqual(Search.rank(of: item, matching: "arrange"), 0)
+        XCTAssertEqual(Search.rank(of: item, matching: "WINDOW  display 정렬"), 2)
+        XCTAssertNil(Search.rank(of: item, matching: "window display 영상"))
+        XCTAssertEqual(Search.filtered([item], query: "move 모니터").map(\.id), ["layout"])
+    }
+
     func testOnlyTheCatalogAliasIsPresentationMetadata() {
         let text = "Work · Tomorrow · 서울 회의"
         let event = Item(id: "event.1", title: "Planning", subtitle: text, icon: "calendar",
