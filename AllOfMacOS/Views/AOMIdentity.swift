@@ -226,3 +226,35 @@ struct AOMRowIcon: View {
             .accessibilityHidden(true)
     }
 }
+
+// MARK: - The tool's glyph (7.46)
+
+/// 7.46 (Paste, System Settings, Workspace tiles): a tool's mark is its
+/// outline SF Symbol in the tool's hue, hierarchical, with no tile behind it.
+/// White on a selected sidebar row while the window is active
+/// (`backgroundProminence`), the selection's grey otherwise; grey when the
+/// tool is off.
+struct AOMToolGlyph: View {
+    let identity: AOMIdentity
+    var active = true
+    @Environment(\.backgroundProminence) private var prominence
+
+    init(_ identity: AOMIdentity, active: Bool = true) {
+        self.identity = identity
+        self.active = active
+    }
+
+    init(_ tab: AOMMainTab, active: Bool = true) {
+        self.init(tab.identity, active: active)
+    }
+
+    var body: some View {
+        let onSelection = prominence == .increased
+        Image(systemName: identity.outlineSymbol)
+            .imageScale(.large)
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(onSelection ? Color.white : (active ? identity.color : AOMColor.textTertiary))
+            .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
+            .accessibilityHidden(true)
+    }
+}

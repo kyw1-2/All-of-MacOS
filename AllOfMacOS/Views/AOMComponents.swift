@@ -844,6 +844,8 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
             row
         }
         .frame(height: AOMSize.moduleRowHeight)
+        // 7.46: a tool is an object: its own card, one step above the group.
+        .aomObjectCard()
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Open \(module.title)", action: open)
@@ -855,8 +857,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     private var row: some View {
         HStack(spacing: AOMSpace.x2) {
             // 7.14: the tool's solid squircle (One Switch, Control Center).
-            AOMAppIcon(AOMIdentity(symbol: module.symbol, color: module.hue), size: AOMIcon.tileMark,
-                       active: active, style: .solid)
+            AOMToolGlyph(AOMIdentity(symbol: module.symbol, color: module.hue), active: active)
                 .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
                 .allowsHitTesting(false)
             readout

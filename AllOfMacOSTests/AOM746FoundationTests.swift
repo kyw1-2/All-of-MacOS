@@ -115,9 +115,9 @@ final class AOM746FoundationTests: XCTestCase {
     // MARK: Sidebar
 
     func testTheSidebarMarkIsASymbolInTheToolsHueWithNoTile() throws {
-        let shell = try source("AllOfMacOS/Views/MainShell.swift")
-        let glyph = try XCTUnwrap(shell.components(separatedBy: "private struct AOMSidebarGlyph: View {").dropFirst().first)
-            .components(separatedBy: "/// The way into")[0]
+        let identity = try source("AllOfMacOS/Views/AOMIdentity.swift")
+        let glyph = try XCTUnwrap(identity.components(separatedBy: "struct AOMToolGlyph: View {").dropFirst().first)
+            .components(separatedBy: "\n}\n")[0]
         XCTAssertTrue(glyph.contains(".symbolRenderingMode(.hierarchical)"))
         XCTAssertTrue(glyph.contains("tab.identity.color"))
         XCTAssertTrue(glyph.contains("prominence == .increased"), "white on the selected row")
@@ -125,7 +125,7 @@ final class AOM746FoundationTests: XCTestCase {
         let navigation = try XCTUnwrap(shell.components(separatedBy: "private func navigationItem").dropFirst().first)
             .components(separatedBy: "// MARK: - Navigation history")[0]
         XCTAssertFalse(navigation.contains("style: .solid"))
-        XCTAssertTrue(navigation.contains("AOMSidebarGlyph(tab"))
+        XCTAssertTrue(navigation.contains("AOMToolGlyph(tab"))
     }
 
     func testTheSidebarSearchIsAFieldNotAPill() throws {

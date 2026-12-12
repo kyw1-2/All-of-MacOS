@@ -752,11 +752,11 @@ struct AOMHomeView: View {
     /// Module rows in one frosted pane, two columns when there is room.
     private func moduleGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         let columns = !singleColumn && mainWidth >= Self.twoColumnMinimum ? 2 : 1
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1, alignment: .top),
+        // 7.46: tools are objects, each its own card on the canvas; the grid
+        // needs no group of its own.
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top),
                                         count: columns),
-                         alignment: .leading, spacing: 0, content: content)
-            .padding(AOMSpace.x1)
-            .aomCard(padding: 0)
+                         alignment: .leading, spacing: AOMSpace.x2, content: content)
     }
 
     private func toolModules(_ snapshot: WorkspaceSnapshot) -> some View {
@@ -1010,8 +1010,8 @@ struct AOMHomeView: View {
                 // 6.0: command tiles in one grouped card (Raycast's
                 // quicklinks): mark, name and shortcut on one line each.
                 AOMGlassGroup {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: AOMSpace.x1, alignment: .top)],
-                          alignment: .leading, spacing: AOMSpace.x1) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: AOMSpace.x2, alignment: .top)],
+                          alignment: .leading, spacing: AOMSpace.x2) {
                     ForEach(pinned) { trigger in
                         let canRun = trigger.isEnabled && !trigger.actions.isEmpty && !trigger.aomTypesText
                         WorkspaceQuickAction(trigger.displayName, symbol: canRun ? "bolt.fill" : "bolt",
@@ -1033,8 +1033,6 @@ struct AOMHomeView: View {
                         quickActionTile(kind)
                     }
                 }
-                .padding(AOMSpace.x1 + AOMSpace.x0_5)
-                .aomCard(padding: 0)
                 }
             }
         }
@@ -1648,7 +1646,6 @@ private struct WorkspaceQuickAction: View {
     // 7.38: the row, its shape, colours and tooltip as typed values; as one
     // chain the body took 0.33 s to type-check.
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous) }
-    private var fill: Color { hovering && active ? AOMColor.rowHover : Color.clear }
     private var titleColor: Color { active ? AOMColor.text : AOMColor.textSecondary }
     private var tooltip: String {
         let base = help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title)
@@ -1674,18 +1671,14 @@ private struct WorkspaceQuickAction: View {
                     .accessibilityLabel("Last run failed")
             }
             if let keys {
-                Text(keys)
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textTertiary)
-                    .lineLimit(1)
-                    .fixedSize()
+                AOMKeycap(text: keys)
             }
         }
         .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-        .frame(height: 44)
+        .frame(height: 52)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill, in: shape)
-        .contentShape(shape)
+        // 7.46: a quick action is an object card with its shortcut on it.
+        .aomObjectCard(radius: AOMRadius.object)
     }
 
     var body: some View {
@@ -1707,8 +1700,7 @@ private struct WorkspaceQuickAction: View {
             if running {
                 ProgressView().controlSize(.small)
             } else {
-                AOMAppIcon(AOMIdentity(symbol: symbol, color: live ? AOMColor.recording : tint),
-                           size: 28, active: active, colored: live)
+                AOMToolGlyph(AOMIdentity(symbol: symbol, color: live ? AOMColor.recording : tint), active: active)
                     .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
             }
         }
@@ -1729,7 +1721,7 @@ private struct WorkspaceQuickActionCell: View {
         WorkspaceQuickAction(command.title, symbol: command.symbol,
                              keys: kind.shortcut, live: command.endsRecording,
                              help: command.help, tint: kind.module.hue, action: action)
-            .aomDropTarget(targeted, radius: AOMRadius.card)
+            .aomDropTarget(targeted, radius: AOMRadius.object)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), accepts(dragged) else {
