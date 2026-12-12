@@ -13,40 +13,41 @@ import SwiftUI
 /// 7.34 (Raycast, Linear): Workspace opens on the launcher, a full-width
 /// field that runs commands, finds clips and opens tools.
 struct AOMLauncherField: View {
-    @State private var hovering = false
+    @AppStorage(AOMLauncherShortcut.defaultsKey) private var shortcut = AOMLauncherShortcut.optionSpace
 
     var body: some View {
-        // 7.46 (Raycast, Spotlight): the command field is the page's largest
-        // element — a soft well, no edge, the launcher's shortcut at its end.
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
+        // 7.48 (Spotlight, Raycast): the page's one large element — an object
+        // on the canvas, a step above it with a hairline and a soft shadow
+        // that lifts under the pointer, the launcher's keys at its end.
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
         Button {
             AOMLauncherController.shared.show()
         } label: {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
-                    .font(AOMFont.title)
+                    .font(AOMFont.command)
                     .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text("Search or run anything")
-                    .font(AOMFont.title)
+                    .font(AOMFont.command)
                     .foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if AOMLauncherShortcut.isRegistered {
-                    AOMKeycap(text: AOMLauncherShortcut.current.displayString)
+                    AOMKeycap(text: shortcut.displayString, prominent: true)
                 }
             }
-            .padding(.horizontal, AOMSpace.x4)
-            .frame(height: AOMSpace.x10 + AOMSpace.x3)
+            .padding(.leading, AOMSpace.x5)
+            .padding(.trailing, AOMSpace.x4)
+            .frame(height: AOMSize.commandField)
             .frame(maxWidth: .infinity)
-            .background(hovering ? AOMColor.groupHover : AOMColor.group, in: shape)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
+        .aomObjectCard(radius: AOMRadius.panel)
         .help("Open the launcher")
         .accessibilityLabel("Open the launcher")
+        .accessibilityHint(AOMLauncherShortcut.isRegistered ? "Shortcut \(shortcut.displayString)" : "")
     }
 }
 

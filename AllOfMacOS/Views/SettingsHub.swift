@@ -961,7 +961,9 @@ struct SettingsHubView: View {
         } detail: {
             detailPane
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Search Settings")
+        // The native field can be very narrow at 900 pt. Keep its prompt
+        // intact; the pane title already identifies this as Settings.
+        .searchable(text: $query, placement: .sidebar, prompt: "Search")
         .searchSuggestions {
             if !isSearching {
                 ForEach(SettingsSearch.suggestions, id: \.self) { term in
@@ -996,9 +998,9 @@ struct SettingsHubView: View {
         List(selection: sidebarSelection) {
             ForEach(SettingsCategory.allCases) { cat in
                 HStack(spacing: AOMSpace.x2) {
-                    // 5.0: System Settings' coloured row icons, like the main sidebar.
+                    // The same unplated outline glyphs as the main sidebar.
                     Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
-                        AOMAppIcon(cat.identity, size: AOMIcon.identityRow)
+                        AOMToolGlyph(cat.identity)
                     }
                     .help("\(cat.title)\n\(cat.purpose)")
                     .accessibilityLabel(cat.title)

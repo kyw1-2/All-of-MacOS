@@ -326,6 +326,8 @@ struct AOMKeycap: View {
     let text: String
     /// White-on-transparent rendering for caps inside a selected list row.
     var onSelection = false
+    /// 7.48: the larger cap at the end of Workspace's command field.
+    var prominent = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     // 7.38: the colours and the border as typed values; as one chain the
@@ -341,12 +343,13 @@ struct AOMKeycap: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
         Text(text)
-            .font(AOMFont.badge)
+            .font(prominent ? AOMFont.callout.weight(.medium) : AOMFont.badge)
             .foregroundStyle(textColor)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, AOMSpace.x1)
-            .frame(minWidth: AOMIcon.row, minHeight: AOMIcon.row)
+            .padding(.horizontal, prominent ? AOMSpace.x2 : AOMSpace.x1)
+            .frame(minWidth: prominent ? AOMIcon.hitArea : AOMIcon.row,
+                   minHeight: prominent ? AOMIcon.hitArea : AOMIcon.row)
             .background(fill, in: shape)
             .overlay {
                 shape.strokeBorder(border, lineWidth: borderWidth)

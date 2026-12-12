@@ -50,8 +50,7 @@ struct AOMMainShell<Content: View>: View {
             AOMSidebarHost(appState: appState,
                            engineOn: appState.globalEnabled,
                            snappingOn: appState.currentPreset.snappingEnabled,
-                           paletteKeys: AOMPaletteShortcut.current(appState.currentPreset).displayString,
-                           showingCommandPalette: $showingCommandPalette)
+                           paletteKeys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
                 .navigationSplitViewColumnWidth(min: AOMSidebarDensity.minimum(compact: compactSidebar),
                                                 ideal: AOMSidebarDensity.ideal(compact: compactSidebar),
                                                 max: AOMSize.sidebarMax)
@@ -142,7 +141,6 @@ private struct AOMSidebarHost: View {
     let engineOn: Bool
     let snappingOn: Bool
     let paletteKeys: String
-    @Binding var showingCommandPalette: Bool
     @ObservedObject private var navigation = AOMNavigation.shared
 
     var body: some View {
@@ -150,8 +148,7 @@ private struct AOMSidebarHost: View {
                    selected: navigation.selected,
                    engineOn: engineOn,
                    snappingOn: snappingOn,
-                   paletteKeys: paletteKeys,
-                   showingCommandPalette: $showingCommandPalette)
+                   paletteKeys: paletteKeys)
             .equatable()
     }
 }
@@ -201,7 +198,6 @@ struct AOMSidebar: View, Equatable {
     let engineOn: Bool
     let snappingOn: Bool
     let paletteKeys: String
-    @Binding var showingCommandPalette: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.selected == rhs.selected && lhs.engineOn == rhs.engineOn
@@ -278,24 +274,21 @@ struct AOMSidebar: View, Equatable {
             VStack(spacing: 0) {
                 if short {
                     HStack(spacing: AOMSpace.x2) {
-                        Button { AOMLauncherController.shared.show() } label: {
-                            Label("Launcher", systemImage: "magnifyingglass")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Search apps and commands")
-                        Spacer(minLength: AOMSpace.x1)
+                        AOMSidebarSearchButton(keys: paletteKeys, compact: true)
                         Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
                             if on != engineOn { appState.toggleGlobalEnabled() }
                         }))
-                        .toggleStyle(.switch).controlSize(.mini)
+                        .toggleStyle(.switch).controlSize(.mini).fixedSize()
                         .accessibilityLabel("AOM running")
                         .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
                     }
-                    .padding(.horizontal, AOMSpace.x3)
+                    .padding(.horizontal, AOMSpace.rowInset)
                     .padding(.vertical, AOMSpace.x1)
                 } else {
                     AOMSidebarHeader(engineOn: engineOn) { appState.toggleGlobalEnabled() }
-                    AOMSidebarSearchButton(keys: paletteKeys, showingCommandPalette: $showingCommandPalette)
+                    AOMSidebarSearchButton(keys: paletteKeys)
+                        .padding(.horizontal, AOMSpace.rowInset)
+                        .padding(.vertical, AOMSpace.x2)
                 }
             }
         }
@@ -650,52 +643,41 @@ private struct AOMSidebarHeader: View {
     }
 }
 
-/// The way into ⌘K, drawn like the system's sidebar search field: one
-/// standard 28 pt capsule whose fill and label deepen under the pointer,
-/// aligned with the selection inset of the rows below. Its own view, so
-/// hovering never re-evaluates the sidebar list.
+/// One Launcher target in either sidebar density. In the short header
+/// the keycap gives way to its label, never to the master switch.
 private struct AOMSidebarSearchButton: View {
     let keys: String
-    @Binding var showingCommandPalette: Bool
+    var compact = false
+    @AppStorage(AOMLauncherShortcut.defaultsKey) private var shortcut = AOMLauncherShortcut.optionSpace
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovering = false
 
+    private var shortcutLabel: String { AOMLauncherShortcut.isRegistered ? shortcut.displayString : keys }
+
     var body: some View {
-        VStack(spacing: AOMSpace.x2) {
-            // 6.11: one search surface — the launcher, not a second palette
-            // inside the window (6.7 report §5).
-            Button { AOMLauncherController.shared.show() } label: {
-                HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                    Image(systemName: "magnifyingglass")
-                        .imageScale(.medium)
-                    Text("Launcher").font(AOMFont.callout)
-                    Spacer(minLength: AOMSpace.x1)
-                    AOMKeycap(text: AOMLauncherShortcut.isRegistered ? AOMLauncherShortcut.current.displayString : keys)
-                }
-                .foregroundStyle(hovering ? AOMColor.text : AOMColor.textSecondary)
-                .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-                .frame(height: AOMSize.rowStandard)
-                // 7.46: a search field, not a pill: a soft well with no edge
-                // (an edge only under Increase Contrast), as the system's field.
-                .background(Color.primary.opacity(hovering ? 0.10 : 0.06),
-                            in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
-                .overlay {
-                    if contrast == .increased {
-                        RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous)
-                            .strokeBorder(AOMColor.strongLine, lineWidth: 1)
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well + AOMSpace.x0_5, style: .continuous)
+        Button { AOMLauncherController.shared.show() } label: {
+            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                Image(systemName: "magnifyingglass").imageScale(.medium)
+                Text("Launcher").font(AOMFont.callout).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: AOMSpace.x1)
+                if !compact { AOMKeycap(text: shortcutLabel) }
             }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .aomAnimation(.quick, value: hovering)
-            .help("Apps, commands, Kill Apps, Uninstall, Battery, Ask AI, pages and settings")
-            .accessibilityLabel("Open the launcher")
+            .foregroundStyle(hovering ? AOMColor.text : AOMColor.textGuide)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .frame(height: AOMSize.rowStandard)
+            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: shape)
+            .overlay {
+                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
+            }
+            .contentShape(shape)
         }
-        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-        .padding(.top, AOMSpace.x2)
-        .padding(.bottom, AOMSpace.x2)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .aomAnimation(.hover, value: hovering)
+        .help("Search apps, commands and settings (\(shortcutLabel))")
+        .accessibilityLabel("Open the launcher")
+        .accessibilityHint("Shortcut \(shortcutLabel)")
     }
 }
 

@@ -801,6 +801,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     @ViewBuilder var control: Control
     @ViewBuilder var menuItems: MenuItems
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.workspaceCardLayout) private var isCard
     @State private var hovering = false
 
     init(_ module: AOMModule, metric: String, unit: String? = nil, status: String, statusTone: AOMTone? = nil,
@@ -827,23 +828,29 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
         return statusTone
     }
 
+    /// The name and state take priority over the optional count and chart.
+    /// VoiceOver and the tooltip still get the unit when a short card cannot.
+    private var spokenSummary: String {
+        let count = [metric, unit].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return [module.title, count, status].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     var body: some View {
-        // A row in a frosted pane (System Settings): the glyph, the name over
-        // its status, the live figure and the module's one control. The whole
-        // row opens the page; the control keeps its own clicks.
+        // One page target behind the readout. The menu and control are
+        // siblings, not nested inside the button that opens the tool.
+        let height = isCard ? AOMSize.toolCardHeight : AOMSize.moduleRowHeight
         ZStack {
             Button(action: open) {
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear.frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
             }
             .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))
-            .accessibilityLabel(([module.title, [metric, unit].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "), status])
-                .filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityLabel(spokenSummary)
             .accessibilityHint("Opens \(module.title)")
-            .help("\(module.title): \(status)")
+            .help(spokenSummary)
 
-            row
+            if isCard { card } else { row }
         }
-        .frame(height: AOMSize.moduleRowHeight)
+        .frame(minHeight: height, maxHeight: isCard ? nil : height)
         // 7.46: a tool is an object: its own card, one step above the group.
         .aomObjectCard()
         .onHover { hovering = $0 }
@@ -854,16 +861,69 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var glyph: some View {
+        AOMToolGlyph(AOMIdentity(symbol: module.symbol, color: module.hue), active: active)
+            .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
+            .allowsHitTesting(false)
+    }
+
     private var row: some View {
         HStack(spacing: AOMSpace.x2) {
-            // 7.14: the tool's solid squircle (One Switch, Control Center).
-            AOMToolGlyph(AOMIdentity(symbol: module.symbol, color: module.hue), active: active)
-                .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
-                .allowsHitTesting(false)
+            glyph
             readout
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            controls
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// A narrow tile has two separate lines for its title and its state.
+    /// Controls never compete with a long device name or a recovery message.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
+                glyph
+                if let history, history.contains(where: { $0 > 0 }) {
+                    AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
+                        .frame(maxWidth: AOMSpace.x12, maxHeight: AOMIcon.row)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                controls
+            }
+            .frame(height: AOMIcon.hitArea)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                ViewThatFits(in: .horizontal) {
+                    if !metric.isEmpty && metric != "0" {
+                        if unit != nil { cardHeading(showUnit: true) }
+                        cardHeading(showUnit: false)
+                    }
+                    toolName
+                }
+                statusLine
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
+    }
+
+    private func cardHeading(showUnit: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+            toolName.fixedSize()
+            Spacer(minLength: 0)
+            figure(showUnit: showUnit)
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: AOMSpace.x2) {
             // 7.24 (menu bar spec §4.3): every row keeps the same 22 pt
             // slot here, with visible commands (these commands
             // are also on right-click), so the controls form one column.
@@ -891,8 +951,6 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 .fixedSize()
                 .frame(width: AOMSize.moduleControlSlot, alignment: .trailing)
         }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .frame(maxHeight: .infinity)
     }
 
     /// Fit the actual labels, not the nominal width of the tile. A large
@@ -943,30 +1001,39 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
         .fixedSize()
     }
 
+    private var toolName: some View {
+        Text(module.title)
+            .font(isCard ? AOMFont.body.weight(.semibold) : AOMFont.headline)
+            .foregroundStyle(AOMColor.text)
+            .lineLimit(1)
+    }
+
+    private var statusLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+            if let tone = emphasisedTone {
+                Image(systemName: tone.symbol)
+                    .imageScale(.small)
+                    .foregroundStyle(tone.color)
+                    .accessibilityHidden(true)
+            } else if active {
+                Circle()
+                    .fill(AOMColor.success)
+                    .frame(width: AOMIcon.dot, height: AOMIcon.dot)
+                    .accessibilityHidden(true)
+            }
+            Text(status)
+                .font(AOMFont.caption)
+                .foregroundStyle(emphasisedTone?.textColor ?? AOMColor.textGuide)
+                .lineLimit(isCard ? 2 : 1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var lines: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(module.title)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
-                .lineLimit(1)
-            HStack(spacing: AOMSpace.x1) {
-                if let tone = emphasisedTone {
-                    Image(systemName: tone.symbol)
-                        .imageScale(.small)
-                        .foregroundStyle(tone.color)
-                        .accessibilityHidden(true)
-                } else if active {
-                    Circle()
-                        .fill(AOMColor.success)
-                        .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                        .accessibilityHidden(true)
-                }
-                Text(status)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(emphasisedTone?.textColor ?? AOMColor.textGuide)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            toolName
+            statusLine
         }
         .accessibilityHidden(true)
     }

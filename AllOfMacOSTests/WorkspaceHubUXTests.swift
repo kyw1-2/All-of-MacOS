@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AllOfMacOS
 
@@ -9,6 +10,36 @@ final class WorkspaceHubUXTests: XCTestCase {
         XCTAssertTrue(WorkspaceHubLayout.showsRail(contentWidth: minimum, railWidth: AOMHomeView.railWidth, hasContent: true))
         XCTAssertTrue(WorkspaceHubLayout.showsRail(contentWidth: 720, railWidth: AOMHomeView.railWidth, hasContent: true))
         XCTAssertFalse(WorkspaceHubLayout.showsRail(contentWidth: 1180, railWidth: AOMHomeView.railWidth, hasContent: false))
+    }
+
+    func testToolGridBudgetsForTheRailAndCollapsesBeforeTruncating() {
+        let minimum = 2 * AOMSize.toolCardMin + AOMSpace.tileGap
+        let laptop = AOMSize.windowMinWidth - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin
+            - AOMHomeView.railWidth - AOMSpace.sectionGap - 1
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: laptop, count: 6, singleColumn: false), 2)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: minimum - 1, count: 6, singleColumn: false), 1)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: minimum, count: 6, singleColumn: false), 2)
+        let wide = 3 * AOMSize.toolCardMin + 2 * AOMSpace.tileGap
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: wide - 1, count: 6, singleColumn: false), 2)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: wide, count: 6, singleColumn: false), 3)
+    }
+
+    func testHiddenToolsAndSavedSingleColumnDoNotLeaveHoles() {
+        for count in 0...6 {
+            XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: count, singleColumn: true), 1)
+        }
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 1, singleColumn: false), 1)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 2, singleColumn: false), 2)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 3, singleColumn: false), 3)
+        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 4, singleColumn: false), 2)
+    }
+
+    func testSettingsSidebarHasAnOutlineSymbolForEveryDestination() {
+        for category in SettingsCategory.allCases {
+            let symbol = category.identity.outlineSymbol
+            XCTAssertFalse(symbol.contains(".fill"))
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), category.title)
+        }
     }
 
     func testLiveCommandsNameTheirActualEffectAndRejectReversedActions() {

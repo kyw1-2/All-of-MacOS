@@ -5,23 +5,10 @@ import SwiftUI
 
 // MARK: - Workspace
 
-/// The Workspace (docs/design-3.3.6.md b.12): status first, then enough real
-/// content to use a 1320×820 window.
-///
-/// 1. Status header: one sentence that says whether AOM is working (running,
-///    paused or needs a permission) with real counts, one action and the
-///    permission chips. A recording in progress adds a strip under it.
-///    First-run setup is a card below it: progress, the three steps side by
-///    side with their buttons, Show the Tour and Skip.
-/// 2. Needs Attention is for repairs. Sessions own their deadlines, and
-///    optional features live in a dismissible section below the work.
-/// 3. Module tiles (Reminders/Passwords style): name, status line, one
-///    control, and the live count; clicking a tile opens its page.
-/// 4. Quick actions: capture, record, copy text, clipboard history and the
-///    automations you pinned, as launch tiles.
-/// 5. Overview: recent activity (View All opens Insights), Today (actions,
-///    captures and copies today and over the last 7 days) and This Mac (CPU,
-///    memory, disk, battery from the System Tools monitor).
+/// Workspace leads with the command field and direct destinations, then
+/// gives urgent repairs and active sessions priority over recent activity.
+/// The Quick Actions rail keeps all visible commands and pinned automations
+/// in reach. Tool cards below it collapse to rows at narrow widths.
 ///
 /// Every value comes from state the app already publishes (AppState and the
 /// module services); every control calls the same code as its page.
@@ -115,19 +102,10 @@ struct AOMHomeView: View {
         let snapshot = WorkspaceSnapshot(home: self)
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                // Status and anything that asks for you span the page.
-                // 7.15 (50refs §1, M01): one status — the snapshot's, which
-                // knows paused and missing permissions — said once.
-                WorkspaceBanner(state: snapshot.hero) {
-                    heroAction(snapshot.hero)
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    workspaceStart
+                    WorkspaceStatusLine(state: snapshot.hero) { heroAction(snapshot.hero) }
                 }
-                // The banner and the sidebar switch already say "running";
-                // the status card returns when something needs you (paused,
-                // a permission, a recording) or in My Workspace.
-                // 7.40.2: no permission chips under it — the status line and
-                // Needs Attention said the same missing permissions three times.
-                // 7.34 (Raycast, Linear): Now opens on the launcher field.
-                workspaceStart
                 if recording.isRecording { recordingStrip }
                 // D10: Now leads with what asks for you, then what is
                 // running, then setup — the directory is All Tools.
@@ -307,62 +285,69 @@ struct AOMHomeView: View {
     @ViewBuilder
     private var runningNow: some View {
         let rows = runningRows
-        if !rows.isEmpty { runningCard(rows) }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                AOMSectionTitle("Active Sessions", detail: String(rows.count))
+                WorkspaceLiveRows(items: rows)
+            }
+        }
     }
 
     @AppStorage("AOMWorkspaceShowDetails") private var expandedWorkspace = true
     @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
     @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
 
-    /// Keep the launcher and the everyday destinations on one line when
-    /// they fit. Never trade a readable search hint for a strip of icons.
+    /// The launcher is a full-width button, not a text field trapped in a
+    /// row of accessories. Keep every destination labelled at laptop widths.
     private var workspaceStart: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x3) {
-                AOMLauncherField().frame(minWidth: 410)
-                setupGuideButton
-                if showsOverview { workspaceDestinations.fixedSize() }
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            if showsOverview {
+                AOMLauncherField()
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x3) {
-                        AOMLauncherField().frame(minWidth: 410)
-                        setupGuideButton
+                    HStack(spacing: AOMSpace.x2) {
+                        workspaceDestinations.fixedSize()
+                        Spacer(minLength: 0)
+                        workspaceOptions.fixedSize()
                     }
                     VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        AOMLauncherField()
-                        setupGuideButton
+                        workspaceDestinations
+                        workspaceOptions
                     }
                 }
-                if showsOverview { workspaceDestinations }
+            } else {
+                HStack(spacing: AOMSpace.x3) {
+                    AOMLauncherField()
+                    setupGuideButton
+                }
             }
         }
         .accessibilityElement(children: .contain)
     }
 
     private var setupGuideButton: some View {
-        Button { showsSetupGuide = true } label: {
-            Label("Setup Guide", systemImage: "book")
-                .labelStyle(.titleAndIcon)
-        }
-        .controlSize(.large)
-        .fixedSize()
-        .help("Find settings for menu bar stats, icons, shortcuts and more")
+        WorkspaceDestinationKey(title: "Setup Guide", symbol: "book") { showsSetupGuide = true }
+            .help("Find settings for menu bar stats, icons, shortcuts and more")
     }
 
     private var workspaceDestinations: some View {
         HStack(spacing: AOMSpace.x2) {
-            Button { DisplayMenu.present() } label: { Label("Displays", systemImage: "display") }
-            Button(action: openAudio) { Label("Mixer", systemImage: "slider.vertical.3") }
-            Button { appState.selectedMainTab = .menuBar } label: { Label("Menu Bar", systemImage: "menubar.rectangle") }
-            Button { openSettingsTarget("shortcuts") } label: { Label("Shortcuts", systemImage: "keyboard") }
+            WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
+            WorkspaceDestinationKey(title: "Mixer", symbol: "slider.vertical.3", action: openAudio)
+            WorkspaceDestinationKey(title: "Menu Bar", symbol: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
+            WorkspaceDestinationKey(title: "Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
             Menu {
                 ForEach(utilityLinks.filter { $0.id != "globalShortcuts" }) { link in
                     Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
                 }
             } label: { Label("Utilities", systemImage: "wrench.and.screwdriver") }
             .fixedSize()
-            Spacer(minLength: 0)
+        }
+        .controlSize(.small)
+    }
+
+    private var workspaceOptions: some View {
+        HStack(spacing: AOMSpace.x2) {
+            setupGuideButton
             Menu {
                 Toggle("Show Tool Groups", isOn: $expandedWorkspace)
                 Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
@@ -382,58 +367,8 @@ struct AOMHomeView: View {
         .controlSize(.small)
     }
 
-    private func runningCard(_ rows: [RunningRow]) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Text("Active Sessions").font(AOMFont.headline)
-                if !rows.isEmpty {
-                    Text("\(rows.count)").font(AOMFont.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(AOMColor.textGuide)
-                        .padding(.horizontal, AOMSpace.x1 + 2).padding(.vertical, 1)
-                        .background(AOMColor.track, in: Capsule())
-                }
-                Spacer()
-            }
-            Group {
-                VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { AOMDivider().padding(.leading, 40) }
-                        HStack(spacing: AOMSpace.x3) {
-                            Image(systemName: row.symbol)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 26, height: 26)
-                                .background(row.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(row.title).font(AOMFont.body.weight(.medium))
-                                Text(row.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
-                            }
-                            Spacer(minLength: AOMSpace.x2)
-                            Button(row.button, action: row.run).controlSize(.small)
-                        }
-                        .padding(.vertical, AOMSpace.x2)
-                        .accessibilityElement(children: .contain)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .aomCard()
-    }
-
-    struct RunningRow: Identifiable {
-        let id: String
-        let symbol: String
-        let tint: Color
-        let title: String
-        let detail: String
-        let button: String
-        let run: () -> Void
-    }
-
-    private var runningRows: [RunningRow] {
-        var rows: [RunningRow] = []
+    private var runningRows: [WorkspaceLiveItem] {
+        var rows: [WorkspaceLiveItem] = []
         // The recording strip already owns the timer, Pause and Stop.
         if keepAwake.isActive {
             rows.append(.init(id: "awake", symbol: "cup.and.saucer.fill", tint: AOMModule.focus.hue, title: "Keep Awake",
@@ -519,8 +454,6 @@ struct AOMHomeView: View {
     /// 7.18: 260 pt so the rail sits beside two module columns at the
     /// default 1280 × 800 window (content ≈ 1004 pt).
     static let railWidth: CGFloat = 260
-    /// Two module columns from this main-column width.
-    static let twoColumnMinimum: CGFloat = 680
     /// At laptop widths, one readable tool column beside Quick Actions
     /// beats two columns of tools pushing the actions below the fold.
     private var usesRail: Bool {
@@ -749,14 +682,13 @@ struct AOMHomeView: View {
     static let toolModuleList: [AOMModule] = [.automation, .tiling, .capture, .clipboard, .audio, .systemTools]
     static let productivityModuleList: [AOMModule] = [.folderRules, .textActions, .files, .focus]
 
-    /// Module rows in one frosted pane, two columns when there is room.
-    private func moduleGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let columns = !singleColumn && mainWidth >= Self.twoColumnMinimum ? 2 : 1
-        // 7.46: tools are objects, each its own card on the canvas; the grid
-        // needs no group of its own.
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top),
-                                        count: columns),
-                         alignment: .leading, spacing: AOMSpace.x2, content: content)
+    /// The same controls and commands in both the grid and the row layout.
+    private func moduleGrid<Content: View>(count: Int, @ViewBuilder content: () -> Content) -> some View {
+        let columns = WorkspaceHubLayout.toolColumns(width: mainWidth, count: count, singleColumn: singleColumn)
+        let track = GridItem(.flexible(), spacing: AOMSpace.tileGap, alignment: .top)
+        return LazyVGrid(columns: Array(repeating: track, count: columns),
+                         alignment: .leading, spacing: AOMSpace.tileGap, content: content)
+            .environment(\.workspaceCardLayout, columns > 1)
     }
 
     private func toolModules(_ snapshot: WorkspaceSnapshot) -> some View {
@@ -766,7 +698,7 @@ struct AOMHomeView: View {
             if shown.isEmpty {
                 hiddenTilesRow("Every Tools tile is hidden.")
             } else {
-                moduleGrid {
+                moduleGrid(count: shown.count) {
                     ForEach(shown) { module in
                         tile(module, snapshot)
                     }
@@ -786,7 +718,7 @@ struct AOMHomeView: View {
             if shown.isEmpty {
                 hiddenTilesRow("Every Productivity tile is hidden.")
             } else {
-                moduleGrid {
+                moduleGrid(count: shown.count) {
                     ForEach(shown) { module in
                         if let status = AOMModuleStatusBoard.status(for: module) {
                             AOMModuleStatusTile(status: status, open: { appState.selectedMainTab = module.tab }) {
@@ -1042,14 +974,6 @@ struct AOMHomeView: View {
 
     // MARK: Utilities: the deeper settings, one click away
 
-    private struct UtilityLink: Identifiable {
-        let id: String
-        let title: String
-        let detail: String
-        let symbol: String
-        let action: () -> Void
-    }
-
     private func openSettingsTarget(_ target: String) {
         openSettings()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
@@ -1057,65 +981,33 @@ struct AOMHomeView: View {
         }
     }
 
-    private var utilityLinks: [UtilityLink] {
+    private var utilityLinks: [WorkspaceLink] {
         [
-            UtilityLink(id: "hyperKey", title: "Hyper Key & Remaps", detail: "Caps Lock as ⌃⌥⌘⇧, key remaps",
+            WorkspaceLink(id: "hyperKey", title: "Hyper Key & Remaps", detail: "Caps Lock as ⌃⌥⌘⇧, key remaps",
                         symbol: "command.square") { openSettingsTarget("automation") },
-            UtilityLink(id: "inputSources", title: "Input Sources", detail: "Switch Korean and English by app",
+            WorkspaceLink(id: "inputSources", title: "Input Sources", detail: "Switch Korean and English by app",
                         symbol: "globe") { openSettingsTarget("input") },
-            UtilityLink(id: "linkRules", title: "Browser Links", detail: "Route URLs, strip tracking tags",
+            WorkspaceLink(id: "linkRules", title: "Browser Links", detail: "Route URLs, strip tracking tags",
                         symbol: "arrow.triangle.branch") { openSettingsTarget("sheet:linkRules") },
-            UtilityLink(id: "floatingWidgets", title: "Floating Menus", detail: "Palettes and screen widgets",
+            WorkspaceLink(id: "floatingWidgets", title: "Floating Menus", detail: "Palettes and screen widgets",
                         symbol: "menubar.rectangle") { FloatingMenuController.shared.edit() },
-            UtilityLink(id: "snapZones", title: "Snap Zones", detail: "Drop areas and display layouts",
+            WorkspaceLink(id: "snapZones", title: "Snap Zones", detail: "Drop areas and display layouts",
                         symbol: "rectangle.split.3x3") { appState.selectedMainTab = .snapping },
-            UtilityLink(id: "clickHints", title: "Click Hints", detail: "Click anything from the keyboard",
+            WorkspaceLink(id: "clickHints", title: "Click Hints", detail: "Click anything from the keyboard",
                         symbol: "keyboard") { appState.selectedMainTab = .textActions },
-            UtilityLink(id: "audioMixer", title: "Audio Mixer", detail: "Per-app volume and EQ",
+            WorkspaceLink(id: "audioMixer", title: "Audio Mixer", detail: "Per-app volume and EQ",
                         symbol: "slider.vertical.3") { AppAudioMixerService.shared.showPanel() },
-            UtilityLink(id: "globalShortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys",
+            WorkspaceLink(id: "globalShortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys",
                         symbol: "keyboard.badge.ellipsis") { openSettingsTarget("shortcuts") }
         ]
     }
 
-    /// One card of plain rows, two columns wide (System Settings' grouped
-    /// rows): a monochrome glyph, the name, a short detail and a chevron.
     private var utilities: some View {
         let links = utilityLinks
-        let columns = !singleColumn && mainWidth >= Self.twoColumnMinimum ? 2 : 1
+        let columns = WorkspaceHubLayout.toolColumns(width: mainWidth, count: links.count, singleColumn: singleColumn)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             AOMSectionTitle("Utilities")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: columns),
-                      alignment: .leading, spacing: 0) {
-                ForEach(links) { link in
-                    Button(action: link.action) {
-                        HStack(spacing: AOMSpace.x3) {
-                            Image(systemName: link.symbol)
-                                .font(AOMFont.body)
-                                .foregroundStyle(AOMColor.textSecondary)
-                                .frame(width: AOMIcon.row)
-                            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                                Text(link.title).font(AOMFont.body.weight(.medium)).foregroundStyle(AOMColor.text)
-                                Text(link.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.vertical, AOMSpace.x1)
-                            .layoutPriority(1)
-                            Spacer(minLength: AOMSpace.x2)
-                            Image(systemName: "chevron.right")
-                                .font(AOMFont.caption.weight(.semibold))
-                                .foregroundStyle(AOMColor.textTertiary)
-                        }
-                        .padding(.horizontal, AOMSpace.x3)
-                        .frame(minHeight: AOMSize.rowStandard)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(AOMRowButtonStyle())
-                    .help("\(link.title): \(link.detail)")
-                }
-            }
-            .padding(AOMSpace.x1)
-            .aomCard(padding: 0)
+            WorkspaceLinkGrid(links: links, columns: columns)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Utilities")
@@ -1375,61 +1267,6 @@ struct AOMHomeView: View {
 }
 
 // MARK: - Snapshot
-
-/// The top of Workspace (6.0): the page's name and one line of state,
-/// left-aligned like Things' and Linear's view titles. The 5.0 banner (a
-/// brand-gradient wash and a time-of-day greeting) read as decoration.
-private struct WorkspaceBanner<Trailing: View>: View {
-    let state: WorkspaceHeroState
-    @ViewBuilder var trailing: Trailing
-
-    /// One status, from the same snapshot as the rest of the page.
-    private var status: some View {
-        AOMPageTimeline(every: 30) { context in
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                HStack(spacing: AOMSpace.x2) {
-                    Text(state.sentence)
-                        .font(AOMFont.pageDisplay)
-                        .foregroundStyle(AOMColor.text)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                    Circle().fill(state.tone.color)
-                        .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                    Text(state.detail(now: context.date))
-                }
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
-                .lineLimit(2)
-            }
-        }
-    }
-
-    /// 7.16 (GPT V05): in a narrow window the action and the Now/All Tools
-    /// switch move under the status instead of squeezing it.
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            AOMHeroBand(identity: AOMMainTab.home.identity, active: state.tone != .neutral) {
-                status.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: AOMSpace.x2) { trailing }.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                AOMHeroBand(identity: AOMMainTab.home.identity, active: state.tone != .neutral) {
-                    status.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x2) { trailing }.fixedSize()
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) { trailing }
-                }
-            }
-        }
-        .aomAnimation(.standard, value: state)
-        .accessibilityLabel("Status: \(state.sentence)")
-    }
-}
 
 struct WorkspaceSnapshot {
     let hero: WorkspaceHeroState

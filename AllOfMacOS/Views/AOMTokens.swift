@@ -123,6 +123,11 @@ enum AOMSize {
     /// small bordered "Create…" or "Set Up…", so switches, buttons and
     /// chevrons end on one vertical line down every column of rows.
     static let moduleControlSlot: CGFloat = 64
+    /// Workspace's primary action. Bigger than a tool row, not a billboard.
+    static let commandField: CGFloat = 56
+    /// Two cards beside the action rail at 980 pt, up to three on larger Macs.
+    static let toolCardMin: CGFloat = 200
+    static let toolCardHeight: CGFloat = 96
     /// A text or link preview in the clipboard detail pane.
     static let textPreviewMinHeight: CGFloat = 116
     /// The ⌘K palette.
@@ -182,6 +187,8 @@ enum AOMFont {
     static let title = Font.title3.weight(.medium)
     /// Title 2 (17) semibold: page and discovery headings.
     static let pageTitle = Font.title2.weight(.semibold)
+    /// Title 2 (17) regular: the text of Workspace's command field (7.48).
+    static let command = Font.title2
     /// Body (13) semibold: a status sentence (a module page's, a compact card's).
     static let pageStatus = Font.body.weight(.semibold)
     /// 7.46: section titles ("Needs attention", "Rules") sit above their group
