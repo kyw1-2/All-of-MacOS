@@ -12,7 +12,7 @@ struct ClipboardPanelView: View {
     let controller: ClipboardPanelController
     @FocusState private var searchFocused: Bool
     @State private var confirmRecovery = false
-    @State private var boardPendingDeletion: ClipboardPinboard?
+    @State private var boardPendingDeletion: ClipboardStore.BoardDeletionReview?
     /// The pinboard tab a card is being dragged over (design-3.4.0 #99).
     @State private var dropTargetTab: String?
     /// Link cards follow their switches without reopening the shelf.
@@ -105,17 +105,17 @@ struct ClipboardPanelView: View {
         .alert("Delete “\(boardPendingDeletion?.name ?? "")”?", isPresented: Binding(
             get: { boardPendingDeletion != nil },
             set: { if !$0 { boardPendingDeletion = nil } }
-        )) {
-            let only = boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0
+        ), presenting: boardPendingDeletion) { review in
+            let only = review.onlyHere
             Button(only == 0 ? "Delete Pinboard" : "Delete Pinboard and \(only) Item\(only == 1 ? "" : "s")", role: .destructive) {
-                deleteBoard(deletingItems: true)
+                deleteBoard(review, deletingItems: true)
             }
             if only > 0 {
-                Button("Delete Pinboard, Keep Items") { deleteBoard(deletingItems: false) }
+                Button("Delete Pinboard, Keep Items") { deleteBoard(review, deletingItems: false) }
             }
             Button("Cancel", role: .cancel) { boardPendingDeletion = nil }
-        } message: {
-            Text(ClipboardBoardDeletionCopy.message(onlyHere: boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0))
+        } message: { review in
+            Text(ClipboardBoardDeletionCopy.message(onlyHere: review.onlyHere))
         }
         // `--aom-clipboard-preview-open` (isolated previews only): opens the
         // first card's preview, so its title bar can be reviewed.
@@ -174,11 +174,13 @@ struct ClipboardPanelView: View {
     }
 
     /// Deletes the pinboard awaiting confirmation; Undo Delete restores it.
-    private func deleteBoard(deletingItems: Bool) {
-        guard let board = boardPendingDeletion else { return }
-        let deleted = store.deleteBoard(id: board.id, deletingItems: deletingItems)
-        if state.board == board.id { state.selectBoard(nil) }
+    private func deleteBoard(_ board: ClipboardStore.BoardDeletionReview, deletingItems: Bool) {
         boardPendingDeletion = nil
+        guard let deleted = store.deleteBoard(review: board, deletingItems: deletingItems)?.deleted else {
+            state.status = "Pinboard changed. Nothing was deleted."
+            return
+        }
+        if state.board == board.id { state.selectBoard(nil) }
         state.status = deleted > 0
             ? "Deleted “\(board.name)” and \(deleted) item\(deleted == 1 ? "" : "s"). Press ⌘Z to undo."
             : "Deleted “\(board.name)”. Press ⌘Z to undo."
@@ -405,7 +407,7 @@ struct ClipboardPanelView: View {
                                     Button("Rename") {
                                         state.editor = .init(operation: .renameBoard(board.id), title: "Rename Pinboard", text: board.name)
                                     }
-                                    Button("Delete…", role: .destructive) { boardPendingDeletion = board }
+                                    Button("Delete…", role: .destructive) { boardPendingDeletion = store.reviewBoardDeletion(id: board.id) }
                                     Divider()
                                     ForEach(PasteClipboardPalette.boardColors, id: \.self) { color in
                                         Button { store.setBoardColor(id: board.id, color: color) } label: {

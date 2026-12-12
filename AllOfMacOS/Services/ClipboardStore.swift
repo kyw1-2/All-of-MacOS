@@ -674,6 +674,40 @@ final class ClipboardStore: ObservableObject {
         scheduleSave()
     }
 
+    /// A confirmation can outlive a change made on another surface. Compare
+    /// identities and revisions, not a live count, without retaining clip data.
+    fileprivate struct DeletionTarget: Hashable {
+        let id: UUID
+        let revision: UUID
+        let exclusive: Bool
+
+        init(_ entry: ClipboardEntry) {
+            id = entry.id
+            revision = entry.contentVersion
+            exclusive = entry.pinboardIDs.count == 1
+        }
+    }
+
+    struct BoardDeletionReview: Equatable {
+        let id: UUID
+        let name: String
+        fileprivate let members: Set<DeletionTarget>
+        var onlyHere: Int { members.lazy.filter { $0.exclusive }.count }
+    }
+
+    func reviewBoardDeletion(id: UUID) -> BoardDeletionReview? {
+        guard let board = boards.first(where: { $0.id == id }) else { return nil }
+        let members = entries.lazy.filter { $0.pinboardIDs.contains(id) }.map(DeletionTarget.init)
+        return BoardDeletionReview(id: id, name: board.name, members: Set(members))
+    }
+
+    /// Check and apply synchronously on the main actor. An unrelated copy
+    /// does not invalidate a pinboard review; a changed deletion set does.
+    func deleteBoard(review: BoardDeletionReview, deletingItems: Bool) -> (deleted: Int, receipt: DeletionReceipt)? {
+        guard reviewBoardDeletion(id: review.id) == review else { return nil }
+        return removeBoard(id: review.id, deletingItems: deletingItems)
+    }
+
     /// Paste deletes a pinboard together with its items; AOM lets the user
     /// choose. With `deletingItems`, items that are on no other pinboard are
     /// deleted as well; otherwise they stay in history. Items that return to
@@ -683,7 +717,11 @@ final class ClipboardStore: ObservableObject {
     /// Returns how many items were deleted.
     @discardableResult
     func deleteBoard(id: UUID, deletingItems: Bool = false) -> Int {
-        guard let index = boards.firstIndex(where: { $0.id == id }) else { return 0 }
+        removeBoard(id: id, deletingItems: deletingItems)?.deleted ?? 0
+    }
+
+    private func removeBoard(id: UUID, deletingItems: Bool) -> (deleted: Int, receipt: DeletionReceipt)? {
+        guard let index = boards.firstIndex(where: { $0.id == id }) else { return nil }
         var batch = DeletionBatch(entries: [], boards: [.init(index: index, board: boards[index])])
         var updated = entries
         var deleted: [ClipboardEntry] = []
@@ -701,7 +739,7 @@ final class ClipboardStore: ObservableObject {
         rememberDeletion(batch)
         pruneDigests()
         scheduleSave()
-        return deleted.count
+        return (deleted.count, batch.receipt)
     }
 
     /// Items `deleteBoard(id:deletingItems: true)` would delete: those on no
@@ -1060,6 +1098,22 @@ final class ClipboardStore: ObservableObject {
             removed.append(oldest.id)
         }
         return removed
+    }
+
+    struct HistoryEraseReview: Equatable {
+        fileprivate let unpinned: Set<DeletionTarget>
+        var count: Int { unpinned.count }
+    }
+
+    func reviewHistoryErase() -> HistoryEraseReview {
+        let unpinned = entries.lazy.filter { $0.pinboardIDs.isEmpty }.map(DeletionTarget.init)
+        return HistoryEraseReview(unpinned: Set(unpinned))
+    }
+
+    func eraseHistory(ifUnchanged review: HistoryEraseReview) -> Bool {
+        guard review.count > 0, reviewHistoryErase() == review else { return false }
+        clearUnpinned()
+        return true
     }
 
     /// Erase History: every unpinned item goes; pinboards and pinned items stay.

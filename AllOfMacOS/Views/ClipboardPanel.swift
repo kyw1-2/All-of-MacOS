@@ -687,7 +687,8 @@ final class ClipboardPanelController {
 
     /// Paste's "Erase History": unpinned items go, pinboards stay; asks first.
     func confirmEraseHistory() {
-        let unpinned = store.entries.filter { $0.pinboardIDs.isEmpty }.count
+        let review = store.reviewHistoryErase()
+        let unpinned = review.count
         guard unpinned > 0 else { return }
         let alert = NSAlert()
         alert.messageText = "Erase clipboard history?"
@@ -697,7 +698,10 @@ final class ClipboardPanelController {
         alert.addButton(withTitle: "Cancel")
         AOMOverlayActivation.activateForOverlay()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        store.eraseHistory()
+        guard store.eraseHistory(ifUnchanged: review) else {
+            state.status = "Clipboard changed. Nothing was erased."
+            return
+        }
         state.selected.removeAll()
         state.status = "History erased. Pinned items were kept — Undo Delete brings the rest back."
     }

@@ -96,12 +96,12 @@ struct ClipboardStudioView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var showingSettings = false
     @State private var showingNewBoardSheet = false
-    @State private var showingEraseConfirmation = false
+    @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
     @State private var showingRecoverConfirmation = false
     @State private var newBoardName = ""
     @State private var newBoardColor = "blue"
     /// A pinboard awaiting the same delete-items-too choice as the shelf.
-    @State private var boardPendingDeletion: ClipboardPinboard?
+    @State private var boardPendingDeletion: ClipboardStore.BoardDeletionReview?
     @StateObject private var toast = AOMToastModel()
     /// List + detail (design-3.4.0 b.2): the list column's width.
     @AppStorage("AOMClipboardListWidth") private var listWidth: Double = 320
@@ -379,25 +379,30 @@ struct ClipboardStudioView: View {
             }
         }
         .confirmationDialog("Delete “\(boardPendingDeletion?.name ?? "")”?", isPresented: Binding(
-            get: { boardPendingDeletion != nil }, set: { if !$0 { boardPendingDeletion = nil } })) {
-            let only = boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0
+            get: { boardPendingDeletion != nil }, set: { if !$0 { boardPendingDeletion = nil } }), presenting: boardPendingDeletion) { review in
+            let only = review.onlyHere
             Button(only == 0 ? "Delete Pinboard" : "Delete Pinboard and \(only) Item\(only == 1 ? "" : "s")", role: .destructive) {
-                deletePendingBoard(deletingItems: true)
+                deletePendingBoard(review, deletingItems: true)
             }
             if only > 0 {
-                Button("Delete Pinboard, Keep Items") { deletePendingBoard(deletingItems: false) }
+                Button("Delete Pinboard, Keep Items") { deletePendingBoard(review, deletingItems: false) }
             }
             Button("Cancel", role: .cancel) { boardPendingDeletion = nil }
-        } message: {
-            Text(ClipboardBoardDeletionCopy.message(onlyHere: boardPendingDeletion.map { store.itemsOnlyOnBoard($0.id) } ?? 0))
+        } message: { review in
+            Text(ClipboardBoardDeletionCopy.message(onlyHere: review.onlyHere))
         }
-        .confirmationDialog("Erase clipboard history?", isPresented: $showingEraseConfirmation) {
+        .confirmationDialog("Erase clipboard history?", isPresented: Binding(
+            get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
+        ), presenting: pendingHistoryErase) { review in
             Button("Erase History", role: .destructive) {
-                store.eraseHistory()
+                guard store.eraseHistory(ifUnchanged: review) else {
+                    toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
+                    return
+                }
                 showToast("History erased · pinned items kept")
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text(ClipboardEraseCopy.message(unpinned: store.entries.filter { $0.pinboardIDs.isEmpty }.count)) }
+        } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
         .confirmationDialog("Recover clipboard storage?", isPresented: $showingRecoverConfirmation) {
             Button("Archive Unreadable File and Resume", role: .destructive) { Task { await store.recoverStorage() } }
             Button("Cancel", role: .cancel) {}
@@ -598,7 +603,7 @@ struct ClipboardStudioView: View {
                             Button("New Pinboard…") { presentNewBoard() }
                             Button("Open Shelf") { ClipboardPanelController.shared.show() }
                             Divider()
-                            Button("Erase History…", role: .destructive) { showingEraseConfirmation = true }
+                            Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
                                 .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
                         }
                     })
@@ -1093,7 +1098,7 @@ struct ClipboardStudioView: View {
                 Divider()
                 // Erase never touches pinned items (the old "Clear All History"
                 // deleted pinboard items too, without asking).
-                Button("Erase History…", role: .destructive) { showingEraseConfirmation = true }
+                Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
                     .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
                 Divider()
                 Button("Clipboard Settings…") { showingSettings = true }
@@ -1132,7 +1137,7 @@ struct ClipboardStudioView: View {
                                       boardBeingRenamed = board
                                   },
                                   onRecolor: { board, color in store.setBoardColor(id: board.id, color: color) },
-                                  onDelete: { boardPendingDeletion = $0 },
+                                  onDelete: { boardPendingDeletion = store.reviewBoardDeletion(id: $0.id) },
                                   onPin: { id, board in
                                       guard let entry = liveEntry(addressedTo: id),
                                             ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
@@ -1278,13 +1283,15 @@ struct ClipboardStudioView: View {
 
     private func showToast(_ message: String) { toast.show(message) }
 
-    private func deletePendingBoard(deletingItems: Bool) {
-        guard let board = boardPendingDeletion else { return }
-        if search.board == board.id { search.board = nil }
-        let deleted = store.deleteBoard(id: board.id, deletingItems: deletingItems)
+    private func deletePendingBoard(_ board: ClipboardStore.BoardDeletionReview, deletingItems: Bool) {
         boardPendingDeletion = nil
+        guard let (deleted, receipt) = store.deleteBoard(review: board, deletingItems: deletingItems) else {
+            toast.show("Pinboard changed. Nothing was deleted.", tone: .warning)
+            return
+        }
+        if search.board == board.id { search.board = nil }
         toast.show(deleted > 0 ? "Deleted \(board.name) and \(deleted) item\(deleted == 1 ? "" : "s")" : "Deleted \(board.name)",
-                   action: { _ = store.undoDeletion() })
+                   action: { _ = store.undoDeletion(receipt) })
     }
 
     private func colorForBoard(_ name: String) -> Color { clipboardBoardColor(name) }
