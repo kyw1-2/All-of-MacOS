@@ -110,19 +110,8 @@ struct TextActionsPage: View {
 
     private var list: some View {
         List(selection: $selection) {
-            Section {
-                AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off", dimmed: !settings.isOn) {
-                    Image(systemName: "character.cursor.ibeam")
-                }
-                .tag(TextActionsPageItem.bar)
-                AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
-                                                     : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
-                    Image(systemName: "hand.raised")
-                }
-                .tag(TextActionsPageItem.excludedApps)
-                ClickHintsListRow()
-                    .tag(TextActionsPageItem.clickHints)
-            }
+            // 7.46: the actions are the content, so they lead; the bar's
+            // settings, the excluded apps and the click hints are secondary.
             Section("Actions") {
                 ForEach(settings.actions) { action in
                     AOMListRow(action.id.title, detail: Self.rowDetail(action), dimmed: !settings.isOn || !action.isOn) {
@@ -157,6 +146,19 @@ struct TextActionsPage: View {
                         Button("Move Down") { move(action.id, by: 1) }.disabled(!canMove(action.id, by: 1))
                     }
                 }
+            }
+            Section("Bar and Apps") {
+                AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off", dimmed: !settings.isOn) {
+                    Image(systemName: "character.cursor.ibeam")
+                }
+                .tag(TextActionsPageItem.bar)
+                AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
+                                                     : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
+                    Image(systemName: "hand.raised")
+                }
+                .tag(TextActionsPageItem.excludedApps)
+                ClickHintsListRow()
+                    .tag(TextActionsPageItem.clickHints)
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
