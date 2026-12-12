@@ -94,6 +94,16 @@ enum MouseNavigationAssist {
         return .unknown
     }
 
+    /// AutomationGate checks the foreground app. The owner under the pointer
+    /// can be a different, paused app: leave its click alone and never raise it.
+    /// Re-evaluate after AX resolution and before dispatch; do not cache a pause.
+    static func eligibleKeys(for bundleID: String, defaults: UserDefaults = .standard,
+                             suppression: TriggerSuppression = .shared) -> Keys? {
+        guard case .keys(let keys) = policy(for: bundleID, defaults: defaults),
+              !suppression.isPaused(forApp: bundleID) else { return nil }
+        return keys
+    }
+
     /// Called on a side-button press (3 or 4) with no modifiers and no user
     /// trigger for that button. True when AOM accepted the press and the
     /// click (and its release) must be swallowed.
@@ -106,17 +116,19 @@ enum MouseNavigationAssist {
               let owner = PointerNavigationTarget.owner(at: point),
               let app = NSRunningApplication(processIdentifier: owner.pid),
               let bundleID = app.bundleIdentifier,
-              case .keys(let keys) = policy(for: bundleID) else { return false }
+              let keys = eligibleKeys(for: bundleID) else { return false }
         let stroke = button == 3 ? keys.back : keys.forward
         // The front app may have several windows. Resolve and verify the
         // actual one off the event tap even if its process is already in front.
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let target = PointerNavigationTarget.resolve(at: point, expected: owner) else { return }
+            guard let target = PointerNavigationTarget.resolve(at: point, expected: owner),
+                  isEnabled, AutomationGate.allows(.mouse),
+                  eligibleKeys(for: bundleID) == keys else { return }
             PointerNavigationTarget.bringForward(target) { ready in
                 // Resolving a background window takes time. Do not dispatch
                 // after the user turns off the assist or restores native clicks.
                 guard isEnabled, AutomationGate.allows(.mouse),
-                      policy(for: bundleID) == .keys(keys) else { return }
+                      eligibleKeys(for: bundleID) == keys else { return }
                 guard ready, target.isFocused() else { return }
                 send(key: stroke.key, flags: stroke.flags, to: target.pid)
                 GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")",

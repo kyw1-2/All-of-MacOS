@@ -121,7 +121,7 @@ struct MouseNavigationSettingsRow: View {
         }
 
         var body: some View {
-            AOMSettingRow(browser.name, detail: pausedInApp ? "Paused when this app is in front." : nil,
+            AOMSettingRow(browser.name, detail: pausedInApp ? "Paused for this app, even in the background." : nil,
                           indent: true) {
                 Picker("Back and Forward in \(browser.name)", selection: $mode) {
                     Text("Native click").tag(MouseNavigationAssist.BrowserMode.native)

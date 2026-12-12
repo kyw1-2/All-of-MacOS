@@ -51,6 +51,46 @@ final class MouseNavigationSettingsTests: XCTestCase {
         XCTAssertNotEqual(editor.back.key, 33)
     }
 
+    func testPausedBackgroundBrowserCannotClaimAClickOrBeRaisedAfterResolution() throws {
+        let name = "MouseNavigationSettingsTests-\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { prefs.removePersistentDomain(forName: name) }
+        let suppression = TriggerSuppression(defaults: prefs, frontmostBundleID: { "com.apple.finder" },
+                                             heldModifiers: { 0 }, schedulesExpiry: false)
+
+        for browser in Assist.Browser.allCases {
+            let id = browser.rawValue
+            func eligible() -> Assist.Keys? {
+                Assist.eligibleKeys(for: id, defaults: prefs, suppression: suppression)
+            }
+            XCTAssertNil(eligible(), "Native clicks must pass through")
+            prefs.set(Assist.BrowserMode.shortcuts.rawValue, forKey: browser.preferenceKey)
+            let accepted = try XCTUnwrap(eligible())
+            suppression.pauseApp(id)
+            XCTAssertTrue(AutomationGate.allows(.mouse, suppression: suppression, defaults: prefs),
+                          "The foreground check alone misses a paused background target")
+            XCTAssertNil(eligible(), "A paused target must not consume the original click")
+            XCTAssertNotEqual(eligible(), accepted, "A pause during resolution must cancel the raise")
+            suppression.resumeApp(id)
+            XCTAssertEqual(eligible(), accepted)
+            prefs.removeObject(forKey: browser.preferenceKey)
+            XCTAssertNil(eligible(), "Restoring native mode also cancels a pending raise")
+        }
+    }
+
+    func testTargetEligibilityIsCheckedBeforeAcceptanceRaiseAndDispatch() throws {
+        let url = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/MouseNavigationAssist.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        var remaining = source[...]
+        for checkpoint in ["static func handle(", "eligibleKeys(for: bundleID)",
+                           "PointerNavigationTarget.resolve(at: point, expected: owner)", "eligibleKeys(for: bundleID)",
+                           "PointerNavigationTarget.bringForward(target)", "eligibleKeys(for: bundleID)",
+                           "guard ready, target.isFocused()", "send(key: stroke.key"] {
+            let match = try XCTUnwrap(remaining.range(of: checkpoint), "Missing or out of order: \(checkpoint)")
+            remaining = remaining[match.upperBound...]
+        }
+    }
+
     func testClickSummaryRespectsBothMouseFormatsAndTheMonitorsGlobalReservationRule() {
         let back = Trigger(name: "Scoped", input: .mouseButton(.button4), appBundleID: "other.app")
         var forward = Trigger(name: "Modified", input: .mouse(.init(button: 4, kind: .longPress)))
