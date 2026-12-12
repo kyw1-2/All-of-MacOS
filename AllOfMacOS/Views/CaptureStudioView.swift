@@ -1116,7 +1116,18 @@ struct CaptureStudioView: View {
     // MARK: - Actions
 
     private func copy(_ entry: CaptureHistoryEntry) {
-        CapturePreviewActions.copyReporting(entry) { failure in
+        // The hovered card need not be selected. Validate the original
+        // selection and that exact visible card, not merely its reusable ID.
+        let anchor = selectedEntryID
+        let ids = chosenIDs
+        let stage = studioView
+        CapturePreviewActions.copyReporting(entry, isCurrent: {
+            guard pageActivity.isActive, studioView == stage, selectedEntryID == anchor, chosenIDs == ids else {
+                return false
+            }
+            if stage { return stageEntry === entry }
+            return filteredEntries.contains { $0 === entry }
+        }) { failure in
             if let failure {
                 toast.show("Couldn't copy “\(entry.displayName)”. \(failure)", tone: .danger)
             } else {

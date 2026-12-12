@@ -226,20 +226,34 @@ enum CapturePreviewActions {
     }
 
     static func copy(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
-        copyReporting(entry) { error in
+        copyReporting(entry, completion: { error in
             if let error {
                 GestureHUD.shared.show(title: "Copy Failed", detail: error)
             } else {
                 GestureHUD.shared.show(title: "Copied", detail: entry.kind == .videoRecording ? "MP4 file copied" : "Image copied")
             }
             completion(error == nil)
+        })
+    }
+
+    /// Only the synchronous replacement may touch clipboard contents. Keep
+    /// preparation, version lookup and commit injectable for isolated tests.
+    struct ImageClipboard {
+        var changeCount: @MainActor () -> Int = { NSPasteboard.general.changeCount }
+        var prepare: @MainActor (CaptureResult) async throws -> NSPasteboardItem = {
+            try await ScreenCaptureService.shared.clipboardImageItem($0)
+        }
+        var replace: @MainActor (NSPasteboardItem) throws -> Void = {
+            try ScreenCaptureService.shared.replaceClipboardImage(with: $0)
         }
     }
 
     /// The copy without a HUD, for callers inside the main window that confirm
     /// with a toast (design-3.4.0 b.5): `completion(nil)` on success, else the
     /// reason. Runs exactly once.
-    static func copyReporting(_ entry: CaptureHistoryEntry, completion: @escaping (String?) -> Void) {
+    static func copyReporting(_ entry: CaptureHistoryEntry, clipboard: ImageClipboard = ImageClipboard(),
+                              isCurrent: @escaping @MainActor () -> Bool = { true },
+                              completion: @escaping (String?) -> Void) {
         if entry.kind == .videoRecording {
             guard let url = entry.playableVideoURL,
                   ScreenCaptureService.shared.copyFileToClipboard(url) else {
@@ -249,12 +263,22 @@ enum CapturePreviewActions {
             completion(nil)
             return
         }
-        // F-04B: encode off the main thread; the caller still hears the final
-        // success/failure exactly once.
+        // Sample synchronously, not on the task's first turn: another copy
+        // between the click and that turn must win too.
+        let generation = clipboard.changeCount()
+        let revision = entry.imageRevision
+        let file = entry.fileURL
         let capture = result(entry)
         Task { @MainActor in
             do {
-                try await ScreenCaptureService.shared.copyToClipboardAsync(capture)
+                let item = try await clipboard.prepare(capture)
+                guard !Task.isCancelled, entry.imageRevision == revision, entry.fileURL == file,
+                      isCurrent(), clipboard.changeCount() == generation else {
+                    completion("The capture, selection or clipboard changed. Nothing copied.")
+                    return
+                }
+                // No suspension or additional encoding between this guard and clear.
+                try clipboard.replace(item)
                 completion(nil)
             } catch {
                 completion(error.localizedDescription)

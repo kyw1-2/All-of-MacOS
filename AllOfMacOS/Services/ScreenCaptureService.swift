@@ -624,9 +624,26 @@ final class ScreenCaptureService {
         return representations
     }
 
-    private func writeClipboardRepresentations(_ representations: [String: Data]) throws {
+    /// Build the entire item (including PNG fallback) without touching the
+    /// pasteboard. The gallery can then validate its destination *after* encoding.
+    @MainActor
+    func clipboardImageItem(_ result: CaptureResult, format: CaptureFormat = CaptureSettings.format) async throws -> NSPasteboardItem {
+        let quality = CaptureSettings.quality
+        let colorProfile = CaptureSettings.colorProfile
+        let data: [String: Data] = try await withCheckedThrowingContinuation { continuation in
+            Self.encodingQueue.async {
+                continuation.resume(with: Result { try self.clipboardRepresentations(result, format: format, quality: quality, colorProfile: colorProfile) })
+            }
+        }
         let item = NSPasteboardItem()
-        for (type, data) in representations { item.setData(data, forType: .init(type)) }
+        for (type, bytes) in data {
+            guard item.setData(bytes, forType: .init(type)) else { throw CaptureError.encodeFailed }
+        }
+        return item
+    }
+
+    @MainActor
+    func replaceClipboardImage(with item: NSPasteboardItem) throws {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
@@ -636,14 +653,8 @@ final class ScreenCaptureService {
 
     @MainActor
     func copyToClipboardAsync(_ result: CaptureResult, format: CaptureFormat = CaptureSettings.format) async throws {
-        let quality = CaptureSettings.quality
-        let colorProfile = CaptureSettings.colorProfile
-        let data: [String: Data] = try await withCheckedThrowingContinuation { continuation in
-            Self.encodingQueue.async {
-                continuation.resume(with: Result { try self.clipboardRepresentations(result, format: format, quality: quality, colorProfile: colorProfile) })
-            }
-        }
-        try writeClipboardRepresentations(data)
+        let item = try await clipboardImageItem(result, format: format)
+        try replaceClipboardImage(with: item)
     }
 
     /// Copies the file itself (not its pixels) so pasting into Finder or Mail

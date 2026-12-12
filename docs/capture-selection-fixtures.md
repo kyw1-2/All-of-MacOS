@@ -24,6 +24,10 @@ Use isolated data only. This is a fixture contract, not a result.
    the image and offers Preview, Copy, Annotate, Save As and Keep in History.
    Density and filters remain reachable. Kept cannot toggle off here.
    Preview/Space returns via Esc. Check List, keyboard and VoiceOver parity.
+   Hold a synthetic single Copy in the encoder. Change the fake clipboard,
+   edit or replace the capture, switch page, scope it away, or change the
+   selection: no clear or write may happen. Repeat unchanged: the prepared
+   image (not a file URL) is committed once, even for a saved screenshot.
 3. **K3 File states.** A mock attached PNG uses the filename and Show in
    Finder, not Save As. Replacing or editing the selection expires the old
    action. A missing-file MP4 or a poster must not be exported as an image.
