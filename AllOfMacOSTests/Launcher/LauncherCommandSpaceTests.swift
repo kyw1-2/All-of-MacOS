@@ -8,11 +8,38 @@ import XCTest
 final class LauncherCommandSpaceTests: XCTestCase {
     @MainActor
     func testSettingsSearchFindsTheLauncherShortcut() throws {
-        let row = try XCTUnwrap(SettingsCatalog.items(sheet: .constant(nil)).first { $0.id == "launcherShortcut" })
+        let catalog = SettingsCatalog.items(sheet: .constant(nil))
+        let row = try XCTUnwrap(catalog.first { $0.id == "launcherShortcut" })
         XCTAssertEqual(row.category, .shortcuts)
         for query in ["⌘Space", "cmd+space", "launchbar hotkey", "런치바 단축키", "커맨드 스페이스바"] {
             XCTAssertTrue(row.matchesSettingsQuery(query), query)
         }
+        for query in ["cmd+space", " CMD + Space ", "Command-Space", "⌘Space", "⌘ Spacebar", "커맨드 스페이스바"] {
+            let sections = SettingsSearch.sections(in: catalog, query: query, category: .general)
+            XCTAssertEqual(sections.map(\.category), [.shortcuts], query)
+            XCTAssertEqual(sections.flatMap(\.items).map(\.id), [row.id], query)
+        }
+    }
+
+    @MainActor
+    func testLiteralShortcutBeatsIncidentalWordsButDoesNotHijackOtherSearches() {
+        // Exercise the same ordering as the Settings window with no keyboard
+        // registration or preferences: General precedes Shortcuts.
+        let appearance = SettingItem(id: "appearance", category: .general, title: "Appearance",
+                                     subtitle: "Workspace", keywords: ["cmd", "CPU", "RAM"],
+                                     content: AnyView(EmptyView()), group: "Appearance")
+        let shortcut = SettingItem(id: "launcherShortcut", category: .shortcuts, title: "Launcher shortcut",
+                                   subtitle: "", keywords: ["⌘Space"], content: AnyView(EmptyView()))
+        func results(_ text: String) -> [String] {
+            SettingsSearch.sections(in: [appearance, shortcut], query: text, category: .general)
+                .flatMap(\.items).map(\.id)
+        }
+        XCTAssertEqual(results("cmd+space"), [shortcut.id])
+        XCTAssertEqual(results("Launcher shortcut"), [shortcut.id])
+        XCTAssertEqual(results("cmd+space appearance"), [appearance.id])
+        XCTAssertEqual(results("CPU + RAM"), [appearance.id])
+        XCTAssertEqual(results(""), [appearance.id])
+        XCTAssertEqual(results("cmd+shift+space"), [])
     }
 
     func testCommandSpaceIsAnOptInLauncherKeyOnly() throws {

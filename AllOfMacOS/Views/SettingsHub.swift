@@ -71,6 +71,32 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 // MARK: - Search
 
 enum SettingsSearch {
+    /// A literal chord is one intent. Splitting it into "cmd" and "space"
+    /// lets an earlier section win on independent substrings (e.g. workspace).
+    /// Leave mixed queries and other "+" searches such as CPU + RAM alone.
+    static func literalShortcutID(_ query: String) -> String? {
+        let chord = query.lowercased().filter { !$0.isWhitespace && $0 != "+" && $0 != "-" }
+        switch chord {
+        case "cmdspace", "commandspace", "⌘space", "cmdspacebar", "commandspacebar", "⌘spacebar",
+             "커맨드스페이스", "커맨드스페이스바":
+            return "launcherShortcut"
+        default: return nil
+        }
+    }
+
+    static func sections(in items: [SettingItem], query: String, category: SettingsCategory) -> [SettingsSectionGroup] {
+        if let target = literalShortcutID(query),
+           let item = items.first(where: { $0.id == target && $0.category == .shortcuts }) {
+            return [SettingsSectionGroup(category: .shortcuts, items: [item])]
+        }
+        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let pool = items.filter { searching ? $0.matchesSettingsQuery(query) : $0.category == category }
+        return SettingsCategory.allCases.compactMap { cat in
+            let rows = pool.filter { $0.category == cat }
+            return rows.isEmpty ? nil : SettingsSectionGroup(category: cat, items: rows)
+        }
+    }
+
     /// Every whitespace-separated token must appear in the row's title,
     /// subtitle or keywords. Pure, so it is unit-tested without a window.
     static func matches(query: String, title: String, subtitle: String, keywords: [String]) -> Bool {
@@ -847,13 +873,7 @@ struct SettingsHubView: View {
     }
 
     private var visibleSections: [SettingsSectionGroup] {
-        let pool = allItems.filter { row in
-            isSearching ? row.matchesSettingsQuery(query) : row.category == category
-        }
-        return SettingsCategory.allCases.compactMap { cat in
-            let rows = pool.filter { $0.category == cat }
-            return rows.isEmpty ? nil : SettingsSectionGroup(category: cat, items: rows)
-        }
+        SettingsSearch.sections(in: allItems, query: query, category: category)
     }
 
     /// The category's rows in their groups, in catalog order.
@@ -1100,7 +1120,9 @@ struct SettingsHubView: View {
                 DispatchQueue.main.async { proxy.scrollTo(row, anchor: .center) }
             }
             }
-            .id(isSearching ? "search" : category.id)
+            // Replace the lazy results of a partial search when the full
+            // shortcut arrives. The sidebar search field keeps its identity.
+            .id(isSearching ? (SettingsSearch.literalShortcutID(query) ?? "search") : category.id)
         }
     }
 
