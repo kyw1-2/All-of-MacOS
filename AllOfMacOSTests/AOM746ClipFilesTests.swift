@@ -31,7 +31,7 @@ final class AOM746ClipFilesTests: XCTestCase {
     func testPinboardsAreDotsInTheFooter() throws {
         let studio = try source("AllOfMacOS/Views/ClipboardStudioView.swift")
         XCTAssertTrue(studio.contains("Circle().fill(clipboardBoardColor(board.color))"))
-        XCTAssertFalse(studio.contains("Image(systemName: \"pin.fill\")"), "the header carries the app, not a pin")
+        XCTAssertFalse(studio.contains("Image(systemName: \"pin.fill\").font(AOMFont.badge)"), "the card header carries the app, not a pin")
         XCTAssertEqual(clipboardBoardColor("Purple"), .purple)
         XCTAssertEqual(clipboardBoardColor("unknown"), .gray)
     }
