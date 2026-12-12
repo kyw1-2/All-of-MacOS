@@ -7,8 +7,8 @@ import SwiftUI
 /// Screen the one filled tile, the Self-Timer and the rarer tools quiet at
 /// its end — and every capture as an object card in a gallery that fills the
 /// rest of the page. Hover a card for Copy, Save, Annotate and Pin; its menu
-/// mirrors them. ⌘- and ⇧-click choose several (⌘A all), and the row above
-/// the gallery acts on them. Arrows move, Return annotates, ⌘C copies, Delete
+/// mirrors them. ⌘- and ⇧-click choose several (⌘A all), and a selection
+/// strip below the gallery acts on them. Arrows move, Return annotates, ⌘C copies, Delete
 /// removes from history, and Space shows the capture large on the dark mat
 /// (the stage, with the filmstrip under it) until Esc or Space again.
 struct CaptureStudioView: View {
@@ -20,6 +20,7 @@ struct CaptureStudioView: View {
     @StateObject private var observation = AOMPageObservation([
         CaptureHistory.shared.aomChanges, ScreenRecordingService.shared.aomChanges, TextCaptureSettings.shared.aomChanges,
     ])
+    @Environment(\.aomPageActivity) private var pageActivity
     @State private var selectedFilter: CaptureFilter = .all
     @State private var hoveredEntryID: UUID?
     /// The capture the keys act on (the anchor of a ⇧-click run).
@@ -65,6 +66,8 @@ struct CaptureStudioView: View {
         case all = "All"
         case screenshots = "Screenshots"
         case recordings = "Recordings"
+        /// Images that can still be saved. A recording poster is not an image export.
+        case unsaved = "Unsaved"
         /// Kept in history: never removed by the count or age limits.
         case kept = "Kept"
 
@@ -408,6 +411,12 @@ struct CaptureStudioView: View {
             }
             .scrollIndicators(.automatic)
             .aomScrollEdge()
+            if let snapshot = CaptureSelectionSnapshot(chosenEntries) {
+                AOMDivider()
+                selectionStrip(snapshot)
+                    .padding(.horizontal, AOMSpace.pageMargin)
+                    .padding(.vertical, AOMSpace.x2)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMPageTint())
@@ -654,61 +663,130 @@ struct CaptureStudioView: View {
         .help("QR Code, Measure Screen, Previous Area and more")
     }
 
-    /// What the gallery shows, then the thumbnail size — or, with several
-    /// captures chosen, what to do with them.
+    /// Keep filters and density in place. Selecting captures must not push
+    /// scope names off screen or take the List switch away.
     private var filterBar: some View {
         let results = searchResults
         return HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: CaptureFilter.allCases.map { filter in
                 AOMScopeItem(id: filter, title: filter.rawValue, count: results.count(filter))
             }, selection: $selectedFilter, accessibilityLabel: "Show")
-            if chosenEntries.count > 1 {
-                selectionActions
-            } else {
-                Picker("Thumbnail size", selection: $density) {
-                    Image(systemName: "square.grid.3x3").tag(0).help("Small thumbnails")
-                    Image(systemName: "square.grid.2x2").tag(1).help("Medium thumbnails")
-                    Image(systemName: "rectangle.grid.1x2").tag(2).help("Large thumbnails")
-                    // 7.19 (D19): a list — name, kind, size and time beside a small thumbnail.
-                    Image(systemName: "list.bullet").tag(3).help("List")
-                }
-                .aomSegmented()
-                .labelsHidden()
-                .fixedSize()
-                .help("Thumbnail size")
+            Picker("Thumbnail size", selection: $density) {
+                Image(systemName: "square.grid.3x3").tag(0).help("Small thumbnails")
+                Image(systemName: "square.grid.2x2").tag(1).help("Medium thumbnails")
+                Image(systemName: "rectangle.grid.1x2").tag(2).help("Large thumbnails")
+                Image(systemName: "list.bullet").tag(3).help("List")
             }
+            .aomSegmented()
+            .labelsHidden()
+            .fixedSize()
+            .help("Thumbnail size")
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: AOMSize.rowSingle)
     }
 
-    /// 7.48: several captures at once (Photos' selection bar): Copy, Keep,
-    /// Remove, and Deselect (Esc).
-    private var selectionActions: some View {
-        let chosen = chosenEntries
-        let allKept = chosen.allSatisfy(\.isPinned)
-        return HStack(spacing: AOMSpace.x2) {
-            Text("\(chosen.count) selected")
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMColor.text)
-                .monospacedDigit()
-                .fixedSize()
-            Button(copyingSelection ? "Copying…" : "Copy") { copy(chosen) }
-                .disabled(copyingSelection)
-                .help("Copy saved files and unsaved images (⌘C)")
-            // Unpinning can immediately evict old unsaved captures. Never
-            // turn a second click on a batch Keep button into a bulk unpin.
-            Button(allKept ? "Kept" : "Keep") { keep(chosen) }
-                .disabled(allKept)
-                .help("Keep the selected captures past the history limits")
-            Button("Remove…", role: .destructive) { pendingRemoval = CaptureRemovalReview(selection: chosen) }
-                .help("Remove the selected captures from history (⌫)")
-            Button("Deselect") { clearSelection() }
-                .help("Deselect all (Esc)")
+    /// The gallery and list share a stationary action strip. A narrow window
+    /// wraps actions, not the scope row. Mere keyboard focus shows no strip.
+    private func selectionStrip(_ snapshot: CaptureSelectionSnapshot) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x3) {
+                selectionSummary(snapshot)
+                Spacer(minLength: AOMSpace.x2)
+                HStack(spacing: AOMSpace.x2) { selectionButtons(snapshot) }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                selectionSummary(snapshot)
+                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+                    selectionButtons(snapshot)
+                }
+            }
         }
-        .fixedSize()
+        .controlSize(.small)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Selection")
+        .accessibilityLabel("Selected captures")
+        .accessibilityIdentifier("CaptureSelectionStrip")
+    }
+
+    private func selectionSummary(_ snapshot: CaptureSelectionSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text(snapshot.title)
+                .font(AOMFont.headline)
+                .lineLimit(1).truncationMode(.middle)
+            Text(snapshot.detail)
+                .font(AOMFont.caption.monospacedDigit())
+                .foregroundStyle(AOMColor.textGuide)
+                .lineLimit(1).truncationMode(.middle)
+        }
+        .help(snapshot.title + "\n" + snapshot.detail)
+    }
+
+    private func liveSelection(_ snapshot: CaptureSelectionSnapshot) -> [CaptureHistoryEntry]? {
+        guard pageActivity.isActive, !studioView else { return nil }
+        let current = chosenEntries
+        guard snapshot.matches(current) else {
+            toast.show("Selection changed. Choose the capture again.", tone: .neutral)
+            return nil
+        }
+        return current
+    }
+
+    @ViewBuilder
+    private func selectionButtons(_ snapshot: CaptureSelectionSnapshot) -> some View {
+        Button(copyingSelection ? "Copying…" : "Copy") {
+            if let current = liveSelection(snapshot) { copy(current) }
+        }
+        .disabled(copyingSelection || snapshot.missingRecording)
+        .help("Copy the selection (⌘C)")
+        if let item = snapshot.single {
+            Button("Preview") {
+                if let entry = liveSelection(snapshot)?.first { view(entry) }
+            }
+            .help("Preview this capture (Space)")
+            Button(item.recording ? "Edit Recording" : "Annotate") {
+                guard let entry = liveSelection(snapshot)?.first else { return }
+                guard !item.recording || entry.playableVideoURL != nil else {
+                    toast.show("The recording file is unavailable.", tone: .warning)
+                    return
+                }
+                CapturePreviewActions.edit(entry)
+            }
+            .disabled(snapshot.missingRecording)
+            if item.canSaveImage {
+                Button("Save As…") {
+                    if let entry = liveSelection(snapshot)?.first { CapturePreviewActions.saveAs(entry) }
+                }
+                .help("Choose where to save the image")
+            } else if let file = item.file {
+                Button("Show in Finder") {
+                    guard liveSelection(snapshot) != nil else { return }
+                    guard file.isFileURL, FileManager.default.isReadableFile(atPath: file.path) else {
+                        toast.show("The capture file is unavailable.", tone: .warning)
+                        return
+                    }
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                }
+                .help(file.path)
+            }
+        }
+        // Keeping is one-way here: a second click cannot evict an older image.
+        Button(snapshot.allKept ? "Kept" : "Keep in History") {
+            if let current = liveSelection(snapshot) { keep(current) }
+        }
+        .disabled(snapshot.allKept)
+        .help("Keep past the history limit. This doesn’t save a file.")
+        if snapshot.single == nil {
+            Button("Remove…", role: .destructive) {
+                if let current = liveSelection(snapshot) { pendingRemoval = CaptureRemovalReview(selection: current) }
+            }
+            .help("Review removal from history (⌫)")
+        }
+        Button {
+            if liveSelection(snapshot) != nil { clearSelection(); galleryFocused = true }
+        } label: {
+            Label("Deselect", systemImage: "xmark").labelStyle(.iconOnly)
+        }
+        .help("Deselect all (Esc)")
     }
 
     // MARK: - Active Recording Banner
@@ -843,6 +921,7 @@ struct CaptureStudioView: View {
             AOMEmptyState("No Matches in \(selectedFilter.rawValue)", systemImage: "magnifyingglass",
                           message: selectedFilter == .kept
                             ? "Saving a file doesn’t mark it as kept. Use Keep in History to add a match here."
+                            : selectedFilter == .unsaved ? "Other captures match, but none is an unsaved image."
                             : "Other captures match “\(results.query)”.") {
                 Button(action) {
                     // Widen only the scope, never the user's selection. In particular,
@@ -887,6 +966,7 @@ struct CaptureStudioView: View {
             AOMEmptyState("Nothing in \(selectedFilter.rawValue)", systemImage: "camera.badge.ellipsis",
                           message: selectedFilter == .kept
                             ? "Keep a capture from its menu and it stays here past the history limits."
+                            : selectedFilter == .unsaved ? "Images without a saved file appear here, even when kept."
                             : "Captures of this kind appear here.") {
                 Button("Show All") { selectedFilter = .all }
                     .focusable()
@@ -1084,7 +1164,7 @@ struct CaptureStudioView: View {
 
     private func keep(_ entries: [CaptureHistoryEntry]) {
         history.keepInHistory(Set(entries.map(\.id)))
-        toast.show("Kept \(entries.count) captures in history")
+        toast.show(entries.count == 1 ? "Kept in history" : "Kept \(entries.count) captures in history")
     }
 
     /// Keyboard, pointer and VoiceOver all stage the same review. No cache
@@ -1287,10 +1367,67 @@ final class CaptureGallerySearch {
                 indices[.all, default: []].append(index)
                 let kind: Scope = entry.kind == .videoRecording ? .recordings : .screenshots
                 indices[kind, default: []].append(index)
+                if entry.kind != .videoRecording && entry.fileURL == nil {
+                    indices[.unsaved, default: []].append(index)
+                }
                 if entry.isPinned { indices[.kept, default: []].append(index) }
             }
         }
         return Results(query: term, history: entries, indices: indices)
+    }
+}
+
+/// Metadata only: no file reads, thumbnail decoding, or retention of the
+/// capture objects. An in-place edit or a completed save changes the target.
+struct CaptureSelectionSnapshot {
+    struct Item: Equatable {
+        let id: UUID
+        let identity: ObjectIdentifier
+        let revision: Int
+        let file: URL?
+        let kept: Bool
+        let recording: Bool
+        var canSaveImage: Bool { !recording && file == nil }
+
+        init(_ entry: CaptureHistoryEntry) {
+            id = entry.id
+            identity = ObjectIdentifier(entry)
+            revision = entry.imageRevision
+            file = entry.fileURL
+            kept = entry.isPinned
+            recording = entry.kind == .videoRecording
+        }
+    }
+
+    private let items: [Item]
+    let title: String
+    let detail: String
+    var single: Item? { items.count == 1 ? items.first : nil }
+    var allKept: Bool { items.allSatisfy(\.kept) }
+    var missingRecording: Bool { items.contains { $0.recording && $0.file == nil } }
+
+    init?(_ entries: [CaptureHistoryEntry]) {
+        guard let first = entries.first else { return nil }
+        let rows = entries.map(Item.init)
+        items = rows
+        if rows.count == 1 {
+            title = first.displayName
+            detail = first.fileURL?.lastPathComponent
+                ?? (first.kind == .videoRecording ? "Recording file unavailable" : "Unsaved image")
+        } else {
+            title = "\(rows.count) selected"
+            if rows.contains(where: { $0.recording && $0.file == nil }) {
+                detail = "A recording file is unavailable"
+            } else {
+                let unsaved = rows.filter(\.canSaveImage).count
+                let kept = rows.filter(\.kept).count
+                detail = ["\(unsaved) unsaved", "\(kept) kept"].aomMetaLine()
+            }
+        }
+    }
+
+    func matches(_ current: [CaptureHistoryEntry]) -> Bool {
+        current.count == items.count && current.map(Item.init) == items
     }
 }
 
@@ -1561,7 +1698,8 @@ private struct CaptureCard: View {
                     RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                         .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                 }
-                .padding(AOMSpace.x3)
+                // Leave a narrow mat; the capture, not a double inset, fills the card.
+                .padding(AOMSpace.x1)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
@@ -1626,11 +1764,17 @@ private struct CaptureCard: View {
                     .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(metadataLine)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textGuide)
-                    .monospacedDigit()
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(metadataLine).fixedSize()
+                    Text(compactMetadata).fixedSize()
+                    Text(AOMRelativeTime.string(entry.capturedAt))
+                }
+                .font(AOMFont.caption.monospacedDigit())
+                .foregroundStyle(AOMColor.textGuide)
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(metadataLine)
+                .help(metadataLine)
             }
             Spacer(minLength: AOMSpace.x1)
             Menu {
@@ -1647,9 +1791,15 @@ private struct CaptureCard: View {
         .padding(.vertical, AOMSpace.x2)
     }
 
-    /// Kind, pixel size and time, as one dotted line of three parts.
+    /// The name above may already give the kind. Keep the age intact
+    /// rather than truncating the tail of a three-part line.
     private var metadataLine: String {
-        [entry.kind.displayName, pixelSizeText, AOMRelativeTime.string(entry.capturedAt)].aomMetaLine()
+        if entry.displayName == entry.kind.displayName { return compactMetadata }
+        return [entry.kind.displayName, pixelSizeText, AOMRelativeTime.string(entry.capturedAt)].aomMetaLine()
+    }
+
+    private var compactMetadata: String {
+        [pixelSizeText, AOMRelativeTime.string(entry.capturedAt)].aomMetaLine()
     }
 
     /// The hover actions first, in their order, then the rest (b.4: flat,
