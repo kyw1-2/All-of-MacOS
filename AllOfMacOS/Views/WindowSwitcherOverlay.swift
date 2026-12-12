@@ -694,9 +694,9 @@ private struct WindowSwitcherCard: View {
             .frame(width: AOMFeatureSize.switcherThumbnail.width, alignment: .leading)
         }
         .padding(AOMSpace.x1 + AOMSpace.x0_5)
+        // 7.46: the selection is the card's highlight, not a ring around it.
         .background(isSelected ? AOMColor.selection.opacity(contrast == .increased ? 0.32 : 0.2)
                                : (isHovered ? AOMColor.rowHover : .clear), in: shape)
-        .aomFocusRing(isSelected, radius: AOMRadius.card)
     }
 
     @ViewBuilder
