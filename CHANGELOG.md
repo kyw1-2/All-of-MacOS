@@ -1,3 +1,9 @@
+## [7.47.1] - 2026-12-12 — The Launcher receives typing when opened by shortcut
+
+- **Launcher:** the global shortcut brings the Launcher into keyboard focus before showing it, including when reopening a retained window. It returns focus to the previous app when dismissed. Normal text entry and input methods stay in the search field.
+- **Settings:** searching for `cmd+space`, `⌘Space` or the equivalent shortcut name goes straight to Launcher shortcut. The user's chosen launcher binding is unchanged.
+- **Files:** on macOS 26 and later, dragging a selected row in the Two-Pane Browser carries the pane's selected files. Dragging an unselected row carries only that file. Existing transfer confirmations and the older macOS multi-file buttons remain unchanged.
+
 ## [7.47.0] - 2026-12-12 — Search scopes, clipboard navigation and editable mouse inputs
 
 - **Launcher** filters a search by app, command, file or automation. Use Control-Tab and Control-Shift-Tab to switch sources without retyping. Command-Space is available in shortcut settings. The current shortcut stays active if registration fails.
