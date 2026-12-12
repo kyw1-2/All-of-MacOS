@@ -127,17 +127,66 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .killProcess))
     }
 
-    func testRootSearchKeepsTabForFocusAndComposesBeforeSending() throws {
+    private func rootTab(_ query: String = "지금 날씨", atRoot: Bool = true, focused: Bool = true,
+                         actions: Bool = false, native: Bool = false, modifiers: NSEvent.ModifierFlags = [],
+                         composing: Bool = false, isRepeat: Bool = false) -> QuickCommandPalette.RootTabAction {
+        QuickCommandPalette.rootTabAction(query: query, atRoot: atRoot, fieldFocused: focused, actionsVisible: actions,
+                                          nativeNavigation: native, modifiers: modifiers, composing: composing,
+                                          isRepeat: isRepeat)
+    }
+
+    func testPlainTabOpensOnlyOneDraftForNonemptyRootSearch() {
+        XCTAssertEqual(rootTab(), .draft)
+        XCTAssertEqual(rootTab("  @clip 질문  ", modifiers: .capsLock), .draft)
+        XCTAssertEqual(rootTab(isRepeat: true), .consumeRepeat)
+        XCTAssertEqual(rootTab(""), .focus)
+        XCTAssertEqual(rootTab("  \t\n "), .focus)
+    }
+
+    func testDraftShortcutDoesNotStealFocusOrComposition() {
+        XCTAssertEqual(rootTab(atRoot: false), .focus)
+        XCTAssertEqual(rootTab(focused: false), .focus)
+        XCTAssertEqual(rootTab(actions: true), .focus)
+        XCTAssertEqual(rootTab(native: true), .focus)
+        XCTAssertEqual(rootTab(composing: true), .focus)
+        XCTAssertEqual(rootTab("ᄀ", composing: true, isRepeat: true), .focus)
+    }
+
+    func testModifiedTabNeverOpensTheComposer() {
+        let flags: [NSEvent.ModifierFlags] = [.shift, .control, [.control, .shift], .option, .command, .function]
+        for flag in flags { XCTAssertEqual(rootTab(modifiers: flag), .focus) }
+    }
+
+    func testEscapeFromDraftRestoresTheRootSearchAndSelection() {
+        var navigation = PaletteNavigation()
+        let original = "  원래 질문  "
+        navigation.push(.ai, query: original, selection: "app.notes")
+        XCTAssertEqual(navigation.current, .ai)
+        XCTAssertEqual(QuickCommandPalette.PaletteSearch.escapeOutcome(query: "다른 초안", depth: navigation.depth), .pop)
+        let frame = navigation.pop()
+        XCTAssertEqual(frame?.returnQuery, original)
+        XCTAssertEqual(frame?.returnSelection, "app.notes")
+        XCTAssertTrue(navigation.isRoot)
+    }
+
+    func testRootSearchTabAndButtonUseTheSameDraftWithoutSending() throws {
         let launcher = Self.app.appendingPathComponent("Views/Launcher")
         let keys = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Interaction.swift"), encoding: .utf8)
         let ai = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+AI.swift"), encoding: .utf8)
+        let rows = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Rows.swift"), encoding: .utf8)
         XCTAssertTrue(keys.contains("event.keyCode == 48, !navigation.isRoot"))
-        XCTAssertFalse(keys.contains("askAI("))
+        XCTAssertTrue(keys.contains("switch rootTabAction(for: event)"))
+        XCTAssertTrue(keys.contains("case .draft: draftAI(); return true"))
+        XCTAssertTrue(rows.contains("Button { draftAI() }") && rows.contains("rootTabAction() == .draft"))
+        XCTAssertFalse(keys.contains("askAI(") || keys.contains("ai.ask(") || keys.contains("quickAsk("))
         let start = try XCTUnwrap(ai.range(of: "func draftAI()"))
         let end = try XCTUnwrap(ai[start.upperBound...].range(of: "func nextModel()"))
         let draft = ai[start.upperBound..<end.lowerBound]
         XCTAssertTrue(draft.contains("push(.ai)") && draft.contains("query = draft"))
         XCTAssertFalse(draft.contains("askAI(") || draft.contains("ai.ask("))
+        let present = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Presentation.swift"), encoding: .utf8)
+        XCTAssertTrue(present.contains("navigation.current == .ai, !trimmed.isEmpty, !showsActions"))
+        XCTAssertTrue(present.contains("guard isFieldFocused, press.modifiers.intersection"))
     }
 
     func testLauncherDensityAndPreviewEligibility() {

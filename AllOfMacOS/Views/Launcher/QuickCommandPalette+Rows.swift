@@ -114,16 +114,21 @@ extension QuickCommandPalette {
             .accessibilityLabel(rootPreviewVisible ? "Hide details" : "Show details")
             .help(rootPreviewVisible ? "Hide details (⌘I)" : "Show details (⌘I)")
         }
+        let tabDraft = rootTabAction() == .draft
         Button { draftAI() } label: {
-            Label("Ask AI", systemImage: "sparkles")
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMCraftColor.inkSecondary)
-                .fixedSize()
-                .frame(minHeight: AOMSize.tokenHeight)
-                .contentShape(Rectangle())
+            HStack(spacing: AOMSpace.x1) {
+                Label("Ask AI", systemImage: "sparkles")
+                    .font(AOMFont.callout.weight(.medium))
+                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                if tabDraft { AOMCraftKeycap(text: "⇥").accessibilityHidden(true) }
+            }
+            .fixedSize()
+            .frame(minHeight: AOMSize.tokenHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Draft a question for \(ai.model.title). Choose model with ⌘P.")
+        .help(tabDraft ? "Tab opens a draft with \(ai.model.title). Return sends it."
+                       : "Draft a question for \(ai.model.title). Choose model with ⌘P.")
         .accessibilityHint("Opens a draft with \(ai.model.title) without sending")
     }
 
@@ -487,6 +492,16 @@ extension QuickCommandPalette {
     /// 7.0: the three-zone footer — where you are, the primary action with
     /// ↩, Actions ⌘K (⌘↩ and every other action are in the panel).
     func actionBar(_ item: PaletteItem?) -> some View {
+        // A follow-up draft may sit over an earlier answer. Return asks the
+        // typed question; the footer must not advertise Paste Answer instead.
+        if navigation.current == .ai, isSearching, !showsActions {
+            return AOMLauncherFooterBar(
+                breadcrumbSymbol: "sparkles", breadcrumbPath: "Ask AI",
+                primaryTitle: "Ask \(ai.model.title)", status: ai.isRunning ? "Still answering" : nil,
+                showsActions: hasAdditionalActions(item), bindsKeys: false,
+                onPrimary: { askAI(trimmed) },
+                onActionsPanel: { toggleActions(item) })
+        }
         let path = navigation.current.map { _ in navigation.breadcrumb.joined(separator: " › ") }
             ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
         let status: String? = item == nil ? (isSearching ? "No match" : nil)

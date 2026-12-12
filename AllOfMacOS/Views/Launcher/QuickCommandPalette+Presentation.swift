@@ -168,8 +168,11 @@ extension QuickCommandPalette {
             // A repeated key must not activate another row after the
             // uninstall review or its confirmation appears.
             if Self.blocksRepeatedReturn(on: navigation.current), NSApp.currentEvent?.isARepeat == true { return .handled }
-            // On Ask AI a typed line is a question, not a row choice.
-            if navigation.current == .ai, !trimmed.isEmpty, !press.modifiers.contains(.command) {
+            // Only a deliberate Return in the composer submits a question.
+            // The Actions panel and keyboard-focused controls keep their Return.
+            if navigation.current == .ai, !trimmed.isEmpty, !showsActions, !press.modifiers.contains(.command) {
+                guard isFieldFocused, press.modifiers.intersection([.control, .option, .shift]).isEmpty
+                else { return .ignored }
                 askAI(trimmed)
                 return .handled
             }

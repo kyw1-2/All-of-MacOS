@@ -35,7 +35,7 @@ extension QuickCommandPalette {
     }
 
     /// Keep the query intact when switching sources. The keyboard shortcut
-    /// works with the field editor active and leaves Tab to move focus.
+    /// works with the field editor active, independently of plain Tab’s draft shortcut.
     var scopeStrip: some View {
         ViewThatFits(in: .horizontal) {
             scopeButtons(icons: true)

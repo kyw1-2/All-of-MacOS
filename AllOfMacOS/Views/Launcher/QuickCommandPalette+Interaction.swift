@@ -18,6 +18,33 @@ import SwiftUI
 extension QuickCommandPalette {
     // MARK: Keys
 
+    /// A plain Tab in a filled search opens a draft, never a model request.
+    /// All other keys and native keyboard navigation keep their usual focus chain.
+    enum RootTabAction: Equatable {
+        case focus, draft, consumeRepeat
+    }
+
+    static func rootTabAction(query: String, atRoot: Bool, fieldFocused: Bool, actionsVisible: Bool,
+                              nativeNavigation: Bool, modifiers: NSEvent.ModifierFlags,
+                              composing: Bool, isRepeat: Bool) -> RootTabAction {
+        guard atRoot, fieldFocused, !actionsVisible, !nativeNavigation, !composing,
+              modifiers.intersection([.shift, .command, .control, .option, .function]).isEmpty,
+              !PaletteSearch.trimmedQuery(query).isEmpty else { return .focus }
+        return isRepeat ? .consumeRepeat : .draft
+    }
+
+    /// Share eligibility with the visible keycap. PaletteNavigationKeys also
+    /// passes marked text through before any local shortcut is dispatched.
+    func rootTabAction(for event: NSEvent? = nil) -> RootTabAction {
+        let nativeNavigation = NSApp.isFullKeyboardAccessEnabled
+            || NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled
+        return Self.rootTabAction(query: query, atRoot: navigation.isRoot, fieldFocused: isFieldFocused,
+                                  actionsVisible: showsActions, nativeNavigation: nativeNavigation,
+                                  modifiers: event?.modifierFlags ?? [],
+                                  composing: (event?.window?.firstResponder as? NSTextView)?.hasMarkedText() == true,
+                                  isRepeat: event?.isARepeat == true)
+    }
+
     /// The launcher's own keys (PaletteNavigationKeys); true when used.
     func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
@@ -57,7 +84,13 @@ extension QuickCommandPalette {
             if !event.isARepeat { if showsActions { showsActions = false } else { pop() } }
             return true
         }
-        // At the root, Tab and Shift-Tab belong to the native focus chain.
+        if event.keyCode == 48, navigation.isRoot {
+            switch rootTabAction(for: event) {
+            case .draft: draftAI(); return true
+            case .consumeRepeat: return true
+            case .focus: return false
+            }
+        }
         if event.keyCode == 48, !navigation.isRoot, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift {
             guard !event.isARepeat else { return true }
             let backwards = mods == .shift
