@@ -1,6 +1,8 @@
 import Foundation
 import IOKit.hid
 
+private let pointerKeyLog = AOMApp.log("mouse")
+
 /// 7.46: tells a mouse's side button from the keyboard when the mouse sends
 /// keyboard keys. The UGREEN receiver (2b89:0912) sends ⌃← / ⌃→ for its side
 /// buttons, so AOM's key tap sees a keyboard shortcut and sent its Back (⌘[)
@@ -53,8 +55,11 @@ public final class PointerKeyOrigin {
             Unmanaged<PointerKeyOrigin>.fromOpaque(context).takeUnretainedValue().classification[device] = nil
         }, Unmanaged.passUnretained(self).toOpaque())
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        guard IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
+        let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard opened == kIOReturnSuccess else {
             // No Input Monitoring: the shortcut keeps acting on the front app.
+            // 7.46: say so once in the log; it was silent.
+            pointerKeyLog.error("Cannot tell mouse keys from the keyboard (\(opened)); mouse Back acts on the front app")
             IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
             return
         }

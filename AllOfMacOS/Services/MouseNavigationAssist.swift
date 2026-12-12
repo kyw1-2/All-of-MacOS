@@ -74,24 +74,6 @@ enum MouseNavigationAssist {
         return .unknown
     }
 
-    /// The process that owns the frontmost normal window under `point`
-    /// (global, top-left origin), skipping AOM's own windows. Nil over the
-    /// desktop, the Dock or the menu bar.
-    static func ownerPID(at point: CGPoint) -> pid_t? {
-        let own = ProcessInfo.processInfo.processIdentifier
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] else { return nil }
-        for window in list {
-            guard (window[kCGWindowLayer as String] as? Int) == 0,
-                  let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != own,
-                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
-                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-                  rect.contains(point) else { continue }
-            return pid
-        }
-        return nil
-    }
-
     /// Called on a side-button press (3 or 4) with no modifiers and no user
     /// trigger for that button. True when AOM sent the app's keys and the
     /// click (and its release) must be swallowed.
@@ -99,14 +81,31 @@ enum MouseNavigationAssist {
         // 7.46: not refused while Secure Input is on — it is global, so a
         // password field in another app stopped Back in Finder.
         guard isEnabled, (3...4).contains(button),
-              let pid = ownerPID(at: point),
+              // 7.46: the same window rule as the triggers (AOM's own windows
+              // on top keep the click; a window beneath them is not the target).
+              let pid = PointerNavigationTarget.ownerPID(at: point),
               let app = NSRunningApplication(processIdentifier: pid),
               case .keys(let keys) = policy(for: app.bundleIdentifier) else { return false }
         let stroke = button == 3 ? keys.back : keys.forward
         let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-        send(key: stroke.key, flags: stroke.flags, to: frontmost ? nil : pid)
         GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")"
                                            + (frontmost ? "" : " (under the pointer)"), level: .action)
+        if frontmost {
+            send(key: stroke.key, flags: stroke.flags, to: nil)
+        } else {
+            // 7.46: raise the pointer's window before the keys, as the triggers
+            // do (ActionExecutor). Keys posted to a background process reached
+            // no key window, so Back did nothing in an app beside the front one.
+            // The click is already swallowed; the keys follow once the app is in front.
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let target = PointerNavigationTarget.resolve(at: point), target.pid == pid else {
+                    send(key: stroke.key, flags: stroke.flags, to: pid); return
+                }
+                PointerNavigationTarget.bringForward(target) { front in
+                    send(key: stroke.key, flags: stroke.flags, to: front ? nil : pid)
+                }
+            }
+        }
         return true
     }
 
