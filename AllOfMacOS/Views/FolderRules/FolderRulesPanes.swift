@@ -386,12 +386,15 @@ struct FolderRulesFolderView: View {
                                        detail: FolderRulesText.dayCount(engine.activity.filter { $0.folderName == folder.name }),
                                        entries: engine.activity.filter { $0.folderName == folder.name },
                                        emptyMessage: "Nothing has happened in \(folder.name) yet.")
-            AOMSection {
-                AOMSettingRow("Stop watching \(folder.name)", detail: "Removes the folder and its rules from Folder Rules. Its files stay as they are.",
-                              showsDivider: false) {
-                    Button("Stop Watching…", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }
-                }
+            // 7.46: the destructive step is a footer line, not a card of its own.
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                Text("Removes the folder and its rules from Folder Rules. Its files stay as they are.")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textSecondary)
+                Spacer(minLength: AOMSpace.x2)
+                Button("Stop Watching “\(folder.name)”…", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }
             }
+            .padding(.horizontal, AOMSpace.x1)
         }
     }
 
