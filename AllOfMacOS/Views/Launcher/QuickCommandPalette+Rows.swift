@@ -300,7 +300,7 @@ extension QuickCommandPalette {
     }
 
     func accessibilityLabel(_ item: PaletteItem) -> String {
-        var parts = [item.title, item.subtitle]
+        var parts = [item.title, item.visibleSubtitle(for: query)]
         if let accessory = item.accessory { parts.append(accessory) }
         if let keys = item.shortcut { parts.append(keys) }
         if item.isDimmed { parts.append("unavailable") }
@@ -413,7 +413,7 @@ extension QuickCommandPalette {
                 .layoutPriority(1)
             // Beside a detail pane the row is the title alone (Raycast's List).
             if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
-                Text(item.subtitle)
+                Text(item.visibleSubtitle(for: query))
                     .font(.callout)
                     .foregroundStyle(AOMCraftColor.inkSecondary)
                     .lineLimit(1)

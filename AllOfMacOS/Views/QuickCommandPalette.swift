@@ -115,6 +115,22 @@ struct QuickCommandPalette: View {
         let id: String
         let title: String
         let subtitle: String
+        /// Only AOM's own catalog copy can end in an alternate search name.
+        /// User content (clips, files, accounts, etc.) is never parsed as copy.
+        var usesCatalogCaption = false
+
+        /// Keep the complete subtitle in the search index. Don't append the
+        /// Korean alias to every English result, but keep it when typing Korean.
+        func visibleSubtitle(for query: String) -> String {
+            guard usesCatalogCaption,
+                  let divider = subtitle.range(of: " · ", options: .backwards),
+                  divider.lowerBound != subtitle.startIndex else { return subtitle }
+            let hangul: (Unicode.Scalar) -> Bool = { TextSelectionClassifier.isHangul($0.value) }
+            guard subtitle[divider.upperBound...].unicodeScalars.contains(where: hangul),
+                  !query.unicodeScalars.contains(where: hangul) else { return subtitle }
+            return String(subtitle[..<divider.lowerBound])
+        }
+
         let icon: String
         let section: Section
         /// Listed under Suggestions (an empty palette's most used rows),

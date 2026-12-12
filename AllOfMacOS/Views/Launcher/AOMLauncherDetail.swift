@@ -164,6 +164,65 @@ struct AOMLauncherInfo {
     }
 }
 
+/// Root search is a glance, not a document. A short description sizes to
+/// its text; a long title, path or action still has a full, scrollable view.
+struct AOMLauncherSummaryDetail: View {
+    let info: AOMLauncherInfo
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            ScrollView { content }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var content: some View {
+        VStack(spacing: AOMSpace.x4) {
+            Group {
+                if let glyph = info.glyph {
+                    Text(glyph).font(.system(size: AOMDisplaySize.glyphLarge))
+                } else if let image = info.image {
+                    Image(nsImage: image).resizable().interpolation(.high)
+                        .frame(width: AOMSpace.x12, height: AOMSpace.x12)
+                } else if let symbol = info.symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: AOMDisplaySize.glyphLarge, weight: .regular))
+                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                }
+            }
+            .accessibilityHidden(true)
+
+            VStack(spacing: AOMSpace.x1) {
+                Text(info.title).font(AOMFont.pageTitle).foregroundStyle(AOMCraftColor.ink)
+                if let body = info.body, !body.isEmpty {
+                    Text(body).font(AOMFont.body).foregroundStyle(AOMCraftColor.inkSecondary)
+                        .textSelection(.enabled)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: AOMSpace.x2) {
+                AOMDivider()
+                ForEach(Array(info.fields.enumerated()), id: \.offset) { _, field in
+                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                        Text(field.0).foregroundStyle(AOMCraftColor.inkSecondary).fixedSize()
+                        Spacer(minLength: 0)
+                        Text(field.1).foregroundStyle(AOMCraftColor.ink)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                    .font(AOMFont.callout)
+                }
+            }
+        }
+        .padding(AOMSpace.x6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct AOMLauncherInfoDetail: View {
     let info: AOMLauncherInfo
 

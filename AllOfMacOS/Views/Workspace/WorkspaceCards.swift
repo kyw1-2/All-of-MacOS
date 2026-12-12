@@ -681,6 +681,24 @@ enum WorkspaceHubLayout {
     }
 }
 
+/// A pin that only opens its editor must not advertise a keyboard shortcut
+/// for running it. The label, context menu and click share this decision.
+struct WorkspacePinnedCommand {
+    let canRun: Bool
+    let label: String
+    let shortcut: String?
+
+    init(_ trigger: Trigger) {
+        canRun = trigger.isEnabled && !trigger.actions.isEmpty && !trigger.aomTypesText
+        label = canRun ? "Run “\(trigger.displayName)”" : "Open “\(trigger.displayName)” in Automation"
+        if canRun, case .keyboardShortcut(let keys) = trigger.input {
+            shortcut = keys.displayString
+        } else {
+            shortcut = nil
+        }
+    }
+}
+
 /// Resolve the command once for the menu, the tile and VoiceOver.
 struct WorkspaceCommand {
     let kind: WorkspaceQuickActionKind

@@ -305,7 +305,12 @@ extension QuickCommandPalette {
         } else if let info = item.flatMap(detailInfo) {
             AOMLauncherInfoDetail(info: info)
         } else if navigation.isRoot, let item {
-            AOMLauncherInfoDetail(info: rootSummary(item))
+            if let target = Self.rootWindowTarget(item) {
+                AOMWindowLayoutMiniPreview(normalizedTarget: target, title: item.title, shortcut: item.shortcut)
+            } else {
+                AOMLauncherSummaryDetail(info: Self.rootSummary(item, kind: sectionTitle(item.section), query: trimmed))
+                    .id(item.id)
+            }
         } else {
             Color.clear
         }

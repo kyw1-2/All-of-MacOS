@@ -317,6 +317,7 @@ extension QuickCommandPalette {
             var item = PaletteItem(id: id, title: title, subtitle: subtitle, icon: icon, section: .commands, shortcut: keys,
                                    primary: PaletteAction(title: primaryTitle) { close(); run() }, secondaries: secondaries)
             // Search aliases (Korean names among them); `keys` is only the keycap.
+            item.usesCatalogCaption = !id.hasPrefix("vault.2fa.")
             item.keywords = keywords
             items.append(item)
         }
@@ -327,6 +328,7 @@ extension QuickCommandPalette {
                                    icon: screen.route.symbol, section: .commands,
                                    primary: PaletteAction(title: "Open", symbol: "chevron.right", effect: .push(screen.route)) {})
             item.aliases = screen.aliases
+            item.usesCatalogCaption = true
             item.keywords = screen.keywords
             items.append(item)
         }
@@ -719,6 +721,7 @@ extension QuickCommandPalette {
             var item = PaletteItem(id: tool.id, title: tool.title, subtitle: tool.subtitle, icon: tool.symbol,
                                    section: .commands, primary: PaletteAction(title: "Open", effect: .push(.tool(tool))) {})
             item.aliases = tool.aliases
+            item.usesCatalogCaption = true
             return item
         }
         items.append(PaletteItem(id: "go.settings", title: "Settings", subtitle: "Open All of MacOS Settings",

@@ -993,13 +993,11 @@ struct AOMHomeView: View {
     // MARK: Quick actions
 
 
-    /// Launch tiles (Shortcuts gallery, Control Center): the automations you
-    /// pinned (7.38 review: first, so they aren't below a long column of
-    /// built-ins), then the built-in actions in the order chosen in
-    /// Customize Workspace. Drag a tile onto another to move it; the context
-    /// menu moves and removes it too; every change is undoable.
+    /// Pinned automations are objects. The built-ins are one command list,
+    /// not ten more raised cards pushing Focus, Mute and Switcher off screen.
     private var quickActions: some View {
         let kinds = layout.visibleQuickActions
+        let columns = [GridItem(.adaptive(minimum: 230), spacing: AOMSpace.x2, alignment: .top)]
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             AOMSectionTitle("Quick Actions", detail: pinned.isEmpty ? nil : "\(pinned.count) pinned") {
                 AOMCardLink("Customize", symbol: nil) { showsCustomize = true }
@@ -1007,37 +1005,39 @@ struct AOMHomeView: View {
             if kinds.isEmpty && pinned.isEmpty {
                 hiddenTilesRow("Every quick action is hidden.")
             } else {
-                // 6.0: command tiles in one grouped card (Raycast's
-                // quicklinks): mark, name and shortcut on one line each.
-                AOMGlassGroup {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: AOMSpace.x2, alignment: .top)],
-                          alignment: .leading, spacing: AOMSpace.x2) {
-                    ForEach(pinned) { trigger in
-                        let canRun = trigger.isEnabled && !trigger.actions.isEmpty && !trigger.aomTypesText
-                        WorkspaceQuickAction(trigger.displayName, symbol: canRun ? "bolt.fill" : "bolt",
-                                             active: canRun,
-                                             keys: { if case .keyboardShortcut(let shortcut) = trigger.input { return shortcut.displayString }; return nil }(),
-                                             running: runStates[trigger.id] == .running,
-                                             failed: { if case .failed = runStates[trigger.id] { return true }; return false }(),
-                                             help: canRun ? "Run “\(trigger.displayName)”" : "Open “\(trigger.displayName)” in Automation") {
-                            if canRun { run(trigger) } else { open(trigger) }
-                        }
-                        .contextMenu {
-                            if canRun { Button("Run") { run(trigger) } }
-                            Button("Open in Automation") { open(trigger) }
-                            Divider()
-                            Button("Unpin from Workspace") { appState.toggleFavorite(trigger) }
-                        }
-                    }
-                    ForEach(kinds) { kind in
-                        quickActionTile(kind)
+                if !pinned.isEmpty {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: AOMSpace.x2) {
+                        ForEach(pinned) { trigger in pinnedAction(trigger) }
                     }
                 }
+                if !kinds.isEmpty {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+                        ForEach(kinds) { kind in quickActionTile(kind) }
+                    }
+                    .aomCard(padding: AOMSpace.x1)
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick actions")
+    }
+
+    private func pinnedAction(_ trigger: Trigger) -> some View {
+        let command = WorkspacePinnedCommand(trigger)
+        return WorkspaceQuickAction(trigger.displayName, symbol: command.canRun ? "bolt.fill" : "bolt",
+                                    active: command.canRun, keys: command.shortcut,
+                                    running: runStates[trigger.id] == .running,
+                                    failed: { if case .failed = runStates[trigger.id] { return true }; return false }(),
+                                    help: command.label, pinned: true) {
+            if command.canRun { run(trigger) } else { open(trigger) }
+        }
+        .aomObjectCard(radius: AOMRadius.object)
+        .contextMenu {
+            if command.canRun { Button("Run") { run(trigger) } }
+            Button("Open in Automation") { open(trigger) }
+            Divider()
+            Button("Unpin from Workspace") { appState.toggleFavorite(trigger) }
+        }
     }
 
     // MARK: Utilities: the deeper settings, one click away
@@ -1143,8 +1143,8 @@ struct AOMHomeView: View {
             Button(command.title, action: perform)
             Button("Open \(kind.module.title)") { appState.selectedMainTab = kind.module.tab }
             Divider()
-            if layout.canMove(kind, by: -1) { Button("Move Left") { move(kind, by: -1) } }
-            if layout.canMove(kind, by: 1) { Button("Move Right") { move(kind, by: 1) } }
+            if layout.canMove(kind, by: -1) { Button("Move Earlier") { move(kind, by: -1) } }
+            if layout.canMove(kind, by: 1) { Button("Move Later") { move(kind, by: 1) } }
             Button("Remove from Quick Actions", role: .destructive) { hide(kind.layoutID, name: "Quick Action", title: kind.title) }
             Button("Customize Workspace…") { showsCustomize = true }
         }
@@ -1607,11 +1607,7 @@ private struct WorkspaceTileChevron: View {
     }
 }
 
-/// A launch tile (Shortcuts gallery, Control Center): a 28 pt monochrome
-/// mark, the name in Body and the shortcut under it like a menu's
-/// key equivalent. Beside each other when the cell is wide enough, the glyph
-/// over the name in narrow windows (five per row either way). A tile whose
-/// action is running (a recording, a focus session) pulses its glyph.
+/// One command row. The height is a minimum so long names can still wrap.
 private struct WorkspaceQuickAction: View {
     let title: String
     let symbol: String
@@ -1622,16 +1618,18 @@ private struct WorkspaceQuickAction: View {
     var failed = false
     var live = false
     var help: String?
+    let pinned: Bool
     /// 5.0: the hue of the module that runs it.
     var tint: Color = AOMModule.automation.hue
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
 
     init(_ title: String, symbol: String, active: Bool = true, keys: String? = nil, running: Bool = false,
-         failed: Bool = false, live: Bool = false, help: String? = nil, tint: Color = AOMModule.automation.hue,
+         failed: Bool = false, live: Bool = false, help: String? = nil, pinned: Bool = false,
+         tint: Color = AOMModule.automation.hue,
          action: @escaping () -> Void) {
         self.failed = failed
+        self.pinned = pinned
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -1645,8 +1643,12 @@ private struct WorkspaceQuickAction: View {
 
     // 7.38: the row, its shape, colours and tooltip as typed values; as one
     // chain the body took 0.33 s to type-check.
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous) }
-    private var titleColor: Color { active ? AOMColor.text : AOMColor.textSecondary }
+    private var titleColor: Color { active ? AOMColor.text : AOMColor.textGuide }
+    private var actionLabel: String {
+        let name = pinned ? (help ?? title) : title
+        if running { return "\(name), running" }
+        return failed ? "\(name), last run failed" : name
+    }
     private var tooltip: String {
         let base = help.map { keys == nil ? $0 : "\($0) (\(keys!))" } ?? (keys.map { "\(title) (\($0))" } ?? title)
         return failed ? "Last run failed or was stopped. \(base)" : base
@@ -1670,26 +1672,26 @@ private struct WorkspaceQuickAction: View {
                     .foregroundStyle(AOMColor.danger)
                     .accessibilityLabel("Last run failed")
             }
-            if let keys {
+            if !active {
+                Text("Open").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).fixedSize()
+            } else if let keys {
                 AOMKeycap(text: keys)
             }
         }
-        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-        .frame(height: 52)
+        .padding(.horizontal, pinned ? AOMSpace.rowInset + AOMSpace.x1 : AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.rowPadding)
+        .frame(minHeight: pinned ? AOMSize.rowDetail : AOMSize.rowStandard)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // 7.46: a quick action is an object card with its shortcut on it.
-        .aomObjectCard(radius: AOMRadius.object)
+        .contentShape(Rectangle())
     }
 
     var body: some View {
         Button(action: action) {
             row
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
+        .buttonStyle(AOMRowButtonStyle(radius: pinned ? AOMRadius.object : AOMRadius.well))
         .help(tooltip)
-        .accessibilityLabel(failed ? "\(title), last run failed" : title)
+        .accessibilityLabel(actionLabel)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")
         .accessibilityAddTraits(.aomIf(live, .updatesFrequently))
     }
@@ -1704,7 +1706,8 @@ private struct WorkspaceQuickAction: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1721,7 +1724,7 @@ private struct WorkspaceQuickActionCell: View {
         WorkspaceQuickAction(command.title, symbol: command.symbol,
                              keys: kind.shortcut, live: command.endsRecording,
                              help: command.help, tint: kind.module.hue, action: action)
-            .aomDropTarget(targeted, radius: AOMRadius.object)
+            .aomDropTarget(targeted, radius: AOMRadius.well)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), accepts(dragged) else {
