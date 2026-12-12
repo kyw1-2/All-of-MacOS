@@ -1,3 +1,11 @@
+## [7.50.0] - 2026-12-12 — Browser navigation, Paste Stack and display controls
+
+- Choose native mouse clicks or the Back and Forward keyboard shortcuts separately for Chrome and Safari. Check whether an automation already uses those buttons.
+- Paste Stack shows progress and lets you reorder, skip or put back an item. Using Command-V for the stack is optional.
+- Capture shows how many results match each filter. Reveal all matches without clearing the search.
+- Menu Bar shows icons that may be obscured or off screen and flags incomplete scans. Open Menu checks that the selected icon has one identifiable target.
+- Select a display from the desktop layout and compare the current brightness with your proposed change. Refreshing another monitor no longer discards a pending adjustment.
+
 ## [7.49.0] - 2026-12-12 — Ask AI by Tab and safer actions
 
 - Press Tab from a launcher search to open an Ask AI draft. The query is sent only when you submit it.
