@@ -1,3 +1,11 @@
+## [7.53.0] - 2026-12-13 — A launcher that takes typing, a lighter Workspace
+
+- The Launcher takes the keyboard as soon as its shortcut is pressed, without bringing AOM forward. Keys typed while it opens go into the search field, and it no longer closes on its own when the Mac is busy.
+- Workspace redraws only when what it shows changes. A paused clipboard history or a screen recording no longer rebuilds the whole page every second, and a long clipboard history no longer slows it down.
+- Feature windows, alerts and Settings open on their own, without bringing up the main window. Clicking the Dock icon shows the main window once instead of opening another.
+- Settings are grouped by task with Back and Forward. Workspace, the Launcher and the menu bar panel can be searched and driven from the keyboard, and the menu bar keeps icons clear of the notch.
+- Folder and text actions preview their result before they run. Uninstall recognizes a copy of an app running from another location, and Clipboard MCP says why it is not listening.
+
 ## [7.52.0] - 2026-12-12 — Shortcuts, window tiling and media controls
 
 - Settings search opens the matching shortcut and lets you return to the selected result. Welcome and Permissions show which setup steps remain.
