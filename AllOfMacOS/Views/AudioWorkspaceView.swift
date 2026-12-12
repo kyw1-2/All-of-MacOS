@@ -754,6 +754,13 @@ private struct AudioMasterLine: View {
                             .disabled(switching != nil || muting || interaction.busy)
                     }
                 }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("audio.outputs", [
+                    "count": directory.devices.count,
+                    "sampleSpeakers": directory.current?.uid == "sample.speakers",
+                    "headphones": directory.devices.contains(where: { $0.uid == "sample.headphones" })
+                ])
+#endif
             }
             if loaded { masterControls }
             if let issue {

@@ -106,6 +106,13 @@ struct TutorialOverlayView: View {
             .aomFloatingSurface(.panel, radius: AOMRadius.panel, inWindow: true)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("welcome", [
+                "page": page, "checking": progress.isChecking, "complete": progress.complete,
+                "monitoringPending": progress.unresolved.contains(.inputMonitoring),
+                "optionalExpanded": showsOptional
+            ])
+#endif
         }
         .aomAnimation(.standard, value: page)
         .onAppear {

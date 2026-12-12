@@ -281,6 +281,12 @@ struct LauncherShortcutSettings: View {
             LauncherShortcutSection(embedded: true, visit: visit)
             QuickEntryShortcutSettings(visit: visit)
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("settings.shortcuts", [
+            "launcherRegistered": manager.registeredLauncher != nil,
+            "entryRegistered": manager.registeredQuickEntry != nil
+        ])
+#endif
         LauncherOptionsSettings(visit: visit)
     }
 }

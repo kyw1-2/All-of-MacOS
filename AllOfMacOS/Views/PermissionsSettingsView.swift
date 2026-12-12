@@ -33,6 +33,13 @@ struct PermissionsSettingsView: View {
                 }
 
                 requiredSection
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("settings.access", [
+                        "checking": progress.isChecking, "complete": progress.complete,
+                        "monitoringPending": progress.unresolved.contains(.inputMonitoring),
+                        "optionalExpanded": showsOptional
+                    ])
+#endif
                 if !optionalPermissions.isEmpty { optionalSection }
             }
             .aomSettingsSheetContent()

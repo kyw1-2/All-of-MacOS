@@ -30,6 +30,27 @@ enum AOMPreviewWindowFrame {
         window.setFrame(frame, display: true)
     }
 
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// A Settings window has a different minimum and lifecycle from Workspace.
+    /// Resize only the window that actually hosts one of our Settings markers,
+    /// preserving its own height; a requested main frame is never a substitute.
+    static func applySettingsWidthIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard AOMPreviewSection.enabled, args.contains("--aom-preview-settings"),
+              let i = args.firstIndex(of: "--aom-preview-settings-width"), args.indices.contains(i + 1),
+              let width = Int(args[i + 1]), [800, 920, 1100].contains(width) else { return }
+        for candidate in NSApp.windows where candidate.isVisible && candidate !== window {
+            guard let root = candidate.contentView,
+                  AOMPreviewSection.read(in: root).keys.contains(where: { $0.hasPrefix("settings.") }) else { continue }
+            keepFrames(of: candidate)
+            var frame = candidate.frame
+            frame.size.width = CGFloat(width)
+            candidate.setFrame(frame, display: true)
+            return
+        }
+    }
+#endif
+
     /// The size asked for, when `window` is the main window.
     static func requested(for window: NSWindow) -> CGSize? {
         window === self.window ? requested : nil

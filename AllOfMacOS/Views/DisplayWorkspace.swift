@@ -246,6 +246,12 @@ struct DisplayWorkspace: View {
                     DisplayWorkspaceRow(screen: selected, editor: editor, preview: preview,
                                         previewName: screens.first { $0.id == preview.source }?.title)
                         .id(DisplayWorkspaceKey(selected))
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                        .aomPreviewSection("display.draft", [
+                            "sample": session.preview, "count": screens.count,
+                            "selected": selected.number ?? 0, "hasDraft": session.drafts.hasEdits
+                        ])
+#endif
                 }
             } else {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading displays")

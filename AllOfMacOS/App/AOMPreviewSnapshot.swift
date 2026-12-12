@@ -29,6 +29,7 @@ enum AOMPreviewSnapshot {
                 // (showing it may have fitted it to CI's smaller screen), and
                 // a moment for the pages to lay out at that width.
                 AOMPreviewWindowFrame.apply()
+                AOMPreviewWindowFrame.applySettingsWidthIfRequested()
                 DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
                     MainActor.assumeIsolated { write(to: folder) }
                 }
@@ -73,6 +74,8 @@ enum AOMPreviewSnapshot {
             "layout": AOMPreviewLayoutReport.pages,
             "tables": tables(in: view),
         ]
+        let sections = AOMPreviewSection.read(in: view)
+        if !sections.isEmpty { info["sections"] = sections }
         let replay = AOMLauncherPreviewReplay.shared
         if replay.stage != "idle" { info["launcherReplayStage"] = replay.stage }
         if let launcher = window as? AOMLauncherPanel {

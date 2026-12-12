@@ -1008,6 +1008,9 @@ struct SettingsHubView: View {
                maxWidth: .infinity, minHeight: SettingsHubMetrics.windowMinHeight,
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
         .preferredColorScheme(colorScheme)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("settings.window", ["category": category.rawValue, "search": isSearching])
+#endif
     }
 
     private var sidebar: some View {
@@ -1256,6 +1259,9 @@ struct SettingsHubView: View {
                             .disabled(sheet != nil)
                             .help("Open \(row.title) in \(revealCategory.title)")
                             .accessibilityHint("Opens \(revealCategory.title). Escape returns to these results.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                            .aomPreviewSection("settings.hit." + row.id, ["selected": row.id == selectedID])
+#endif
                             .accessibilityAddTraits(.aomSelected(row.id == selectedID))
                             .background(row.id == selectedID
                                 ? AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14)
