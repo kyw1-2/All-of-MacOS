@@ -52,7 +52,7 @@ struct ClipboardStackView: View {
                 set: { controller.setStackRouting($0) }
             ))
             .toggleStyle(.switch).controlSize(.small)
-            .help("While this panel is open, ⌘V in other apps uses the queue instead of the clipboard.")
+            .help("Use the stack for ⌘V in other apps until this panel closes.")
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
             HStack(spacing: AOMSpace.x2) {
