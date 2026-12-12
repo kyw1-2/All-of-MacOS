@@ -122,6 +122,7 @@ final class AOM746FoundationTests: XCTestCase {
         XCTAssertTrue(glyph.contains("tab.identity.color"))
         XCTAssertTrue(glyph.contains("prominence == .increased"), "white on the selected row")
         XCTAssertFalse(glyph.contains("AOMSquircle") || glyph.contains("background"), "no tile behind the mark")
+        let shell = try source("AllOfMacOS/Views/MainShell.swift")
         let navigation = try XCTUnwrap(shell.components(separatedBy: "private func navigationItem").dropFirst().first)
             .components(separatedBy: "// MARK: - Navigation history")[0]
         XCTAssertFalse(navigation.contains("style: .solid"))
