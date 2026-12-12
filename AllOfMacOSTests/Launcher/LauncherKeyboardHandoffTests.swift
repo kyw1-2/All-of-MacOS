@@ -6,76 +6,116 @@ import XCTest
 final class LauncherKeyboardHandoffTests: XCTestCase {
     typealias Handoff = LauncherKeyboardHandoff
 
-    func testAllVisibleEntryPointsConstructAnActivatingPanelButInvisibleCommandsDoNot() {
-        for entry in [Handoff.Entry.globalShortcut, .open] {
-            XCTAssertTrue(entry.requestsTyping)
-            XCTAssertFalse(entry.style.contains(.nonactivatingPanel))
+    // 7.53: every entry is a nonactivating panel (Raycast, Alfred): keys go to
+    // it without AOM becoming the active app, and the main window stays put.
+    func testEveryEntryIsANonactivatingPanelAndHiddenCommandsNeverHandOff() {
+        for entry in [Handoff.Entry.globalShortcut, .open, .hiddenCommand] {
+            XCTAssertTrue(entry.style.contains(.nonactivatingPanel))
         }
-        XCTAssertTrue(Handoff.Entry.hiddenCommand.style.contains(.nonactivatingPanel))
+        XCTAssertTrue(Handoff.Entry.globalShortcut.requestsTyping)
+        XCTAssertTrue(Handoff.Entry.open.requestsTyping)
         var hidden = Handoff(ticket: 4, origin: 2, kept: false, entry: .hiddenCommand)
-        XCTAssertEqual(hidden.step(current: 4, own: 1, front: 1, active: true, ownsKey: true,
-                                   queryReady: true, blocked: false), .cancel)
+        XCTAssertEqual(hidden.step(current: 4, own: 1, front: 1, ownsKey: true, queryReady: true, blocked: false), .cancel)
     }
 
-    func testLateEditorAndTransientResignOnFreshAndKeptGlobalAndMenuOpens() {
+    // The app behind staying in front is the normal case now, not a wait.
+    func testTheKeyAloneDecidesWhileTheAppBehindStaysInFront() {
         for entry in [Handoff.Entry.globalShortcut, .open] {
             for kept in [false, true] {
                 var request = Handoff(ticket: 5, origin: 1, kept: kept, entry: entry)
-                func step(_ key: Bool, ready: Bool) -> Handoff.Step {
-                    request.step(current: 5, own: 2, front: 2, active: true, ownsKey: key,
-                                 queryReady: ready, blocked: false)
+                func step(_ key: Bool, ready: Bool, front: pid_t? = 1) -> Handoff.Step {
+                    request.step(current: 5, own: 2, front: front, ownsKey: key, queryReady: ready, blocked: false)
                 }
+                XCTAssertEqual(step(false, ready: false), .makeKey)
                 XCTAssertEqual(step(true, ready: false), .focusQuery, "hosting view is not the editor")
-                XCTAssertEqual(step(false, ready: false), .makeKey, "only once during a transient resignation")
-                XCTAssertEqual(step(false, ready: true), .wait, "editor without key ownership")
-                XCTAssertEqual(step(true, ready: false), .focusQuery, "control attached, editor still missing")
                 XCTAssertEqual(step(true, ready: true), .reveal)
+                XCTAssertEqual(step(true, ready: true, front: 2), .reveal, "activated by policy (a pinned app)")
+                XCTAssertEqual(step(true, ready: true, front: nil), .reveal)
             }
         }
     }
 
-    func testGoingBackToTheOriginAfterActivationOrChangingTicketCancelsLateFocus() {
+    // 7.47.1 asked for the key once and then waited; AppKit handing the key to
+    // AOM's main window a second time left the launcher waiting until it hid.
+    func testTheKeyIsTakenBackSeveralTimesThenNoLonger() {
+        var request = Handoff(ticket: 9, origin: 1, kept: false)
+        for _ in 0..<Handoff.keyAttempts {
+            XCTAssertEqual(request.step(current: 9, own: 2, front: 1, ownsKey: false, queryReady: false, blocked: false), .makeKey)
+            XCTAssertEqual(request.step(current: 9, own: 2, front: 1, ownsKey: true, queryReady: false, blocked: false), .focusQuery)
+        }
+        XCTAssertEqual(request.step(current: 9, own: 2, front: 1, ownsKey: false, queryReady: false, blocked: false), .wait,
+                       "never an endless fight over the key")
+    }
+
+    func testOnlyARealSwitchAStaleTicketOrABlockCancels() {
         var request = Handoff(ticket: 5, origin: 1, kept: true)
-        XCTAssertEqual(request.step(current: 5, own: 2, front: 1, active: false, ownsKey: false,
-                                    queryReady: false, blocked: false), .wait)
-        XCTAssertEqual(request.step(current: 5, own: 2, front: 2, active: true, ownsKey: true,
-                                    queryReady: false, blocked: false), .focusQuery)
-        for front: pid_t in [1, 3] {
-            XCTAssertEqual(request.step(current: 5, own: 2, front: front, active: true, ownsKey: true,
-                                        queryReady: true, blocked: false), .cancel)
-        }
-        XCTAssertEqual(request.step(current: 6, own: 2, front: 2, active: true, ownsKey: true,
-                                    queryReady: true, blocked: false), .cancel)
-        XCTAssertEqual(request.step(current: 5, own: 2, front: 2, active: true, ownsKey: true,
-                                    queryReady: false, blocked: false, expired: true), .cancel)
+        XCTAssertEqual(request.step(current: 5, own: 2, front: 3, ownsKey: true, queryReady: true, blocked: false), .cancel,
+                       "a third app came forward: the person switched away")
+        var stale = Handoff(ticket: 5, origin: 1, kept: true)
+        XCTAssertEqual(stale.step(current: 6, own: 2, front: 1, ownsKey: true, queryReady: true, blocked: false), .cancel)
+        var blocked = Handoff(ticket: 5, origin: 1, kept: true)
+        XCTAssertEqual(blocked.step(current: 5, own: 2, front: 1, ownsKey: true, queryReady: true, blocked: true), .cancel)
     }
 
-    func testHotkeyDoesNotRevealUntilBothAppAndPanelHaveTheKeyboard() {
-        for kept in [false, true] {
-            var request = Handoff(ticket: 7, origin: 33, kept: kept)
-            func step(_ front: pid_t?, active: Bool, key: Bool) -> Handoff.Step {
-                request.step(current: 7, own: 44, front: front, active: active, ownsKey: key, queryReady: true, blocked: false)
-            }
-            XCTAssertEqual(step(33, active: false, key: true), .wait, "a locally key panel is not enough")
-            XCTAssertEqual(step(33, active: true, key: true), .wait, "the previous app is still receiving keys")
-            XCTAssertEqual(step(nil, active: true, key: true), .wait)
-            XCTAssertEqual(step(44, active: false, key: true), .wait)
-            XCTAssertEqual(step(44, active: true, key: false), .makeKey)
-            XCTAssertEqual(step(44, active: true, key: false), .wait, "never fight another responder")
-            XCTAssertEqual(step(44, active: true, key: true), .reveal)
-        }
+    // Running out of time shows a panel that has the key; it never hides it.
+    func testExpiryRevealsAKeyPanelAndClosesOnlyOneWithoutTheKey() {
+        var owned = Handoff(ticket: 3, origin: 1, kept: false)
+        XCTAssertEqual(owned.step(current: 3, own: 2, front: 1, ownsKey: true, queryReady: false, blocked: false, expired: true), .reveal)
+        var lost = Handoff(ticket: 3, origin: 1, kept: false)
+        XCTAssertEqual(lost.step(current: 3, own: 2, front: 1, ownsKey: false, queryReady: false, blocked: false, expired: true), .cancel)
     }
 
-    func testAlreadyActiveReopenIsImmediateButStaleOrDeniedHandoffsAreCancelled() {
-        var current = Handoff(ticket: 12, origin: 1, kept: true)
-        XCTAssertEqual(current.step(current: 12, own: 1, front: 1, active: true, ownsKey: true, queryReady: true, blocked: false), .reveal)
-        var stale = Handoff(ticket: 11, origin: 2, kept: false)
-        XCTAssertEqual(stale.step(current: 12, own: 1, front: 1, active: true, ownsKey: true, queryReady: true, blocked: false), .cancel)
-        XCTAssertEqual(stale.step(current: 11, own: 1, front: 3, active: false, ownsKey: false, queryReady: true, blocked: false), .cancel)
-        XCTAssertEqual(stale.step(current: 11, own: 1, front: 1, active: true, ownsKey: false, queryReady: true, blocked: true), .cancel)
-        XCTAssertEqual(stale.step(current: 11, own: 1, front: 1, active: true, ownsKey: false, queryReady: true, blocked: false), .makeKey)
-        XCTAssertEqual(stale.step(current: 11, own: 1, front: 1, active: true, ownsKey: false,
-                                  queryReady: true, blocked: false, expired: true), .cancel)
+    // Keys typed between the shortcut and a live editor are held, in order.
+    func testTypingIsHeldButShortcutsAndEscapeAreNot() {
+        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: []), "a")
+        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: [.shift]), "A")
+        XCTAssertTrue(Handoff.holds(keyCode: 0, modifiers: [.option]), "å")
+        XCTAssertTrue(Handoff.holds(keyCode: 36, modifiers: []), "Return")
+        XCTAssertTrue(Handoff.holds(keyCode: 125, modifiers: [.function, .numericPad]), "Down")
+        XCTAssertFalse(Handoff.holds(keyCode: 53, modifiers: []), "Esc closes at once")
+        XCTAssertFalse(Handoff.holds(keyCode: 8, modifiers: [.command]), "⌘C")
+        XCTAssertFalse(Handoff.holds(keyCode: 0, modifiers: [.control]), "⌃A")
+    }
+
+    func testThePanelHoldsEarlyKeysAndReplaysThemOnce() throws {
+        _ = NSApplication.shared
+        let rect = NSRect(x: 0, y: 0, width: 500, height: 152)
+        let panel = AOMLauncherPanel(contentRect: rect, styleMask: Handoff.Entry.globalShortcut.style, backing: .buffered, defer: true)
+        panel.contentView = NSView(frame: rect)
+        var asked = 0
+        panel.onHeldKey = { asked += 1 }
+        panel.holdsTyping = true
+        func key(_ text: String, code: UInt16, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                           windowNumber: panel.windowNumber, context: nil, characters: text,
+                                           charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+        }
+        panel.sendEvent(try key("a", code: 0))
+        panel.sendEvent(try key("b", code: 11))
+        panel.sendEvent(try key("c", code: 8, flags: [.command]))
+        XCTAssertEqual(panel.heldKeys.map(\.characters), ["a", "b"], "⌘C is not held")
+        XCTAssertEqual(asked, 2, "every held key asks for the query again")
+        panel.releaseHeldKeys()
+        XCTAssertTrue(panel.heldKeys.isEmpty)
+        XCTAssertFalse(panel.holdsTyping)
+        panel.holdsTyping = true
+        panel.sendEvent(try key("d", code: 2))
+        panel.holdsTyping = false
+        XCTAssertTrue(panel.heldKeys.isEmpty, "a cancelled opening drops what it held")
+    }
+
+    func testTheControllerTakesTheKeyBeforeBuildingAndNeverHidesOnTime() throws {
+        let launcher = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/AOMLauncherController.swift"),
+                                  encoding: .utf8)
+        let early = try XCTUnwrap(launcher.range(of: "panel.holdsTyping = true\n            panel.makeKeyAndOrderFront(nil)"))
+        let build = try XCTUnwrap(launcher.range(of: "let hosting = NSHostingView(rootView: root)"))
+        XCTAssertLessThan(early.lowerBound, build.lowerBound, "the key is taken before the content is built")
+        XCTAssertTrue(launcher.contains("if entry.requestsTyping && (activatesForShow || PresetManager.isUIPreview) {"),
+                      "activation only by policy")
+        XCTAssertTrue(launcher.contains("panel.releaseHeldKeys()"))
+        XCTAssertTrue(launcher.contains("endKeyboardHandoff(dropsHeldKeys: false)"))
+        XCTAssertFalse(launcher.contains("NSApp.keyWindow === panel"),
+                       "an inactive app's keyWindow can be nil while its nonactivating panel is key")
     }
 
     func testFocusLeavesActionsRecordingSheetAndCompositionAlone() {

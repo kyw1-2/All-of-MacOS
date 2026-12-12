@@ -35,10 +35,37 @@ final class AOMLauncherPanel: NSPanel {
 
     func focusAttachedQuery() {
         guard let marker = attachedMarker, marker.wantsQuery, attachedSheet == nil,
-              NSApp.modalWindow == nil, isKeyWindow, NSApp.keyWindow === self else { return }
+              NSApp.modalWindow == nil, isKeyWindow else { return }
         if let editor = firstResponder as? NSTextView, editor.isEditable || editor.hasMarkedText() { return }
         marker.focus?()
         if let field = queryField, field.currentEditor() == nil { makeFirstResponder(field) }
+    }
+
+    // MARK: Keys typed before the editor is live (7.53)
+
+    /// While true, typing keys that reach the panel before the query's editor
+    /// is live are held instead of falling on the hosting view.
+    var holdsTyping = false { didSet { if !holdsTyping { heldKeys.removeAll() } } }
+    private(set) var heldKeys: [NSEvent] = []
+    /// Asks the controller to try focusing the query again.
+    var onHeldKey: (() -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if holdsTyping, event.type == .keyDown, !queryOwnsEditor,
+           LauncherKeyboardHandoff.holds(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            if heldKeys.count < LauncherKeyboardHandoff.heldLimit { heldKeys.append(event) }
+            onHeldKey?()
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    /// Stops holding and types what was held into the query, in order.
+    func releaseHeldKeys() {
+        let keys = heldKeys
+        heldKeys.removeAll()
+        holdsTyping = false
+        for key in keys { super.sendEvent(key) }
     }
 }
 
@@ -222,14 +249,22 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             previousApp = NSRunningApplication.current
         }
 #endif
-        // Capture the target before activating. This helper also puts back
-        // a hidden/covered main window; activation is not a request to open it.
-        // Only explicit requests to open the launcher take the keyboard.
-        // Do not persist a preference or activate for a background command.
-        if entry.requestsTyping && (!NSApp.isActive || origin?.processIdentifier != own) {
+        // 7.53: the nonactivating panel takes the keys without activating
+        // AOM (Raycast, Alfred). Activation stays only where the policy asks
+        // for it (a pinned app in front, the legacy setting), and never decides
+        // whether the launcher appears.
+        // Isolated previews activate so their window state is deterministic.
+        if entry.requestsTyping && (activatesForShow || PresetManager.isUIPreview) {
             AOMOverlayActivation.activateForOverlay()
         }
         let panel = panelForOpen(entry: entry)
+        if entry.requestsTyping {
+            // Take the keyboard before the content is built: keys typed from
+            // here on reach the panel, which holds them for the query.
+            panel.alphaValue = 0
+            panel.holdsTyping = true
+            panel.makeKeyAndOrderFront(nil)
+        }
         panelSize = Self.size(fitting: Self.screenUnderPointer()?.visibleFrame ?? CGRect(origin: .zero, size: Self.size))
         teardown?.cancel()
         teardown = nil
@@ -405,7 +440,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// editor all have to agree before we present a place to type.
     private func acquireKeyboard(_ panel: AOMLauncherPanel, origin: pid_t?, kept: Bool,
                                  entry: LauncherKeyboardHandoff.Entry) {
-        endKeyboardHandoff()
+        // Keys held since the shortcut belong to this opening.
+        endKeyboardHandoff(dropsHeldKeys: false)
         let ticket = presentation
         keyboardHandoff = LauncherKeyboardHandoff(ticket: ticket, origin: origin, kept: kept, entry: entry)
         activationObserver = NotificationCenter.default.addObserver(
@@ -418,11 +454,13 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.advanceKeyboardHandoff(ticket) }
         }
-        // Activation may be denied with no notification. This is only an
-        // expiry: never retry or raise a window from a delayed callback.
+        // An expiry reveals a panel that has the key (its query not proven
+        // live yet); only a panel that never got the key is closed.
         let expiry = DispatchWorkItem { [weak self] in self?.advanceKeyboardHandoff(ticket, expired: true) }
         activationExpiry = expiry
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: expiry)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: expiry)
+        panel.holdsTyping = true
+        panel.onHeldKey = { [weak self] in self?.advanceKeyboardHandoff(ticket) }
         watchClicksOutside()
         // A click in another AOM window also cancels a pending launch.
         handoffClickMonitor = NSEvent.addLocalMonitorForEvents(
@@ -444,9 +482,11 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     private func advanceKeyboardHandoff(_ ticket: Int, expired: Bool = false) {
         guard let panel, var request = keyboardHandoff, request.ticket == ticket, presentation == ticket else { return }
+        // An inactive app's NSApp.keyWindow can be nil while its
+        // nonactivating panel is key: the panel's own state is the answer.
         let step = request.step(current: presentation, own: ProcessInfo.processInfo.processIdentifier,
                                 front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                                active: NSApp.isActive, ownsKey: panel.isKeyWindow && NSApp.keyWindow === panel,
+                                ownsKey: panel.isKeyWindow,
                                 queryReady: panel.readyForPresentation,
                                 blocked: hiding || panel.attachedSheet != nil || NSApp.modalWindow != nil,
                                 expired: expired)
@@ -474,6 +514,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 scheduleQueryCheck(ticket, immediate: true)
                 return
             }
+            if presentation == ticket && !hiding { panel.alphaValue = 1 }
+            // What was typed since the shortcut goes into the query now.
+            panel.releaseHeldKeys()
             endKeyboardHandoff()
             // A floating panel can stay on screen after deactivation even
             // if AppKit never calls windowDidResignKey. Never leave a
@@ -488,7 +531,6 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 }
             }
             if presentation == ticket && !hiding {
-                panel.alphaValue = 1
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.presented(panel, request: request) }
 #endif
@@ -510,7 +552,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let check = DispatchWorkItem { [weak self] in
             guard let self, self.keyboardHandoff?.ticket == ticket else { return }
             self.queryCheck = nil
-            guard let panel = self.panel, panel.isKeyWindow, NSApp.keyWindow === panel else { return }
+            guard let panel = self.panel, panel.isKeyWindow else { return }
             self.advanceKeyboardHandoff(ticket)
         }
         queryCheck = check
@@ -524,8 +566,11 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in self?.advanceKeyboardHandoff(ticket) }
     }
 
-    private func endKeyboardHandoff() {
+    private func endKeyboardHandoff(dropsHeldKeys: Bool = true) {
         keyboardHandoff = nil
+        // Revealed: already released. Cancelled or closed: dropped.
+        if dropsHeldKeys { panel?.holdsTyping = false }
+        panel?.onHeldKey = nil
         queryCheck?.cancel()
         queryCheck = nil
         if let handoffClickMonitor { NSEvent.removeMonitor(handoffClickMonitor); self.handoffClickMonitor = nil }
