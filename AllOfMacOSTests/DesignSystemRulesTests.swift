@@ -87,15 +87,15 @@ final class DesignSystemRulesTests: XCTestCase {
         XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }
 
-    /// docs/AOM-7.33-Redesign-Spec-KO.md §04 and §06: Capture opens on the
-    /// selected capture (a stage and a filmstrip, the grid in Library) and
-    /// Audio on a master line over a bank of channel strips (rows on request
-    /// or when fewer than three strips fit).
+    /// docs/AOM-7.33-Redesign-Spec-KO.md §04 and §06, 7.48: Capture opens on
+    /// its capture bar over the gallery, the stage and filmstrip a look at one
+    /// capture (Space), and Audio on a master line over a bank of channel
+    /// strips (rows on request or when fewer than three strips fit).
     func testCaptureAndAudioHaveTheirOwnStructures() throws {
         let views = Self.root.appendingPathComponent("Views")
         func read(_ name: String) throws -> String { try String(contentsOf: views.appendingPathComponent(name), encoding: .utf8) }
         let capture = try read("CaptureStudioView.swift")
-        XCTAssertTrue(capture.contains("@AppStorage(\"AOMCaptureStudio\") private var studioView = true"))
+        XCTAssertTrue(capture.contains("@State private var studioView = false"), "7.48: the page opens on the gallery")
         XCTAssertTrue(capture.contains("CaptureStage(entry: entry"))
         XCTAssertTrue(capture.contains("CaptureFilmstrip(entries: entries"))
         let audio = try read("AudioWorkspaceView.swift")
