@@ -378,7 +378,9 @@ final class WindowManager: ObservableObject {
         return CGRect(origin: origin, size: size)
     }
     func screens() -> [(frame: CGRect, visible: CGRect)] {
-        let screens = NSScreen.screens
+        screens(from: NSScreen.screens)
+    }
+    func screens(from screens: [NSScreen]) -> [(frame: CGRect, visible: CGRect)] {
         let top = screens.first?.frame.maxY ?? 0
         return screens.map { (WindowGeometry.accessibilityFrame($0.frame, primaryTop: top),
                               WindowGeometry.accessibilityFrame($0.visibleFrame, primaryTop: top)) }
@@ -425,14 +427,19 @@ final class WindowManager: ObservableObject {
             completion(AXUIElementSetAttributeValue(target.window, "AXFullScreen" as CFString, fullscreen ? kCFBooleanFalse : kCFBooleanTrue) == .success)
             return
         }
-        let displays = screens()
+        // Never use an index from a second display enumeration: a display
+        // may have connected or disconnected during a cross-screen drag.
+        let snapshot = NSScreen.screens
+        let displays = screens(from: snapshot)
         guard let index = WindowGeometry.screenIndex(for: type == .customSnapWindow ? (referenceFrame ?? current) : current, screens: displays.map(\.frame)) else {
             fail("No display available", completion); return
         }
         let chosenIndex: Int
         switch parameters.snapDisplay ?? "current" {
         case "primary": chosenIndex = 0
-        case "pointer": chosenIndex = NSScreen.screens.firstIndex { $0.frame.contains(NSEvent.mouseLocation) } ?? index
+        case "pointer":
+            let pointer = NSEvent.mouseLocation
+            chosenIndex = snapshot.firstIndex { $0.frame.contains(pointer) } ?? index
         case "next": chosenIndex = (index + (displays.count > 1 ? 1 : 0)) % displays.count
         default: chosenIndex = index
         }

@@ -4,6 +4,24 @@ import Combine
 
 // 7.27: split out of WindowManager.swift (one type per file).
 
+/// Accessibility is top-left based, but NSEvent and NSScreen are bottom-left
+/// based. Keep the pointer-to-centre offset from the first verified move; it
+/// follows a continued drag without issuing an AX request on every event.
+struct SnapDragCenter {
+    private let offset: CGPoint
+
+    init?(frame: CGRect, pointer: CGPoint, primaryTop: CGFloat) {
+        guard !frame.isNull, !frame.isInfinite, frame.size.width > 0, frame.size.height > 0,
+              frame.midX.isFinite, frame.midY.isFinite,
+              primaryTop.isFinite, pointer.x.isFinite, pointer.y.isFinite else { return nil }
+        offset = CGPoint(x: frame.midX - pointer.x, y: primaryTop - frame.midY - pointer.y)
+    }
+
+    func at(_ pointer: CGPoint) -> CGPoint {
+        CGPoint(x: pointer.x + offset.x, y: pointer.y + offset.y)
+    }
+}
+
 /// BTT-style regular window drag into a zone. Mouse events pass through.
 /// AX movement proves this is a window drag (not ordinary text selection).
 /// No monitor exists until a valid enabled snap zone has been saved.
@@ -16,10 +34,9 @@ final class CustomSnapZoneMonitor {
     private let preview = SnapDragOverlay()
     private var windowMoved = false
     private var lastFrameProbe: TimeInterval = 0
-    /// The most recent throttled reading of the dragged window's frame, reused
-    /// by the centre fallback so a drag event costs no extra AX query.
-    private var lastKnownFrame: CGRect?
+    private var dragCenter: SnapDragCenter?
     private var overlayScreen: NSScreen?
+    private var overlayZoneScreen: NSScreen?
     private var overlayZoneID: UUID?
     /// Where the button went down. The window under it is only looked up
     /// once the mouse is actually dragged: an Accessibility hit-test per
@@ -56,7 +73,7 @@ final class CustomSnapZoneMonitor {
     private func clear() {
         downPoint = nil; probedStart = false
         startWindow = nil; startFrame = nil
-        windowMoved = false; lastFrameProbe = 0; lastKnownFrame = nil
+        windowMoved = false; lastFrameProbe = 0; dragCenter = nil; overlayZoneScreen = nil
         overlayScreen = nil; overlayZoneID = nil
         preview.hide()
     }
@@ -75,10 +92,10 @@ final class CustomSnapZoneMonitor {
     /// before, and the window centre is used only when the cursor lands on
     /// nothing. A cursor that is on a zone always wins, which is what stops the
     /// centre fallback from stealing a drag that is clearly aimed at an edge.
-    private func hitZone(at point: CGPoint, windowFrame: CGRect? = nil) -> (CustomSnapZone, NSScreen)? {
+    private func hitZone(at point: CGPoint, center: SnapDragCenter?) -> (CustomSnapZone, NSScreen)? {
         if let direct = zone(at: point) { return direct }
-        guard let windowFrame, windowFrame.width > 0, windowFrame.height > 0 else { return nil }
-        return zone(at: CGPoint(x: windowFrame.midX, y: windowFrame.midY))
+        guard let center else { return nil }
+        return zone(at: center.at(point))
     }
 
     private func zone(at point: CGPoint) -> (CustomSnapZone, NSScreen)? {
@@ -111,9 +128,6 @@ final class CustomSnapZoneMonitor {
                 let target = WindowManager.shared.captureTarget(atMousePoint: point)
                 startWindow = target
                 startFrame = target.flatMap { WindowManager.shared.frame(of: $0) }
-                // Seed the centre fallback so a drag that has not yet been
-                // probed still has a frame to judge against.
-                lastKnownFrame = startFrame
             }
             guard let initial = startFrame, let target = startWindow else { return }
             // AX queries are throttled; the overlay is only updated when its
@@ -121,8 +135,10 @@ final class CustomSnapZoneMonitor {
             if !windowMoved, ProcessInfo.processInfo.systemUptime - lastFrameProbe > 0.075 {
                 lastFrameProbe = ProcessInfo.processInfo.systemUptime
                 if let current = WindowManager.shared.frame(of: target) {
-                    lastKnownFrame = current
                     windowMoved = WindowGeometry.windowActuallyMoved(from: initial, to: current)
+                    if windowMoved, let top = NSScreen.screens.first?.frame.maxY {
+                        dragCenter = SnapDragCenter(frame: current, pointer: NSEvent.mouseLocation, primaryTop: top)
+                    }
                 }
             }
             guard windowMoved else { return }
@@ -133,14 +149,14 @@ final class CustomSnapZoneMonitor {
             guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else {
                 preview.hide(); overlayScreen = nil; overlayZoneID = nil; return
             }
-            // The centre fallback reads the last probed frame rather than asking
-            // again: this runs on every drag event, and an AX query per event
-            // would undo the throttle above.
-            let zone = hitZone(at: pointer, windowFrame: lastKnownFrame)?.0
-            if overlayScreen !== screen || overlayZoneID != zone?.id {
+            let hit = hitZone(at: pointer, center: dragCenter)
+            let zoneScreen = hit?.1 ?? screen
+            if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
                 overlayScreen = screen
-                overlayZoneID = zone?.id
-                preview.show(zones: zones, pointerScreen: screen, active: zone, windowFrame: initial)
+                overlayZoneScreen = zoneScreen
+                overlayZoneID = hit?.0.id
+                preview.show(zones: zones, pointerScreen: screen, zoneScreen: zoneScreen,
+                             active: hit?.0, windowFrame: initial)
             }
         case .leftMouseUp:
             // The final cursor position, not the last throttled drag event,
@@ -149,7 +165,13 @@ final class CustomSnapZoneMonitor {
                   let current = WindowManager.shared.frame(of: target) else { clear(); return }
             let didMove = WindowGeometry.windowActuallyMoved(from: initial, to: current)
             let permitted = !requiresOption || event.modifierFlags.contains(.option)
-            let matched = didMove && permitted ? hitZone(at: NSEvent.mouseLocation, windowFrame: current)?.0 : nil
+            let pointer = NSEvent.mouseLocation
+            // Re-read the real frame for the drop: a window may have been
+            // constrained by its app or the display boundary during the drag.
+            let center = NSScreen.screens.first.flatMap {
+                SnapDragCenter(frame: current, pointer: pointer, primaryTop: $0.frame.maxY)
+            }
+            let matched = didMove && permitted ? hitZone(at: pointer, center: center)?.0 : nil
             clear()
             guard let matched else { return }
             WindowManager.shared.execute(.customSnapWindow, target: target,

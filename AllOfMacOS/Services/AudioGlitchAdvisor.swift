@@ -24,6 +24,7 @@ import Foundation
 enum AudioGlitchAdvisor {
     /// What the recent overloads were recorded under.
     struct Recent: Equatable {
+        var dropouts = 0
         var overloads = 0
         var underMemoryPressure = 0
         var whileHot = 0
@@ -50,12 +51,19 @@ enum AudioGlitchAdvisor {
         return result
     }
 
-    static func recentOverloads(now: Date = Date()) -> Recent {
+    /// A missed deadline and a recorded gap are separate observations.
+    /// Count only grouped dropouts, not silence, resets or route changes.
+    static func recent(in snapshot: AudioEventLog.Snapshot, now: Date, window: TimeInterval = 1_800) -> Recent {
         // 7.38 (HomePod report): one stall, however many apps' streams on
         // the receiver reported it.
-        let overloads = AudioEventLog.shared.snapshot().events.filter { $0.kind == .overload }
+        let overloads = snapshot.events.filter { $0.kind == .overload }
             .map { AudioIncidents.Overload(time: $0.time, source: $0.source, receiver: $0.receiver, detail: $0.detail) }
-        return recent(AudioIncidents.mergeOverloads(overloads).map { (time: $0.time, detail: $0.detail) }, now: now)
+        let merged = AudioIncidents.mergeOverloads(overloads).map { (time: $0.time, detail: $0.detail) }
+        var result = recent(merged, now: now, window: window)
+        result.dropouts = snapshot.grouping.incidents.filter {
+            $0.end <= now && now.timeIntervalSince($0.end) <= window
+        }.count
+        return result
     }
 
     /// Pure: an app using at least a fifth of the Mac's memory, or 2 GB,
@@ -71,6 +79,9 @@ enum AudioGlitchAdvisor {
     /// One paragraph for the check: counts, then what to do.
     static func report(recent: Recent, causes: [AudioSystemLoad.Cause], top: [(name: String, bytes: UInt64)], physical: UInt64) -> (title: String, detail: String) {
         var lines: [String] = []
+        if recent.dropouts > 0 {
+            lines.append("AOM recorded \(recent.dropouts) dropout\(recent.dropouts == 1 ? "" : "s") in the last 30 minutes.")
+        }
         if recent.overloads > 0 {
             var line = "In the last 30 minutes the HomePod's audio missed \(recent.overloads) deadline\(recent.overloads == 1 ? "" : "s")"
             if recent.underMemoryPressure > 0 {
@@ -93,8 +104,11 @@ enum AudioGlitchAdvisor {
         } else if recent.overloads > 0 {
             title = "HomePod crackle: memory and heat were fine"
             lines.append("Then Wi-Fi is the usual cause: stay on 5 GHz, near the router, and keep AirDrop's window closed while playing. Reconnect App Audio restarts AOM's stream.")
+        } else if recent.dropouts > 0 {
+            title = "HomePod audio dropped out"
+            lines.append("No missed deadline was logged. If it continues, try Reconnect App Audio.")
         } else {
-            title = "No HomePod glitch in the last 30 minutes"
+            title = "No HomePod glitch recorded in the last 30 minutes"
         }
         if lines.isEmpty { lines.append("Memory and temperature are fine. If it still crackles, try Reconnect App Audio.") }
         return (title, lines.joined(separator: " "))
@@ -105,7 +119,7 @@ enum AudioGlitchAdvisor {
     @MainActor
     static func check() {
         let causes = AudioSystemLoad.current()
-        let recent = recentOverloads()
+        let recent = Self.recent(in: AudioEventLog.shared.snapshot(), now: Date())
         let physical = ProcessInfo.processInfo.physicalMemory
         Task.detached(priority: .userInitiated) {
             let top = MemoryWatch.topApps(3)

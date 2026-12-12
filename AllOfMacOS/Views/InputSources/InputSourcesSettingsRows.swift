@@ -27,10 +27,17 @@ final class InputSourcesSettingsModel: ObservableObject {
         rules = settings.rules
     }
 
-    func reloadSources() { sources = InputSources.enabled() }
+    func reloadSources() {
+        let enabled = InputSources.enabled()
+        if sources != enabled { sources = enabled }
+    }
 
-    func name(of sourceID: String) -> String {
-        sources.first { $0.id == sourceID }?.name ?? "Not Enabled (\(sourceID.components(separatedBy: ".").last ?? sourceID))"
+    /// A saved layout may have been removed in System Settings. Keep a tag
+    /// for it so the picker never silently displays a different source.
+    static func missingSourceLabel(for sourceID: String, in sources: [InputSources.Source]) -> String? {
+        guard !sources.contains(where: { $0.id == sourceID }) else { return nil }
+        guard let name = sourceID.split(separator: ".").last else { return "Not Enabled" }
+        return "Not Enabled (\(name))"
     }
 
     func add(bundleID: String, name: String) {
@@ -112,6 +119,9 @@ struct InputSourcesRulesRows: View {
         }
         .dependentSetting(on: model.isEnabled)
         .onAppear { model.reloadSources() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.reloadSources()
+        }
     }
 
     private func ruleRow(_ rule: AppInputSourcesRule) -> some View {
@@ -127,8 +137,8 @@ struct InputSourcesRulesRows: View {
             Picker("Input source for \(rule.appName)", selection: Binding(
                 get: { rule.inputSourceID }, set: { model.set($0, for: rule) })) {
                 ForEach(model.sources) { Text($0.name).tag($0.id) }
-                if !model.sources.contains(where: { $0.id == rule.inputSourceID }) {
-                    Text(model.name(of: rule.inputSourceID)).tag(rule.inputSourceID)
+                if let missing = InputSourcesSettingsModel.missingSourceLabel(for: rule.inputSourceID, in: model.sources) {
+                    Text(missing).tag(rule.inputSourceID)
                 }
             }
             .labelsHidden()
@@ -187,12 +197,19 @@ struct InputSourcesFallbackRow: View {
             Picker("Other apps", selection: $model.fallback) {
                 Text("Leave As Is").tag("")
                 ForEach(model.sources) { Text($0.name).tag($0.id) }
+                if !model.fallback.isEmpty,
+                   let missing = InputSourcesSettingsModel.missingSourceLabel(for: model.fallback, in: model.sources) {
+                    Text(missing).tag(model.fallback)
+                }
             }
             .labelsHidden()
             .fixedSize()
         }
         .dependentSetting(on: model.isEnabled)
         .onAppear { model.reloadSources() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.reloadSources()
+        }
     }
 }
 

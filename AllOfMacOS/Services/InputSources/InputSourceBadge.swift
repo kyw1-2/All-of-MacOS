@@ -114,9 +114,19 @@ enum InputSourceBadgeLogic {
     /// Pure: the badge's frame beside `anchor` (Cocoa coordinates), kept on
     /// the screen holding the anchor: right of a caret, below-right of the
     /// pointer, flipped to the other side at an edge.
-    static func frame(size: CGSize, anchor: CGRect, isCaret: Bool, screens: [CGRect]) -> CGRect {
+    static func frame(size: CGSize, anchor: CGRect, isCaret: Bool, screens: [CGRect],
+                      screenFrames: [CGRect] = []) -> CGRect {
         let point = CGPoint(x: anchor.midX, y: anchor.midY)
-        let visible = screens.first { $0.insetBy(dx: -1, dy: -1).contains(point) } ?? screens.first ?? CGRect(origin: .zero, size: size)
+        // The menu bar and Dock lie outside a screen's visible frame.
+        // Identify the physical display first, then clamp to its visible area.
+        let visible: CGRect
+        if screenFrames.count == screens.count, let index = screenFrames.firstIndex(where: { $0.contains(point) }) {
+            visible = screens[index]
+        } else {
+            visible = screens.first { $0.contains(point) }
+                ?? screens.first { $0.insetBy(dx: -1, dy: -1).contains(point) }
+                ?? screens.first ?? CGRect(origin: .zero, size: size)
+        }
         var origin: CGPoint
         if isCaret {
             origin = CGPoint(x: anchor.maxX + 6, y: anchor.midY - size.height / 2)
@@ -178,7 +188,9 @@ final class InputSourceBadge {
         let caret = InputSourceBadgeSettings.position == .caret ? Self.caretRect() : nil
         let mouse = NSEvent.mouseLocation
         let anchor = caret ?? CGRect(origin: mouse, size: .zero)
-        let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil, screens: NSScreen.screens.map(\.visibleFrame))
+        let displays = NSScreen.screens
+        let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil,
+                                                screens: displays.map(\.visibleFrame), screenFrames: displays.map(\.frame))
         let panel = self.panel ?? makePanel()
         self.panel = panel
         // 7.27: one hosting view, its root replaced (a new SwiftUI tree per switch before).

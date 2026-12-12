@@ -69,32 +69,39 @@ final class SnapDragOverlay {
         window.contentView = view
         return window
     }
-    func show(zones: [CustomSnapZone], pointerScreen: NSScreen,
+    func show(zones: [CustomSnapZone], pointerScreen: NSScreen, zoneScreen: NSScreen,
               active: CustomSnapZone?, windowFrame: CGRect?) {
         hasShownPreview = true
-        let source = pointerScreen.visibleFrame
+        // A title bar can straddle the seam: show the matched hot zone
+        // on its own screen, but keep an explicit "pointer" destination.
+        let source = zoneScreen.visibleFrame
         dropPanel.setFrame(source, display: true)
         dropView.frame = CGRect(origin: .zero, size: source.size)
         dropView.zones = zones
         dropView.activeID = active?.id
         dropView.target = nil
         if let active {
-            let screens = WindowManager.shared.screens()
-            let current = windowFrame.flatMap { WindowGeometry.screenIndex(for: $0, screens: screens.map(\.frame)) } ?? 0
+            let screens = NSScreen.screens
+            guard screens.contains(zoneScreen), screens.contains(pointerScreen) else {
+                hide()
+                return
+            }
+            let frames = WindowManager.shared.screens(from: screens).map(\.frame)
+            let current = windowFrame.flatMap { WindowGeometry.screenIndex(for: $0, screens: frames) } ?? 0
             let next: Int
             switch active.targetDisplay {
-            case "pointer": next = NSScreen.screens.firstIndex(of: pointerScreen) ?? current
+            case "pointer": next = screens.firstIndex(of: pointerScreen) ?? current
             case "primary": next = 0
             case "next": next = (current + (screens.count > 1 ? 1 : 0)) % screens.count
             default: next = current
             }
-            if NSScreen.screens.indices.contains(next) {
-                let dest = NSScreen.screens[next].visibleFrame
+            if screens.indices.contains(next) {
+                let dest = screens[next].visibleFrame
                 let rectangle = CGRect(x: dest.width * active.targetX,
                                        y: dest.height * (1 - active.targetY - active.targetHeight),
                                        width: dest.width * active.targetWidth,
                                        height: dest.height * active.targetHeight)
-                if next == (NSScreen.screens.firstIndex(of: pointerScreen) ?? -1) {
+                if screens[next] == zoneScreen {
                     dropView.target = (rectangle, active.name)
                     targetPanel.orderOut(nil)
                 } else {

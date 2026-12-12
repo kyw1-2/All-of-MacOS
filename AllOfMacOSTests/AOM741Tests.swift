@@ -203,10 +203,12 @@ final class AOM741Tests: XCTestCase {
                        record(.incident, 1_999_200, lost: 57.08)]
         XCTAssertEqual(AudioIncidentHistory.summary(records, now: now),
                        "In the last 14 days: 2 missed deadlines (1 while memory was short); 1 dropout (57 ms of audio); "
-                       + "AOM never ended while streaming.")
+                       + "no interrupted stream was recorded.")
         let ended = record(.endedWhileStreaming, 1_999_300, version: "7.40.1")
         let text = AudioIncidentHistory.summary([ended], now: now) ?? ""
-        XCTAssertTrue(text.contains("AOM ended while streaming once, last with 7.40.1 on"), text)
+        let when = ended.time.formatted(date: .abbreviated, time: .shortened)
+        XCTAssertEqual(text, "In the last 14 days: AOM ended while streaming once. "
+                       + "Last stream started \(when) with AOM 7.40.1 (end time unknown).")
     }
 
     func testAStreamLeavesAMarkerUntilItStopsAndAQuitIsClean() throws {

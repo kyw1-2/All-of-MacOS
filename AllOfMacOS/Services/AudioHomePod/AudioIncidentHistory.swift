@@ -141,7 +141,7 @@ final class AudioIncidentHistory: @unchecked Sendable {
 
     /// One sentence for ⌘K › Check HomePod Audio, or nil with nothing kept.
     static func summary(_ records: [AudioHistoryRecord], now: Date, days: Int = 14) -> String? {
-        let recent = records.filter { now.timeIntervalSince($0.time) <= Double(days) * 86_400 }
+        let recent = records.filter { $0.time <= now && now.timeIntervalSince($0.time) <= Double(days) * 86_400 }
         let overloads = recent.filter { $0.kind == .overload }
         let incidents = recent.filter { $0.kind == .incident }
         let ended = recent.filter { $0.kind == .endedWhileStreaming }
@@ -156,11 +156,13 @@ final class AudioIncidentHistory: @unchecked Sendable {
             let lost = incidents.reduce(0.0) { $0 + ($1.lostMS ?? 0) }
             parts.append("\(incidents.count) dropout\(incidents.count == 1 ? "" : "s")" + String(format: " (%.0f ms of audio)", lost))
         }
-        if let last = ended.last {
+        // The marker records when streaming began, not when the process stopped.
+        if let last = ended.max(by: { $0.time < $1.time }) {
             let when = last.time.formatted(date: .abbreviated, time: .shortened)
-            parts.append("AOM ended while streaming \(ended.count == 1 ? "once" : "\(ended.count) times"), last with \(last.version) on \(when)")
+            parts.append("AOM ended while streaming \(ended.count == 1 ? "once" : "\(ended.count) times"). "
+                         + "Last stream started \(when) with AOM \(last.version) (end time unknown)")
         } else {
-            parts.append("AOM never ended while streaming")
+            parts.append("no interrupted stream was recorded")
         }
         return "In the last \(days) days: " + parts.joined(separator: "; ") + "."
     }
