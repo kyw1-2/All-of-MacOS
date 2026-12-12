@@ -98,41 +98,21 @@ struct AOMCardSurface: ViewModifier {
             // spacing without a second fill, rim, clip or shadow.
             content.padding(padding ?? 0)
         case .paper:
-            // 7.15 (mock-up M04): main-window content is opaque and flat;
-            // floating panels keep their glass.
-            let glass = translucent && !opaqueContent && !reduceTransparency && contrast != .increased
-            let level = AOMTranslucency.Level(rawValue: levelName) ?? .balanced
+            // 7.46 (DESIGN.md "Calm canvas, real objects"): a group is a soft
+            // fill with no edge; glass is chrome only, so cards are opaque.
+            // A hairline appears only with Increase Contrast or Show Borders.
             content
                 .environment(\.aomInSectionCard, true)
                 .coordinateSpace(name: AOMSectionCardSpace.space)
                 .padding(padding ?? 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
                 .background {
-                    let fill = pressed ? AOMColor.surfacePressed : (hovering ? AOMColor.surfaceHover : AOMColor.surface)
-                    if glass {
-                        // 6.5: a glass card — the surface a little see-through
-                        // over the window's desktop, a light rim along the top
-                        // edge and a soft drop (the shape only, never the text).
-                        shape.fill(fill.opacity(colorScheme == .dark ? level.card.dark : level.card.light))
-                            .overlay(shape.strokeBorder(LinearGradient(
-                                colors: [Color.white.opacity(colorScheme == .dark ? 0.16 : 0.75),
-                                         Color.white.opacity(colorScheme == .dark ? 0.03 : 0.2)],
-                                startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.07),
-                                    radius: hovering ? 12 : 7, y: hovering ? 4 : 2)
-                    } else {
-                        shape.fill(fill)
-                    }
+                    let fill = pressed ? AOMColor.groupPressed : (hovering ? AOMColor.groupHover : AOMColor.group)
+                    shape.fill(fill)
                 }
-                // 7.22 (DeepSeek 7.21 report §5.3.3): a hairline edge, so a
-                // card reads as a surface and not a wireframe on the canvas;
-                // Increase Contrast and Show Borders make it 1 pt.
                 .overlay {
                     if contrast == .increased || showBorders {
                         shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
-                            .allowsHitTesting(false)
-                    } else if !glass {
-                        shape.strokeBorder(AOMColor.hairline.opacity(colorScheme == .dark ? 0.9 : 0.7), lineWidth: 0.5)
                             .allowsHitTesting(false)
                     }
                 }
@@ -316,11 +296,12 @@ private struct AOMRowButtonBody: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
             // A disabled row shows no hover (it would promise a click).
-            .background(shape.fill(AOMColor.sunken.opacity(configuration.isPressed ? 1 : (hovering && isEnabled ? 0.7 : 0))))
+            // 7.46: hover 5 %, press 10 % of the label colour, 0.12 s, no scale.
+            .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.10 : (hovering && isEnabled ? 0.05 : 0))))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
-            .aomAnimation(.quick, value: configuration.isPressed)
-            .aomAnimation(.quick, value: hovering)
+            .aomAnimation(.hover, value: configuration.isPressed)
+            .aomAnimation(.hover, value: hovering)
             .onHover { hovering = $0 }
     }
 }
