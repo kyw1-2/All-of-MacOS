@@ -305,6 +305,7 @@ final class MenuBarLayoutModel: ObservableObject {
     @Published private(set) var status: String?
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var scanNotice: String?
+    @Published private(set) var positionReview: MenuBarPositionReview?
     @Published private(set) var lastScanComplete = false
     /// True in an isolated preview filled with sample items.
     @Published private(set) var isSample = false
@@ -319,6 +320,16 @@ final class MenuBarLayoutModel: ObservableObject {
         // A new look (dark/light, wallpaper) gets new pictures at the next read.
         DistributedNotificationCenter.default().addObserver(forName: .appleInterfaceThemeChanged, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { MenuBarLayoutModel.shared.lastReveal = .distantPast }
+        }
+        // A position measured before unplugging a display must not be
+        // blamed on the new screen's notch. No background reveal or rescan.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isSample, let review = self.positionReview,
+                      !review.stale, review.screens != MenuBarPositionReview.currentScreens() else { return }
+                self.positionReview = review.invalidated()
+            }
         }
         // 7.24 (menu bar spec §3.2): the bar's colour is kept with its
         // pictures; without it, white icons from a dark bar were drawn on the
@@ -399,6 +410,8 @@ final class MenuBarLayoutModel: ObservableObject {
         guard !isSample, !busy, !Self.showsSample else { return }
         guard AXIsProcessTrusted() else {
             items = []
+            positionReview = nil
+            scanNotice = nil
             lastRefresh = nil
             lastScanComplete = false
             status = "Allow Accessibility so AOM can read the menu bar."
@@ -436,6 +449,7 @@ final class MenuBarLayoutModel: ObservableObject {
     private func scan(ticket: Int, then done: @escaping @MainActor (_ current: Bool) -> Void) {
         let apps = AOMMenuShelfPolicy.orderedApps(NSWorkspace.shared.runningApplications)
         let hiderFrames = MenuBarHider.shared.axFrames()
+        let screens = MenuBarPositionReview.currentScreens()
         let own = ProcessInfo.processInfo.processIdentifier
         worker.async { [weak self] in
             let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5, appLimit: apps.count)
@@ -444,6 +458,8 @@ final class MenuBarLayoutModel: ObservableObject {
                     guard let self, ticket == self.generation else { done(false); return }
                     guard AXIsProcessTrusted() else {
                         self.items = []
+                        self.positionReview = nil
+                        self.scanNotice = nil
                         self.lastScanComplete = false
                         self.status = "Allow Accessibility so AOM can read the menu bar."
                         done(true); return
@@ -481,6 +497,8 @@ final class MenuBarLayoutModel: ObservableObject {
                     }
                     self.items = laid
                     self.scanNotice = snapshot.notice
+                    self.positionReview = MenuBarPositionReview(items: laid, screens: screens, gaps: snapshot.gaps,
+                                                               stale: screens != MenuBarPositionReview.currentScreens())
                     var frames: [String: CGRect] = [:]
                     // While anything is hidden only the Shown items are where they look.
                     let collapsed = MenuBarHider.shared.isRunning
@@ -597,6 +615,7 @@ final class MenuBarLayoutModel: ObservableObject {
     /// all of its icons move together, nothing is dragged in the menu bar.
     func assign(_ bundle: String, to section: MenuBarSection, name: String) {
         MenuBarSectionStore.set(section, for: bundle)
+        positionReview = positionReview?.invalidated()
         for index in items.indices where items[index].item.ownerBundleID == bundle && items[index].lockedReason == nil {
             items[index].section = section
         }
@@ -618,6 +637,7 @@ final class MenuBarLayoutModel: ObservableObject {
     func reloadSections() {
         guard !isSample else { return }
         let sections = MenuBarSectionStore.all
+        positionReview = positionReview?.invalidated()
         for index in items.indices where items[index].lockedReason == nil {
             items[index].section = sections[items[index].item.ownerBundleID] ?? .shown
         }
@@ -682,6 +702,13 @@ final class MenuBarLayoutModel: ObservableObject {
             pictures[row.imageKey] = Self.sampleImage(entry.3)
         }
         items = laid
+        // A deterministic sample, not the runner's display or a live scan.
+        let screen = MenuBarPositionReview.Screen(id: 1, name: "Sample display",
+            geometry: .init(frame: CGRect(x: 0, y: 0, width: 960, height: 600),
+                            notch: CGRect(x: 454, y: 0, width: 52, height: 30)))
+        positionReview = MenuBarPositionReview(items: laid, screens: [screen])
+        scanNotice = nil
+        lastScanComplete = true
         images = pictures
         status = nil
         // 7.24: a dark slate bar with white icons (was a saturated blue that
@@ -696,6 +723,7 @@ final class MenuBarLayoutModel: ObservableObject {
         for other in items.indices where items[other].item.ownerBundleID == bundle && items[other].lockedReason == nil {
             items[other].section = section
         }
+        if let review = positionReview { positionReview = MenuBarPositionReview(items: items, screens: review.screens) }
         status = "Moved \(items[index].item.displayName) to \(section.title)."
     }
 

@@ -162,6 +162,9 @@ struct AOMMenuShelfApp: Sendable {
     let pid: pid_t
     let bundleID: String
     let name: String
+
+    /// The raw fallback may be a bundle ID or a PID, not a display name.
+    var scanName: String { name.isEmpty || name == bundleID ? "Unnamed app" : name }
 }
 
 /// Accessibility requests must never block AppKit's main thread.
@@ -273,11 +276,19 @@ enum AOMMenuShelfProbe {
         return help.isEmpty ? "Item \(index + 1)" : help
     }
 
+    /// Only the app is known for an unfinished walk. No missing icon is inferred.
+    struct Gap: Equatable {
+        enum Reason: String { case partial = "Partly read", deadline = "Not reached in time", limit = "Over the app limit" }
+        let name: String
+        let reason: Reason
+    }
+
     struct Snapshot {
         var items: [AOMMenuShelfItem] = []
         var overLimit = 0
         var notStarted = 0
         var partialApps = 0
+        var gaps: [Gap] = []
         var appsLeft: Int { overLimit + notStarted + partialApps }
         var notice: String? {
             guard appsLeft > 0 else { return nil }
@@ -296,7 +307,11 @@ enum AOMMenuShelfProbe {
         let list = Array(apps.prefix(max(0, appLimit)))
         result.overLimit = max(0, apps.count - list.count)
         for (number, app) in list.enumerated() {
-            if ProcessInfo.processInfo.systemUptime - started >= deadline { result.notStarted = list.count - number; break }
+            if ProcessInfo.processInfo.systemUptime - started >= deadline {
+                result.notStarted = list.count - number
+                result.gaps += list[number...].map { Gap(name: $0.scanName, reason: .deadline) }
+                break
+            }
             let flat = flatItems(pid: app.pid)
             let elements = Array(flat.items.prefix(30))
             var found: [AOMMenuShelfItem] = []
@@ -313,7 +328,10 @@ enum AOMMenuShelfProbe {
             }
             // Codex MB-01: a walk that stopped early marks the app as read in part.
             let partial = found.count < flat.items.count || flat.truncated
-            if partial { result.partialApps += 1 }
+            if partial {
+                result.partialApps += 1
+                result.gaps.append(Gap(name: app.scanName, reason: .partial))
+            }
             var counts: [String: Int] = [:]
             for item in found where !item.axIdentifier.isEmpty { counts[item.axIdentifier, default: 0] += 1 }
             result.items += found.map { item in
@@ -323,7 +341,15 @@ enum AOMMenuShelfProbe {
                 return copy
             }
         }
+        result.gaps += apps.dropFirst(list.count).map { Gap(name: $0.scanName, reason: .limit) }
         return result
+    }
+
+    /// A menu can disappear between the scan and the click. An AXPress
+    /// can toggle a setting instead, so never substitute it for a promised menu.
+    static func activationAction(expectedMenu: Bool, liveActions: [String]) -> String? {
+        if liveActions.contains("AXShowMenu") { return "AXShowMenu" }
+        return expectedMenu ? nil : kAXPressAction as String
     }
 
     /// Reads the app's items again and opens the one item that matches —
@@ -337,7 +363,8 @@ enum AOMMenuShelfProbe {
         guard let index = AOMMenuShelfPolicy.resolve(item, in: live) else { return false }
         let target = list[index]
         AXUIElementSetMessagingTimeout(target.element, 0.2)
-        let action = target.node.actions.contains("AXShowMenu") ? "AXShowMenu" : kAXPressAction as String
+        guard let action = activationAction(expectedMenu: item.canShowMenu, liveActions: target.node.actions),
+              !ScreenLock.isLocked else { return false }
         return AXUIElementPerformAction(target.element, action as CFString) == .success
     }
 }

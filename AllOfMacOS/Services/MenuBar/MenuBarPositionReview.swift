@@ -1,0 +1,114 @@
+import AppKit
+
+/// An AX item has one reported position, not one copy per display. These are
+/// observations at the last read, never destinations or per-display settings.
+struct MenuBarPositionReview {
+    struct Screen: Equatable, Identifiable {
+        let id: CGDirectDisplayID
+        let name: String
+        let geometry: MenuBarStripPolicy.Display
+        var mirrored = false
+    }
+
+    enum State: String {
+        case onDisplay = "On display"
+        case notch = "Overlaps notch"
+        case edge = "Across screen edge"
+        case outside = "Off screen"
+        case missing = "Position unknown"
+        case mirrored = "Shared display area"
+
+        var searchTerms: String {
+            switch self {
+            case .onDisplay: return "화면"
+            case .notch: return "overflow 노치 가림"
+            case .edge: return "overflow 화면 경계"
+            case .outside: return "overflow offscreen 화면 밖"
+            case .missing: return "위치 미상"
+            case .mirrored: return "mirroring 미러링"
+            }
+        }
+    }
+
+    struct Position: Equatable {
+        let state: State
+        var screen: Screen? = nil
+        var label: String {
+            guard let screen else { return state.rawValue }
+            return state == .onDisplay ? screen.name : "\(screen.name), \(state.rawValue)"
+        }
+    }
+
+    let screens: [Screen]
+    let positions: [String: Position]
+    let gaps: [AOMMenuShelfProbe.Gap]
+    let stale: Bool
+
+    init(items: [MenuBarLayoutItem], screens: [Screen], gaps: [AOMMenuShelfProbe.Gap] = [], stale: Bool = false) {
+        self.screens = stale ? [] : screens
+        self.gaps = gaps
+        self.stale = stale
+        var readings: [String: Position] = [:]
+        // A collapsed divider intentionally sends hidden icons off screen.
+        // A scan may temporarily reveal them, so neither position is evidence of overflow.
+        if !stale {
+            for entry in items where entry.section == .shown {
+                readings[entry.id] = Self.position(of: entry.item.frame, on: screens)
+            }
+        }
+        positions = readings
+    }
+
+    func invalidated() -> Self { Self(items: [], screens: [], gaps: gaps, stale: true) }
+
+    static func position(of frame: CGRect?, on screens: [Screen]) -> Position {
+        guard let frame, !screens.isEmpty, !frame.isInfinite, frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.size.width.isFinite, frame.size.height.isFinite,
+              frame.size.width > 0, frame.size.height > 0 else { return Position(state: .missing) }
+        let owners = screens.filter { $0.geometry.frame.contains(frame) }
+        guard let owner = owners.first else {
+            let clipped = screens.contains { $0.geometry.frame.intersects(frame) }
+            return Position(state: clipped ? .edge : .outside)
+        }
+        guard owners.count == 1, !owner.mirrored else { return Position(state: .mirrored) }
+        let clear = MenuBarLayoutPolicy.isVisible(frame, displays: [owner.geometry])
+        return Position(state: clear ? .onDisplay : .notch, screen: owner)
+    }
+
+    /// Keep the gap distinct from the screen edge, and both distinct from
+    /// an app with no position or an ambiguous mirrored coordinate.
+    var summary: String {
+        if stale { return "Layout changed. Read Icons Again to check positions." }
+        let counts = Dictionary(grouping: positions.values, by: \.state).mapValues(\.count)
+        var parts: [String] = []
+        if let n = counts[.notch] { parts.append("\(n) notch overlap\(n == 1 ? "" : "s")") }
+        if let n = counts[.edge] { parts.append("\(n) across an edge") }
+        if let n = counts[.outside] { parts.append("\(n) off screen") }
+        if let n = counts[.missing] { parts.append("\(n) unknown") }
+        if let n = counts[.mirrored] { parts.append("\(n) shared") }
+        if !parts.isEmpty { return parts.joined(separator: ", ") }
+        if screens.count == 1 { return screens[0].name }
+        return "\(screens.count) displays, one shared layout"
+    }
+
+    var hasWarning: Bool {
+        stale || positions.values.contains { $0.state != .onDisplay && $0.state != .mirrored }
+    }
+
+    @MainActor static func currentScreens() -> [Screen] {
+        let screens = NSScreen.screens
+        guard let primary = screens.first?.frame.height else { return [] }
+        let names = screens.map { $0.localizedName }
+        let result: [Screen] = screens.enumerated().compactMap { index, screen in
+            guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { return nil }
+            let raw = names[index]
+            let name = names.filter { $0 == raw }.count > 1 ? "\(raw) (\(index + 1))" : raw
+            let frame = MenuBarStripPolicy.axRect(screen.frame, primaryHeight: primary)
+            let notch = GestureHUD.notchRect(screen).map { MenuBarStripPolicy.axRect($0, primaryHeight: primary) }
+            return Screen(id: id, name: name, geometry: .init(frame: frame, notch: notch),
+                          mirrored: CGDisplayIsInMirrorSet(id) != 0)
+        }
+        // Do not infer an off-screen icon from an incomplete list of screens.
+        return result.count == screens.count ? result : []
+    }
+}
