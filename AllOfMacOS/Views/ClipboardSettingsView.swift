@@ -9,7 +9,8 @@ struct ClipboardSettingsView: View {
     @ObservedObject private var preferences = ClipboardPreferences.shared
     @State private var recording: ClipboardShortcuts.Command?
     @State private var keyMonitor: Any?
-    @State private var clearConfirmation = false
+    @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
+    @StateObject private var toast = AOMToastModel()
     /// A smaller item limit that would delete items, waiting for confirmation.
     @State private var pendingLimit: Int?
     /// A shorter Keep History, or a smaller storage limit, that would delete
@@ -34,10 +35,19 @@ struct ClipboardSettingsView: View {
             savedItemsSection
         }
         .onDisappear { stopRecording() }
-        .confirmationDialog("Erase clipboard history?", isPresented: $clearConfirmation) {
-            Button("Erase History", role: .destructive) { store.eraseHistory() }
+        .aomToast(toast)
+        .confirmationDialog("Erase clipboard history?", isPresented: Binding(
+            get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
+        ), presenting: pendingHistoryErase) { review in
+            Button("Erase History", role: .destructive) {
+                guard store.eraseHistory(ifUnchanged: review) else {
+                    toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
+                    return
+                }
+                toast.show("History erased · pinned items kept")
+            }
             Button("Cancel", role: .cancel) {}
-        } message: { Text(ClipboardEraseCopy.message(unpinned: store.entries.filter { $0.pinboardIDs.isEmpty }.count)) }
+        } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
         .confirmationDialog("Delete the oldest items?", isPresented: Binding(get: { pendingLimit != nil },
                                                                              set: { if !$0 { pendingLimit = nil } })) {
             if let limit = pendingLimit {
@@ -308,8 +318,9 @@ struct ClipboardSettingsView: View {
                 Button("Undo Delete") { _ = store.undoLastDeletion() }.disabled(!store.canUndoDeletion)
             }
             AOMSettingRow("Erase history", detail: "Pinned items are kept") {
-                Button("Erase History…", role: .destructive) { clearConfirmation = true }
+                Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
                     .aomDestructive()
+                    .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
             }
         }
     }
