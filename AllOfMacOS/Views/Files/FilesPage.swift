@@ -88,6 +88,7 @@ struct FilesPage: View {
                 }
                 .help(shortcutHelp)
                 .disabled(!moduleOn)
+                FilesTwoPaneShortcut(model: tools)
                 FilesToolsMenu(model: tools)
             }
             AOMModuleOffNotice(.files)
@@ -103,10 +104,16 @@ struct FilesPage: View {
             // and disk images fold below.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            favoritesSection
-            FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
-                               selection: selection, onSelect: { selection = $0 })
-            FilesToolDirectory(model: tools)
+            // Keep the narrow order intact. In a wide window the tools sit
+            // beside the locations rather than below two long lists.
+            FilesAdaptiveColumns(minimumColumnWidth: 440) {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    favoritesSection
+                    FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
+                                       selection: selection, onSelect: { selection = $0 })
+                }
+                FilesToolDirectory(model: tools)
+            }
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FilesAdaptiveColumns(minimumColumnWidth: 440) {

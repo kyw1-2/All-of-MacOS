@@ -12,6 +12,7 @@ struct FilesDualPaneView: View {
     @ObservedObject private var queue = FilesTransferQueue.shared
     @State private var pending: PendingDrop?
     @State private var showsQueue = false
+    @State private var failuresOnly = false
     @StateObject private var toast = AOMToastModel()
 
     struct PendingDrop: Identifiable {
@@ -27,10 +28,10 @@ struct FilesDualPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
-                FilesPaneColumn(model: left, destination: right.folder,
+                FilesPaneColumn(model: left, destination: right.folder, opposite: right,
                                 drop: { drop($0, into: left.folder) }, send: send)
                     .frame(minWidth: 280)
-                FilesPaneColumn(model: right, destination: left.folder,
+                FilesPaneColumn(model: right, destination: left.folder, opposite: left,
                                 drop: { drop($0, into: right.folder) }, send: send)
                     .frame(minWidth: 280)
             }
@@ -56,6 +57,9 @@ struct FilesDualPaneView: View {
             let path = FolderRulesSafety.display(drop.folder)
             Text(drop.names.count == 1 ? "“\(drop.names[0])” is already in \(path). Replace moves the old one to the Trash."
                  : "\(drop.names.count) items are already in \(path). Replace moves the old ones to the Trash.")
+        }
+        .onChange(of: queue.failed) { _, failed in
+            if failed == 0 { failuresOnly = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: FilesTransferQueue.didFinish)) { note in
             guard let folder = note.object as? URL else { return }
@@ -98,43 +102,66 @@ struct FilesDualPaneView: View {
             pending = PendingDrop(sources: sources, folder: folder, move: move, names: names,
                                   reviewed: reviewed, retryID: retryID)
         }
+        if retryID == nil { failuresOnly = false }
         showsQueue = true
         return true
     }
 
     private var transferBar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(AOMMotion.standard) { showsQueue.toggle() }
-            } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: showsQueue ? "chevron.down" : "chevron.right").font(AOMFont.caption)
-                    Text(queueTitle).font(AOMFont.callout)
-                    if queue.failed > 0 {
-                        AOMStatusPill("\(queue.failed) failed", tone: .warning, symbol: "exclamationmark.triangle.fill")
+            HStack(spacing: AOMSpace.x2) {
+                Button {
+                    withAnimation(AOMMotion.standard) { showsQueue.toggle() }
+                } label: {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: showsQueue ? "chevron.down" : "chevron.right").font(AOMFont.caption)
+                        Text(queueTitle).font(AOMFont.callout)
                     }
-                    Spacer()
-                    if queue.active > 0 { ProgressView().controlSize(.small) }
-                    Text("Drag to copy · ⌘ while dropping moves").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, AOMSpace.x3)
-                .frame(height: 30)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityValue(showsQueue ? "Expanded" : "Collapsed")
+                if queue.failed > 0 {
+                    Button {
+                        failuresOnly = !showsQueue || !failuresOnly
+                        showsQueue = true
+                    } label: {
+                        if showsQueue && failuresOnly {
+                            Label("All Transfers", systemImage: "list.bullet")
+                        } else {
+                            Label("Review \(queue.failed) Failed", systemImage: "exclamationmark.triangle")
+                        }
+                    }
+                    .controlSize(.small)
+                    .help("Filter this list without retrying any transfer")
+                    .accessibilityIdentifier("FilesReviewFailedTransfers")
+                }
+                Spacer(minLength: AOMSpace.x2)
+                if queue.active > 0 { ProgressView().controlSize(.small) }
+                Text("Drag to copy · ⌘ while dropping moves")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: AOMSize.rowStandard)
             if showsQueue, !queue.jobs.isEmpty {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(queue.jobs.reversed()) { job in jobRow(job) }
+                        ForEach(FilesTransferList.visible(queue.jobs, failuresOnly: failuresOnly).reversed()) { job in
+                            jobRow(job)
+                        }
                     }
                 }
                 .frame(maxHeight: 150)
-                HStack {
-                    Spacer()
-                    Button("Clear Finished") { queue.clearFinished() }.controlSize(.small)
-                        .disabled(!queue.jobs.contains(where: \.canClear))
+                // Clearing finished jobs while looking only at failures
+                // would remove rows the person cannot see.
+                if !failuresOnly {
+                    HStack {
+                        Spacer()
+                        Button("Clear Finished") { queue.clearFinished() }.controlSize(.small)
+                            .disabled(!queue.jobs.contains(where: \.canClear))
+                    }
+                    .padding(.horizontal, AOMSpace.x3).padding(.bottom, AOMSpace.x2)
                 }
-                .padding(.horizontal, AOMSpace.x3).padding(.bottom, AOMSpace.x2)
             }
         }
         .background(AOMColor.surface)
@@ -142,31 +169,45 @@ struct FilesDualPaneView: View {
 
     private var queueTitle: String {
         if queue.jobs.isEmpty { return "Transfers" }
+        if showsQueue && failuresOnly && queue.failed > 0 { return "Failed · \(queue.failed)" }
         let remaining = queue.active
         if remaining == 0 { return "Transfers · \(queue.jobs.count)" }
         return remaining == 1 ? "1 transfer remaining" : "\(remaining) transfers remaining"
     }
 
     private func jobRow(_ job: FilesTransferJob) -> some View {
-        HStack(spacing: AOMSpace.x2) {
+        let source = FolderRulesSafety.display(job.source)
+        let destination = FolderRulesSafety.display(job.folder)
+        return HStack(spacing: AOMSpace.x2) {
             Image(systemName: symbol(job.state)).foregroundStyle(tint(job.state)).accessibilityHidden(true)
-            Text("\(job.verb) \(job.source.lastPathComponent) → \(job.folder.lastPathComponent)")
-                .font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
-            if case .failed(let reason) = job.state {
-                Text(reason).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-                    .lineLimit(2).help(reason)
-                Spacer()
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text("\(job.verb) \(source)")
+                    .font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
+                    .help(source)
+                Text("To \(destination)")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(destination)
+                if case .failed(let reason) = job.state {
+                    Text(reason).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(reason)
+                }
+            }
+            Spacer(minLength: AOMSpace.x2)
+            if case .failed = job.state {
                 Button("Try Again") {
+                    guard FilesTransferList.canRetry(job, in: queue.jobs) else { return }
                     plan([job.source], into: job.folder, move: job.move, retryID: job.id)
-                }.controlSize(.small)
-                    .accessibilityLabel("Retry \(job.verb.lowercased()) of \(job.source.lastPathComponent)")
+                }
+                .controlSize(.small).fixedSize()
+                .accessibilityLabel("Retry \(job.verb.lowercased()) of \(source) to \(destination)")
             } else {
-                Spacer()
                 Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .frame(minHeight: 26)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(minHeight: AOMSize.rowDetail)
     }
 
     private func symbol(_ state: FilesTransferJob.State) -> String {
@@ -195,6 +236,20 @@ struct FilesDualPaneView: View {
         case .skipped: "Skipped"
         case .failed: ""
         }
+    }
+}
+
+/// A view of the existing queue, never a second set of transfer jobs.
+enum FilesTransferList {
+    static func visible(_ jobs: [FilesTransferJob], failuresOnly: Bool) -> [FilesTransferJob] {
+        guard failuresOnly else { return jobs }
+        let failed = jobs.filter { if case .failed = $0.state { return true }; return false }
+        return failed.isEmpty ? jobs : failed
+    }
+
+    static func canRetry(_ reviewed: FilesTransferJob, in jobs: [FilesTransferJob]) -> Bool {
+        guard case .failed = reviewed.state else { return false }
+        return jobs.first(where: { $0.id == reviewed.id }) == reviewed
     }
 }
 
@@ -254,9 +309,20 @@ final class FilesPaneModel: ObservableObject {
         read()
     }
 
-    func open(_ url: URL) {
+    /// Inspecting one folder on the other side is navigation only. Leave
+    /// this pane, its selection, and both remembered folders untouched.
+    @discardableResult
+    func inspect(_ item: Item, in other: FilesPaneModel, expecting destination: URL) -> Bool {
+        guard self !== other, !loading, singleSelection == item, item.isFolder,
+              item.url.isFileURL, item.url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path,
+              other.folder == destination, item.url.standardizedFileURL.path != destination.standardizedFileURL.path else { return false }
+        other.open(item.url, remember: false)
+        return true
+    }
+
+    func open(_ url: URL, remember: Bool = true) {
         folder = url.standardizedFileURL
-        FilesDualPaneStore.save(folder, side: side)
+        if remember { FilesDualPaneStore.save(folder, side: side) }
         // The old folder's items go at once: no copy or move can pick from
         // them while the new folder is read.
         selection = []
@@ -395,6 +461,19 @@ extension FilesPaneColumn {
 }
 
 extension FilesPaneColumn {
+    /// Distinct from Copy/Move: no drag, transfer or preference write.
+    private func inspectButton(_ item: FilesPaneModel.Item) -> some View {
+        let side = model.side == "left" ? "Right" : "Left"
+        return Button("Open in \(side) Pane") {
+            guard !FilesPageSamples.enabled else { return }
+            model.inspect(item, in: opposite, expecting: destination)
+        }
+        .controlSize(.small)
+        .disabled(model.loading || item.url.standardizedFileURL.path == destination.standardizedFileURL.path)
+        .help("Browse \(FolderRulesSafety.display(item.url)) without moving or copying anything")
+        .accessibilityLabel("Open \(item.url.lastPathComponent) in the \(side.lowercased()) pane")
+    }
+
     /// The destination is part of the action, not just a name in another
     /// pane. Keep the full path available even with two identically named folders.
     @ViewBuilder private var selectionBar: some View {
@@ -405,15 +484,20 @@ extension FilesPaneColumn {
             AOMDivider()
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(spacing: AOMSpace.x2) {
-                    Text("\(chosen.count) selected").fixedSize()
-                    if let issue {
-                        Text(issue.message).foregroundStyle(AOMColor.warningText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text("To \(path)").lineLimit(1).truncationMode(.middle).help(path)
+                    Text("\(chosen.count) selected")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    Spacer(minLength: 0)
+                    if let item = model.singleSelection, item.isFolder {
+                        inspectButton(item)
                     }
                 }
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                if let issue {
+                    Text(issue.message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("To \(path)").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.middle).help(path)
+                }
                 HStack(spacing: AOMSpace.x2) {
                     Spacer(minLength: 0)
                     Button("Move") { _ = send(chosen, destination, true) }
@@ -436,6 +520,7 @@ extension FilesPaneColumn {
 struct FilesPaneColumn: View {
     @ObservedObject var model: FilesPaneModel
     let destination: URL
+    let opposite: FilesPaneModel
     let drop: ([URL]) -> Bool
     /// Use the same destination the controls name, including in a context menu.
     let send: ([URL], URL, Bool) -> Bool
@@ -532,6 +617,10 @@ struct FilesPaneColumn: View {
             .contextMenu {
                 let urls = model.urls(for: item)
                 let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
+                if item.isFolder, model.singleSelection == item {
+                    inspectButton(item)
+                    Divider()
+                }
                 if let issue { Text(issue.message) }
                 Button("Copy to Other Side") { _ = send(model.urls(for: item), destination, false) }
                     .disabled(urls.isEmpty || issue != nil)
