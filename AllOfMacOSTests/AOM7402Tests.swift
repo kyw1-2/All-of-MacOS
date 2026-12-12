@@ -163,7 +163,8 @@ final class AOM7402Tests: XCTestCase {
     // MARK: B7, B8: focus rings and Esc
 
     func testKeyboardAreasDrawTheirFocusRing() throws {
-        for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"), ("ClipboardStudioView.swift", "galleryFocused"),
+        // 7.46: the Clipboard gallery draws no ring around itself (AOM746ClipFilesTests).
+        for (page, variable) in [("ModernGesturesWorkspace.swift", "listFocused"),
                                  ("CaptureStudioView.swift", "galleryFocused"), ("AOMActionBar.swift", "focused")] {
             XCTAssertTrue(try source("AllOfMacOS/Views/\(page)").contains(".aomFocusRing(\(variable)"), page)
         }
