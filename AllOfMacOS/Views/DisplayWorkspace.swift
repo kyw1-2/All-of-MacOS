@@ -150,7 +150,10 @@ private struct DisplayWorkspaceRow: View {
             Divider()
             livePreview
         }
-        .aomCard(padding: AOMSpace.x3)
+        // 7.46: a display is an object of its own (Paste's card), not a card
+        // of groups laid over the page.
+        .padding(AOMSpace.x3)
+        .aomObjectCard()
         .onAppear { read() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if !changed && !applying { read() }
