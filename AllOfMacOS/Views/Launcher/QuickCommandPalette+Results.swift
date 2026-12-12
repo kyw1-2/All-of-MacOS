@@ -407,7 +407,7 @@ extension QuickCommandPalette {
                 screens.show("Paste Stack · \(state.stack.count) queued")
             })
             // 7.12 (Codex 30-app #2): two texts side by side, changes marked.
-            if entry.kind == .text || entry.kind == .link {
+            if clipText(entry) != nil {
                 secondaries.append(PaletteAction(title: "Compare With…", symbol: "arrow.left.arrow.right.square",
                                                  effect: .push(.clipboardCompare(entry.id))) {})
             }
@@ -425,7 +425,7 @@ extension QuickCommandPalette {
                            },
                            secondaries: secondaries)
             item.keywords = entry.sourceName ?? ""
-            item.sendText = entry.kind == .text || entry.kind == .link ? entry.text : nil
+            item.sendText = clipText(entry)
             return item
         }
     }

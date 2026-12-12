@@ -109,7 +109,9 @@ extension QuickCommandPalette {
 
     // MARK: Compare clipboard texts (#2)
 
-    private func clipText(_ entry: ClipboardEntry) -> String? {
+    /// Only visible text can enter Compare or the Send To menu.
+    func clipText(_ entry: ClipboardEntry) -> String? {
+        guard !ClipboardSecretDisplay.conceals(entry) else { return nil }
         guard entry.kind == .text || entry.kind == .link else { return nil }
         return entry.text
     }

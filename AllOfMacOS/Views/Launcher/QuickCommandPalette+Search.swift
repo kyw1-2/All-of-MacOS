@@ -637,7 +637,7 @@ extension QuickCommandPalette {
                         close(); copyEntry(entry.id, plainText: true)
                     }]
                     : [])
-            item.sendText = entry.kind == .text || entry.kind == .link ? entry.text : nil
+            item.sendText = clipText(entry)
             return item
         }
     }

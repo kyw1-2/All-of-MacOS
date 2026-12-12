@@ -890,8 +890,7 @@ struct ClipboardStudioView: View {
                 if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
             }
             .onDrag {
-                guard let current = liveEntry(addressedTo: entry.id), !ClipboardSecretDisplay.conceals(current)
-                else { return NSItemProvider() }
+                guard let current = liveEntry(addressedTo: entry.id) else { return NSItemProvider() }
                 return ClipboardStudioDrag.provider(for: current)
             }
     }
@@ -1607,8 +1606,10 @@ extension ClipboardStudioCard {
 
 /// Dragging an item out of the library: its files, its link or its text,
 /// the way the shelf hands them to other apps (#100).
+@MainActor
 enum ClipboardStudioDrag {
     static func provider(for entry: ClipboardEntry) -> NSItemProvider {
+        guard !ClipboardSecretDisplay.conceals(entry) else { return NSItemProvider() }
         if let url = entry.fileURLs.first {
             return NSItemProvider(object: url as NSURL)
         }

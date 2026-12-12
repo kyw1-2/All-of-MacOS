@@ -383,7 +383,7 @@ extension QuickCommandPalette {
                                     state.stack.removeAll { $0 == entry.id }
                                 }],
                                 accessory: "\(index + 1)")
-            row.sendText = entry.text
+            row.sendText = clipText(entry)
             return row
         }
         if !queue.isEmpty {
