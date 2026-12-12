@@ -73,6 +73,16 @@ enum AOMPreviewSnapshot {
             "layout": AOMPreviewLayoutReport.pages,
             "tables": tables(in: view),
         ]
+        if let launcher = window as? AOMLauncherPanel {
+            info["launcherKeyboard"] = [
+                "globalEditorOpens": AOMLauncherController.shared.previewGlobalEditorOpens,
+                "active": NSApp.isActive,
+                "front": NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+                "key": launcher.isKeyWindow && NSApp.keyWindow === launcher,
+                "visible": launcher.alphaValue == 1,
+                "editor": launcher.queryOwnsEditor
+            ] as [String: Any]
+        }
         if let requested = AOMPreviewWindowFrame.requested(for: window) {
             info["requested"] = [Double(requested.width), Double(requested.height)]
             info["reached"] = AOMPreviewWindowFrame.reached(frame: window.frame.size, requested: requested)

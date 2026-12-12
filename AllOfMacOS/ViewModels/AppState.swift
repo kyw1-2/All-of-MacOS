@@ -126,12 +126,19 @@ class AppState: ObservableObject {
             showingCommandPalette = true
         }
         if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { AOMLauncherController.shared.show() }
+            // Exercise the real controller callback without registering or
+            // synthesizing a system shortcut in an isolated UI preview.
+            let globalEntry = ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-global")
+            let open: @MainActor () -> Void = {
+                if globalEntry { AOMLauncherController.shared.toggleFromGlobalShortcut() }
+                else { AOMLauncherController.shared.show() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { open() }
             // 7.11: `--aom-preview-launcher-reopen` closes it as a focus change
             // would and opens it again, to check the screen comes back as it was.
             if ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-reopen") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { AOMLauncherController.shared.dismiss(restoringFocus: false) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { AOMLauncherController.shared.show() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { open() }
             }
         }
         // 7.12: `--aom-preview-shelf` — named shelves with Korean names, one file missing.

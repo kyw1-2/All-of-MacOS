@@ -86,7 +86,9 @@ class SnapshotPlanTests(unittest.TestCase):
             "AllOfMacOS/Services/Palette/PaletteRoutes/PaletteUninstallFlow.swift",
             "AllOfMacOSTests/AOMLauncherUninstallSafetyTests.swift"])
         query = " --aom-preview-palette-query window"
-        states = [("launcher", ""), ("launcher-results", query), ("launcher-detail", query + " --aom-preview-palette-detail")]
+        global_reopen = " --aom-preview-launcher-global --aom-preview-launcher-reopen"
+        states = [("launcher", ""), ("launcher-results", query + global_reopen),
+                  ("launcher-detail", query + " --aom-preview-palette-detail")]
         self.assertEqual(self.enumerate(plan),
                          [f"{state}-{mode} 2 --aom-preview-launcher{flags} --aom-preview-activate"
                           for mode in ("light", "dark") for state, flags in states])

@@ -199,12 +199,21 @@ check_menu() {
 
 # Two arbitrary windows aren't evidence that the launcher was visible.
 check_launcher() {
-  python3 -I - "$OUT" "$1" <<'PY_LAUNCHER' || echo "$1: no launcher window" >> "$OUT/failures.txt"
+  python3 -I - "$OUT" "$1" <<'PY_LAUNCHER' || echo "$1: launcher or keyboard handoff missing" >> "$OUT/failures.txt"
 import json, pathlib, sys
 reports = pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")
-found = any(p.with_suffix(".png").is_file() and json.loads(p.read_text()).get("title") == "All of MacOS Launcher"
-            for p in reports)
-sys.exit(0 if found else 1)
+for path in reports:
+    info = json.loads(path.read_text())
+    if not path.with_suffix(".png").is_file() or info.get("title") != "All of MacOS Launcher":
+        continue
+    if not sys.argv[2].startswith("launcher-results-"):
+        sys.exit(0)
+    # An isolated callback test, not a claim that a physical hotkey fired.
+    keyboard = info.get("launcherKeyboard", {})
+    print(sys.argv[2], keyboard)
+    sys.exit(0 if keyboard.get("globalEditorOpens") == 2 and
+             all(keyboard.get(k) is True for k in ("active", "front", "key", "visible", "editor")) else 1)
+sys.exit(1)
 PY_LAUNCHER
 }
 
@@ -256,6 +265,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     for state in launcher-results launcher-detail; do
       wants "$state" || continue
       args=(--aom-preview-launcher --aom-preview-palette-query window)
+      if [ "$state" = launcher-results ]; then args+=(--aom-preview-launcher-global --aom-preview-launcher-reopen); fi
       if [ "$state" = launcher-detail ]; then args+=(--aom-preview-palette-detail); fi
       MIN_WINDOWS=2 shot "${state}-${mode}" "${args[@]}" --aom-preview-activate
       if [ "$LIST_ONLY" != 1 ]; then check_launcher "${state}-${mode}"; fi

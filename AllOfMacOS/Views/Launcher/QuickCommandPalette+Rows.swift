@@ -61,6 +61,17 @@ extension QuickCommandPalette {
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))
                 .focused($isFieldFocused)
+                .background {
+                    if host == .launcher {
+                        LauncherQueryAnchor(
+                            wantsQuery: navigation.current?.isSearchable != false && !showsActions
+                                && !editingQuicklinks && !editingLinkRouter,
+                            focused: Binding(get: { isFieldFocused }, set: { isFieldFocused = $0 })
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
                 // Keep the cue on the actual input, not the row of adjacent
                 // buttons. Mouse clicks stay quiet; Tab makes focus visible.
                 .padding(.vertical, AOMSpace.x1)

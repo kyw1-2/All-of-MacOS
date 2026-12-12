@@ -31,9 +31,13 @@ final class AOM7423Tests: XCTestCase {
         XCTAssertTrue(AOMLauncherController.activates(setting: false, frontIsPinnedApp: true))
         XCTAssertTrue(AOMLauncherController.activates(setting: true, frontIsPinnedApp: false))
         XCTAssertFalse(AOMLauncherController.activates(setting: false, frontIsPinnedApp: false),
-                       "over any other app the launcher stays non-activating")
+                       "hidden command hotkeys retain the legacy activation policy")
         let launcher = try source("AllOfMacOS/Views/AOMLauncherController.swift")
-        XCTAssertEqual(launcher.components(separatedBy: "if activatesForShow || PresetManager.isUIPreview").count - 1, 2)
+        // Explicit opens now require typing even over an unpinned app.
+        // Only a hidden row command uses the legacy activation preference.
+        XCTAssertEqual(launcher.components(separatedBy: "if activatesForShow || PresetManager.isUIPreview").count - 1, 1)
+        XCTAssertEqual(launcher.components(separatedBy: "acquireKeyboard(panel,").count - 1, 2,
+                       "both new and kept visible opens must wait for the keyboard")
         XCTAssertTrue(launcher.contains("panel.level = Self.panelLevel"))
     }
 }

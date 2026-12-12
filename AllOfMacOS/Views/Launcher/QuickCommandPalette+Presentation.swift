@@ -334,17 +334,12 @@ extension QuickCommandPalette {
         }
         guard visible else { isFieldFocused = false; return }
         if kept { sourcesChanged() }
-        guard let window = note.object as? NSPanel, window.isKeyWindow else { return }
-        let editor = window.firstResponder as? NSTextView
+        guard let window = note.object as? AOMLauncherPanel, window.isKeyWindow, window.queryOwnsEditor else { return }
         guard LauncherKeyboardHandoff.canFocusQuery(
             searchable: navigation.current?.isSearchable != false, actions: showsActions,
-            editing: editor?.isEditable == true || editor?.hasMarkedText() == true,
+            editing: (window.firstResponder as? NSTextView)?.hasMarkedText() == true,
             hasSheet: editingQuicklinks || editingLinkRouter || window.attachedSheet != nil || NSApp.modalWindow != nil
         ) else { return }
-        if let root = window.contentView, let field = LauncherKeyboardHandoff.queryField(in: root),
-           field.currentEditor() == nil {
-            window.makeFirstResponder(field)
-        }
         isFieldFocused = true
     }
 
