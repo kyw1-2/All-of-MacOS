@@ -1,3 +1,10 @@
+## [7.48.0] - 2026-12-12 — Workspace, Capture, and Clipboard
+
+- Workspace leads with the command field, keeps sessions accessible, and adapts tool cards to compact windows. Settings and the sidebar use shorter search prompts.
+- Capture opens with capture controls and a gallery, with selection-safe batch actions and a clearer preview.
+- Clipboard Studio adds board search, guarded previews, and drag-to-pin while keeping concealed content protected.
+- The standalone macOS 27 weather item handles a second click as a dismiss action.
+
 ## [7.47.1] - 2026-12-12 — The Launcher receives typing when opened by shortcut
 
 - **Launcher:** the global shortcut brings the Launcher into keyboard focus before showing it, including when reopening a retained window. It returns focus to the previous app when dismissed. Normal text entry and input methods stay in the search field.
