@@ -96,6 +96,9 @@ extension QuickCommandPalette {
         }
         // Every source of rows; hover and arrow keys reuse the cached list.
         .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(ClipboardPanelController.shared.state.objectWillChange) { _ in
+            if navigation.current == .tool(.pasteStack) { sourcesChanged() }
+        }
         .onReceive(captureHistory.objectWillChange) { _ in sourcesChanged() }
         .onReceive(quicklinks.objectWillChange) { _ in sourcesChanged() }
         .onReceive(session.objectWillChange) { _ in sourcesChanged() }

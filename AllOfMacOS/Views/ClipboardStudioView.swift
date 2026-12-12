@@ -418,7 +418,8 @@ struct ClipboardStudioView: View {
         let id = entry.id
         // 7.16 (GPT V03): the boards' names and order too — the bar lists them.
         let boards = store.boards.prefix(4).map { $0.id.uuidString + $0.name }.joined(separator: "|")
-        return id.uuidString + entry.pinboardIDs.map(\.uuidString).sorted().joined() + ClipboardSecretDisplay.title(entry) + "#" + boards
+        let identity = id.uuidString + entry.contentVersion.uuidString
+        return identity + entry.pinboardIDs.map(\.uuidString).sorted().joined() + ClipboardSecretDisplay.title(entry) + "#" + boards
     }
 
     /// 7.16 (GPT V03): the bar's buttons find the item and the board again
@@ -442,6 +443,9 @@ struct ClipboardStudioView: View {
                          run: { copy(expecting: id) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command)),
             AOMBarAction(id: "clip.plain", title: "Copy as Plain Text", identity: AOMIdentity(symbol: "textformat", color: hue),
                          run: { copy(expecting: id, plainText: true) }),
+            AOMBarAction(id: "clip.stack.add", title: "Add to Paste Stack",
+                         identity: AOMIdentity(symbol: "square.stack", color: hue),
+                         run: { queueForLater(entry, current: liveEntry(expecting: id)) }),
             AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
                          run: { if let now = liveEntry(expecting: id) { beginRename(now) } })
         ]
@@ -755,6 +759,7 @@ struct ClipboardStudioView: View {
         let addressed = fromRow ? entry.id : nil
         let resolve: () -> ClipboardEntry? = { liveEntry(expecting: expected, addressedTo: addressed) }
         Button("Copy") { copy(expecting: expected, addressedTo: addressed) }
+        Button("Add to Paste Stack") { queueForLater(entry, current: resolve()) }
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") { copy(expecting: expected, addressedTo: addressed, plainText: true) }
         }
@@ -1004,7 +1009,8 @@ struct ClipboardStudioView: View {
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
         ClipboardStudioCard(entry: entry, cardSide: side, isSelected: target.selected == entry.id,
             keyboardHere: galleryFocused, boards: store.boards,
-            onCopy: { copy(addressedTo: entry.id) }, onPreview: {
+            onCopy: { copy(addressedTo: entry.id) },
+            onQueue: { queueForLater(entry, current: liveEntry(addressedTo: entry.id)) }, onPreview: {
                 guard liveEntry(addressedTo: entry.id) != nil else { return }
                 target.selected = entry.id
                 galleryFocused = true
@@ -1256,6 +1262,16 @@ struct ClipboardStudioView: View {
 
     // MARK: - Helpers
 
+    /// An explicit queue addition is not a copy or a request to start
+    /// collecting unrelated future copies. Keep any active session's mode.
+    private func queueForLater(_ shown: ClipboardEntry, current: ClipboardEntry?) {
+        guard let current, current.id == shown.id, current.contentVersion == shown.contentVersion,
+              !current.hasExpired(at: Date()) else { return }
+        let controller = ClipboardPanelController.shared
+        if !controller.state.stack.contains(current.id) { controller.state.stack.append(current.id) }
+        controller.showStack(startCollecting: false)
+    }
+
     private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false) {
         Task {
             guard let entry = liveEntry(expecting: id, addressedTo: row) else { return }
@@ -1384,6 +1400,7 @@ private struct ClipboardStudioCard: View {
     let keyboardHere: Bool
     let boards: [ClipboardPinboard]
     let onCopy: () -> Void
+    let onQueue: () -> Void
     let onPreview: () -> Void
     let onTogglePin: (ClipboardPinboard) -> Void
     let onDelete: () -> Void
@@ -1437,6 +1454,7 @@ private struct ClipboardStudioCard: View {
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
         .contextMenu {
             Button("Copy", action: onCopy)
+            Button("Add to Paste Stack", action: onQueue)
             Button("Preview", action: onPreview)
             if !boards.isEmpty {
                 Menu("Pinboards") {
@@ -1461,6 +1479,7 @@ private struct ClipboardStudioCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.kind.displayName): \(ClipboardSecretDisplay.title(entry))")
         .accessibilityAction(named: "Copy", onCopy)
+        .accessibilityAction(named: "Add to Paste Stack", onQueue)
         .accessibilityAction(named: "Preview", onPreview)
     }
 

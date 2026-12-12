@@ -48,6 +48,26 @@ extension QuickCommandPalette {
     /// The launcher's own keys (PaletteNavigationKeys); true when used.
     func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
+        if navigation.current == .tool(.pasteStack) {
+            let editor = event.window?.firstResponder as? NSTextView
+            if let editor, !isFieldFocused || !editor.string.isEmpty { return false }
+            if let key = ClipboardStackKey.action(code: event.keyCode, modifiers: mods, query: query,
+                                                  actionsOpen: showsActions, composing: editor?.hasMarkedText() == true,
+                                                  editorCanUndo: editor?.undoManager?.canUndo == true) {
+                let state = ClipboardPanelController.shared.state
+                if key == .putBack {
+                    guard let receipt = state.stackReceipt, receipt.available(in: clipboardStore.entries) else { return false }
+                    if !event.isARepeat { state.putBack(receipt, in: clipboardStore.entries) }
+                } else {
+                    let order = state.stackOrder
+                    guard let selected, let row = order.rows(in: clipboardStore.entries).first(where: {
+                        $0.paletteID == selected.id
+                    }) else { return false }
+                    if !event.isARepeat { moveStackRow(key == .up ? .up : .down, position: row.position, order: order) }
+                }
+                return true
+            }
+        }
         if event.keyCode == 48, navigation.isRoot, isSearching, !showsActions,
            mods == .control || mods == [.control, .shift] {
             guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }

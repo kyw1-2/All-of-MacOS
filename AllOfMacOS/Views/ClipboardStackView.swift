@@ -14,75 +14,37 @@ struct ClipboardStackView: View {
     @ObservedObject var state: ClipboardPanelState
     let controller: ClipboardPanelController
 
-    private var rows: [(position: Int, entry: ClipboardEntry)] {
-        let byID = Dictionary(uniqueKeysWithValues: store.entries.map { ($0.id, $0) })
-        // Preserve queue positions when a deleted history item has not yet
-        // been pruned. Compacting first makes Remove target the wrong item.
-        return state.stack.enumerated().compactMap { index, id in
-            byID[id].map { (index, $0) }
-        }
+    private var notice: String {
+        if !state.stackNotice.isEmpty { return state.stackNotice }
+        return state.stackMonitorAvailable ? "" : "Enable Accessibility for ⌘V. Paste Next remains available."
     }
 
-    /// Rows in paste order, so the first row is always what ⌘V delivers next.
-    private var orderedRows: [(position: Int, entry: ClipboardEntry)] {
-        state.stackReversed ? rows.reversed() : rows
-    }
-
-    // Paste Stack (PasteStack.storyboard): 264 pt column, close button on the
-    // leading edge, centred bold title, direction toggle on the trailing edge,
-    // 44 pt rows and a guided empty state.
     var body: some View {
+        // Resolve history once, not once per row or once per divider.
+        let order = state.stackOrder
+        let rows = order.rows(in: store.entries)
+        let total = state.stackCompleted + rows.count
         VStack(spacing: 0) {
-            ZStack {
-                Text("Paste Stack").font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                HStack {
-                    Button { controller.stopStack() } label: {
-                        Image(systemName: "xmark.circle.fill").font(AOMFont.section.weight(.regular))
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .frame(width: AOMIcon.row, height: AOMIcon.row)
-                    }
-                    .help("Close Paste Stack").accessibilityLabel("Close Paste Stack")
-                    Spacer()
-                    Button { state.stackReversed.toggle() } label: {
-                        Image(systemName: state.stackReversed ? "arrow.up.square" : "arrow.down.square")
-                            .font(AOMFont.section.weight(.regular)).foregroundStyle(AOMColor.textSecondary)
-                            .frame(width: AOMIcon.row, height: AOMIcon.row)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .help(state.stackReversed ? "Pasting newest first — click for oldest first"
-                                              : "Pasting oldest first — click for newest first")
-                    .accessibilityLabel("Paste Order")
-                }.buttonStyle(.plain)
-            }
-            .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowStandard)
-            if orderedRows.isEmpty {
-                AOMEmptyState("Stack Is Empty", systemImage: "doc.on.clipboard",
-                              message: "Copy items to add them. ⌘V pastes them in order.") {
-                    Button("Open Clipboard Library") {
-                        // The stack panel floats outside the main window's
-                        // environment, so reuse the menu bar's switch path.
-                        let delegate = AppDelegate.current
-                        delegate?.appState?.selectedMainTab = .clipboard
-                        delegate?.showMainWindow()
-                    }
-                }
-                .padding(.horizontal, AOMSpace.x4)
+            header(order, rows: rows, total: total)
+            if rows.isEmpty {
+                emptyState
             } else {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(orderedRows.enumerated()), id: \.element.position) { ordinal, row in
-                            stackRow(row.entry, position: row.position, ordinal: ordinal)
-                            if ordinal < orderedRows.count - 1 {
+                        ForEach(Array(rows.enumerated()), id: \.element.paletteID) { ordinal, row in
+                            stackRow(row, ordinal: ordinal, count: rows.count, order: order)
+                            if ordinal < rows.count - 1 {
                                 AOMRowDivider(inset: AOMSpace.x2 + AOMIcon.headerBadge + AOMSpace.x2, trailingInset: AOMSpace.x2)
                             }
                         }
                     }.padding(.horizontal, AOMSpace.x1)
                 }
             }
-            if !state.status.isEmpty {
-                Text(state.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
+            if !notice.isEmpty {
+                Text(notice).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x1)
+                    .help(notice)
             }
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {
@@ -92,21 +54,86 @@ struct ClipboardStackView: View {
                 .buttonStyle(.plain)
                 .help(state.stackMode ? "New copies are added to the stack" : "New copies are not added")
                 Spacer()
-                Button("Paste Next") { controller.pasteNext() }
-                    .controlSize(.small).disabled(orderedRows.isEmpty)
-                    .aomGlassButton(prominent: !orderedRows.isEmpty)
-                    .help("Paste the next item (⌘V in the destination does the same)")
+                Button(store.settings.pasteDirectly ? "Paste Next" : "Copy Next") {
+                    guard let next = rows.first else { return }
+                    controller.pasteNext(expected: order, displayed: next.entry)
+                }
+                .controlSize(.small).disabled(rows.isEmpty)
+                .aomGlassButton(prominent: !rows.isEmpty)
+                .help(store.settings.pasteDirectly ? "Paste one item into the destination" : "Copy one item to the clipboard")
             }.padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowStandard + AOMSpace.x1)
         }
+        .onChange(of: store.revision) { _, _ in state.pruneStack(in: store.entries) }
         .onChange(of: state.stack.count) { _, _ in controller.fitStackPanel() }
+        .onChange(of: notice.isEmpty) { _, _ in controller.fitStackPanel() }
         .frame(width: AOMFeatureSize.stackPanelWidth)
         .aomFloatingSurface(.panel, radius: AOMRadius.panel)
     }
 
-    private func stackRow(_ entry: ClipboardEntry, position index: Int, ordinal: Int) -> some View {
-        HStack(spacing: AOMSpace.x2) {
+    private func header(_ order: ClipboardStackOrder, rows: [ClipboardStackOrder.Row], total: Int) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: AOMSpace.x2) {
+                Button { controller.stopStack() } label: {
+                    Image(systemName: "xmark.circle.fill").font(AOMFont.section.weight(.regular))
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .frame(width: AOMIcon.row, height: AOMIcon.row)
+                }
+                .help("Close Paste Stack").accessibilityLabel("Close Paste Stack")
+                Text("Paste Stack").font(AOMFont.headline).foregroundStyle(AOMColor.text)
+                Spacer(minLength: 0)
+                if total > 0 {
+                    Text("\(state.stackCompleted) / \(total)").monospacedDigit()
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                        .accessibilityLabel("\(state.stackCompleted) of \(total) completed")
+                }
+            }.frame(height: AOMSize.rowStandard)
+            if total > 0 {
+                ProgressView(value: Double(state.stackCompleted), total: Double(total))
+                    .progressViewStyle(.linear).controlSize(.small).accessibilityHidden(true)
+            }
+            HStack(spacing: AOMSpace.x2) {
+                Button { state.stackReversed.toggle() } label: {
+                    Label(order.reversed ? "New copies first" : "New copies last",
+                          systemImage: order.reversed ? "arrow.up" : "arrow.down")
+                }
+                .help("Reverse the queue and change where new copies go")
+                Spacer(minLength: 0)
+                if let receipt = state.stackReceipt, receipt.available(in: store.entries) {
+                    Button("Put Back") { state.putBack(receipt, in: store.entries) }
+                        .help("Return the last item to the front. The destination is unchanged.")
+                }
+                if rows.count > 1, let next = rows.first {
+                    Button("Skip") { state.editStack(.last, at: next.position, expected: order) }
+                        .help("Move the next item to the end without pasting")
+                }
+            }
+            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            .frame(height: AOMSize.rowSingle)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, AOMSpace.x3)
+    }
+
+    private var emptyState: some View {
+        AOMEmptyState(state.stackCompleted > 0 ? "Stack Finished" : "Stack Is Empty", systemImage: "doc.on.clipboard",
+                      message: state.stackMode ? "Copy items to queue them here." : "Resume collecting to add new copies.") {
+            Button("Open Clipboard Library") {
+                let delegate = AppDelegate.current
+                delegate?.appState?.selectedMainTab = .clipboard
+                delegate?.showMainWindow()
+            }
+        }
+    }
+
+    private func stackRow(_ row: ClipboardStackOrder.Row, ordinal: Int, count: Int, order: ClipboardStackOrder) -> some View {
+        let index = row.position
+        let entry = row.entry
+        let canSkip = ordinal + 1 < count
+        return HStack(spacing: AOMSpace.x2) {
             Group {
-                if let data = entry.imageData, let image = NSImage(data: data) {
+                if ClipboardSecretDisplay.conceals(entry) {
+                    Image(systemName: "lock.fill").foregroundStyle(AOMColor.textGuide)
+                } else if let data = entry.imageData, let image = NSImage(data: data) {
                     Image(nsImage: image).resizable().scaledToFill()
                 } else if let url = entry.fileURLs.first {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
@@ -118,30 +145,35 @@ struct ClipboardStackView: View {
             }
             .frame(width: AOMIcon.headerBadge, height: AOMIcon.headerBadge)
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .overlay(alignment: .topLeading) {
-                if ordinal == 0 {
-                    Circle().fill(AOMColor.accent).frame(width: AOMSpace.x2, height: AOMSpace.x2)
-                        .offset(x: -AOMSpace.x0_5 - 1, y: -AOMSpace.x0_5 - 1)
-                        .accessibilityLabel("Next")
-                }
-            }
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ClipboardSecretDisplay.rowText(entry))
                     .font(ordinal == 0 ? AOMFont.callout.weight(.semibold) : AOMFont.callout)
                     .foregroundStyle(AOMColor.text).lineLimit(1)
-                Text(entry.sourceName ?? entry.kind.displayName).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                HStack(spacing: AOMSpace.x1) {
+                    Text(ordinal == 0 ? "Next" : "\(ordinal + 1).").monospacedDigit()
+                        .fontWeight(ordinal == 0 ? .semibold : .regular).fixedSize()
+                    Text(entry.sourceName ?? entry.kind.displayName).lineLimit(1)
+                }.font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
-            Spacer(minLength: 0)
-            Button { if state.stack.indices.contains(index) { state.stack.remove(at: index) } } label: {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                if canSkip { state.editStack(.last, at: index, expected: order) }
+            }
+            .help(canSkip ? "Double-click to move to the end" : "Last in the queue")
+            .accessibilityElement(children: .combine)
+            .accessibilityActions { moveActions(index, ordinal: ordinal, canSkip: canSkip, order: order) }
+            Button { state.editStack(.remove, at: index, expected: order) } label: {
                 Image(systemName: "minus.circle").foregroundStyle(AOMColor.textSecondary)
-                    .frame(width: AOMIcon.row + AOMSpace.x0_5, height: AOMIcon.row + AOMSpace.x0_5).contentShape(Rectangle())
-            }.buttonStyle(.plain).help("Remove from Stack").accessibilityLabel("Remove from Stack")
+                    .frame(width: AOMIcon.row + AOMSpace.x1, height: AOMIcon.row + AOMSpace.x1).contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Remove from Stack").accessibilityLabel("Remove item \(ordinal + 1) from Stack")
         }
         .padding(.horizontal, AOMSpace.x2).frame(height: AOMSize.rowDouble)
         .contentShape(Rectangle())
         .onDrag {
             let provider = NSItemProvider()
-            let snapshot = ClipboardStackDragPayload(index: index, queue: state.stack)
+            let snapshot = ClipboardStackDragPayload(index: index, queue: order)
             provider.registerDataRepresentation(forTypeIdentifier: ClipboardStackDragPayload.type, visibility: .ownProcess) { done in
                 done(try? JSONEncoder().encode(snapshot), nil); return nil
             }
@@ -150,18 +182,27 @@ struct ClipboardStackView: View {
         .onDrop(of: [ClipboardStackDragPayload.type], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
             provider.loadDataRepresentation(forTypeIdentifier: ClipboardStackDragPayload.type) { data, _ in
-                guard let data, let payload = try? JSONDecoder().decode(ClipboardStackDragPayload.self, from: data) else { return }
+                guard let data, let payload = try? JSONDecoder().decode(ClipboardStackDragPayload.self, from: data),
+                      payload.queue == order else { return }
                 Task { @MainActor in state.reorderStack(from: payload.index, before: index, expected: payload.queue) }
             }
             return true
         }
         .contextMenu {
-            Button("Paste Next First") {
-                guard state.stack.indices.contains(index) else { return }
-                let moved = state.stack.remove(at: index)
-                if state.stackReversed { state.stack.append(moved) } else { state.stack.insert(moved, at: 0) }
-            }
-            Button("Remove from Stack", role: .destructive) { if state.stack.indices.contains(index) { state.stack.remove(at: index) } }
+            moveActions(index, ordinal: ordinal, canSkip: canSkip, order: order)
+            Button("Remove from Stack", role: .destructive) { state.editStack(.remove, at: index, expected: order) }
+        }
+    }
+
+    @ViewBuilder
+    private func moveActions(_ index: Int, ordinal: Int, canSkip: Bool, order: ClipboardStackOrder) -> some View {
+        if ordinal > 0 {
+            Button("Make Next") { state.editStack(.first, at: index, expected: order) }
+            Button("Move Up") { state.editStack(.up, at: index, expected: order) }
+        }
+        if canSkip {
+            Button("Move Down") { state.editStack(.down, at: index, expected: order) }
+            Button("Skip to End") { state.editStack(.last, at: index, expected: order) }
         }
     }
 }
@@ -169,5 +210,5 @@ struct ClipboardStackView: View {
 private struct ClipboardStackDragPayload: Codable {
     static let type = "com.kyw.allofmacos.clipboard-stack-order"
     let index: Int
-    let queue: [UUID]
+    let queue: ClipboardStackOrder
 }

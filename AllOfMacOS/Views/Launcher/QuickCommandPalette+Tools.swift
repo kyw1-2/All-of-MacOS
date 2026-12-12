@@ -373,28 +373,79 @@ extension QuickCommandPalette {
 
     func pasteStackItems() -> [PaletteItem] {
         let state = ClipboardPanelController.shared.state
-        let byID = Dictionary(clipboardStore.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let queue = (state.stackReversed ? Array(state.stack.reversed()) : state.stack).compactMap { byID[$0] }
-        var items = queue.enumerated().map { index, entry -> PaletteItem in
-            var row = screenRow("stack.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry), index == 0 ? "Pasted next" : "Then \(index + 1)",
+        let order = state.stackOrder
+        let queue = order.rows(in: clipboardStore.entries)
+        var items = queue.enumerated().map { index, current -> PaletteItem in
+            let entry = current.entry
+            let position = current.position
+            let primary: PaletteAction
+            if index == 0 {
+                primary = PaletteAction(title: clipboardStore.settings.pasteDirectly ? "Paste Next" : "Copy Next",
+                                        symbol: "doc.on.clipboard") {
+                    ClipboardPanelController.shared.pasteNext(expected: order, displayed: entry)
+                }
+            } else {
+                // Return on a later row used to paste the unrelated head.
+                // Promote just this occurrence; pasting is a separate action.
+                primary = PaletteAction(title: "Make Next", symbol: "arrow.up.to.line", effect: .stay) {
+                    moveStackRow(.first, position: position, order: order)
+                }
+            }
+            var actions: [PaletteAction] = []
+            if index + 1 < queue.count {
+                actions.append(PaletteAction(title: "Skip to End", symbol: "arrow.down.to.line", effect: .stay) {
+                    moveStackRow(.last, position: position, order: order)
+                })
+            }
+            if index > 0 {
+                actions.append(PaletteAction(title: "Move Up", symbol: "arrow.up", effect: .stay) {
+                    moveStackRow(.up, position: position, order: order)
+                })
+            }
+            if index + 1 < queue.count {
+                actions.append(PaletteAction(title: "Move Down", symbol: "arrow.down", effect: .stay) {
+                    moveStackRow(.down, position: position, order: order)
+                })
+            }
+            actions.append(PaletteAction(title: "Remove from Stack", symbol: "minus.circle", effect: .stay) {
+                state.editStack(.remove, at: position, expected: order)
+            })
+            var row = screenRow(current.paletteID, ClipboardSecretDisplay.title(entry),
+                                index == 0 ? "Next in queue" : "Make next without pasting",
                                 icon: entry.kind.symbol, group: "Queued · \(queue.count)", section: .clipboard,
-                                primary: PaletteAction(title: "Paste Next", symbol: "doc.on.clipboard") { ClipboardPanelController.shared.pasteNext() },
-                                secondaries: [PaletteAction(title: "Remove from Stack", symbol: "minus.circle", effect: .stay) {
-                                    state.stack.removeAll { $0 == entry.id }
-                                }],
-                                accessory: "\(index + 1)")
+                                primary: primary, secondaries: actions, accessory: "\(index + 1)")
             row.sendText = clipText(entry)
             return row
         }
+        if let receipt = state.stackReceipt, receipt.available(in: clipboardStore.entries) {
+            items.append(screenRow("stack.restore", "Put Back Last Item", "Return it to the queue without changing the destination",
+                                   icon: "arrow.uturn.backward", group: "Stack",
+                                   primary: PaletteAction(title: "Put Back", effect: .stay) {
+                                       state.putBack(receipt, in: clipboardStore.entries)
+                                   }))
+        }
         if !queue.isEmpty {
             items.append(screenRow("stack.reverse", state.stackReversed ? "Paste Oldest First" : "Paste Newest First",
-                                   "Change the order", icon: "arrow.up.arrow.down", group: "Stack",
-                                   primary: PaletteAction(title: "Change", effect: .stay) { state.stackReversed.toggle() }))
+                                   "Reverse the queue", icon: "arrow.up.arrow.down", group: "Stack",
+                                   primary: PaletteAction(title: "Change", effect: .stay) {
+                                       if state.stackOrder == order { state.stackReversed.toggle() }
+                                   }))
             items.append(screenRow("stack.clear", "Clear Stack", "Remove every queued item (the history keeps them)",
                                    icon: "trash", group: "Stack",
-                                   primary: PaletteAction(title: "Clear", effect: .stay, isDestructive: true) { state.stack.removeAll() }))
+                                   primary: PaletteAction(title: "Clear", effect: .stay, isDestructive: true) {
+                                       guard state.stackOrder == order else { return }
+                                       state.stack.removeAll()
+                                       state.resetStackProgress()
+                                   }))
         }
         return items
+    }
+
+    func moveStackRow(_ edit: ClipboardStackOrder.Edit, position: Int, order: ClipboardStackOrder) {
+        let state = ClipboardPanelController.shared.state
+        guard state.editStack(edit, at: position, expected: order) else { return }
+        guard let target = order.destination(for: edit, at: position) else { return }
+        selectedID = "stack.\(target).\(order.ids[position].uuidString)"
     }
 
     func ruleListItems() -> [PaletteItem] {

@@ -64,7 +64,69 @@ final class ClipboardPanelState: ObservableObject {
         didSet { if commandHeld, visibleCardIDs != oldValue { objectWillChange.send() } }
     }
     func setCommandHeld(_ held: Bool) { if commandHeld != held { commandHeld = held } }
-    @Published var stack: [UUID] = []
+    @Published var stack: [UUID] = [] {
+        didSet {
+            // Collecting again after a finished batch starts a fresh meter.
+            if oldValue.isEmpty && !stack.isEmpty { resetStackProgress() }
+        }
+    }
+    @Published private(set) var stackCompleted = 0
+    @Published private(set) var stackReceipt: ClipboardStackReceipt?
+    @Published var stackNotice = ""
+    @Published var stackMonitorAvailable = true
+    var stackOrder: ClipboardStackOrder { .init(ids: stack, reversed: stackReversed) }
+
+    func resetStackProgress() {
+        stackCompleted = 0
+        stackReceipt = nil
+        stackNotice = ""
+    }
+
+    func pruneStack(in entries: [ClipboardEntry], now: Date = Date()) {
+        if let receipt = stackReceipt, !receipt.available(in: entries, now: now) { stackReceipt = nil }
+        guard !stack.isEmpty else { return }
+        let live = Set(entries.lazy.filter { !$0.hasExpired(at: now) }.map(\.id))
+        if stack.contains(where: { !live.contains($0) }) { stack.removeAll { !live.contains($0) } }
+    }
+
+    @discardableResult
+    func editStack(_ edit: ClipboardStackOrder.Edit, at index: Int, expected: ClipboardStackOrder) -> Bool {
+        guard expected == stackOrder, let updated = expected.editing(edit, at: index) else { return false }
+        stack = updated
+        return true
+    }
+
+    /// A disappearing row must not turn a click on it into a paste of
+    /// something else. Shortcuts without a row use the current live head.
+    func stackHead(in entries: [ClipboardEntry], expected: ClipboardStackOrder? = nil,
+                   displayed: ClipboardEntry? = nil) -> ClipboardEntry? {
+        if let expected, expected != stackOrder { return nil }
+        pruneStack(in: entries)
+        guard let id = nextStackID, let entry = entries.first(where: { $0.id == id }) else { return nil }
+        if let displayed, displayed.id != id || displayed.contentVersion != entry.contentVersion { return nil }
+        return entry
+    }
+
+    func completeStackItem(_ entry: ClipboardEntry, expected: ClipboardStackOrder) {
+        guard stackOrder == expected, nextStackID == entry.id else { return }
+        if entry.pastesOnce { stack.removeAll { $0 == entry.id } }
+        else if stackReversed { stack.removeLast() } else { stack.removeFirst() }
+        stackCompleted += 1
+        stackReceipt = ClipboardStackReceipt(entry)
+        stackNotice = ""
+    }
+
+    @discardableResult
+    func putBack(_ receipt: ClipboardStackReceipt, in entries: [ClipboardEntry]) -> Bool {
+        guard stackReceipt == receipt, receipt.available(in: entries) else { return false }
+        let completed = stackCompleted
+        if stackReversed { stack.append(receipt.id) } else { stack.insert(receipt.id, at: 0) }
+        stackCompleted = max(0, completed - 1)
+        stackReceipt = nil
+        stackNotice = ""
+        return true
+    }
+
     @Published var stackMode = false
     /// Paste Stack direction toggle: newest copy first when true.
     @Published var stackReversed = UserDefaults.standard.bool(forKey: "AOMPasteStackReversed") {
@@ -72,16 +134,14 @@ final class ClipboardPanelState: ObservableObject {
     }
     /// The item that ⌘V / Paste Next will deliver, honoring the direction.
     var nextStackID: UUID? { stackReversed ? stack.last : stack.first }
-    func removeStackItem(_ id: UUID) {
-        if stackReversed, let index = stack.lastIndex(of: id) { stack.remove(at: index) }
-        else if let index = stack.firstIndex(of: id) { stack.remove(at: index) }
-    }
-    /// Reject a drop if collection/pasting changed the queue during the drag.
-    func reorderStack(from source: Int, before target: Int, expected: [UUID]) {
-        guard stack == expected, stack.indices.contains(source), stack.indices.contains(target), source != target else { return }
-        let moved = stack.remove(at: source)
+    /// A direction change while dragging invalidates the drop, too.
+    func reorderStack(from source: Int, before target: Int, expected: ClipboardStackOrder) {
+        guard expected == stackOrder, stack.indices.contains(source), stack.indices.contains(target), source != target else { return }
+        var updated = stack
+        let moved = updated.remove(at: source)
         let destination = target - (source < target ? 1 : 0) + (stackReversed ? 1 : 0)
-        stack.insert(moved, at: min(max(0, destination), stack.count))
+        updated.insert(moved, at: min(max(0, destination), updated.count))
+        stack = updated
     }
     /// Multi-item deletes ask first, like Paste's "Delete selected items?".
     @Published var pendingDeletion: [UUID] = []
