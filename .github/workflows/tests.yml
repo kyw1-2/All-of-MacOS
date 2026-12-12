@@ -29,6 +29,12 @@ jobs:
     timeout-minutes: 5
     outputs:
       kind: ${{ steps.kind.outputs.kind }}
+      # A tests-only push used to rebuild the unchanged release app and DMG.
+      # Keep the ad-hoc fallback for product pushes without trusted signing.
+      package: >-
+        ${{ (github.event_name == 'workflow_dispatch' && inputs.package) ||
+            (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+             steps.kind.outputs.kind == 'product' && vars.AOM_SIGNING_READY != 'true') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +47,9 @@ jobs:
           check product "scripts/aomctl.py"
           check product "scripts/build-webp.sh"
           check tests "AllOfMacOSTests/AOM735Tests.swift"
+          check tests ".github/workflows/tests.yml"
+          check tests $'docs/change.md\nAllOfMacOSTests/AOM735Tests.swift'
+          check product $'AllOfMacOSTests/AOM735Tests.swift\nAOMCore/Services/AOMPerformance.swift'
           check other "docs/design-7.35.md"
       - id: kind
         # Workflow values reach the script through env (7.29 review, C3).
@@ -50,7 +59,8 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           if [ "$EVENT" = "push" ]; then
-            echo "kind=$(bash scripts/ci-change-kind.sh "$BEFORE" "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
+            kind="$(bash scripts/ci-change-kind.sh "$BEFORE" "$HEAD_SHA")"
+            echo "kind=$kind" >> "$GITHUB_OUTPUT"
           else
             echo "kind=product" >> "$GITHUB_OUTPUT"
           fi
@@ -104,10 +114,10 @@ jobs:
       - name: Core regression checks
         run: swift test -j "$JOBS"
 
-      # Packaged on main pushes (the testing prerelease reads that DMG) and on
-      # request (Run workflow › package): a feature check takes minutes, not 40.
+      # Build, verify and upload as a unit. The testing prerelease publisher
+      # checks this run's artifact list and skips cleanly when it is empty.
       - name: Build test application
-        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.changes.outputs.package == 'true'
         env:
           ALLOFMACOS_SIGN_ID: '-'
         run: |
@@ -122,27 +132,28 @@ jobs:
           AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" ALLOFMACOS_BUILD_JOBS="$JOBS" \
             ALLOFMACOS_SCRATCH_PATH="$RUNNER_TEMP/aom-release-build" ./build-and-sign.sh
       - name: Verify application identity
-        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.changes.outputs.package == 'true'
         run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' 'build/All of MacOS.app/Contents/Info.plist')" = 'com.kyw.allofmacos'
           codesign --verify --deep --strict 'build/All of MacOS.app'
       - name: Encode and decode WebP with the bundled codec (this runner's macOS)
-        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.changes.outputs.package == 'true'
         run: |
           status=0
           'build/All of MacOS.app/Contents/MacOS/AllOfMacOS' --aom-selftest-webp "$RUNNER_TEMP/webp-self-test.json" || status=$?
           cat "$RUNNER_TEMP/webp-self-test.json" 2>/dev/null || echo "no report"
           exit "$status"
       - name: Package
-        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.changes.outputs.package == 'true'
         run: |
           hdiutil create -quiet -volname 'All of MacOS CI' -srcfolder 'build/All of MacOS.app' -format UDZO 'All-of-MacOS-CI.dmg'
           hdiutil verify 'All-of-MacOS-CI.dmg'
       - uses: actions/upload-artifact@v4
-        if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.changes.outputs.package == 'true'
         with:
           name: All-of-MacOS-ci-testing-only
           path: All-of-MacOS-CI.dmg
+          if-no-files-found: error
           retention-days: 7
 
   webp-oldest-macos:
@@ -150,8 +161,8 @@ jobs:
     # macOS 14 runners are retired): the bundled WebP codec loads, encodes a
     # picture with transparency, and ImageIO decodes it to the same size and
     # alpha.
-    needs: test-and-package
-    if: inputs.package || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: [changes, test-and-package]
+    if: needs.changes.outputs.package == 'true'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
