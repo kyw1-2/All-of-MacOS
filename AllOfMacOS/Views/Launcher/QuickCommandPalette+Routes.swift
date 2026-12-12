@@ -2,6 +2,17 @@ import AOMCore
 import AppKit
 import SwiftUI
 
+extension PaletteRoute {
+    /// These screens only edit a draft. Neither entry nor dismissal should
+    /// touch a provider, even when the composer opens directly without text.
+    func runScreenEffect(_ effect: (PaletteRoute) -> Void) {
+        switch self {
+        case .ai, .aiModels, .aiRecords: return
+        default: effect(self)
+        }
+    }
+}
+
 extension QuickCommandPalette {
     // MARK: Screens
 
@@ -17,14 +28,14 @@ extension QuickCommandPalette {
             if hadQuery { pendingSelection = current } else { selectedID = current }
         }
         showsActions = false
-        enter(route)
+        route.runScreenEffect { enter($0) }
         isFieldFocused = true
         generation &+= 1
     }
 
     func pop() {
         guard let frame = navigation.pop() else { return }
-        leave(frame.route)
+        frame.route.runScreenEffect { leave($0) }
         showsActions = false
         if frame.returnQuery == query {
             selectedID = frame.returnSelection
@@ -60,11 +71,7 @@ extension QuickCommandPalette {
         case .battery: HardwareCareModel.shared.refreshBattery()
         case .menuBarItems: screens.loadMenuBarItems()
         case .browserTabs: screens.loadBrowserTabs()
-        // 7.0: Claude Code starts while the question is typed; the local router is checked once.
-        case .ai:
-            ai.prewarm()
-            Task { await AOMAIConfig.probeLocalProxy() }
-        case .uninstallApps, .clipboard, .windowLayouts, .keepAwake, .system, .aiModels, .aiRecords, .confirm: break
+        case .uninstallApps, .clipboard, .windowLayouts, .keepAwake, .system, .ai, .aiModels, .aiRecords, .confirm: break
         }
     }
 

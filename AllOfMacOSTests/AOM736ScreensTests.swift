@@ -189,6 +189,56 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertTrue(present.contains("guard isFieldFocused, press.modifiers.intersection"))
     }
 
+    func testDraftNavigationNeverRunsScreenEffectsEvenWithAnEmptyInitialRoute() throws {
+        var effects: [PaletteRoute] = []
+        func spy(_ route: PaletteRoute) { effects.append(route) }
+        for query in ["", "  오늘 날씨  ", "@screen @clip"] {
+            var stack = PaletteNavigation()
+            for route in [PaletteRoute.ai, .aiModels, .aiRecords] {
+                stack.push(route, query: query, selection: nil)
+                route.runScreenEffect(spy)
+                XCTAssertEqual(stack.current, route)
+            }
+            while !stack.isRoot {
+                XCTAssertEqual(QuickCommandPalette.PaletteSearch.escapeOutcome(query: query, depth: stack.depth), .pop)
+                let frame = try XCTUnwrap(stack.pop())
+                frame.route.runScreenEffect(spy)
+                XCTAssertEqual(frame.returnQuery, query)
+            }
+        }
+        XCTAssertTrue(effects.isEmpty, "Entering or leaving a draft must not start a provider or probe a URL")
+        PaletteRoute.battery.runScreenEffect(spy)
+        XCTAssertEqual(effects, [.battery], "Other screens still start their own work")
+    }
+
+    func testDraftEntryAndExitCannotStartAProviderBehindTheShortcut() throws {
+        let launcher = Self.app.appendingPathComponent("Views/Launcher")
+        func source(_ name: String) throws -> String {
+            try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+\(name).swift"), encoding: .utf8)
+        }
+        let routes = try source("Routes")
+        XCTAssertTrue(routes.contains("route.runScreenEffect { enter($0) }"))
+        XCTAssertTrue(routes.contains("frame.route.runScreenEffect { leave($0) }"))
+        let presentation = try source("Presentation")
+        XCTAssertTrue(presentation.contains("if let initialRoute, navigation.isRoot { push(initialRoute) }"))
+        let ai = try source("AI")
+        for file in [routes, presentation, ai, try source("Interaction"), try source("Rows")] {
+            for call in ["ai.prewarm(", "probeLocalProxy(", "AOMLocalProxy.ensureRunning(", "agentSession.start(", "AOMAIClient.stream("] {
+                XCTAssertFalse(file.contains(call), "A draft must not invoke " + call)
+            }
+        }
+        XCTAssertFalse(routes.contains("ai.ask(") || routes.contains("askAI("))
+        XCTAssertTrue(ai.contains("ai.ask(question)"), "Explicit Ask must still dispatch")
+        let chat = try String(contentsOf: Self.app.appendingPathComponent("Services/Palette/PaletteAI/PaletteAIChat.swift"),
+                              encoding: .utf8)
+        let answer = try XCTUnwrap(chat.range(of: "private func answer("))
+        let start = try XCTUnwrap(chat.range(of: "agentSession.start("))
+        let send = try XCTUnwrap(chat.range(of: "agentSession.send("))
+        XCTAssertLessThan(answer.lowerBound, start.lowerBound)
+        XCTAssertLessThan(start.lowerBound, send.lowerBound)
+        XCTAssertTrue(chat[answer.upperBound...].contains("AOMAIClient.stream("))
+    }
+
     func testLauncherDensityAndPreviewEligibility() {
         for (base, idle) in [(36, 30), (44, 36), (52, 44)] {
             XCTAssertEqual(QuickCommandPalette.resultHeight(rowHeight: CGFloat(base), browsing: true), CGFloat(idle))
