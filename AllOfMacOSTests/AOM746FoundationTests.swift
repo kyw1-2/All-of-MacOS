@@ -119,9 +119,11 @@ final class AOM746FoundationTests: XCTestCase {
         let glyph = try XCTUnwrap(identity.components(separatedBy: "struct AOMToolGlyph: View {").dropFirst().first)
             .components(separatedBy: "\n}\n")[0]
         XCTAssertTrue(glyph.contains(".symbolRenderingMode(.hierarchical)"))
-        XCTAssertTrue(glyph.contains("tab.identity.color"))
-        XCTAssertTrue(glyph.contains("prominence == .increased"), "white on the selected row")
-        XCTAssertFalse(glyph.contains("AOMSquircle") || glyph.contains("background"), "no tile behind the mark")
+        XCTAssertTrue(glyph.contains("self.init(tab.identity, active: active)"))
+        let rendering = try XCTUnwrap(glyph.components(separatedBy: "var body: some View {").dropFirst().first)
+        XCTAssertTrue(rendering.contains("prominence == .increased"), "use native selection prominence")
+        XCTAssertTrue(rendering.contains("onSelection ? Color.white : (active ? identity.color"), "white on selection, tool hue otherwise")
+        XCTAssertFalse(rendering.contains("AOMSquircle") || rendering.contains(".background"), "no tile behind the mark")
         let shell = try source("AllOfMacOS/Views/MainShell.swift")
         let navigation = try XCTUnwrap(shell.components(separatedBy: "private func navigationItem").dropFirst().first)
             .components(separatedBy: "// MARK: - Navigation history")[0]
