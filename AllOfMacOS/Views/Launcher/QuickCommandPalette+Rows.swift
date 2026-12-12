@@ -61,6 +61,10 @@ extension QuickCommandPalette {
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))
                 .focused($isFieldFocused)
+                // Keep the cue on the actual input, not the row of adjacent
+                // buttons. Mouse clicks stay quiet; Tab makes focus visible.
+                .padding(.vertical, AOMSpace.x1)
+                .aomFocusRing(isFieldFocused && !showsActions, radius: AOMRadius.control)
             if navigation.isRoot, recentFiles.isLoading {
                 // Spotlight is still answering (report 04 §5.5).
                 ProgressView().controlSize(.small)

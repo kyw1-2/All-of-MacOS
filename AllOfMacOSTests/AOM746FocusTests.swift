@@ -19,6 +19,33 @@ final class AOM746FocusTests: XCTestCase {
         XCTAssertNil(AOMFocusVisibility.visibility(keyCode: 36, mouseDown: false), "Return acts, it doesn't move focus")
     }
 
+    func testLibraryFocusIsNotAnImplicitSelection() {
+        let first = UUID(), second = UUID()
+        XCTAssertNil(CaptureLibraryFocus.target(selected: nil, first: nil))
+        XCTAssertNil(CaptureLibraryFocus.target(selected: second, first: nil))
+        let initial = CaptureLibraryFocus.target(selected: nil, first: first)
+        XCTAssertEqual(initial, .placeholder(first))
+        let picked = CaptureLibraryFocus.target(selected: first, first: first)
+        XCTAssertNotEqual(initial, picked, "the first arrow must reveal the item even if Tab already highlighted it")
+        XCTAssertEqual(picked, .selected(first))
+        XCTAssertEqual(CaptureLibraryFocus.target(selected: second, first: first)?.id, second)
+    }
+
+    func testKeyboardCueIsScopedToTheActualControl() throws {
+        let capture = try source("AllOfMacOS/Views/CaptureStudioView.swift")
+        let library = try XCTUnwrap(capture.components(separatedBy: "private var library: some View").dropFirst().first)
+            .components(separatedBy: "private var libraryPage: some View")[0]
+        XCTAssertTrue(library.contains("guard galleryFocused else { return nil }"))
+        XCTAssertTrue(library.contains("AOMFocusVisibility.shared.keyboardDriven"))
+        XCTAssertTrue(library.contains("proxy.scrollTo(target.id)"))
+        XCTAssertEqual(capture.components(separatedBy: ".aomFocusRing(focus == .placeholder(entry.id)").count - 1, 2,
+                       "both the list and the grid highlight the first item without selecting it")
+        let rows = try source("AllOfMacOS/Views/Launcher/QuickCommandPalette+Rows.swift")
+        let field = try XCTUnwrap(rows.components(separatedBy: "func searchField(count: Int)").dropFirst().first)
+            .components(separatedBy: "private var rootSearchControls")[0]
+        XCTAssertTrue(field.contains(".aomFocusRing(isFieldFocused && !showsActions, radius: AOMRadius.control)"))
+    }
+
     func testTheRingWaitsForTheKeyboard() throws {
         let kit = try source("AllOfMacOS/Views/AOMModuleKit.swift")
         XCTAssertTrue(kit.contains("modifier(AOMFocusRingModifier(isFocused: isFocused, radius: radius))"))

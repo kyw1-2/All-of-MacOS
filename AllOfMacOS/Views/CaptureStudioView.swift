@@ -359,7 +359,25 @@ struct CaptureStudioView: View {
 
     // MARK: - Library (D19: commands on top, the library under them)
 
+    /// Follow keyboard navigation in both Library layouts. Mere focus (Tab
+    /// or Esc) must not arm Return, Copy or Delete on an unselected capture.
     private var library: some View {
+        ScrollViewReader { proxy in
+            libraryPage
+                .onChange(of: libraryFocus, initial: true) { _, target in
+                    guard let target, AOMFocusVisibility.shared.keyboardDriven else { return }
+                    // No anchor: scroll only as far as needed to reveal the item.
+                    proxy.scrollTo(target.id)
+                }
+        }
+    }
+
+    private var libraryFocus: CaptureLibraryFocus? {
+        guard galleryFocused else { return nil }
+        return CaptureLibraryFocus.target(selected: selectedEntry?.id, first: filteredEntries.first?.id)
+    }
+
+    private var libraryPage: some View {
         AOMPage {
             header
             if recordingService.isRecording {
@@ -730,6 +748,7 @@ struct CaptureStudioView: View {
     @ViewBuilder
     private var gallerySection: some View {
         let entries = filteredEntries
+        let focus = libraryFocus
         if entries.isEmpty {
             emptyGallery
         } else {
@@ -737,8 +756,12 @@ struct CaptureStudioView: View {
                 if showsList {
                     LazyVStack(spacing: 0) {
                         ForEach(entries) { entry in
-                            listRow(entry)
-                            if entry.id != entries.last?.id { AOMRowDivider(inset: AOMSpace.rowInset + 64 + AOMSpace.x3) }
+                            VStack(spacing: 0) {
+                                listRow(entry)
+                                    .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
+                                if entry.id != entries.last?.id { AOMRowDivider(inset: AOMSpace.rowInset + 64 + AOMSpace.x3) }
+                            }
+                            .id(entry.id)
                         }
                     }
                     .aomCard(padding: 0)
@@ -749,6 +772,8 @@ struct CaptureStudioView: View {
                               spacing: AOMSpace.tileGap) {
                         ForEach(entries) { entry in
                             card(entry)
+                                .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.object)
+                                .id(entry.id)
                         }
                     }
                 }
@@ -1066,6 +1091,25 @@ struct CaptureRemovalReview: Identifiable {
             return targets.first == Target(entry)
         }
         return !targets.isEmpty && targets == entries.map(Target.init)
+    }
+}
+
+/// A keyboard cue is not a selection. Distinguish the two even when the
+/// first arrow selects the same item that Tab previously highlighted.
+enum CaptureLibraryFocus: Equatable {
+    case placeholder(UUID)
+    case selected(UUID)
+
+    static func target(selected: UUID?, first: UUID?) -> Self? {
+        guard let first else { return nil }
+        if let selected { return .selected(selected) }
+        return .placeholder(first)
+    }
+
+    var id: UUID {
+        switch self {
+        case .placeholder(let id), .selected(let id): return id
+        }
     }
 }
 
