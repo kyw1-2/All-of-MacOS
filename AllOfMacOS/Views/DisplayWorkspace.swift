@@ -182,12 +182,14 @@ private struct DisplayWorkspaceRow: View {
     @State private var baseline = DisplayBrightnessReading(path: .backlight, level: nil)
     @State private var draft: Double = 100
     @State private var applying = false
+    @State private var awaitingControls = false
     @State private var problem: String?
     private var target: DisplayTarget { screen.target }
     private var id: CGDirectDisplayID { target.displayID }
     private var path: DisplayBrightnessPath { baseline.path }
     private var percent: Int { Int(draft.rounded()) }
     private var changed: Bool { baseline.level.map { $0 != percent } ?? false }
+    private var discovering: Bool { !target.isBuiltIn && MonitorControls.shared.discoveryPending(id) }
 
     private func reset(to reading: DisplayBrightnessReading) {
         baseline = reading
@@ -195,17 +197,20 @@ private struct DisplayWorkspaceRow: View {
     }
 
     private func read(afterDiscovery: Bool = false) {
-        guard !applying else { return }
-        if afterDiscovery {
-            guard !target.isBuiltIn, baseline.needsDiscoveryRead(.current(target)) else { return }
-        }
+        guard !applying, !afterDiscovery || !target.isBuiltIn else { return }
         guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
+            awaitingControls = false
             mode = nil
             reset(to: DisplayBrightnessReading(path: path, level: nil))
             problem = "Display changed. Refresh and try again."
             return
         }
         if !afterDiscovery { mode = DisplayControlService.currentMode(id) }
+        // Wake clears every cache first. Do not reinterpret a missing result
+        // as software dimming just because a different monitor is ready.
+        guard !discovering else { awaitingControls = true; return }
+        if afterDiscovery && !awaitingControls && !baseline.needsDiscoveryRead(.current(target)) { return }
+        awaitingControls = false
         let latest = DisplayBrightnessReading.read(target)
         if afterDiscovery && latest == baseline { return }
         if changed {
@@ -217,6 +222,7 @@ private struct DisplayWorkspaceRow: View {
 
     private func apply() {
         guard changed, !applying else { return }
+        guard !discovering else { awaitingControls = true; return }
         guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
             problem = "Display changed. Refresh and try again."
             return
@@ -233,6 +239,11 @@ private struct DisplayWorkspaceRow: View {
             DispatchQueue.main.async {
                 applying = false
                 guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else { return }
+                guard !discovering else {
+                    awaitingControls = true
+                    if !ok { problem = "Brightness wasn’t confirmed. Check the level before retrying." }
+                    return
+                }
                 let result = DisplayBrightnessReading.read(target)
                 reset(to: result)
                 if result.path != latest.path {
@@ -368,7 +379,12 @@ private struct DisplayWorkspaceRow: View {
                     comparison
                 }
             }
-            if let saved = baseline.level {
+            if awaitingControls {
+                HStack(spacing: AOMSpace.x2) {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text("Checking brightness controls").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                }
+            } else if let saved = baseline.level {
                 HStack(spacing: AOMSpace.x2) {
                     Slider(value: $draft, in: Double(path.minimum * 100)...100, step: 1) {
                         Text("Brightness for \(screen.title)")
@@ -404,8 +420,10 @@ private struct DisplayWorkspaceRow: View {
     private var brightnessHeading: some View {
         HStack(spacing: AOMSpace.x2) {
             Label("Brightness", systemImage: "sun.max").font(AOMFont.headline)
-            Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                .help(path.detail)
+            if !awaitingControls {
+                Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .help(path.detail)
+            }
         }
     }
 

@@ -16,6 +16,14 @@ public final class MonitorControls {
     private var queues: [CGDirectDisplayID: DispatchQueue] = [:]
     private let lock = NSLock()
     private var generation = 0
+    /// A missing cached level is inconclusive until this display's probe
+    /// completes. Other displays can finish and publish readiness first.
+    private var discovering = Set<CGDirectDisplayID>()
+
+    public func discoveryPending(_ id: CGDirectDisplayID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return discovering.contains(id)
+    }
 
     public init(bus: MonitorBus? = MonitorI2C()) {
         self.bus = bus
@@ -72,6 +80,7 @@ public final class MonitorControls {
         lock.lock()
         generation += 1
         let revision = generation
+        discovering = bus == nil ? [] : Set(displays)
         for control in controls.values { control.pending?.cancel() }
         controls.removeAll()
         requestedInputs.removeAll()
@@ -86,6 +95,11 @@ public final class MonitorControls {
         discovery.async {
             guard self.isCurrent(revision) else { return }
             let ports = bus.ports(for: displays)
+            self.lock.lock()
+            guard self.generation == revision else { self.lock.unlock(); return }
+            // An unmatched display has no work queued and must not wait forever.
+            self.discovering.formIntersection(ports.keys)
+            self.lock.unlock()
             let notify = {
                 DispatchQueue.main.async { if self.isCurrent(revision) { ready() } }
             }
@@ -120,6 +134,9 @@ public final class MonitorControls {
                         }
                         self.lock.unlock()
                     }
+                    self.lock.lock()
+                    if self.generation == revision { self.discovering.remove(id) }
+                    self.lock.unlock()
                     notify()
                 }
             }

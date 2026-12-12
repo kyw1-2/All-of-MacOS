@@ -1,3 +1,5 @@
+import CoreFoundation
+import CoreGraphics
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -102,6 +104,65 @@ final class DisplayWorkspaceUXTests: XCTestCase {
         XCTAssertTrue(before.needsDiscoveryRead(.software))
         XCTAssertFalse(DisplayBrightnessReading(path: .software, level: 100).needsDiscoveryRead(.software))
         XCTAssertFalse(DisplayBrightnessReading(path: .backlight, level: 44).needsDiscoveryRead(.backlight))
+    }
+
+    /// No real bus: A completes immediately; B cannot finish until A's
+    /// readiness callback has examined the otherwise-empty B cache.
+    private final class TwoPortBus: MonitorBus {
+        let releaseB = DispatchSemaphore(value: 0)
+        let secondLevel: UInt16
+
+        init(secondLevel: UInt16) { self.secondLevel = secondLevel }
+
+        func ports(for ids: [CGDirectDisplayID]) -> [CGDirectDisplayID: CFTypeRef] {
+            [1: NSNumber(value: 1), 2: NSNumber(value: 2)]
+        }
+
+        func probe(_ feature: MonitorVCP, on port: CFTypeRef) -> MonitorVCP.Reading? {
+            guard feature == .brightness, let id = port as? NSNumber else { return nil }
+            if id.intValue == 2 {
+                guard releaseB.wait(timeout: .now() + 5) == .success else { return nil }
+                return .init(current: secondLevel, maximum: 100)
+            }
+            return .init(current: 25, maximum: 100)
+        }
+
+        func send(_ packet: [UInt8], to port: CFTypeRef) -> Bool {
+            XCTFail("Discovery must not write to either display")
+            return false
+        }
+    }
+
+    func testAReadyDoesNotTurnPendingBIntoSoftwareOrDiscardItsDraft() {
+        for level: UInt16 in [50, 70] {
+            let bus = TwoPortBus(secondLevel: level)
+            let controls = MonitorControls(bus: bus)
+            let first = expectation(description: "A ready while B is pending")
+            let second = expectation(description: "B ready at \(level)")
+            let before = DisplayBrightnessReading(path: .combined, level: 55) // 50% hardware, 55% combined
+            controls.reset(displays: [1, 2, 3]) {
+                XCTAssertFalse(controls.discoveryPending(1))
+                XCTAssertFalse(controls.discoveryPending(3), "An unmatched display has no probe to wait for")
+                if controls.discoveryPending(2) {
+                    XCTAssertNil(controls.level(2, .brightness))
+                    XCTAssertEqual(before.comparison(draft: 84), "Last known 55% → Draft 84%")
+                    first.fulfill()
+                    bus.releaseB.signal()
+                } else {
+                    guard let raw = controls.level(2, .brightness) else {
+                        XCTFail("B must have its own cached value before it is ready")
+                        second.fulfill()
+                        return
+                    }
+                    let combined = MonitorCombinedBrightness.slider(hardware: raw, gain: 1)
+                    let after = DisplayBrightnessReading(path: .combined, level: before.path.percent(combined))
+                    XCTAssertEqual(after.level, level == 50 ? 55 : 73)
+                    XCTAssertEqual(after.invalidation(since: before) == nil, level == 50)
+                    second.fulfill()
+                }
+            }
+            wait(for: [first, second], timeout: 4, enforceOrder: true)
+        }
     }
 
     func testDraftNoticeSurvivesReconnectAndRejectsOldRowsEvenWhenIDsAreReused() {
