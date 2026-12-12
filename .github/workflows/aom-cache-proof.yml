@@ -1,0 +1,56 @@
+name: AOM 7.47 compiler-only cache proof
+
+# Deliberate branch pushes only. No signed job, remote cache, artifacts or PR trigger.
+on:
+  push:
+    branches:
+      - experiment/aom747-cache-proof
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    if: github.event.deleted == false && github.repository == 'kyw1-2/All-of-MacOS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require identical app and release inputs, then exercise synthetic fixtures
+        run: |
+          set -euo pipefail
+          base=e07e92807c3f247db78f39a0f2bdf17cfb605096
+          test "$(git rev-parse HEAD^)" = "$base"
+          git diff --exit-code "$base" HEAD -- . \
+            ':!.github/workflows/aom-cache-proof.yml' ':!docs/ci-cache-proof.md' \
+            ':!scripts/aom_build_cache.py' ':!scripts/test_aom_build_cache.py' ':!scripts/aom_cache_probe.py'
+          python3 -B scripts/test_aom_build_cache.py
+
+  compare:
+    needs: fixtures
+    if: github.ref_name != 'experiment/aom747-cache-proof-fixtures'
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Time a fresh release link after a validated, local compiler-only restore
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+            export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+          fi
+          xcodebuild -version
+          swift --version
+          sysctl machdep.cpu.brand_string hw.ncpu hw.memsize
+          bash scripts/ci-restore-mtimes.sh
+          python3 -B -u scripts/aom_cache_probe.py
+          git diff --exit-code -- AllOfMacOS AOMCore AOMMenuBarNative
