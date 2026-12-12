@@ -131,7 +131,6 @@ struct AutomationListRow: View, Equatable {
     var scope: String?
     let setEnabled: (Bool) -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.controlActiveState) private var activeState
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -164,11 +163,18 @@ struct AutomationListRow: View, Equatable {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         let enabled = trigger.isEnabled
+        let active = activeState != .inactive
         HStack(alignment: .top, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-            AOMAppIcon(AOMIdentity(symbol: symbol, color: AOMModule.automation.hue), size: 28, active: enabled)
+            // 7.46: the trigger is its glyph, not a coloured tile; the keys
+            // and the flow carry the rest.
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .foregroundStyle(enabled ? AOMColor.textSecondary : AOMColor.textTertiary)
+                .frame(width: AOMIcon.row + AOMSpace.x1, height: AOMIcon.row + AOMSpace.x1)
                 .padding(.top, 1)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                     if trigger.isFavorite {
@@ -212,16 +218,10 @@ struct AutomationListRow: View, Equatable {
         .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
         .padding(.vertical, AOMSpace.x2)
         .background {
+            // 7.46: a selected row is a full-row fill (the system's selection,
+            // grey while the window is inactive), never an accent border.
             if isSelected {
-                shape.fill(AOMColor.surface)
-                    .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(activeState == .inactive ? AOMColor.textTertiary : AOMColor.accent)
-                            .frame(width: 3)
-                            .padding(.vertical, AOMSpace.x2)
-                    }
-                shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.accent.opacity(0.35),
-                                   lineWidth: contrast == .increased ? 1 : 0.75)
+                shape.fill(AOMColor.selectionFill(active: active).opacity(active ? 0.22 : 0.6))
             } else if hovering {
                 shape.fill(AOMColor.rowHover)
             }
@@ -243,6 +243,10 @@ enum AOMTriggerGlyph {
         guard category == .trackpad || category == .normalMouse else { return category.iconName }
         let n = name.lowercased()
         func has(_ part: String) -> Bool { n.contains(part) }
+        // 7.46: the mouse's side buttons read as Back and Forward (macOS's
+        // own assignment for buttons 4 and 5, as UGREEN mice send them).
+        if has("button 4") { return "arrow.backward.circle" }
+        if has("button 5") { return "arrow.forward.circle" }
         if has("corner") {
             if has("top left") { return "arrow.up.left.square" }
             if has("top right") { return "arrow.up.right.square" }
