@@ -57,6 +57,12 @@ struct DisplayBrightnessReading: Equatable {
         return Self(path: path, level: path.percent(DisplayControlService.combinedBrightness(target.displayID)))
     }
 
+    /// A wake can repopulate the DDC cache without changing the route.
+    /// Native and software levels are not populated by that discovery.
+    func needsDiscoveryRead(_ discovered: DisplayBrightnessPath) -> Bool {
+        discovered == .combined || discovered != path
+    }
+
     func invalidation(since old: Self) -> String? {
         if path != old.path {
             return "Brightness control changed from \(old.path.label) to \(path.label). Draft cleared."
@@ -188,16 +194,20 @@ private struct DisplayWorkspaceRow: View {
         draft = Double(reading.level ?? 100)
     }
 
-    private func read() {
+    private func read(afterDiscovery: Bool = false) {
         guard !applying else { return }
+        if afterDiscovery {
+            guard !target.isBuiltIn, baseline.needsDiscoveryRead(.current(target)) else { return }
+        }
         guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
             mode = nil
             reset(to: DisplayBrightnessReading(path: path, level: nil))
             problem = "Display changed. Refresh and try again."
             return
         }
-        mode = DisplayControlService.currentMode(id)
+        if !afterDiscovery { mode = DisplayControlService.currentMode(id) }
         let latest = DisplayBrightnessReading.read(target)
+        if afterDiscovery && latest == baseline { return }
         if changed {
             guard let message = latest.invalidation(since: baseline) else { return }
             problem = message
@@ -271,7 +281,7 @@ private struct DisplayWorkspaceRow: View {
             read()
         }
         .onReceive(NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered)) { _ in
-            if !target.isBuiltIn && DisplayBrightnessPath.current(target) != path { read() }
+            read(afterDiscovery: true)
         }
     }
 
@@ -334,12 +344,15 @@ private struct DisplayWorkspaceRow: View {
     }
 
     private var readAgain: some View {
-        Button("Read Again") {
+        let source = "Uses macOS or AOM’s cached DDC level. It doesn’t measure the monitor’s output."
+        return Button("Read Again") {
             problem = nil
             read()
         }
         .disabled(applying)
+        .help(source)
         .accessibilityLabel("Read brightness again for \(screen.title)")
+        .accessibilityHint(source)
     }
 
     private var brightness: some View {

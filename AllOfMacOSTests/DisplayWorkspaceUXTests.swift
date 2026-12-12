@@ -90,6 +90,20 @@ final class DisplayWorkspaceUXTests: XCTestCase {
         XCTAssertNotNil(unavailable.invalidation(since: a))
     }
 
+    func testDiscoveryRechecksTheSameDDCPathAndOnlyInvalidatesChangedReadings() {
+        let before = DisplayBrightnessReading(path: .combined, level: 41)
+        let unchanged = DisplayBrightnessReading(path: .combined, level: 41)
+        let refreshed = DisplayBrightnessReading(path: .combined, level: 56)
+        XCTAssertTrue(before.needsDiscoveryRead(unchanged.path))
+        XCTAssertTrue(before.needsDiscoveryRead(refreshed.path))
+        XCTAssertNil(unchanged.invalidation(since: before))
+        XCTAssertNotNil(refreshed.invalidation(since: before))
+        XCTAssertEqual(refreshed.comparison(draft: 56), "56%")
+        XCTAssertTrue(before.needsDiscoveryRead(.software))
+        XCTAssertFalse(DisplayBrightnessReading(path: .software, level: 100).needsDiscoveryRead(.software))
+        XCTAssertFalse(DisplayBrightnessReading(path: .backlight, level: 44).needsDiscoveryRead(.backlight))
+    }
+
     func testDraftNoticeSurvivesReconnectAndRejectsOldRowsEvenWhenIDsAreReused() {
         var state = DisplayDraftState()
         state.reload(parametersChanged: true)
