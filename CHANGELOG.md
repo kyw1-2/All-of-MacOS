@@ -1,3 +1,8 @@
+## [7.53.1] - 2026-12-13 — Launcher keys typed while it opens
+
+- Characters typed while the Launcher opens go into its search field, in order, and only once the field is ready. Return, Tab and arrow keys typed in that moment are ignored, so they never run or select a result you have not seen.
+- If the search field is not ready when the Launcher appears, what was typed is discarded rather than sent anywhere else.
+
 ## [7.53.0] - 2026-12-13 — A launcher that takes typing, a lighter Workspace
 
 - The Launcher takes the keyboard as soon as its shortcut is pressed, without bringing AOM forward. Keys typed while it opens go into the search field, and it no longer closes on its own when the Mac is busy.
