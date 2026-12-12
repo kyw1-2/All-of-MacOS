@@ -366,21 +366,21 @@ struct AOMHomeView: View {
         var rows: [WorkspaceLiveItem] = []
         // The recording strip already owns the timer, Pause and Stop.
         if keepAwake.isActive {
-            rows.append(.init(id: "awake", symbol: "cup.and.saucer.fill", tint: AOMModule.focus.hue, title: "Keep Awake",
+            rows.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
                               detail: "The Mac stays awake \(keepAwake.remainingDescription ?? "")", button: "Turn Off") {
                 keepAwake.stop()
             })
         }
         if focusRunning, let session = FocusModule.sessionMinutesLeft {
             let detail = session.paused ? "Paused with \(session.minutes) min left" : "\(session.minutes) min left"
-            rows.append(.init(id: "focus", symbol: "timer", tint: AOMModule.focus.hue, title: "Focus session",
+            rows.append(.init(id: "focus", symbol: "timer", title: "Focus session",
                               detail: detail, button: "End") {
                 if FocusModule.isSessionActive { FocusModule.toggleSession() }
                 focusRunning = FocusModule.isSessionActive
             })
         }
         if micMuted {
-            rows.append(.init(id: "mic", symbol: "mic.slash.fill", tint: AOMColor.recording, title: "Microphone muted",
+            rows.append(.init(id: "mic", symbol: "mic.slash.fill", title: "Microphone muted",
                               detail: "Apps hear silence until you unmute", button: "Unmute") {
                 if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }
                 micMuted = MicMuteController.shared.isMuted
@@ -389,13 +389,13 @@ struct AOMHomeView: View {
         if clipboard.paused {
             let minutes = Int((Double(clipboard.pauseRemainingSeconds) / 60).rounded(.up))
             let detail = minutes > 0 ? "The pause ends in \(minutes) min." : "New copies aren't saved"
-            rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", tint: AOMModule.clipboard.hue, title: "Clipboard history paused",
+            rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", title: "Clipboard history paused",
                               detail: detail, button: "Resume") {
                 clipboard.resume()
             })
         }
         if suppressionPaused {
-            rows.append(.init(id: "suppression", symbol: "pause.circle.fill", tint: AOMModule.automation.hue, title: "Automations paused",
+            rows.append(.init(id: "suppression", symbol: "pause.circle.fill", title: "Automations paused",
                               detail: suppressionDescription ?? "Triggers don't run", button: "Resume") {
                 TriggerSuppression.shared.resume(); suppressionPaused = false
             })
@@ -840,8 +840,8 @@ struct AOMHomeView: View {
                                                             loading: clipboard.isLoading, storage: clipboard.storageStatus)
             let saving = savingStatus.isSaving
             AOMModuleTile(.clipboard,
-                          metric: clipboard.isLoading && count == 0 ? "…" : count.formatted(),
-                          unit: clipboard.isLoading && count == 0 ? "unlocking history" : Self.plural(count, "item"),
+                          metric: clipboard.isLoading && count == 0 ? "" : count.formatted(),
+                          unit: clipboard.isLoading && count == 0 ? nil : Self.plural(count, "item"),
                           status: savingStatus == .locked && clipboard.isLoading ? "Unlocking history"
                               : savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
                           statusTone: savingStatus.tone,
@@ -849,26 +849,7 @@ struct AOMHomeView: View {
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
-                if savingStatus == .locked {
-                    if clipboard.isLoading {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel("Unlocking clipboard history")
-                    } else {
-                        Button("Try Again") { Task { await clipboard.retrySavingNow() } }
-                            .buttonStyle(AOMSoftButtonStyle())
-                            .help("Ask macOS to unlock clipboard history again")
-                    }
-                } else if savingStatus == .unreadable {
-                    Button("Review…") { appState.selectedMainTab = .clipboard }
-                        .buttonStyle(AOMSoftButtonStyle())
-                        .help("Review storage recovery in Clipboard")
-                } else {
-                    Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused && !globalPaused },
-                                                                   set: { $0 ? clipboard.resume() : clipboard.pause() }))
-                        .disabled(globalPaused)
-                        .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
-                              : clipboard.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
-                }
+                clipboardTileControl(savingStatus, globalPaused: globalPaused)
             } menu: {
                 // The same commands as the menu bar panel's Clipboard menu.
                 AOMFeatureMenus.menuItems(AOMFeatureMenus.clipboard().filter { !globalPaused || $0.id == "clipboard.open" })
@@ -918,6 +899,40 @@ struct AOMHomeView: View {
         }
     }
 
+    /// A slow initial read must not take away the option to stop collecting.
+    /// An explicit retry can never dismiss the archive review step.
+    @ViewBuilder
+    private func clipboardTileControl(_ status: ClipboardSavingStatus, globalPaused: Bool) -> some View {
+        switch status {
+        case .locked where clipboard.isLoading:
+            clipboardProgress
+        case .locked:
+            Button("Try Again") { Task { await clipboard.retrySavingNow() } }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Ask macOS to unlock clipboard history again")
+        case .unreadable:
+            Button("Review…") { appState.selectedMainTab = .clipboard }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Review storage recovery in Clipboard")
+        default:
+            HStack(spacing: AOMSpace.x1) {
+                if status == .loading { clipboardProgress }
+                Toggle("Save clipboard history", isOn: Binding(get: { !clipboard.paused && !globalPaused },
+                                                               set: { $0 ? clipboard.resume() : clipboard.pause() }))
+                    .disabled(globalPaused)
+                    .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
+                          : clipboard.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+            }
+        }
+    }
+
+    private var clipboardProgress: some View {
+        AOMDelayedProgress(delay: .milliseconds(300)) {
+            ProgressView().controlSize(.small)
+                .accessibilityLabel("Unlocking clipboard history")
+        }
+    }
+
     private func openAudio() {
         UserDefaults.standard.set("Mixer", forKey: "AOMAudioWorkspaceSection")
         appState.selectedMainTab = .audio
@@ -963,7 +978,6 @@ struct AOMHomeView: View {
                                     help: command.label, pinned: true) {
             if command.canRun { run(trigger) } else { open(trigger) }
         }
-        .aomObjectCard(radius: AOMRadius.object)
         .contextMenu {
             if command.canRun { Button("Run") { run(trigger) } }
             Button("Open in Automation") { open(trigger) }
@@ -1120,8 +1134,12 @@ struct AOMHomeView: View {
             AOMCardLink("View All") { appState.selectedMainTab = .insights }
         }) {
             if events.isEmpty {
-                WorkspaceEmptyCard(symbol: "clock.arrow.circlepath", title: "No activity yet",
-                                   message: "Automations you run, captures and copies appear here.")
+                AOMEmptyState("Start with a tool", systemImage: "clock.arrow.circlepath",
+                              message: "Runs, captures and copies appear here.") {
+                    Button("Browse All Tools") { showsOverview = false }
+                        .buttonStyle(AOMSoftButtonStyle())
+                }
+                .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
@@ -1497,7 +1515,7 @@ private struct WorkspaceQuickAction: View {
             // 7.40.2: two lines before the name is cut ("Capture Win…"), and
             // the name wins the room over its shortcut.
             Text(title)
-                .font(AOMFont.body.weight(.medium))
+                .font(pinned ? AOMFont.headline : AOMFont.body.weight(.medium))
                 .foregroundStyle(titleColor)
                 .lineLimit(2)
                 .truncationMode(.tail)
@@ -1515,7 +1533,7 @@ private struct WorkspaceQuickAction: View {
                 AOMKeycap(text: keys)
             }
         }
-        .padding(.horizontal, pinned ? AOMSpace.rowInset + AOMSpace.x1 : AOMSpace.rowInset)
+        .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.rowPadding)
         .frame(minHeight: pinned ? AOMSize.rowDetail : AOMSize.rowStandard)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1526,7 +1544,7 @@ private struct WorkspaceQuickAction: View {
         Button(action: action) {
             row
         }
-        .buttonStyle(AOMRowButtonStyle(radius: pinned ? AOMRadius.object : AOMRadius.well))
+        .buttonStyle(AOMRowButtonStyle())
         .help(tooltip)
         .accessibilityLabel(actionLabel)
         .accessibilityHint(keys.map { "Shortcut \($0)" } ?? "")

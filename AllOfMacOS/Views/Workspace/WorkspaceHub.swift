@@ -40,15 +40,8 @@ struct WorkspaceStatusLine<Action: View>: View {
     }
 
     private var status: some View {
-        HStack(spacing: AOMSpace.x1) {
-            Circle().fill(state.tone.color)
-                .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                .accessibilityHidden(true)
-            Text(state.sentence)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
-                .accessibilityAddTraits(.isHeader)
-        }
+        AOMStatusPill(state.sentence, tone: state.tone)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func description(_ text: String) -> some View {
@@ -67,7 +60,7 @@ struct WorkspaceDestinationKey: View {
         Button(action: action) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: symbol)
-                    .frame(width: AOMIcon.row)
+                    .frame(width: AOMIcon.identityRow)
                     .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(2)
@@ -92,53 +85,25 @@ struct WorkspaceDestinationKey: View {
 struct WorkspaceLiveItem: Identifiable {
     let id: String
     let symbol: String
-    let tint: Color
     let title: String
     let detail: String
     let button: String
     let run: () -> Void
 }
 
-/// Live rows in one soft group: the symbol in its tool's hue, the name and
-/// its state on one line, and the one button that ends or resumes it.
+/// Use the same 38 pt row, glyph alignment and wrapping as Settings. Keep
+/// the actual end/resume action a separate, explicitly named button.
 struct WorkspaceLiveRows: View {
     let items: [WorkspaceLiveItem]
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: AOMSpace.x3) {
-                    Image(systemName: item.symbol)
-                        .font(AOMFont.body)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(item.tint)
-                        .frame(width: AOMIcon.identityRow)
-                        .accessibilityHidden(true)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: AOMSpace.x2) {
-                            Text(item.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).fixedSize()
-                            Text(item.detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                                .lineLimit(1).fixedSize()
-                        }
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(item.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
-                            Text(item.detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(2)
-                        }
-                    }
-                    Spacer(minLength: AOMSpace.x2)
+            ForEach(items) { item in
+                AOMSettingRow(item.title, detail: item.detail, symbol: item.symbol, showsDivider: false) {
                     Button(item.button, action: item.run)
                         .accessibilityLabel("\(item.button): \(item.title)")
                         .buttonStyle(AOMSoftButtonStyle())
-                        .controlSize(.small)
-                        .fixedSize()
                 }
-                .padding(.horizontal, AOMSpace.rowInset + AOMSpace.x0_5)
-                .padding(.vertical, AOMSpace.x1)
-                .frame(minHeight: AOMSize.rowDetail)
-                .overlay(alignment: .top) {
-                    if index > 0 { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
-                }
-                .accessibilityElement(children: .contain)
             }
         }
         .aomCard(padding: 0)

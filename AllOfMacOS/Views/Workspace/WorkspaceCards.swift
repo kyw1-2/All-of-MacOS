@@ -396,35 +396,6 @@ struct WorkspaceActivityRow: View {
     }
 }
 
-/// An empty card's content (design-3.3.6 b.9): a hierarchical glyph, a
-/// Headline and one Body sentence, centred in the space the card has.
-struct WorkspaceEmptyCard: View {
-    let symbol: String
-    let title: String
-    let message: String
-
-    var body: some View {
-        VStack(spacing: AOMSpace.x2) {
-            Image(systemName: symbol)
-                .font(.system(size: AOMIcon.tileGlyph + AOMSpace.x2))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AOMColor.textSecondary)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
-            Text(message)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(AOMSpace.cardPadding)
-        .frame(maxWidth: .infinity, minHeight: 160)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 // MARK: - Today
 
 /// One day of AOM activity for the Today card and its chart.
