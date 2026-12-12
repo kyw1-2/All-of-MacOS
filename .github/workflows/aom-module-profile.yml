@@ -1,0 +1,57 @@
+name: AOM 7.49 unsigned module comparison
+
+# This file is experimental and not on main. Only creation of one of these
+# exact refs opts in. Publishing the working branch itself costs no Mac job.
+on:
+  push:
+    branches:
+      - experiment/dot-749-module-profile-1212
+      - experiment/dot-749-module-clean
+      - experiment/dot-749-module-reverse
+      - experiment/dot-749-module-warm-debug
+      - experiment/dot-749-module-warm-release
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: github.repository == 'kyw1-2/All-of-MacOS' && github.event.created == true && github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify both immutable source revisions and parser fixtures
+        run: |
+          python3 -B -c 'from scripts.aom_module_profile import guard; print(guard())'
+          python3 -B scripts/test_aom_module_profile.py
+          git diff --check 5700abec530896badf89a1e9369380916f3b9e4a HEAD
+
+  compare:
+    needs: preflight
+    if: github.ref_name != 'experiment/dot-749-module-profile-1212'
+    concurrency:
+      group: aom-749-module-profile
+      cancel-in-progress: false
+    runs-on: xcode-27
+    timeout-minutes: ${{ github.ref_name == 'experiment/dot-749-module-warm-release' && 230 || 100 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare exact source trees on this single Mac
+        run: python3 -B -u scripts/aom_module_profile.py
+      - name: Keep only structured measurements, never products or compiler logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-phase-timing-${{ github.run_id }}
+          path: report/*.json
+          if-no-files-found: ignore
+          retention-days: 7
