@@ -651,8 +651,44 @@ final class CaptureHistory: ObservableObject {
         return true
     }
 
+    /// A preview can outlive the history row. An asynchronous export belongs
+    /// to the precise pixels and file association shown when it started.
+    struct ExportTarget {
+        fileprivate let entry: CaptureHistoryEntry
+        fileprivate let revision: Int
+        fileprivate let file: URL?
+        fileprivate let wasStored: Bool
+    }
+
+    func exportTarget(for entry: CaptureHistoryEntry) -> ExportTarget {
+        ExportTarget(entry: entry, revision: entry.imageRevision, file: entry.fileURL,
+                     wasStored: entries.contains { $0.id == entry.id })
+    }
+
+    /// The file has already been written. Never remove it, overwrite a newer
+    /// association, or reinsert a row removed while the encoder was working.
+    @discardableResult
+    func attachFile(_ url: URL, ifCurrent target: ExportTarget) -> Bool {
+        let entry = target.entry
+        guard entry.imageRevision == target.revision, entry.fileURL == target.file else { return false }
+        let stored = entries.first { $0.id == entry.id }
+        if target.wasStored {
+            guard stored === entry else { return false }
+            attachFile(url, to: entry.id)
+        } else {
+            // History can be disabled; a standalone preview is still saveable.
+            guard stored == nil else { return false }
+            entry.fileURL = url
+        }
+        return true
+    }
+
     func attachFile(_ url: URL, to id: UUID) {
-        entries.first { $0.id == id }?.fileURL = url
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        // Entries are classes. Publishing the array does not observe a change
+        // to a member, and the asynchronous index receipt can arrive much later.
+        objectWillChange.send()
+        entry.fileURL = url
         persistIndex()
     }
 

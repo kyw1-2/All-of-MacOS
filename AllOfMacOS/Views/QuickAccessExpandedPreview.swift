@@ -262,8 +262,21 @@ enum CapturePreviewActions {
         }
     }
 
-    /// `completion(true)` once the capture is on disk; `false` when the
-    /// user cancelled the panel or the write failed. Runs exactly once.
+    /// A stale export is still a real file. Leave the preview open and tell
+    /// the user what happened instead of showing the newer edit as saved.
+    private static func finishImageExport(_ url: URL, target: CaptureHistory.ExportTarget,
+                                          completion: (Bool) -> Void) {
+        guard CaptureHistory.shared.attachFile(url, ifCurrent: target) else {
+            GestureHUD.shared.show(title: "Copy Saved", detail: "Saved \(url.lastPathComponent). The capture changed; history was left alone.")
+            completion(false)
+            return
+        }
+        GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
+        completion(true)
+    }
+
+    /// Completion is true only for the current capture. Cancellation, a
+    /// failed write or a stale export leaves the surface open. Runs once.
     static func save(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
         let prompt = QuickAccessPolicy.shouldPromptSave(
             asksForName: CaptureSettings.asksForNameAfterCapture,
@@ -290,12 +303,11 @@ enum CapturePreviewActions {
         // F-04B: write the never-saved capture off the main thread, then run
         // the caller's completion exactly once on every path.
         let capture = result(entry)
+        let target = CaptureHistory.shared.exportTarget(for: entry)
         Task { @MainActor in
             do {
                 let url = try await ScreenCaptureService.shared.writeToDiskAsync(capture)
-                CaptureHistory.shared.attachFile(url, to: entry.id)
-                GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
-                completion(true)
+                finishImageExport(url, target: target, completion: completion)
             } catch {
                 GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
                 completion(false)
@@ -340,18 +352,16 @@ enum CapturePreviewActions {
                 }
                 return
             }
-            // F-04D: snapshot the pixels, format and entry id on the main actor,
+            // F-04D: snapshot the pixels, format and export target on the main actor,
             // then encode and atomically write to the panel's URL off it. The
             // completion runs exactly once, after the write resolves.
             let capture = result(entry)
             let format = CaptureSettings.format
-            let entryID = entry.id
+            let target = CaptureHistory.shared.exportTarget(for: entry)
             Task { @MainActor in
                 do {
                     try await ScreenCaptureService.shared.writeToURLAsync(capture, to: destination, format: format)
-                    CaptureHistory.shared.attachFile(destination, to: entryID)
-                    GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
-                    completion(true)
+                    finishImageExport(destination, target: target, completion: completion)
                 } catch {
                     GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
                     completion(false)
