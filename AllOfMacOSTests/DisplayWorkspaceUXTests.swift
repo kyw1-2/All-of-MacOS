@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Pure UI policy tests: no physical displays or screen capture are involved.
@@ -19,5 +20,96 @@ final class DisplayWorkspaceUXTests: XCTestCase {
         XCTAssertNil(DisplayBrightnessPath.backlight.percent(nil))
         XCTAssertNil(DisplayBrightnessPath.combined.percent(.nan))
         XCTAssertNil(DisplayBrightnessPath.software.percent(.infinity))
+    }
+
+    private func display(_ id: UInt32, _ rect: CGRect, main: Bool = false, mirrored: Bool = false) -> DisplayWorkspaceScreen {
+        let target = DisplayTarget(id: "test-\(id)", displayID: id, name: "Studio Display", isBuiltIn: false)
+        return DisplayWorkspaceScreen(target: target, number: Int(id), bounds: rect, isMain: main, mirrored: mirrored)
+    }
+
+    func testMapUsesQuartzCoordinatesWithoutFlippingTopOrClippingNegativeOrigins() throws {
+        let main = display(1, CGRect(x: 0, y: 0, width: 1400, height: 900), main: true)
+        let portrait = display(2, CGRect(x: -900, y: -500, width: 900, height: 1400))
+        let top = display(3, CGRect(x: 0, y: -900, width: 1400, height: 900))
+        let size = CGSize(width: 500, height: 124)
+        let frames = try XCTUnwrap(DisplayWorkspaceScreen.layout([main, portrait, top], in: size))
+        XCTAssertEqual(frames.count, 3)
+        XCTAssertLessThan(frames[1].maxX, frames[0].minX)
+        XCTAssertLessThan(frames[2].maxY, frames[0].minY)
+        XCTAssertEqual(frames[2].midX, frames[0].midX, accuracy: 0.001)
+        XCTAssertEqual(frames[2].height, frames[0].height, accuracy: 0.001)
+        XCTAssertGreaterThan(frames[1].height, frames[1].width)
+        XCTAssertTrue(frames.allSatisfy { CGRect(origin: .zero, size: size).contains($0) })
+        XCTAssertEqual(portrait.location(relativeTo: main), "left of main display")
+        XCTAssertEqual(top.location(relativeTo: main), "above main display")
+    }
+
+    func testMapNeverOffersOverlappingOrUnusableTargets() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let main = display(1, bounds, main: true, mirrored: true)
+        let mirror = display(2, bounds, mirrored: true)
+        let external = display(3, bounds.offsetBy(dx: 1000, dy: 0))
+        let size = CGSize(width: 360, height: 124)
+        XCTAssertNil(DisplayWorkspaceScreen.summary([]))
+        XCTAssertEqual(DisplayWorkspaceScreen.summary([main]), "1 active, mirroring on")
+        XCTAssertEqual(DisplayWorkspaceScreen.summary([external]), "1 active")
+        XCTAssertEqual(DisplayWorkspaceScreen.summary([external, display(4, .zero)]), "2 active")
+        XCTAssertEqual(main.location(relativeTo: main), "Main, mirroring")
+        XCTAssertEqual(mirror.location(relativeTo: main), "Mirroring")
+        XCTAssertNil(DisplayWorkspaceScreen.layout([main], in: size))
+        XCTAssertNil(DisplayWorkspaceScreen.layout([main, mirror], in: size))
+        XCTAssertNil(DisplayWorkspaceScreen.layout([main, display(4, .zero)], in: size))
+        XCTAssertNil(DisplayWorkspaceScreen.layout([main, display(4, .infinite)], in: size))
+        XCTAssertNil(DisplayWorkspaceScreen.layout([main, external], in: CGSize(width: 34, height: 28)))
+        XCTAssertNotNil(DisplayWorkspaceScreen.layout([main, external], in: size))
+    }
+
+    func testSelectingOneOfTwoIdenticalNamesDoesNotRenumberOrChangeTheMainDisplay() {
+        let a = display(1, CGRect(x: 0, y: 0, width: 100, height: 100), main: true)
+        let b = display(2, CGRect(x: 100, y: 0, width: 100, height: 100))
+        let shown = DisplayWorkspaceScreen.showingFirst(2, in: [a, b])
+        XCTAssertEqual(DisplayWorkspaceScreen.summary(shown), "2 active, extended desktop")
+        XCTAssertEqual(shown.map(\.id), [2, 1])
+        XCTAssertEqual(shown.map(\.title), ["2. Studio Display", "1. Studio Display"])
+        XCTAssertEqual(shown.filter(\.isMain).map(\.id), [1])
+        XCTAssertEqual(DisplayWorkspaceScreen.showingFirst(99, in: [a, b]).map(\.id), [1, 2])
+    }
+
+    func testAnEqualNumberOnANewBrightnessPathIsNotTheSameSetting() throws {
+        let a = DisplayBrightnessReading(path: .combined, level: 65)
+        let b = DisplayBrightnessReading(path: .software, level: 65)
+        let notice = try XCTUnwrap(b.invalidation(since: a))
+        XCTAssertTrue(notice.contains(a.path.label))
+        XCTAssertTrue(notice.contains(b.path.label))
+        XCTAssertNil(a.invalidation(since: a))
+        XCTAssertNotNil(DisplayBrightnessReading(path: .combined, level: 66).invalidation(since: a))
+        XCTAssertEqual(a.comparison(draft: 65), "65%")
+        XCTAssertEqual(a.comparison(draft: 80), "Last known 65% → Draft 80%")
+        let unavailable = DisplayBrightnessReading(path: .combined, level: nil)
+        XCTAssertNil(unavailable.comparison(draft: 100))
+        XCTAssertNotNil(unavailable.invalidation(since: a))
+    }
+
+    func testDraftNoticeSurvivesReconnectAndRejectsOldRowsEvenWhenIDsAreReused() {
+        var state = DisplayDraftState()
+        state.reload(parametersChanged: true)
+        XCTAssertFalse(state.cleared)
+        let old = state.generation
+        state.mark(10, edited: true, generation: old)
+        state.mark(20, edited: true, generation: old)
+        state.mark(10, edited: false, generation: old)
+        XCTAssertTrue(state.hasEdits)
+        state.reload(parametersChanged: true)
+        state.reload(parametersChanged: true)
+        XCTAssertTrue(state.cleared)
+        XCTAssertFalse(state.hasEdits)
+        state.mark(20, edited: true, generation: old)
+        XCTAssertFalse(state.hasEdits)
+        state.mark(20, edited: true, generation: state.generation)
+        state.mark(20, edited: false, generation: old)
+        XCTAssertTrue(state.hasEdits)
+        state.reload(parametersChanged: false)
+        XCTAssertFalse(state.cleared)
+        XCTAssertFalse(state.hasEdits)
     }
 }

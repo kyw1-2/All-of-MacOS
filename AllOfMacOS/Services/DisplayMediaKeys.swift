@@ -11,6 +11,9 @@ import CoreAudio
 @MainActor
 final class DisplayMediaKeys: NSObject {
     static let shared = DisplayMediaKeys()
+    /// A probe has populated the existing DDC cache. Views can recheck
+    /// their brightness path without starting another scan or polling.
+    static let controlsDiscovered = Notification.Name("AOM.DisplayControlsDiscovered")
     private let preference = "aom.externalDisplayMediaKeys"
     var enabled: Bool { UserDefaults.standard.bool(forKey: preference) }
     private var displays: [DisplayTarget] = []
@@ -73,6 +76,7 @@ final class DisplayMediaKeys: NSObject {
         MonitorControls.shared.reset(displays: next.map(\.displayID)) { [weak self] in
             self?.updateOutput()
             self?.updateTap()
+            NotificationCenter.default.post(name: DisplayMediaKeys.controlsDiscovered, object: nil)
         }
         updateTap()
     }

@@ -46,61 +46,163 @@ enum DisplayBrightnessPath: Equatable {
     }
 }
 
+/// This is AOM's last known level, not a promise of a new DDC hardware
+/// read-back. A changed control path invalidates even a numerically equal draft.
+struct DisplayBrightnessReading: Equatable {
+    let path: DisplayBrightnessPath
+    let level: Int?
+
+    static func read(_ target: DisplayTarget) -> Self {
+        let path = DisplayBrightnessPath.current(target)
+        return Self(path: path, level: path.percent(DisplayControlService.combinedBrightness(target.displayID)))
+    }
+
+    func invalidation(since old: Self) -> String? {
+        if path != old.path {
+            return "Brightness control changed from \(old.path.label) to \(path.label). Draft cleared."
+        }
+        if level != old.level {
+            if level == nil { return "Brightness unavailable. Draft cleared. Check the connection." }
+            return "Brightness changed elsewhere. Draft cleared. Review the level and try again."
+        }
+        return nil
+    }
+
+    func comparison(draft: Int) -> String? {
+        guard let level else { return nil }
+        return level == draft ? "\(level)%" : "Last known \(level)% → Draft \(draft)%"
+    }
+}
+
+/// Track only unapplied edits. A late callback from a removed row must not
+/// mark a replacement display dirty when macOS reuses a display ID.
+struct DisplayDraftState {
+    private(set) var generation = UUID()
+    private var edited = Set<CGDirectDisplayID>()
+    var cleared = false
+
+    var hasEdits: Bool { !edited.isEmpty }
+
+    mutating func mark(_ id: CGDirectDisplayID, edited value: Bool, generation revision: UUID) {
+        guard generation == revision else { return }
+        if value { edited.insert(id) } else { edited.remove(id) }
+    }
+
+    mutating func reload(parametersChanged: Bool) {
+        // A reconnect can send several notifications in quick succession.
+        cleared = parametersChanged && (cleared || hasEdits)
+        edited.removeAll()
+        generation = UUID()
+    }
+}
+
 struct DisplayWorkspace: View {
     @ObservedObject private var preview = DisplayPreview.shared
-    @State private var screens = DisplayControlService.displays()
-    @State private var generation = UUID()
+    @State private var screens: [DisplayWorkspaceScreen]?
+    @State private var first: CGDirectDisplayID?
+    @State private var drafts = DisplayDraftState()
+    @State private var confirmRefresh = false
 
-    private func reload() {
-        screens = DisplayControlService.displays()
-        generation = UUID()
+    private func reload(parametersChanged: Bool = false) {
+        confirmRefresh = false
+        drafts.reload(parametersChanged: parametersChanged)
+        screens = DisplayWorkspaceScreen.read()
+        first = nil
         preview.checkSource()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("Connected Displays", detail: "\(screens.count) active") {
-                Button { reload() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .controlSize(.small)
-                    .help("Read connected displays again and discard brightness drafts")
-            }
-            if screens.isEmpty {
-                AOMInlineEmpty(symbol: "display", message: "Reconnect your display, then refresh.")
-            }
-            if let issue = preview.issue {
-                Label(issue, systemImage: "exclamationmark.triangle")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(screens, id: \.displayID) { screen in
-                DisplayWorkspaceRow(target: screen, preview: preview,
-                                    previewName: screens.first { $0.displayID == preview.source }?.name)
-                    .id(generation.uuidString + screen.id + String(screen.displayID))
+            if let screens {
+                AOMSectionTitle("Connected Displays", detail: DisplayWorkspaceScreen.summary(screens)) {
+                    Button {
+                        if drafts.hasEdits { confirmRefresh = true } else { reload() }
+                    } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                        .controlSize(.small)
+                        .help("Read connected displays again and discard brightness drafts")
+                }
+                .confirmationDialog("Discard brightness drafts?", isPresented: $confirmRefresh) {
+                    Button("Discard and Refresh", role: .destructive) { reload() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Refreshing clears unsaved brightness changes on all displays.")
+                }
+                if screens.isEmpty {
+                    AOMInlineEmpty(symbol: "display", message: "Reconnect your display, then refresh.")
+                }
+                if drafts.cleared {
+                    HStack {
+                        Label("Display setup changed. Unapplied brightness drafts were cleared.", systemImage: "info.circle")
+                            .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: AOMSpace.x1)
+                        Button("Dismiss") { drafts.cleared = false }
+                    }
+                }
+                if let issue = preview.issue {
+                    Label(issue, systemImage: "exclamationmark.triangle")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let ordered = DisplayWorkspaceScreen.showingFirst(first, in: screens)
+                if screens.count > 1, let top = ordered.first {
+                    DisplayArrangementNavigator(screens: screens, first: top.id) { first = $0 }
+                }
+                let revision = drafts.generation
+                ForEach(ordered) { screen in
+                    DisplayWorkspaceRow(screen: screen, preview: preview,
+                                        previewName: screens.first { $0.id == preview.source }?.title) { edited in
+                        drafts.mark(screen.id, edited: edited, generation: revision)
+                    }
+                    .id(revision.uuidString + screen.target.id + String(screen.id))
+                }
+            } else {
+                ProgressView().controlSize(.small).accessibilityLabel("Reading displays")
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in reload() }
+        .onAppear { if screens == nil { reload() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            reload(parametersChanged: true)
+        }
     }
 }
 
 private struct DisplayWorkspaceRow: View {
-    let target: DisplayTarget
+    let screen: DisplayWorkspaceScreen
     @ObservedObject var preview: DisplayPreview
     let previewName: String?
+    let onEdit: (Bool) -> Void
     @State private var mode: DisplayModeOption?
-    @State private var path = DisplayBrightnessPath.backlight
-    @State private var saved: Int?
+    @State private var baseline = DisplayBrightnessReading(path: .backlight, level: nil)
     @State private var draft: Double = 100
     @State private var applying = false
     @State private var problem: String?
+    private var target: DisplayTarget { screen.target }
     private var id: CGDirectDisplayID { target.displayID }
+    private var path: DisplayBrightnessPath { baseline.path }
     private var percent: Int { Int(draft.rounded()) }
-    private var changed: Bool { saved.map { $0 != percent } ?? false }
+    private var changed: Bool { baseline.level.map { $0 != percent } ?? false }
+
+    private func reset(to reading: DisplayBrightnessReading) {
+        baseline = reading
+        draft = Double(reading.level ?? 100)
+    }
 
     private func read() {
+        guard !applying else { return }
+        guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else {
+            mode = nil
+            reset(to: DisplayBrightnessReading(path: path, level: nil))
+            problem = "Display changed. Refresh and try again."
+            return
+        }
         mode = DisplayControlService.currentMode(id)
-        path = .current(target)
-        saved = path.percent(DisplayControlService.combinedBrightness(id))
-        draft = Double(saved ?? 100)
+        let latest = DisplayBrightnessReading.read(target)
+        if changed {
+            guard let message = latest.invalidation(since: baseline) else { return }
+            problem = message
+        }
+        reset(to: latest)
     }
 
     private func apply() {
@@ -109,10 +211,10 @@ private struct DisplayWorkspaceRow: View {
             problem = "Display changed. Refresh and try again."
             return
         }
-        guard DisplayBrightnessPath.current(target) == path,
-              path.percent(DisplayControlService.combinedBrightness(id)) == saved else {
-            read()
-            problem = "Brightness changed elsewhere. Review the level and try again."
+        let latest = DisplayBrightnessReading.read(target)
+        if let message = latest.invalidation(since: baseline) {
+            reset(to: latest)
+            problem = message
             return
         }
         applying = true
@@ -120,9 +222,14 @@ private struct DisplayWorkspaceRow: View {
         DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { ok in
             DispatchQueue.main.async {
                 applying = false
-                guard DisplayControlService.displayUUID(id) == target.id else { return }
-                read()
-                if !ok { problem = "Couldn’t apply brightness. Check the connection and refresh." }
+                guard DisplayControlService.displayUUID(id) == target.id, CGDisplayIsActive(id) != 0 else { return }
+                let result = DisplayBrightnessReading.read(target)
+                reset(to: result)
+                if result.path != latest.path {
+                    problem = "Brightness control changed from \(latest.path.label) to \(result.path.label). Check the level."
+                } else if !ok {
+                    problem = "Couldn’t apply brightness. Check the connection and read the level again."
+                }
             }
         }
     }
@@ -143,9 +250,13 @@ private struct DisplayWorkspaceRow: View {
             Divider()
             brightness
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: AOMSpace.x2) {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: AOMSpace.x1)
+                    readAgain
+                }
             }
             Divider()
             livePreview
@@ -155,32 +266,56 @@ private struct DisplayWorkspaceRow: View {
         .padding(AOMSpace.x3)
         .aomObjectCard()
         .onAppear { read() }
+        .onChange(of: changed && !applying) { _, edited in onEdit(edited) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if !changed && !applying { read() }
+            read()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered)) { _ in
+            if !target.isBuiltIn && DisplayBrightnessPath.current(target) != path { read() }
         }
     }
 
     private var header: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Image(systemName: target.isBuiltIn ? "laptopcomputer" : "display")
-                .font(AOMFont.hero).accessibilityHidden(true)
-            Text(target.name).font(AOMFont.pageStatus)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if id == CGMainDisplayID() {
-                AOMStatusPill("Main", symbol: "star.fill")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) {
+                displayName
+                displayStatus
+                Spacer(minLength: AOMSpace.x1)
+                displayControls
             }
-            Spacer(minLength: AOMSpace.x1)
-            Button {
-                DisplayMenu.present(target)
-                if !changed && !applying { read() }
-            } label: {
-                Label("Display Controls", systemImage: "slider.horizontal.3")
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                displayName
+                HStack(spacing: AOMSpace.x2) {
+                    displayStatus
+                    Spacer(minLength: AOMSpace.x1)
+                    displayControls
+                }
             }
-            .fixedSize()
-            .accessibilityLabel("Display controls for \(target.name)")
-            .help("Resolution, refresh rate and monitor controls for \(target.name)")
         }
+    }
+
+    private var displayName: some View {
+        Label(screen.title, systemImage: target.isBuiltIn ? "laptopcomputer" : "display")
+            .font(AOMFont.pageStatus)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var displayStatus: some View {
+        if screen.isMain { AOMStatusPill("Main", symbol: "star.fill") }
+        if screen.mirrored { AOMStatusPill("Mirroring", symbol: "rectangle.on.rectangle") }
+    }
+
+    private var displayControls: some View {
+        Button {
+            DisplayMenu.present(target)
+            read()
+        } label: {
+            Label("Display Controls", systemImage: "slider.horizontal.3")
+        }
+        .fixedSize()
+        .accessibilityLabel("Display controls for \(screen.title)")
+        .help("Resolution, refresh rate and monitor controls for \(screen.title)")
     }
 
     @ViewBuilder
@@ -198,29 +333,36 @@ private struct DisplayWorkspaceRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var readAgain: some View {
+        Button("Read Again") {
+            problem = nil
+            read()
+        }
+        .disabled(applying)
+        .accessibilityLabel("Read brightness again for \(screen.title)")
+    }
+
     private var brightness: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x2) {
-                Label("Brightness", systemImage: "sun.max").font(AOMFont.headline)
-                Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .help(path.detail)
-                Spacer(minLength: AOMSpace.x1)
-                if let saved {
-                    if changed {
-                        Text("From \(saved)%").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                        Image(systemName: "arrow.right").accessibilityHidden(true)
-                    }
-                    Text("\(percent)%").font(AOMFont.metric)
-                        .accessibilityLabel(changed ? "Draft \(percent) percent" : "\(percent) percent")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    brightnessHeading
+                    Spacer(minLength: AOMSpace.x1)
+                    comparison
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    brightnessHeading
+                    comparison
                 }
             }
-            if let saved {
+            if let saved = baseline.level {
                 HStack(spacing: AOMSpace.x2) {
                     Slider(value: $draft, in: Double(path.minimum * 100)...100, step: 1) {
-                        Text("Brightness for \(target.name)")
+                        Text("Brightness for \(screen.title)")
                     }
                     .labelsHidden()
-                    .accessibilityValue("\(percent) percent")
+                    .accessibilityLabel("Brightness for \(screen.title), \(path.label)")
+                    .accessibilityValue(changed ? "Draft \(percent) percent, last known \(saved) percent" : "\(percent) percent")
                     .accessibilityHint("Choose Apply to change the display.")
                     .disabled(applying)
                     if applying {
@@ -228,18 +370,37 @@ private struct DisplayWorkspaceRow: View {
                     } else {
                         Button("Revert") { draft = Double(saved); problem = nil }
                             .disabled(!changed)
-                            .accessibilityLabel("Revert brightness draft for \(target.name)")
+                            .accessibilityLabel("Revert brightness draft for \(screen.title)")
                         Button("Apply", action: apply).disabled(!changed)
-                            .accessibilityLabel("Apply \(percent) percent brightness to \(target.name)")
+                            .accessibilityLabel("Apply \(percent) percent brightness to \(screen.title)")
                     }
                 }
                 if path != .backlight {
                     Text(path.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
-            } else {
-                Text("Couldn’t read the backlight. Refresh to try again.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+            } else if problem == nil {
+                HStack {
+                    Text("Couldn’t read the backlight.")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                    readAgain
+                }
             }
+        }
+    }
+
+    private var brightnessHeading: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Label("Brightness", systemImage: "sun.max").font(AOMFont.headline)
+            Text(path.label).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                .help(path.detail)
+        }
+    }
+
+    @ViewBuilder private var comparison: some View {
+        if let value = baseline.comparison(draft: percent) {
+            Text(value).font(AOMFont.metric)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
         }
     }
 
@@ -263,8 +424,8 @@ private struct DisplayWorkspaceRow: View {
             } else if preview.source == nil {
                 Button("Start Preview") { preview.start(target) }
                     .fixedSize()
-                    .accessibilityLabel("Start preview of \(target.name)")
-                    .help("Preview \(target.name). Requires Screen Recording permission.")
+                    .accessibilityLabel("Start preview of \(screen.title)")
+                    .help("Preview \(screen.title). Requires Screen Recording permission.")
             }
         }
     }
