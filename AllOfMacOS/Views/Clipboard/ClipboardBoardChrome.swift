@@ -14,6 +14,27 @@ import SwiftUI
 /// lock label, never a title derived from its value.
 @MainActor
 enum ClipboardCardTitle {
+    /// Emphasise only positive, literal words in the *displayed* row label.
+    /// Parse once per list, not once for every clip. A semantic search has
+    /// no literal match to promise; a concealed value never reaches this path.
+    static func highlightTerms(_ query: String) -> [String] {
+        guard !query.isEmpty, !ClipboardPanelState.asksForMeaning(query) else { return [] }
+        return ClipboardSearchQuery(query).highlightValues
+    }
+
+    static func list(_ entry: ClipboardEntry, matching terms: [String]) -> AttributedString {
+        let title = ClipboardSecretDisplay.title(entry)
+        var result = AttributedString(title)
+        guard !terms.isEmpty, !ClipboardSecretDisplay.conceals(entry) else { return result }
+        for word in terms {
+            guard let range = title.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]),
+                  !range.isEmpty, let start = AttributedString.Index(range.lowerBound, within: result),
+                  let end = AttributedString.Index(range.upperBound, within: result) else { continue }
+            result[start..<end].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return result
+    }
+
     static func header(_ entry: ClipboardEntry, concealed: Bool) -> String {
         if concealed { return ClipboardSecretDisplay.rowLabel }
         if let text = entry.text {
@@ -385,12 +406,12 @@ struct ClipboardFilterMenus: View {
                 .pickerStyle(.inline)
             }
             if narrowed {
-                Button("Clear", action: onClear)
+                Button("Clear Filters", action: onClear)
                     .buttonStyle(.plain)
                     .font(AOMFont.callout.weight(.medium))
                     .foregroundStyle(AOMColor.accent)
                     .padding(.leading, AOMSpace.x1)
-                    .help("Clear the search and filters, keeping the pinboard")
+                    .help("Remove type, app and date filters without changing the search or pinboard")
             }
         }
         .fixedSize()

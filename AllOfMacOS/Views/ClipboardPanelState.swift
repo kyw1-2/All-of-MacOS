@@ -42,12 +42,40 @@ final class ClipboardPanelState: ObservableObject {
     @Published var board: UUID?
     @Published var recentDays = 0
 
-    /// A board is a location. Clearing the search within it must keep it open.
+    /// Toolbar filters are a layer on top of the query. Even a typed
+    /// type:, from: or board: term belongs to the user's search, not that layer.
+    var hasFacetFilters: Bool { kind != nil || source != nil || recentDays != 0 }
+
+    enum SearchRelief: Equatable {
+        case filters, search
+        var title: String { self == .filters ? "Clear Filters" : "Clear Search" }
+        var explanation: String {
+            self == .filters ? "Remove type, app and date filters. Keep your search."
+                : "Try different words or clear the search."
+        }
+    }
+
+    /// Removing the narrower layer first never throws away a typed query.
+    var searchRelief: SearchRelief? {
+        if hasFacetFilters { return .filters }
+        return query.isEmpty ? nil : .search
+    }
+
+    func clear(_ layer: SearchRelief) {
+        switch layer {
+        case .filters:
+            kind = nil
+            source = nil
+            recentDays = 0
+        case .search:
+            query = ""
+        }
+    }
+
+    /// Programmatic full reset; a board is a location, not a filter.
     func clearLibraryFilters() {
-        query = ""
-        kind = nil
-        source = nil
-        recentDays = 0
+        clear(.search)
+        clear(.filters)
     }
 
     @Published var selected = Set<UUID>()
@@ -319,6 +347,9 @@ final class ClipboardPanelState: ObservableObject {
     /// key handler. An obsolete search cannot restore its results/selection.
     func displayedResults(in store: ClipboardStore) -> [ClipboardEntry] {
         let key = resultsKey(store)
+        // A neighbour was requested for a particular list. After a reset,
+        // retyping the same query must not resurrect that old selection.
+        if let pending = selectionAfterSearch, pending.key != key { selectionAfterSearch = nil }
         if query.isEmpty {
             searchTask?.cancel(); searchTask = nil; pendingSearchKey = nil
             return results(in: store)

@@ -467,7 +467,7 @@ struct ClipboardPanelView: View {
                     compactTimeMenu
                     if hasFilters {
                         Divider()
-                        Button("Clear Filters") { state.kind = nil; state.source = nil; state.recentDays = 0 }
+                        Button("Clear Filters") { state.clear(.filters) }
                     }
                 }
                 Button("Undo Delete") {
@@ -596,7 +596,7 @@ struct ClipboardPanelView: View {
         }
     }
 
-    private var hasFilters: Bool { state.kind != nil || state.source != nil || state.recentDays != 0 }
+    private var hasFilters: Bool { state.hasFacetFilters }
 
     private var resultsLabel: String {
         let count = entries.count == 1 ? "1 result" : "\(entries.count) results"
@@ -610,7 +610,7 @@ struct ClipboardPanelView: View {
                 HStack {
                     Text("Filters").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Spacer()
-                    Button("Clear") { state.kind = nil; state.source = nil; state.recentDays = 0 }
+                    Button("Clear Filters") { state.clear(.filters) }
                         .buttonStyle(.plain).foregroundStyle(AOMColor.accent).disabled(!hasFilters)
                 }
                 filterSection("Type")
@@ -744,7 +744,7 @@ struct ClipboardPanelView: View {
                     // (symbol, title, one sentence, at most one action) sized
                     // for a panel that can be shorter than its 40 pt glyph needs.
                     VStack(spacing: AOMSpace.x2) {
-                        Image(systemName: isFiltering ? "magnifyingglass" : state.board == nil ? "clipboard" : "pin")
+                        Image(systemName: emptySymbol)
                             .font(AOMFont.hero.weight(.regular))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(AOMColor.textSecondary)
@@ -758,10 +758,10 @@ struct ClipboardPanelView: View {
                             .multilineTextAlignment(.center)
                         // One quiet action per state: fix a broken store, or
                         // resume recording; a merely empty history stays text-only.
-                        if isFiltering {
-                            Button("Clear Filters") { state.clearLibraryFilters() }
+                        if let relief = state.searchRelief, !store.isLoading, !needsStorageFirst {
+                            Button(relief.title) { state.clear(relief) }
                                 .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
-                        } else if !store.isLoading && state.board == nil {
+                        } else if !store.isLoading && state.board == nil && !isFiltering {
                             if store.storageStatus == .transientFailure {
                                 Button("Try Again") { Task { await store.retrySavingNow() } }
                                     .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
@@ -841,7 +841,16 @@ struct ClipboardPanelView: View {
     private var storageContent: ClipboardEmptyContent {
         ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
     }
+    private var needsStorageFirst: Bool {
+        store.entries.isEmpty && (store.isLoading || storageContent.isStorageProblem)
+    }
+    private var emptySymbol: String {
+        if needsStorageFirst { return storageContent.systemImage }
+        if isFiltering { return "magnifyingglass" }
+        return state.board == nil ? "clipboard" : "pin"
+    }
     private var emptyTitle: String {
+        if needsStorageFirst { return storageContent.title }
         if isFiltering { return "Nothing found" }
         if state.board != nil { return "Pinboard is empty" }
         // Loading and storage problems say so; only a real empty history is "empty".
@@ -849,7 +858,8 @@ struct ClipboardPanelView: View {
         return storageContent.title
     }
     private var emptyMessage: String {
-        if isFiltering { return "Try another search or clear the filters." }
+        if needsStorageFirst { return storageContent.compactMessage }
+        if let relief = state.searchRelief { return relief.explanation }
         if state.board != nil { return "Drag items onto this Pinboard, or use Pin in a card's menu." }
         return storageContent.compactMessage
     }

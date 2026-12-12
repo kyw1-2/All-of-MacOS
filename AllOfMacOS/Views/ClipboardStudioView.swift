@@ -84,7 +84,7 @@ struct ClipboardStudioView: View {
     @StateObject private var search = ClipboardPanelState()
     @ObservedObject private var preferences = ClipboardPreferences.shared
     // 7.34 (DESIGN.md, Paste): Clipboard is a board of cards by default;
-    // the list + detail layout stays one click away in the toolbar menu.
+    // keep the saved choice, with List and Gallery visible in the toolbar.
     @AppStorage("AOMClipboardGridLayout") private var gridLayout = true
     @State private var target = AOMActionTarget<UUID>()
     @Environment(\.aomPageActivity) private var pageActivity
@@ -494,11 +494,56 @@ struct ClipboardStudioView: View {
         return "\(shown) on \(name)"
     }
 
+    /// Use the same strip for navigation hints and the actual selection.
+    /// A stale button must not fall through to a new selection or preview.
+    private func galleryFooter(_ entries: [ClipboardEntry]) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            if let selected = target.selected, let entry = entries.first(where: { $0.id == selected }) {
+                Text(ClipboardSecretDisplay.title(entry))
+                    .font(AOMFont.body.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: AOMSpace.x2)
+                Button {
+                    guard let current = liveEntry(expecting: selected),
+                          current.contentVersion == entry.contentVersion else { return }
+                    galleryFocused = true
+                    previewID = selected
+                } label: {
+                    Label("Preview", systemImage: "eye")
+                }
+                .help("Preview the selected item (Space)")
+                Button {
+                    queueForLater(entry, current: liveEntry(expecting: selected))
+                } label: {
+                    Label("Add to Paste Stack", systemImage: "square.stack")
+                }
+                .help("Queue this item without pasting or starting collection")
+                Button {
+                    copy(expecting: selected, version: entry.contentVersion)
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .help("Copy the selected item (Return)")
+            } else {
+                Text(galleryCount(entries))
+                    .font(AOMFont.caption.monospacedDigit())
+                    .foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(1)
+                Spacer(minLength: AOMSpace.x2)
+                ClipboardKeyHints()
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .accessibilityIdentifier("ClipboardGalleryFooter")
+    }
+
     private func gallery(_ entries: [ClipboardEntry]) -> some View {
         GeometryReader { geometry in
-            let gap = AOMSpace.x6
+            let gap = ClipboardBoardCursor.libraryGap
             let width = geometry.size.width - 2 * AOMSpace.pageMargin
-            let layout = ClipboardBoardCursor.layout(width: width, gap: gap)
+            let layout = ClipboardBoardCursor.libraryLayout(width: width)
             let columns = layout.columns
             let column = GridItem(.fixed(layout.side), spacing: gap)
             ScrollViewReader { proxy in
@@ -510,20 +555,12 @@ struct ClipboardStudioView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, AOMSpace.pageMargin)
-                        .padding(.top, AOMSpace.x5)
-                        .padding(.bottom, AOMSpace.x6)
+                        .padding(.vertical, gap)
                     }
-                    HStack(spacing: AOMSpace.x3) {
-                        Text(galleryCount(entries))
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(AOMColor.textGuide)
-                            .lineLimit(1)
-                        Spacer(minLength: AOMSpace.x2)
-                        ClipboardKeyHints()
-                    }
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .frame(height: AOMSize.rowStandard)
-                    .overlay(alignment: .top) { AOMDivider() }
+                    galleryFooter(entries)
+                        .padding(.horizontal, AOMSpace.pageMargin)
+                        .frame(minHeight: AOMSize.rowDetail)
+                        .overlay(alignment: .top) { AOMDivider() }
                 }
                 .background(AOMPageTint())
                 .focusable()
@@ -572,6 +609,7 @@ struct ClipboardStudioView: View {
                 gallery(entries)
             } else {
                 let previewID = target.preview(in: search.displayedIDs, autoHighlight: !isNarrowed)
+                let terms = ClipboardCardTitle.highlightTerms(search.query)
                 // The list + detail template (b.2). Workbench 2: `AOMListDetail`
                 // draws plain columns now (no `.inspector` inset under the
                 // header), and keeps the detail at its minimum in a narrow
@@ -581,7 +619,7 @@ struct ClipboardStudioView: View {
                     AOMListColumn(rows: {
                         List(selection: $target.selected) {
                             ForEach(entries) { entry in
-                                libraryRow(entry)
+                                libraryRow(entry, matching: terms)
                                     .listRowBackground(target.selected == nil && previewID == entry.id
                                                        ? AOMColor.track : Color.clear)
                             }
@@ -631,8 +669,7 @@ struct ClipboardStudioView: View {
 
     /// Whether a search or filter (not the board, which is a place) narrows the library.
     private var isNarrowed: Bool {
-        !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || search.kind != nil
-            || search.source != nil || search.recentDays != 0
+        !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || search.hasFacetFilters
     }
 
     private func reconcileSelection(_ ids: [UUID], pending: Bool) {
@@ -651,8 +688,8 @@ struct ClipboardStudioView: View {
     }
 
     /// 7.40.2: the shared empty state (symbol, title, sentence, one action),
-    /// as the ⇧⌘V shelf has; a search with no match is the system's search
-    /// state. It was one grey line with the explanation behind an ⓘ.
+    /// as the ⇧⌘V shelf has. An empty result can shed a filter or search;
+    /// an empty store instead offers setup or recovery.
     @ViewBuilder
     private func emptyLibrary(_ state: ClipboardEmptyContent) -> some View {
         if store.entries.isEmpty, case .empty(let paused) = state {
@@ -676,12 +713,18 @@ struct ClipboardStudioView: View {
                 storageActions(state)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ContentUnavailableView.search(text: search.query)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if isNarrowed {
-            ContentUnavailableView.search
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let relief = search.searchRelief {
+            VStack(spacing: AOMSpace.x2) {
+                ContentUnavailableView.search.fixedSize(horizontal: false, vertical: true)
+                Button(relief.title) {
+                    search.clear(relief)
+                    searchFocused = true
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help(relief.explanation)
+                .accessibilityHint(relief.explanation)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             AOMEmptyState("Pinboard Is Empty", systemImage: "tray",
                           message: "Pin items to this board from their menu.") {
@@ -695,7 +738,7 @@ struct ClipboardStudioView: View {
     /// Two lines per item, like a Mail or Notes list: the title in Body over
     /// the source and the time in Callout. Hierarchical styles turn white on
     /// selection.
-    private func libraryRow(_ entry: ClipboardEntry) -> some View {
+    private func libraryRow(_ entry: ClipboardEntry, matching terms: [String]) -> some View {
         let detail = [entry.kind.displayName, Self.listSource(entry), AOMRelativeTime.string(entry.lastCopiedAt)]
             .compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x2) {
@@ -713,7 +756,7 @@ struct ClipboardStudioView: View {
             .frame(width: AOMIcon.row)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(ClipboardSecretDisplay.title(entry))
+                Text(ClipboardCardTitle.list(entry, matching: terms))
                     .font(AOMFont.body)
                     .lineLimit(1)
                     // 7.21 (HIG Lists and tables): a link or file keeps its
@@ -946,6 +989,16 @@ struct ClipboardStudioView: View {
                 .disabled(liveEntry(addressedTo: entry.id) == nil)
                 .aomShortcut("c", modifiers: [.command, .shift])
                 .help("Copy this item (⇧⌘C, or press Return in the list)")
+            Button {
+                queueForLater(entry, current: liveEntry(addressedTo: entry.id))
+            } label: {
+                Image(systemName: "square.stack")
+                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Add to Paste Stack")
+            .help("Add to Paste Stack without starting collection")
             Menu {
                 entryMenu(entry, fromRow: true)
             } label: {
@@ -1072,18 +1125,23 @@ struct ClipboardStudioView: View {
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .automatic) {
+            Picker("Layout", selection: $gridLayout) {
+                Label("Gallery", systemImage: "square.grid.2x2").tag(true)
+                Label("List", systemImage: "list.bullet").tag(false)
+            }
+            .aomSegmented().labelsHidden().fixedSize()
+            .help("Show cards or a list with a preview")
+            .accessibilityIdentifier("ClipboardLibraryLayout")
+        }
+        ToolbarItem(placement: .automatic) {
             Menu {
-                Picker("Layout", selection: $gridLayout) {
-                    Label("List", systemImage: "list.bullet").tag(false)
-                    Label("Gallery", systemImage: "square.grid.2x2").tag(true)
-                }
                 if !gridLayout {
                     Button(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
                         withAnimation(AOMMotion.panel) { showsInspector.toggle() }
                     }
                     .keyboardShortcut("i", modifiers: [.command, .option])
+                    Divider()
                 }
-                Divider()
                 Button("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled") { ClipboardPanelController.shared.show() }
                 // "History", the page's own word for it; "Recording" is the
                 // screen recorder's (Capture, the status menu).
@@ -1111,7 +1169,7 @@ struct ClipboardStudioView: View {
             } label: {
                 Label("View", systemImage: "slider.horizontal.3")
             }
-            .help("Clipboard layout, inspector and history options")
+            .help("Clipboard inspector and history options")
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {
@@ -1151,8 +1209,8 @@ struct ClipboardStudioView: View {
                                   })
                 .frame(maxWidth: .infinity, alignment: .leading)
             ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
-                                 sources: sources, narrowed: isNarrowed,
-                                 onClear: { search.clearLibraryFilters() })
+                                 sources: sources, narrowed: search.hasFacetFilters,
+                                 onClear: { search.clear(.filters) })
         }
         .padding(.horizontal, AOMSpace.pageMargin)
         .padding(.bottom, AOMSpace.x2)
@@ -1272,9 +1330,11 @@ struct ClipboardStudioView: View {
         controller.showStack(startCollecting: false)
     }
 
-    private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false) {
+    private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false,
+                      version: UUID? = nil) {
         Task {
-            guard let entry = liveEntry(expecting: id, addressedTo: row) else { return }
+            guard let entry = liveEntry(expecting: id, addressedTo: row),
+                  version == nil || version == entry.contentVersion else { return }
             do {
                 _ = try await store.writeAsync(entryIDs: [entry.id], plainText: plainText, playSound: true)
                 showToast("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
@@ -1315,10 +1375,15 @@ struct ClipboardStudioView: View {
 
 /// The grid and its keyboard share the exact same pitch, even after a resize.
 enum ClipboardBoardCursor {
-    /// Fit a third column in the minimum window while keeping full-size
-    /// previews on a wider canvas. Keyboard navigation uses this same grid.
-    static func layout(width: CGFloat, gap: CGFloat) -> (columns: Int, side: CGFloat) {
-        let count = columns(width: width, side: 204, gap: gap)
+    /// A compact board keeps four legible previews at the minimum window.
+    /// The actual grid and arrow keys use this one measurement.
+    static let libraryGap = AOMSpace.x3
+    static func libraryLayout(width: CGFloat) -> (columns: Int, side: CGFloat) {
+        layout(width: width, gap: libraryGap, minimumSide: ClipboardStudioCard.compactMinimum)
+    }
+
+    static func layout(width: CGFloat, gap: CGFloat, minimumSide: CGFloat = 204) -> (columns: Int, side: CGFloat) {
+        let count = columns(width: width, side: minimumSide, gap: gap)
         let available = (width - CGFloat(count - 1) * gap) / CGFloat(count)
         return (count, min(ClipboardStudioCard.side, max(1, available.rounded(.down))))
     }
@@ -1412,6 +1477,9 @@ private struct ClipboardStudioCard: View {
     /// source app's colour with the type and the time, the content as the body,
     /// and a quiet footer that turns into the quick actions on hover.
     nonisolated static let side: CGFloat = 232
+    /// Room for two lines of source information and at least 92 pt of preview.
+    nonisolated static let compactMinimum: CGFloat = 164
+    private var compact: Bool { cardSide < Self.side - AOMSpace.x6 }
     static let headerHeight: CGFloat = 52
     static let footerHeight: CGFloat = 34
     /// The source app's icon, large in the header as Paste draws it.
@@ -1487,13 +1555,21 @@ private struct ClipboardStudioCard: View {
         let style = AppMetadataCache.shared.bannerStyle(for: entry.sourceBundleID, name: entry.sourceName,
                                                          dark: scheme == .dark, increasedContrast: contrast == .increased)
         let title = ClipboardCardTitle.header(entry, concealed: ClipboardSecretDisplay.conceals(entry))
+        let age = AOMRelativeTime.string(entry.lastCopiedAt)
+        let origin = [entry.sourceName, age].compactMap { $0 }.aomMetaLine()
         return ClipboardCardHeader(style: style, icon: appIcon, iconHelp: entry.sourceName,
-                                   height: Self.headerHeight, iconSide: Self.iconSide) {
+                                   height: compact ? AOMSize.listRowDouble : Self.headerHeight,
+                                   iconSide: compact ? AOMSize.rowDetail : Self.iconSide) {
             Text(title).font(AOMFont.headline).lineLimit(1)
-            Text([entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine())
-                .font(AOMFont.caption)
-                .monospacedDigit()
-                .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                Text(origin).fixedSize()
+                Text(age)
+            }
+            .font(AOMFont.caption.monospacedDigit())
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(origin)
+            .help(origin)
         }
     }
 
@@ -1546,7 +1622,7 @@ private struct ClipboardStudioCard: View {
         .foregroundStyle(AOMColor.textSecondary)
         .font(AOMFont.callout)
         .padding(.horizontal, AOMSpace.x3)
-        .frame(height: Self.footerHeight)
+        .frame(height: compact ? AOMSize.rowStandard : Self.footerHeight)
         .frame(maxWidth: .infinity)
     }
 
