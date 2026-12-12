@@ -265,9 +265,10 @@ public final class MonitorControls {
             } else {
                 controls[key]?.failures = failures
                 if latest !== pending {
+                    // requestTarget already cancelled this in-flight request.
+                    // Only its replacement still owns a completion.
                     enqueue(key, revision, control.queue)
                     lock.unlock()
-                    DispatchQueue.main.async { pending.completion?(self.isCurrent(revision) ? .failed : .cancelled) }
                     return
                 }
                 controls[key]?.pending = nil
