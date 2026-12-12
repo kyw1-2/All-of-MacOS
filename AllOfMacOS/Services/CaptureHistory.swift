@@ -657,9 +657,28 @@ final class CaptureHistory: ObservableObject {
     }
 
     func remove(_ entry: CaptureHistoryEntry) {
-        entries.first { $0.id == entry.id }?.retireManagedCache()
-        entries.removeAll { $0.id == entry.id }
-        CaptureDragFiles.shared.purge([entry.id]) // 7.27
+        removeFromHistory([entry.id])
+    }
+
+    /// One archive write for the entire reviewed selection. User files
+    /// remain untouched, and open overlays keep their pixels until closed.
+    func removeFromHistory(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let removed = entries.filter { ids.contains($0.id) }
+        guard !removed.isEmpty else { return }
+        removed.forEach { $0.retireManagedCache() }
+        entries.removeAll { ids.contains($0.id) }
+        CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
+        persistIndex()
+    }
+
+    /// Batch Keep is idempotent; no pin is toggled off and no retention
+    /// sweep can remove another selected capture halfway through.
+    func keepInHistory(_ ids: Set<UUID>) {
+        let pending = entries.filter { ids.contains($0.id) && !$0.isPinned }
+        guard !pending.isEmpty else { return }
+        objectWillChange.send()
+        pending.forEach { $0.isPinned = true }
         persistIndex()
     }
 

@@ -26,6 +26,7 @@ struct CaptureStudioView: View {
     @State private var selectedEntryID: UUID?
     /// 7.48: the other captures chosen with ⌘- or ⇧-click.
     @State private var selection: Set<UUID> = []
+    @State private var copyingSelection = false
     @State private var query = ""
     @State private var galleryWidth: CGFloat = 0
     @State private var showingSettingsSheet = false
@@ -43,7 +44,7 @@ struct CaptureStudioView: View {
     @StateObject private var toast = AOMToastModel()
     /// 7.48: the inspector waits until it is asked for (⌥⌘I), so the gallery
     /// has the page's width and a click never reflows it.
-    @AppStorage("AOMCaptureInspectorShown") private var showsInspector = false
+    @AppStorage("AOMCaptureInspector") private var showsInspector = false
     @State private var inspectorFits = false
     @State private var selectedFileBytes: Int64?
     /// 7.48: the stage — the capture large on the dark mat, the filmstrip under
@@ -153,17 +154,19 @@ struct CaptureStudioView: View {
         // nothing selected; Return, Space, ⌫ and ⌘C then do nothing.
         .onChange(of: filteredEntries.map(\.id)) { _, ids in
             // The stage always shows a capture; the gallery may show none selected.
-            let next = AOMStableSelection.reconcile(selectedEntryID, visible: ids, autoSelectFirst: studioView)
-            if next != selectedEntryID { selectedEntryID = next }
-            let kept = selection.filter { ids.contains($0) }
-            if kept != selection { selection = kept }
+            let next = CaptureGallerySelection.reconcile(anchor: selectedEntryID, others: selection,
+                                                          order: ids, stage: studioView)
+            if next.anchor != selectedEntryID { selectedEntryID = next.anchor }
+            if next.others != selection { selection = next.others }
             if studioView && ids.isEmpty { studioView = false }
         }
         .onChange(of: studioView) { _, studio in
             if studio, selectedEntry == nil { selectedEntryID = filteredEntries.first?.id }
             if !studio { stageActualSize = false }
             // The keys follow the capture to the stage and back to the gallery.
-            DispatchQueue.main.async { galleryFocused = true }
+            DispatchQueue.main.async {
+                if !filteredEntries.isEmpty { galleryFocused = true }
+            }
         }
         .task(id: studioView ? stageEntry?.id : nil) {
             // Full-size pixels for the stage, decoded off the main thread
@@ -446,8 +449,10 @@ struct CaptureStudioView: View {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .help(showsInspector ? "Hide the selected capture's details (⌥⌘I)"
-                                     : "Show the selected capture's size, file and actions (⌥⌘I)")
+                .disabled(!inspectorFits)
+                .help(!inspectorFits ? "Widen the window to show the inspector"
+                      : showsInspector ? "Hide the selected capture's details (⌥⌘I)"
+                                       : "Show the selected capture's size, file and actions (⌥⌘I)")
             }
             Menu {
                 Button("Open Image…") { AnnotationEditorController.shared.chooseImageOrProject() }
@@ -460,7 +465,10 @@ struct CaptureStudioView: View {
                 }
                 Divider()
                 if !history.entries.isEmpty {
-                    Button("Select All") { selectAll() }
+                    if !studioView {
+                        Button("Select All") { selectAll() }
+                            .disabled(filteredEntries.isEmpty)
+                    }
                     Button("Clear History…", role: .destructive) {
                         pendingRemoval = CaptureRemovalReview(all: history.entries)
                     }
@@ -514,7 +522,7 @@ struct CaptureStudioView: View {
             Tool(id: "scrolling", title: "Scrolling", symbol: "arrow.up.and.down.text.horizontal", shortcut: shortcut(.scrollingCapture)) {
                 CaptureCoordinator.shared.captureScrolling()
             },
-            Tool(id: "text", title: "Text", symbol: textCapture.additiveClipboard ? "text.append" : "text.viewfinder",
+            Tool(id: "text", title: textCapture.additiveClipboard ? "Append Text" : "Text", symbol: textCapture.additiveClipboard ? "text.append" : "text.viewfinder",
                  shortcut: shortcut(.ocr), help: text) {
                 CaptureCoordinator.shared.captureText()
             },
@@ -605,7 +613,7 @@ struct CaptureStudioView: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2)
-            .frame(minWidth: AOMSize.rowDetail + AOMSpace.x6)
+            .frame(minWidth: titles ? AOMSize.rowDetail + AOMSpace.x6 : AOMSize.rowDetail)
         }
         .buttonStyle(CaptureModeTileStyle(filled: primary))
         .disabled(tool.disabled)
@@ -644,7 +652,8 @@ struct CaptureStudioView: View {
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
             Divider()
-            Button { AnnotationEditorController.shared.chooseImageOrProject() } label: { Label("Open & Annotate…", systemImage: "pencil.and.outline") }
+            Button("Previous Area\(keys(.capturePreviousArea))") { CaptureCoordinator.shared.capturePreviousArea() }
+            Button { AnnotationEditorController.shared.chooseImageOrProject() } label: { Label("Open and Annotate…", systemImage: "pencil.and.outline") }
             Toggle("Add Copied Text to Clipboard", isOn: Binding(get: { textCapture.additiveClipboard },
                                                                  set: { textCapture.additiveClipboard = $0 }))
         } label: {
@@ -657,7 +666,7 @@ struct CaptureStudioView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .font(AOMFont.callout)
-        .help("QR Code, Measure Screen, Open & Annotate")
+        .help("QR Code, Measure Screen, Previous Area and more")
     }
 
     /// What the gallery shows, then the thumbnail size — or, with several
@@ -698,10 +707,14 @@ struct CaptureStudioView: View {
                 .foregroundStyle(AOMColor.text)
                 .monospacedDigit()
                 .fixedSize()
-            Button("Copy") { copy(chosen) }
-                .help("Copy the selected captures (⌘C)")
-            Button(allKept ? "Don't Keep" : "Keep") { setKept(!allKept, chosen) }
-                .help(allKept ? "Let the history limits remove them again" : "Keep them past the history limits")
+            Button(copyingSelection ? "Copying…" : "Copy") { copy(chosen) }
+                .disabled(copyingSelection)
+                .help("Copy saved files and unsaved images (⌘C)")
+            // Unpinning can immediately evict old unsaved captures. Never
+            // turn a second click on a batch Keep button into a bulk unpin.
+            Button(allKept ? "Kept" : "Keep") { keep(chosen) }
+                .disabled(allKept)
+                .help("Keep the selected captures past the history limits")
             Button("Remove…", role: .destructive) { pendingRemoval = CaptureRemovalReview(selection: chosen) }
                 .help("Remove the selected captures from history (⌫)")
             Button("Deselect") { clearSelection() }
@@ -943,6 +956,9 @@ struct CaptureStudioView: View {
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         // 7.40: select and preview without the pointer (VO-Space did nothing).
         .accessibilityAction(.default) { selectedEntryID = entry.id; selection = []; galleryFocused = true }
+        .accessibilityAction(named: selected ? "Deselect" : "Add to Selection") {
+            select(entry, modifiers: .command)
+        }
         .accessibilityAction(named: "Quick Look") { view(entry) }
         .accessibilityActions { saveHistoryImage(entry) }
     }
@@ -1029,10 +1045,28 @@ struct CaptureStudioView: View {
             if let entry = entries.first { copy(entry) }
             return
         }
-        if CaptureGalleryClipboard.write(entries) {
-            toast.show("Copied \(entries.count) captures")
-        } else {
-            toast.show("Couldn't copy the captures", tone: .danger)
+        guard !copyingSelection else { return }
+        copyingSelection = true
+        let request = CaptureGalleryClipboard(entries)
+        let change = NSPasteboard.general.changeCount
+        Task { @MainActor in
+            defer { copyingSelection = false }
+            do {
+                let items = try await request.prepare()
+                // Don't overwrite something copied while these were loading,
+                // or send an earlier edit after the selection has changed.
+                guard request.matches(chosenEntries), NSPasteboard.general.changeCount == change else {
+                    toast.show("Selection or clipboard changed. Nothing copied.", tone: .neutral)
+                    return
+                }
+                NSPasteboard.general.clearContents()
+                guard NSPasteboard.general.writeObjects(items) else {
+                    throw CaptureError.captureFailed("Couldn't copy the captures.")
+                }
+                toast.show("Copied \(entries.count) captures")
+            } catch {
+                toast.show(error.localizedDescription, tone: .danger)
+            }
         }
     }
 
@@ -1042,9 +1076,9 @@ struct CaptureStudioView: View {
         CapturePreviewActions.save(entry)
     }
 
-    private func setKept(_ kept: Bool, _ entries: [CaptureHistoryEntry]) {
-        for entry in entries where entry.isPinned != kept { history.togglePin(entry) }
-        toast.show(kept ? "Kept \(entries.count) captures in history" : "\(entries.count) captures no longer kept")
+    private func keep(_ entries: [CaptureHistoryEntry]) {
+        history.keepInHistory(Set(entries.map(\.id)))
+        toast.show("Kept \(entries.count) captures in history")
     }
 
     /// Keyboard, pointer and VoiceOver all stage the same review. No cache
@@ -1060,7 +1094,10 @@ struct CaptureStudioView: View {
         }
         if let ids = review.selectionIDs {
             let chosen = Set(ids)
-            let removing = history.entries.filter { chosen.contains($0.id) }
+            guard chosen == Set(chosenEntries.map(\.id)) else {
+                toast.show("Selection changed. Nothing was removed.", tone: .neutral)
+                return
+            }
             let entries = filteredEntries
             // The keyboard lands on the capture after the run, else before it.
             var after: CaptureHistoryEntry?
@@ -1070,14 +1107,14 @@ struct CaptureStudioView: View {
             if after == nil { after = entries.last(where: { !chosen.contains($0.id) }) }
             selection = []
             selectedEntryID = after?.id
-            withAnimation(AOMMotion.standard) { removing.forEach { history.remove($0) } }
+            withAnimation(AOMMotion.standard) { history.removeFromHistory(chosen) }
             if after == nil {
                 galleryFocused = false
                 DispatchQueue.main.async { emptyActionFocused = true }
             } else {
                 galleryFocused = true
             }
-            toast.show("Removed \(removing.count) captures from history. Saved files were not changed.")
+            toast.show("Removed \(chosen.count) captures from history. Saved files were not changed.")
             return
         }
         guard let id = review.singleID else {
@@ -1090,11 +1127,10 @@ struct CaptureStudioView: View {
         }
         guard let entry = history.entries.first(where: { $0.id == id }) else { return }
         let entries = filteredEntries
-        if selectedEntryID == entry.id, let index = entries.firstIndex(where: { $0.id == entry.id }) {
-            let next = entries.indices.contains(index + 1) ? entries[index + 1] : (index > 0 ? entries[index - 1] : nil)
-            selectedEntryID = next?.id
-        }
-        selection.remove(entry.id)
+        let next = CaptureGallerySelection.removing(entry.id, anchor: selectedEntryID,
+                                                    others: selection, order: entries.map(\.id))
+        selectedEntryID = next.anchor
+        selection = next.others
         withAnimation(AOMMotion.standard) { history.remove(entry) }
         // 7.36: the keyboard stays with the captures — on the neighbour now
         // selected, or on the empty state's action once none is left.
@@ -1194,6 +1230,29 @@ enum CaptureGallerySelection {
         var others: Set<UUID>
     }
 
+    /// A filter can hide the keyboard anchor but leave other selections on
+    /// screen. Promote the first remaining card so Delete/Copy and the visible
+    /// highlight always agree. Never resurrect an invisible selection.
+    static func reconcile(anchor: UUID?, others: Set<UUID>, order: [UUID], stage: Bool) -> Result {
+        let visible = Set(order)
+        var kept = others.intersection(visible)
+        let next = anchor.flatMap { visible.contains($0) ? $0 : nil }
+            ?? order.first(where: { kept.contains($0) })
+            ?? (stage ? order.first : nil)
+        if let next { kept.remove(next) }
+        return Result(anchor: next, others: stage ? [] : kept)
+    }
+
+    /// A context-menu removal acts on one card. Never silently add its
+    /// unselected neighbour to a surviving multi-selection.
+    static func removing(_ id: UUID, anchor: UUID?, others: Set<UUID>, order: [UUID]) -> Result {
+        let visible = order.filter { $0 != id }
+        let remaining = reconcile(anchor: anchor, others: others, order: visible, stage: false)
+        guard remaining.anchor == nil, anchor == id, let index = order.firstIndex(of: id),
+              !visible.isEmpty else { return remaining }
+        return Result(anchor: visible[min(index, visible.count - 1)], others: [])
+    }
+
     static func click(_ id: UUID, command: Bool, shift: Bool, anchor: UUID?, others: Set<UUID>,
                       order: [UUID]) -> Result {
         var chosen = others
@@ -1212,25 +1271,6 @@ enum CaptureGallerySelection {
             return Result(anchor: anchor, others: run.subtracting([anchor]))
         }
         return Result(anchor: id, others: [])
-    }
-}
-
-/// 7.48: several captures on the clipboard at once — a saved file as the file
-/// (Finder and Mail take every one), the others as images.
-@MainActor
-enum CaptureGalleryClipboard {
-    static func write(_ entries: [CaptureHistoryEntry]) -> Bool {
-        let objects: [NSPasteboardWriting] = entries.compactMap { entry -> NSPasteboardWriting? in
-            if let url = entry.playableVideoURL ?? entry.fileURL, FileManager.default.isReadableFile(atPath: url.path) {
-                return url as NSURL
-            }
-            guard entry.kind != .videoRecording else { return nil }
-            return NSImage(cgImage: entry.image, size: entry.pointSize)
-        }
-        guard !objects.isEmpty else { return false }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        return pasteboard.writeObjects(objects)
     }
 }
 
@@ -1324,7 +1364,8 @@ struct CaptureRemovalReview: Identifiable {
         title = "Remove \(entries.count) captures from history?"
         let unsaved = entries.filter { $0.fileURL == nil }.count
         let warning = unsaved == 0 ? "" : (unsaved == 1 ? "One of them has no saved file. " : "\(unsaved) of them have no saved file. ")
-        message = "\(warning)This can’t be undone. Saved files won’t be deleted."
+        let scope = entries.contains(where: { $0.isPinned }) ? "Kept captures are included. " : ""
+        message = "\(warning)\(scope)This can’t be undone. Saved files won’t be deleted."
     }
 
     func stillMatches(_ entries: [CaptureHistoryEntry]) -> Bool {
@@ -1332,10 +1373,11 @@ struct CaptureRemovalReview: Identifiable {
             guard let entry = entries.first(where: { $0.id == singleID }) else { return false }
             return targets.first == Target(entry)
         }
-        if selectionIDs != nil {
+        if let selectionIDs {
             // Every chosen capture is still there, unchanged; the others may differ.
-            let current = entries.map(Target.init)
-            return !targets.isEmpty && targets.allSatisfy { current.contains($0) }
+            let ids = Set(selectionIDs)
+            return ids.count > 1 && ids.count == targets.count
+                && entries.filter { ids.contains($0.id) }.map(Target.init) == targets
         }
         return !targets.isEmpty && targets == entries.map(Target.init)
     }
@@ -1395,6 +1437,8 @@ private struct CaptureCard: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.aomSelected(isSelected))
+            .accessibilityAction(.default) { onSelect([]) }
+            .accessibilityAction(named: isSelected ? "Deselect" : "Add to Selection") { onSelect(.command) }
             .accessibilityAction(named: "Copy", onCopy)
             .accessibilityAction(named: isVideo ? "Edit Recording" : "Annotate", onEdit)
             .accessibilityAction(named: "Quick Look", onView)
@@ -1447,6 +1491,8 @@ private struct CaptureCard: View {
                 .padding(AOMSpace.x3)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
+                                          style: .continuous))
         .overlay(alignment: .topLeading) {
             HStack(spacing: AOMSpace.x1) {
                 if isVideo { badge("Recording", "video.fill") }
