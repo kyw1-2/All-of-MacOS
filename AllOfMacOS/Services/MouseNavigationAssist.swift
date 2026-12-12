@@ -90,7 +90,7 @@ enum MouseNavigationAssist {
         // The front app may have several windows. Resolve and verify the
         // actual one off the event tap even if its process is already in front.
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let target = PointerNavigationTarget.resolve(at: point), target.owner == owner else { return }
+            guard let target = PointerNavigationTarget.resolve(at: point, expected: owner) else { return }
             PointerNavigationTarget.bringForward(target) { ready in
                 guard ready, target.isFocused() else { return }
                 send(key: stroke.key, flags: stroke.flags, to: target.pid)

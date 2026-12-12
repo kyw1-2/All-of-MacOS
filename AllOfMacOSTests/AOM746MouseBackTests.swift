@@ -19,7 +19,7 @@ final class AOM746MouseBackTests: XCTestCase {
             .components(separatedBy: "@discardableResult")[0]
         XCTAssertFalse(navigation.contains("IsSecureEventInputEnabled"),
                        "Secure Input is global: a password field anywhere silenced the side button")
-        XCTAssertTrue(navigation.contains("PointerNavigationTarget.resolve(at: point)"))
+        XCTAssertTrue(navigation.contains("PointerNavigationTarget.resolve(at: point, expected: owner)"))
         XCTAssertTrue(navigation.contains("PointerNavigationTarget.bringForward(target)"))
     }
 

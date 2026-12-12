@@ -911,9 +911,9 @@ class ActionExecutor {
             guard let point = CGEvent(source: nil)?.location,
                   let owner = PointerNavigationTarget.owner(at: point) else { completion(false); return }
             navigationMenuQueue.async {
-                let target = PointerNavigationTarget.resolve(at: point)
+                let target = PointerNavigationTarget.resolve(at: point, expected: owner)
                 DispatchQueue.main.async {
-                    guard !isCancelled(), let target, target.owner == owner else { completion(false); return }
+                    guard !isCancelled(), let target else { completion(false); return }
                     PointerNavigationTarget.bringForward(target) { ready in
                         DispatchQueue.main.async {
                             guard ready, !isCancelled() else { completion(false); return }

@@ -3,6 +3,20 @@ import XCTest
 
 /// Stubbed process and window observations only. No real focus or input.
 final class AOM746PointerDeliveryTests: XCTestCase {
+    func testOnlyTheTargetCanTakeFocusDuringResolution() {
+        typealias Owner = PointerNavigationTarget.Owner
+        let press = Owner(pid: 17, number: 5, frontPID: 20)
+        let focused = Owner(pid: 17, number: 5, frontPID: 17)
+        XCTAssertTrue(press.accepts(press))
+        XCTAssertTrue(press.accepts(focused))
+        XCTAssertTrue(focused.accepts(focused))
+        XCTAssertFalse(focused.accepts(press), "focus moved away during the hit test")
+        XCTAssertFalse(press.accepts(Owner(pid: 17, number: 5, frontPID: 29)))
+        XCTAssertFalse(press.accepts(Owner(pid: 17, number: 6, frontPID: 17)))
+        XCTAssertFalse(press.accepts(Owner(pid: 29, number: 5, frontPID: 20)))
+        XCTAssertFalse(press.accepts(nil))
+    }
+
     func testSameProcessDoesNotAuthorizeADifferentDocument() {
         let clicked = PointerNavigationTarget.Owner(pid: 17, number: 5, frontPID: 17)
         let replacement = PointerNavigationTarget.Owner(pid: 17, number: 6, frontPID: 17)

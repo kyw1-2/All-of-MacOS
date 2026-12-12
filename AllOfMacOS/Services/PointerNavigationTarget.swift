@@ -13,6 +13,13 @@ struct PointerNavigationTarget {
         let number: CGWindowID
         let frontPID: pid_t
 
+        /// The target may come forward while the AX hit test runs. Focus
+        /// is not window identity, and this transition is directional.
+        func accepts(_ next: Owner?) -> Bool {
+            guard let next, next.pid == pid, next.number == number else { return false }
+            return canActivate(from: next.frontPID)
+        }
+
         /// A new third app took focus after the press. Do not steal it back.
         func canActivate(from current: pid_t?) -> Bool {
             current == frontPID || current == pid
@@ -27,15 +34,16 @@ struct PointerNavigationTarget {
 
     /// Off the main thread. A missing window is not permission to send a key to
     /// the front app. Reject a different window occupying the same point, too.
-    static func resolve(at point: CGPoint) -> PointerNavigationTarget? {
-        guard AXIsProcessTrusted(), let owner = Self.owner(at: point) else { return nil }
+    static func resolve(at point: CGPoint, expected: Owner) -> PointerNavigationTarget? {
+        guard AXIsProcessTrusted(), let owner = Self.owner(at: point), expected.accepts(owner) else { return nil }
         let app = AXUIElementCreateApplication(owner.pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
         var windowPID: pid_t = 0
         guard let window = windowElement(in: app, at: point),
               AXUIElementGetPid(window, &windowPID) == .success, windowPID == owner.pid,
-              Self.owner(at: point) == owner else { return nil }
-        return PointerNavigationTarget(owner: owner, window: window)
+              owner.accepts(Self.owner(at: point)) else { return nil }
+        // Never replace the press-time activation policy with a later observation.
+        return PointerNavigationTarget(owner: expected, window: window)
     }
 
     /// The app of the topmost normal window under `point` (global, top-left
