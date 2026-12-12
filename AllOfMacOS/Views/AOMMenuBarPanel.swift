@@ -439,14 +439,25 @@ struct AOMMenuBarPanel: View {
 
     private var snapTile: AOMMenuBarCraftPanel.ToggleTile {
         let available = model.engineOn && model.accessibilityTrusted
-        let settings: AOMFeatureCommand? = model.accessibilityTrusted ? nil :
-            .init(id: "snap.permission", title: "Settings…", symbol: "gearshape", closesPanel: true) {
+        let settings: AOMFeatureCommand?
+        if model.accessibilityTrusted {
+            settings = nil
+        } else {
+            settings = AOMFeatureCommand(id: "snap.permission", title: "Settings…", symbol: "gearshape", closesPanel: true) {
                 _ = AOMPermission.accessibility.openSettings()
             }
-        return .init(id: "snap", title: "Drag to Snap",
-                     subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping),
-                     symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue,
-                     isOn: available && model.snapping, onToggle: available ? model.toggleSnapping : nil, primary: settings)
+        }
+        let toggle: (() -> Void)?
+        if available {
+            toggle = { model.toggleSnapping() }
+        } else {
+            toggle = nil
+        }
+        let detail = AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping)
+        return AOMMenuBarCraftPanel.ToggleTile(
+            id: "snap", title: "Drag to Snap", subtitle: detail,
+            symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue,
+            isOn: available && model.snapping, onToggle: toggle, primary: settings)
     }
 
     private var clipboardState: AOMPanelClipboardState {
@@ -477,10 +488,17 @@ struct AOMMenuBarPanel: View {
             primary = nil
         }
         let commands = AOMFeatureMenus.clipboard().filter { state.control == .toggle || $0.id == "clipboard.open" }
-        return .init(id: "clip", title: "Save Copies", subtitle: state.detail,
-                     symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue,
-                     isOn: state.isSaving, onToggle: state.control == .toggle ? { model.setClipboardSaving(!state.isSaving) } : nil,
-                     menu: commands, primary: primary, pending: state.control == .waiting)
+        let toggle: (() -> Void)?
+        if state.control == .toggle {
+            toggle = { model.setClipboardSaving(!state.isSaving) }
+        } else {
+            toggle = nil
+        }
+        return AOMMenuBarCraftPanel.ToggleTile(
+            id: "clip", title: "Save Copies", subtitle: state.detail,
+            symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue,
+            isOn: state.isSaving, onToggle: toggle, menu: commands,
+            primary: primary, pending: state.control == .waiting)
     }
 
     private var batteryRow: some View {
