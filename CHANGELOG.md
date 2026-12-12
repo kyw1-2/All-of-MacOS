@@ -1,3 +1,11 @@
+## [7.43.2] - 2026-12-12 — Clipboard filters by name, Focus shows when it ends, the processor's low and peak
+
+### Screens
+
+- **Clipboard**: the type filters are a scope bar that keeps every name (a second line when the page is narrow) instead of ten glyphs; New Pinboard stays outside the scrolling board list; the match count and Clear Filters appear while a search or filter narrows the library, and clearing keeps the current pinboard (a board is a place, not a filter). An empty filter result says so ("No Items of This Type") instead of "Pinboard Is Empty"; Resume History shows only when there is history.
+- **Focus**: before Start, the length picker sits above the timer and a preview shows when the focus and the following break (or long break) would end, projected on a copy of the timer, so a cycle reset or a pending long break is respected and nothing starts. Focus-only plans show "25 min" instead of "25m / 5m".
+- **System Tools**: the processor chart's header shows its low and peak over the samples it has ("with gaps" when readings are missing, never counted as zero); the category bar wraps to keep names; memory and disk drop the empty chart-high frame.
+
 ## [7.43.1] - 2026-12-12 — A calmer menu bar panel, Capture leaves the main window alone, Uninstall in two Returns
 
 ### Screens

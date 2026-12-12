@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.43.2
+        Item(version: "7.43.2", symbol: "line.3.horizontal.decrease", title: "Clipboard Filters by Name",
+             detail: "The type filters show their names, the match count sits beside them, and Clear Filters keeps the pinboard you are in.",
+             note: "Changed"),
+        Item(version: "7.43.2", symbol: "timer", title: "See When Focus Ends",
+             detail: "Before you start, Focus shows when the session and its break would end; the length sits above the timer.",
+             note: "New"),
+        Item(version: "7.43.2", symbol: "cpu", title: "Processor Low and Peak",
+             detail: "System Tools' processor chart shows its low and peak, and the categories keep their names on a second line.",
+             note: "Changed"),
         // 7.43.1
         Item(version: "7.43.1", symbol: "menubar.rectangle", title: "A Calmer Menu Bar Panel",
              detail: "One switch on top, then what is running, the quick actions as round buttons, the sound output with the Drop Shelf, and the tools as one column: a mark, the name and its switch.",
