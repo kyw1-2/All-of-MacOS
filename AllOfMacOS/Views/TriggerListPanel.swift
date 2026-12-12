@@ -6,7 +6,9 @@ struct AddTriggerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var keyboardMonitor: KeyboardMonitor
     @State private var category: TriggerCategory
-    init(keyboardMonitor: KeyboardMonitor, category: TriggerCategory) {
+    let onAdded: (Trigger) -> Void
+    init(keyboardMonitor: KeyboardMonitor, category: TriggerCategory, onAdded: @escaping (Trigger) -> Void = { _ in }) {
+        self.onAdded = onAdded
         self.keyboardMonitor = keyboardMonitor
         _category = State(initialValue: category == .all ? .trackpad : category)
         // Isolated UI previews can open the sheet on a MIDI Control Change
@@ -20,8 +22,8 @@ struct AddTriggerSheet: View {
     }
 
     @State private var selectedGesture: TrackpadGesture = .twoFingerSwipeUp
-    @State private var mouseSpec = MouseTriggerSpec(button: 2, kind: .click)
-    @State private var mouseModifiers: UInt = 0
+    @State private var mouse = MouseInputDraft()
+    @State private var learningButton = false
     @State private var trackpadModifiers: UInt = 0
     @State private var longTouchMs = 500
     @State private var recordedShortcut: KeyboardShortcut?
@@ -160,7 +162,7 @@ struct AddTriggerSheet: View {
             AOMDivider()
             HStack(spacing: AOMSpace.x3) {
                 // Why Add is unavailable, in words (HIG Feedback #109).
-                if let reason = missingReason {
+                if category != .normalMouse, let reason = missingReason {
                     Label(reason, systemImage: "info.circle")
                         .font(AOMFont.callout)
                         .foregroundStyle(AOMColor.textSecondary)
@@ -189,7 +191,7 @@ struct AddTriggerSheet: View {
             ForEach(TriggerCategory.inputCategories) { item in
                 let selected = item == category
                 Button {
-                    if category != item { keyboardMonitor.stopRecording(); category = item }
+                    if category != item { keyboardMonitor.stopRecording(); learningButton = false; category = item }
                 } label: {
                     HStack(spacing: AOMSpace.x2) {
                         AOMAppIcon(AOMIdentity(symbol: Self.railSymbol(item), color: AOMModule.automation.hue),
@@ -243,7 +245,7 @@ struct AddTriggerSheet: View {
         switch category {
         case .trackpad: return "Taps, swipes, pinches and clicks"
         case .keyboard: return "Shortcuts and key sequences"
-        case .normalMouse: return "Buttons on any mouse"
+        case .normalMouse: return "Clicks, drags and scrolling"
         case .drawings: return "Shapes you draw with the pointer"
         case .otherTriggers: return "Schedules, apps, power and sleep"
         case .all: return ""
@@ -264,7 +266,7 @@ struct AddTriggerSheet: View {
         case .trackpad:
             return TriggerValidation.problem(for: .trackpadGesture(selectedGesture), requiredModifiers: trackpadModifiers)
         case .normalMouse:
-            return TriggerValidation.problem(for: mouseInput, requiredModifiers: mouseModifiers)
+            return mouse.problem
         case .drawings:
             return drawingSamples.isEmpty ? "Draw the shape at least once." : "Name the drawing."
         case .otherTriggers:
@@ -298,8 +300,10 @@ struct AddTriggerSheet: View {
                 return typedStringIsValid
             }
             return recordedShortcut != nil
-        case .trackpad: return TriggerValidation.problem(for: .trackpadGesture(selectedGesture), requiredModifiers: trackpadModifiers) == nil
-        case .normalMouse: return TriggerValidation.problem(for: mouseInput, requiredModifiers: mouseModifiers) == nil
+        case .trackpad:
+            return (gestureSearch.isEmpty || filteredGestures.contains(selectedGesture))
+                && TriggerValidation.problem(for: .trackpadGesture(selectedGesture), requiredModifiers: trackpadModifiers) == nil
+        case .normalMouse: return !learningButton && mouse.problem == nil
         case .drawings: return !drawingSamples.isEmpty && !drawingName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .otherTriggers: return canAddOtherTrigger
         case .all: return false
@@ -454,12 +458,8 @@ struct AddTriggerSheet: View {
     }
 
     private var mousePicker: some View {
-        MouseTriggerEditor(spec: $mouseSpec, modifiers: $mouseModifiers)
+        MouseTriggerEditor(draft: $mouse, recordingExtraButton: $learningButton)
     }
-
-    /// Plain presses of the extra buttons stay in the original `.mouseButton`
-    /// encoding so they keep conflict-matching with existing triggers.
-    private var mouseInput: TriggerInput { MouseTriggerEditor.input(for: mouseSpec) }
 
     private var otherTriggerPicker: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -877,7 +877,7 @@ struct AddTriggerSheet: View {
                 input = .keyboardShortcut(shortcut)
             }
         case .normalMouse:
-            input = mouseInput
+            input = mouse.input
         case .drawings:
             input = .drawingPattern(drawingName)
         case .otherTriggers:
@@ -892,7 +892,7 @@ struct AddTriggerSheet: View {
             appBundleID: appState.selectedActivationGroupID == nil ? appState.selectedAppTarget.bundleID : nil
         )
         trigger.activationGroupID = appState.selectedActivationGroupID
-        if case .mouse = input { trigger.requiredModifiers = mouseModifiers == 0 ? nil : mouseModifiers }
+        if category == .normalMouse { trigger = mouse.applying(to: trigger) }
         if case .trackpadGesture(let gesture) = input {
             if gesture.isTrackpadScroll, trackpadModifiers != 0 { trigger.requiredModifiers = trackpadModifiers }
             if gesture.isLongTouch { trigger.longTouchDurationMs = longTouchMs }
@@ -907,6 +907,7 @@ struct AddTriggerSheet: View {
             trigger.sequenceHoldMs = sequenceHoldEnabled ? sequenceHoldMs : 0
         }
         appState.addTrigger(trigger)
+        onAdded(trigger)
         dismiss()
     }
 }
@@ -934,16 +935,132 @@ struct TriggerEditorCommands: Commands {
     }
 }
 
-/// Picks a Normal Mouse trigger: button, what it does, and the required
-/// modifiers. Left/right buttons and scroll show BTT's "you would lose the
-/// click" warning until a modifier is chosen, and the owning sheet refuses to
-/// create the trigger meanwhile (`TriggerValidation`).
+/// Preserve the last physical button while browsing wheel gestures. Only
+/// the persisted scroll spec normalizes that button to zero.
+struct MouseInputDraft {
+    enum Family: String, CaseIterable {
+        case press = "Press", drag = "Drag", scroll = "Scroll"
+
+        var kinds: [MouseTriggerKind] {
+            switch self {
+            case .press: return [.click, .doubleClick, .tripleClick, .longPress]
+            case .drag: return [.dragUp, .dragDown, .dragLeft, .dragRight]
+            case .scroll: return [.scrollUp, .scrollDown, .scrollLeft, .scrollRight]
+            }
+        }
+    }
+
+    var button = 2
+    var kind: MouseTriggerKind = .click
+    var modifiers: UInt = 0
+    var exactWithoutKeys = false
+
+    init() {}
+
+    init?(trigger: Trigger) {
+        let spec: MouseTriggerSpec
+        switch trigger.input {
+        case .mouseButton(let legacy): spec = MouseTriggerSpec(legacy: legacy)
+        case .mouse(let value): spec = value
+        default: return nil
+        }
+        if !spec.kind.isScroll { button = spec.button }
+        kind = spec.kind
+        modifiers = trigger.requiredModifiers ?? 0
+        exactWithoutKeys = trigger.requiredModifiers == 0
+    }
+
+    var family: Family {
+        get { kind.isScroll ? .scroll : (kind.isDrag ? .drag : .press) }
+        set {
+            guard newValue != family else { return }
+            let index = family.kinds.firstIndex(of: kind) ?? 0
+            kind = newValue.kinds[newValue == .press || family == .press ? 0 : index]
+        }
+    }
+
+    var input: TriggerInput {
+        if kind == .click, let legacy = MouseButton.from(cgButton: Int64(button)) { return .mouseButton(legacy) }
+        return .mouse(MouseTriggerSpec(button: button, kind: kind))
+    }
+
+    var requiredModifiers: UInt? { modifiers == 0 && !exactWithoutKeys ? nil : modifiers }
+    var problem: String? { TriggerValidation.problem(for: input, requiredModifiers: requiredModifiers) }
+
+    static let modifierChoices: [(String, NSEvent.ModifierFlags, String)] = [
+        ("⌃", .control, "Control"), ("⌥", .option, "Option"), ("⇧", .shift, "Shift"),
+        ("⌘", .command, "Command"), ("fn", .function, "Function")]
+
+    var summary: String {
+        guard modifiers != 0 else { return input.displayName }
+        let keys = Self.modifierChoices.compactMap { choice in
+            modifiers & choice.1.rawValue == 0 ? nil : choice.0
+        }.joined()
+        return "\(keys) \(input.displayName)"
+    }
+
+    func applying(to trigger: Trigger) -> Trigger {
+        var result = trigger
+        result.input = input
+        result.requiredModifiers = requiredModifiers
+        return result
+    }
+}
+
+struct EditMouseInputSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var id: AutomationEditorID
+    @State private var original: Trigger
+    @State private var draft: MouseInputDraft
+    @State private var learning = false
+
+    init(id: AutomationEditorID, trigger: Trigger, draft: MouseInputDraft) {
+        _id = State(initialValue: id)
+        _original = State(initialValue: trigger)
+        _draft = State(initialValue: draft)
+    }
+
+    var body: some View {
+        let latest = id.latest(in: appState.currentPreset)
+        let changed = latest?.input != original.input || latest?.requiredModifiers != original.requiredModifiers
+        let unchanged = draft.input == original.input && draft.requiredModifiers == original.requiredModifiers
+        let problem = latest.flatMap { TriggerValidation.problem(for: draft.applying(to: $0)) }
+        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            Text("Edit Mouse Input").font(AOMFont.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            MouseTriggerEditor(draft: $draft, recordingExtraButton: $learning)
+            if changed {
+                AOMEditorNote("The original input changed. Close and reopen the editor.", tone: .warning)
+            } else if draft.problem == nil, let problem {
+                AOMEditorNote(problem, tone: .warning)
+            }
+            AOMDivider()
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    guard let current = id.latest(in: appState.currentPreset),
+                          current.input == original.input, current.requiredModifiers == original.requiredModifiers else { return }
+                    let updated = draft.applying(to: current)
+                    guard TriggerValidation.problem(for: updated) == nil else { return }
+                    appState.updateTrigger(updated)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .disabled(learning || changed || problem != nil || unchanged)
+            }
+        }
+        .padding(AOMSpace.x5)
+        .frame(width: AOMEditorSize.triggerSheet)
+    }
+}
+
 struct MouseTriggerEditor: View {
-    @Binding var spec: MouseTriggerSpec
-    @Binding var modifiers: UInt
+    @Binding var draft: MouseInputDraft
+    @Binding var recordingExtraButton: Bool
     @State private var globalButtonRecorder: Any?
     @State private var localButtonRecorder: Any?
-    @State private var recordingExtraButton = false
 
     private func stopButtonRecorder() {
         if let monitor = globalButtonRecorder { NSEvent.removeMonitor(monitor) }
@@ -955,7 +1072,7 @@ struct MouseTriggerEditor: View {
 
     private func acceptExtraButton(_ number: Int) {
         guard recordingExtraButton, (2...MouseTriggerSpec.maxButton).contains(number) else { return }
-        spec = MouseTriggerSpec(button: number, kind: spec.kind)
+        draft.button = number
         stopButtonRecorder()
     }
 
@@ -971,47 +1088,52 @@ struct MouseTriggerEditor: View {
         }
     }
 
-    static func input(for spec: MouseTriggerSpec) -> TriggerInput {
-        if spec.kind == .click, let legacy = MouseButton.from(cgButton: Int64(spec.button)) { return .mouseButton(legacy) }
-        return .mouse(spec)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Text("Mouse trigger")
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
-            Picker("Action", selection: Binding(get: { spec.kind }, set: { spec = MouseTriggerSpec(button: spec.button, kind: $0) })) {
-                Section("Press") {
-                    ForEach([MouseTriggerKind.click, .doubleClick, .tripleClick, .longPress]) { Text($0.rawValue).tag($0) }
-                }
-                Section("Drag") {
-                    ForEach([MouseTriggerKind.dragUp, .dragDown, .dragLeft, .dragRight]) { Text($0.rawValue).tag($0) }
-                }
-                Section("Scroll wheel") {
-                    ForEach([MouseTriggerKind.scrollUp, .scrollDown, .scrollLeft, .scrollRight]) { Text($0.rawValue).tag($0) }
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            Picker("Mouse gesture", selection: $draft.family) {
+                ForEach(MouseInputDraft.Family.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .aomSegmented()
+            .labelsHidden()
+            Picker("Gesture", selection: $draft.kind) {
+                ForEach(draft.family.kinds) { kind in
+                    Text(kind.rawValue).tag(kind)
                 }
             }
-            if !spec.kind.isScroll {
-                Picker("Button", selection: Binding(get: { spec.button }, set: { spec = MouseTriggerSpec(button: $0, kind: spec.kind) })) {
-                    ForEach(MouseTriggerSpec.pickerButtons, id: \.self) { Text(MouseTriggerSpec.buttonName($0)).tag($0) }
-                }
-                HStack(spacing: AOMSpace.x2) {
-                    Button(recordingExtraButton ? "Cancel Button Capture" : "Learn Extra Mouse Button") {
+            .aomSegmented()
+            .labelsHidden()
+            if !draft.kind.isScroll {
+                HStack {
+                    Picker("Button", selection: $draft.button) {
+                        ForEach(MouseTriggerSpec.pickerButtons, id: \.self) {
+                            Text(MouseTriggerSpec.buttonName($0)).tag($0)
+                        }
+                    }
+                    .disabled(recordingExtraButton)
+                    Button(recordingExtraButton ? "Cancel Capture" : "Learn Button") {
                         if recordingExtraButton { stopButtonRecorder() }
                         else { startButtonRecorder() }
                     }
-                    if recordingExtraButton {
-                        Text("Press the mouse's additional button (3–32).")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    }
+                    .help("Press a middle or extra mouse button to identify it")
+                }
+                if recordingExtraButton {
+                    Text("Press the middle button or a side button (3–32).")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 }
             }
-            RequiredModifierToggles(modifiers: $modifiers)
-            if let problem = TriggerValidation.problem(for: MouseTriggerEditor.input(for: spec), requiredModifiers: modifiers) {
+            AOMDivider()
+            RequiredModifierToggles(modifiers: $draft.modifiers)
+            if draft.modifiers == 0, draft.problem == nil {
+                Toggle("Only when no modifier keys are held", isOn: $draft.exactWithoutKeys)
+            }
+            if let problem = draft.problem {
                 AOMEditorNote(problem, tone: .warning)
+            } else {
+                Label(draft.summary, systemImage: "computermouse")
+                    .font(AOMFont.headline)
             }
         }
+        .onChange(of: draft.family) { _, _ in stopButtonRecorder() }
         .onDisappear { stopButtonRecorder() }
     }
 }
@@ -1019,16 +1141,16 @@ struct MouseTriggerEditor: View {
 /// ⌃ ⌥ ⇧ ⌘ fn toggle row bound to a raw `NSEvent.ModifierFlags` mask.
 struct RequiredModifierToggles: View {
     @Binding var modifiers: UInt
-    private static let choices: [(String, NSEvent.ModifierFlags)] = [
-        ("⌃", .control), ("⌥", .option), ("⇧", .shift), ("⌘", .command), ("fn", .function)]
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             Text("Required modifiers").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            ForEach(Self.choices, id: \.0) { label, flag in
+            ForEach(MouseInputDraft.modifierChoices, id: \.0) { label, flag, name in
                 Toggle(label, isOn: Binding(
                     get: { modifiers & flag.rawValue != 0 },
                     set: { on in if on { modifiers |= flag.rawValue } else { modifiers &= ~flag.rawValue } }))
                     .toggleStyle(.button)
+                    .accessibilityLabel(name)
+                    .help(name)
             }
         }
     }

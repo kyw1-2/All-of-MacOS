@@ -97,19 +97,53 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    private var filteredTriggers: [Trigger] {
-        let query = searchQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        var triggers = scopedTriggers.filter { trigger in
-            if selectedDeviceCategory != .all && trigger.input.category != selectedDeviceCategory { return false }
-            guard !query.isEmpty else { return true }
-            return (Self.deviceGroup(for: trigger)?.lowercased().contains(query) ?? false)
-                || trigger.displayName.lowercased().contains(query)
-                || trigger.input.displayName.lowercased().contains(query)
-                || trigger.actions.contains { $0.displayName.lowercased().contains(query) }
+    /// Match words across the input, scope and actions, including nested
+    /// branches. Never index action payloads such as passwords or scripts.
+    static func matches(_ trigger: Trigger, words: [String], scope: String?) -> Bool {
+        guard !words.isEmpty else { return true }
+        let fields = [trigger.displayName, trigger.input.displayName, trigger.input.category.rawValue,
+                      trigger.folder ?? "", deviceGroup(for: trigger) ?? "", scope ?? "",
+                      trigger.requiredModifiers == nil ? "" : trigger.modifierLabel]
+        func contains(_ actions: [TriggerAction], word: String) -> Bool {
+            for action in actions {
+                if action.displayName.localizedStandardContains(word) || action.actionType.rawValue.localizedStandardContains(word) { return true }
+                if let children = action.parameters.children, contains(children, word: word) { return true }
+                if let children = action.parameters.elseChildren, contains(children, word: word) { return true }
+            }
+            return false
         }
-        // Pinned first; otherwise keep the user's manual order.
-        triggers.sort { ($0.isFavorite ? 0 : 1) < ($1.isFavorite ? 0 : 1) }
-        return triggers
+        return words.allSatisfy { word in
+            fields.contains { $0.localizedStandardContains(word) } || contains(trigger.actions, word: word)
+        }
+    }
+
+    private var filteredTriggers: [Trigger] {
+        let words = searchQuery.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var appNames: [String: String] = [:]
+        var groupNames: [UUID: String] = [:]
+        if !words.isEmpty {
+            for target in appState.currentPreset.appTargets {
+                if let bundle = target.bundleID { appNames[bundle] = target.name }
+            }
+            for group in appState.currentPreset.activationGroups { groupNames[group.id] = group.name }
+        }
+        var pinned: [Trigger] = []
+        var others: [Trigger] = []
+        for trigger in scopedTriggers {
+            guard selectedDeviceCategory == .all || trigger.input.category == selectedDeviceCategory else { continue }
+            if !words.isEmpty {
+                let scope: String?
+                if let group = trigger.activationGroupID {
+                    scope = groupNames[group]
+                } else if let bundle = trigger.appBundleID, !bundle.isEmpty {
+                    scope = appNames[bundle] ?? AOMAppDisplayName.name(bundle)
+                } else { scope = "Every app" }
+                guard Self.matches(trigger, words: words, scope: scope) else { continue }
+            }
+            if trigger.isFavorite { pinned.append(trigger) } else { others.append(trigger) }
+        }
+        if pinned.isEmpty { return others }
+        return pinned + others
     }
 
     private var scopeTitle: String {
@@ -154,10 +188,11 @@ struct ModernGesturesWorkspace: View {
 
     private var listHeader: some View {
         let scoped = scopedTriggers
+        var counts: [TriggerCategory: Int] = [.all: scoped.count]
+        for trigger in scoped { counts[trigger.input.category, default: 0] += 1 }
         let inputs = TriggerCategory.allCases.map { category in
             AutomationInputChoice(category: category, title: Self.shortTitle(category),
-                                  symbol: category == .all ? "square.grid.2x2.fill" : AddTriggerSheet.railSymbol(category),
-                                  count: category == .all ? scoped.count : scoped.filter { $0.input.category == category }.count)
+                                  count: counts[category, default: 0])
         }
         return AutomationListHeader(inputs: inputs, input: $selectedDeviceCategory)
     }
@@ -187,7 +222,8 @@ struct ModernGesturesWorkspace: View {
     /// but never supplies the Delete/Run shortcut's actionable selection.
     private var selectedTrigger: Trigger? {
         let visible = rows
-        if let explicitTrigger { return explicitTrigger }
+        if let explicitSelection, explicitSelection.preset == appState.currentPreset.id,
+           let chosen = visible.first(where: { $0.id == explicitSelection.trigger }) { return chosen }
         if let requested = appState.selectedTrigger?.id,
            let trigger = visible.first(where: { $0.id == requested }) { return trigger }
         guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -246,7 +282,15 @@ struct ModernGesturesWorkspace: View {
         .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation") { presentAddTrigger(selectedDeviceCategory) })
         // AppState's sheet flags present only on the selected page.
         .aomPageSheet(isPresented: $appState.showingAddTrigger) {
-            AddTriggerSheet(keyboardMonitor: appState.keyboardMonitor, category: addCategory)
+            AddTriggerSheet(keyboardMonitor: appState.keyboardMonitor, category: addCategory) { trigger in
+                // The sheet can switch inputs. Reveal the new row even when
+                // an old selection or a filter would keep it out of view.
+                searchQuery = ""
+                if selectedDeviceCategory != .all { selectedDeviceCategory = trigger.input.category }
+                explicitSelection = identity(trigger)
+                appState.selectedAction = nil
+                compactShowsEditor = true
+            }
         }
         .sheet(isPresented: $showingGroupsEditor) {
             ActivationGroupsEditor().environmentObject(appState)
@@ -494,12 +538,13 @@ struct ModernGesturesWorkspace: View {
     // MARK: - List column
 
     private var listPane: some View {
-        VStack(spacing: 0) {
+        let current = rows
+        return VStack(spacing: 0) {
             AutomationStatusNotice()
             listHeader
-            listSummary
+            if !current.isEmpty { listSummary(current) }
             AOMDivider()
-            if rows.isEmpty {
+            if current.isEmpty {
                 if searchQuery.isEmpty {
                     AOMEmptyState("No \(selectedDeviceCategory.rawValue) Automations",
                                   systemImage: selectedDeviceCategory.iconName, message: "") {
@@ -509,9 +554,9 @@ struct ModernGesturesWorkspace: View {
                     ContentUnavailableView.search(text: searchQuery)
                 }
             } else if viewMode == .table {
-                table
+                table(current)
             } else {
-                list
+                list(current)
             }
             // The list's + − ⋯ bar (design-3.4.0 b.2, System Settings #230).
             AOMAddRemoveBar(addLabel: "New Automation", add: { presentAddTrigger(selectedDeviceCategory) },
@@ -550,7 +595,7 @@ struct ModernGesturesWorkspace: View {
     /// 6.1 (status first): how many are on and how many ran today, above
     /// the rows — DeepSeek's alternative C, so the list answers "is it
     /// working?" without a trip to Insights.
-    private var listSummary: some View {
+    private func listSummary(_ rows: [Trigger]) -> some View {
         let on = rows.filter(\.isEnabled).count
         let start = Calendar.current.startOfDay(for: Date())
         let names = Set(rows.map(\.input.displayName))
@@ -560,7 +605,7 @@ struct ModernGesturesWorkspace: View {
             Spacer(minLength: 0)
         }
         .font(AOMFont.caption.monospacedDigit())
-        .foregroundStyle(AOMColor.textSecondary)
+        .foregroundStyle(AOMColor.textGuide)
         .padding(.horizontal, AOMSpace.rowInset + AOMSpace.x0_5)
         .padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)
         .accessibilityElement(children: .combine)
@@ -576,7 +621,7 @@ struct ModernGesturesWorkspace: View {
         return nil
     }
 
-    private var list: some View {
+    private func list(_ current: [Trigger]) -> some View {
         let selectedID = appState.selectedTrigger?.id
         let stats = GestureStatistics.shared
         let appNames = Dictionary(appState.currentPreset.appTargets.compactMap { target in
@@ -589,12 +634,11 @@ struct ModernGesturesWorkspace: View {
                                           uniquingKeysWith: +).filter { $0.value > 1 }.keys)
         func scope(_ trigger: Trigger) -> String? {
             if let group = trigger.activationGroupID { return groupNames[group].map { "Group: " + $0 } }
-            if let id = trigger.appBundleID, !id.isEmpty { return appNames[id] ?? id }
+            if let id = trigger.appBundleID, !id.isEmpty { return appNames[id] ?? AOMAppDisplayName.name(id) }
             return nil
         }
         // 6.2: a custom list — readable rows that never cut the name, a
         // raised selection card, the switch on hover — with ↑↓ and Delete.
-        let current = rows
         let groups = Dictionary(grouping: current.filter { Self.deviceGroup(for: $0) != nil },
                                 by: { Self.deviceGroup(for: $0) ?? "" })
         let searching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -696,7 +740,7 @@ struct ModernGesturesWorkspace: View {
         proxy.scrollTo(list[next].id, anchor: nil)
     }
 
-    private var table: some View {
+    private func table(_ rows: [Trigger]) -> some View {
         Table(rows, selection: selection, sortOrder: $sortOrder) {
             TableColumn("On") { trigger in
                 Toggle(trigger.displayName, isOn: Binding(get: { trigger.isEnabled },
@@ -713,7 +757,7 @@ struct ModernGesturesWorkspace: View {
                         .frame(width: 16)
                         .help(trigger.input.category.rawValue)
                         .accessibilityLabel(trigger.input.category.rawValue)
-                    Text(trigger.displayName).foregroundStyle(trigger.isEnabled ? .primary : .secondary)
+                    Text(trigger.aomListTitle).foregroundStyle(trigger.isEnabled ? .primary : .secondary)
                     if trigger.isFavorite {
                         Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                     }
@@ -1090,16 +1134,24 @@ struct ModernGesturesWorkspace: View {
                         }
                     }
                     Spacer(minLength: AOMSpace.x2)
-                    Button(input.wrappedValue ? "Close" : "Edit Input") {
-                        withAnimation(AOMMotion.panel) { input.wrappedValue.toggle() }
+                    if let mouse = MouseInputDraft(trigger: trigger) {
+                        Button("Edit Input…") { input.wrappedValue = true }
+                            .buttonStyle(AOMSoftButtonStyle())
+                            .sheet(isPresented: input) {
+                                EditMouseInputSheet(id: identity(trigger), trigger: trigger, draft: mouse)
+                            }
+                    } else {
+                        Button(input.wrappedValue ? "Close" : "Edit Input") {
+                            withAnimation(AOMMotion.panel) { input.wrappedValue.toggle() }
+                        }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
                     }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
                 }
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x2)
                 .frame(minHeight: AOMSize.rowDetail + AOMSpace.x2)
-                if input.wrappedValue {
+                if input.wrappedValue, trigger.input.category != .normalMouse {
                     // Its groups draw their own hairline above.
                     TriggerConfigView(trigger: trigger, part: .input)
                         .id(trigger.id)
@@ -1375,8 +1427,7 @@ struct ModernGesturesWorkspace: View {
     static func optionsSummary(_ trigger: Trigger) -> String {
         let category = trigger.input.category
         var parts = ["Execution"]
-        if category == .trackpad || category == .normalMouse { parts.append("modifiers") }
-        if category == .trackpad { parts.append("sensitivity") }
+        if category == .trackpad { parts += ["modifiers", "sensitivity"] }
         if ContinuousValueBinding.supports(trigger.input) { parts.append("value binding") }
         guard parts.count > 1, let last = parts.popLast() else { return parts.joined() }
         return parts.joined(separator: ", ") + " and " + last
@@ -1389,7 +1440,7 @@ struct ModernGesturesWorkspace: View {
         guard PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"),
               let trigger = selectedTrigger else { return }
         let memory = draft(trigger)
-        memory.showsInput.wrappedValue = true
+        memory.showsInput.wrappedValue = trigger.input.category != .normalMouse
         memory.showsOptions.wrappedValue = true
         if let first = ActionTree.rows(trigger.actions).first { memory.expandedSteps.wrappedValue = [first.id] }
         // 7.32: `--aom-preview-step-inspector` also inspects that step, so the

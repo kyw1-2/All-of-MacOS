@@ -2,28 +2,10 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// AOM 6.2 — the Automation list header.
-//
-// Up to 6.1.1 the list column opened with a tall warning box, a row of scope
-// chips, a row of input chips and the search field far away in the toolbar:
-// three stacked bands of equal weight. The owner called it blunt and ugly.
-// Studied: Raycast (one search bar, a dropdown accessory at its right end for
-// the second filter dimension), Finder (the search scope beside the query),
-// Apple Mail's categories (icon segments; the selected one expands to its name
-// in its colour), Linear (a view title with a count, filters as quiet tokens),
-// Things and Notion (view titles), BetterTouchTool and Keyboard Maestro (apps
-// and groups shown with their own icons), Shortcuts (folder counts), Xcode's
-// navigator filter, Spotify's filter pills, GitHub's filter tokens.
-//
-// Result, top to bottom: a view title with the count; one search field whose
-// right end is the scope (the app's own icon, "All apps", a menu with apps and
-// groups and their counts); the input kinds as a Mail-style category bar.
-
 /// One segment of the input bar.
 struct AutomationInputChoice: Identifiable, Hashable {
     let category: TriggerCategory
     let title: String
-    let symbol: String
     let count: Int
     var id: TriggerCategory { category }
 }
@@ -31,77 +13,68 @@ struct AutomationInputChoice: Identifiable, Hashable {
 struct AutomationListHeader: View {
     let inputs: [AutomationInputChoice]
     @Binding var input: TriggerCategory
-    @Namespace private var segment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
 
-    /// 7.18: search and the scope live in the page toolbar (one filter field,
-    /// one options menu); the list header keeps only the input picker.
+    /// Labels stay in the same place when selection moves. At list widths
+    /// two short rows fit all six names. Tables can use one row.
     var body: some View {
-        inputBar
-            .padding(.horizontal, AOMSpace.x3)
-            .padding(.top, AOMSpace.x3)
-            .padding(.bottom, AOMSpace.x2)
-    }
-
-    // MARK: Input bar
-
-    /// The input kinds as one segmented track (macOS segmented controls,
-    /// Linear's view switcher): every segment shows its glyph and count, the
-    /// selected one sits on a raised white plate with its name, in the
-    /// automation colour. No coloured capsule.
-    private var inputBar: some View {
-        let track = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return HStack(spacing: 2) {
-            ForEach(inputs) { choice in
-                let selected = choice.category == input
-                Button {
-                    withAnimation(AOMMotion.resolve(AOMMotion.quickCurve, reduceMotion: reduceMotion)) { input = choice.category }
-                } label: {
-                    HStack(spacing: AOMSpace.x1) {
-                        Image(systemName: choice.symbol)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
-                        if selected {
-                            Text(choice.title)
-                                .font(AOMFont.caption.weight(.semibold))
-                                .foregroundStyle(AOMColor.text)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                        Text("\(choice.count)")
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(selected ? AOMColor.textSecondary : AOMColor.textTertiary)
-                            .fixedSize()
-                    }
-                    .fixedSize(horizontal: selected, vertical: false)
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(maxWidth: selected ? nil : .infinity)
-                    .frame(height: 24)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                                .fill(AOMColor.surface)
-                                .shadow(color: .black.opacity(0.10), radius: 1.5, y: 0.5)
-                                .matchedGeometryEffect(id: "selection", in: segment)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .opacity(choice.count == 0 && !selected ? 0.5 : 1)
+        ViewThatFits(in: .horizontal) {
+            choices(columns: 6)
+            choices(columns: 3)
+            Picker("Input", selection: $input) {
+                ForEach(inputs) { choice in
+                    Text("\(choice.title) (\(choice.count))").tag(choice.category)
                 }
-                .buttonStyle(.plain)
-                .layoutPriority(selected ? 1 : 0)
-                .help("\(choice.title) · \(choice.count)")
-                .accessibilityLabel(choice.title)
-                .accessibilityValue("\(choice.count) automations")
-                .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             }
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: track)
-        .overlay {
-            if contrast == .increased { track.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
+        .padding(.horizontal, AOMSpace.x2)
+        .padding(.top, AOMSpace.x2)
+        .padding(.bottom, AOMSpace.x2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Filter by input")
+    }
+
+    private func choices(columns: Int) -> some View {
+        Grid(horizontalSpacing: AOMSpace.x1, verticalSpacing: AOMSpace.x1) {
+            ForEach(0..<((inputs.count + columns - 1) / columns), id: \.self) { row in
+                GridRow {
+                    ForEach(Array(inputs.dropFirst(row * columns).prefix(columns))) { choice in
+                        segment(choice)
+                    }
+                }
+            }
         }
+    }
+
+    private func segment(_ choice: AutomationInputChoice) -> some View {
+        let selected = choice.category == input
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        return Button { input = choice.category } label: {
+            HStack(spacing: AOMSpace.x1) {
+                Text(choice.title)
+                    .font(AOMFont.callout.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(AOMColor.text)
+                Text("\(choice.count)")
+                    .font(AOMFont.caption.monospacedDigit())
+                    .foregroundStyle(AOMColor.textGuide)
+            }
+            .fixedSize()
+            .padding(.horizontal, AOMSpace.x1)
+            .frame(maxWidth: .infinity, minHeight: 26)
+            .background(selected ? AOMColor.labelFill(scheme) : Color.clear, in: shape)
+            .overlay {
+                if selected && (contrast == .increased || differentiate) {
+                    shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice.title)
+        .accessibilityValue(choice.count == 1 ? "1 automation" : "\(choice.count) automations")
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 }
 

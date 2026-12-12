@@ -19,6 +19,11 @@ extension Trigger {
     /// name (keyboard shortcuts show as key caps instead), then the actions.
     /// 7.34: the input a row's flow starts from; nil when the name already
     /// is the input, and for shortcuts, whose keys show as caps.
+    var aomListTitle: String {
+        guard !aomHasCustomName, requiredModifiers != nil else { return displayName }
+        return "\(modifierLabel) \(displayName)"
+    }
+
     var aomFlowInput: String? {
         if case .keyboardShortcut = input { return nil }
         guard aomHasCustomName else { return nil }
@@ -90,7 +95,7 @@ struct AOMAutomationRow: View, Equatable {
     var body: some View {
         // The name, then what it does and when it last ran; the input glyph
         // and the trailing keys say the rest.
-        AOMListRow(trigger.displayName, detail: detail, dimmed: !trigger.isEnabled) {
+        AOMListRow(trigger.aomListTitle, detail: detail, dimmed: !trigger.isEnabled) {
             // A neutral input glyph (6.0): the list is about names, not colour.
             Image(systemName: AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category))
                 .help(trigger.input.category.rawValue)
@@ -110,7 +115,7 @@ struct AOMAutomationRow: View, Equatable {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-                        .accessibilityLabel("Enable \(trigger.displayName)")
+                        .accessibilityLabel("Enable \(trigger.aomListTitle)")
                 }
             }
         }
@@ -186,7 +191,7 @@ struct AutomationListRow: View, Equatable {
                             .foregroundStyle(AOMModule.automation.hue)
                             .accessibilityLabel("Pinned")
                     }
-                    Text(trigger.displayName)
+                    Text(trigger.aomListTitle)
                         .font(.body.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(enabled ? AOMColor.text : AOMColor.textSecondary)
                         .lineLimit(2)
@@ -205,7 +210,7 @@ struct AutomationListRow: View, Equatable {
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .accessibilityLabel("Enable \(trigger.displayName)")
+                    .accessibilityLabel("Enable \(trigger.aomListTitle)")
                 if case .keyboardShortcut(let shortcut) = trigger.input {
                     AOMShortcutKeys(shortcut: shortcut)
                 }
@@ -225,7 +230,7 @@ struct AutomationListRow: View, Equatable {
         .contentShape(shape)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(trigger.displayName)
+        .accessibilityLabel(trigger.aomListTitle)
         .accessibilityValue("\(enabled ? "On" : "Off"), \(detail)")
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
     }

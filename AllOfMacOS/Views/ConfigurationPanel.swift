@@ -285,7 +285,7 @@ struct TriggerConfigView: View {
                 }
             }
         }
-        if part != .input, trigger.input.category == .trackpad || trigger.input.category == .normalMouse {
+        if part != .input, trigger.input.category == .trackpad {
             ConfigSection("Required modifiers", systemImage: "command", isAdvanced: true,
                           help: "With exact matching, the trigger fires only while exactly these modifier keys are held. None selected means no modifiers; Caps Lock is ignored.",
                           rows: true) {
