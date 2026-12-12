@@ -1,0 +1,44 @@
+name: AOM 7.49 SwiftPM compilation cache probe
+
+# Ephemeral branches only. The base branch just probes; -pair explicitly opts
+# into a maximum of three unsigned AOM builds after the same proof passes.
+on:
+  push:
+    branches:
+      - experiment/dot-749-native-cache-1212
+      - experiment/dot-749-native-cache-1212-pair
+
+permissions:
+  contents: read
+
+jobs:
+  native-cache:
+    if: github.repository == 'kyw1-2/All-of-MacOS' && github.event.deleted == false
+    runs-on: xcode-27
+    timeout-minutes: ${{ github.ref_name == 'experiment/dot-749-native-cache-1212-pair' && 100 || 10 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Check experiment isolation and probe SwiftPM (no signing or uploads)
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=5700abec530896badf89a1e9369380916f3b9e4a
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$base"
+          git diff --exit-code "$base" HEAD -- . \
+            ':!.github/workflows/aom-swiftpm-cache.yml' \
+            ':!docs/ci-swiftpm-cache.md' ':!scripts/probe_swiftpm_cache.py'
+          if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+            export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+          fi
+          echo "${ImageOS:-unknown} ${ImageVersion:-unknown} $(uname -m) macOS $(sw_vers -productVersion)"
+          sysctl machdep.cpu.brand_string hw.ncpu hw.memsize
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-build-version
+          python3 -B -u scripts/probe_swiftpm_cache.py
+          git diff --exit-code
