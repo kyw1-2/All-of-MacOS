@@ -189,24 +189,34 @@ jobs:
           failed=0
           # 7.54: the object files a build wrote, per module, out of those the
           # scratch holds ("AOMCore 0/131" = all 131 reused). The module is the
-          # last "<name>.build" folder in an object's path.
+          # last "<name>.build" folder in an object's path, else the object's
+          # folder; the first object's path goes to layout.txt. (Run 49105228632
+          # found none with only the four module names: it now shows every group.)
           objects() { # scratch, marker
-            python3 - "$1" "$2" <<'PY'
+            python3 - "$1" "$2" report/layout.txt <<'PY'
           import os, sys, collections
-          root, marker = sys.argv[1], sys.argv[2]
+          root, marker, layout = sys.argv[1], sys.argv[2], sys.argv[3]
           since = os.stat(marker).st_mtime
-          total, fresh = collections.Counter(), collections.Counter()
+          total, fresh, kinds = collections.Counter(), collections.Counter(), collections.Counter()
+          sample = None
           for folder, _, files in os.walk(root):
-              modules = [part[:-6] for part in folder.split(os.sep) if part.endswith(".build")]
-              if not modules:
-                  continue
+              parts = folder.split(os.sep)
+              modules = [part[:-6] for part in parts if part.endswith(".build")]
+              module = modules[-1] if modules else parts[-1]
               for name in files:
+                  kinds[os.path.splitext(name)[1] or name] += 1
                   if name.endswith(".o"):
-                      total[modules[-1]] += 1
-                      if os.stat(os.path.join(folder, name)).st_mtime > since:
-                          fresh[modules[-1]] += 1
-          shown = [m for m in ("AOMMenuBarNative", "AOMCore", "AllOfMacOS", "AllOfMacOSTests") if total[m]]
-          print(", ".join(f"{m} {fresh[m]}/{total[m]}" for m in shown) or "none found")
+                      path = os.path.join(folder, name)
+                      sample = sample or path
+                      total[module] += 1
+                      if os.stat(path).st_mtime > since:
+                          fresh[module] += 1
+          if sample and not os.path.exists(layout):
+              open(layout, "w").write(sample + "\n")
+          if total:
+              print(", ".join(f"{m} {fresh[m]}/{total[m]}" for m, _ in total.most_common(6)))
+          else:
+              print("no .o files; " + ", ".join(f"{k} {n}" for k, n in kinds.most_common(5)))
           PY
           }
           build() { # label, side, scratch, swift build arguments...
