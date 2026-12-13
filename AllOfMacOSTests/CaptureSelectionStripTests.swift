@@ -17,14 +17,21 @@ final class CaptureSelectionStripTests: XCTestCase {
         let search = CaptureGallerySearch()
         let kept = try sample(.window, title: "회의록")
         kept.isPinned = true
-        let other = try sample(.window, title: "회의록 2", file: URL(fileURLWithPath: "/fixture/report.png"))
+        // 7.53.6: a saved capture's file has to exist to count as saved.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let report = folder.appendingPathComponent("report.png"), savedFile = folder.appendingPathComponent("saved.png")
+        try Data([0]).write(to: report)
+        try Data([0]).write(to: savedFile)
+        let other = try sample(.window, title: "회의록 2", file: report)
         let poster = try sample(.videoRecording, title: "회의록 3")
         let entries = [kept, other, poster]
         let results = search.results(in: entries, query: "회의록")
         XCTAssertEqual(results.entries(in: .unsaved).map(\.id), [kept.id])
         XCTAssertEqual(results.entries(in: .kept).map(\.id), [kept.id])
         XCTAssertEqual(results.count(.all), 3)
-        kept.fileURL = URL(fileURLWithPath: "/fixture/saved.png")
+        kept.fileURL = savedFile
         let saved = search.results(in: entries, query: "회의록")
         XCTAssertEqual(saved.count(.unsaved), 0)
         XCTAssertEqual(saved.count(.kept), 1)

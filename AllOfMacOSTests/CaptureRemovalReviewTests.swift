@@ -38,12 +38,23 @@ final class CaptureRemovalReviewTests: XCTestCase {
     func testAFinishedSaveRequiresAFreshReview() throws {
         let entry = try sample()
         let pending = CaptureRemovalReview(single: entry)
-        entry.fileURL = URL(fileURLWithPath: "/example/Reference.png")
+        // 7.53.6: "saved" means the file is there, so the fixture writes one.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Reference.png")
+        try Data([0]).write(to: file)
+        entry.fileURL = file
         XCTAssertFalse(pending.stillMatches([entry]))
         let saved = CaptureRemovalReview(single: entry)
         XCTAssertTrue(saved.message.contains("Reference.png"))
         XCTAssertTrue(saved.message.contains("won’t be deleted"))
         XCTAssertTrue(saved.stillMatches([entry]))
+        // Deleted in Finder while the question was open: what is lost changed.
+        try FileManager.default.removeItem(at: file)
+        XCTAssertFalse(saved.stillMatches([entry]))
+        let last = CaptureRemovalReview(single: entry)
+        XCTAssertTrue(last.title.contains("last copy"), last.title)
     }
 
     func testClearAllNeverIncludesAnUnseenCaptureOrChangedPin() throws {

@@ -2121,7 +2121,7 @@ private struct CaptureStage: View {
                         Text("File missing")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
                             .fixedSize()
-                            .help("The file this was saved to is no longer there. Only the copy in history is left; Save As… keeps it.")
+                            .help("The saved file is gone; only this history copy is left.")
                     case .external:
                         EmptyView()
                     }

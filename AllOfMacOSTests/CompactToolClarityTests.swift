@@ -43,7 +43,7 @@ final class CompactToolClarityTests: XCTestCase {
     func testHistoryOnlyUsesTheExistingSavePanelWithoutSavingARecordingPoster() throws {
         let capture = try String(contentsOf: AOMSourceTree.repository
             .appendingPathComponent("AllOfMacOS/Views/CaptureStudioView.swift"), encoding: .utf8)
-        XCTAssertTrue(capture.contains("if entry.fileURL == nil && entry.kind != .videoRecording {"))
+        XCTAssertTrue(capture.contains("if !entry.hasExternalCopy && entry.kind != .videoRecording {"))
         XCTAssertTrue(capture.contains(#"Button("Save As…") { CapturePreviewActions.saveAs(entry) }"#))
         let stage = try XCTUnwrap(capture.components(separatedBy: "private struct CaptureStage: View").dropFirst().first)
         XCTAssertTrue(stage.contains("saveHistoryImage(entry)"))
