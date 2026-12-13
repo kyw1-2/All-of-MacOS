@@ -1,3 +1,8 @@
+## [7.53.4] - 2026-12-13 — Kill Process takes only a deliberate second Return
+
+- Kill Process force quits only on a second ordinary Return: one pressed again after the first was let go, with no ⇧, ⌃, ⌥ or ⌘ held. A Return that is held down, repeats, or finishes Korean (or other) input in the search field leaves the process running and the question up.
+- The question and its answer no longer change the Launcher while it is still drawing, which SwiftUI reported as undefined behaviour.
+
 ## [7.53.3] - 2026-12-13 — Kill Process keeps its question on the right row
 
 - A Kill Process question now stays with the process it names. When the list refreshes and reorders, the selection follows that process, and if the selected row ever stops being that process the question is withdrawn, so a second Return can only end the process you were asked about.
