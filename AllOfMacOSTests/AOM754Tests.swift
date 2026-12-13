@@ -46,7 +46,7 @@ final class AOM754Tests: XCTestCase, AOMSourceReading {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         let tools = panel.components(separatedBy: "private var toolsGroup: some View {")[1]
             .components(separatedBy: "// MARK:")[0]
-        XCTAssertTrue(tools.contains("shelfRow(shelf)"))
+        XCTAssertTrue(tools.contains("shelfRow(shelf, selected: selectedModule == index)"), "a tile the keys reach")
         let sound = panel.components(separatedBy: "private var nowGroup: some View {")[1]
             .components(separatedBy: "private func soundRows")[0]
         XCTAssertFalse(sound.contains("shelf"), "the output alone")
