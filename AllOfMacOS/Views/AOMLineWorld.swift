@@ -78,8 +78,17 @@ struct AOMLauncherField: View {
                     .font(AOMFont.command.weight(.medium))
                     .foregroundStyle(focused ? AOMColor.accent : AOMColor.textGuide)
                     .accessibilityHidden(true)
-                TextField("Find tools or run a command", text: searchText,
-                          prompt: Text("Find tools or run a command").foregroundColor(AOMColor.textGuide))
+                TextField("", text: searchText)
+                    .background(alignment: .leading) {
+                        if query.isEmpty {
+                            Text("Find tools or run a command")
+                                .font(AOMFont.command)
+                                .foregroundStyle(AOMColor.textGuide)
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .font(AOMFont.command)
                     .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($focused)
