@@ -1292,8 +1292,8 @@ struct CaptureStudioView: View {
         } else {
             galleryFocused = true
         }
-        toast.show(entry.fileURL == nil ? "Removed “\(entry.displayName)” from history"
-                                        : "Removed from history. Saved files were not changed.")
+        toast.show(entry.hasExternalCopy ? "Removed from history. Saved files were not changed."
+                                         : "Removed “\(entry.displayName)” from history")
     }
 
     private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry]) -> KeyPress.Result {
@@ -1433,7 +1433,8 @@ final class CaptureGallerySearch {
                 indices[.all, default: []].append(index)
                 let kind: Scope = entry.kind == .videoRecording ? .recordings : .screenshots
                 indices[kind, default: []].append(index)
-                if entry.kind != .videoRecording && entry.fileURL == nil {
+                // 7.53.6: a saved file deleted in Finder counts as unsaved.
+                if entry.kind != .videoRecording && !entry.hasExternalCopy {
                     indices[.unsaved, default: []].append(index)
                 }
                 if entry.isPinned { indices[.kept, default: []].append(index) }
@@ -1584,12 +1585,16 @@ struct CaptureRemovalReview: Identifiable {
         let id: UUID
         let revision: Int
         let fileURL: URL?
+        /// 7.53.6: read again when the removal is confirmed — a file
+        /// deleted while the question was open changes what is lost.
+        let copy: CaptureHistoryEntry.SavedCopy
         let pinned: Bool
 
         init(_ entry: CaptureHistoryEntry) {
             id = entry.id
             revision = entry.imageRevision
             fileURL = entry.fileURL
+            copy = entry.savedCopy
             pinned = entry.isPinned
         }
     }
@@ -1609,12 +1614,18 @@ struct CaptureRemovalReview: Identifiable {
         selectionIDs = nil
         action = "Remove from History"
         targets = [Target(entry)]
-        title = entry.fileURL == nil ? "Remove this unsaved capture?" : "Remove this capture from history?"
         let time = entry.capturedAt.formatted(date: .abbreviated, time: .standard)
         let description = "“\(entry.displayName)” (\(time))"
-        if let file = entry.fileURL {
+        switch (entry.savedCopy, entry.fileURL) {
+        case (.external, let file?):
+            title = "Remove this capture from history?"
             message = "\(description) will leave history. This can’t be undone. The file “\(file.lastPathComponent)” won’t be deleted."
-        } else {
+        case (.missing, let file?):
+            // 7.53.6 (Astra 7.53.5 review): saved once, but that file is gone.
+            title = "Remove the last copy of this capture?"
+            message = "\(description) was saved as “\(file.lastPathComponent)”, but that file is no longer there, so history holds the only copy. Removing it can’t be undone. Cancel, then Save As… to keep it."
+        default:
+            title = "Remove this unsaved capture?"
             message = "\(description) has no saved file. Removing it from history can’t be undone. Cancel to keep or copy it."
         }
     }
@@ -1625,7 +1636,7 @@ struct CaptureRemovalReview: Identifiable {
         action = "Clear All"
         targets = entries.map(Target.init)
         title = entries.count == 1 ? "Clear the only capture?" : "Clear all \(entries.count) captures?"
-        let unsaved = entries.filter { $0.fileURL == nil }.count
+        let unsaved = entries.filter { !$0.hasExternalCopy }.count
         let warning = unsaved == 0 ? "" : (unsaved == 1 ? "One capture has no saved file. " : "\(unsaved) captures have no saved file. ")
         let scope = entries.contains(where: { $0.isPinned }) ? "Kept captures are included. " : ""
         message = "\(warning)\(scope)Clearing history can’t be undone. Saved files won’t be deleted."
@@ -1638,7 +1649,7 @@ struct CaptureRemovalReview: Identifiable {
         action = "Remove \(entries.count) Captures"
         targets = entries.map(Target.init)
         title = "Remove \(entries.count) captures from history?"
-        let unsaved = entries.filter { $0.fileURL == nil }.count
+        let unsaved = entries.filter { !$0.hasExternalCopy }.count
         let warning = unsaved == 0 ? "" : (unsaved == 1 ? "One of them has no saved file. " : "\(unsaved) of them have no saved file. ")
         let scope = entries.contains(where: { $0.isPinned }) ? "Kept captures are included. " : ""
         message = "\(warning)\(scope)This can’t be undone. Saved files won’t be deleted."
@@ -1704,7 +1715,7 @@ private struct CaptureCard: View {
 
     private var isVideo: Bool { entry.kind == .videoRecording }
     /// An image that is only in history can be saved from the card.
-    private var canSave: Bool { entry.fileURL == nil && !isVideo }
+    private var canSave: Bool { !entry.hasExternalCopy && !isVideo }
 
     // 7.38: built in typed steps (picture, footer, card, accessibility); one
     // chain took 1.2–1.9 s to type-check.
@@ -2008,7 +2019,7 @@ private enum ModuleSettingsSheetMetrics {
 /// An unsaved recording has no playable source; never export its poster as an image.
 @MainActor @ViewBuilder
 private func saveHistoryImage(_ entry: CaptureHistoryEntry) -> some View {
-    if entry.fileURL == nil && entry.kind != .videoRecording {
+    if !entry.hasExternalCopy && entry.kind != .videoRecording {
         Button("Save As…") { CapturePreviewActions.saveAs(entry) }
             .help("Save this capture to a file")
     }
@@ -2099,11 +2110,20 @@ private struct CaptureStage: View {
                         .font(AOMFont.headline)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if entry.fileURL == nil {
+                    switch entry.savedCopy {
+                    case .unsaved:
                         Text("History only")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             .fixedSize()
                             .help("This capture has not been saved to a file.")
+                    case .missing:
+                        // 7.53.6: saved once, the file is gone.
+                        Text("File missing")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
+                            .fixedSize()
+                            .help("The file this was saved to is no longer there. Only the copy in history is left; Save As… keeps it.")
+                    case .external:
+                        EmptyView()
                     }
                 }
                 Text("\(entry.kind.displayName), \(entry.pixelWidth) × \(entry.pixelHeight), \(AOMRelativeTime.string(entry.capturedAt).lowercased())")

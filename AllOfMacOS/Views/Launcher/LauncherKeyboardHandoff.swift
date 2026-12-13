@@ -81,6 +81,20 @@ struct LauncherKeyboardHandoff {
         return .text
     }
 
+    /// 7.53.6: after a deadline reveal, frames (1/30 s) to keep holding
+    /// while the query's editor attaches: one second.
+    static let lateHoldTries = 30
+
+    /// 7.53.6 (Astra 7.53.5 review): what the launcher says when the late
+    /// hold ends. Nil when the query took the keys and nothing was lost.
+    static func lateHoldNotice(dropped: Int, editorLive: Bool) -> String? {
+        if dropped > 0 {
+            return dropped == 1 ? "The key you typed didn't reach the search field. Click the field and type again."
+                                : "The \(dropped) keys you typed didn't reach the search field. Click the field and type again."
+        }
+        return editorLive ? nil : "The search field isn't taking keys yet. Click it to type."
+    }
+
     /// At most this many held keys (a held-down key repeats).
     static let heldLimit = 64
 

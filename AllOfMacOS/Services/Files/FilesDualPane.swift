@@ -181,6 +181,15 @@ final class FilesTransferQueue: ObservableObject {
         jobs.removeAll(where: \.canClear)
     }
 
+    /// 7.53.6 (Astra 7.53.5 review): a failed row the person gives up on
+    /// can be closed; Clear Finished never takes failures with it.
+    func dismissFailed(_ id: UUID) {
+        jobs.removeAll { job in
+            guard job.id == id, case .failed = job.state else { return false }
+            return true
+        }
+    }
+
     private func runNext() {
         guard !working, let index = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
         working = true
@@ -219,14 +228,59 @@ final class FilesTransferQueue: ObservableObject {
                                      sourceIdentity: FileTools.anyIdentity(job.source)) else {
                     return .failed("Destination changed or could not be verified. Try again to review it.")
                 }
+                // 7.53.6 (Astra 7.53.5 review): the new item is put next to
+                // the old one first. A copy that fails (a full disk, a file
+                // that can't be read) leaves the original where it was —
+                // before, the original was already in the Trash by then.
+                let staging = stagingURL(for: destination)
+                do {
+                    if job.move { try fileManager.moveItem(at: job.source, to: staging) }
+                    else { try fileManager.copyItem(at: job.source, to: staging) }
+                } catch {
+                    // A half-made copy is not left behind; the original stays.
+                    unstage(staging, move: job.move, source: job.source)
+                    return .failed(FilesFileActions.reason(error) + " Nothing was replaced.")
+                }
                 // Replace: the reviewed item goes to the Trash, so Put Back works.
-                try trash(destination)
+                do {
+                    try trash(destination)
+                } catch {
+                    unstage(staging, move: job.move, source: job.source)
+                    return .failed(FilesFileActions.reason(error) + " Nothing was replaced.")
+                }
+                do {
+                    try fileManager.moveItem(at: staging, to: destination)
+                } catch {
+                    return .failed(FilesFileActions.reason(error)
+                        + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder.")
+                }
+                return .done
             }
             if job.move { try fileManager.moveItem(at: job.source, to: destination) }
             else { try fileManager.copyItem(at: job.source, to: destination) }
             return .done
         } catch {
             return .failed(FilesFileActions.reason(error))
+        }
+    }
+}
+
+extension FilesTransferQueue {
+    /// 7.53.6: a hidden sibling the new item is prepared at before the
+    /// reviewed one goes to the Trash.
+    nonisolated static func stagingURL(for destination: URL) -> URL {
+        destination.deletingLastPathComponent()
+            .appendingPathComponent(".aom-replacing-\(UUID().uuidString.prefix(8))-\(destination.lastPathComponent)")
+    }
+
+    /// Takes a prepared item back: a copy is removed, a move goes back to
+    /// where it came from (only into an empty place).
+    nonisolated static func unstage(_ staging: URL, move: Bool, source: URL) {
+        let fileManager = FileManager.default
+        if move, !fileManager.fileExists(atPath: source.path) {
+            try? fileManager.moveItem(at: staging, to: source)
+        } else if !move {
+            try? fileManager.removeItem(at: staging)
         }
     }
 }

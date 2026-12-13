@@ -181,6 +181,21 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
 
     /// The actions that change or remove the item, which ask first unless
     /// the rule runs without asking.
+    /// 7.53.6: whether `other` does the same thing to the same items — the
+    /// name, on/off and ask-first switches aside. An approval given for one
+    /// is not an approval for a rule that was edited since.
+    public func sameBehaviour(as other: FolderRule) -> Bool {
+        id == other.id && folderID == other.folderID && match == other.match && conditions == other.conditions
+            && actions == other.actions && includeSubfolders == other.includeSubfolders
+            && recognizesScans == other.recognizesScans
+    }
+
+    /// 7.53.6: every step, in order, as the approval card lists them
+    /// ("Optimize Image (original to the Trash) → Move to Trash").
+    public var stepsSummary: String {
+        actions.map(\.stepTitle).joined(separator: " → ")
+    }
+
     public var actionsNeedingApproval: [FolderRuleAction] { actions.filter(\.needsApproval) }
     public var needsApproval: Bool { !runWithoutAsking && !actionsNeedingApproval.isEmpty }
 
@@ -626,6 +641,28 @@ public struct FolderRuleAction: Codable, Equatable, Identifiable, Sendable {
     }
     public static func addTags(_ tags: [String]) -> FolderRuleAction { FolderRuleAction(kind: .addTags, tags: tags) }
     public static var moveToTrash: FolderRuleAction { FolderRuleAction(kind: .moveToTrash) }
+
+    /// 7.53.6: the step's title with what happens to the original, where
+    /// that is the part that can't be taken back.
+    public var stepTitle: String {
+        switch kind {
+        case .move, .copy:
+            let folder = (folderPath as NSString).lastPathComponent
+            return folder.isEmpty ? kind.title : "\(kind == .move ? "Move to" : "Copy to") “\(folder)”"
+        case .compress, .extract:
+            return trashOriginal ? "\(kind.title) (original to the Trash)" : kind.title
+        case .optimizeImage:
+            return image.original == .overwrite ? "\(kind.title) (overwrites the original)" : "\(kind.title) (original to the Trash)"
+        case .installApp:
+            return install.trashDiskImage ? "\(kind.title) (disk image to the Trash)" : kind.title
+        case .runAutomation where !automationName.isEmpty:
+            return "Run “\(automationName)”"
+        case .runShortcut where !shortcutName.isEmpty:
+            return "Run Shortcut “\(shortcutName)”"
+        default:
+            return kind.title
+        }
+    }
 
     /// Changes or removes the item, so it asks first (unless the rule runs
     /// without asking). Installs always count.

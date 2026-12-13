@@ -737,12 +737,17 @@ final class ClipboardPanelController {
         alert.addButton(withTitle: "Cancel")
         AOMOverlayActivation.activateForOverlay()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard store.eraseHistory(ifUnchanged: review) else {
-            state.status = "Clipboard changed. Nothing was erased."
-            return
+        state.status = "Erasing history…"
+        Task { @MainActor in
+            // 7.53.6: "erased" only once the encrypted history is written.
+            guard let saved = await store.eraseHistorySaving(ifUnchanged: review) else {
+                state.status = "Clipboard changed. Nothing was erased."
+                return
+            }
+            state.selected.removeAll()
+            state.status = saved == .saved ? "History erased. Pinned items were kept — Undo Delete brings the rest back."
+                                           : ClipboardEraseCopy.result(saved)
         }
-        state.selected.removeAll()
-        state.status = "History erased. Pinned items were kept — Undo Delete brings the rest back."
     }
 
     func togglePause() {

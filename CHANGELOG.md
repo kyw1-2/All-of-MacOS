@@ -1,3 +1,12 @@
+## [7.53.6] - 2026-12-13 — Approvals run only what they showed, and nothing claims success early
+
+- Folder Rules: the approval card lists every step the rule will take, not only the first one that asks. A rule with more than one step that can't be taken back asks to run all of them. If the rule is edited while its question waits, the question is withdrawn and asked again with the new steps; an old card can no longer approve the edited rule.
+- Launcher: when the panel appears before its search field takes the keyboard, it keeps what you type for up to another second and puts it in once the field is ready. If the field still isn't ready, the Launcher says your typing didn't go in, instead of showing an empty search as if nothing happened. Keys are never sent back to the app behind.
+- Capture: a saved capture whose file was deleted in Finder is marked “File missing”, counts as unsaved, and can be saved again. Removing it warns that history holds the last copy, and the warning is checked again when you confirm.
+- Files: Replace prepares the new copy next to the old file before moving the old one to the Trash. If the copy fails (a full disk or an unreadable file) the original stays where it was. A failed transfer can now be closed from the list.
+- Clipboard: Erase History says “erased” only once the encrypted history has been written. If saving is slow, it says the change isn't saved yet.
+- Quick AI: when the latest question is stopped or fails, Return offers Ask Again and Edit Question. It no longer pastes the answer to an earlier question.
+
 ## [7.53.5] - 2026-12-13 — Quit no longer hangs on a keychain prompt
 
 - Quitting AOM no longer hangs when macOS is still asking for permission to use AOM's clipboard key in the keychain, for example while the Mac is locked. AOM waits a few seconds for clipboard history to finish saving, then quits.

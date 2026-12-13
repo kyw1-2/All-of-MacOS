@@ -214,6 +214,9 @@ struct FolderRuleApprovalRequest: Identifiable, Equatable {
     let ruleID: UUID
     let folderID: UUID
     let info: FolderRuleFileInfo
+    /// 7.53.6 (Astra 7.53.5 review): the rule as it was when this was
+    /// asked. An approval runs only that rule; nil (older callers) is unpinned.
+    var rule: FolderRule? = nil
 }
 
 /// One finished run, ready for the activity log.
@@ -484,7 +487,7 @@ final class FolderRulesRunner: @unchecked Sendable {
                     if memory.isSettled(key, signature: signature(rule)) { continue }
                     if input.pending.contains(key) { break }
                     if rule.needsApproval, !input.granted.contains(key) {
-                        output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info))
+                        output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
                         break
                     }
                     guard runsThisPass < Self.maxRunsPerPass, limiter.allows(rule.id, now: now) else {
@@ -513,6 +516,7 @@ final class FolderRulesRunner: @unchecked Sendable {
         let now = environment.now()
         for request in requests {
             guard let rule = config.rules.first(where: { $0.id == request.ruleID }),
+                  request.rule.map({ $0.sameBehaviour(as: rule) }) ?? true,
                   let folder = config.folder(request.folderID),
                   var info = FolderRuleFileReader.read(request.info.url, depth: request.info.depth,
                                                        directorySizes: rule.conditions.contains { $0.attribute == .size }) else {

@@ -399,11 +399,14 @@ struct ClipboardStudioView: View {
             get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
         ), presenting: pendingHistoryErase) { review in
             Button("Erase History", role: .destructive) {
-                guard store.eraseHistory(ifUnchanged: review) else {
-                    toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
-                    return
+                // 7.53.6: "erased" only once the encrypted history is written.
+                Task { @MainActor in
+                    guard let saved = await store.eraseHistorySaving(ifUnchanged: review) else {
+                        toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
+                        return
+                    }
+                    toast.show(ClipboardEraseCopy.result(saved), tone: saved == .saved ? .success : .warning)
                 }
-                showToast("History erased · pinned items kept")
             }
             Button("Cancel", role: .cancel) {}
         } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }

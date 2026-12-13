@@ -201,6 +201,9 @@ struct FilesDualPaneView: View {
                 }
                 .controlSize(.small).fixedSize()
                 .accessibilityLabel("Retry \(job.verb.lowercased()) of \(source) to \(destination)")
+                // 7.53.6: a failure that can't be fixed is closed, not kept forever.
+                AOMIconButton("xmark", label: "Close") { queue.dismissFailed(job.id) }
+                    .help("Removes this failed transfer from the list. Nothing on disk changes.")
             } else {
                 Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }

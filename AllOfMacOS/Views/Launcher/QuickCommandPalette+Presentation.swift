@@ -114,6 +114,11 @@ extension QuickCommandPalette {
         .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
             launcherVisibilityChanged(note)
         }
+        // 7.53.6: the search never took the keys after the panel appeared.
+        .onReceive(NotificationCenter.default.publisher(for: .aomLauncherTypingNotice)) { note in
+            guard host == .launcher, let text = note.userInfo?["text"] as? String else { return }
+            screens.show(text)
+        }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in sourcesChanged() }
         // 7.2: the new screens' sources.
         .onReceive(data.objectWillChange) { _ in sourcesChanged() }

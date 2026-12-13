@@ -24,6 +24,29 @@ final class CaptureHistoryEntry: Identifiable {
     var fileURL: URL?
     var isPinned: Bool = false
 
+    /// 7.53.6 (Astra 7.53.5 review): a saved capture whose file was deleted
+    /// in Finder still has a `fileURL`; the history copy is then the only
+    /// one. Lists, badges and remove warnings read this, not `fileURL`.
+    enum SavedCopy: Equatable {
+        /// The file it was saved to is there.
+        case external
+        /// It was saved, but that file is gone: only the history copy is left.
+        case missing
+        /// Never saved to a file.
+        case unsaved
+    }
+
+    var savedCopy: SavedCopy { Self.savedCopy(fileURL, exists: { FileManager.default.fileExists(atPath: $0) }) }
+
+    /// Pure, for tests: the state of `file`.
+    static func savedCopy(_ file: URL?, exists: (String) -> Bool) -> SavedCopy {
+        guard let file else { return .unsaved }
+        return exists(file.path) ? .external : .missing
+    }
+
+    /// Whether a file outside history holds this capture now.
+    var hasExternalCopy: Bool { savedCopy == .external }
+
     /// The capture's size in points, as it was on screen.
     ///
     /// This is recorded at capture time rather than derived from the pixel size,

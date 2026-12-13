@@ -320,7 +320,8 @@ struct FolderRulesNotices: View {
     private func approvalDetail(_ approval: FolderRuleApproval) -> String {
         let names = approval.requests.map(\.info.name)
         let listed = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
-        return "“\(approval.ruleName)” in \(approval.folderName)" + (names.count > 1 ? ": \(listed)" : "")
+        let steps = approval.steps.isEmpty ? "" : " Steps: \(approval.steps)."
+        return "“\(approval.ruleName)” in \(approval.folderName)" + (names.count > 1 ? ": \(listed)" : "") + "." + steps
     }
 }
 

@@ -94,6 +94,15 @@ struct FolderRulesApprovalCard: View {
                 .font(AOMFont.callout)
                 .foregroundStyle(AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // 7.53.6 (Astra 7.53.5 review): every step the approval runs, in
+            // order — not only the first one that asks.
+            if !approval.steps.isEmpty {
+                Text("Steps: \(approval.steps)")
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Steps: \(approval.steps.replacingOccurrences(of: " → ", with: ", then "))")
+            }
             Toggle("Don't ask again for this rule", isOn: $alwaysAllow)
                 .toggleStyle(.checkbox)
                 .font(AOMFont.callout)

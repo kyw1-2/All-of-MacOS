@@ -538,8 +538,17 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             if presentation == ticket && !hiding { panel.alphaValue = 1 }
             // Showing and typing are separate: what was typed since the
             // shortcut goes into the query only if it owns its live editor.
-            panel.finishHolding()
-            endKeyboardHandoff()
+            // 7.53.6 (Astra 7.53.5 review): shown by the deadline with the
+            // query not live yet, the panel keeps holding and keeps asking
+            // the query for the keys a little longer, then says so if they
+            // never got there — an empty search must not look like success.
+            if panel.queryOwnsEditor {
+                panel.finishHolding()
+                endKeyboardHandoff()
+            } else {
+                endKeyboardHandoff(dropsHeldKeys: false)
+                holdUntilQueryIsLive(panel, ticket: ticket, tries: 0)
+            }
             // A floating panel can stay on screen after deactivation even
             // if AppKit never calls windowDidResignKey. Never leave a
             // visible search field over another app that now has the keys.
@@ -564,6 +573,28 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             }
 #endif
             hideImmediatelyForHandoff()
+        }
+    }
+
+    /// 7.53.6: polls for the query's live editor after a deadline reveal,
+    /// for at most `LauncherKeyboardHandoff.lateHoldTries` frames. Keys typed
+    /// meanwhile stay held (and go in at once when the editor goes live);
+    /// nothing is ever sent back to the app behind.
+    private func holdUntilQueryIsLive(_ panel: AOMLauncherPanel, ticket: Int, tries: Int) {
+        guard presentation == ticket, self.panel === panel, panel.holdsTyping, !hiding else { return }
+        let live = panel.queryOwnsEditor
+        guard live || tries >= LauncherKeyboardHandoff.lateHoldTries else {
+            if panel.isKeyWindow { panel.focusAttachedQuery() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 30) { [weak self, weak panel] in
+                guard let self, let panel else { return }
+                self.holdUntilQueryIsLive(panel, ticket: ticket, tries: tries + 1)
+            }
+            return
+        }
+        let held = panel.heldKeys.count
+        let typed = panel.finishHolding()
+        if let text = LauncherKeyboardHandoff.lateHoldNotice(dropped: held - typed, editorLive: live) {
+            NotificationCenter.default.post(name: .aomLauncherTypingNotice, object: panel, userInfo: ["text": text])
         }
     }
 
@@ -698,4 +729,7 @@ struct AOMLauncherThemedRoot<Content: View>: View {
 extension Notification.Name {
     /// 7.11: the launcher was hidden (kept) or shown again as it was; userInfo["visible"].
     static let aomLauncherVisibility = Notification.Name("AOMLauncherVisibility")
+    /// 7.53.6: the launcher appeared but its search never took the keys;
+    /// userInfo["text"] says so in the launcher.
+    static let aomLauncherTypingNotice = Notification.Name("AOMLauncherTypingNotice")
 }

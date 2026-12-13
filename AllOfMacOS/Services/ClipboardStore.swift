@@ -1119,6 +1119,54 @@ final class ClipboardStore: ObservableObject {
     /// Erase History: every unpinned item goes; pinboards and pinned items stay.
     func eraseHistory() { clearUnpinned() }
 
+    /// 7.53.6 (Astra 7.53.5 review): whether an erase reached the disk.
+    enum EraseSave: Equatable {
+        /// The encrypted history without the erased items is written.
+        case saved
+        /// Gone from the list, not written yet (storage busy, waiting on the
+        /// keychain, or the write failed and is tried again).
+        case notSavedYet
+    }
+
+    /// Erases like `eraseHistory(ifUnchanged:)`, then writes at once and
+    /// waits at most `seconds` for it. Nil when nothing was erased. "Erased"
+    /// is only said once the write is done; a slow write is never waited on
+    /// without end (quitting must not hang on it either).
+    func eraseHistorySaving(ifUnchanged review: HistoryEraseReview, waitingAtMost seconds: TimeInterval = 4) async -> EraseSave? {
+        guard eraseHistory(ifUnchanged: review) else { return nil }
+        saveTask?.cancel()
+        saveTask = nil
+        let finished = FirstResult<EraseSave>()
+        return await withCheckedContinuation { continuation in
+            finished.continuation = continuation
+            Task { @MainActor [weak self] in
+                await self?.persist()
+                finished.resolve(self?.pendingSave == false ? .saved : .notSavedYet)
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                finished.resolve(.notSavedYet)
+            }
+        }
+    }
+
+    /// The first of two racing answers; the other is ignored.
+    private final class FirstResult<Value>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<Value, Never>?
+        var continuation: CheckedContinuation<Value, Never>? {
+            get { lock.withLock { waiting } }
+            set { lock.withLock { waiting = newValue } }
+        }
+        func resolve(_ value: Value) {
+            let taken: CheckedContinuation<Value, Never>? = lock.withLock {
+                defer { waiting = nil }
+                return waiting
+            }
+            taken?.resume(returning: value)
+        }
+    }
+
     func clearUnpinned() {
         // In-flight capture belongs to the history being cleared as well.
         captureGeneration += 1
@@ -2008,5 +2056,17 @@ final class ClipboardStore: ObservableObject {
         guard !(try isSymlink(directory)) else { throw StoreError.storageUnavailable }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+    }
+}
+
+extension ClipboardEraseCopy {
+    /// 7.53.6: what Erase History says once it knows whether the write landed.
+    static func result(_ saved: ClipboardStore.EraseSave) -> String {
+        switch saved {
+        case .saved:
+            return "History erased · pinned items kept"
+        case .notSavedYet:
+            return "Erased from the list, but not saved yet. AOM keeps trying; if it quits first, the erased items can come back."
+        }
     }
 }

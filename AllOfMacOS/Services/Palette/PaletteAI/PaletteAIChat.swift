@@ -124,7 +124,23 @@ final class PaletteAIChat: ObservableObject {
     }
 
     var session: String? { sessions[provider] }
-    var lastAnswer: String? { messages.last { $0.role == .assistant && !$0.text.isEmpty }?.text }
+    /// The answer to the latest question, or nil while it has none — still
+    /// running, stopped or failed. 7.53.6 (Astra 7.53.5 review): an earlier
+    /// turn's answer used to stand in, so Return on a failed question pasted
+    /// the answer to the one before it.
+    var lastAnswer: String? { Self.latestTurnAnswer(messages) }
+    /// Whether the latest question ended without an answer.
+    var latestTurnFailed: Bool { !isRunning && lastAnswer == nil && messages.contains { $0.role == .user } }
+
+    /// Pure: the latest question's own answer; never an earlier turn's.
+    static func latestTurnAnswer(_ messages: [Message]) -> String? {
+        guard let question = messages.lastIndex(where: { $0.role == .user }) else {
+            return messages.last { $0.role == .assistant && !$0.text.isEmpty }?.text
+        }
+        let turn = messages[messages.index(after: question)...]
+        guard !turn.contains(where: { $0.role == .error }) else { return nil }
+        return turn.last { $0.role == .assistant && !$0.text.isEmpty }?.text
+    }
     var lastQuestion: String? { messages.last { $0.role == .user }?.text }
     var title: String { messages.first { $0.role == .user }.map { String($0.text.prefix(60)) } ?? "New Chat" }
 

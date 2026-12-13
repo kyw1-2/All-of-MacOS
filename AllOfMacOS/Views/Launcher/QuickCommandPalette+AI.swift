@@ -283,10 +283,26 @@ extension QuickCommandPalette {
             if ai.isRunning {
                 secondaries.insert(PaletteAction(title: "Stop", symbol: "stop.circle", effect: .stay) { ai.cancel() }, at: 0)
             }
-            var answer = PaletteItem(id: "ai.answer", title: ai.lastAnswer.map { String($0.prefix(80)) } ?? "Waiting for the answer…",
-                                subtitle: ai.model.title, icon: "sparkles", section: .commands,
+            // 7.53.6 (Astra 7.53.5 review): a question that ended without an
+            // answer offers Ask Again and its question back, never the
+            // answer to an earlier one.
+            let failed = ai.latestTurnFailed
+            if failed {
+                secondaries.removeAll { $0.title == "Copy Answer" || $0.title == "Ask Again" }
+                if let question = ai.lastQuestion {
+                    secondaries.insert(PaletteAction(title: "Edit Question", symbol: "pencil", effect: .stay) {
+                        query = question
+                    }, at: 0)
+                }
+            }
+            let title = ai.lastAnswer.map { String($0.prefix(80)) }
+                ?? (failed ? "No answer to the last question" : "Waiting for the answer…")
+            var answer = PaletteItem(id: "ai.answer", title: title,
+                                subtitle: ai.model.title, icon: failed ? "exclamationmark.bubble" : "sparkles", section: .commands,
                                 primary: ai.isRunning
                                     ? PaletteAction(title: "Stop", symbol: "stop.circle", effect: .stay) { ai.cancel() }
+                                    : failed
+                                    ? PaletteAction(title: "Ask Again", symbol: "arrow.clockwise", effect: .stay) { ai.regenerate() }
                                     : PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") { pasteAnswer() },
                                 secondaries: secondaries, secondaryLimit: .max)
             answer.sendText = ai.isRunning ? nil : ai.lastAnswer

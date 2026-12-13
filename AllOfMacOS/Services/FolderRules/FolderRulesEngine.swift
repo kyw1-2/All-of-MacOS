@@ -17,6 +17,12 @@ struct FolderRuleApproval: Identifiable, Equatable {
     var verb: String
     /// "Move “Old.dmg” to the Trash?"
     var question: String
+    /// 7.53.6 (Astra 7.53.5 review): the rule as it was when it asked. The
+    /// card lists its steps, and Approve runs only this — an edit while it
+    /// waits withdraws the question instead of approving the new steps.
+    var rule: FolderRule? = nil
+    /// Every step, in order: "Optimize Image (original to the Trash) → Move to Trash".
+    var steps: String = ""
 }
 
 /// A message for the Folder Rules page's toast.
@@ -301,8 +307,14 @@ final class FolderRulesEngine: ObservableObject {
 
     private func addApprovals(_ requests: [FolderRuleApprovalRequest], now: Date) {
         guard !requests.isEmpty else { return }
-        for (ruleID, group) in Dictionary(grouping: requests, by: \.ruleID) {
+        var stale = false
+        for (ruleID, asked) in Dictionary(grouping: requests, by: \.ruleID) {
             guard let rule = config.rules.first(where: { $0.id == ruleID }) else { continue }
+            // 7.53.6: a pass that read the rule before an edit asks nothing;
+            // the next pass asks with the steps the rule has now.
+            let group = asked.filter { $0.rule.map { $0.sameBehaviour(as: rule) } ?? true }
+            if group.count < asked.count { stale = true }
+            guard !group.isEmpty else { continue }
             if let index = approvals.firstIndex(where: { $0.ruleID == ruleID }) {
                 let known = Set(approvals[index].requests.map(\.key))
                 approvals[index].requests += group.filter { !known.contains($0.key) }
@@ -315,13 +327,25 @@ final class FolderRulesEngine: ObservableObject {
                 approvals.append(approval)
             }
         }
+        if stale { schedulePass(nil, after: 0.5) }
     }
 
     static func describe(_ approval: inout FolderRuleApproval, rule: FolderRule) {
         let count = approval.requests.count
         let name = approval.requests.first?.info.name ?? "the item"
         let one = count == 1
-        switch rule.actionsNeedingApproval.first?.kind ?? .moveToTrash {
+        approval.rule = rule
+        approval.steps = rule.stepsSummary
+        // 7.53.6: more than one step that can't be taken back is asked as
+        // the whole run, not as its first step; the card lists them all.
+        let asking = rule.actionsNeedingApproval
+        if asking.count > 1 {
+            approval.verb = "Run \(rule.actions.count) Steps"
+            approval.question = one ? "Run all \(rule.actions.count) steps of “\(rule.name)” on “\(name)”?"
+                                    : "Run all \(rule.actions.count) steps of “\(rule.name)” on \(count) items?"
+            return
+        }
+        switch asking.first?.kind ?? .moveToTrash {
         case .installApp:
             approval.verb = "Install"
             approval.question = one ? "Install the app from “\(name)”?" : "Install the apps from \(count) disk images?"
@@ -346,6 +370,15 @@ final class FolderRulesEngine: ObservableObject {
     func approve(_ id: UUID, alwaysAllow: Bool = false) {
         guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
         let approval = approvals.remove(at: index)
+        // 7.53.6: only the steps the card showed. A rule edited (or removed)
+        // since is asked about again with what it does now.
+        guard let current = config.rules.first(where: { $0.id == approval.ruleID }),
+              approval.rule.map({ $0.sameBehaviour(as: current) }) ?? true else {
+            message = FolderRulesMessage(text: "“\(approval.ruleName)” changed after it asked, so nothing ran. It asks again with its new steps.",
+                                         tone: .warning)
+            schedulePass(nil, after: 0.3)
+            return
+        }
         if alwaysAllow, let ruleIndex = config.rules.firstIndex(where: { $0.id == approval.ruleID }) {
             config.rules[ruleIndex].runWithoutAsking = true
             saveConfig()
@@ -533,10 +566,23 @@ final class FolderRulesEngine: ObservableObject {
     func update(_ rule: FolderRule) {
         guard let index = config.rules.firstIndex(where: { $0.id == rule.id }), config.rules[index] != rule else { return }
         let wasActive = config.rules[index].isEnabled
+        let changedBehaviour = !config.rules[index].sameBehaviour(as: rule)
         config.rules[index] = rule
         stoppedRules.removeValue(forKey: rule.id)
-        if let approvalIndex = approvals.firstIndex(where: { $0.ruleID == rule.id }) {
+        if changedBehaviour {
+            // 7.53.6 (Astra 7.53.5 review): a question asked by the old rule
+            // can't approve the new one — withdraw it, and any approval that
+            // waits for AOM to resume; the next pass asks again.
+            let prefix = rule.id.uuidString + "|"
+            grants = grants.filter { !$0.key.hasPrefix(prefix) }
+            if approvals.contains(where: { $0.ruleID == rule.id }) {
+                approvals.removeAll { $0.ruleID == rule.id }
+                message = FolderRulesMessage(text: "“\(rule.name)” changed, so its waiting question was withdrawn. It asks again with the new steps.",
+                                             tone: .info)
+            }
+        } else if let approvalIndex = approvals.firstIndex(where: { $0.ruleID == rule.id }) {
             approvals[approvalIndex].ruleName = rule.name
+            approvals[approvalIndex].rule = rule
         }
         saveConfig()
         updateActivity()
