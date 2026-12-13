@@ -1,3 +1,7 @@
+## [7.53.3] - 2026-12-13 — Kill Process keeps its question on the right row
+
+- A Kill Process question now stays with the process it names. When the list refreshes and reorders, the selection follows that process, and if the selected row ever stops being that process the question is withdrawn, so a second Return can only end the process you were asked about.
+
 ## [7.53.2] - 2026-12-13 — Kill Process asks first, Tab opens AI
 
 - Kill Process asks before it force quits. The first Return, click or footer button names the process and its PID and warns that unsaved work is lost; a second, separate press on the same process ends it. Esc, a new search, another selection, closing the Launcher or the process ending on its own withdraws the question, and holding Return down never confirms it.
