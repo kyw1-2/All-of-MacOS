@@ -1068,6 +1068,9 @@ struct AOMMenuBarCraftPanel: View {
                 Label("Open All of MacOS", systemImage: "macwindow")
                     .font(AOMFont.caption.weight(.semibold))
                     .foregroundStyle(AOMCraftColor.ink)
+                    // 7.54: one line; it wrapped beside Displays and All Commands.
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 10)
                     .frame(height: AOMMenuBarPanelStyle.footerHeight)
                     .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
