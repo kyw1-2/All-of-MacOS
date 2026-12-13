@@ -240,8 +240,8 @@ struct AOMMenuBarCraftPanel: View {
                     ScrollView { AOMOverlayScrollers { measuredBody }}
                         .frame(height: availableHeight)
                         .onChange(of: selectedModule, initial: true) { _, index in
-                            guard let index, toggles.indices.contains(index) else { return }
-                            proxy.scrollTo(toggles[index].id)
+                            guard let index, tileIDs.indices.contains(index) else { return }
+                            proxy.scrollTo(tileIDs[index])
                         }
                 }
             } else {
@@ -253,7 +253,7 @@ struct AOMMenuBarCraftPanel: View {
             bodyHeight = min(limit, max(180, naturalBodyHeight))
             DispatchQueue.main.async { onResize() }
         }
-        .onChange(of: toggles.map(\.id)) { _, ids in
+        .onChange(of: tileIDs) { _, ids in
             selectedModule = Self.moduleIndex(selectedModuleID, in: ids)
             if selectedModule == nil { selectedModuleID = nil }
             if let openMenu, !ids.contains(openMenu) { toggleMenu(nil) }
@@ -369,16 +369,27 @@ struct AOMMenuBarCraftPanel: View {
                 .onKeyPress(.downArrow) { navigate(1) }
                 .onKeyPress(.upArrow) { navigate(-1) }
                 .onKeyPress(.rightArrow) {
-                    guard !isComposing, queryIsBlank, let index = currentModuleIndex,
-                          let commands = toggles[index].menu else { return .ignored }
+                    guard !isComposing, queryIsBlank, openMenu == nil, let index = currentModuleIndex else { return .ignored }
+                    // 7.54.1: → moves to the tile on the right; at the
+                    // right edge it goes into the tile's choices.
+                    if let next = Self.gridTarget(from: index, count: tileIDs.count, move: .right) {
+                        selectModule(next)
+                        return .handled
+                    }
+                    guard toggles.indices.contains(index), let commands = toggles[index].menu else { return .ignored }
                     if openMenu != toggles[index].id { toggleMenu(toggles[index].id) }
                     selectedOption = commands.isEmpty ? nil : 0
                     selectedOptionID = commands.first?.id
                     return .handled
                 }
                 .onKeyPress(.leftArrow) {
-                    guard !isComposing, queryIsBlank, openMenu != nil else { return .ignored }
-                    closeMenuToModule()
+                    guard !isComposing, queryIsBlank else { return .ignored }
+                    if openMenu != nil {
+                        closeMenuToModule()
+                        return .handled
+                    }
+                    guard let next = Self.gridTarget(from: currentModuleIndex, count: tileIDs.count, move: .left) else { return .ignored }
+                    selectModule(next)
                     return .handled
                 }
                 .accessibilityLabel("Search the panel")
@@ -423,7 +434,7 @@ struct AOMMenuBarCraftPanel: View {
     /// ← and Esc from the choices: they close, and the tool whose choices
     /// they were is the selected row again.
     private func closeMenuToModule() {
-        selectModule(Self.moduleIndex(openMenu, in: toggles.map(\.id)))
+        selectModule(Self.moduleIndex(openMenu, in: tileIDs))
         toggleMenu(nil)
     }
 
@@ -467,11 +478,46 @@ struct AOMMenuBarCraftPanel: View {
         return index
     }
 
-    private var currentModuleIndex: Int? { Self.moduleIndex(selectedModuleID, in: toggles.map(\.id)) }
+    private var currentModuleIndex: Int? { Self.moduleIndex(selectedModuleID, in: tileIDs) }
+
+    /// 7.54.1: what the arrows walk — the tools, then the Drop Shelf, in the
+    /// order the tiles are drawn (it was the tools only, so the keys skipped
+    /// the shelf).
+    static let shelfTileID = "aom.dropShelf"
+    private var tileIDs: [String] { toggles.map(\.id) + (shelf == nil ? [] : [Self.shelfTileID]) }
 
     private func selectModule(_ index: Int?) {
-        selectedModule = index
-        selectedModuleID = index.map { toggles[$0].id }
+        let ids = tileIDs
+        selectedModule = index.flatMap { ids.indices.contains($0) ? $0 : nil }
+        selectedModuleID = selectedModule.map { ids[$0] }
+    }
+
+    enum GridMove { case up, down, left, right }
+
+    /// Pure: where an arrow goes in the tiles' grid — two to a row, a lone
+    /// last tile the row's width (7.54.1; ↑↓ went through the tiles in
+    /// reading order, so ↓ from the top left landed top right). ↑↓ keep the
+    /// column and wrap; ←→ stay in the row, nil at its edge.
+    static func gridTarget(from index: Int?, count: Int, move: GridMove) -> Int? {
+        guard count > 0 else { return nil }
+        guard let index, (0..<count).contains(index) else {
+            return move == .down || move == .right ? 0 : count - 1
+        }
+        let lone = count % 2 == 1 ? count - 1 : nil
+        switch move {
+        case .down:
+            if index + 2 < count { return index + 2 }
+            if let lone, index != lone { return lone }
+            return index % 2
+        case .up:
+            if index - 2 >= 0 { return index - 2 }
+            if let lone { return lone }
+            return count - 2 + index % 2
+        case .right:
+            return index % 2 == 0 && index + 1 < count && index != lone ? index + 1 : nil
+        case .left:
+            return index % 2 == 1 ? index - 1 : nil
+        }
     }
 
     private func navigate(_ delta: Int) -> KeyPress.Result {
@@ -488,9 +534,7 @@ struct AOMMenuBarCraftPanel: View {
             return
         }
         if queryIsBlank {
-            let count = toggles.count
-            guard count > 0 else { return }
-            selectModule(currentModuleIndex.map { ($0 + delta + count) % count } ?? (delta > 0 ? 0 : count - 1))
+            selectModule(Self.gridTarget(from: currentModuleIndex, count: tileIDs.count, move: delta > 0 ? .down : .up))
             return
         }
         let list = results
@@ -519,7 +563,9 @@ struct AOMMenuBarCraftPanel: View {
                 onCommand(command)
                 return
             }
-            if let index = currentModuleIndex { badgeAction(toggles[index]) }
+            if let index = currentModuleIndex {
+                if toggles.indices.contains(index) { badgeAction(toggles[index]) } else { shelf?.onOpen() }
+            }
             return
         }
         let list = results
@@ -731,8 +777,19 @@ struct AOMMenuBarCraftPanel: View {
             .accessibilityHidden(tile.menu == nil)
             .focusable(tile.menu != nil)
         }
+        // 7.54.1: a tool that needs a step (Clipboard's Retry or Settings…,
+        // Snap's Accessibility) shows it as a button — it was only the badge.
+        .safeAreaInset(edge: .bottom, spacing: AOMSpace.x1) {
+            if tile.onToggle == nil, !tile.pending, let action = tile.primary {
+                Button(action.title) { onCommand(action) }
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, AOMMenuBarPanelStyle.badge + AOMSpace.x2)
+                    .accessibilityLabel("\(tile.title): \(action.title)")
+            }
+        }
         .padding(.horizontal, AOMSpace.x2)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(.vertical, AOMMenuBarPanelStyle.tilePadding)
         .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.tileHeight, maxHeight: .infinity, alignment: .leading)
     }
 
@@ -769,7 +826,8 @@ struct AOMMenuBarCraftPanel: View {
                                 .accessibilityAddTraits(selectedModule == index ? .isSelected : [])
                                 .id(toggles[index].id)
                         } else if let shelf {
-                            shelfRow(shelf)
+                            shelfRow(shelf, selected: selectedModule == index)
+                                .id(Self.shelfTileID)
                         }
                     }
                 }
@@ -971,7 +1029,13 @@ struct AOMMenuBarCraftPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(sound.muted ? "Unmute" : "Mute")
                 if let volume = sound.volume {
-                    AOMPanelVolumeBar(value: volume, muted: sound.muted, onChange: sound.onVolume, onEnded: sound.onVolumeEnded)
+                    // 7.54.1: the system slider again — the drawn bar set the
+                    // level where the pointer went down, so a click on the
+                    // knob at 100 % took it to about 95 %, and it had no keys.
+                    Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1,
+                           onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })
+                        .tint(sound.muted ? AOMColor.textGuide : AOMColor.accent)
+                        .accessibilityLabel("Volume")
                         .help(sound.volumeIssue ?? "Output volume")
                     Text("\(Int((volume * 100).rounded()))%")
                         .font(AOMFont.caption.weight(.medium).monospacedDigit())
@@ -995,7 +1059,7 @@ struct AOMMenuBarCraftPanel: View {
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
+        .padding(.vertical, AOMSpace.x2)
     }
 
     private var clipStrip: some View {
@@ -1203,7 +1267,7 @@ struct AOMMenuBarCraftPanel: View {
 
     /// 7.54: the Drop Shelf as a tile among the tools — its count, opened
     /// in one click.
-    private func shelfRow(_ shelf: ShelfRow) -> some View {
+    private func shelfRow(_ shelf: ShelfRow, selected: Bool) -> some View {
         Button(action: shelf.onOpen) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: shelf.count == 0 ? "tray" : "tray.full.fill")
@@ -1223,13 +1287,14 @@ struct AOMMenuBarCraftPanel: View {
             .padding(AOMSpace.x2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .frame(minHeight: AOMMenuBarPanelStyle.tileHeight)
-            .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
+            .background(selected ? AOMMenuBarPanelStyle.selectionFill : AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .aomCalmHover(radius: AOMMenuBarPanelStyle.groupRadius)
         .help("Open the Drop Shelf")
         .accessibilityLabel("Drop Shelf, \(Self.shelfText(shelf.count))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint("Opens the shelf")
     }
 
@@ -1257,19 +1322,19 @@ enum AOMMenuBarPanelStyle {
     /// row height for every tool, output, shelf and copy row, and the inset
     /// of a divider (it starts under the name, past the mark).
     static let inset: CGFloat = AOMSpace.cardPadding
-    static let sectionGap: CGFloat = 10
+    static let sectionGap: CGFloat = AOMSpace.x2
     static let fieldHeight: CGFloat = 36
     static let footerHeight: CGFloat = 28
-    static let commandHeight: CGFloat = 64
+    static let commandHeight: CGFloat = 54
     /// 7.54 (Control Center): a tool tile, its round badge, the gap between
     /// tiles, a quick action's circle, a header button and the app's mark.
-    static let tileHeight: CGFloat = 52
-    static let badge: CGFloat = 30
+    static let tileHeight: CGFloat = 46
+    static let tilePadding: CGFloat = 6
+    static let badge: CGFloat = 28
     static let tileGap: CGFloat = AOMSpace.x2
-    static let quickCircle: CGFloat = 38
+    static let quickCircle: CGFloat = 32
     static let headerButton: CGFloat = 28
     static let appIcon: CGFloat = 30
-    static let volumeHeight: CGFloat = 22
     /// A glyph on the accent or a status fill.
     static let onAccent = Color.white
     static let rowHeight: CGFloat = AOMSize.rowDetail
@@ -1329,56 +1394,5 @@ struct AOMPanelCommandKey: View {
         .padding(.vertical, AOMSpace.x1)
         .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight, alignment: .top)
         .contentShape(Rectangle())
-    }
-}
-
-/// 7.54 (Control Center's Sound): a wide level bar — the fill is the level,
-/// a knob at its end. A drag anywhere sets it; VoiceOver adjusts it in
-/// sixteenths, as the volume keys do.
-struct AOMPanelVolumeBar: View {
-    let value: Double
-    var muted = false
-    let onChange: (Double) -> Void
-    var onEnded: () -> Void = {}
-
-    static func level(at x: CGFloat, width: CGFloat) -> Double {
-        guard width > 0 else { return 0 }
-        return Double(min(1, max(0, x / width)))
-    }
-
-    var body: some View {
-        GeometryReader { geometry in
-            let height = geometry.size.height
-            let width = geometry.size.width
-            let fill = max(height, width * CGFloat(min(1, max(0, value))))
-            ZStack(alignment: .leading) {
-                Capsule().fill(AOMMenuBarPanelStyle.controlFill)
-                Capsule()
-                    .fill(muted ? AOMColor.textGuide : AOMColor.accent)
-                    .frame(width: fill)
-                Circle()
-                    .fill(AOMMenuBarPanelStyle.onAccent)
-                    .shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
-                    .padding(AOMSpace.x0_5)
-                    .frame(width: height, height: height)
-                    .offset(x: fill - height)
-            }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { drag in onChange(Self.level(at: drag.location.x, width: width)) }
-                .onEnded { _ in onEnded() })
-        }
-        .frame(height: AOMMenuBarPanelStyle.volumeHeight)
-        .accessibilityElement()
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int((value * 100).rounded())) percent")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: onChange(min(1, value + 1.0 / 16))
-            case .decrement: onChange(max(0, value - 1.0 / 16))
-            @unknown default: break
-            }
-            onEnded()
-        }
     }
 }

@@ -44,7 +44,6 @@ final class AOM754Tests: XCTestCase {
         XCTAssertTrue(panel.contains(".background(fill, in: Circle())"))
         XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.badge, AOMIcon.hitArea)
         XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.quickCircle, AOMIcon.hitArea)
-        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.volumeHeight, 20, "the HIG's smallest macOS control")
     }
 
     func testTheShelfIsATileAndSoundIsItsOwnCard() throws {
@@ -55,9 +54,48 @@ final class AOM754Tests: XCTestCase {
         let sound = panel.components(separatedBy: "private var nowGroup: some View {")[1]
             .components(separatedBy: "private func soundRows")[0]
         XCTAssertFalse(sound.contains("shelf"), "the output alone")
-        XCTAssertTrue(panel.contains("AOMPanelVolumeBar(value: volume, muted: sound.muted, onChange: sound.onVolume, onEnded: sound.onVolumeEnded)"),
+        // 7.54.1: the system slider — a click on the knob keeps the level, and it takes the keys.
+        XCTAssertTrue(panel.contains("onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })"),
                       "A31: a drag still ends")
-        XCTAssertTrue(panel.contains(".accessibilityAdjustableAction { direction in"), "VoiceOver adjusts the level")
+        XCTAssertFalse(panel.contains("AOMPanelVolumeBar"))
+    }
+
+    // MARK: 7.54.1 — the keys follow the grid, a needed step shows
+
+    func testTheArrowsFollowTheGridAndReachTheShelf() {
+        typealias Panel = AOMMenuBarCraftPanel
+        // Four tools and the shelf: [0 1] [2 3] [4].
+        XCTAssertEqual(Panel.gridTarget(from: 0, count: 5, move: .down), 2, "↓ keeps the column")
+        XCTAssertEqual(Panel.gridTarget(from: 3, count: 5, move: .down), 4, "the shelf under both columns")
+        XCTAssertEqual(Panel.gridTarget(from: 4, count: 5, move: .down), 0, "and round to the top")
+        XCTAssertEqual(Panel.gridTarget(from: 1, count: 5, move: .up), 4, "↑ from the top row to the shelf")
+        XCTAssertEqual(Panel.gridTarget(from: 0, count: 5, move: .right), 1)
+        XCTAssertNil(Panel.gridTarget(from: 1, count: 5, move: .right), "at the right edge → opens the choices")
+        XCTAssertNil(Panel.gridTarget(from: 4, count: 5, move: .right), "a lone tile has no neighbour")
+        XCTAssertEqual(Panel.gridTarget(from: 3, count: 5, move: .left), 2)
+        XCTAssertNil(Panel.gridTarget(from: 2, count: 5, move: .left))
+        XCTAssertEqual(Panel.gridTarget(from: nil, count: 4, move: .down), 0)
+        XCTAssertEqual(Panel.gridTarget(from: nil, count: 4, move: .up), 3)
+        XCTAssertEqual(Panel.gridTarget(from: 0, count: 4, move: .up), 2)
+        XCTAssertNil(Panel.gridTarget(from: 0, count: 0, move: .down))
+        // Every reachable place is a tile, from every tile.
+        for count in 1...7 {
+            for index in 0..<count {
+                for move in [Panel.GridMove.up, .down, .left, .right] {
+                    if let target = Panel.gridTarget(from: index, count: count, move: move) {
+                        XCTAssertTrue((0..<count).contains(target), "\(index) \(move) in \(count)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testAToolThatNeedsAStepShowsItsButton() throws {
+        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
+        XCTAssertTrue(panel.contains("if tile.onToggle == nil, !tile.pending, let action = tile.primary {\n                Button(action.title) { onCommand(action) }"),
+                      "Clipboard's Retry or Settings… is a button, not only the badge")
+        XCTAssertTrue(panel.contains("private var tileIDs: [String] { toggles.map(\\.id) + (shelf == nil ? [] : [Self.shelfTileID]) }"),
+                      "the keys walk the shelf too")
     }
 
     // MARK: Square edges and thick scrollers

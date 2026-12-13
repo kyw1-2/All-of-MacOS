@@ -58,12 +58,6 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 0), [])
     }
 
-    func testTheVolumeBarFollowsThePointerWithinItsEnds() {
-        XCTAssertEqual(AOMPanelVolumeBar.level(at: 50, width: 200), 0.25)
-        XCTAssertEqual(AOMPanelVolumeBar.level(at: -10, width: 200), 0)
-        XCTAssertEqual(AOMPanelVolumeBar.level(at: 260, width: 200), 1)
-        XCTAssertEqual(AOMPanelVolumeBar.level(at: 10, width: 0), 0)
-    }
 
     func testEveryRowHasTheSameMark() throws {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
