@@ -77,9 +77,12 @@ shot() { # name, extra args...
   fi
   # 7.21: SwiftUI runtime issues (e.g. "Publishing changes from within view
   # updates") per rendered page, so a fault in the field can be traced to a page.
-  local issues
-  issues="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact 2>/dev/null | grep -v '^Timestamp' | sed -E 's/^[0-9-]+ [0-9:.]+ //' | sort | uniq -c)"
+  local issues raw
+  raw="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact 2>/dev/null | grep -v '^Timestamp')"
+  issues="$(printf '%s\n' "$raw" | sed -E 's/^[0-9-]+ [0-9:.]+ //' | grep -v '^$' | sort | uniq -c)"
   if [ -n "$issues" ]; then
+    # 7.53.4: each one with its time too, to set beside a probe's step times.
+    { echo "== $name"; printf '%s\n' "$raw"; } >> "$OUT/runtime-issues-timed.txt"
     { echo "== $name"; echo "$issues"; } >> "$OUT/runtime-issues.txt"
     echo "$name: runtime issues"; echo "$issues"
   fi

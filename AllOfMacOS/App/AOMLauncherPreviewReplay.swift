@@ -273,17 +273,34 @@ final class AOMLauncherPreviewReplay {
         kill["pid"] = Int(process.processIdentifier)
         AOMLauncherController.shared.toggleFromGlobalShortcut()
         guard let panel = AOMLauncherController.shared.previewPanel else { finishKill("no-panel"); return }
+        mark("reopen")
         waitForQuery(panel, remaining: 180) {
+            self.mark("type kill process")
             self.typeText(panel, "kill process")
             self.after(0.4) {
+                self.mark("return to open Kill Process")
                 self.press(panel, 36)
                 self.after(0.8) {
                     self.kill["screen"] = PaletteRouteModels.previewKillScreen != nil
+                    self.mark("type pid")
                     self.typeText(panel, String(process.processIdentifier))
-                    self.after(1.6) { self.killKeys(panel) }
+                    self.after(1.6) { self.mark("keys"); self.killKeys(panel) }
                 }
             }
         }
+    }
+
+    /// Wall-clock time as `log show` prints it, to line steps up with the log.
+    private static func clock() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return formatter.string(from: Date())
+    }
+
+    private func mark(_ name: String) {
+        var marks = kill["marks"] as? [String] ?? []
+        marks.append("\(Self.clock()) \(name)")
+        kill["marks"] = marks
     }
 
     private func waitForQuery(_ panel: AOMLauncherPanel, remaining: Int, then work: @escaping @MainActor () -> Void) {
@@ -325,7 +342,7 @@ final class AOMLauncherPreviewReplay {
 
     private func record(_ step: String, _ panel: AOMLauncherPanel) {
         let screen = PaletteRouteModels.previewKillScreen
-        killSteps.append(["step": step, "alive": sleeperAlive(), "armed": screen?.killConfirmation.armed != nil,
+        killSteps.append(["step": step, "at": Self.clock(), "alive": sleeperAlive(), "armed": screen?.killConfirmation.armed != nil,
                           "notice": json(screen?.notice), "text": json(panel.queryEditorText?.text)])
         kill["steps"] = killSteps
     }
@@ -354,6 +371,7 @@ final class AOMLauncherPreviewReplay {
         ]
         func run(_ index: Int) {
             guard index < steps.count else { finalPresses(panel, left: 2); return }
+            mark(steps[index].0)
             steps[index].1()
             after(0.4) {
                 self.record(steps[index].0, panel)
@@ -377,6 +395,7 @@ final class AOMLauncherPreviewReplay {
     /// the question); put the PID back, then plain Returns, each let go.
     private func finalPresses(_ panel: AOMLauncherPanel, left: Int) {
         let pid = String(sleeper?.processIdentifier ?? 0)
+        mark("final presses \(left)")
         if left == 2, let text = panel.queryEditorText?.text, text != pid {
             for _ in 0..<(text.count) { press(panel, 51) }
             typeText(panel, pid)
@@ -393,6 +412,7 @@ final class AOMLauncherPreviewReplay {
     }
 
     private func closeAfterKill(_ panel: AOMLauncherPanel, count: Int, failure: String?) {
+        mark("esc \(count)")
         guard panel.isVisible, count < 4 else { finishKill(failure); return }
         post(panel, "\u{1B}", 53)
         after(0.4) { self.closeAfterKill(panel, count: count + 1, failure: failure) }
