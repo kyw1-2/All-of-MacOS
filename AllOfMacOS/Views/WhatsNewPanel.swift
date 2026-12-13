@@ -28,6 +28,13 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.54.0
+        Item(version: "7.54.0", symbol: "switch.2", title: "A Menu Bar Panel Like Control Center",
+             detail: "Tools are tiles two to a row. Click a tile's round badge to turn it on or off, or its name for its choices.", note: "New"),
+        Item(version: "7.54.0", symbol: "speaker.wave.3", title: "Sound Gets Its Own Card",
+             detail: "Drag anywhere on the wide volume bar. Quick actions are round buttons, and the Drop Shelf is a tile.", note: "Changed"),
+        Item(version: "7.54.0", symbol: "magnifyingglass", title: "Every Launcher Row Has Its Icon",
+             detail: "Tile Window Left Half, Right Half and Dim Behind Front Window no longer show a blank space for their icon.", note: "Fixed"),
         // 7.53.8 (A59: the list had stopped at 7.45)
         Item(version: "7.53.8", symbol: "keyboard", title: "Pick a Tool with the Arrow Keys",
              detail: "In Workspace search, press ↑ or ↓ to choose a tool and Return to open it. Esc clears the choice, then the search.", note: "New"),

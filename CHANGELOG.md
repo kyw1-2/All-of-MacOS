@@ -1,3 +1,11 @@
+## [7.54.0] - 2026-12-13 — A menu bar panel like Control Center
+
+- Menu bar panel: tools are now tiles, two to a row. A tile's round badge is its switch and fills with the accent colour while the tool is on. Its name opens its choices, and ↑ ↓, Return and → work as before. The Drop Shelf is a tile next to them.
+- Sound has its own card: the output to switch to, the mixer, and a wide volume bar you can drag anywhere. VoiceOver can adjust it in steps. Notes about a failed switch or a stopped drag still appear in the card.
+- Quick actions are round buttons over their names, in a card like the other sections. The Panel and Menu editor previews draw the same buttons.
+- The header shows the app's icon and its state, and Arrange and Settings are round buttons next to the main switch. A running recording or muted microphone shows a filled status badge.
+- Launcher and sidebars: icons whose names end in "filled" no longer disappear. Tile Window Left Half, Right Half and Dim Behind Front Window had shown a blank space where their icons belong.
+
 ## [7.53.8] - 2026-12-13 — Arrow keys in Workspace search, readable hints, and updates that say what happened
 
 - Workspace: in the search field, ↑ and ↓ choose a tool and Return opens it. Esc clears the choice, then the search, then leaves the field, and none of these keys act while Korean input is still composing. Quick actions that open a panel show an arrow, and the Tools count says how many are ready and what it includes.

@@ -733,7 +733,7 @@ struct AOMMenuBarCraftPanel: View {
         }
         .padding(.horizontal, AOMSpace.x2)
         .padding(.vertical, AOMSpace.x2)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.tileHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.tileHeight, maxHeight: .infinity, alignment: .leading)
     }
 
     /// The tile's badge: a circle, the accent while on.

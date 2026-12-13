@@ -20,8 +20,18 @@ struct AOMIdentity: Equatable {
     let symbol: String
     let color: Color
 
-    /// The outline form of `symbol` (".fill" removed), for the sidebar.
-    var outlineSymbol: String { symbol.replacingOccurrences(of: ".fill", with: "") }
+    /// The outline form of `symbol`, for the sidebar and the launcher's rows.
+    var outlineSymbol: String { Self.outline(symbol) }
+
+    /// 7.54: only a whole ".fill" part comes off, and only when the outline
+    /// exists. Removing the text anywhere made "rectangle.lefthalf.filled"
+    /// "rectangle.lefthalfed", a symbol that isn't there: the launcher drew
+    /// Tile Window Left Half, Right Half and Dim Behind Front Window blank.
+    static func outline(_ symbol: String) -> String {
+        let outline = symbol.split(separator: ".").filter { $0 != "fill" }.joined(separator: ".")
+        guard outline != symbol, NSImage(systemSymbolName: outline, accessibilityDescription: nil) != nil else { return symbol }
+        return outline
+    }
 
     /// The fill of the squircle. (7.30: the two-hue brand gradient Workspace
     /// wore is the app icon's alone; every mark is one hue.)
