@@ -106,8 +106,13 @@ final class AOM7532Tests: XCTestCase {
         let presentation = try source("Views/Launcher/QuickCommandPalette+Presentation.swift")
         XCTAssertTrue(presentation.contains("screens.cancelForceQuit()\n            // A popped screen"), "a new search")
         XCTAssertTrue(presentation.contains("if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }"))
-        let list = try source("Views/Launcher/QuickCommandPalette+Rows.swift")
-        XCTAssertTrue(list.contains("if screens.killConfirmation.armed != id { screens.cancelForceQuit() }"), "another selection")
+        // 7.53.3 (Astra): the effective selection, not only selectedID — an
+        // implicit first-row selection changes rows on a reorder without it.
+        XCTAssertTrue(presentation.contains(".onChange(of: selected?.id)"))
+        XCTAssertTrue(presentation.contains("if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }"))
+        let pin = try XCTUnwrap(rows.range(of: "selectedID = entry.id"), "asking pins the selection to its process")
+        let ask = try XCTUnwrap(rows.range(of: "screens.requestForceQuit(entry"))
+        XCTAssertLessThan(pin.lowerBound, ask.lowerBound)
         let models = try source("Services/Palette/PaletteRoutes/PaletteRouteModels.swift")
         XCTAssertTrue(models.contains("if !on { cancelForceQuit() }"), "leaving the screen or closing the launcher")
     }

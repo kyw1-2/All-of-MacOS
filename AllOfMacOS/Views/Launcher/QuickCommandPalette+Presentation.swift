@@ -132,6 +132,13 @@ extension QuickCommandPalette {
                 if signature != aiSignature { aiSignature = signature; sourcesChanged() }
             }
         }
+        .onChange(of: selected?.id) { _, id in
+            // 7.53.3 (Astra): the row under the selection is what ↩ acts on.
+            // When it is no longer the one asked about (a refresh reordered
+            // the list under an implicit first-row selection, the row left,
+            // another was picked), the question is withdrawn.
+            if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }
+        }
         .onChange(of: query) { _, _ in
             // 7.53.2: a new search drops a pending Kill Process question.
             screens.cancelForceQuit()

@@ -249,9 +249,6 @@ extension QuickCommandPalette {
                 if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
             }
             .onChange(of: selectedID) { _, id in
-                // 7.53.2: another row drops a pending Kill Process question
-                // (a click selects and asks in one event: that row keeps it).
-                if screens.killConfirmation.armed != id { screens.cancelForceQuit() }
                 if let id { proxy.scrollTo(id, anchor: nil) }
                 previewTheme(forSelection: id)
             }

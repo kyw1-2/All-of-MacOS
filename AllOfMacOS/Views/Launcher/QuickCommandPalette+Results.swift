@@ -86,6 +86,9 @@ extension QuickCommandPalette {
                                  primary: PaletteAction(title: asking ? "강제 종료 확인" : "강제 종료…",
                                                         symbol: "xmark.octagon.fill", effect: .stay, isDestructive: true) {
                                      let isRepeat = NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true
+                                     // 7.53.3: the question pins the selection to its
+                                     // process, so a reorder moves the selection with it.
+                                     selectedID = entry.id
                                      screens.requestForceQuit(entry, isRepeat: isRepeat) {
                                          // The neighbour is selected at once, so a refresh can't
                                          // drop the selection onto the first (largest) row (review 7.11).
