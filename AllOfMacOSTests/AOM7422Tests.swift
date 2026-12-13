@@ -79,7 +79,7 @@ final class AOM7422Tests: XCTestCase {
         XCTAssertFalse(footer.contains("Menu(\"More\")"), "the pinned actions past the row open from the row")
         XCTAssertFalse(footer.contains("Customize This Panel"), "in the header's …")
         XCTAssertTrue(panel.contains("Button(\"Customize This Panel…\", action: onEditMenu)"))
-        XCTAssertTrue(panel.contains(".accessibilityLabel(\"More actions\")"))
+        XCTAssertTrue(panel.contains(".accessibilityLabel(quickExpanded ? \"Show fewer actions\" : \"More actions\")"))
     }
 
     func testRecordingLeadsWithStopAndSave() throws {

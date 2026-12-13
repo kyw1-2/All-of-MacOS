@@ -700,7 +700,8 @@ struct AOMHomeView: View {
     private func toolModules(_ snapshot: WorkspaceSnapshot) -> some View {
         let shown = Self.toolModuleList.filter(layout.shows)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Tools", detail: "\(toolsOnCount) of \(Self.toolModuleList.count) on")
+            AOMSectionTitle("Tools", detail: "\(toolsOnCount) of \(Self.toolModuleList.count) ready",
+                            help: "Includes System Tools and Capture when screen recording is allowed. The total above also includes Productivity.")
             if shown.isEmpty {
                 hiddenTilesRow("Every Tools tile is hidden.")
             } else {
@@ -973,6 +974,8 @@ struct AOMHomeView: View {
         let total = pins.count + kinds.count
         let count = WorkspaceHubLayout.commandColumns(width: contentWidth, count: total)
         let visible = WorkspaceHubLayout.visibleCommands(total: total, columns: count, expanded: showAllCommands)
+        let firstPins = min(count, pins.count)
+        let firstKinds = max(0, count - firstPins)
         let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: count)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
@@ -983,34 +986,50 @@ struct AOMHomeView: View {
                 Spacer(minLength: AOMSpace.x1)
                 if total > count {
                     Button {
-                        withAnimation(AOMMotion.standard) { showAllCommands.toggle() }
+                        showAllCommands.toggle()
                     } label: {
-                        Label(showAllCommands ? "First Row" : "All \(total)",
-                              systemImage: showAllCommands ? "chevron.up" : "chevron.down")
-                            .font(AOMFont.callout.weight(.medium))
+                        HStack(spacing: AOMSpace.x1) {
+                            Text(showAllCommands ? "Show Less" : "Show All (\(total))")
+                            Image(systemName: showAllCommands ? "chevron.up" : "chevron.down")
+                                .font(AOMFont.caption.weight(.semibold))
+                        }
+                        .font(AOMFont.callout.weight(.medium))
+                        .foregroundStyle(AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minHeight: AOMSize.rowStandard)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(AOMSoftButtonStyle())
+                    .buttonStyle(AOMRowButtonStyle())
                     .accessibilityLabel(showAllCommands ? "Show first row only" : "Show all \(total) quick actions")
                 }
-                Button { showsCustomize = true } label: {
-                    Label("Customize", systemImage: "slider.horizontal.3")
-                }
-                .buttonStyle(AOMSoftButtonStyle())
-                .help("Reorder or hide quick actions")
+                AOMIconButton("slider.horizontal.3", label: "Customize Quick Actions") { showsCustomize = true }
             }
             if total == 0 {
                 hiddenTilesRow("Every quick action is hidden.")
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: AOMSpace.x2) {
-                    ForEach(Array(pins.prefix(visible).enumerated()), id: \.element.id) { index, trigger in
-                        pinnedAction(trigger, featured: index < count)
+                    ForEach(pins.prefix(firstPins)) { trigger in
+                        pinnedAction(trigger, featured: true)
                     }
-                    ForEach(Array(kinds.prefix(max(0, visible - pins.count)).enumerated()), id: \.element.id) { index, kind in
-                        quickActionTile(kind, featured: index + pins.count < count)
+                    ForEach(kinds.prefix(firstKinds)) { kind in
+                        quickActionTile(kind, featured: true)
                     }
+                }
+                if visible > count {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: AOMSpace.x1) {
+                        ForEach(pins.dropFirst(firstPins)) { trigger in
+                            pinnedAction(trigger, featured: false)
+                        }
+                        ForEach(kinds.dropFirst(firstKinds)) { kind in
+                            quickActionTile(kind, featured: false)
+                        }
+                    }
+                    .aomCard(padding: AOMSpace.x1)
+                    .transition(.opacity)
                 }
             }
         }
+        .aomAnimation(.standard, value: showAllCommands)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick actions")
     }
@@ -1530,6 +1549,7 @@ private struct WorkspaceQuickAction: View {
     var help: String?
     let pinned: Bool
     let featured: Bool
+    var opensPanel = false
     /// 5.0: the hue of the module that runs it.
     var tint: Color = AOMModule.automation.hue
     let action: () -> Void
@@ -1537,11 +1557,12 @@ private struct WorkspaceQuickAction: View {
 
     init(_ title: String, symbol: String, active: Bool = true, keys: String? = nil, running: Bool = false,
          failed: Bool = false, live: Bool = false, help: String? = nil, pinned: Bool = false, featured: Bool,
-         tint: Color = AOMModule.automation.hue,
+         tint: Color = AOMModule.automation.hue, opensPanel: Bool = false,
          action: @escaping () -> Void) {
         self.failed = failed
         self.pinned = pinned
         self.featured = featured
+        self.opensPanel = opensPanel
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -1566,8 +1587,17 @@ private struct WorkspaceQuickAction: View {
         return failed ? "Last run failed or was stopped. \(base)" : base
     }
 
+    @ViewBuilder private var destinationMark: some View {
+        if opensPanel {
+            Image(systemName: "arrow.up.forward")
+                .font(AOMFont.caption.weight(.semibold))
+                .foregroundStyle(AOMColor.textGuide)
+                .accessibilityHidden(true)
+        }
+    }
+
     private var row: some View {
-        HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+        HStack(spacing: AOMSpace.x2) {
             badge
             // 7.40.2: two lines before the name is cut ("Capture Win…"), and
             // the name wins the room over its shortcut.
@@ -1589,6 +1619,7 @@ private struct WorkspaceQuickAction: View {
             } else if let keys {
                 AOMKeycap(text: keys)
             }
+            destinationMark
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.rowPadding)
@@ -1619,6 +1650,7 @@ private struct WorkspaceQuickAction: View {
                 } else if pinned {
                     Text("Pinned").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 }
+                destinationMark
             }
             .frame(minHeight: AOMIcon.hitArea)
             Text(title)
@@ -1656,7 +1688,10 @@ private struct WorkspaceQuickAction: View {
             if running {
                 ProgressView().controlSize(.small)
             } else {
-                AOMToolGlyph(AOMIdentity(symbol: symbol, color: live ? AOMColor.recording : tint), active: active)
+                Image(systemName: symbol)
+                    .font(AOMFont.section.weight(.medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(live ? AOMColor.recording : AOMColor.textGuide)
                     .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
             }
         }
@@ -1678,7 +1713,8 @@ private struct WorkspaceQuickActionCell: View {
         let kind = command.kind
         WorkspaceQuickAction(command.title, symbol: command.symbol,
                              keys: kind.shortcut, live: command.endsRecording,
-                             help: command.help, featured: featured, tint: kind.module.hue, action: action)
+                             help: command.help, featured: featured, tint: kind.module.hue,
+                             opensPanel: command.opensPanel, action: action)
             .aomDropTarget(targeted, radius: AOMRadius.well)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in

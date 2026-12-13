@@ -22,6 +22,15 @@ enum WorkspaceLookup {
         return prefix + matches.filter { !prefix.contains($0) }
     }
 
+    /// Moving back past either end restores the field's default Return action.
+    static func move(_ selection: AOMMainTab?, in items: [AOMMainTab], down: Bool) -> AOMMainTab? {
+        guard let selection, let index = items.firstIndex(of: selection) else {
+            return down ? items.first : items.last
+        }
+        let next = index + (down ? 1 : -1)
+        return items.indices.contains(next) ? items[next] : nil
+    }
+
     /// A partial match, including a single one, must not take over Return
     /// from an app, file or command with a similar name.
     static func exact(_ input: String) -> AOMMainTab? {
@@ -37,37 +46,63 @@ struct AOMLauncherField: View {
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var focused: Bool
     @State private var query = ""
+    @State private var selection: AOMMainTab?
+
+    private var searchText: Binding<String> {
+        Binding(get: { query }, set: { text in
+            if query != text { selection = nil }
+            query = text
+        })
+    }
+
+    private var composing: Bool {
+        (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
+    private func navigate(_ items: [AOMMainTab], down: Bool) -> KeyPress.Result {
+        guard pageActivity.isActive, focused, !composing, !items.isEmpty else { return .ignored }
+        selection = WorkspaceLookup.move(selection, in: items, down: down)
+        return .handled
+    }
 
     private var keys: String {
         hotKeys.registeredLauncher?.displayString ?? AOMPaletteShortcut.current(appState.currentPreset).displayString
     }
 
     var body: some View {
-        let matches = WorkspaceLookup.matches(query)
-        let exact = WorkspaceLookup.exact(query)
+        let matches = Array(WorkspaceLookup.matches(query).prefix(5))
+        let target = selection.flatMap { matches.contains($0) ? $0 : nil } ?? WorkspaceLookup.exact(query)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
                     .font(AOMFont.command.weight(.medium))
                     .foregroundStyle(focused ? AOMColor.accent : AOMColor.textGuide)
                     .accessibilityHidden(true)
-                TextField("Find tools or run a command", text: $query)
+                TextField("Find tools or run a command", text: searchText,
+                          prompt: Text("Find tools or run a command").foregroundColor(AOMColor.textGuide))
                     .font(AOMFont.command)
                     .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($focused)
                     .accessibilityLabel("Search Workspace and Launcher")
+                    .onKeyPress(.downArrow) { navigate(matches, down: true) }
+                    .onKeyPress(.upArrow) { navigate(matches, down: false) }
+                    .onChange(of: focused) { _, active in if !active { selection = nil } }
                     .onSubmit {
-                        guard pageActivity.isActive,
-                              (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
-                        if let tab = WorkspaceLookup.exact(query) { open(tab) }
+                        guard pageActivity.isActive, !composing else { return }
+                        if let tab = selection ?? WorkspaceLookup.exact(query) { open(tab) }
                         else { launch() }
                     }
                     .onExitCommand {
-                        if query.isEmpty { focused = false } else { query = "" }
+                        guard !composing else { return }
+                        if selection != nil { selection = nil }
+                        else if query.isEmpty { focused = false }
+                        else { query = "" }
                     }
                 if !query.isEmpty {
-                    Button { query = ""; focused = true } label: {
+                    Button { selection = nil; query = ""; focused = true } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textGuide)
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
@@ -93,13 +128,13 @@ struct AOMLauncherField: View {
             if !matches.isEmpty {
                 AOMDivider()
                 VStack(spacing: 0) {
-                    ForEach(matches.prefix(5), id: \.self) { tab in
+                    ForEach(matches, id: \.self) { tab in
                         Button { open(tab) } label: {
                             HStack(spacing: AOMSpace.x3) {
                                 AOMToolGlyph(tab)
                                 Text(tab.title).font(AOMFont.headline)
                                 Spacer(minLength: AOMSpace.x1)
-                                if exact == tab {
+                                if target == tab {
                                     AOMKeycap(text: "↩")
                                 } else if let keys = tab.pageShortcutLabel {
                                     AOMKeycap(text: keys)
@@ -111,6 +146,9 @@ struct AOMLauncherField: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(AOMRowButtonStyle())
+                        .background(selection == tab ? AOMColor.accent.opacity(0.12) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                        .accessibilityAddTraits(.aomSelected(selection == tab))
                         .accessibilityLabel("Open \(tab.title)")
                     }
                 }
@@ -124,6 +162,7 @@ struct AOMLauncherField: View {
 
     private func open(_ tab: AOMMainTab) {
         focused = false
+        selection = nil
         query = ""
         appState.selectedMainTab = tab
     }

@@ -709,6 +709,13 @@ struct WorkspaceCommand {
         }
     }
 
+    var opensPanel: Bool {
+        switch kind {
+        case .clipboardHistory, .dropShelf, .windowSwitcher: return true
+        default: return false
+        }
+    }
+
     var endsRecording: Bool { kind == .recordScreen && engaged }
 
     var title: String {

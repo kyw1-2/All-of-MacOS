@@ -4,6 +4,23 @@ import XCTest
 
 @MainActor
 final class WorkspaceInteractionTests: XCTestCase {
+    func testDestinationsStayDistinctFromImmediateCommands() {
+        for kind in WorkspaceQuickActionKind.allCases {
+            let command = WorkspaceCommand(kind, recording: true, focusing: true, muted: true)
+            XCTAssertEqual(command.opensPanel, [.clipboardHistory, .dropShelf, .windowSwitcher].contains(kind))
+        }
+    }
+
+    func testSuggestionNavigationRestoresLauncherAtTheEdges() {
+        let matches: [AOMMainTab] = [.clipboard, .snapping]
+        XCTAssertEqual(WorkspaceLookup.move(nil, in: matches, down: true), .clipboard)
+        XCTAssertEqual(WorkspaceLookup.move(nil, in: matches, down: false), .snapping)
+        XCTAssertEqual(WorkspaceLookup.move(.clipboard, in: matches, down: true), .snapping)
+        XCTAssertNil(WorkspaceLookup.move(.snapping, in: matches, down: true))
+        XCTAssertNil(WorkspaceLookup.move(.clipboard, in: matches, down: false))
+        XCTAssertNil(WorkspaceLookup.move(.snapping, in: [], down: false))
+    }
+
     func testWorkspaceLookupsSeparateToolTitlesFromWiderSearches() {
         XCTAssertEqual(WorkspaceLookup.matches("  \n "), [])
         XCTAssertEqual(WorkspaceLookup.matches("clIp").first, .clipboard)

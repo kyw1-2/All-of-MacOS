@@ -31,7 +31,7 @@ struct WorkspaceStatusLine<Action: View>: View {
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         Text("Running").font(AOMFont.pageStatus)
-                        Text("\(on)/\(total) tools · \(automations) automation\(automations == 1 ? "" : "s")")
+                        Text("\(on)/\(total) modules · \(automations) automation\(automations == 1 ? "" : "s")")
                             .font(AOMFont.callout)
                             .monospacedDigit()
                             .foregroundStyle(AOMColor.textGuide)
