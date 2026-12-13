@@ -1,3 +1,8 @@
+## [7.53.2] - 2026-12-13 — Kill Process asks first, Tab opens AI
+
+- Kill Process asks before it force quits. The first Return, click or footer button names the process and its PID and warns that unsaved work is lost; a second, separate press on the same process ends it. Esc, a new search, another selection, closing the Launcher or the process ending on its own withdraws the question, and holding Return down never confirms it.
+- Tab in the Launcher's search field opens an AI draft even when the field is empty, bringing along anything typed. Only Return sends it, and Esc returns to the search. Shift-Tab, Korean composition and keyboard navigation for accessibility keep their usual behaviour.
+
 ## [7.53.1] - 2026-12-13 — Launcher keys typed while it opens
 
 - Characters typed while the Launcher opens go into its search field, in order, and only once the field is ready. Return, Tab and arrow keys typed in that moment are ignored, so they never run or select a result you have not seen.
