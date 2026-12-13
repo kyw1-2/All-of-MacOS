@@ -28,6 +28,11 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.55.0
+        Item(version: "7.55.0", symbol: "sparkles", title: "Panels Fade In and Out",
+             detail: "The menu bar panel, What's New, the window switcher and other floating windows no longer pop or vanish.", note: "Changed"),
+        Item(version: "7.55.0", symbol: "arrow.up.and.down", title: "The Menu Bar Panel Grows Smoothly",
+             detail: "Opening a tool's choices eases the panel taller instead of jumping. Reduce Motion keeps the jump.", note: "Changed"),
         // 7.54.1
         Item(version: "7.54.1", symbol: "arrow.up.arrow.down", title: "Arrow Keys Follow the Tiles",
              detail: "In the menu bar panel, ↑ ↓ move down a column and ← → along a row, and the Drop Shelf is one stop.", note: "Fixed"),

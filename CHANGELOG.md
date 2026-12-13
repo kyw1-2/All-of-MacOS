@@ -1,3 +1,10 @@
+## [7.55.0] - 2026-12-13 — Panels fade in and out, the menu bar panel grows smoothly, faster UI-only builds
+
+- Floating windows come and go with a short fade (0.16 s in, 0.12 s out): the menu bar panel, What's New, the window switcher, the shortcut sheet, Large Type, Folder Rules approvals, the automation conflict palette, the macro recorder's bar and Clipboard's editor. They had popped in and vanished at once. With Reduce Motion the fade is shorter; the recording bar and scrolling capture still hide at once, so the fade never lands in a capture.
+- The menu bar panel's height eases over 0.2 s when a tool's choices open or a session appears; it had jumped. Reduce Motion keeps the jump.
+- Build: the Files and Folder Rules services (21 files, about 6,900 lines) moved from the app into AOMCore, so a release that changes only screens reuses them. Measured on CI, that rebuild went from about 1,100 s to about 910 s; clean and debug builds are unchanged within the runners' noise (docs/AOM-Core-Split-Experiment.md).
+- Source: DeepSeek's binary analysis of 23 utility apps (Oracle, 2026-12-13). Its other shared rules — keyboard-only focus rings, monospaced figures, Undo toasts, click-through HUDs, hidden menu bar sections, ⌘1–9 in Clipboard, rule previews — were already in the app.
+
 ## [7.54.1] - 2026-12-13 — The panel's keys follow its tiles, Retry shows, the system volume slider
 
 - Menu bar panel keys: ↑ and ↓ move down and up a column of tiles (they went through the tiles in reading order, so ↓ from the top left went top right), ← and → move along a row, and → at the right edge opens a tool's choices. The Drop Shelf is one of the stops; the keys skipped it.
