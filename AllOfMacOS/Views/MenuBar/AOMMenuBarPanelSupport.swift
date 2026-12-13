@@ -23,6 +23,7 @@ enum AOMMenuBarPanelSearch {
     }
 
     static func setupRank(_ route: AOMSetupRoute, query: String) -> Int {
+        if route == .launcherShortcut, SettingsSearch.literalShortcutID(query) == "launcherShortcut" { return -1 }
         if route.destination.localizedCaseInsensitiveCompare(query) == .orderedSame { return -1 }
         return score(route.destination, query: query) ?? 2
     }

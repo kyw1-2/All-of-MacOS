@@ -1,6 +1,10 @@
 import AppKit
 
 extension SettingsSearch {
+    static let launcherNames: Set<String> = [
+        "런처", "런치바", "실행기", "launcher", "launchbar", "런처 단축키", "런치바 단축키"
+    ]
+
     struct Query {
         let terms: [String]
         let phrase: String
@@ -23,7 +27,7 @@ extension SettingsSearch {
         private let path: String
 
         private static let controlNames: [String: Set<String>] = [
-            "launcherShortcut": ["런처", "런치바", "실행기", "launcher", "launchbar", "런처 단축키", "런치바 단축키"],
+            "launcherShortcut": SettingsSearch.launcherNames,
             "quickEntryShortcut": ["빠른 입력", "빠른입력", "빠른 메모", "퀵엔트리"],
             "shortcutRecorder": ["캡처 단축키", "캡쳐 단축키", "스크린샷 단축키"]
         ]

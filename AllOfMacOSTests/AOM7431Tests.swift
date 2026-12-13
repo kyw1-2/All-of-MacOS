@@ -79,8 +79,20 @@ final class AOM7431Tests: XCTestCase {
         let actions = ["qa.captureArea", "qa.dropShelf", "bar.revealAll"].map {
             AOMMenuBarCraftPanel.QuickAction(id: $0, title: $0, symbol: "circle") {}
         }
-        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: true).map(\.id),
+        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [], hasShelfRow: true).map(\.id),
                        ["qa.captureArea", "bar.revealAll"])
-        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, coveredTitles: [], hasShelfRow: false).count, 3)
+        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [], hasShelfRow: false).count, 3)
+    }
+
+    func testSessionsCoverOnlyTheirOwnBuiltInAndPreservePinOrder() {
+        let ids = ["qa.recordScreen", "qa.muteMicrophone", "scene.personal", "qa.focusSession", "focus.awake"]
+        let actions = ids.map { AOMMenuBarCraftPanel.QuickAction(id: $0, title: "Stop & Save", symbol: "circle") {} }
+        for (index, session) in [(0, "rec"), (1, "mic"), (3, "focus"), (4, "awake")] {
+            let visible = AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [session], hasShelfRow: false)
+            XCTAssertEqual(visible.map(\.id), ids.filter { $0 != ids[index] })
+        }
+        let live = AOMMenuBarCraftPanel.pinned(actions, sessionIDs: ["rec", "mic", "focus", "awake"], hasShelfRow: true)
+        XCTAssertEqual(live.map(\.id), ["scene.personal"])
+        XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [], hasShelfRow: false).map(\.id), ids)
     }
 }

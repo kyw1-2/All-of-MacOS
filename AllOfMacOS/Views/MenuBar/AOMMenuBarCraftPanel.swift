@@ -341,7 +341,18 @@ struct AOMMenuBarCraftPanel: View {
             Image(systemName: "magnifyingglass")
                 .font(AOMFont.callout.weight(.semibold))
                 .foregroundStyle(AOMCraftColor.inkSecondary)
-            TextField("Search commands, icons, copies", text: $query)
+            TextField("", text: $query)
+                .accessibilityLabel("Search commands, icons, copies")
+                .background(alignment: .leading) {
+                    if query.isEmpty {
+                        Text("Search commands, icons, copies")
+                            .font(AOMFont.body)
+                            .foregroundStyle(AOMColor.textGuide)
+                            .lineLimit(1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.body)
                 .focused($searchFocused)
@@ -625,17 +636,23 @@ struct AOMMenuBarCraftPanel: View {
         .background(AOMMenuBarPanelStyle.wash(AOMColor.warning), in: AOMMenuBarPanelStyle.row)
     }
 
-    /// The pinned actions without the ones a tool row already runs.
     private var pinnedActions: [QuickAction] {
-        // Never suppress a user-named scene just because it happens to
-        // share a label with a built-in recovery action.
-        Self.pinned(quickActions, coveredTitles: [], hasShelfRow: shelf != nil)
+        Self.pinned(quickActions, sessionIDs: Set(liveSessions.map(\.id)), hasShelfRow: shelf != nil)
     }
 
-    /// Pure: 7.43.1 — the Drop Shelf has its own row, so its quick button
-    /// would open the same thing twice.
-    static func pinned(_ actions: [QuickAction], coveredTitles: Set<String>, hasShelfRow: Bool) -> [QuickAction] {
-        actions.filter { !coveredTitles.contains($0.title) && !(hasShelfRow && $0.id == "qa.dropShelf") }
+    /// Only suppress built-ins whose action already has a dedicated control.
+    /// A renamed scene can share its title. Never mutate the user's saved order.
+    static func pinned(_ actions: [QuickAction], sessionIDs: Set<String>, hasShelfRow: Bool) -> [QuickAction] {
+        actions.filter { action in
+            switch action.id {
+            case "qa.dropShelf": return !hasShelfRow
+            case "qa.recordScreen": return !sessionIDs.contains("rec")
+            case "qa.muteMicrophone": return !sessionIDs.contains("mic")
+            case "qa.focusSession": return !sessionIDs.contains("focus")
+            case "focus.awake": return !sessionIDs.contains("awake")
+            default: return true
+            }
+        }
     }
 
     /// 7.43.1: every row's mark is one shape — a 24 pt squircle with the
@@ -811,13 +828,16 @@ struct AOMMenuBarCraftPanel: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Customize This Panel…", action: onEditMenu)
+                    .foregroundStyle(AOMColor.textGuide)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .accessibilityHint("Opens the click panel editor")
             }
             .padding(.horizontal, AOMSpace.x1)
             .frame(minHeight: AOMIcon.hitArea)
-            if !quickItems.isEmpty { quickGrid }
+            if !quickItems.isEmpty {
+                quickGrid.aomAnimation(.quick, value: quickExpanded)
+            }
         }
     }
 
@@ -828,7 +848,7 @@ struct AOMMenuBarCraftPanel: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: columns), spacing: AOMSpace.x1) {
             ForEach(items.prefix(layout.shown)) { item in
                 Button(action: item.run) { quickCell(symbol: item.symbol, title: item.title) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius))
                     .help(item.fullTitle ?? item.title)
                     .accessibilityLabel(item.fullTitle ?? item.title)
             }
@@ -841,8 +861,8 @@ struct AOMMenuBarCraftPanel: View {
                 } label: {
                     quickCell(symbol: quickExpanded ? "chevron.up" : "ellipsis", title: quickExpanded ? "Less" : "More")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More actions")
+                .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius))
+                .accessibilityLabel(quickExpanded ? "Show fewer actions" : "More actions")
                 .accessibilityValue(quickExpanded ? Text("Shown") : Text("Hidden"))
                 .help(quickExpanded ? "Show two rows" : "More pinned actions")
             }

@@ -997,16 +997,7 @@ struct MenuBarMap: View {
         ViewThatFits(in: .horizontal) {
             row(menus: true)
             row(menus: false)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: true) { row(menus: false).fixedSize() }
-                    .defaultScrollAnchor(.trailing)
-                    .onChange(of: cursorID, initial: true) { _, id in
-                        if let id { proxy.scrollTo(id) }
-                    }
-                    .onChange(of: selectedID) { _, id in
-                        if let id { proxy.scrollTo(id) }
-                    }
-            }
+            scrollingMap
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Menu bar map")
@@ -1065,7 +1056,46 @@ struct MenuBarMap: View {
 
     /// Every part keeps its own width (an HStack otherwise shares the room
     /// out evenly and wraps the menu titles); the gap takes the rest.
-    private func row(menus: Bool) -> some View {
+    /// Only the icons scroll. The three counts remain readable at either
+    /// edge, and each label jumps to its lane without changing selection.
+    private var scrollingMap: some View {
+        ScrollViewReader { proxy in
+            VStack(spacing: AOMSpace.x1) {
+                ScrollView(.horizontal, showsIndicators: true) {
+                    row(menus: false, scrolling: true).fixedSize()
+                }
+                .defaultScrollAnchor(.trailing)
+                .onChange(of: cursorID, initial: true) { _, id in
+                    if let id = id ?? selectedID { proxy.scrollTo(id) }
+                }
+                .onChange(of: selectedID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
+                HStack(spacing: AOMSpace.x1) {
+                    ForEach(Self.order) { section in
+                        let count = lanes[section]?.count ?? 0
+                        Button {
+                            proxy.scrollTo(section, anchor: .center)
+                        } label: {
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(section.title)
+                                Text(count.formatted()).monospacedDigit()
+                            }
+                            .font(AOMFont.callout.weight(.medium))
+                            .foregroundStyle(AOMColor.textGuide)
+                            .frame(maxWidth: .infinity, minHeight: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(AOMRowButtonStyle())
+                        .help("Scroll to " + section.title)
+                        .accessibilityLabel("Scroll to \(section.title), \(count) icons")
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(menus: Bool, scrolling: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 0) {
             if menus {
                 // 7.35 (review): a placeholder for whichever app is in front,
@@ -1084,7 +1114,9 @@ struct MenuBarMap: View {
             }
             Spacer(minLength: menus ? AOMSpace.x6 : AOMSpace.x2)
             ForEach(Self.order) { section in
-                group(section).fixedSize(horizontal: true, vertical: false)
+                group(section, scrolling: scrolling)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .id(section)
             }
         }
         .padding(.trailing, AOMSpace.x2)
@@ -1096,7 +1128,7 @@ struct MenuBarMap: View {
         }
     }
 
-    private func group(_ section: MenuBarSection) -> some View {
+    private func group(_ section: MenuBarSection, scrolling: Bool) -> some View {
         let items = lanes[section] ?? []
         return VStack(spacing: AOMSpace.x1) {
             HStack(spacing: 0) {
@@ -1119,7 +1151,7 @@ struct MenuBarMap: View {
                 }
             }
             .frame(height: Self.barHeight)
-            bracket(section, count: items.count)
+            if !scrolling { bracket(section, count: items.count) }
         }
     }
 

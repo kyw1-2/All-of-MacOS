@@ -30,8 +30,14 @@ struct WorkspaceStatusLine<Action: View>: View {
                     .frame(width: AOMSpace.x8, height: AOMSpace.x8)
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text("Running").font(AOMFont.pageStatus)
-                        Text("\(on)/\(total) tools · \(automations) automation\(automations == 1 ? "" : "s")")
+                        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                            Text("Running").font(AOMFont.pageStatus)
+                            Text("\(on)/\(total) modules")
+                                .font(AOMFont.callout)
+                                .monospacedDigit()
+                                .foregroundStyle(AOMColor.textGuide)
+                        }
+                        Text("\(automations) automation\(automations == 1 ? "" : "s") enabled")
                             .font(AOMFont.callout)
                             .monospacedDigit()
                             .foregroundStyle(AOMColor.textGuide)

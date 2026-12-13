@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension View {
@@ -48,21 +49,7 @@ struct AOMSetupGuide: View {
                     .fixedSize()
                     Button(korean ? "닫기" : "Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
-                HStack(spacing: AOMSpace.x2) {
-                    Button { searching = true } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(korean ? "설정 찾기" : "Find a setting")
-                    .keyboardShortcut("f", modifiers: .command)
-                    TextField(korean ? "작업, 설정 또는 도구 검색" : "Search tasks, settings or tools", text: $query,
-                              prompt: Text(korean ? "CPU, iStat Menus, 아이콘, 단축키 검색" : "Try CPU, iStat Menus, icons or shortcuts"))
-                        .focused($searching)
-                        .onSubmit { if let first = matches.first { open(first) } }
-                    if !query.isEmpty {
-                        Button(korean ? "지우기" : "Clear") { query = ""; searching = true }
-                    }
-                }
+                searchField
             }
             .padding(AOMSpace.cardPadding)
             AOMDivider()
@@ -75,7 +62,7 @@ struct AOMSetupGuide: View {
                     Button { open(route) } label: {
                         SetupTopicLabel(route: route, copy: copy, showsReturn: searching && route == matches.first)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(AOMRowButtonStyle())
                     .accessibilityLabel(korean ? "\(copy.goal). \(route.destination) 열기" : "Open \(route.destination). \(copy.goal)")
                     .accessibilityHint(Text(copy.nextStep))
                     .onKeyPress(.return) { open(route); return .handled }
@@ -93,6 +80,50 @@ struct AOMSetupGuide: View {
         }
     }
 
+    private var searchField: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Button { searching = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(AOMColor.textGuide)
+                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(korean ? "설정 찾기" : "Find a setting")
+            .keyboardShortcut("f", modifiers: .command)
+            TextField("", text: $query)
+                .textFieldStyle(.plain).focusEffectDisabled()
+                .font(AOMFont.body)
+                .focused($searching)
+                .accessibilityLabel(korean ? "작업, 설정 또는 도구 검색" : "Search tasks, settings or tools")
+                .background(alignment: .leading) {
+                    if query.isEmpty {
+                        Text(korean ? "CPU, 아이콘, 런처 단축키 검색" : "Search CPU, icons or Launcher shortcuts")
+                            .font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+                            .lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .onSubmit {
+                    guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+                          let first = AOMSetupRoute.matching(query).first else { return }
+                    open(first)
+                }
+            if query.isEmpty {
+                AOMKeycap(text: "⌘F").accessibilityHidden(true)
+            } else {
+                AOMIconButton("xmark.circle.fill", label: korean ? "검색어 지우기" : "Clear search") {
+                    query = ""
+                    searching = true
+                }
+            }
+        }
+        .padding(.leading, AOMSpace.x1)
+        .padding(.trailing, AOMSpace.x2)
+        .frame(minHeight: AOMSize.rowStandard + AOMSpace.x1)
+        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .aomFocusRing(searching, radius: AOMRadius.control)
+    }
+
     private func open(_ route: AOMSetupRoute) {
         choose(route)
         dismiss()
@@ -103,18 +134,18 @@ private struct SetupTopicLabel: View {
     let route: AOMSetupRoute
     let copy: AOMSetupRoute.GuideCopy
     let showsReturn: Bool
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
             Image(systemName: route.symbol)
-                .font(.title3)
+                .font(AOMFont.title)
+                .foregroundStyle(AOMColor.textGuide)
                 .frame(width: AOMSpace.x6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(copy.goal).font(AOMFont.headline)
-                Text(copy.nextStep).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
-                Text(route.destination).font(AOMFont.callout.weight(.medium))
+                Text(copy.goal).font(AOMFont.pageStatus)
+                Text(copy.nextStep).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                Text(route.destination).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -123,8 +154,6 @@ private struct SetupTopicLabel: View {
                 .accessibilityHidden(true)
         }
         .padding(AOMSpace.x2)
-        .background(hovering ? AOMColor.surfaceHover : Color.clear)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 }

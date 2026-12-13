@@ -37,6 +37,9 @@ extension AOMSetupRoute {
         case .hotkeys:
             return GuideCopy(goal: "단축키로 메뉴 막대 항목 열기",
                              nextStep: "원하는 동작 옆의 단축키 입력란을 클릭하고 사용할 키 조합을 누르세요.")
+        case .launcherShortcut:
+            return GuideCopy(goal: "런처를 여는 단축키 변경하기",
+                             nextStep: "‘From Any App’에서 ‘Launcher’ 옆의 단축키를 선택하세요. 다른 앱과 충돌하면 안내를 확인하세요.")
         case .systemTools:
             return GuideCopy(goal: "CPU와 메모리, 디스크 사용량 확인하기",
                              nextStep: "화면 위쪽에서 현재 사용량을 확인하세요. 저장 공간이나 전원 설정은 아래에서 해당 분류를 선택하면 볼 수 있습니다.")
@@ -123,6 +126,12 @@ extension AOMSetupRoute {
                          nextStep: "Click the shortcut field beside an action and press the keys you want to use.",
                          symbol: "keyboard",
                          keywords: "shortcuts record keybinding 단축키 핫키 키보드")
+        case .launcherShortcut:
+            return Topic(goal: "Change the Launcher shortcut",
+                         destination: "Settings › Shortcuts",
+                         nextStep: "Under From Any App, choose the shortcut next to Launcher and check for conflicts.",
+                         symbol: "command",
+                         keywords: SettingsSearch.launcherNames.sorted().joined(separator: " ") + " spotlight shortcuts")
         case .systemTools:
             return Topic(goal: "Check CPU, memory and disk usage",
                          destination: "System Tools",
@@ -193,6 +202,9 @@ extension AOMSetupRoute {
     }
 
     static func matching(_ query: String) -> [Self] {
+        // Resolve chords before splitting punctuation. Otherwise ⌘Space
+        // becomes "space" and can match disk space or Workspace.
+        if SettingsSearch.literalShortcutID(query) == "launcherShortcut" { return [.launcherShortcut] }
         let terms = query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         guard !terms.isEmpty else { return query.allSatisfy(\.isWhitespace) ? allCases : [] }
         // A mention in the instructions is less useful than the actual task.
