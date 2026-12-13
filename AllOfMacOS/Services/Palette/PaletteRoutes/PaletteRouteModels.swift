@@ -105,6 +105,11 @@ final class PaletteRouteModels: ObservableObject {
 
     // Kill Process (7.11)
 
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// The open Kill Process screen, for the launcher probe on CI.
+    static weak var previewKillScreen: PaletteRouteModels?
+    #endif
+
     /// The last read of every process; nil until the first read lands.
     @Published private(set) var processes: [PaletteProcesses.Entry]? {
         didSet {
@@ -120,8 +125,9 @@ final class PaletteRouteModels: ObservableObject {
 
     /// The row's ↩, click or footer button: asks first, ends on the second
     /// separate press on the same instance.
-    func requestForceQuit(_ entry: PaletteProcesses.Entry, isRepeat: Bool, then ended: () -> Void = {}) {
-        switch killConfirmation.press(entry.id, isRepeat: isRepeat) {
+    func requestForceQuit(_ entry: PaletteProcesses.Entry, input: PaletteProcesses.Confirmation.Input,
+                          then ended: () -> Void = {}) {
+        switch killConfirmation.press(entry.id, input) {
         case .ignore: return
         case .ask:
             noticeTicket &+= 1 // an earlier notice's timer must not clear the question
@@ -139,8 +145,33 @@ final class PaletteRouteModels: ObservableObject {
         notice = nil
     }
 
+    /// 7.53.4: key releases seen while Kill Process is open, by key, so a
+    /// second press is known to come after the first was let go.
+    private(set) var keyReleases: [UInt16: Int] = [:]
+    private var releaseMonitor: Any?
+
+    func releases(of code: UInt16) -> Int { keyReleases[code] ?? 0 }
+
+    func noteKeyUp(_ code: UInt16) {
+        keyReleases[PaletteProcesses.Confirmation.keyCode(code), default: 0] += 1
+    }
+
+    private func watchKeyReleases(_ on: Bool) {
+        if let releaseMonitor { NSEvent.removeMonitor(releaseMonitor); self.releaseMonitor = nil }
+        guard on else { return }
+        releaseMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            let code = event.keyCode
+            MainActor.assumeIsolated { self?.noteKeyUp(code) }
+            return event
+        }
+    }
+
     func watchProcesses(_ on: Bool, keepingRows: Bool = false) {
         if !on { cancelForceQuit() }
+        watchKeyReleases(on)
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if on { Self.previewKillScreen = self } else if Self.previewKillScreen === self { Self.previewKillScreen = nil }
+        #endif
         processTimer?.invalidate()
         processTimer = nil
         guard on else { if !keepingRows { processes = nil }; return }

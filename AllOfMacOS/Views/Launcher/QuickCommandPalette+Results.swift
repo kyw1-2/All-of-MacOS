@@ -85,11 +85,13 @@ extension QuickCommandPalette {
                                  icon: entry.kind == .process ? "terminal" : "app", group: "Processes · \(quittable)",
                                  primary: PaletteAction(title: asking ? "강제 종료 확인" : "강제 종료…",
                                                         symbol: "xmark.octagon.fill", effect: .stay, isDestructive: true) {
-                                     let isRepeat = NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true
+                                     let composing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
+                                     let input = PaletteProcesses.Confirmation.input(NSApp.currentEvent, composing: composing,
+                                                                                     releases: screens.releases(of:))
                                      // 7.53.3: the question pins the selection to its
                                      // process, so a reorder moves the selection with it.
                                      selectedID = entry.id
-                                     screens.requestForceQuit(entry, isRepeat: isRepeat) {
+                                     screens.requestForceQuit(entry, input: input) {
                                          // The neighbour is selected at once, so a refresh can't
                                          // drop the selection onto the first (largest) row (review 7.11).
                                          let ids = results.map(\.id)

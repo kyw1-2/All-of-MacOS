@@ -16,41 +16,91 @@ final class AOM7532Tests: XCTestCase {
 
     // MARK: Kill Process — the question
 
-    func testTheFirstPressAsksAndOnlyASeparateSecondPressOnTheSameRowEnds() {
+    private typealias Key = PaletteProcesses.Confirmation.Key
+    private func ret(_ releases: Int, modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false,
+                     composing: Bool = false, code: UInt16 = 36) -> PaletteProcesses.Confirmation.Input {
+        .key(Key(code: code, modifiers: modifiers, isRepeat: isRepeat, composing: composing, releases: releases))
+    }
+
+    func testTheFirstPressAsksAndOnlyAReleasedPlainReturnOnTheSameRowEnds() {
         var confirmation = PaletteProcesses.Confirmation()
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: false), .ask)
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: true), .ignore, "a held-down Return never counts")
-        XCTAssertEqual(confirmation.armed, "proc.1.10", "and leaves the question up")
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: false), .kill)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ask)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0, isRepeat: true)), .ignore, "the key repeating while held")
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ignore, "another key down before Return was let go")
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0, code: 36)), .ignore, "the keypad's Enter is the same key")
+        XCTAssertEqual(confirmation.armed, "proc.1.10", "and the question stays")
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(1)), .kill, "let go, pressed again")
         XCTAssertNil(confirmation.armed)
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: false), .ask, "the next press asks again")
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(2)), .ask, "the next press asks again")
+    }
+
+    func testModifiedOrComposingReturnNeverAsksOrConfirms() {
+        var confirmation = PaletteProcesses.Confirmation()
+        for flag: NSEvent.ModifierFlags in [.shift, .control, .option, .command, .function, [.shift, .command]] {
+            XCTAssertEqual(confirmation.press("proc.1.10", ret(0, modifiers: flag)), .ignore)
+        }
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0, composing: true)), .ignore, "Return that commits 한글")
+        XCTAssertNil(confirmation.armed)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0, modifiers: .capsLock)), .ask, "Caps Lock is not a combination")
+        for flag: NSEvent.ModifierFlags in [.shift, .control, .option, .command] {
+            XCTAssertEqual(confirmation.press("proc.1.10", ret(1, modifiers: flag)), .ignore)
+        }
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(1, composing: true)), .ignore)
+        XCTAssertEqual(confirmation.armed, "proc.1.10")
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(1)), .kill)
+    }
+
+    func testTheEventDecidesTheInput() throws {
+        func event(_ type: NSEvent.EventType, code: UInt16 = 36, flags: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> NSEvent? {
+            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: isRepeat, keyCode: code)
+        }
+        let releases: (UInt16) -> Int = { $0 == 36 ? 3 : 0 }
+        XCTAssertEqual(PaletteProcesses.Confirmation.input(nil, composing: false, releases: releases), .pointer)
+        XCTAssertEqual(PaletteProcesses.Confirmation.input(event(.keyDown), composing: false, releases: releases),
+                       ret(3))
+        XCTAssertEqual(PaletteProcesses.Confirmation.input(event(.keyDown, code: 76), composing: false, releases: releases),
+                       ret(3), "keypad Enter counts as Return")
+        XCTAssertEqual(PaletteProcesses.Confirmation.input(event(.keyDown, flags: .shift, isRepeat: true), composing: true,
+                                                           releases: releases),
+                       ret(3, modifiers: .shift, isRepeat: true, composing: true))
+        let click = NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        XCTAssertEqual(PaletteProcesses.Confirmation.input(click, composing: false, releases: releases), .pointer)
+    }
+
+    func testAClickAsksAndConfirmsLikeAPress() {
+        var confirmation = PaletteProcesses.Confirmation()
+        XCTAssertEqual(confirmation.press("proc.1.10", .pointer), .ask)
+        XCTAssertEqual(confirmation.press("proc.1.10", .pointer), .kill)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ask)
+        XCTAssertEqual(confirmation.press("proc.1.10", .pointer), .kill, "the footer button after ↩")
     }
 
     func testAnotherRowOrAReusedPIDIsAskedAboutAfresh() {
         var confirmation = PaletteProcesses.Confirmation()
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: false), .ask)
-        // A reordered list puts another process under the selection.
-        XCTAssertEqual(confirmation.press("proc.2.20", isRepeat: false), .ask)
-        // The same PID started again is another instance.
-        XCTAssertEqual(confirmation.press("proc.2.21", isRepeat: false), .ask)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ask)
+        XCTAssertEqual(confirmation.press("proc.2.20", ret(1)), .ask, "a reordered list puts another process under ↩")
+        XCTAssertEqual(confirmation.press("proc.2.21", ret(2)), .ask, "the same PID started again is another instance")
         XCTAssertEqual(confirmation.armed, "proc.2.21")
     }
 
     func testCancelAndAVanishedProcessDropTheQuestion() {
         var confirmation = PaletteProcesses.Confirmation()
-        _ = confirmation.press("proc.1.10", isRepeat: false)
+        _ = confirmation.press("proc.1.10", ret(0))
         confirmation.cancel()
-        XCTAssertEqual(confirmation.press("proc.1.10", isRepeat: false), .ask)
+        XCTAssertEqual(confirmation.press("proc.1.10", ret(1)), .ask)
         confirmation.keep(only: ["proc.1.10", "proc.3.30"])
         XCTAssertEqual(confirmation.armed, "proc.1.10", "a refresh that keeps it keeps the question")
         confirmation.keep(only: ["proc.3.30"])
         XCTAssertNil(confirmation.armed, "its process left the list")
     }
 
-    /// A test-only /bin/sleep through the screen's own model: the first
-    /// press leaves it running, a repeat doesn't count, a cancel resets, and
-    /// only the second separate press ends that instance.
-    func testATestProcessSurvivesTheQuestionAndEndsOnTheSecondPress() throws {
+    /// A test-only /bin/sleep through the screen's own model and its key
+    /// release count: the first Return only asks, a held or modified Return
+    /// doesn't count, a cancel resets, and only a Return after a release ends
+    /// that instance.
+    func testATestProcessSurvivesUntilAReleasedPlainReturn() throws {
         let target = Process(), other = Process()
         for process in [target, other] {
             process.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -62,22 +112,30 @@ final class AOM7532Tests: XCTestCase {
         let entry = try XCTUnwrap(rows.first { $0.pid == target.processIdentifier })
         let screens = PaletteRouteModels()
         var ended = 0
+        func press(_ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false, composing: Bool = false) {
+            screens.requestForceQuit(entry, input: ret(screens.releases(of: 36), modifiers: modifiers, isRepeat: isRepeat,
+                                                       composing: composing)) { ended += 1 }
+        }
 
-        screens.requestForceQuit(entry, isRepeat: false) { ended += 1 }
-        XCTAssertTrue(PaletteProcesses.isAlive(entry), "the first press only asks")
+        press()
+        XCTAssertTrue(PaletteProcesses.isAlive(entry), "the first Return only asks")
         let notice = try XCTUnwrap(screens.notice)
         XCTAssertTrue(notice.contains("sleep") && notice.contains("PID \(entry.pid)") && notice.contains("Unsaved work"))
-
-        screens.requestForceQuit(entry, isRepeat: true) { ended += 1 }
-        XCTAssertTrue(PaletteProcesses.isAlive(entry), "a repeat doesn't confirm")
+        press(isRepeat: true)
+        press()
+        XCTAssertTrue(PaletteProcesses.isAlive(entry), "held down: neither the repeat nor another key down counts")
+        screens.noteKeyUp(76) // keypad Enter let go
+        press(.shift); press(.command); press(.option); press(.control)
+        press(composing: true)
+        XCTAssertTrue(PaletteProcesses.isAlive(entry), "⇧/⌘/⌥/⌃ Return and a Return that commits 한글 don't count")
+        XCTAssertNotNil(screens.killConfirmation.armed)
 
         screens.cancelForceQuit()
-        XCTAssertNil(screens.killConfirmation.armed)
         XCTAssertNil(screens.notice, "esc takes the question away")
-        screens.requestForceQuit(entry, isRepeat: false) { ended += 1 }
-        XCTAssertTrue(PaletteProcesses.isAlive(entry), "after a cancel the next press asks again")
-
-        screens.requestForceQuit(entry, isRepeat: false) { ended += 1 }
+        press()
+        screens.noteKeyUp(36)
+        XCTAssertTrue(PaletteProcesses.isAlive(entry), "after a cancel the next Return asks again")
+        press()
         target.waitUntilExit()
         XCTAssertFalse(PaletteProcesses.isAlive(entry))
         XCTAssertEqual(ended, 1)

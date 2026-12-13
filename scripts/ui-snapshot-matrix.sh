@@ -55,7 +55,7 @@ shot() { # name, extra args...
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
-  "$BIN" --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay 7 "$@" >/dev/null 2>&1 &
+  "$BIN" --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>&1 &
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
@@ -237,6 +237,15 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
           probe.get("windowsAtReveal") == probe.get("windowsBefore") and
           probe.get("key") is True and probe.get("editor") is True and probe.get("early") == "ab" and
           probe.get("afterTyping") == "abc" and probe.get("closedByEsc") is True)
+    # 7.53.4 (Astra): Kill Process on a test-only sleep. Every press before
+    # the last left it running; only a plain Return pressed again after it
+    # was let go ended it.
+    kill = probe.get("kill") or {}
+    steps = kill.get("steps") or []
+    ok = ok and kill.get("screen") is True and kill.get("listed") is True and len(steps) >= 7 and \
+        all(step.get("alive") is True for step in steps[:-1]) and steps[-1].get("alive") is False and \
+        steps[-1].get("step") == "return-after-release" and steps[0].get("armed") is True and \
+        not kill.get("failure")
     sys.exit(0 if ok else 1)
 sys.exit(1)
 PY_INACTIVE
@@ -308,7 +317,8 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   # at once; by name only. The record is on the main window (Esc closed the
   # launcher before the picture).
   if [ "$EXTRAS" != all ] && wants launcher-inactive; then
-    MIN_WINDOWS=1 shot "launcher-inactive-${mode}" --aom-preview-launcher-inactive
+    # 7.53.4: the probe goes on to Kill Process, so the picture waits for it.
+    SNAPSHOT_DELAY=22 MIN_WINDOWS=1 shot "launcher-inactive-${mode}" --aom-preview-launcher-inactive
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then

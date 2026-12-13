@@ -235,21 +235,63 @@ enum PaletteProcesses {
     /// cancels the question. A held-down Return never counts.
     struct Confirmation: Equatable {
         enum Decision: Equatable { case ask, kill, ignore }
-        private(set) var armed: String?
 
-        mutating func press(_ id: String, isRepeat: Bool) -> Decision {
-            guard !isRepeat else { return .ignore }
-            if armed == id { armed = nil; return .kill }
+        /// A key press, as the row's action saw it. `releases` counts how
+        /// many times that key has been let go while the screen was open.
+        struct Key: Equatable {
+            var code: UInt16
+            var modifiers: NSEvent.ModifierFlags = []
+            var isRepeat = false
+            var composing = false
+            var releases = 0
+        }
+
+        /// What pressed the row: a key, or a click on it or its button.
+        enum Input: Equatable { case pointer, key(Key) }
+
+        private(set) var armed: String?
+        /// The key that asked, and how often it had been let go by then.
+        private var askedBy: Key?
+
+        mutating func press(_ id: String, _ input: Input) -> Decision {
+            // 7.53.4 (Astra): only a plain press counts — not one that
+            // commits Korean (or any marked) input, not ⇧/⌃/⌥/⌘/fn with it,
+            // and not the key repeating while held.
+            if case .key(let key) = input {
+                guard !key.isRepeat, !key.composing,
+                      key.modifiers.intersection([.shift, .control, .option, .command, .function]).isEmpty
+                else { return .ignore }
+            }
+            if armed == id {
+                // The key that asked must have been let go and pressed again:
+                // a second keyDown while it is still held is not a second press.
+                if case .key(let key) = input, let asked = askedBy, asked.code == key.code,
+                   key.releases <= asked.releases { return .ignore }
+                cancel()
+                return .kill
+            }
             armed = id
+            if case .key(let key) = input { askedBy = key } else { askedBy = nil }
             return .ask
         }
 
-        mutating func cancel() { armed = nil }
+        mutating func cancel() { armed = nil; askedBy = nil }
+
+        /// Return and the keypad's Enter are one key here.
+        static func keyCode(_ code: UInt16) -> UInt16 { code == 76 ? 36 : code }
+
+        /// The input of the event being handled: a key down, or else a click.
+        static func input(_ event: NSEvent?, composing: Bool, releases: (UInt16) -> Int) -> Input {
+            guard let event, event.type == .keyDown else { return .pointer }
+            let code = keyCode(event.keyCode)
+            return .key(Key(code: code, modifiers: event.modifierFlags.intersection(.deviceIndependentFlagsMask),
+                            isRepeat: event.isARepeat, composing: composing, releases: releases(code)))
+        }
 
         /// The list was read again: a question about a process no longer in
         /// it is dropped.
         mutating func keep(only ids: Set<String>) {
-            if let armed, !ids.contains(armed) { self.armed = nil }
+            if let armed, !ids.contains(armed) { cancel() }
         }
     }
 
