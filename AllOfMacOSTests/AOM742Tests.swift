@@ -9,11 +9,7 @@ import SwiftUI
 /// split, selection that greys with its window, dialogs that say what runs,
 /// shortcuts from the Help menu and the welcome, and one spelling.
 @MainActor
-final class AOM742Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM742Tests: XCTestCase, AOMSourceReading {
     /// The code of a file without its comments (a `//` after a space ends a
     /// line, so `https://` in a string stays).
     private func code(_ url: URL) throws -> [String] {

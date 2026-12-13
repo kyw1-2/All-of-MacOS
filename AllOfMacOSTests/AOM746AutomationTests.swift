@@ -6,11 +6,7 @@ import XCTest
 /// as a fill rather than a border, the switcher without a ring, and the totals
 /// as a plain list under the chart.
 @MainActor
-final class AOM746AutomationTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746AutomationTests: XCTestCase, AOMSourceReading {
     func testTheMouseSideButtonsReadAsBackAndForward() {
         XCTAssertEqual(AOMTriggerGlyph.symbol(name: "Button 4 Click", category: .normalMouse), "arrow.backward.circle")
         XCTAssertEqual(AOMTriggerGlyph.symbol(name: "Button 5 Click", category: .normalMouse), "arrow.forward.circle")

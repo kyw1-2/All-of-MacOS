@@ -6,11 +6,7 @@ import XCTest
 
 /// 7.53: defects found by the 7.46 audit and left open.
 @MainActor
-final class AOM753HandoffTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
     // A running copy LaunchServices gives no bundle URL for is not "another copy".
     func testUninstallReadsAnUnknownBundleFromItsExecutable() {
         let app = URL(fileURLWithPath: "/Applications/Fixture.app")

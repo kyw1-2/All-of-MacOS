@@ -6,11 +6,7 @@ import XCTest
 /// the main thread while it classified old clipboard items) and its first UI
 /// batch, U01 to U04.
 @MainActor
-final class AOM7421Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7421Tests: XCTestCase, AOMSourceReading {
     // MARK: P0 — the launch sweep
 
     func testTheLaunchTrimClassifiesOldItemsOffTheMainThread() async throws {

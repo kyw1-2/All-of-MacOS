@@ -6,11 +6,7 @@ import XCTest
 /// carries the selection), its keyboard hints name only the keys it answers,
 /// pinboards are dots, and Files lists its tools with their own Open buttons.
 @MainActor
-final class AOM746ClipFilesTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746ClipFilesTests: XCTestCase, AOMSourceReading {
     func testTheGalleryHasNoRingAroundItself() throws {
         let studio = try source("AllOfMacOS/Views/ClipboardStudioView.swift")
         XCTAssertFalse(studio.contains(".aomFocusRing(galleryFocused"), "the selection lives on the card")

@@ -6,11 +6,7 @@ import AppKit
 /// 7.46 audit of the input engine: the ×2 press gate, the mouse Back's window
 /// rules and the AX calls that run on the main thread.
 @MainActor
-final class AOM746AuditInputTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746AuditInputTests: XCTestCase, AOMSourceReading {
     // MARK: ×2 gate: a key-up trigger on a chord that also has a ×2 trigger
 
     private var now: TimeInterval = 100

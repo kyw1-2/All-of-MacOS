@@ -8,11 +8,7 @@ import XCTest
 /// a blank search is no search, and an update says "UPDATED" only once the
 /// new version runs.
 @MainActor
-final class AOM7538Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7538Tests: XCTestCase, AOMSourceReading {
     // MARK: A59 — What's New
 
     func testWhatsNewReachesThisReleaseAndIsSeenOnlyOnceShown() {

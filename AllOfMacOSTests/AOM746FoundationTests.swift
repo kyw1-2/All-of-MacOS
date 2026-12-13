@@ -9,11 +9,7 @@ import XCTest
 /// fill, the tool header is one line, the sidebar's mark has no tile, and
 /// scope chips are text-only.
 @MainActor
-final class AOM746FoundationTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746FoundationTests: XCTestCase, AOMSourceReading {
     /// The colour a token draws in an appearance, as sRGB.
     private func resolved(_ color: Color, _ appearance: NSAppearance.Name) -> NSColor {
         var out = NSColor(color)

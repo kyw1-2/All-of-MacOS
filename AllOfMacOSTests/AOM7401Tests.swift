@@ -10,11 +10,7 @@ import XCTest
 /// click, the menu bar layout finds an icon by its app, PDF Compare never
 /// shows a blank side, and Headphone EQ says whether its curve is in use.
 @MainActor
-final class AOM7401Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7401Tests: XCTestCase, AOMSourceReading {
     private func view(_ path: String) throws -> String { try source("AllOfMacOS/Views/\(path)") }
 
     // MARK: Remote Files — the place is pinned with the question

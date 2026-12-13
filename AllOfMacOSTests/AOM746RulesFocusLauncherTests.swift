@@ -7,11 +7,7 @@ import XCTest
 /// blue edge), its route header has no coloured tile, and a folder's
 /// destructive step is a footer line.
 @MainActor
-final class AOM746RulesFocusLauncherTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746RulesFocusLauncherTests: XCTestCase, AOMSourceReading {
     // MARK: Focus
 
     func testFocusWeekIsOneSentence() throws {

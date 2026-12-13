@@ -4,12 +4,7 @@ import AOMCore
 @testable import AllOfMacOS
 
 /// 7.54: the menu bar panel as Control Center, and outline symbols that exist.
-final class AOM754Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM754Tests: XCTestCase, AOMSourceReading {
     // MARK: Outline symbols
 
     func testAnOutlineDropsOnlyAWholeFillPart() {

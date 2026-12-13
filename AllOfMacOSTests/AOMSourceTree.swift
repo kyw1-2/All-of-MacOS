@@ -16,3 +16,13 @@ enum AOMSourceTree {
         }
     }
 }
+
+/// 7.54.1: how a test reads one repository file — it was a private copy in
+/// twenty-two test classes.
+protocol AOMSourceReading {}
+
+extension AOMSourceReading {
+    func source(_ path: String) throws -> String {
+        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
+    }
+}

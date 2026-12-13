@@ -6,11 +6,7 @@ import XCTest
 /// can leave behind. The behaviour needs the running app (quit, Finder,
 /// the microphone), so these pin the source the fixes live in.
 @MainActor
-final class AOM746AuditDataTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746AuditDataTests: XCTestCase, AOMSourceReading {
     /// Clipboard history used to wait 0.8 s after the last change before writing, and
     /// applicationWillTerminate never flushed it: a copy made just before Quit was lost.
     func testQuitWritesClipboardHistoryBeforeExit() throws {

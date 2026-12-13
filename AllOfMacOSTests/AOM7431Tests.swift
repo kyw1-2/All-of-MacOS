@@ -5,11 +5,7 @@ import XCTest
 /// 7.43.1: Capture leaves the main window where it was, the menu bar panel
 /// rebuilt from the Oracle report's §5.4. Uninstall safety has its own tests.
 @MainActor
-final class AOM7431Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7431Tests: XCTestCase, AOMSourceReading {
     // MARK: Capture doesn't bring the main window up
 
     func testTheMainWindowGoesBackWhenTheActivationLands() throws {

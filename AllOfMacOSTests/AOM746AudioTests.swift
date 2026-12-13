@@ -5,11 +5,7 @@ import XCTest
 /// 7.46 (Audio, System Tools, the menu bar panel and Displays): objects, not
 /// plates or card rows; a row names its state in words.
 @MainActor
-final class AOM746AudioTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746AudioTests: XCTestCase, AOMSourceReading {
     func testOutputDevicesAreObjectsAndTheCurrentOneIsSelected() throws {
         let audio = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
         let line = audio.components(separatedBy: "private struct AudioMasterLine")[1]

@@ -6,11 +6,7 @@ import XCTest
 /// metadata and no ring around the page, the Quick Access pill presses without
 /// a scale, and Text Actions lists its actions before the bar and the apps.
 @MainActor
-final class AOM746CaptureTextTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746CaptureTextTests: XCTestCase, AOMSourceReading {
     func testCaptureCardsAreObjectCardsWithTheirMetadata() throws {
         let capture = try source("AllOfMacOS/Views/CaptureStudioView.swift")
         XCTAssertTrue(capture.contains(".aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.object)"))

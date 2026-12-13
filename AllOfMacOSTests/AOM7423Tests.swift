@@ -5,11 +5,7 @@ import XCTest
 /// 7.42.3: the launcher takes the typing while a window is pinned (KakaoTalk
 /// pinned: the launcher showed, the keys went to KakaoTalk).
 @MainActor
-final class AOM7423Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7423Tests: XCTestCase, AOMSourceReading {
     func testAnOverlayHoldsTheKeysWhileItIsUp() {
         let coordinator = AOMOverlayCoordinator.shared
         coordinator.dismissAll()

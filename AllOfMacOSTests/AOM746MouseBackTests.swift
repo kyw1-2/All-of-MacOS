@@ -8,11 +8,7 @@ import XCTest
 /// Event Input, and they went to the front app instead of the window under
 /// the pointer.
 @MainActor
-final class AOM746MouseBackTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746MouseBackTests: XCTestCase, AOMSourceReading {
     func testBackIsNotRefusedWhileAnotherAppHoldsSecureInput() throws {
         let executor = try source("AllOfMacOS/Services/ActionExecutor.swift")
         let navigation = executor.components(separatedBy: "private static func sendNavigationShortcut(")[1]

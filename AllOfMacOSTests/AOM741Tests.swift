@@ -8,11 +8,7 @@ import XCTest
 /// apps before their settings, a retry beside "scan incomplete") and a
 /// HomePod history that outlives the app.
 @MainActor
-final class AOM741Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM741Tests: XCTestCase, AOMSourceReading {
     // MARK: Capture (C1, C2)
 
     func testCapturesOfOneKindAreToldApartByTimeAndSize() {

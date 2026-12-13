@@ -8,11 +8,7 @@ import XCTest
 /// after a first switch that succeeded, and letting go of a modifier
 /// cancelled it.
 @MainActor
-final class AOM7402Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7402Tests: XCTestCase, AOMSourceReading {
     private let korean = "com.apple.inputmethod.Korean.2SetKorean"
     private let abc = "com.apple.keylayout.ABC"
     private let kakao = "com.kakao.KakaoTalkMac"

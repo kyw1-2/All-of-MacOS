@@ -5,11 +5,7 @@ import XCTest
 /// 7.46: "a blue border appears on everything I click". The ring is the
 /// keyboard's: a click never draws one, a navigation key does.
 @MainActor
-final class AOM746FocusTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746FocusTests: XCTestCase, AOMSourceReading {
     func testAClickHidesTheRingAndANavigationKeyShowsIt() {
         XCTAssertEqual(AOMFocusVisibility.visibility(keyCode: nil, mouseDown: true), false)
         for key: UInt16 in [48, 123, 124, 125, 126, 115, 119, 116, 121] {

@@ -4,11 +4,7 @@ import XCTest
 
 /// 7.46 audit, app shell and services: defects found by reading the code.
 @MainActor
-final class AOM746AuditShellTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM746AuditShellTests: XCTestCase, AOMSourceReading {
     /// A save that leaves out `enabled` must not switch an existing automation off.
     func testSavingWithoutEnabledKeepsAnExistingTriggerAsItWas() {
         XCTAssertTrue(AutomationMCP.namedTriggerEnabled(argument: nil, existing: true))

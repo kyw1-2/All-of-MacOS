@@ -6,11 +6,7 @@ import XCTest
 /// icon, a panel whose order shows (options in place, Stop and Save first,
 /// two named footer actions), and keys that do what the screen shows.
 @MainActor
-final class AOM7422Tests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AOMSourceTree.repository.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM7422Tests: XCTestCase, AOMSourceReading {
     // MARK: Decision 2 — one running state and one chosen value
 
     func testIdleTheIconStandsAlone() {
