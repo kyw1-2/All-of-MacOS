@@ -330,11 +330,11 @@ final class WhatsNewPanelController {
         let margin = AOMSpace.x5
         panel.setFrame(NSRect(x: visible.maxX - size.width - margin, y: visible.maxY - size.height - margin,
                               width: size.width, height: size.height), display: true)
-        panel.orderFrontRegardless()
+        AOMHUDWindow.present(panel)
     }
 
     func close() {
-        panel?.orderOut(nil)
+        if let panel { AOMHUDWindow.dismiss(panel) }
         panel = nil
         let done = onClose
         onClose = nil

@@ -293,7 +293,7 @@ final class MacroRecorder: ObservableObject {
         pausedAutomations = false
         limitTimer?.invalidate(); limitTimer = nil
         isRecording = false
-        panel?.orderOut(nil)
+        if let panel { AOMHUDWindow.dismiss(panel) }
         let steps = MacroRecording.steps(events)
         // 7.27: the raw events go now, not at the next recording.
         events.removeAll(keepingCapacity: false)
@@ -402,7 +402,7 @@ final class MacroRecorder: ObservableObject {
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 8))
         }
-        panel.orderFrontRegardless()
+        AOMHUDWindow.present(panel)
     }
 
 }

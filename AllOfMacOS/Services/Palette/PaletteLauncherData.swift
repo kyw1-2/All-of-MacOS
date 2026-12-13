@@ -345,7 +345,7 @@ enum AOMLargeType {
         AOMHUDWindow.configure(panel)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: LargeTypeView(text: text, size: frame.size))
-        panel.orderFrontRegardless()
+        AOMHUDWindow.present(panel)
         window = panel
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { _ in
             MainActor.assumeIsolated { hide() }
@@ -356,7 +356,7 @@ enum AOMLargeType {
     static func hide() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        window?.orderOut(nil)
+        if let window { AOMHUDWindow.dismiss(window) }
         window = nil
     }
 

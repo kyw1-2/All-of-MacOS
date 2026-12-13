@@ -87,7 +87,7 @@ final class ConflictPalette {
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2 + frame.height * 0.12))
         }
-        panel.makeKeyAndOrderFront(nil)
+        AOMHUDWindow.present(panel, makeKey: true)
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.close(run: []) } }
         timeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)

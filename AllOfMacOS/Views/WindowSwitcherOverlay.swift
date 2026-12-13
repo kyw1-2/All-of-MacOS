@@ -178,7 +178,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         // time the global Control-Tab shortcut opens this switcher. The panel
         // still receives keyDown/flagsChanged through its key-window status;
         // KeyboardMonitor's global event tap also handles cycling keys.
-        panel.makeKeyAndOrderFront(nil)
+        AOMHUDWindow.present(panel, makeKey: true)
         installMonitors()
     }
 
@@ -278,7 +278,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         monitors.removeAll()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
-        panel?.orderOut(nil)
+        if let panel { AOMHUDWindow.dismiss(panel) }
         panel = nil
         items = []
         query = ""

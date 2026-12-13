@@ -56,7 +56,7 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             window.contentView = NSHostingView(rootView: content)
             panel = window
             window.center()
-            window.makeKeyAndOrderFront(nil)
+            AOMHUDWindow.present(window, makeKey: true)
             AOMOverlayActivation.activateForOverlay()
         }
 
@@ -79,9 +79,10 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             callback?()
         }
         func close() {
-            panel?.delegate = nil
-            panel?.orderOut(nil)
-            panel?.close()
+            if let panel {
+                panel.delegate = nil
+                AOMHUDWindow.dismiss(panel) { panel.close() }
+            }
             panel = nil
             requestID = nil
             editor = nil

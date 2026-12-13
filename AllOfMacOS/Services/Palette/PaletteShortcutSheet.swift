@@ -244,7 +244,7 @@ final class PaletteShortcutSheet {
         panel.contentView = host
         panel.setFrame(NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
                               width: size.width, height: size.height), display: false)
-        panel.orderFrontRegardless()
+        AOMHUDWindow.present(panel)
         self.panel = panel
         guard sticky else { return }
         // A sticky sheet closes on Esc, a click or the next app switch.
@@ -265,7 +265,7 @@ final class PaletteShortcutSheet {
     func hide() {
         stickyMonitors.forEach { NSEvent.removeMonitor($0) }
         stickyMonitors.removeAll()
-        panel?.orderOut(nil)
+        if let panel { AOMHUDWindow.dismiss(panel) }
         panel = nil
         sticky = false
     }

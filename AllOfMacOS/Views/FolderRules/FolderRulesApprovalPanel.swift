@@ -28,7 +28,7 @@ final class FolderRulesApprovalPanel {
         dismissed = dismissed.intersection(approvals.map(\.id))
         let visible = approvals.filter { !dismissed.contains($0.id) }
         guard let engine, let first = visible.first else {
-            panel?.orderOut(nil)
+            if let panel { AOMHUDWindow.dismiss(panel) }
             return
         }
         let card = FolderRulesApprovalCard(engine: engine, approval: first, remaining: visible.count - 1) { [weak self] in
@@ -45,7 +45,7 @@ final class FolderRulesApprovalPanel {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - AOMSpace.x4, y: frame.maxY - size.height - AOMSpace.x4))
         }
-        panel.orderFrontRegardless()
+        AOMHUDWindow.present(panel)
         NSAccessibility.post(element: panel, notification: .announcementRequested,
                              userInfo: [.announcement: first.question, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }

@@ -29,6 +29,56 @@ public enum AOMHUDWindow {
         window.hasShadow = false
     }
 
+    /// 7.55: how a floating window comes and goes — a short fade, the same
+    /// for every one (DeepSeek's 23-app report, 2026-12-13: panels in about
+    /// 0.2 s, out a little faster; twelve windows popped in and vanished).
+    /// Opacity only, so Reduce Motion keeps it, shorter.
+    public static let fadeIn: TimeInterval = 0.16
+    public static let fadeOut: TimeInterval = 0.12
+
+    public static func fadeDuration(_ base: TimeInterval, reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? min(base, 0.08) : base
+    }
+
+    private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Orders the window in and fades it up. One already showing, or fading
+    /// out, comes back to full.
+    @MainActor public static func present(_ window: NSWindow, makeKey: Bool = false) {
+        if !window.isVisible { window.alphaValue = 0 }
+        if makeKey { window.makeKeyAndOrderFront(nil) } else { window.orderFrontRegardless() }
+        guard window.alphaValue < 1 else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = fadeDuration(fadeIn, reduceMotion: reducesMotion)
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().alphaValue = 1
+        }
+    }
+
+    /// Fades the window out, then orders it out at full opacity again (a
+    /// later plain `orderFront` shows it whole) and calls `done`. Presented
+    /// again during the fade, it stays and `done` is not called.
+    @MainActor public static func dismiss(_ window: NSWindow, then done: (() -> Void)? = nil) {
+        guard window.isVisible, window.alphaValue > 0.01 else {
+            window.orderOut(nil)
+            window.alphaValue = 1
+            done?()
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = fadeDuration(fadeOut, reduceMotion: reducesMotion)
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            window.animator().alphaValue = 0
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                guard window.alphaValue < 0.01 else { return }
+                window.orderOut(nil)
+                window.alphaValue = 1
+                done?()
+            }
+        })
+    }
+
     public static func passivePanel(size: NSSize, level: NSWindow.Level, position: NSWindow.CollectionBehavior = .stationary,
                              shadow: Bool = false, lazy: Bool = false) -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),

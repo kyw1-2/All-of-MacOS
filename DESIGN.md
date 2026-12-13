@@ -150,6 +150,10 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+- since 7.55 (`AOM755Tests`): a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
+  0.16 s fade in, 0.12 s out, opacity only (0.08 s under Reduce Motion) — except where a fade would be captured (the
+  recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content changes (Reduce
+  Motion jumps).
 - since 7.54 (`AOM754Tests`): no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
   round the window's rectangle, square corners outside a rounded panel) — each calls `AOMHUDWindow.configure`, and
   floating surfaces draw their own rim; a

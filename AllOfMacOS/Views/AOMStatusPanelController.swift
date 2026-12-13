@@ -99,12 +99,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         self.anchor = anchor
         let screen = buttonWindow.screen ?? NSScreen.main
         panel.setFrame(Self.frame(size: size, under: anchor, visible: screen?.visibleFrame ?? anchor), display: true)
-        panel.alphaValue = 0
-        panel.makeKeyAndOrderFront(nil)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = QuickCommandPalette.reducesMotion ? 0 : 0.12
-            panel.animator().alphaValue = 1
-        }
+        AOMHUDWindow.present(panel, makeKey: true)
         self.panel = panel
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }
@@ -130,8 +125,20 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         var frame = panel.frame
         frame.origin.y += frame.height - size.height
         frame.size = size
-        panel.setFrame(frame, display: true)
+        // 7.55: the panel grows and shrinks under its top edge, like Control
+        // Center's modules (it jumped); Reduce Motion keeps the jump.
+        guard panel.isVisible, !AOMMotion.systemReduceMotion else {
+            panel.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.resizeSeconds
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(frame, display: true)
+        }
     }
+
+    static let resizeSeconds: TimeInterval = 0.2
 
     /// True once when the panel was just closed by a press on the icon: the
     /// click that follows is that same press, so it closes, not reopens.
@@ -160,8 +167,8 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         escapeStep = nil
         guard let panel else { return }
         self.panel = nil
-        panel.orderOut(nil)
-        panel.contentView = nil
+        // 7.55: it fades out as it faded in (it vanished at once).
+        AOMHUDWindow.dismiss(panel) { panel.contentView = nil }
     }
 
     func windowDidResignKey(_ notification: Notification) {
