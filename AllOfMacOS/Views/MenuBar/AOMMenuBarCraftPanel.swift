@@ -67,6 +67,8 @@ struct AOMMenuBarCraftPanel: View {
         var onVolumeEnded: () -> Void = {}
         /// Set when a drag stopped because the output changed under it.
         var volumeIssue: String? = nil
+        /// 7.53.8 (A32): a switch in progress or one that didn't take.
+        var outputNote: String? = nil
     }
 
     /// 7.24 (Paste): one recent copy.
@@ -958,6 +960,18 @@ struct AOMMenuBarCraftPanel: View {
                 }
             }
             .padding(.horizontal, 10)
+            // 7.53.8 (A31, A32): a switch that didn't take, or a drag that
+            // stopped, is said in the panel, not only in a tooltip.
+            if let note = sound.outputNote ?? sound.volumeIssue {
+                Text(note)
+                    .font(AOMFont.caption)
+                    .foregroundStyle(AOMColor.warningText)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, AOMSpace.x1)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             .padding(.bottom, 6)
         }
     }

@@ -174,6 +174,8 @@ struct AllOfMacOSApp: App {
                 // window too (the cheat sheet was only in the menu bar's More).
                 Button("Keyboard Shortcuts") { AOMModuleSwitches.openSettings(.shortcuts) }
                 Button("Show Cheat Sheet") { GestureHUD.shared.toggleCheatSheet() }
+                // 7.53.8 (A59): the update notes, again after they were closed.
+                Button("What’s New") { WhatsNew.presentFromHelp() }
             }
             TriggerEditorCommands()
             AOMPageCommands()

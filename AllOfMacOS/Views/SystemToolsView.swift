@@ -30,7 +30,13 @@ struct SystemToolsView: View {
 
     private static let tileMinimumWidth: CGFloat = 228
     private static let toggleMinimumWidth: CGFloat = 188
-    private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// 7.53.8 (A50): one normalized query decides searching, the cards and
+    /// Reset Filters — spaces or a line break alone are not a search.
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var searching: Bool { !term.isEmpty }
+    /// 7.53.8 (A49): the battery and sensor cards belong to Battery & Power,
+    /// not to whichever of its tools are left after favorites are pinned.
+    private var showsDeviceCare: Bool { !searching && (selectedGroup == nil || selectedGroup == .power) }
     private var showsStrip: Bool { !searching && selectedGroup == nil }
 
     // These tile readings come from CGMainDisplayID(), independently of
@@ -44,7 +50,7 @@ struct SystemToolsView: View {
     }
 
     private func matchesFilters(_ info: SystemToolInfo) -> Bool {
-        (selectedGroup == nil || selectedGroup == info.group) && info.matches(query)
+        (selectedGroup == nil || selectedGroup == info.group) && info.matches(term)
     }
 
     private var visibleFavorites: [SystemToolInfo] {
@@ -57,7 +63,10 @@ struct SystemToolsView: View {
             matchesFilters(info) && (searching || info.groupedInto == nil) && !pinned.contains(info.id)
         }
         let byGroup = Dictionary(grouping: matches, by: \.group)
-        return SystemToolGroup.allCases.compactMap { group in byGroup[group].map { (group, $0) } }
+        return SystemToolGroup.allCases.compactMap { group in
+            if let tools = byGroup[group] { return (group, tools) }
+            return group == .power && showsDeviceCare ? (group, []) : nil
+        }
     }
 
     var body: some View {
@@ -96,7 +105,7 @@ struct SystemToolsView: View {
                 AOMScopeBar(items: [AOMScopeItem<SystemToolGroup?>(id: nil, title: "All", symbol: "square.grid.2x2")]
                             + SystemToolGroup.allCases.map { AOMScopeItem(id: Optional($0), title: $0.name, symbol: $0.symbol) },
                             selection: $selectedGroup, accessibilityLabel: "Category", wrapsLabels: true)
-                if selectedGroup != nil || !query.isEmpty {
+                if selectedGroup != nil || searching {
                     Button("Reset Filters") { selectedGroup = nil; query = "" }
                 }
             }
@@ -120,11 +129,12 @@ struct SystemToolsView: View {
                         AOMSectionTitle(entry.group == .display ? "Display Tools" : entry.group.name,
                                         detail: displayScope(for: entry.tools))
                         // 6.11: the battery card heads Battery & Power.
-                        if entry.group == .power && query.isEmpty {
+                        if entry.group == .power && showsDeviceCare {
                             HardwareCareCard()
                             SensorsView()
                         }
-                        if entry.group == .toggles { toggleGrid(entry.tools) }
+                        if entry.tools.isEmpty { EmptyView() }
+                        else if entry.group == .toggles { toggleGrid(entry.tools) }
                         else if entry.group == .tweaks { tweaksCard(entry.tools) }
                         else { grid(entry.tools) }
                     }

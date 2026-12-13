@@ -1,3 +1,15 @@
+## [7.53.8] - 2026-12-13 — Arrow keys in Workspace search, readable hints, and updates that say what happened
+
+- Workspace: in the search field, ↑ and ↓ choose a tool and Return opens it. Esc clears the choice, then the search, then leaves the field, and none of these keys act while Korean input is still composing. Quick actions that open a panel show an arrow, and the Tools count says how many are ready and what it includes.
+- Setup Guide and the menu bar panel's search take ⌘Space, "cmd+space" or "런처 단축키" straight to Settings › Shortcuts.
+- Menu bar panel: a pinned action is hidden only while its own live session row is showing, so a renamed scene called "Stop & Save" stays. Switching the sound output says it is switching. If the switch fails, the panel names the output still in use, and outputs with the same name are numbered. A volume drag that stopped because the output changed says so in the panel.
+- Menu Bar map: when the icons scroll, the three lane names and their counts stay readable and jump to their lane.
+- Hints, status lines and Convert Media's progress use the guide ink. In light mode their contrast rises from 1.8–3.9:1 to about 6:1.
+- System Tools: pinning every Battery & Power tool no longer hides the battery and sensor cards, and a search of only spaces counts as no search.
+- Convert Media: a file that succeeds on retry is no longer also counted as failed.
+- What's New covers releases up to this one again; it had stopped at 7.45. An update with nothing new no longer marks the notes as read. They count as seen once you close the panel, and Help › What's New opens them again.
+- The update script reports installing, launching and running as separate steps. It says UPDATED only once the new version is running, and otherwise says where the previous copy is.
+
 ## [7.53.7] - 2026-12-13 — "On" means it works, and Replace checks again before the Trash
 
 - Workspace and the menu bar panel: Clipboard History that is off in Settings shows "History off", with a Settings button, and isn't counted as on. Drag to Snap counts as on only when a snap area is enabled and AOM is listening. Otherwise it says "No area enabled" or "Not listening".

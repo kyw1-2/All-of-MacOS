@@ -28,6 +28,33 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.53.8 (A59: the list had stopped at 7.45)
+        Item(version: "7.53.8", symbol: "keyboard", title: "Pick a Tool with the Arrow Keys",
+             detail: "In Workspace search, press ↑ or ↓ to choose a tool and Return to open it. Esc clears the choice, then the search.", note: "New"),
+        Item(version: "7.53.8", symbol: "speaker.wave.2", title: "Output Changes Say What Happened",
+             detail: "The menu bar panel says while it switches the sound output, and names the output still in use if the switch fails.", note: "Changed"),
+        // 7.53.7
+        Item(version: "7.53.7", symbol: "checkmark.shield", title: "Replace Checks Again Before the Trash",
+             detail: "Two-Pane Replace stops if the file in the destination or the one you chose changed while the copy was being prepared.", note: "Safer"),
+        Item(version: "7.53.7", symbol: "camera.viewfinder", title: "Check File",
+             detail: "Capture marks a saved file that was replaced or is on a disk that isn't connected, and warns before you remove the last copy.", note: "Safer"),
+        Item(version: "7.53.7", symbol: "arrow.triangle.2.circlepath", title: "Retry Only What Failed",
+             detail: "Convert Media keeps failed files apart. Retry them on purpose; Convert takes only new files.", note: "Changed"),
+        // 7.53.6
+        Item(version: "7.53.6", symbol: "folder.badge.gearshape", title: "Approvals Show Every Step",
+             detail: "Folder Rules lists every step a rule will take before you approve it, and asks again if the rule changes.", note: "Safer"),
+        // 7.53.0
+        Item(version: "7.53.0", symbol: "magnifyingglass", title: "A Launcher That Takes Typing",
+             detail: "Keys you type while the Launcher opens go into its search field, without bringing AOM forward.", note: "Changed"),
+        // 7.52.0
+        Item(version: "7.52.0", symbol: "rectangle.split.2x2", title: "Window Tiling Shows Where Windows Go",
+             detail: "See display profiles, drop areas and destinations, and undo a supported snap from Window Tiling."),
+        // 7.51.0
+        Item(version: "7.51.0", symbol: "rectangle.3.group", title: "Run or Open, Told Apart",
+             detail: "Workspace separates commands that run at once from links that open a tool."),
+        // 7.50.0
+        Item(version: "7.50.0", symbol: "computermouse", title: "Back and Forward per Browser",
+             detail: "Choose mouse clicks or keyboard shortcuts for Back and Forward separately in Chrome and Safari.", note: "New"),
         // 7.45.0
         Item(version: "7.45.0", symbol: "chart.xyaxis.line", title: "Live Stats in the Menu Bar",
              detail: "Click the AOM icon and choose Set Up › System Stats to show CPU, memory or network speed beside the icon.", note: "New"),
@@ -223,11 +250,36 @@ enum WhatsNew {
             return
         }
         let lastSeen = defaults.string(forKey: lastSeenKey)
-        defaults.set(current, forKey: lastSeenKey)
-        guard shouldShow(lastSeen: lastSeen, current: current) else { return }
-        let news = items(since: lastSeen, upTo: current)
-        guard !news.isEmpty else { return }
-        WhatsNewPanelController.shared.show(version: current, items: news)
+        switch launchStep(lastSeen: lastSeen, current: current, hasNews: !items(since: lastSeen, upTo: current).isEmpty) {
+        case .record:
+            defaults.set(current, forKey: lastSeenKey)
+        case .keep:
+            break
+        case .show:
+            // 7.53.8 (A59): the version counts as seen once the panel is
+            // closed, not before anything was shown.
+            WhatsNewPanelController.shared.show(version: current, items: items(since: lastSeen, upTo: current)) {
+                defaults.set(current, forKey: lastSeenKey)
+            }
+        }
+    }
+
+    enum LaunchStep: Equatable { case record, keep, show }
+
+    /// Pure (A59): a first install or a re-launch records the version; an
+    /// update with nothing to show leaves the last seen one, so the next
+    /// release with news lists everything since.
+    static func launchStep(lastSeen: String?, current: String, hasNews: Bool) -> LaunchStep {
+        guard shouldShow(lastSeen: lastSeen, current: current) else { return .record }
+        return hasNews ? .show : .keep
+    }
+
+    /// Help › What's New: this release line, any time.
+    @MainActor
+    static func presentFromHelp() {
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let line = items(since: nil, upTo: current)
+        WhatsNewPanelController.shared.show(version: current, items: line.isEmpty ? Array(items.prefix(6)) : line)
     }
 }
 
@@ -235,8 +287,10 @@ enum WhatsNew {
 final class WhatsNewPanelController {
     static let shared = WhatsNewPanelController()
     private var panel: NSPanel?
+    private var onClose: (() -> Void)?
 
-    func show(version: String, items: [WhatsNew.Item]) {
+    func show(version: String, items: [WhatsNew.Item], onClose: (() -> Void)? = nil) {
+        self.onClose = onClose
         let hosting = NSHostingView(rootView: WhatsNewView(version: version, items: items) { [weak self] in self?.close() })
         // As tall as the list, up to `maxHeight`; a longer list scrolls, a
         // short one leaves no empty glass under it.
@@ -268,6 +322,9 @@ final class WhatsNewPanelController {
     func close() {
         panel?.orderOut(nil)
         panel = nil
+        let done = onClose
+        onClose = nil
+        done?()
     }
 }
 

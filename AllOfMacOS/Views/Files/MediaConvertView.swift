@@ -84,6 +84,8 @@ final class MediaConvertModel: ObservableObject {
                     }
                     let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                     self.update(id) {
+                        // 7.53.8 (A39): one state at a time — a success is never also a failure.
+                        $0.failed = false
                         $0.output = output
                         $0.progress = 1
                         $0.result = "\(output.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"

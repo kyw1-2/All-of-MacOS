@@ -149,5 +149,25 @@ if ! codesign --verify --deep --strict "$APP"; then
   echo "Verification failed; old app restored" >&2
   exit 9
 fi
-open -a "$APP" || true
-echo "UPDATED $installed_version ($installed_build) -> $remote_version ($remote_build)"
+# 7.53.8 (A60): the replacement, the launch request and the running
+# version are separate results. Only a running new version is "UPDATED".
+echo "INSTALLED $installed_version ($installed_build) -> $remote_version ($remote_build); previous copy: $backup"
+if ! open -a "$APP"; then
+  echo "LAUNCH-FAILED: open \"$APP\" by hand; the previous version is at $backup" >&2
+  exit 10
+fi
+running=""
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  pid="$(pgrep -f '^/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS$' | head -1)"
+  if [ -n "$pid" ]; then
+    exe="$(ps -p "$pid" -o comm= 2>/dev/null || true)"
+    case "$exe" in "/Applications/All of MacOS.app/"*) running="$pid";; esac
+    [ -n "$running" ] && break
+  fi
+  sleep 1
+done
+if [ -z "$running" ]; then
+  echo "LAUNCH-UNCONFIRMED: the new version was installed but isn't running yet; open \"$APP\" by hand" >&2
+  exit 11
+fi
+echo "UPDATED $installed_version ($installed_build) -> $remote_version ($remote_build), running as $running"

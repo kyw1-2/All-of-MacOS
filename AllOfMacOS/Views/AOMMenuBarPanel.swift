@@ -145,10 +145,33 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.muted, AudioOutputService.isOutputMuted())
     }
 
+    /// 7.53.8 (A32): the switch's own answer is used. While it runs the
+    /// panel says so; if it doesn't take, it names the output still in use.
+    @Published var outputNote: String?
+
     func selectOutput(_ device: AOMMenuBarCraftPanel.SoundStrip.Device) {
-        AudioOutputService.shared.select(name: device.name, uid: device.id) { [weak self] _ in
-            DispatchQueue.main.async { self?.refreshSound() }
+        let previous = outputName
+        let label = Self.outputLabel(device, among: outputs)
+        outputNote = "Switching to \(label)…"
+        AudioOutputService.shared.select(name: device.name, uid: device.id) { [weak self] ok in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.refreshSound()
+                self.outputNote = ok ? nil : Self.switchFailedNote(label, still: self.outputName.isEmpty ? previous : self.outputName)
+            }
         }
+    }
+
+    /// Pure: two outputs with one name are told apart by their place.
+    static func outputLabel(_ device: AOMMenuBarCraftPanel.SoundStrip.Device,
+                            among devices: [AOMMenuBarCraftPanel.SoundStrip.Device]) -> String {
+        let twins = devices.filter { $0.name == device.name }
+        guard twins.count > 1, let index = twins.firstIndex(of: device) else { return device.name }
+        return "\(device.name) (\(index + 1))"
+    }
+
+    static func switchFailedNote(_ label: String, still current: String) -> String {
+        "Couldn’t switch to \(label). Still on \(current); try again or open the Mixer."
     }
 
     /// Writes the volume straight to the output (the keys' path), so the
@@ -391,7 +414,8 @@ struct AOMMenuBarPanel: View {
                          DispatchQueue.main.async { AppDelegate.current?.appState?.selectedMainTab = .audio; AppDelegate.current?.showMainWindow() }
                      },
                      onVolumeEnded: model.endVolumeDrag,
-                     volumeIssue: model.volumeIssue)
+                     volumeIssue: model.volumeIssue,
+                     outputNote: model.outputNote)
     }
 
     /// 7.24 (Paste): the last three copies; a click pastes into the app in
