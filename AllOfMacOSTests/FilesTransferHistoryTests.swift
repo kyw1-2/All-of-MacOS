@@ -1,4 +1,5 @@
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// The fixtures are just URLs. Never enqueue on the live queue, read a file,
@@ -97,7 +98,7 @@ final class FilesTransferHistoryTests: XCTestCase {
     }
 
     func testTheQueueUsesTheBatchAndHistoryPolicies() throws {
-        let file = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/Files/FilesDualPane.swift")
+        let file = AOMSourceTree.repository.appendingPathComponent("AOMCore/Services/Files/FilesDualPane.swift")
         let source = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(source.contains("jobs.append(contentsOf: planned)"))
         XCTAssertTrue(source.contains("Self.record(state, for: job.id, in: &self.jobs)"))

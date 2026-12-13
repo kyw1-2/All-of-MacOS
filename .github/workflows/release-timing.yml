@@ -27,6 +27,12 @@ name: AOM release-build timing
 # build-and-sign.sh builds it, once each. ab '[]' runs only `refs`, and
 # refs_configs picks its halves; release_order sets the release builds'
 # order ("head base" is the second, reversed pair).
+#
+# 7.54 (docs/AOM-Core-Split-Experiment.md): every refs build also counts the
+# object files it wrote per module against those it has, so an incremental
+# build shows which modules were reused; view_commit names a UI-only commit
+# whose change, reversed, is one more edit: the fourth debug edit, and an
+# incremental rebuild after each clean release build.
 on:
   push:
     branches: ['feat/**']
@@ -44,6 +50,9 @@ on:
       release_order:
         description: 'The release builds of refs, in order (base/head words, e.g. "head base")'
         default: 'base head'
+      view_commit:
+        description: 'A UI-only commit whose change, reversed, refs rebuilds incrementally (debug and release); empty skips'
+        default: ''
 
 permissions:
   contents: read
@@ -167,6 +176,7 @@ jobs:
           BASE_REF: ${{ inputs.base_ref }}
           CONFIG: ${{ matrix.config }}
           RELEASE_ORDER: ${{ inputs.release_order }}
+          VIEW_COMMIT: ${{ inputs.view_commit }}
         run: |
           set -u
           N="$(sysctl -n hw.ncpu)"
@@ -177,9 +187,42 @@ jobs:
           HEAD_DIR="$PWD"
           dir() { if [ "$1" = base ]; then echo "$RUNNER_TEMP/base"; else echo "$HEAD_DIR"; fi; }
           failed=0
+          # 7.54: the object files a build wrote, per module, out of those the
+          # scratch holds ("AOMCore 0/131" = all 131 reused). The module is the
+          # last "<name>.build" folder in an object's path, else the object's
+          # folder; the first object's path goes to layout.txt. (Run 49105228632
+          # found none with only the four module names: it now shows every group.)
+          objects() { # scratch, marker
+            python3 - "$1" "$2" report/layout.txt <<'PY'
+          import os, sys, collections
+          root, marker, layout = sys.argv[1], sys.argv[2], sys.argv[3]
+          since = os.stat(marker).st_mtime
+          total, fresh, kinds = collections.Counter(), collections.Counter(), collections.Counter()
+          sample = None
+          for folder, _, files in os.walk(root):
+              parts = folder.split(os.sep)
+              modules = [part[:-6] for part in parts if part.endswith(".build")]
+              module = modules[-1] if modules else parts[-1]
+              for name in files:
+                  kinds[os.path.splitext(name)[1] or name] += 1
+                  if name.endswith(".o"):
+                      path = os.path.join(folder, name)
+                      sample = sample or path
+                      total[module] += 1
+                      if os.stat(path).st_mtime > since:
+                          fresh[module] += 1
+          if sample and not os.path.exists(layout):
+              open(layout, "w").write(sample + "\n")
+          if total:
+              print(", ".join(f"{m} {fresh[m]}/{total[m]}" for m, _ in total.most_common(6)))
+          else:
+              print("no .o files; " + ", ".join(f"{k} {n}" for k, n in kinds.most_common(5)))
+          PY
+          }
           build() { # label, side, scratch, swift build arguments...
             local label="$1" side="$2" scratch="$3"; shift 3
             local start end status=0 progress
+            mkdir -p "$scratch"; touch "$RUNNER_TEMP/marker-$label"
             start=$(python3 -c 'import time; print(time.time())')
             # bash -e: a failed build is recorded and the next one runs (run
             # 47203846553 stopped at its second build and printed nothing).
@@ -190,8 +233,8 @@ jobs:
             # not a line per compiled file; the last one shows the build's size.
             # The spaces around the slash are thin spaces (U+2009).
             progress=$(LC_ALL=C sed $'s/\xe2\x80\x89/ /g' "report/$label.log" | grep -oE '^\[[0-9]+ / [0-9]+\]' | tail -1 || true)
-            printf '%-22s %8.1f s  exit %s  last progress %s\n' "$label" "$(python3 -c "print($end - $start)")" \
-              "$status" "${progress:-none}" | tee -a report/refs.txt
+            printf '%-22s %8.1f s  exit %s  last progress %s  objects written %s\n' "$label" "$(python3 -c "print($end - $start)")" \
+              "$status" "${progress:-none}" "$(objects "$scratch" "$RUNNER_TEMP/marker-$label")" | tee -a report/refs.txt
             grep -E "error:" "report/$label.log" | sort -u | head -5 || true
           }
           # The lower-layer file each side edits: in AOMCore once it exists.
@@ -203,6 +246,18 @@ jobs:
               echo "$root/AllOfMacOS/Services/Core/AOMFormatters.swift"
             fi
           }
+          # 7.54: the UI-only commit's change, reversed, in a side; and back.
+          view_edit() { # side
+            git diff "$VIEW_COMMIT~1" "$VIEW_COMMIT" | (cd "$(dir "$1")" && git apply -R)
+          }
+          view_restore() { # side
+            git diff "$VIEW_COMMIT~1" "$VIEW_COMMIT" | (cd "$(dir "$1")" && git apply)
+          }
+          EDITS="core-comment core-member view-comment"
+          if [ -n "$VIEW_COMMIT" ]; then
+            echo "view-commit: $(git log -1 --format='%h %s' "$VIEW_COMMIT"), reversed; $(git diff --shortstat "$VIEW_COMMIT~1" "$VIEW_COMMIT")" | tee -a report/refs.txt
+            EDITS="$EDITS view-commit"
+          fi
           if [ "$CONFIG" = debug ]; then
             for run in base-1 head-1 head-2 base-2; do
               build "clean-$run" "${run%-*}" "$RUNNER_TEMP/scratch-$run" --build-tests
@@ -212,12 +267,13 @@ jobs:
             # a comment in a lower-layer file (no interface change), an
             # internal member there (visible to the whole app before the
             # split, to AOMCore after), a comment in a page's view.
-            for edit in core-comment core-member view-comment; do
+            for edit in $EDITS; do
               for side in base head; do
                 case "$edit" in
                   core-comment) echo "// timing probe" >> "$(formatters "$side")" ;;
                   core-member) printf '\nextension AOMFormatters { static let aomTimingProbe = 1 }\n' >> "$(formatters "$side")" ;;
                   view-comment) echo "// timing probe" >> "$(dir "$side")/AllOfMacOS/Views/StatisticsView.swift" ;;
+                  view-commit) view_edit "$side" ;;
                 esac
                 build "$edit-$side" "$side" "$RUNNER_TEMP/scratch-$side-2" --build-tests
               done
@@ -232,6 +288,14 @@ jobs:
             for side in ${RELEASE_ORDER:-base head}; do
               n=$((n + 1))
               build "release-$side-$n" "$side" "$RUNNER_TEMP/release-$side-$n" -c release
+              # 7.54: the UI-only change rebuilt on that build (whole-module
+              # optimisation recompiles a changed module whole; the question is
+              # whether the modules under it are reused), then undone.
+              if [ -n "$VIEW_COMMIT" ]; then
+                view_edit "$side"
+                build "release-view-$side-$n" "$side" "$RUNNER_TEMP/release-$side-$n" -c release
+                view_restore "$side"
+              fi
             done
           fi
           {

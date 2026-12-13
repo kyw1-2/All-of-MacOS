@@ -79,3 +79,23 @@ public enum AOMSupportDirectory {
         return folder(path)
     }
 }
+
+/// The isolated UI preview: `--aom-ui-preview <folder>`, a folder under the
+/// temporary directory that holds the preview's data. 7.54: moved here from
+/// `PresetManager`, which forwards to it, so the Files and Folder Rules
+/// services in AOMCore ask the same question.
+public enum AOMUIPreview {
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
+    public static let directory: URL? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "--aom-ui-preview"), args.indices.contains(index + 1) else { return nil }
+        let directory = URL(fileURLWithPath: args[index + 1]).resolvingSymlinksInPath().standardizedFileURL
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        return directory.path.hasPrefix(temporary) ? directory : nil
+    }()
+    public static let isActive = directory != nil
+    #else
+    public static let directory: URL? = nil
+    @inlinable public static var isActive: Bool { false }
+    #endif
+}

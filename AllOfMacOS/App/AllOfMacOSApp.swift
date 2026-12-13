@@ -6,6 +6,8 @@ import AppKit
 enum AOMLauncher {
     private static var instanceLease: SingleInstanceLease?
     static func main() {
+        // 7.54: what the Files and Folder Rules services in AOMCore ask of the app.
+        AOMAppHooks.install()
         let args = ProcessInfo.processInfo.arguments
         // AI tools launch `AllOfMacOS --mcp` as a stdio MCP server; it only
         // bridges to the running app and never starts a second UI instance.

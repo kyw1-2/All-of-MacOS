@@ -1,5 +1,5 @@
 import XCTest
-import AOMCore
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Operate only inside a unique temporary directory. All Trash calls are

@@ -1,4 +1,3 @@
-import AOMCore
 import AppKit
 import Combine
 
@@ -9,10 +8,10 @@ import Combine
 // queue that says why it failed and can be tried again. A replaced file goes
 // to the Trash first, never overwritten in place.
 
-enum FilesConflictChoice: String, CaseIterable, Identifiable {
+public enum FilesConflictChoice: String, CaseIterable, Identifiable {
     case replace, keepBoth, skip
-    var id: String { rawValue }
-    var title: String {
+    public var id: String { rawValue }
+    public var title: String {
         switch self {
         case .replace: "Replace"
         case .keepBoth: "Keep Both"
@@ -21,14 +20,14 @@ enum FilesConflictChoice: String, CaseIterable, Identifiable {
     }
 }
 
-enum FilesDualPanePlan {
+public enum FilesDualPanePlan {
     /// Pure: the names in `sources` already taken in the destination.
-    static func conflicts(_ sources: [URL], in folder: URL, exists: (URL) -> Bool) -> [String] {
+    public static func conflicts(_ sources: [URL], in folder: URL, exists: (URL) -> Bool) -> [String] {
         sources.map(\.lastPathComponent).filter { exists(folder.appendingPathComponent($0)) }
     }
 
     /// Pure: where one item goes, or nil when it is skipped.
-    static func destination(for source: URL, in folder: URL, choice: FilesConflictChoice?, exists: (URL) -> Bool) -> URL? {
+    public static func destination(for source: URL, in folder: URL, choice: FilesConflictChoice?, exists: (URL) -> Bool) -> URL? {
         let plain = folder.appendingPathComponent(source.lastPathComponent)
         guard exists(plain) else { return plain }
         switch choice ?? .keepBoth {
@@ -38,7 +37,7 @@ enum FilesDualPanePlan {
         }
     }
 
-    enum Obstacle: Equatable {
+    public enum Obstacle: Equatable {
         case sameFolder, insideSelection
     }
 
@@ -51,7 +50,7 @@ enum FilesDualPanePlan {
 
     /// Validate a whole selection before offering a transfer. Silently dropping
     /// just one folder from a multi-item Move leaves the user guessing.
-    static func firstObstacle(_ sources: [URL], into folder: URL) -> Obstacle? {
+    public static func firstObstacle(_ sources: [URL], into folder: URL) -> Obstacle? {
         for source in sources {
             if let issue = obstacle(source, into: folder) { return issue }
         }
@@ -64,26 +63,26 @@ enum FilesDualPanePlan {
 }
 
 /// One row of the transfer queue.
-struct FilesTransferJob: Identifiable, Equatable {
-    enum State: Equatable { case waiting, running, done, failed(String), skipped }
+public struct FilesTransferJob: Identifiable, Equatable {
+    public enum State: Equatable { case waiting, running, done, failed(String), skipped }
 
-    let id = UUID()
-    let source: URL
-    let folder: URL
-    let move: Bool
+    public let id = UUID()
+    public let source: URL
+    public let folder: URL
+    public let move: Bool
     /// Shared by the batch, including on a retry of one row. Replacing one
     /// folder must never take another selected source to the Trash with it.
     let sourceFolders: Set<URL>
-    var choice: FilesConflictChoice?
+    public var choice: FilesConflictChoice?
     var reviewedDestination: String?
-    var state: State = .waiting
+    public var state: State = .waiting
     /// 7.53.7 (A20): the source as it was chosen (device, inode, kind,
     /// modification). A different file under the same name is not moved or
     /// copied over anything; nil (older callers) is not checked.
     var sourceIdentity: String? = nil
     /// 7.53.7 (A21): where an item was left when a replace could not be
     /// undone cleanly, shown in Finder from the failed row.
-    var leftover: URL? = nil
+    public var leftover: URL? = nil
 
     /// A collision is not itself permission to trash anything. In particular,
     /// Keep Both can race a new copy, and Replace may cover only part of a batch.
@@ -119,7 +118,7 @@ struct FilesTransferJob: Identifiable, Equatable {
     }
 
     /// Retry the same row, but never inherit permission to remove an item.
-    mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?, sourceIdentity: String? = nil) -> Bool {
+    public mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?, sourceIdentity: String? = nil) -> Bool {
         guard case .failed = state else { return false }
         self.choice = choice
         self.reviewedDestination = choice == .replace ? reviewedDestination : nil
@@ -130,24 +129,24 @@ struct FilesTransferJob: Identifiable, Equatable {
         return true
     }
 
-    var verb: String { move ? "Move" : "Copy" }
-    var canClear: Bool { state == .done || state == .skipped }
+    public var verb: String { move ? "Move" : "Copy" }
+    public var canClear: Bool { state == .done || state == .skipped }
 }
 
 @MainActor
-final class FilesTransferQueue: ObservableObject {
-    static let shared = FilesTransferQueue()
+public final class FilesTransferQueue: ObservableObject {
+    public static let shared = FilesTransferQueue()
 
-    @Published private(set) var jobs: [FilesTransferJob] = []
+    @Published public private(set) var jobs: [FilesTransferJob] = []
     private var working = false
 
-    var active: Int { jobs.filter { $0.state == .waiting || $0.state == .running }.count }
-    var failed: Int { jobs.filter { if case .failed = $0.state { return true } else { return false } }.count }
+    public var active: Int { jobs.filter { $0.state == .waiting || $0.state == .running }.count }
+    public var failed: Int { jobs.filter { if case .failed = $0.state { return true } else { return false } }.count }
 
     /// Plan the entire batch before publishing it. A history limit must never
     /// discard work the user just asked for, including earlier queued batches.
-    nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
-                                  reviewed: [String: String] = [:]) -> [FilesTransferJob] {
+    public nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                                         reviewed: [String: String] = [:]) -> [FilesTransferJob] {
         let sourceFolders = Set(sources.map { $0.deletingLastPathComponent() })
         return sources.compactMap { source in
             guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
@@ -157,8 +156,8 @@ final class FilesTransferQueue: ObservableObject {
         }
     }
 
-    func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
-                 reviewed: [String: String] = [:]) {
+    public func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                        reviewed: [String: String] = [:]) {
         let planned = Self.batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed)
         guard !planned.isEmpty else { return }
         jobs.append(contentsOf: planned)
@@ -167,7 +166,7 @@ final class FilesTransferQueue: ObservableObject {
 
     /// Only the same rows Clear Finished can remove count toward the history
     /// limit. Preserve the order and IDs of pending transfers and retry rows.
-    nonisolated static func record(_ state: FilesTransferJob.State, for id: UUID, in jobs: inout [FilesTransferJob]) {
+    public nonisolated static func record(_ state: FilesTransferJob.State, for id: UUID, in jobs: inout [FilesTransferJob]) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         jobs[index].state = state
         let historyLimit = 200
@@ -181,7 +180,7 @@ final class FilesTransferQueue: ObservableObject {
         }
     }
 
-    func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
+    public func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         let name = jobs[index].source.lastPathComponent
         guard jobs[index].retry(choice: choice, reviewedDestination: reviewed[name],
@@ -189,13 +188,13 @@ final class FilesTransferQueue: ObservableObject {
         runNext()
     }
 
-    func clearFinished() {
+    public func clearFinished() {
         jobs.removeAll(where: \.canClear)
     }
 
     /// 7.53.6 (Astra 7.53.5 review): a failed row the person gives up on
     /// can be closed; Clear Finished never takes failures with it.
-    func dismissFailed(_ id: UUID) {
+    public func dismissFailed(_ id: UUID) {
         jobs.removeAll { job in
             guard job.id == id, case .failed = job.state else { return false }
             return true
@@ -220,9 +219,9 @@ final class FilesTransferQueue: ObservableObject {
         }
     }
 
-    static let didFinish = Notification.Name("AOMFilesTransferDidFinish")
+    public static let didFinish = Notification.Name("AOMFilesTransferDidFinish")
 
-    nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
+    public nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
         try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
     }) -> FilesTransferJob.State {
         performReporting(job, trash: trash).state
@@ -330,8 +329,8 @@ extension FilesTransferQueue {
 }
 
 /// One side's folder, kept between launches.
-enum FilesDualPaneStore {
-    static func folder(_ side: String) -> URL {
+public enum FilesDualPaneStore {
+    public static func folder(_ side: String) -> URL {
         let key = "AOMFilesDualPane_\(side)"
         if let path = UserDefaults.standard.string(forKey: key), FileManager.default.fileExists(atPath: path) {
             return URL(fileURLWithPath: path, isDirectory: true)
@@ -340,7 +339,7 @@ enum FilesDualPaneStore {
         return home.appendingPathComponent(side == "left" ? "Downloads" : "Desktop", isDirectory: true)
     }
 
-    static func save(_ url: URL, side: String) {
+    public static func save(_ url: URL, side: String) {
         UserDefaults.standard.set(url.path, forKey: "AOMFilesDualPane_\(side)")
     }
 }

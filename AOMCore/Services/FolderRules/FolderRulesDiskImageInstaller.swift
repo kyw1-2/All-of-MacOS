@@ -1,4 +1,3 @@
-import AOMCore
 import Foundation
 
 /// Install App from Disk Image (Rapidmg-style, with hdiutil): mount the image
@@ -7,10 +6,10 @@ import Foundation
 /// only after asking, and the old copy goes to the Trash. A license
 /// agreement or a password is left to Finder, never accepted for the user.
 /// The parsers and the plan are pure; the tests never mount anything.
-enum FolderRulesDiskImageInstaller {
-    struct ImageInfo: Equatable {
+public enum FolderRulesDiskImageInstaller {
+    public struct ImageInfo: Equatable {
         var hasLicenseAgreement: Bool
-        var isEncrypted: Bool
+        public var isEncrypted: Bool
     }
 
     /// `hdiutil imageinfo -plist`: Properties › Software License Agreement and Encrypted.
@@ -28,11 +27,11 @@ enum FolderRulesDiskImageInstaller {
         return ImageInfo(hasLicenseAgreement: flag("Software License Agreement"), isEncrypted: flag("Encrypted"))
     }
 
-    struct Attachment: Equatable {
+    public struct Attachment: Equatable {
         /// Where each volume mounted.
         var mountPoints: [URL]
         /// The image's own device (/dev/disk11), shortest first.
-        var devices: [String]
+        public var devices: [String]
     }
 
     /// `hdiutil attach -plist`: every system entity's mount point and device.
@@ -46,7 +45,7 @@ enum FolderRulesDiskImageInstaller {
 
     /// Apps at the top of a mounted volume. Links (the usual "Applications"
     /// shortcut) are not apps.
-    static func apps(inVolume volume: URL) -> [URL] {
+    public static func apps(inVolume volume: URL) -> [URL] {
         items(inVolume: volume) { $0.pathExtension.lowercased() == "app" }
     }
 
@@ -64,7 +63,7 @@ enum FolderRulesDiskImageInstaller {
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    enum Plan: Equatable {
+    public enum Plan: Equatable {
         /// Copy `app` to `destination`; `existing` is the installed copy, if any.
         case install(app: URL, destination: URL, existing: URL?)
         /// Nothing to install: no app, or several and nobody chose.
@@ -73,8 +72,8 @@ enum FolderRulesDiskImageInstaller {
 
     /// Which app goes where. `chosen` is the app the person picked when the
     /// image holds several (the manual install asks; rules never guess).
-    static func plan(imageName: String, apps: [URL], packages: [URL], chosen: URL?, applicationsFolder: URL,
-                     exists: (URL) -> Bool) -> Plan {
+    public static func plan(imageName: String, apps: [URL], packages: [URL], chosen: URL?, applicationsFolder: URL,
+                            exists: (URL) -> Bool) -> Plan {
         let app: URL
         if apps.count == 1, let only = apps.first {
             app = only
@@ -94,8 +93,8 @@ enum FolderRulesDiskImageInstaller {
 
     /// Mounts, installs, ejects and trashes the image. Runs on the engine's
     /// queue; questions go to the main thread through the environment.
-    static func install(_ image: URL, options: FolderRuleInstallOptions, environment: FolderRulesEnvironment,
-                        interactive: Bool) throws -> FolderRuleExecutor.Step {
+    public static func install(_ image: URL, options: FolderRuleInstallOptions, environment: FolderRulesEnvironment,
+                               interactive: Bool) throws -> FolderRuleExecutor.Step {
         func step(_ result: FolderRuleStepRecord.Result, _ summary: String, next: URL?, undo: FolderRuleUndo? = nil,
                   produced: URL? = nil) -> FolderRuleExecutor.Step {
             FolderRuleExecutor.Step(record: FolderRuleStepRecord(action: .installApp, result: result, summary: summary, undo: undo),
@@ -223,7 +222,7 @@ enum FolderRulesDiskImageInstaller {
     /// Ejects every volume of the image: the normal way first, `-force`
     /// only if that failed. Returns a note when the image stayed attached.
     @discardableResult
-    static func detach(_ attachment: Attachment, environment: FolderRulesEnvironment) -> String? {
+    public static func detach(_ attachment: Attachment, environment: FolderRulesEnvironment) -> String? {
         let target = attachment.mountPoints.first?.path ?? attachment.devices.first
         guard let target else { return nil }
         let normal = environment.run(FolderRulesProcess.Request("/usr/bin/hdiutil", ["detach", target], timeout: 60))

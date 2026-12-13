@@ -1,4 +1,3 @@
-import AOMCore
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -9,11 +8,11 @@ import UniformTypeIdentifiers
 /// turn PNG screenshots into JPEG or HEIC. The plan is pure; encoding uses
 /// ImageIO. The original goes to the Trash (undoable) or is overwritten,
 /// as the action says; a format change always keeps it in the Trash.
-enum FolderRulesImageOptimizer {
-    enum Format: String, Equatable {
+public enum FolderRulesImageOptimizer {
+    public enum Format: String, Equatable {
         case jpeg, heic, png
 
-        static func of(_ typeIdentifier: String?) -> Format? {
+        public static func of(_ typeIdentifier: String?) -> Format? {
             guard let typeIdentifier, let type = UTType(typeIdentifier) else { return nil }
             if type.conforms(to: .jpeg) { return .jpeg }
             if type.conforms(to: .heic) || type.conforms(to: .heif) { return .heic }
@@ -21,7 +20,7 @@ enum FolderRulesImageOptimizer {
             return nil
         }
 
-        var type: UTType {
+        public var type: UTType {
             switch self {
             case .jpeg: return .jpeg
             case .heic: return .heic
@@ -29,7 +28,7 @@ enum FolderRulesImageOptimizer {
             }
         }
 
-        var fileExtension: String {
+        public var fileExtension: String {
             switch self {
             case .jpeg: return "jpg"
             case .heic: return "heic"
@@ -37,7 +36,7 @@ enum FolderRulesImageOptimizer {
             }
         }
 
-        var title: String {
+        public var title: String {
             switch self {
             case .jpeg: return "JPEG"
             case .heic: return "HEIC"
@@ -45,18 +44,18 @@ enum FolderRulesImageOptimizer {
             }
         }
 
-        var isLossy: Bool { self != .png }
+        public var isLossy: Bool { self != .png }
     }
 
-    struct Plan: Equatable {
-        var input: Format
-        var output: Format
-        var width: Int
-        var height: Int
-        var targetWidth: Int
-        var targetHeight: Int
+    public struct Plan: Equatable {
+        public var input: Format
+        public var output: Format
+        public var width: Int
+        public var height: Int
+        public var targetWidth: Int
+        public var targetHeight: Int
         /// Lossy outputs only.
-        var quality: Double?
+        public var quality: Double?
         var stripsLocation: Bool
 
         var resizes: Bool { targetWidth != width || targetHeight != height }
@@ -75,8 +74,8 @@ enum FolderRulesImageOptimizer {
     }
 
     /// What the action would do with an image, or why it leaves it alone.
-    static func plan(typeIdentifier: String?, width: Int, height: Int, isScreenshot: Bool,
-                     options: FolderRuleImageOptions) -> Result<Plan, FolderRuleFailure> {
+    public static func plan(typeIdentifier: String?, width: Int, height: Int, isScreenshot: Bool,
+                            options: FolderRuleImageOptions) -> Result<Plan, FolderRuleFailure> {
         guard let input = Format.of(typeIdentifier) else {
             return .failure(FolderRuleFailure("Only JPEG, HEIC and PNG images are optimized."))
         }
@@ -101,7 +100,7 @@ enum FolderRulesImageOptimizer {
     }
 
     /// Writes the image per `plan` to `destination` (a new file).
-    static func encode(_ source: URL, plan: Plan, to destination: URL) throws {
+    public static func encode(_ source: URL, plan: Plan, to destination: URL) throws {
         guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(imageSource) > 0 else {
             throw FolderRuleFailure("“\(source.lastPathComponent)” isn't a readable image.")

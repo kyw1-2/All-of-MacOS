@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class ShareCompressionTests: XCTestCase {

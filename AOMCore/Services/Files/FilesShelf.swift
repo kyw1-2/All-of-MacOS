@@ -1,41 +1,40 @@
-import AOMCore
 import AppKit
 import Foundation
 
 /// One file on the Drop Shelf. The shelf keeps a path, never the file: the
 /// file stays where it is until the person chooses Move To.
-struct FilesShelfItem: Codable, Identifiable, Equatable {
-    var id: UUID
-    var path: String
-    var added: Date
+public struct FilesShelfItem: Codable, Identifiable, Equatable {
+    public var id: UUID
+    public var path: String
+    public var added: Date
     /// AOM received this file from an app that promised it (an image dragged
     /// out of Safari); it lives in the module's Received folder.
-    var received: Bool
+    public var received: Bool
 
-    init(id: UUID = UUID(), path: String, added: Date, received: Bool = false) {
+    public init(id: UUID = UUID(), path: String, added: Date, received: Bool = false) {
         self.id = id
         self.path = path
         self.added = added
         self.received = received
     }
 
-    var url: URL { URL(fileURLWithPath: path) }
-    var name: String { FileManager.default.displayName(atPath: path) }
-    var exists: Bool { FileManager.default.fileExists(atPath: path) }
+    public var url: URL { URL(fileURLWithPath: path) }
+    public var name: String { FileManager.default.displayName(atPath: path) }
+    public var exists: Bool { FileManager.default.fileExists(atPath: path) }
 }
 
 /// 7.12 (Codex spec NEW-1, Dropover's named shelves): one named shelf —
 /// "제출 자료", "발표 준비" — with its own files. Two shelves may name the
 /// same file; each keeps its own item for it.
-struct FilesShelfList: Codable, Identifiable, Equatable {
-    var id: UUID
-    var name: String
-    var pinned: Bool
-    var created: Date
-    var lastUsed: Date
-    var items: [FilesShelfItem]
+public struct FilesShelfList: Codable, Identifiable, Equatable {
+    public var id: UUID
+    public var name: String
+    public var pinned: Bool
+    public var created: Date
+    public var lastUsed: Date
+    public var items: [FilesShelfItem]
 
-    init(id: UUID = UUID(), name: String, pinned: Bool = false, created: Date, lastUsed: Date? = nil, items: [FilesShelfItem] = []) {
+    public init(id: UUID = UUID(), name: String, pinned: Bool = false, created: Date, lastUsed: Date? = nil, items: [FilesShelfItem] = []) {
         self.id = id
         self.name = name
         self.pinned = pinned
@@ -46,15 +45,15 @@ struct FilesShelfList: Codable, Identifiable, Equatable {
 }
 
 /// What shelves.json holds (version 2; 7.11 and earlier kept one array in shelf.json).
-struct FilesShelfLibrary: Codable, Equatable {
-    var version = 2
-    var activeID: UUID
-    var shelves: [FilesShelfList]
+public struct FilesShelfLibrary: Codable, Equatable {
+    public var version = 2
+    public var activeID: UUID
+    public var shelves: [FilesShelfList]
 
-    static let defaultName = "Default Shelf"
+    public static let defaultName = "Default Shelf"
 
     /// Pinned first, then the most recently used (the launcher's and the menu's order).
-    var ordered: [FilesShelfList] {
+    public var ordered: [FilesShelfList] {
         shelves.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
             return a.lastUsed > b.lastUsed
@@ -69,23 +68,23 @@ struct FilesShelfLibrary: Codable, Equatable {
 /// whose promised files arrive late, a ZIP, a copy) finishes on A even when
 /// the person has switched to B meanwhile.
 @MainActor
-final class FilesShelfStore: ObservableObject {
-    static let shared = FilesShelfStore(fileURL: FilesStorage.shelfFile)
+public final class FilesShelfStore: ObservableObject {
+    public static let shared = FilesShelfStore(fileURL: FilesStorage.shelfFile)
 
-    @Published private(set) var library: FilesShelfLibrary
+    @Published public private(set) var library: FilesShelfLibrary
     /// The active shelf's items, newest first.
-    @Published private(set) var items: [FilesShelfItem]
+    @Published public private(set) var items: [FilesShelfItem]
     /// 7.3: the shelf file couldn't be read — kept aside (the shelf starts
     /// empty) or, when it couldn't be moved, nothing is saved over it.
-    @Published private(set) var problem: FocusDataProblem?
+    @Published public private(set) var problem: FocusDataProblem?
     /// The 7.11 file (one array); read once to make the Default Shelf.
-    let legacyURL: URL
-    let fileURL: URL
+    public let legacyURL: URL
+    public let fileURL: URL
     private let now: () -> Date
     private var blocksSaving = false
 
     /// `fileURL` is the 7.11 shelf.json; shelves.json sits beside it.
-    init(fileURL: URL, now: @escaping () -> Date = Date.init) {
+    public init(fileURL: URL, now: @escaping () -> Date = Date.init) {
         self.legacyURL = fileURL
         self.fileURL = fileURL.deletingLastPathComponent().appendingPathComponent("shelves.json")
         self.now = now
@@ -97,16 +96,16 @@ final class FilesShelfStore: ObservableObject {
         if loaded.migrated { finishMigration() }
     }
 
-    var activeShelf: FilesShelfList { library.shelves.first { $0.id == library.activeID } ?? library.shelves[0] }
-    var activeID: UUID { library.activeID }
-    var shelves: [FilesShelfList] { library.ordered }
+    public var activeShelf: FilesShelfList { library.shelves.first { $0.id == library.activeID } ?? library.shelves[0] }
+    public var activeID: UUID { library.activeID }
+    public var shelves: [FilesShelfList] { library.ordered }
 
-    func shelf(_ id: UUID) -> FilesShelfList? { library.shelves.first { $0.id == id } }
+    public func shelf(_ id: UUID) -> FilesShelfList? { library.shelves.first { $0.id == id } }
 
     // MARK: Shelves
 
     /// Makes `id` the active shelf (the hotkey and the shake open it next time).
-    func activate(_ id: UUID) {
+    public func activate(_ id: UUID) {
         guard let index = library.shelves.firstIndex(where: { $0.id == id }) else { return }
         library.shelves[index].lastUsed = now()
         library.activeID = id
@@ -116,7 +115,7 @@ final class FilesShelfStore: ObservableObject {
     /// A new, empty shelf that becomes the active one. A blank or taken name
     /// becomes "Shelf 2", "제출 자료 2".
     @discardableResult
-    func createShelf(named name: String) -> FilesShelfList {
+    public func createShelf(named name: String) -> FilesShelfList {
         let shelf = FilesShelfList(name: uniqueName(name), created: now())
         library.shelves.append(shelf)
         library.activeID = shelf.id
@@ -124,7 +123,7 @@ final class FilesShelfStore: ObservableObject {
         return shelf
     }
 
-    func rename(_ id: UUID, to name: String) {
+    public func rename(_ id: UUID, to name: String) {
         guard let index = library.shelves.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != library.shelves[index].name else { return }
@@ -132,7 +131,7 @@ final class FilesShelfStore: ObservableObject {
         commit()
     }
 
-    func togglePinned(_ id: UUID) {
+    public func togglePinned(_ id: UUID) {
         guard let index = library.shelves.firstIndex(where: { $0.id == id }) else { return }
         library.shelves[index].pinned.toggle()
         commit()
@@ -141,7 +140,7 @@ final class FilesShelfStore: ObservableObject {
     /// Deletes a shelf; the last one can't be deleted (Clear Shelf empties it).
     /// Returns it and its position for Undo.
     @discardableResult
-    func deleteShelf(_ id: UUID) -> (index: Int, shelf: FilesShelfList, wasActive: Bool)? {
+    public func deleteShelf(_ id: UUID) -> (index: Int, shelf: FilesShelfList, wasActive: Bool)? {
         guard library.shelves.count > 1, let index = library.shelves.firstIndex(where: { $0.id == id }) else { return nil }
         let removed = library.shelves.remove(at: index)
         let wasActive = library.activeID == id
@@ -151,7 +150,7 @@ final class FilesShelfStore: ObservableObject {
     }
 
     /// Undo of Delete Shelf.
-    func restoreShelf(_ entry: (index: Int, shelf: FilesShelfList, wasActive: Bool)) {
+    public func restoreShelf(_ entry: (index: Int, shelf: FilesShelfList, wasActive: Bool)) {
         guard shelf(entry.shelf.id) == nil else { return }
         library.shelves.insert(entry.shelf, at: min(entry.index, library.shelves.count))
         if entry.wasActive { library.activeID = entry.shelf.id }
@@ -160,19 +159,19 @@ final class FilesShelfStore: ObservableObject {
 
     /// Received files (kept in AOM's Received folder) that only `shelfID`
     /// names: deleting that shelf takes them to the Trash.
-    func receivedOnlyIn(_ shelfID: UUID) -> [FilesShelfItem] {
+    public func receivedOnlyIn(_ shelfID: UUID) -> [FilesShelfItem] {
         guard let shelf = shelf(shelfID) else { return [] }
         return shelf.items.filter { $0.received && !isReferenced($0.path, outside: shelfID) }
     }
 
     /// Another shelf than `shelfID` names the file at `path`.
-    func isReferenced(_ path: String, outside shelfID: UUID) -> Bool {
+    public func isReferenced(_ path: String, outside shelfID: UUID) -> Bool {
         let key = FilesPath.key(path)
         return library.shelves.contains { $0.id != shelfID && $0.items.contains { FilesPath.key($0.path) == key } }
     }
 
     /// Pure: `name`, or "name 2", "name 3" when another shelf has it.
-    nonisolated static func uniqueName(_ name: String, among taken: [String]) -> String {
+    public nonisolated static func uniqueName(_ name: String, among taken: [String]) -> String {
         let base = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Shelf" : name.trimmingCharacters(in: .whitespacesAndNewlines)
         let lowered = Set(taken.map { $0.lowercased() })
         guard lowered.contains(base.lowercased()) else { return base }
@@ -191,7 +190,7 @@ final class FilesShelfStore: ObservableObject {
     /// order given. A file already on that shelf stays where it is and
     /// counts once. Returns the items for the URLs (new or existing).
     @discardableResult
-    func add(_ urls: [URL], received: Bool = false, to shelfID: UUID? = nil) -> [FilesShelfItem] {
+    public func add(_ urls: [URL], received: Bool = false, to shelfID: UUID? = nil) -> [FilesShelfItem] {
         guard let index = index(of: shelfID) else { return [] }
         var result: [FilesShelfItem] = []
         var fresh: [FilesShelfItem] = []
@@ -218,7 +217,7 @@ final class FilesShelfStore: ObservableObject {
 
     /// "Also Add to …": the same files on another shelf (one item each there).
     @discardableResult
-    func copy(_ ids: Set<UUID>, from source: UUID? = nil, to target: UUID) -> [FilesShelfItem] {
+    public func copy(_ ids: Set<UUID>, from source: UUID? = nil, to target: UUID) -> [FilesShelfItem] {
         let originals = items(ids, in: source)
         guard !originals.isEmpty, shelf(target) != nil, target != (source ?? activeID) else { return [] }
         let receivedPaths = Set(originals.filter(\.received).map { FilesPath.key($0.path) })
@@ -235,7 +234,7 @@ final class FilesShelfStore: ObservableObject {
 
     /// Removes items; returns them with their positions so Undo can put them back.
     @discardableResult
-    func remove(_ ids: Set<UUID>, from shelfID: UUID? = nil) -> [(index: Int, item: FilesShelfItem)] {
+    public func remove(_ ids: Set<UUID>, from shelfID: UUID? = nil) -> [(index: Int, item: FilesShelfItem)] {
         guard let shelfIndex = index(of: shelfID) else { return [] }
         let list = library.shelves[shelfIndex].items
         let removed = list.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, item: $0.element) }
@@ -246,7 +245,7 @@ final class FilesShelfStore: ObservableObject {
     }
 
     /// Puts removed items back where they were (Undo).
-    func restore(_ removed: [(index: Int, item: FilesShelfItem)], to shelfID: UUID? = nil) {
+    public func restore(_ removed: [(index: Int, item: FilesShelfItem)], to shelfID: UUID? = nil) {
         guard let shelfIndex = index(of: shelfID) else { return }
         for entry in removed.sorted(by: { $0.index < $1.index }) where !library.shelves[shelfIndex].items.contains(where: { $0.id == entry.item.id }) {
             library.shelves[shelfIndex].items.insert(entry.item, at: min(entry.index, library.shelves[shelfIndex].items.count))
@@ -255,11 +254,11 @@ final class FilesShelfStore: ObservableObject {
     }
 
     /// The item now lives at `url` (after Move To or its Undo).
-    func relocate(_ id: UUID, to url: URL) { relocate([(id, url)]) }
+    public func relocate(_ id: UUID, to url: URL) { relocate([(id, url)]) }
 
     /// Several items moved: one change and one save for all of them (7.3).
     /// 7.12 (NEW-1): every shelf that names the same file follows it.
-    func relocate(_ moves: [(UUID, URL)]) {
+    public func relocate(_ moves: [(UUID, URL)]) {
         guard !moves.isEmpty else { return }
         var oldToNew: [String: String] = [:]
         for (id, url) in moves {
@@ -285,7 +284,7 @@ final class FilesShelfStore: ObservableObject {
         commit()
     }
 
-    func items(_ ids: Set<UUID>, in shelfID: UUID? = nil) -> [FilesShelfItem] {
+    public func items(_ ids: Set<UUID>, in shelfID: UUID? = nil) -> [FilesShelfItem] {
         guard let index = index(of: shelfID) else { return [] }
         return library.shelves[index].items.filter { ids.contains($0.id) }
     }
@@ -296,10 +295,10 @@ final class FilesShelfStore: ObservableObject {
 
     // MARK: Files
 
-    static func load(from url: URL) -> [FilesShelfItem] { loadChecked(from: url).value ?? [] }
+    public static func load(from url: URL) -> [FilesShelfItem] { loadChecked(from: url).value ?? [] }
 
     /// The 7.11 format: one array of items.
-    static func loadChecked(from url: URL) -> FocusStorage.Loaded<[FilesShelfItem]> {
+    public static func loadChecked(from url: URL) -> AOMCheckedFile.Loaded<[FilesShelfItem]> {
         AOMCheckedFile.load(url, owner: "the Drop Shelf") { data in
             try decoder.decode([FilesShelfItem].self, from: data)
         }
@@ -367,27 +366,46 @@ final class FilesShelfStore: ObservableObject {
 }
 
 /// What Move To and Copy To did.
-struct FilesTransfer: Equatable {
-    var done: [Move] = []
-    var failures: [Failure] = []
+public struct FilesTransfer: Equatable {
+    public var done: [Move] = []
+    public var failures: [Failure] = []
+
+    public init(done: [Move] = [], failures: [Failure] = []) {
+        self.done = done
+        self.failures = failures
+    }
 
     /// `identity` (device and inode) is the file's at `to` when the move
     /// finished. Undo checks it and leaves a different file that took the
     /// name since alone (7.2.3, audit B01). Nil: checked by path only.
-    struct Move: Equatable {
-        var from: URL
-        var to: URL
-        var identity: String? = nil
+    public struct Move: Equatable {
+        public var from: URL
+        public var to: URL
+        public var identity: String? = nil
+
+        public init(from: URL, to: URL, identity: String? = nil) {
+            self.from = from
+            self.to = to
+            self.identity = identity
+        }
     }
-    struct Failure: Equatable { var url: URL; var reason: String }
+    public struct Failure: Equatable {
+        public var url: URL
+        public var reason: String
+
+        public init(url: URL, reason: String) {
+            self.url = url
+            self.reason = reason
+        }
+    }
 }
 
 /// The shelf's file actions. Files are only ever moved by Move To; every
 /// other action leaves them where they are. Copies and archives never
 /// overwrite: a taken name becomes "Name 2".
-enum FilesFileActions {
+public enum FilesFileActions {
     /// Moves or copies on a background thread; one failure never stops the rest.
-    static func transfer(_ urls: [URL], to folder: URL, move: Bool) async -> FilesTransfer {
+    public static func transfer(_ urls: [URL], to folder: URL, move: Bool) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
             let fileManager = FileManager.default
@@ -418,7 +436,7 @@ enum FilesFileActions {
     /// Only the file that was moved, and only while its old place is free:
     /// a different file that took its name since stays where it is
     /// (7.2.3, audit B01; Folder Rules has checked the same since 6.4.0).
-    static func moveBack(_ moves: [FilesTransfer.Move]) async -> FilesTransfer {
+    public static func moveBack(_ moves: [FilesTransfer.Move]) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
             for move in moves where move.from != move.to {
@@ -453,7 +471,7 @@ enum FilesFileActions {
     /// folder; only a finished archive gets its name (never replacing a file
     /// that took it meanwhile). Stop, a timeout or a failure leaves no ZIP
     /// and no working file, and Stop is honoured between copied items too.
-    static func compress(_ urls: [URL], handle: FilesProcess.Handle) async throws -> URL {
+    public static func compress(_ urls: [URL], handle: FilesProcess.Handle) async throws -> URL {
         try await Task.detached(priority: .userInitiated) {
             guard let first = urls.first else { throw FilesProcess.Failure.couldNotStart("ditto") }
             let folder = first.deletingLastPathComponent()
@@ -487,7 +505,7 @@ enum FilesFileActions {
 
     /// Moves files to the Trash (Finder's Put Back works); returns where each
     /// one went so Undo can bring it back.
-    static func trash(_ urls: [URL]) async -> (trashed: [FilesTransfer.Move], failures: [FilesTransfer.Failure]) {
+    public static func trash(_ urls: [URL]) async -> (trashed: [FilesTransfer.Move], failures: [FilesTransfer.Failure]) {
         await Task.detached(priority: .userInitiated) {
             var trashed: [FilesTransfer.Move] = []
             var failures: [FilesTransfer.Failure] = []
@@ -507,7 +525,7 @@ enum FilesFileActions {
         }.value
     }
 
-    static func reason(_ error: Error) -> String {
+    public static func reason(_ error: Error) -> String {
         let nsError = error as NSError
         if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSPOSIXErrorDomain {
             return String(cString: strerror(Int32(underlying.code))).lowercased()
@@ -524,28 +542,28 @@ enum FilesFileActions {
     // MARK: Main-thread actions
 
     @MainActor
-    static func copyPaths(_ urls: [URL]) {
+    public static func copyPaths(_ urls: [URL]) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
     }
 
     /// Copies the files themselves, like ⌘C in the Finder.
     @MainActor
-    static func copyFiles(_ urls: [URL]) {
+    public static func copyFiles(_ urls: [URL]) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(urls as [NSURL])
     }
 
     @MainActor
-    static func reveal(_ urls: [URL]) {
-        guard !urls.isEmpty, !PresetManager.isUIPreview else { return }
+    public static func reveal(_ urls: [URL]) {
+        guard !urls.isEmpty, !AOMUIPreview.isActive else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
     @MainActor
     @discardableResult
-    static func open(_ urls: [URL]) -> Bool {
-        guard !PresetManager.isUIPreview else { return false }
+    public static func open(_ urls: [URL]) -> Bool {
+        guard !AOMUIPreview.isActive else { return false }
         var opened = true
         for url in urls where !NSWorkspace.shared.open(url) { opened = false }
         return opened
@@ -554,8 +572,8 @@ enum FilesFileActions {
     /// The system AirDrop window for the files. False when AirDrop can't send them.
     @MainActor
     @discardableResult
-    static func airDrop(_ urls: [URL]) -> Bool {
-        guard !PresetManager.isUIPreview, let service = NSSharingService(named: .sendViaAirDrop),
+    public static func airDrop(_ urls: [URL]) -> Bool {
+        guard !AOMUIPreview.isActive, let service = NSSharingService(named: .sendViaAirDrop),
               service.canPerform(withItems: urls) else { return false }
         AOMOverlayActivation.activateForOverlay()
         service.perform(withItems: urls)

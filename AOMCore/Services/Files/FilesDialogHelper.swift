@@ -1,55 +1,55 @@
-import AOMCore
 import AppKit
 import Combine
 
 /// What the panel beside a dialog shows.
 @MainActor
-final class FilesDialogPanelModel: ObservableObject {
-    enum FinderState: Equatable {
+public final class FilesDialogPanelModel: ObservableObject {
+    public enum FinderState: Equatable {
         case off, loading, ready, notRunning
         case needsPermission(denied: Bool)
         case failed(String)
     }
 
-    enum Status: Equatable {
+    public enum Status: Equatable {
         case working(String)
         case done(String)
         case failed(String)
     }
 
-    @Published var appName = ""
-    @Published var kind: FilesDialogKind = .open
-    @Published var finder: [FilesFolderEntry] = []
-    @Published var finderState: FinderState = .off
-    @Published var favorites: [FilesFolderEntry] = []
-    @Published var recents: [FilesFolderEntry] = []
-    @Published var showsRecents = true
-    @Published var clipboard: FilesFolderEntry?
-    @Published var showsClipboard = true
-    @Published var status: Status?
-    @Published var showsShortcuts = false
-    @Published var busy = false
+    @Published public var appName = ""
+    @Published public var kind: FilesDialogKind = .open
+    @Published public var finder: [FilesFolderEntry] = []
+    @Published public var finderState: FinderState = .off
+    @Published public var favorites: [FilesFolderEntry] = []
+    @Published public var recents: [FilesFolderEntry] = []
+    @Published public var showsRecents = true
+    @Published public var clipboard: FilesFolderEntry?
+    @Published public var showsClipboard = true
+    @Published public var status: Status?
+    @Published public var showsShortcuts = false
+    @Published public var busy = false
 
-    var jump: (String) -> Void = { _ in }
-    var allowFinder: () -> Void = {}
-    var excludeApp: () -> Void = {}
-    var hideForThisDialog: () -> Void = {}
-    var openFilesPage: () -> Void = {}
-    var refreshClipboard: () -> Void = {}
+    public var jump: (String) -> Void = { _ in }
+    public var allowFinder: () -> Void = {}
+    public var excludeApp: () -> Void = {}
+    public var hideForThisDialog: () -> Void = {}
+    public var openFilesPage: () -> Void = {}
+    public var refreshClipboard: () -> Void = {}
 }
 
 /// The Open and Save dialog helper: follows the tracker, decides whether the
 /// panel may show (Pause AOM, per-app pause, excluded apps), fills the lists
 /// and runs jumps.
 @MainActor
-final class FilesDialogHelper {
-    static let shared = FilesDialogHelper()
+public final class FilesDialogHelper {
+    public static let shared = FilesDialogHelper()
 
-    let model = FilesDialogPanelModel()
-    private(set) lazy var panel = FilesDialogPanelController(model: model)
+    public let model = FilesDialogPanelModel()
+    /// 7.54: the app's `FilesDialogPanelController`, made on first use (`AOMAppHooks`).
+    public private(set) lazy var panel: FilesDialogPanelHosting? = AOMAppHooks.makeDialogPanel(model)
     private let tracker = FilesDialogTracker.shared
     private let settings: FilesSettings
-    private(set) var attached: FilesDialogState?
+    public private(set) var attached: FilesDialogState?
     private var latest: FilesDialogState?
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
@@ -60,26 +60,26 @@ final class FilesDialogHelper {
     private var attachmentGeneration = 0
     private var lastClipboardChange = -1
     /// Tells the module the status board's line may have changed.
-    var onChange: (() -> Void)?
+    public var onChange: (() -> Void)?
 
-    init(settings: FilesSettings? = nil) {
+    public init(settings: FilesSettings? = nil) {
         self.settings = settings ?? .shared
         model.jump = { [weak self] in self?.jump(to: $0) }
         model.allowFinder = { [weak self] in self?.allowFinderAccess() }
         model.excludeApp = { [weak self] in self?.excludeCurrentApp() }
         model.hideForThisDialog = { [weak self] in self?.hideForThisDialog() }
-        model.openFilesPage = { FilesModule.openPage() }
+        model.openFilesPage = { AOMAppHooks.openFilesPage() }
         model.refreshClipboard = { [weak self] in self?.loadClipboard() }
     }
 
-    var isRunning: Bool { running }
+    public var isRunning: Bool { running }
 
     /// Starts or stops with the switch, the Accessibility permission and Pause AOM.
     /// 7.3: the Files module is switched off.
-    var suspended = false
+    public var suspended = false
 
-    func refresh() {
-        let wanted = !suspended && settings.dialogHelper && AXIsProcessTrusted() && !PresetManager.isUIPreview && !PresetManager.isRunningTests
+    public func refresh() {
+        let wanted = !suspended && settings.dialogHelper && AXIsProcessTrusted() && !AOMUIPreview.isActive && !AOMSupportDirectory.isRunningTests
         if wanted { start() } else { stop() }
         onChange?()
     }
@@ -96,7 +96,7 @@ final class FilesDialogHelper {
         observers.append(NotificationCenter.default.addObserver(forName: PermissionWatchdog.accessibilityLost, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { FilesDialogHelper.shared.refresh() }
         })
-        TriggerSuppression.shared.$pause
+        AOMAppHooks.pauseChanges()
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
@@ -109,7 +109,7 @@ final class FilesDialogHelper {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .map { _ in AutomationGate.allows(.system) }
+            .map { _ in AOMAppHooks.automationAllows(.system) }
             .removeDuplicates()
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -143,11 +143,11 @@ final class FilesDialogHelper {
     }
 
     /// Shows, moves or hides the panel for the latest dialog.
-    func apply() {
+    public func apply() {
         var state = running ? latest : nil
         if let candidate = state {
-            let blocked = !AutomationGate.allows(.system)
-                || TriggerSuppression.shared.isPaused(forApp: candidate.bundleID)
+            let blocked = !AOMAppHooks.automationAllows(.system)
+                || AOMAppHooks.isPausedForApp(candidate.bundleID)
                 || settings.isExcluded(candidate.bundleID)
                 || (hiddenDialog.map { CFEqual($0, candidate.element) } ?? false)
             if blocked { state = nil }
@@ -159,7 +159,7 @@ final class FilesDialogHelper {
                 statusReset?.cancel()
                 model.busy = false
                 attached = nil
-                panel.detach()
+                panel?.detach()
                 FilesDialogHotKeys.shared.unregister()
                 loadTask?.cancel()
                 model.status = nil
@@ -169,7 +169,7 @@ final class FilesDialogHelper {
         }
         if state.isSameDialog(as: attached) {
             attached = state
-            panel.move(to: state.frame)
+            panel?.move(to: state.frame)
             return
         }
         attachmentGeneration &+= 1
@@ -180,7 +180,7 @@ final class FilesDialogHelper {
         model.status = nil
         model.busy = false
         load()
-        panel.attach(to: state.frame)
+        panel?.attach(to: state.frame)
         registerHotKeys()
         onChange?()
     }
@@ -277,7 +277,7 @@ final class FilesDialogHelper {
     }
 
     private func loadClipboard() {
-        guard settings.showsClipboardPath, !PresetManager.isUIPreview else { model.clipboard = nil; return }
+        guard settings.showsClipboardPath, !AOMUIPreview.isActive else { model.clipboard = nil; return }
         let change = NSPasteboard.general.changeCount
         guard change != lastClipboardChange || model.clipboard == nil else { return }
         lastClipboardChange = change
@@ -291,9 +291,9 @@ final class FilesDialogHelper {
 
     // MARK: Jumps
 
-    func jump(to path: String) {
+    public func jump(to path: String) {
         guard let dialog = attached, !model.busy else { return }
-        guard AutomationGate.allows(.system), !TriggerSuppression.shared.isPaused(forApp: dialog.bundleID) else {
+        guard AOMAppHooks.automationAllows(.system), !AOMAppHooks.isPausedForApp(dialog.bundleID) else {
             show(.failed("Couldn't go there because AOM is paused"))
             return
         }

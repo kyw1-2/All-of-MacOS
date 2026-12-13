@@ -79,7 +79,7 @@ final class FolderRulesPageModel: ObservableObject {
         engine.$message
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] message in MainActor.assumeIsolated { self?.toast.show(message.text, tone: message.tone) } }
+            .sink { [weak self] message in MainActor.assumeIsolated { self?.toast.show(message.text, tone: message.tone.aomTone) } }
             .store(in: &cancellables)
     }
 
@@ -543,6 +543,18 @@ enum FolderRulesVerdict: Equatable {
         case .noMatch: return .noMatch
         case .needsReview: return .unknown
         default: return .match
+        }
+    }
+}
+
+private extension FolderRulesMessage.Tone {
+    /// 7.54: the engine's tone (AOMCore) as the design token.
+    var aomTone: AOMTone {
+        switch self {
+        case .success: return .success
+        case .warning: return .warning
+        case .danger: return .danger
+        case .info: return .info
         }
     }
 }

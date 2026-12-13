@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 import os
+@testable import AOMCore
 @testable import AllOfMacOS
 
 @MainActor

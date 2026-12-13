@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import IOKit
 import IOKit.hid
@@ -7,7 +8,8 @@ import IOKit.hid
 // ActionInputSynthesis.swift; every literal 0x475454 now names `selfTag`).
 /// Posts events tagged so AOM's own monitors ignore them.
 enum SyntheticInput {
-    static let selfTag: Int64 = 0x475454
+    /// 7.54: said once in AOMCore, where the Files dialog helper tags its keys too.
+    static let selfTag: Int64 = AOMSyntheticKeys.selfTag
 
     /// Posts the event and returns whether it can have been delivered: false
     /// for a missing event or when AOM may not post events. The event is

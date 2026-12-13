@@ -1,28 +1,27 @@
-import AOMCore
 import Foundation
 
 /// One line of the activity log: which rule did what to which file, when,
 /// and how it went. Undo works from `steps`.
-struct FolderRuleActivity: Codable, Identifiable, Equatable {
-    enum Result: String, Codable { case succeeded, skipped, failed, info }
+public struct FolderRuleActivity: Codable, Identifiable, Equatable {
+    public enum Result: String, Codable { case succeeded, skipped, failed, info }
 
-    var id: UUID
-    var date: Date
-    var ruleID: UUID?
-    var ruleName: String
-    var folderName: String
-    var fileName: String
-    var result: Result
+    public var id: UUID
+    public var date: Date
+    public var ruleID: UUID?
+    public var ruleName: String
+    public var folderName: String
+    public var fileName: String
+    public var result: Result
     /// What happened, step by step ("Moved to ~/Pictures/Screenshots · Tagged “Receipt”").
-    var detail: String
-    var steps: [FolderRuleStepRecord]
+    public var detail: String
+    public var steps: [FolderRuleStepRecord]
     var originalPath: String?
-    var finalPath: String?
-    var undone = false
+    public var finalPath: String?
+    public var undone = false
 
-    init(id: UUID = UUID(), date: Date, ruleID: UUID?, ruleName: String, folderName: String, fileName: String,
-         result: Result, detail: String, steps: [FolderRuleStepRecord] = [], originalPath: String? = nil,
-         finalPath: String? = nil) {
+    public init(id: UUID = UUID(), date: Date, ruleID: UUID?, ruleName: String, folderName: String, fileName: String,
+                result: Result, detail: String, steps: [FolderRuleStepRecord] = [], originalPath: String? = nil,
+                finalPath: String? = nil) {
         self.id = id
         self.date = date
         self.ruleID = ruleID
@@ -37,7 +36,7 @@ struct FolderRuleActivity: Codable, Identifiable, Equatable {
     }
 
     /// The activity line for a finished run.
-    init(_ record: FolderRuleRunRecord, date: Date) {
+    public init(_ record: FolderRuleRunRecord, date: Date) {
         let outcome = record.outcome
         let result: Result
         if outcome.failed {
@@ -55,11 +54,11 @@ struct FolderRuleActivity: Codable, Identifiable, Equatable {
                   originalPath: record.originalPath, finalPath: outcome.finalURL?.path)
     }
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case id, date, ruleID, ruleName, folderName, fileName, result, detail, steps, originalPath, finalPath, undone
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
@@ -75,25 +74,25 @@ struct FolderRuleActivity: Codable, Identifiable, Equatable {
         undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
     }
 
-    var canUndo: Bool { !undone && steps.contains(where: \.canUndo) }
+    public var canUndo: Bool { !undone && steps.contains(where: \.canUndo) }
 }
 
 /// Reads and writes rules.json, activity.json and state.json under
 /// Application Support/AllOfMacOS/FolderRules (a throwaway folder in UI
 /// previews and tests). Writes are atomic; an unreadable rules.json is kept
 /// beside the new one, never deleted.
-final class FolderRulesStore: Sendable {
-    let directory: URL
+public final class FolderRulesStore: Sendable {
+    public let directory: URL
 
-    init(directory: URL = FolderRulesStore.defaultDirectory) {
+    public init(directory: URL = FolderRulesStore.defaultDirectory) {
         self.directory = directory
     }
 
-    static var defaultDirectory: URL {
-        AOMSupportDirectory.resolve("FolderRules", preview: PresetManager.previewDirectory)
+    public static var defaultDirectory: URL {
+        AOMSupportDirectory.resolve("FolderRules", preview: AOMUIPreview.directory)
     }
 
-    var configURL: URL { directory.appendingPathComponent("rules.json") }
+    public var configURL: URL { directory.appendingPathComponent("rules.json") }
     var activityURL: URL { directory.appendingPathComponent("activity.json") }
     var stateURL: URL { directory.appendingPathComponent("state.json") }
 
@@ -114,15 +113,15 @@ final class FolderRulesStore: Sendable {
         return decoder
     }
 
-    struct LoadedConfig {
-        var config: FolderRulesConfig
+    public struct LoadedConfig {
+        public var config: FolderRulesConfig
         /// False on first launch (no rules.json yet).
         var existed: Bool
         /// Where an unreadable or partly damaged rules.json was kept.
-        var setAside: URL?
+        public var setAside: URL?
         /// rules.json is there but could not be read or kept: nothing may
         /// be saved over it (Codex audit F03). Says why.
-        var savesBlocked: String?
+        public var savesBlocked: String?
     }
 
     /// Missing, unreadable, whole and partly damaged files are four cases
@@ -160,7 +159,7 @@ final class FolderRulesStore: Sendable {
         }
     }
 
-    func save(_ config: FolderRulesConfig) throws {
+    public func save(_ config: FolderRulesConfig) throws {
         try write(Self.encoder().encode(config), to: configURL)
     }
 
@@ -170,16 +169,16 @@ final class FolderRulesStore: Sendable {
         return activity
     }
 
-    func save(activity: [FolderRuleActivity]) throws {
+    public func save(activity: [FolderRuleActivity]) throws {
         try write(Self.encoder().encode(activity), to: activityURL)
     }
 
     /// 7.35 (P1-04): the handled-items memory and, when it couldn't be read,
     /// why — an empty memory would let every rule act again on files it
     /// already handled. A missing file is a first run, not a problem.
-    struct LoadedMemory {
-        var memory: FolderRuleMemory
-        var problem: String?
+    public struct LoadedMemory {
+        public var memory: FolderRuleMemory
+        public var problem: String?
     }
 
     func loadMemoryReport() -> LoadedMemory {
@@ -201,7 +200,7 @@ final class FolderRulesStore: Sendable {
         }
     }
 
-    func save(memory: FolderRuleMemory) throws {
+    public func save(memory: FolderRuleMemory) throws {
         try write(Self.encoder().encode(memory), to: stateURL)
     }
 
@@ -211,7 +210,7 @@ final class FolderRulesStore: Sendable {
     }
 
     /// Newest first, at most `activityLimit`, none older than the retention.
-    static func trimmed(_ activity: [FolderRuleActivity], now: Date) -> [FolderRuleActivity] {
+    public static func trimmed(_ activity: [FolderRuleActivity], now: Date) -> [FolderRuleActivity] {
         Array(activity.filter { now.timeIntervalSince($0.date) < activityRetention }
             .sorted { $0.date > $1.date }
             .prefix(activityLimit))
@@ -221,12 +220,12 @@ final class FolderRulesStore: Sendable {
 /// The folders Folder Rules starts with and the templates use. In isolated
 /// UI previews they are sample folders inside the preview's data folder, so
 /// a preview never reads or changes the real Downloads or Desktop.
-enum FolderRulesLocations {
-    static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+public enum FolderRulesLocations {
+    public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
 
     /// The preview's stand-ins for the user's folders, nil outside previews.
     static var sampleRoot: URL? {
-        PresetManager.previewDirectory?.appendingPathComponent("FolderRulesSamples", isDirectory: true)
+        AOMUIPreview.directory?.appendingPathComponent("FolderRulesSamples", isDirectory: true)
     }
 
     private static func sample(_ name: String) -> URL? {
@@ -236,26 +235,26 @@ enum FolderRulesLocations {
         return url
     }
 
-    static var downloads: URL {
+    public static var downloads: URL {
         sample("Downloads")
             ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads")
     }
-    static var desktop: URL {
+    public static var desktop: URL {
         sample("Desktop")
             ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Desktop")
     }
-    static var documents: URL {
+    public static var documents: URL {
         sample("Documents")
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Documents")
     }
-    static var pictures: URL {
+    public static var pictures: URL {
         sample("Pictures")
             ?? FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Pictures")
     }
 
     /// Where macOS saves screenshots (Screenshot app › Options › Save to),
     /// read from its preferences; the Desktop when unset.
-    static var screenshots: URL {
+    public static var screenshots: URL {
         if sampleRoot != nil { return desktop }
         if let location = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) as? String {
             let path = (location as NSString).expandingTildeInPath

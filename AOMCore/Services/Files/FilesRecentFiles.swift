@@ -1,38 +1,44 @@
-import AOMCore
 import AppKit
 import Combine
 import CoreServices
 import Foundation
 
 /// A recent download or screenshot.
-struct FilesRecentFile: Identifiable, Equatable {
-    var url: URL
+public struct FilesRecentFile: Identifiable, Equatable {
+    public var url: URL
     /// When it arrived in its folder (creation date when the system has none).
-    var added: Date
-    var size: Int64?
-    var isFolder: Bool
+    public var added: Date
+    public var size: Int64?
+    public var isFolder: Bool
 
-    var id: String { url.path }
-    var name: String { FileManager.default.displayName(atPath: url.path) }
+    public init(url: URL, added: Date, size: Int64? = nil, isFolder: Bool) {
+        self.url = url
+        self.added = added
+        self.size = size
+        self.isFolder = isFolder
+    }
+
+    public var id: String { url.path }
+    public var name: String { FileManager.default.displayName(atPath: url.path) }
 }
 
 /// Lists the newest items of a folder. Pure apart from the directory read;
 /// sorting and the screenshot-folder rule are unit-tested.
-enum FilesRecentScanner {
-    static let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .creationDateKey, .fileSizeKey,
+public enum FilesRecentScanner {
+    public static let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .creationDateKey, .fileSizeKey,
                                          .isDirectoryKey, .isPackageKey, .isHiddenKey]
 
     /// Newest first by date added, then by name; at most `limit`. Skips hidden
     /// files and downloads still in progress.
-    static func newest(in folder: URL, limit: Int, include: (URL) -> Bool = { _ in true },
-                       fileManager: FileManager = .default) -> [FilesRecentFile] {
+    public static func newest(in folder: URL, limit: Int, include: (URL) -> Bool = { _ in true },
+                              fileManager: FileManager = .default) -> [FilesRecentFile] {
         read(folder, limit: limit, include: include, fileManager: fileManager) ?? []
     }
 
     /// `newest`, or nil when the folder can't be read (missing, or privacy
     /// settings don't allow it).
-    static func read(_ folder: URL, limit: Int, include: (URL) -> Bool = { _ in true },
-                     fileManager: FileManager = .default) -> [FilesRecentFile]? {
+    public static func read(_ folder: URL, limit: Int, include: (URL) -> Bool = { _ in true },
+                            fileManager: FileManager = .default) -> [FilesRecentFile]? {
         guard let urls = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
                                                                options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         let files = urls.compactMap { url -> FilesRecentFile? in
@@ -40,7 +46,7 @@ enum FilesRecentScanner {
             let values = try? url.resourceValues(forKeys: Set(keys))
             guard values?.isHidden != true else { return nil }
             // The date added can't be set, so preview samples use their creation date.
-            let previewDate = PresetManager.isUIPreview ? values?.creationDate : nil
+            let previewDate = AOMUIPreview.isActive ? values?.creationDate : nil
             let added = previewDate ?? values?.addedToDirectoryDate ?? values?.creationDate ?? .distantPast
             let folderLike = values?.isDirectory == true && values?.isPackage != true
             return FilesRecentFile(url: url, added: added, size: folderLike ? nil : values?.fileSize.map(Int64.init),
@@ -49,7 +55,7 @@ enum FilesRecentScanner {
         return Array(sorted(files).prefix(max(0, limit)))
     }
 
-    static func sorted(_ files: [FilesRecentFile]) -> [FilesRecentFile] {
+    public static func sorted(_ files: [FilesRecentFile]) -> [FilesRecentFile] {
         files.sorted { lhs, rhs in
             if lhs.added != rhs.added { return lhs.added > rhs.added }
             return lhs.url.lastPathComponent.localizedStandardCompare(rhs.url.lastPathComponent) == .orderedAscending
@@ -65,10 +71,10 @@ enum FilesRecentScanner {
     /// Where macOS saves screenshots: `location` in com.apple.screencapture
     /// (Screenshot app › Options › Save to), else the Desktop. A location that
     /// no longer exists also means the Desktop.
-    static func screenshotFolder(store: SystemPreferenceStore, home: URL,
-                                 fileManager: FileManager = .default) -> URL {
+    public static func screenshotFolder(preference: (_ key: String, _ domain: String) -> Any?, home: URL,
+                                        fileManager: FileManager = .default) -> URL {
         let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-        guard let raw = store.value("location", domain: "com.apple.screencapture") as? String else { return desktop }
+        guard let raw = preference("location", "com.apple.screencapture") as? String else { return desktop }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return desktop }
         let expanded = FilesPath.expandTilde(trimmed, home: home.path)
@@ -102,28 +108,28 @@ enum FilesRecentScanner {
 /// menu's Recent Downloads. Folder watchers run only while something shows the
 /// lists; reading happens off the main thread.
 @MainActor
-final class FilesRecentModel: ObservableObject {
-    static let shared = FilesRecentModel()
+public final class FilesRecentModel: ObservableObject {
+    public static let shared = FilesRecentModel()
 
-    @Published private(set) var downloads: [FilesRecentFile] = []
-    @Published private(set) var screenshots: [FilesRecentFile] = []
-    @Published private(set) var downloadsFolder: URL
-    @Published private(set) var screenshotFolder: URL
+    @Published public private(set) var downloads: [FilesRecentFile] = []
+    @Published public private(set) var screenshots: [FilesRecentFile] = []
+    @Published public private(set) var downloadsFolder: URL
+    @Published public private(set) var screenshotFolder: URL
     /// True after the first read finished (until then the page shows "…").
-    @Published private(set) var loaded = false
+    @Published public private(set) var loaded = false
     /// Downloads added in the last 24 hours (the Workspace tile's count).
-    @Published private(set) var downloadsToday = 0
+    @Published public private(set) var downloadsToday = 0
     /// The last read of Downloads succeeded (privacy settings allow it).
-    @Published private(set) var downloadsReadable = false
+    @Published public private(set) var downloadsReadable = false
 
     static let downloadLimit = 12
     static let screenshotLimit = 12
     private var watchers: [DispatchSourceFileSystemObject] = []
     private var watching = 0
     private var refreshTask: Task<Void, Never>?
-    var onChange: (() -> Void)?
+    public var onChange: (() -> Void)?
 
-    init() {
+    public init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         downloadsFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? home.appendingPathComponent("Downloads", isDirectory: true)
@@ -131,19 +137,19 @@ final class FilesRecentModel: ObservableObject {
     }
 
     /// Starts watching while a view shows the lists; balanced by `endWatching`.
-    func beginWatching() {
+    public func beginWatching() {
         watching += 1
         if watching == 1 { refresh(); armWatchers() }
     }
 
-    func endWatching() {
+    public func endWatching() {
         watching = max(0, watching - 1)
         if watching == 0 { disarmWatchers() }
     }
 
-    func refresh() {
+    public func refresh() {
         refreshTask?.cancel()
-        screenshotFolder = FilesRecentScanner.screenshotFolder(store: CFPreferenceStore(),
+        screenshotFolder = FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference,
                                                                home: FileManager.default.homeDirectoryForCurrentUser)
         let downloadsURL = downloadsFolder
         let shotsURL = screenshotFolder
@@ -175,7 +181,7 @@ final class FilesRecentModel: ObservableObject {
     }
 
     /// Reads Downloads now, for the status menu (bounded by the folder size).
-    func downloadsNow(limit: Int = 10) -> [FilesRecentFile] {
+    public func downloadsNow(limit: Int = 10) -> [FilesRecentFile] {
         let read = FilesRecentScanner.read(downloadsFolder, limit: limit)
         downloadsReadable = read != nil
         let items = read ?? []

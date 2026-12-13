@@ -1,44 +1,43 @@
-import AOMCore
 import Foundation
 
 /// One folder the dialog helper offers.
-struct FilesFolderEntry: Identifiable, Equatable {
-    enum Source: String, Equatable {
+public struct FilesFolderEntry: Identifiable, Equatable {
+    public enum Source: String, Equatable {
         case finder, favorite, recent, newestFile, clipboard
     }
 
-    let path: String
-    let source: Source
+    public let path: String
+    public let source: Source
     /// When it became recent (a jump, or the newest file's date added).
-    var date: Date?
+    public var date: Date?
     /// One line under the name: "Has report.pdf", "Front Finder window".
-    var detail: String?
+    public var detail: String?
 
-    var id: String { "\(source.rawValue):\(path)" }
-    var name: String { FilesPath.displayName(path) }
+    public var id: String { "\(source.rawValue):\(path)" }
+    public var name: String { FilesPath.displayName(path) }
 }
 
 /// A folder the dialog helper jumped to.
-struct FilesRecentJump: Codable, Equatable {
-    var path: String
-    var date: Date
+public struct FilesRecentJump: Codable, Equatable {
+    public var path: String
+    public var date: Date
 }
 
 /// A recently added item in Downloads or on the Desktop, for the dialog
 /// helper's recent folders.
-struct FilesNewestFile: Equatable {
-    var url: URL
-    var added: Date
+public struct FilesNewestFile: Equatable {
+    public var url: URL
+    public var added: Date
     /// A folder (not a package) is its own destination; a file goes to the
     /// folder it is in.
-    var isFolder = false
+    public var isFolder = false
 }
 
 /// Ordering and de-duplication for the dialog helper's lists. Pure: every
 /// input is a value, so the rules are unit-tested.
-enum FilesFolderLists {
+public enum FilesFolderLists {
     static let recentJumpLimit = 12
-    static let recentLimit = 8
+    public static let recentLimit = 8
 
     /// Finder windows front to back, one entry per folder.
     static func finderFolders(_ paths: [String], home: String = NSHomeDirectory()) -> [String] {
@@ -58,8 +57,8 @@ enum FilesFolderLists {
     /// Recent folders: jumps and the folders of the newest files, newest
     /// first, each folder once (its newest date wins), leaving out folders the
     /// panel already lists (favourites, Finder windows) and at most `limit`.
-    static func recents(jumps: [FilesRecentJump], newestFiles: [FilesNewestFile], excluding: Set<String>,
-                        limit: Int = recentLimit, home: String = NSHomeDirectory()) -> [FilesFolderEntry] {
+    public static func recents(jumps: [FilesRecentJump], newestFiles: [FilesNewestFile], excluding: Set<String>,
+                               limit: Int = recentLimit, home: String = NSHomeDirectory()) -> [FilesFolderEntry] {
         struct Candidate { var path: String; var date: Date; var detail: String?; var source: FilesFolderEntry.Source }
         var best: [String: Candidate] = [:]
         func offer(_ candidate: Candidate) {
@@ -88,7 +87,7 @@ enum FilesFolderLists {
     }
 
     /// Order kept, later duplicates dropped.
-    static func unique(_ paths: [String]) -> [String] {
+    public static func unique(_ paths: [String]) -> [String] {
         var seen = Set<String>()
         return paths.filter { seen.insert($0).inserted }
     }
@@ -97,25 +96,25 @@ enum FilesFolderLists {
 /// The folders the dialog helper jumped to, persisted in
 /// Application Support/AllOfMacOS/Files/recent-folders.json.
 @MainActor
-final class FilesRecentFolderStore: ObservableObject {
-    static let shared = FilesRecentFolderStore(fileURL: FilesStorage.recentFoldersFile)
+public final class FilesRecentFolderStore: ObservableObject {
+    public static let shared = FilesRecentFolderStore(fileURL: FilesStorage.recentFoldersFile)
 
     @Published private(set) var jumps: [FilesRecentJump]
-    let fileURL: URL
+    public let fileURL: URL
     private let now: () -> Date
 
-    init(fileURL: URL, now: @escaping () -> Date = Date.init) {
+    public init(fileURL: URL, now: @escaping () -> Date = Date.init) {
         self.fileURL = fileURL
         self.now = now
         self.jumps = Self.load(from: fileURL)
     }
 
-    func note(_ folder: URL) {
+    public func note(_ folder: URL) {
         jumps = FilesFolderLists.noting(folder.path, at: now(), in: jumps)
         save()
     }
 
-    static func load(from url: URL) -> [FilesRecentJump] {
+    public static func load(from url: URL) -> [FilesRecentJump] {
         guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -131,7 +130,7 @@ final class FilesRecentFolderStore: ObservableObject {
 }
 
 /// Small JSON files written off the main thread, one at a time, atomically.
-enum FilesAtomicWriter {
+public enum FilesAtomicWriter {
     private static let queue = DispatchQueue(label: "com.kyw.allofmacos.files.writer", qos: .utility)
 
     /// The newest data that failed to write, per file (queue-confined).
@@ -141,7 +140,7 @@ enum FilesAtomicWriter {
     /// silently and the list came back older after a relaunch. It is now
     /// logged and retried once a few seconds later, unless a newer write of
     /// the same file has succeeded meanwhile.
-    static func write(_ data: Data, to url: URL, retry: Bool = true) {
+    public static func write(_ data: Data, to url: URL, retry: Bool = true) {
         queue.async {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
