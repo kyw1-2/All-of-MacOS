@@ -120,8 +120,11 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 Two windows outside the main one follow the same rules. The launcher (⌥Space) opens small on recent rows —
 searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
 selected row's summary beside them; the footer says the verb and its target, the keys at the right; Return while
-composing Korean only commits the text. The menu bar panel is the running session, the output and the pinned
-actions, then one column of modules with their state.
+composing Korean only commits the text. The menu bar panel reads as Control Center (since 7.54): the app's mark,
+its state and one large switch on top, with round Arrange and Settings buttons; the running session; the tools as
+tiles two to a row, each tile's round badge its switch (the accent while on) and its name its choices, the Drop
+Shelf among them; Sound as its own card with a wide level bar; then the pinned actions as round buttons over their
+names.
 
 ## Rules the tests hold
 

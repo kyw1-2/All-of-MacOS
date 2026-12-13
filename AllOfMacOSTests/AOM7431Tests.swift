@@ -39,14 +39,30 @@ final class AOM7431Tests: XCTestCase {
 
     // MARK: The menu bar panel (report §5.4)
 
-    func testThePanelIsOneSwitchOnTopAndOneColumnOfRows() throws {
+    /// 7.54 (Control Center): one large switch on top, the tools as tiles two
+    /// to a row with the Drop Shelf among them, then Sound as its own card.
+    func testThePanelIsOneSwitchOnTopThenTilesThenSound() throws {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         XCTAssertTrue(panel.contains(".controlSize(.regular)"), "the one large switch")
-        XCTAssertTrue(panel.contains("if !toggles.isEmpty { toolsGroup }"))
+        let tiles = try XCTUnwrap(panel.range(of: "if !toggles.isEmpty || shelf != nil { toolsGroup }"))
+        let sound = try XCTUnwrap(panel.range(of: "if sound != nil { nowGroup }"))
+        let quick = try XCTUnwrap(panel.range(of: "            commandDeck\n"))
+        XCTAssertLessThan(tiles.lowerBound, sound.lowerBound)
+        XCTAssertLessThan(sound.lowerBound, quick.lowerBound)
         XCTAssertFalse(panel.contains("sessionsOrChips"), "the chips are quick buttons now")
         XCTAssertFalse(panel.contains("quickActionRow"))
-        XCTAssertTrue(panel.contains("if sound != nil || shelf != nil { nowGroup }"), "the output and the shelf are one group")
+        XCTAssertFalse(panel.contains(".controlSize(.mini)"), "no small switches beside the tiles")
         XCTAssertEqual(AOMMenuBarCraftPanel.width, 360)
+        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 4), [[0, 1], [2, 3]])
+        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 5), [[0, 1], [2, 3], [4]], "a lone last tile takes the row")
+        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 0), [])
+    }
+
+    func testTheVolumeBarFollowsThePointerWithinItsEnds() {
+        XCTAssertEqual(AOMPanelVolumeBar.level(at: 50, width: 200), 0.25)
+        XCTAssertEqual(AOMPanelVolumeBar.level(at: -10, width: 200), 0)
+        XCTAssertEqual(AOMPanelVolumeBar.level(at: 260, width: 200), 1)
+        XCTAssertEqual(AOMPanelVolumeBar.level(at: 10, width: 0), 0)
     }
 
     func testEveryRowHasTheSameMark() throws {

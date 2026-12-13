@@ -283,10 +283,19 @@ struct AOMMenuBarCraftPanel: View {
 
     // MARK: Header and search
 
+    /// 7.54 (Control Center): the app's mark and state on the left; the two
+    /// ways out of the panel as round buttons and the one large switch on
+    /// the right. "Arrange" and "Set Up" were words beside a switch, three
+    /// controls of three kinds on one line.
     private var header: some View {
         HStack(spacing: AOMSpace.x2) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: AOMMenuBarPanelStyle.appIcon, height: AOMMenuBarPanelStyle.appIcon)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text("All of MacOS").font(AOMFont.section)
+                Text("All of MacOS").font(AOMFont.headline.weight(.semibold))
                 HStack(spacing: AOMSpace.x1) {
                     Image(systemName: isEngineRunning && !triggersPaused ? "checkmark.circle.fill" : "pause.circle.fill")
                         .foregroundStyle(isEngineRunning && !triggersPaused ? AOMColor.successText : AOMColor.warningText)
@@ -298,41 +307,39 @@ struct AOMMenuBarCraftPanel: View {
                 .font(AOMFont.caption.weight(.medium))
             }
             .accessibilityElement(children: .combine)
-            Toggle("Automation engine", isOn: Binding(get: { isEngineRunning }, set: { _ in onToggleMaster() }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.regular)
-                .help(isEngineRunning ? "Pause All of MacOS" : "Resume All of MacOS")
             Spacer(minLength: 0)
-            Button(action: onArrangeIcons) {
-                Label("Arrange", systemImage: "menubar.rectangle")
-                    .font(AOMFont.callout.weight(.medium))
-                    .frame(minHeight: AOMIcon.hitArea).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Arrange menu bar icons")
-            .help("Arrange menu bar icons")
+            Button(action: onArrangeIcons) { headerButton("menubar.rectangle") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Arrange menu bar icons")
+                .help("Arrange menu bar icons")
             Menu {
                 Button("System Stats…", action: onSetupStats)
                 Button("Settings…", action: onOpenSettings)
             } label: {
-                HStack(spacing: 0) {
-                    Text("Set Up").font(AOMFont.callout.weight(.medium))
-                    Image(systemName: "ellipsis.circle")
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.textGuide)
-                        .frame(width: 26, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .contentShape(Rectangle())
+                headerButton("gearshape")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Set up the menu bar")
             .help("Choose system stats or open Settings")
+            Toggle("Automation engine", isOn: Binding(get: { isEngineRunning }, set: { _ in onToggleMaster() }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.regular)
+                .help(isEngineRunning ? "Pause All of MacOS" : "Resume All of MacOS")
         }
-        .padding(.leading, 4)
+    }
+
+    /// A round header button: one size, one fill, the glyph in ink.
+    private func headerButton(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(AOMFont.callout.weight(.semibold))
+            .foregroundStyle(AOMCraftColor.ink)
+            .frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton)
+            .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
+            .contentShape(Circle())
+            .aomCalmHover(radius: AOMMenuBarPanelStyle.headerButton / 2)
     }
 
     /// 7.24 (Ice's search panel, MBP-5): a real field — typing finds AOM's
@@ -600,9 +607,11 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMMenuBarPanelStyle.sectionGap) {
             if !liveSessions.isEmpty { liveSection }
             if !isEngineRunning { pausedLine }
-            if sound != nil || shelf != nil { nowGroup }
+            // 7.54 (Control Center): the switches first, as tiles; the sound
+            // under them; then the one-tap actions.
+            if !toggles.isEmpty || shelf != nil { toolsGroup }
+            if sound != nil { nowGroup }
             commandDeck
-            if !toggles.isEmpty { toolsGroup }
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
         }
@@ -671,92 +680,102 @@ struct AOMMenuBarCraftPanel: View {
         subtitle.isEmpty ? nil : subtitle
     }
 
-    /// A tool as one row (report §5.4: mark, name, switch): the mark runs it
-    /// (a switch turns it on or off, an action runs its first choice), the
-    /// name opens its choices, the switch is the switch.
-    private func moduleRow(_ tile: ToggleTile) -> some View {
-        HStack(spacing: 10) {
-            Button { badgeAction(tile) } label: {
-                Group {
-                    if tile.onToggle == nil {
-                        // 7.42.2 (N06): an action (Capture) has no on or off.
-                        mark(tile.symbol, glyph: AOMCraftColor.ink)
-                    } else {
-                        mark(tile.symbol, glyph: tile.isOn ? AOMColor.accent : AOMCraftColor.inkSecondary)
-                    }
-                }
-                .frame(height: AOMMenuBarPanelStyle.rowHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(tile.onToggle == nil ? (tile.primary?.title ?? tile.title)
-                  : (tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)"))
-            .accessibilityLabel(tile.onToggle == nil ? (tile.primary?.title ?? tile.title) : "\(tile.title) switch")
-            .accessibilityHidden(true)
-            .focusable(false)
+    /// 7.54 (Control Center): a tool as a tile. The round badge is the
+    /// switch — filled with the accent while the tool is on — and the name
+    /// opens its choices. An action (Capture) has no on or off: its badge
+    /// stays plain and runs its first choice.
+    private func moduleTile(_ tile: ToggleTile) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Button { badgeAction(tile) } label: { tileBadge(tile) }
+                .buttonStyle(.plain)
+                .help(tile.onToggle == nil ? (tile.primary?.title ?? tile.title)
+                      : (tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)"))
+                .accessibilityLabel(tile.onToggle == nil ? (tile.primary?.title ?? tile.title) : tile.title)
+                .accessibilityValue(tile.onToggle == nil ? Text(tile.subtitle) : Text(tile.isOn ? "On" : "Off"))
+                .accessibilityAddTraits(tile.onToggle == nil ? [] : .isToggle)
+                .focusable(false)
+                .disabled(tile.onToggle == nil && tile.menu == nil && tile.primary == nil)
             Button {
                 if tile.menu != nil { toggleMenu(openMenu == tile.id ? nil : tile.id) } else { badgeAction(tile) }
             } label: {
-                HStack(spacing: 6) {
-                    Text(tile.title)
-                        .font(AOMFont.body.weight(.medium))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let detail = Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil) {
-                        Text(detail)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(tile.primary == nil ? AOMColor.textGuide : AOMColor.warningText)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                            .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: AOMSpace.x1) {
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text(tile.title)
+                            .font(AOMFont.callout.weight(.semibold))
+                            .foregroundStyle(AOMCraftColor.ink)
+                            .lineLimit(1)
+                        if let detail = Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil) {
+                            Text(detail)
+                                .font(AOMFont.caption)
+                                .foregroundStyle(tile.primary == nil ? AOMColor.textGuide : AOMColor.warningText)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    if tile.menu != nil {
+                    Spacer(minLength: 0)
+                    if tile.pending {
+                        ProgressView().controlSize(.small).accessibilityLabel(tile.subtitle)
+                    } else if tile.menu != nil {
                         Image(systemName: "chevron.right")
                             .font(AOMFont.caption.weight(.semibold))
                             .foregroundStyle(AOMColor.textGuide)
+                            .accessibilityHidden(true)
                     }
                 }
-                .frame(minHeight: AOMMenuBarPanelStyle.rowHeight)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tile.menu != nil ? "\(tile.title) options" : tile.title)
             .accessibilityValue(Text(tile.subtitle))
-            .accessibilityHidden(tile.menu == nil && (tile.onToggle != nil || tile.primary != nil))
+            .accessibilityHidden(tile.menu == nil)
             .focusable(tile.menu != nil)
-            if let toggle = tile.onToggle {
-                Toggle(tile.title, isOn: Binding(get: { tile.isOn }, set: { _ in toggle() }))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .accessibilityValue(Text(tile.subtitle))
-                    .help(tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)")
-            } else if tile.pending {
-                ProgressView().controlSize(.small).accessibilityLabel(tile.subtitle)
-            } else if let action = tile.primary {
-                Button(action.title) { onCommand(action) }
-                    .controlSize(.small)
-                    .accessibilityLabel("\(tile.title): \(action.title)")
-            }
         }
-        .padding(.horizontal, 10)
-        .disabled(tile.onToggle == nil && tile.menu == nil && tile.primary == nil)
-        .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+        .padding(.horizontal, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.tileHeight, alignment: .leading)
     }
 
-    /// The tools, one column (report §5.4), ↑↓ and ↩ with the field empty.
+    /// The tile's badge: a circle, the accent while on.
+    private func tileBadge(_ tile: ToggleTile) -> some View {
+        let on = tile.onToggle != nil && tile.isOn
+        return Image(systemName: tile.symbol)
+            .font(AOMFont.callout.weight(.semibold))
+            .foregroundStyle(on ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
+            .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
+            .background(on ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())
+            .contentShape(Circle())
+            .aomAnimation(.quick, value: on)
+    }
+
+    /// Pure: the tiles in rows of two, a lone last tile the row's width.
+    static func tileRows(count: Int) -> [[Int]] {
+        stride(from: 0, to: max(0, count), by: 2).map { Array($0..<min($0 + 2, count)) }
+    }
+
+    /// The tools as tiles, two to a row (Control Center), the Drop Shelf
+    /// last; ↑↓ and ↩ with the field empty, in reading order.
     private var toolsGroup: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(toggles.enumerated()), id: \.element.id) { index, tile in
-                moduleRow(tile)
-                    .accessibilityAddTraits(selectedModule == index ? .isSelected : [])
-                    .id(tile.id)
-                    .background(selectedModule == index ? AOMMenuBarPanelStyle.selectionFill : .clear,
-                                in: AOMMenuBarPanelStyle.row)
-                if index < toggles.count - 1 { Divider().padding(.leading, AOMMenuBarPanelStyle.dividerInset) }
+        let count = toggles.count + (shelf == nil ? 0 : 1)
+        return VStack(spacing: AOMMenuBarPanelStyle.tileGap) {
+            ForEach(Self.tileRows(count: count), id: \.self) { row in
+                HStack(spacing: AOMMenuBarPanelStyle.tileGap) {
+                    ForEach(row, id: \.self) { index in
+                        if index < toggles.count {
+                            moduleTile(toggles[index])
+                                .background(selectedModule == index ? AOMMenuBarPanelStyle.selectionFill : AOMMenuBarPanelStyle.groupFill,
+                                            in: AOMMenuBarPanelStyle.group)
+                                .aomCalmHover(radius: AOMMenuBarPanelStyle.groupRadius)
+                                .accessibilityAddTraits(selectedModule == index ? .isSelected : [])
+                                .id(toggles[index].id)
+                        } else if let shelf {
+                            shelfRow(shelf)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
     /// What is running, first (report §5.4: the live sessions on the top
@@ -765,7 +784,13 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: 0) {
             ForEach(Array(liveSessions.enumerated()), id: \.element.id) { index, session in
                 HStack(spacing: 10) {
-                    mark(session.symbol, fill: AOMMenuBarPanelStyle.wash(session.tint), glyph: session.tint)
+                    // 7.54: a running session's mark is its status colour, filled.
+                    Image(systemName: session.symbol)
+                        .font(AOMFont.callout.weight(.semibold))
+                        .foregroundStyle(AOMMenuBarPanelStyle.onAccent)
+                        .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
+                        .background(session.tint, in: Circle())
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(session.title).font(AOMFont.body.weight(.semibold)).lineLimit(1)
                         // 7.40: Caption is 11 pt; nothing in a sentence goes below it (DESIGN.md, Type).
@@ -790,7 +815,7 @@ struct AOMMenuBarCraftPanel: View {
                 if index < liveSessions.count - 1 { Divider().padding(.leading, AOMMenuBarPanelStyle.dividerInset) }
             }
         }
-        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
+        .background(AOMMenuBarPanelStyle.wash(liveSessions.first?.tint ?? AOMColor.accent), in: AOMMenuBarPanelStyle.group)
     }
 
     /// 7.43.1: one kind of quick button (Control Center): the starts that
@@ -826,7 +851,7 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMSpace.x1) {
             HStack {
                 Text("Quick Actions")
-                    .font(AOMFont.headline)
+                    .font(AOMFont.callout.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Customize This Panel…", action: onEditMenu)
@@ -841,13 +866,16 @@ struct AOMMenuBarCraftPanel: View {
                 quickGrid.aomAnimation(.quick, value: quickExpanded)
             }
         }
+        // 7.54 (Control Center): the actions are a module like the others.
+        .padding(AOMSpace.x2)
+        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
     private var quickGrid: some View {
         let items = quickItems
         let columns = Self.quickColumns(quickPerRow)
         let layout = Self.quickShown(count: items.count, columns: columns, expanded: quickExpanded)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: columns), spacing: AOMSpace.x1) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: columns), spacing: AOMSpace.x2) {
             ForEach(items.prefix(layout.shown)) { item in
                 Button(action: item.run) { quickCell(symbol: item.symbol, title: item.title) }
                     .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius))
@@ -876,22 +904,25 @@ struct AOMMenuBarCraftPanel: View {
             .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
     }
 
-    /// Keep both live controls visible at once. The output owns the flexible
-    /// column; a long device name never squeezes the file count off the edge.
+    /// 7.54 (Control Center's Sound): the output as its own card — a title,
+    /// the device to switch, and a wide level bar. The Drop Shelf moved to
+    /// the tiles.
     private var nowGroup: some View {
-        HStack(spacing: 0) {
-            if let sound { soundRows(sound).frame(maxWidth: .infinity, alignment: .leading) }
-            if sound != nil, shelf != nil { Divider().frame(height: AOMSpace.x10) }
-            if let shelf { shelfRow(shelf).frame(width: sound == nil ? nil : 88) }
+        Group {
+            if let sound {
+                soundRows(sound)
+                    .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
+            }
         }
-        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
-    /// The output (its menu holds the devices, per-app volume and the mixer)
-    /// over its volume.
     private func soundRows(_ sound: SoundStrip) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                Text("Sound")
+                    .font(AOMFont.callout.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: AOMSpace.x1)
                 Menu {
                     ForEach(sound.devices) { device in
                         Toggle(device.name, isOn: Binding(get: { device.id == sound.currentDeviceID },
@@ -904,21 +935,19 @@ struct AOMMenuBarCraftPanel: View {
                     }
                 } label: {
                     Text(sound.deviceName)
-                        .font(AOMFont.body.weight(.medium))
-                        .lineLimit(2)
+                        .font(AOMFont.caption.weight(.medium))
+                        .lineLimit(1)
                         .truncationMode(.middle)
-                        .multilineTextAlignment(.leading)
                 }
                 .menuStyle(.borderlessButton)
-                .layoutPriority(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .help("\(sound.deviceName) · Sound output and mixer")
                 .accessibilityLabel("Sound output, \(sound.deviceName)")
-                Spacer(minLength: 0)
                 if sound.appAudioAvailable {
                     Button(action: sound.onOpenMixer) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(AOMFont.body.weight(.medium))
-                            .foregroundStyle(sound.appAudioOn ? AOMColor.accent : AOMColor.textGuide)
+                            .font(AOMFont.callout.weight(.semibold))
+                            .foregroundStyle(sound.appAudioOn ? AOMColor.accent : AOMCraftColor.ink)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
@@ -929,38 +958,31 @@ struct AOMMenuBarCraftPanel: View {
                     .help(sound.appAudioOn ? "Open Mixer · Per-app volume on" : "Open Mixer")
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(minHeight: AOMMenuBarPanelStyle.rowHeight)
-            HStack(spacing: 8) {
+            HStack(spacing: AOMSpace.x2) {
                 Button(action: sound.onToggleMute) {
                     // 7.41 (UI/UX review): the whole 24 pt square clicks, not
                     // only the glyph's pixels (a plain button took 13 × 10).
                     Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(sound.muted ? AOMColor.warning : AOMCraftColor.inkSecondary)
+                        .font(AOMFont.callout.weight(.semibold))
+                        .foregroundStyle(sound.muted ? AOMColor.warningText : AOMCraftColor.ink)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(sound.muted ? "Unmute" : "Mute")
                 if let volume = sound.volume {
-                    Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1,
-                           onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })
-                        .controlSize(.small)
-                        .accessibilityLabel("Volume")
+                    AOMPanelVolumeBar(value: volume, muted: sound.muted, onChange: sound.onVolume, onEnded: sound.onVolumeEnded)
                         .help(sound.volumeIssue ?? "Output volume")
                     Text("\(Int((volume * 100).rounded()))%")
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .font(AOMFont.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(AOMColor.textGuide)
                         .frame(width: 36, alignment: .trailing)
                 } else {
                     Text("This output sets its own volume")
-                        .font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Spacer(minLength: 0)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
             // 7.53.8 (A31, A32): a switch that didn't take, or a drag that
             // stopped, is said in the panel, not only in a tooltip.
             if let note = sound.outputNote ?? sound.volumeIssue {
@@ -969,11 +991,11 @@ struct AOMMenuBarCraftPanel: View {
                     .foregroundStyle(AOMColor.warningText)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, AOMSpace.x1)
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
     }
 
     private var clipStrip: some View {
@@ -1041,10 +1063,11 @@ struct AOMMenuBarCraftPanel: View {
     /// 7.42.2 (N07): two things, named: the window and every command.
     /// Customize sits with the quick actions; Set Up is in the header.
     private var footer: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: AOMSpace.x1) {
             Button(action: onOpenMainWindow) {
                 Label("Open All of MacOS", systemImage: "macwindow")
                     .font(AOMFont.caption.weight(.semibold))
+                    .foregroundStyle(AOMCraftColor.ink)
                     .padding(.horizontal, 10)
                     .frame(height: AOMMenuBarPanelStyle.footerHeight)
                     .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
@@ -1056,29 +1079,41 @@ struct AOMMenuBarCraftPanel: View {
             Spacer()
 
             Button { DisplayMenu.present() } label: {
-                Text("Displays")
-                    .font(AOMFont.caption.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
-                    .padding(.horizontal, 8)
-                    .frame(height: AOMMenuBarPanelStyle.footerHeight)
-                    .contentShape(Rectangle())
+                footerLink("Displays", symbol: "display")
             }
             .buttonStyle(.plain)
             .aomCalmHover(radius: AOMCraftRadius.control)
             .help("Adjust brightness, resolution and refresh rate by display")
 
             Button(action: onShowClassicMenu) {
-                Text("All Commands")
-                    .font(AOMFont.caption.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
-                    .padding(.horizontal, 8)
-                    .frame(height: AOMMenuBarPanelStyle.footerHeight)
-                    .contentShape(Rectangle())
+                HStack(spacing: AOMSpace.x1) {
+                    Image(systemName: "list.bullet").accessibilityHidden(true)
+                    Text("All Commands")
+                }
+                .font(AOMFont.caption.weight(.medium))
+                .foregroundStyle(AOMColor.textGuide)
+                .padding(.horizontal, 8)
+                .frame(height: AOMMenuBarPanelStyle.footerHeight)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .aomCalmHover(radius: AOMCraftRadius.control)
             .help("Every AOM command, and Quit")
         }
+        .padding(.top, AOMSpace.x1)
+        .overlay(alignment: .top) { Divider().offset(y: -AOMSpace.x1) }
+    }
+
+    private func footerLink(_ title: String, symbol: String) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(title)
+        }
+        .font(AOMFont.caption.weight(.medium))
+        .foregroundStyle(AOMColor.textGuide)
+        .padding(.horizontal, 8)
+        .frame(height: AOMMenuBarPanelStyle.footerHeight)
+        .contentShape(Rectangle())
     }
 
     // MARK: Tiles (MBP-3: one rule — the badge acts, the name opens)
@@ -1170,24 +1205,33 @@ struct AOMMenuBarCraftPanel: View {
         }
     }
 
-    /// 7.42.2: the Drop Shelf's count beside the sound output, opened in one click.
+    /// 7.54: the Drop Shelf as a tile among the tools — its count, opened
+    /// in one click.
     private func shelfRow(_ shelf: ShelfRow) -> some View {
         Button(action: shelf.onOpen) {
-            VStack(spacing: AOMSpace.x0_5) {
+            HStack(spacing: AOMSpace.x2) {
                 Image(systemName: shelf.count == 0 ? "tray" : "tray.full.fill")
-                    .font(AOMFont.pageTitle)
-                    .foregroundStyle(shelf.count > 0 ? AOMColor.accent : AOMColor.text)
+                    .font(AOMFont.callout.weight(.semibold))
+                    .foregroundStyle(shelf.count > 0 ? AOMColor.accent : AOMCraftColor.ink)
+                    .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
+                    .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
                     .accessibilityHidden(true)
-                Text("Drop Shelf").font(AOMFont.callout.weight(.medium))
-                Text(Self.shelfText(shelf.count))
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("Drop Shelf").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
+                    Text(Self.shelfText(shelf.count))
+                        .font(AOMFont.caption.monospacedDigit())
+                        .foregroundStyle(AOMColor.textGuide)
+                }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 60)
+            .padding(AOMSpace.x2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(minHeight: AOMMenuBarPanelStyle.tileHeight)
+            .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+        .aomCalmHover(radius: AOMMenuBarPanelStyle.groupRadius)
         .help("Open the Drop Shelf")
         .accessibilityLabel("Drop Shelf, \(Self.shelfText(shelf.count))")
         .accessibilityHint("Opens the shelf")
@@ -1204,9 +1248,9 @@ struct AOMMenuBarCraftPanel: View {
 enum AOMMenuBarPanelStyle {
     /// Groups of rows: the module list, the sound strip, recent copies, the battery.
     static let groupRadius: CGFloat = AOMRadius.card
-    static let groupFill = Color.primary.opacity(0.05)
+    static let groupFill = Color.primary.opacity(0.07)
     /// Fields and chips: the search field, the idle chips, Open All of MacOS.
-    static let controlFill = Color.primary.opacity(0.065)
+    static let controlFill = Color.primary.opacity(0.09)
     /// A row inside the panel: a live session, a quick action, a module row's hover.
     static let rowRadius: CGFloat = AOMCraftRadius.row
     /// The selected search result.
@@ -1220,12 +1264,21 @@ enum AOMMenuBarPanelStyle {
     static let sectionGap: CGFloat = 10
     static let fieldHeight: CGFloat = 36
     static let footerHeight: CGFloat = 28
-    static let commandHeight: CGFloat = 56
+    static let commandHeight: CGFloat = 64
+    /// 7.54 (Control Center): a tool tile, its round badge, the gap between
+    /// tiles, a quick action's circle, a header button and the app's mark.
+    static let tileHeight: CGFloat = 52
+    static let badge: CGFloat = 30
+    static let tileGap: CGFloat = AOMSpace.x2
+    static let quickCircle: CGFloat = 38
+    static let headerButton: CGFloat = 28
+    static let appIcon: CGFloat = 30
+    static let volumeHeight: CGFloat = 22
+    /// A glyph on the accent or a status fill.
+    static let onAccent = Color.white
     static let rowHeight: CGFloat = AOMSize.rowDetail
     static let liveRowHeight: CGFloat = 46
     static let dividerInset: CGFloat = 44
-    static let markRadius: CGFloat = AOMCraftRadius.keycap + 2
-    static var mark: RoundedRectangle { RoundedRectangle(cornerRadius: markRadius, style: .continuous) }
 
     static var group: RoundedRectangle { RoundedRectangle(cornerRadius: groupRadius, style: .continuous) }
     static var row: RoundedRectangle { RoundedRectangle(cornerRadius: rowRadius, style: .continuous) }
@@ -1245,7 +1298,8 @@ struct AOMMenuBarPanelMark: View {
             .font(AOMFont.callout.weight(.semibold))
             .foregroundStyle(glyph)
             .frame(width: AOMIcon.tileBadge, height: AOMIcon.tileBadge)
-            .background(fill, in: AOMMenuBarPanelStyle.mark)
+            // 7.54: round, as every badge in the panel is now.
+            .background(fill, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -1258,24 +1312,77 @@ struct AOMPanelCommandKey: View {
     let symbol: String
     var selected = false
 
+    /// 7.54 (Control Center): a round button over its name — the panel's
+    /// quick actions and both editors' previews draw this one shape.
     var body: some View {
         VStack(spacing: AOMSpace.x1) {
             Image(systemName: symbol)
-                .font(AOMFont.command.weight(.medium))
+                .font(AOMFont.body.weight(.semibold))
                 .symbolRenderingMode(.hierarchical)
-                .frame(height: AOMSpace.x5)
+                .foregroundStyle(selected ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
+                .frame(width: AOMMenuBarPanelStyle.quickCircle, height: AOMMenuBarPanelStyle.quickCircle)
+                .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())
                 .accessibilityHidden(true)
             Text(title)
                 .font(AOMFont.caption.weight(.medium))
+                .foregroundStyle(AOMCraftColor.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(AOMColor.text)
-        .padding(AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight)
-        .background(selected ? AOMMenuBarPanelStyle.selectionFill : AOMMenuBarPanelStyle.controlFill,
-                    in: AOMMenuBarPanelStyle.row)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight, alignment: .top)
         .contentShape(Rectangle())
+    }
+}
+
+/// 7.54 (Control Center's Sound): a wide level bar — the fill is the level,
+/// a knob at its end. A drag anywhere sets it; VoiceOver adjusts it in
+/// sixteenths, as the volume keys do.
+struct AOMPanelVolumeBar: View {
+    let value: Double
+    var muted = false
+    let onChange: (Double) -> Void
+    var onEnded: () -> Void = {}
+
+    static func level(at x: CGFloat, width: CGFloat) -> Double {
+        guard width > 0 else { return 0 }
+        return Double(min(1, max(0, x / width)))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = geometry.size.height
+            let width = geometry.size.width
+            let fill = max(height, width * CGFloat(min(1, max(0, value))))
+            ZStack(alignment: .leading) {
+                Capsule().fill(AOMMenuBarPanelStyle.controlFill)
+                Capsule()
+                    .fill(muted ? AOMColor.textGuide : AOMColor.accent)
+                    .frame(width: fill)
+                Circle()
+                    .fill(AOMMenuBarPanelStyle.onAccent)
+                    .shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
+                    .padding(AOMSpace.x0_5)
+                    .frame(width: height, height: height)
+                    .offset(x: fill - height)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in onChange(Self.level(at: drag.location.x, width: width)) }
+                .onEnded { _ in onEnded() })
+        }
+        .frame(height: AOMMenuBarPanelStyle.volumeHeight)
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int((value * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onChange(min(1, value + 1.0 / 16))
+            case .decrement: onChange(max(0, value - 1.0 / 16))
+            @unknown default: break
+            }
+            onEnded()
+        }
     }
 }

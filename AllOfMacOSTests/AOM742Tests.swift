@@ -67,9 +67,11 @@ final class AOM742Tests: XCTestCase {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         XCTAssertTrue(panel.contains("@State private var selectedModule: Int?"))
         XCTAssertTrue(panel.contains("selectedModule == index ? AOMMenuBarPanelStyle.selectionFill"), "the selected row is drawn")
-        // 7.43.1: a tool's state is its switch (report §5.4), its mark in the accent while on.
-        XCTAssertTrue(panel.contains("mark(tile.symbol, glyph: tile.isOn ? AOMColor.accent : AOMCraftColor.inkSecondary)"))
-        XCTAssertTrue(panel.contains(".toggleStyle(.switch)\n                    .controlSize(.mini)"))
+        // 7.54 (Control Center): a tool's badge is its switch, filled with the accent while on,
+        // and VoiceOver reads it as a switch.
+        XCTAssertTrue(panel.contains(".background(on ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())"))
+        XCTAssertTrue(panel.contains(".accessibilityAddTraits(tile.onToggle == nil ? [] : .isToggle)"))
+        XCTAssertTrue(panel.contains(".accessibilityValue(tile.onToggle == nil ? Text(tile.subtitle) : Text(tile.isOn ? \"On\" : \"Off\"))"))
         XCTAssertTrue(panel.contains(".help(\"Close \\(tile.title) choices\")"))
     }
 

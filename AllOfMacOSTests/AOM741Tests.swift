@@ -99,15 +99,15 @@ final class AOM741Tests: XCTestCase {
         XCTAssertTrue(info.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)"))
         XCTAssertGreaterThanOrEqual(AOMIcon.hitArea, 20, "the HIG's smallest macOS control")
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)\n                        .contentShape(Rectangle())"),
-                      "the mute button")
-        // 7.42.2: the footer's icon buttons became the header's … menu; its 26 × 24 frame is the target.
-        XCTAssertTrue(panel.contains("Image(systemName: \"ellipsis.circle\")"))
+        let squashed = panel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(squashed.contains("Button(action: sound.onToggleMute) {"), "the mute button")
+        XCTAssertTrue(squashed.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea) .contentShape(Rectangle())"))
+        // 7.54: Arrange and Set Up are round header buttons, the whole circle the target.
         let menu = panel.components(separatedBy: "Button(\"Settings…\", action: onOpenSettings)").last ?? ""
         let label = menu.components(separatedBy: ".menuStyle(").first ?? ""
-        XCTAssertTrue(label.contains("Text(\"Set Up\")"))
-        XCTAssertTrue(label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            .contains(".frame(width: 26, height: 24) .contentShape(Rectangle())"))
+        XCTAssertTrue(label.contains("headerButton(\"gearshape\")"))
+        XCTAssertTrue(squashed.contains(".frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton) .background(AOMMenuBarPanelStyle.controlFill, in: Circle()) .contentShape(Circle())"))
+        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.headerButton, AOMIcon.hitArea)
     }
 
     // MARK: Menu Bar (M1)

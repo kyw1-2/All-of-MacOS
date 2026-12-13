@@ -104,7 +104,8 @@ final class AOM7422Tests: XCTestCase {
 
     func testAnActionTileIsNotDrawnAsAnOffSwitch() throws {
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains("if tile.onToggle == nil {\n                        // 7.42.2 (N06)"))
+        // 7.54: an action (Capture) has no on or off, so its badge is never filled.
+        XCTAssertTrue(panel.contains("let on = tile.onToggle != nil && tile.isOn"))
         XCTAssertEqual(AOMMenuBarCraftPanel.shelfText(0), "Empty")
         XCTAssertEqual(AOMMenuBarCraftPanel.shelfText(3), "3 items")
     }

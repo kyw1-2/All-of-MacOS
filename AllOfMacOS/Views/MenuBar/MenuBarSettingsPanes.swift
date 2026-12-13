@@ -644,7 +644,7 @@ struct MenuBarAOMMenuPane: View {
                 .accessibilityLabel("Quick actions preview")
             }
             let extra = plan.ids.count - plan.visibleCount
-            Text(extra > 0 ? "\(extra) more in More · Shelf stays beside Sound" : "Shelf stays beside Sound")
+            Text(extra > 0 ? "\(extra) more in More · Drop Shelf is a tool tile" : "Drop Shelf is a tool tile")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
