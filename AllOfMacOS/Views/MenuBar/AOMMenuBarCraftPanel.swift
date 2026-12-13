@@ -960,6 +960,7 @@ struct AOMMenuBarCraftPanel: View {
                 }
             }
             .padding(.horizontal, 10)
+            .padding(.bottom, 6)
             // 7.53.8 (A31, A32): a switch that didn't take, or a drag that
             // stopped, is said in the panel, not only in a tooltip.
             if let note = sound.outputNote ?? sound.volumeIssue {
@@ -972,7 +973,6 @@ struct AOMMenuBarCraftPanel: View {
                     .padding(.bottom, AOMSpace.x1)
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            .padding(.bottom, 6)
         }
     }
 
