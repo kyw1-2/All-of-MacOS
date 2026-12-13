@@ -20,6 +20,13 @@ final class MediaConvertModel: ObservableObject {
     @Published var presetID = ""
     @Published var running = false
     private var task: Task<Void, Never>?
+    /// 7.53.7 (A37): which run is current. A stopped run that finishes its
+    /// last file late doesn't end the run started after it.
+    private var runID = UUID()
+    /// The converter; tests pass a stand-in.
+    var convert: (URL, MediaConverter.Preset, @escaping @Sendable (Double) -> Void) async throws -> URL = {
+        try await MediaConverter.convert($0, preset: $1, progress: $2)
+    }
 
     /// The kind every file shares (presets differ per kind), or nil when mixed.
     var kind: MediaConverter.Kind? {
@@ -37,35 +44,69 @@ final class MediaConvertModel: ObservableObject {
         if !presets.contains(where: { $0.id == presetID }) { presetID = presets.first?.id ?? "" }
     }
 
-    func start() {
+    /// 7.53.7 (A38): the files a run takes — new ones, or with `retryFailed`
+    /// only the ones that failed. A new run doesn't quietly retry failures.
+    static func runIDs(_ jobs: [Job], retryFailed: Bool) -> [UUID] {
+        jobs.filter { $0.output == nil && $0.failed == retryFailed }.map(\.id)
+    }
+
+    var failedCount: Int { jobs.filter(\.failed).count }
+
+    /// 7.53.7 (A37): the list can't be cleared under a running conversion.
+    func clear() {
+        guard !running else { return }
+        jobs = []
+    }
+
+    func start(retryFailed: Bool = false) {
         guard let preset = presets.first(where: { $0.id == presetID }), !running else { return }
+        let ids = Self.runIDs(jobs, retryFailed: retryFailed)
+        guard !ids.isEmpty else { return }
+        if retryFailed {
+            for index in jobs.indices where ids.contains(jobs[index].id) {
+                jobs[index].failed = false
+                jobs[index].result = nil
+                jobs[index].progress = 0
+            }
+        }
         running = true
+        let run = UUID()
+        runID = run
         task = Task { [weak self] in
-            guard let self else { return }
-            for index in self.jobs.indices where self.jobs[index].output == nil {
+            // 7.53.7 (A37): each result goes to its file by ID, never to an
+            // index that may name another file by then.
+            for id in ids {
                 if Task.isCancelled { break }
-                let source = self.jobs[index].source
+                guard let self, let source = self.jobs.first(where: { $0.id == id })?.source else { continue }
                 do {
-                    let output = try await MediaConverter.convert(source, preset: preset) { [self] value in
-                        Task { @MainActor [weak self] in
-                            guard let self, self.jobs.indices.contains(index) else { return }
-                            self.jobs[index].progress = value
-                        }
+                    let output = try await self.convert(source, preset) { value in
+                        Task { @MainActor [weak self] in self?.update(id) { $0.progress = value } }
                     }
-                    self.jobs[index].output = output
-                    self.jobs[index].progress = 1
                     let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-                    self.jobs[index].result = "\(output.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
+                    self.update(id) {
+                        $0.output = output
+                        $0.progress = 1
+                        $0.result = "\(output.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
+                    }
                 } catch {
-                    self.jobs[index].failed = true
-                    self.jobs[index].result = error.localizedDescription
+                    self.update(id) {
+                        $0.failed = true
+                        $0.result = error.localizedDescription
+                    }
                 }
             }
+            guard let self, self.runID == run else { return }
             self.running = false
+            self.task = nil
         }
     }
 
-    func stop() { task?.cancel(); task = nil; running = false }
+    private func update(_ id: UUID, _ change: (inout Job) -> Void) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        change(&jobs[index])
+    }
+
+    func stop() { task?.cancel(); task = nil; runID = UUID(); running = false }
 }
 
 struct MediaConvertView: View {
@@ -76,7 +117,7 @@ struct MediaConvertView: View {
                         help: "Copies go next to the originals, which stay as they are. GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.",
                         helpTopic: "Convert Media", showsStatus: !model.jobs.isEmpty) {
             Button("Add…") { addFiles() }
-            Button("Clear") { model.jobs = [] }.disabled(model.jobs.isEmpty || model.running)
+            Button("Clear") { model.clear() }.disabled(model.jobs.isEmpty || model.running)
             Spacer(minLength: AOMSpace.x2)
             Picker("Convert to", selection: $model.presetID) {
                 ForEach(model.presets) { Text($0.title).tag($0.id) }
@@ -87,6 +128,13 @@ struct MediaConvertView: View {
             if model.running {
                 Button("Stop") { model.stop() }
             } else {
+                // 7.53.7 (A38): failures are tried again on purpose, not
+                // left behind a Convert button that can't be pressed.
+                if failed > 0 {
+                    Button("Retry \(failed) Failed") { model.start(retryFailed: true) }
+                        .disabled(model.presets.isEmpty)
+                        .help("Converts the files that failed again")
+                }
                 Button("Convert") { model.start() }
                     .buttonStyle(AOMPrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
@@ -96,7 +144,7 @@ struct MediaConvertView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if model.kind == nil, !model.jobs.isEmpty {
                     AOMNotice(.warning, "One kind at a time", detail: "Videos, sounds and images have different formats.") {
-                        Button("Clear") { model.jobs = [] }
+                        Button("Clear") { model.clear() }.disabled(model.running)
                     }
                 }
                 AOMToolListCard("Files", detail: model.jobs.isEmpty ? nil : "\(model.jobs.count)", isEmpty: model.jobs.isEmpty) {

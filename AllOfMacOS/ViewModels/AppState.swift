@@ -75,6 +75,12 @@ class AppState: ObservableObject {
         currentPreset.automaticSnapProfiles ? DisplayTopology.matching(currentPreset.snapProfiles, ids: displayIDs) : nil
     }
     var effectiveSnapZones: [CustomSnapZone] { activeSnapProfile?.zones ?? currentPreset.customSnapZones }
+    /// 7.53.7 (A02): Drag to Snap works only with its switch on, a layout
+    /// enabled and the monitor listening; Workspace and the menu bar panel
+    /// read this instead of the switch alone.
+    var snapIsWorking: Bool {
+        globalEnabled && currentPreset.snappingEnabled && snapMonitoring && effectiveSnapZones.contains(where: \.isEnabled)
+    }
     var snapStatus: String {
         // 7.32.3 (design systems for agents: no "Word — fragment" labels or
         // middle-dot meta strings): each state is one plain phrase.

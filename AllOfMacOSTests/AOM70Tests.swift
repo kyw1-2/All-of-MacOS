@@ -278,7 +278,12 @@ final class AOM70AutomationTests: XCTestCase {
         XCTAssertTrue(steps[1].isBranchContainer)
         XCTAssertEqual(steps[1].thenChildren.map(\.index), [3])
         XCTAssertEqual(steps[1].elseChildren.map(\.index), [4])
-        XCTAssertEqual(steps[0].runStatus, .succeeded)
+        // 7.53.7 (A25): the run proves only the whole run's result; no step
+        // (and neither branch of the If) is marked as having succeeded.
+        XCTAssertEqual(steps[0].runStatus, .idle)
+        XCTAssertEqual(steps[1].thenChildren[0].runStatus, .idle)
+        XCTAssertEqual(steps[1].elseChildren[0].runStatus, .idle)
+        XCTAssertEqual(ModernGesturesWorkspace.recipeRunSummary(.succeeded(Date())), "Last run finished")
         XCTAssertEqual(steps[2].runStatus, .idle, "a step that is off didn't run")
         XCTAssertEqual(steps[2].subtitle, "Off")
     }

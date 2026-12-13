@@ -21,7 +21,16 @@ final class CaptureHistoryEntry: Identifiable {
     let capturedAt: Date
     let windowTitle: String?
     /// The file on disk, once one has been written. Nil until then.
-    var fileURL: URL?
+    /// 7.53.7 (A22): setting it records which file that is.
+    var fileURL: URL? {
+        didSet {
+            fileIdentity = fileURL.flatMap { Self.facts($0.path)?.identity }
+            cachedCopy = nil
+        }
+    }
+    /// The saved file's device and inode when it was saved, so a different
+    /// file put at the same path isn't taken for the copy.
+    private(set) var fileIdentity: String?
     var isPinned: Bool = false
 
     /// 7.53.6 (Astra 7.53.5 review): a saved capture whose file was deleted
@@ -34,11 +43,65 @@ final class CaptureHistoryEntry: Identifiable {
         case missing
         /// Never saved to a file.
         case unsaved
+        /// 7.53.7 (A22): something is at the path but it can't be shown to be
+        /// the saved copy — another file put there, an empty file, a folder,
+        /// or a disk that isn't connected. Treated like the last copy.
+        case unverified
     }
 
-    var savedCopy: SavedCopy { Self.savedCopy(fileURL, exists: { FileManager.default.fileExists(atPath: $0) }) }
+    /// 7.53.7 (A23): the state as of the current generation. Lists and
+    /// badges read this, so drawing doesn't stat every file each frame; the
+    /// generation moves when AOM comes back to the front (a file may have
+    /// been deleted in Finder meanwhile); a new file association resets it.
+    var savedCopy: SavedCopy {
+        if let cachedCopy, cachedCopy.generation == Self.copyGeneration { return cachedCopy.value }
+        return currentSavedCopy
+    }
 
-    /// Pure, for tests: the state of `file`.
+    /// Read from disk now (a removal being confirmed), and remembered.
+    var currentSavedCopy: SavedCopy {
+        let value = Self.savedCopy(fileURL, recorded: fileIdentity, facts: Self.facts, volumeMounted: Self.volumeIsMounted)
+        cachedCopy = (Self.copyGeneration, value)
+        return value
+    }
+
+    private var cachedCopy: (generation: Int, value: SavedCopy)?
+    /// Bumped by `CaptureHistory` on activation (main thread only).
+    static var copyGeneration = 0
+
+    /// What lstat says about a path: device and inode, a plain file, its size.
+    struct FileFacts: Equatable {
+        var identity: String
+        var isRegularFile: Bool
+        var size: Int64
+    }
+
+    static func facts(_ path: String) -> FileFacts? {
+        var status = stat()
+        guard lstat(path, &status) == 0 else { return nil }
+        return FileFacts(identity: "\(status.st_dev):\(status.st_ino)",
+                         isRegularFile: status.st_mode & S_IFMT == S_IFREG, size: Int64(status.st_size))
+    }
+
+    /// A path on /Volumes/<name> is unknowable while that disk is away.
+    static func volumeIsMounted(_ path: String) -> Bool {
+        let parts = (path as NSString).pathComponents
+        guard parts.count > 2, parts[1] == "Volumes" else { return true }
+        return FileManager.default.fileExists(atPath: "/Volumes/" + parts[2])
+    }
+
+    /// Pure: the copy's state from the path, the identity recorded at save
+    /// (nil for captures saved before 7.53.7) and what is there now.
+    static func savedCopy(_ file: URL?, recorded: String?, facts: (String) -> FileFacts?,
+                          volumeMounted: (String) -> Bool = { _ in true }) -> SavedCopy {
+        guard let file else { return .unsaved }
+        guard let now = facts(file.path) else { return volumeMounted(file.path) ? .missing : .unverified }
+        guard now.isRegularFile, now.size > 0 else { return .unverified }
+        if let recorded, recorded != now.identity { return .unverified }
+        return .external
+    }
+
+    /// 7.53.6 form, kept for callers that only know whether the path exists.
     static func savedCopy(_ file: URL?, exists: (String) -> Bool) -> SavedCopy {
         guard let file else { return .unsaved }
         return exists(file.path) ? .external : .missing
@@ -257,6 +320,7 @@ final class CaptureHistoryEntry: Identifiable {
         self.capturedAt = capturedAt
         self.windowTitle = windowTitle
         self.fileURL = fileURL
+        self.fileIdentity = fileURL.flatMap { Self.facts($0.path)?.identity }
         self.scale = scale
         self.pixelWidth = image.width
         self.pixelHeight = image.height
@@ -270,12 +334,15 @@ final class CaptureHistoryEntry: Identifiable {
     /// which is what keeps startup from loading the whole history into RAM.
     init(id: UUID, kind: CaptureKind, capturedAt: Date, windowTitle: String?,
          fileURL: URL?, pointSize: CGSize, scale: CGFloat,
-         pixelWidth: Int, pixelHeight: Int, cacheURL: URL) {
+         pixelWidth: Int, pixelHeight: Int, cacheURL: URL, fileIdentity: String? = nil) {
         self.id = id
         self.kind = kind
         self.capturedAt = capturedAt
         self.windowTitle = windowTitle
         self.fileURL = fileURL
+        // 7.53.7 (A22): the identity saved with the index; none for older
+        // records, which are then trusted as they are.
+        self.fileIdentity = fileIdentity
         self.scale = scale
         self.pointSize = pointSize
         self.pixelWidth = pixelWidth
@@ -382,6 +449,8 @@ final class CaptureHistory: ObservableObject {
         let capturedAt: Date
         let windowTitle: String?
         let externalFilePath: String?
+        /// 7.53.7 (A22): device and inode of that file when it was saved.
+        var externalFileID: String? = nil
         let scale: Double
         let width: Double
         let height: Double
@@ -395,6 +464,21 @@ final class CaptureHistory: ObservableObject {
         self.residentByteBudget = max(0, residentByteBudget)
         load()
         removeOrphanedImages()
+        // 7.53.7 (A23): a saved file deleted in Finder while AOM was in the
+        // background shows as missing as soon as AOM is in front again.
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshCopies() }
+        }
+    }
+
+    private var activationObserver: NSObjectProtocol?
+
+    /// Saved copies are read again on their next use; views redraw.
+    func refreshCopies() {
+        CaptureHistoryEntry.copyGeneration &+= 1
+        objectWillChange.send()
     }
 
     /// 7.27: managed PNGs the manifest no longer lists (left by a crash
@@ -500,7 +584,7 @@ final class CaptureHistory: ObservableObject {
                 scale: scale,
                 pixelWidth: size.pixelWidth,
                 pixelHeight: size.pixelHeight,
-                cacheURL: imageFile)
+                cacheURL: imageFile, fileIdentity: record.externalFileID)
             entry.isPinned = record.isPinned ?? false
             entry.onResidencyChange = residencyChangeHandler()
             entries.append(entry)
@@ -584,6 +668,7 @@ final class CaptureHistory: ObservableObject {
         let records: [Record] = entries.map { entry in
             Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
                    windowTitle: entry.windowTitle, externalFilePath: entry.fileURL?.path,
+                   externalFileID: entry.fileIdentity,
                    scale: Double(entry.scale),
                    width: Double(entry.pointSize.width), height: Double(entry.pointSize.height),
                    isPinned: entry.isPinned)

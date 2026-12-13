@@ -150,6 +150,8 @@ struct WorkspaceCaptureSummary: Equatable {
 /// the countdown is kept in whole minutes, as the notice says it.
 struct WorkspaceStoreStatus: Equatable {
     var clipboardPaused = false
+    /// 7.53.7 (A01): Settings › Clipboard History; off collects nothing.
+    var clipboardEnabled = true
     var clipboardPauseMinutes = 0
     var clipboardLoading = false
     var clipboardStorage: ClipboardStore.StorageStatus = .ok
@@ -160,7 +162,8 @@ struct WorkspaceStoreStatus: Equatable {
 
     @MainActor
     static func read(_ clipboard: ClipboardStore, _ recorder: ScreenRecordingService) -> Self {
-        Self(clipboardPaused: clipboard.paused, clipboardPauseMinutes: minutes(clipboard.pauseRemainingSeconds),
+        Self(clipboardPaused: clipboard.paused, clipboardEnabled: clipboard.settings.enabled,
+             clipboardPauseMinutes: minutes(clipboard.pauseRemainingSeconds),
              clipboardLoading: clipboard.isLoading, clipboardStorage: clipboard.storageStatus,
              recording: recorder.isRecording, recordingPaused: recorder.isPaused)
     }

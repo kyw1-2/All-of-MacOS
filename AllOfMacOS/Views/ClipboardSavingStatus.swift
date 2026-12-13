@@ -7,6 +7,9 @@ import Foundation
 /// are not written).
 enum ClipboardSavingStatus: Equatable {
     case pausedWithAOM
+    /// 7.53.7 (A01): Clipboard History is turned off in its settings —
+    /// nothing is collected, whatever the pause says. Only Settings turns it on.
+    case historyOff
     case paused(resumesSoon: Bool)
     /// Copies are kept in memory only until the Keychain opens.
     case locked
@@ -15,9 +18,10 @@ enum ClipboardSavingStatus: Equatable {
     case loading
     case saving
 
-    static func resolve(engineOn: Bool, paused: Bool, resumesSoon: Bool, loading: Bool,
+    static func resolve(engineOn: Bool, enabled: Bool = true, paused: Bool, resumesSoon: Bool, loading: Bool,
                         storage: ClipboardStore.StorageStatus) -> ClipboardSavingStatus {
         if !engineOn { return .pausedWithAOM }
+        if !enabled { return .historyOff }
         switch storage {
         case .transientFailure: return .locked
         case .unreadableArchive: return .unreadable
@@ -30,7 +34,8 @@ enum ClipboardSavingStatus: Equatable {
     @MainActor
     static func current(engineOn: Bool) -> ClipboardSavingStatus {
         let store = ClipboardStore.shared
-        return resolve(engineOn: engineOn, paused: store.paused, resumesSoon: store.pauseRemainingSeconds > 0,
+        return resolve(engineOn: engineOn, enabled: store.settings.enabled, paused: store.paused,
+                       resumesSoon: store.pauseRemainingSeconds > 0,
                        loading: store.isLoading, storage: store.storageStatus)
     }
 
@@ -41,6 +46,7 @@ enum ClipboardSavingStatus: Equatable {
     var tileStatus: String {
         switch self {
         case .pausedWithAOM: return "Paused with AOM"
+        case .historyOff: return "History off"
         case .paused(let soon): return soon ? "Paused, resumes soon" : "Paused"
         case .locked: return "Locked, Try Again"
         case .unreadable: return "Not saving, history can't be read"
@@ -54,7 +60,7 @@ enum ClipboardSavingStatus: Equatable {
         switch self {
         case .saving: return nil
         case .locked, .unreadable: return .warning
-        case .pausedWithAOM, .paused, .loading: return .neutral
+        case .pausedWithAOM, .historyOff, .paused, .loading: return .neutral
         }
     }
 }

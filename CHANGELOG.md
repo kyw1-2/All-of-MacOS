@@ -1,3 +1,12 @@
+## [7.53.7] - 2026-12-13 — "On" means it works, and Replace checks again before the Trash
+
+- Workspace and the menu bar panel: Clipboard History that is off in Settings shows "History off", with a Settings button, and isn't counted as on. Drag to Snap counts as on only when a snap area is enabled and AOM is listening. Otherwise it says "No area enabled" or "Not listening".
+- Files: Replace checks the item in the destination again just before moving it to the Trash. If it changed while the new copy was being prepared, nothing is replaced. A file put in a source's place after you chose it is no longer moved or copied, and Try Again uses it as it is now. If a prepared item can't be put back, the row says where it was kept and offers Show in Finder.
+- Capture: a saved file counts only if it is the same file that was saved. A different file under the same name, an empty file, a folder, or a disk that isn't connected shows "Check file", and removing the capture warns that it may be the last copy. Saved-file states are read again when AOM comes to the front.
+- Automation: the recipe shows the steps inside Repeat, Cycle and Toggle On/Off, as well as If and Group. The last run's result appears once, for the whole run, instead of a tick on every step, including the If branch that didn't run.
+- Menu bar volume: a drag stays on the output it started on. If another output becomes current mid-drag (AirPods connecting), the drag stops instead of changing the new output's volume.
+- Convert Media: Clear can't empty the list while files convert, and each result goes to its own file even if the list changed. Files that failed get a "Retry N Failed" button, and Convert no longer retries them along with new files.
+
 ## [7.53.6] - 2026-12-13 — Approvals run only what they showed, and nothing claims success early
 
 - Folder Rules: the approval card lists every step the rule will take, not only the first one that asks. A rule with more than one step that can't be taken back asks to run all of them. If the rule is edited while its question waits, the question is withdrawn and asked again with the new steps; an old card can no longer approve the edited rule.

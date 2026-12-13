@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Combine
+import CoreAudio
 import SwiftUI
 
 // AOM 6.0 menu bar panel. A click on AOM's menu bar icon used to open a
@@ -30,6 +31,9 @@ struct AOMMenuBarPanelActions {
 final class AOMMenuBarPanelModel: ObservableObject {
     @Published var engineOn = true
     @Published var snapping = false
+    /// 7.53.7 (A02): enabled snap areas and whether the monitor listens.
+    @Published var snapAreas = 1
+    @Published var snapListening = true
     @Published var appAudio = false
     @Published var keepAwake = false
     @Published var hud = true
@@ -57,6 +61,10 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var outputs: [AOMMenuBarCraftPanel.SoundStrip.Device] = []
     @Published var volume: Double?
     @Published var muted = false
+    /// 7.53.7 (A31): the output a drag started on. A drag never moves to
+    /// another output that became current mid-drag (AirPods connecting).
+    private var volumeDragUID: String?
+    @Published var volumeIssue: String?
     private var outputDevices: [AudioOutputDevice] = []
     let appState: AppState?
 
@@ -97,6 +105,8 @@ final class AOMMenuBarPanelModel: ObservableObject {
         #endif
         set(\.engineOn, appState?.globalEnabled ?? true)
         set(\.snapping, appState?.currentPreset.snappingEnabled ?? false)
+        set(\.snapAreas, appState?.effectiveSnapZones.filter(\.isEnabled).count ?? 0)
+        set(\.snapListening, appState?.snapMonitoring ?? false)
         // 7.23 (the 7.22 open item): items set to expire within the hour.
         set(\.clipboardExpiring, ClipboardStore.shared.expiringSoonCount(within: 3_600))
         set(\.accessibilityTrusted, AXIsProcessTrusted())
@@ -144,10 +154,36 @@ final class AOMMenuBarPanelModel: ObservableObject {
     /// Writes the volume straight to the output (the keys' path), so the
     /// slider follows the pointer; outputs without one keep theirs.
     func setVolume(_ level: Double) {
+        let uid = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
+        switch Self.volumeDrag(pinned: volumeDragUID, current: uid) {
+        case .stop:
+            if volumeIssue == nil {
+                volumeIssue = "The output changed. Release the slider and try again."
+                refreshSound()
+            }
+            return
+        case .write(let pin):
+            volumeDragUID = pin
+        }
         if ContinuousTargetIO.setSystemVolume(level) {
             set(\.volume, level)
             if level > 0 { set(\.muted, false) }
         }
+    }
+
+    func endVolumeDrag() {
+        volumeDragUID = nil
+        if volumeIssue != nil { volumeIssue = nil; refreshSound() }
+    }
+
+    enum VolumeDrag: Equatable { case write(pin: String), stop }
+
+    /// Pure (A31): the first input pins the current output; later inputs
+    /// write only while that same output is current.
+    static func volumeDrag(pinned: String?, current: String?) -> VolumeDrag {
+        guard let current, !current.isEmpty else { return .stop }
+        guard let pinned else { return .write(pin: current) }
+        return pinned == current ? .write(pin: pinned) : .stop
     }
 
     func toggleMute() {
@@ -353,7 +389,9 @@ struct AOMMenuBarPanel: View {
                      onOpenMixer: {
                          actions.close()
                          DispatchQueue.main.async { AppDelegate.current?.appState?.selectedMainTab = .audio; AppDelegate.current?.showMainWindow() }
-                     })
+                     },
+                     onVolumeEnded: model.endVolumeDrag,
+                     volumeIssue: model.volumeIssue)
     }
 
     /// 7.24 (Paste): the last three copies; a click pastes into the app in
@@ -453,7 +491,8 @@ struct AOMMenuBarPanel: View {
         } else {
             toggle = nil
         }
-        let detail = AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping)
+        let detail = AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping,
+                                            areas: model.snapAreas, listening: model.snapListening)
         return AOMMenuBarCraftPanel.ToggleTile(
             id: "snap", title: "Drag to Snap", subtitle: detail,
             symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue,
@@ -466,7 +505,8 @@ struct AOMMenuBarPanel: View {
             return .init(status: .unreadable, enabled: true, loading: false, expiring: 0)
         }
         #endif
-        let status = ClipboardSavingStatus.resolve(engineOn: model.engineOn, paused: clipboard.paused,
+        let status = ClipboardSavingStatus.resolve(engineOn: model.engineOn, enabled: clipboard.settings.enabled,
+                                                   paused: clipboard.paused,
             resumesSoon: clipboard.pauseRemainingSeconds > 0, loading: clipboard.isLoading, storage: clipboard.storageStatus)
         return .init(status: status, enabled: clipboard.settings.enabled,
                      loading: clipboard.isLoading, expiring: model.clipboardExpiring)
@@ -547,10 +587,13 @@ struct AOMMenuBarPanel: View {
 /// three things holds it — getting ready, running, or waiting for a
 /// permission — in different words, never one shared "Off".
 enum AOMPanelTileState {
-    static func snap(engineOn: Bool, trusted: Bool, on: Bool) -> String {
+    static func snap(engineOn: Bool, trusted: Bool, on: Bool, areas: Int = 1, listening: Bool = true) -> String {
         if !trusted { return "Needs Accessibility" }
         if !engineOn { return "AOM paused" }
-        return on ? "On" : "Off"
+        guard on else { return "Off" }
+        // 7.53.7 (A02): on, but nothing to snap to, or nobody listening.
+        if areas == 0 { return "No area enabled" }
+        return listening ? "On" : "Not listening"
     }
 
     static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int, engineOn: Bool = true) -> String {
@@ -582,6 +625,9 @@ struct AOMPanelClipboardState: Equatable {
         case .pausedWithAOM:
             control = .pausedWithAOM
             detail = status.tileStatus
+        case .historyOff:
+            control = .settings
+            detail = "History off"
         case .unreadable:
             control = .settings
             detail = "History unreadable"

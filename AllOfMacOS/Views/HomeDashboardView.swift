@@ -780,13 +780,16 @@ struct AOMHomeView: View {
         case .tiling:
             let zones = appState.effectiveSnapZones.filter(\.isEnabled).count
             let drag = appState.currentPreset.snappingEnabled
-            let dragState = drag ? "Drag on" : "Drag off"
+            // 7.53.7 (A02): "on" only when it can snap — a layout enabled and
+            // the monitor listening, not the switch alone.
+            let dragState = !drag ? "Drag off" : zones == 0 ? "Drag on, no area enabled"
+                : appState.snapIsWorking ? "Drag on" : "Drag not listening"
             let swipeState = titleBarSnapOn ? "swipes on" : "swipes off"
             AOMModuleTile(.tiling,
                           metric: "\(zones)", unit: Self.plural(zones, "snap area"),
                           status: globalPaused ? "Paused" : dragState + " · " + swipeState,
-                          statusTone: globalPaused ? .neutral : nil,
-                          active: !globalPaused && drag,
+                          statusTone: globalPaused ? .neutral : drag && !appState.snapIsWorking ? .warning : nil,
+                          active: appState.snapIsWorking,
                           menuButton: true,
                           open: { appState.selectedMainTab = .snapping }) {
                 Toggle("Drag to Snap", isOn: Binding(get: { appState.currentPreset.snappingEnabled },
@@ -847,7 +850,8 @@ struct AOMHomeView: View {
             let clipStatus = storeStatus.value
             // 7.40.2: the line says whether copies are saved: AOM paused and
             // a locked Keychain stop saving too, not only Clipboard's pause.
-            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, paused: clipStatus.clipboardPaused,
+            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, enabled: clipStatus.clipboardEnabled,
+                                                            paused: clipStatus.clipboardPaused,
                                                             resumesSoon: clipStatus.clipboardPauseMinutes > 0,
                                                             loading: clipStatus.clipboardLoading, storage: clipStatus.clipboardStorage)
             let saving = savingStatus.isSaving
@@ -926,6 +930,11 @@ struct AOMHomeView: View {
             Button("Review…") { appState.selectedMainTab = .clipboard }
                 .buttonStyle(AOMSoftButtonStyle())
                 .help("Review storage recovery in Clipboard")
+        case .historyOff:
+            // 7.53.7 (A01): turned off in Settings; only Settings turns it on.
+            Button("Settings…") { AOMModuleSwitches.openSettings(.clipboard) }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Clipboard History is off in Settings")
         default:
             HStack(spacing: AOMSpace.x1) {
                 if status == .loading { clipboardProgress }
@@ -1310,9 +1319,10 @@ struct AOMHomeView: View {
         let enabled = appState.globalEnabled
         var count = 0
         if enabled && triggers.contains(where: \.isEnabled) { count += 1 }
-        if enabled && (appState.currentPreset.snappingEnabled || titleBarSnapOn) { count += 1 }
+        // 7.53.7 (A02): a switch with no area or no monitor isn't running.
+        if enabled && (appState.snapIsWorking || titleBarSnapOn) { count += 1 }
         if permissions.first(where: { $0.0 == .screenRecording })?.1 == .granted { count += 1 }
-        if enabled && !storeStatus.value.clipboardPaused { count += 1 }
+        if enabled && storeStatus.value.clipboardEnabled && !storeStatus.value.clipboardPaused { count += 1 }
         if audio.soundEnabled { count += 1 }
         count += 1 // System Tools are always available.
         return count

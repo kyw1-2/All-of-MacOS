@@ -1303,7 +1303,8 @@ struct ModernGesturesWorkspace: View {
                     onAddStep: { addAction(for: id) },
                     onRecord: { recordSteps(for: id) },
                     scrolls: false,
-                    canRun: canRun && !trigger.actions.isEmpty)
+                    canRun: canRun && !trigger.actions.isEmpty,
+                    runSummary: Self.recipeRunSummary(runState))
             } else {
                 VStack(spacing: AOMSpace.x2) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -1352,33 +1353,57 @@ struct ModernGesturesWorkspace: View {
         return chips
     }
 
-    /// Pure: the steps as the recipe's cards, branches nested, numbered in
-    /// order, the last run's result on every enabled card.
+    /// Pure: the steps as the recipe's cards, every container's steps nested
+    /// (7.53.7, A26: Repeat, Cycle and Toggle as well as If and Group, from
+    /// the same tree the Steps list uses), numbered in order.
+    ///
+    /// 7.53.7 (A25): a run reports one result for the whole automation, not
+    /// which steps ran — an If runs one list, a failure stops the rest. So
+    /// no step claims a result it can't prove: the cards keep their numbers
+    /// and the run's result is said once, by `recipeRunSummary`.
     static func recipeSteps(_ actions: [TriggerAction], runState: AOMRunState) -> [AOMRecipeStepViewModel] {
         var counter = 0
         func build(_ list: [TriggerAction]) -> [AOMRecipeStepViewModel] {
             list.map { action in
                 counter += 1
-                let status: AOMStepRunStatus
-                switch runState {
-                case .idle: status = .idle
-                case .running: status = action.isEnabled ? .running : .idle
-                case .succeeded: status = action.isEnabled ? .succeeded : .idle
-                case .failed: status = action.isEnabled ? .failed("This run stopped with an error") : .idle
-                }
                 let index = counter
-                let branch = action.actionType == .ifElse || action.actionType == .actionGroup
+                let type = action.actionType
                 let summary = action.parameters.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let lists = recipeListTitles(action)
                 return AOMRecipeStepViewModel(
                     id: action.id, index: index, title: action.displayName,
                     subtitle: (summary?.isEmpty == false ? summary : nil) ?? (action.isEnabled ? nil : "Off"),
-                    symbol: action.actionType.iconName, isEnabled: action.isEnabled, runStatus: status,
-                    isBranchContainer: branch,
+                    symbol: type.iconName, isEnabled: action.isEnabled, runStatus: .idle,
+                    isBranchContainer: type.canContainChildren,
                     thenChildren: build(action.parameters.children ?? []),
-                    elseChildren: build(action.parameters.elseChildren ?? []))
+                    elseChildren: build(action.parameters.elseChildren ?? []),
+                    thenTitle: lists.then, elseTitle: lists.otherwise)
             }
         }
         return build(actions)
+    }
+
+    /// 7.53.7 (A26): what each list of a container means, in its own words.
+    static func recipeListTitles(_ action: TriggerAction) -> (then: String, otherwise: String) {
+        switch action.actionType {
+        case .ifElse: return ("THEN", "OTHERWISE")
+        case .toggleOnOff: return ("TURNING ON", "TURNING OFF")
+        case .repeatLoop:
+            let times = max(1, action.parameters.repeatCount ?? 1)
+            return ("REPEAT \(times)×", "")
+        case .cycleActions: return ("ONE PER RUN, IN TURN", "")
+        default: return ("STEPS", "")
+        }
+    }
+
+    /// 7.53.7 (A25): the whole run's result, the only one there is evidence for.
+    static func recipeRunSummary(_ runState: AOMRunState) -> String? {
+        switch runState {
+        case .idle: return nil
+        case .running: return "Running…"
+        case .succeeded: return "Last run finished"
+        case .failed: return "Last run stopped with an error"
+        }
     }
 
     private func actionCard(row: ActionTree.Row, index: Int, total: Int, trigger: Trigger) -> some View {

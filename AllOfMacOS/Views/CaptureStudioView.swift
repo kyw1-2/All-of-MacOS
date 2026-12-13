@@ -1405,9 +1405,14 @@ final class CaptureGallerySearch {
         weak var entry: CaptureHistoryEntry?
         let file: URL?
         let kept: Bool
+        /// 7.53.7 (A23): the copy-state generation the Unsaved scope was
+        /// built from; a file deleted in Finder moves it, so the scope and
+        /// its count follow the badges.
+        let copies: Int
 
         func represents(_ other: CaptureHistoryEntry) -> Bool {
             entry === other && file == other.fileURL && kept == other.isPinned
+                && copies == CaptureHistoryEntry.copyGeneration
         }
     }
 
@@ -1425,7 +1430,8 @@ final class CaptureGallerySearch {
             sources.removeAll(keepingCapacity: true)
             indices.removeAll(keepingCapacity: true)
             for (index, entry) in entries.enumerated() {
-                sources.append(Source(entry: entry, file: entry.fileURL, kept: entry.isPinned))
+                sources.append(Source(entry: entry, file: entry.fileURL, kept: entry.isPinned,
+                                      copies: CaptureHistoryEntry.copyGeneration))
                 guard term.isEmpty
                     || entry.displayName.localizedStandardContains(term)
                     || entry.kind.displayName.localizedStandardContains(term)
@@ -1594,7 +1600,7 @@ struct CaptureRemovalReview: Identifiable {
             id = entry.id
             revision = entry.imageRevision
             fileURL = entry.fileURL
-            copy = entry.savedCopy
+            copy = entry.currentSavedCopy
             pinned = entry.isPinned
         }
     }
@@ -1624,6 +1630,10 @@ struct CaptureRemovalReview: Identifiable {
             // 7.53.6 (Astra 7.53.5 review): saved once, but that file is gone.
             title = "Remove the last copy of this capture?"
             message = "\(description) was saved as “\(file.lastPathComponent)”, but that file is no longer there, so history holds the only copy. Removing it can’t be undone. Cancel, then Save As… to keep it."
+        case (.unverified, let file?):
+            // 7.53.7 (A22): something else is at the path, or its disk is away.
+            title = "Remove what may be the last copy?"
+            message = "\(description) was saved as “\(file.lastPathComponent)”, but the file there now can’t be confirmed as this capture (it was replaced, is empty, or its disk isn’t connected). Removing it can’t be undone. Cancel, then Save As… to keep it."
         default:
             title = "Remove this unsaved capture?"
             message = "\(description) has no saved file. Removing it from history can’t be undone. Cancel to keep or copy it."
@@ -2122,6 +2132,12 @@ private struct CaptureStage: View {
                             .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
                             .fixedSize()
                             .help("The saved file is gone; only this history copy is left.")
+                    case .unverified:
+                        // 7.53.7 (A22): not provably the saved copy.
+                        Text("Check file")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
+                            .fixedSize()
+                            .help("The saved file was replaced or can’t be reached.")
                     case .external:
                         EmptyView()
                     }

@@ -77,6 +77,13 @@ struct FilesTransferJob: Identifiable, Equatable {
     var choice: FilesConflictChoice?
     var reviewedDestination: String?
     var state: State = .waiting
+    /// 7.53.7 (A20): the source as it was chosen (device, inode, kind,
+    /// modification). A different file under the same name is not moved or
+    /// copied over anything; nil (older callers) is not checked.
+    var sourceIdentity: String? = nil
+    /// 7.53.7 (A21): where an item was left when a replace could not be
+    /// undone cleanly, shown in Finder from the failed row.
+    var leftover: URL? = nil
 
     /// A collision is not itself permission to trash anything. In particular,
     /// Keep Both can race a new copy, and Replace may cover only part of a batch.
@@ -112,10 +119,13 @@ struct FilesTransferJob: Identifiable, Equatable {
     }
 
     /// Retry the same row, but never inherit permission to remove an item.
-    mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?) -> Bool {
+    mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?, sourceIdentity: String? = nil) -> Bool {
         guard case .failed = state else { return false }
         self.choice = choice
         self.reviewedDestination = choice == .replace ? reviewedDestination : nil
+        // Try Again is a new choice: the source is taken as it is now.
+        if let sourceIdentity { self.sourceIdentity = sourceIdentity }
+        leftover = nil
         state = .waiting
         return true
     }
@@ -142,7 +152,8 @@ final class FilesTransferQueue: ObservableObject {
         return sources.compactMap { source in
             guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
             return FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: sourceFolders, choice: choice,
-                                    reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil)
+                                    reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil,
+                                    sourceIdentity: FileTools.anyIdentity(source))
         }
     }
 
@@ -173,7 +184,8 @@ final class FilesTransferQueue: ObservableObject {
     func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         let name = jobs[index].source.lastPathComponent
-        guard jobs[index].retry(choice: choice, reviewedDestination: reviewed[name]) else { return }
+        guard jobs[index].retry(choice: choice, reviewedDestination: reviewed[name],
+                                sourceIdentity: FileTools.anyIdentity(jobs[index].source)) else { return }
         runNext()
     }
 
@@ -196,8 +208,9 @@ final class FilesTransferQueue: ObservableObject {
         jobs[index].state = .running
         let job = jobs[index]
         Task.detached(priority: .userInitiated) {
-            let state = Self.perform(job)
+            let (state, leftover) = Self.performReporting(job)
             await MainActor.run {
+                if let leftover, let row = self.jobs.firstIndex(where: { $0.id == job.id }) { self.jobs[row].leftover = leftover }
                 Self.record(state, for: job.id, in: &self.jobs)
                 self.working = false
                 NotificationCenter.default.post(name: Self.didFinish, object: job.folder)
@@ -212,21 +225,34 @@ final class FilesTransferQueue: ObservableObject {
     nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
         try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
     }) -> FilesTransferJob.State {
+        performReporting(job, trash: trash).state
+    }
+
+    /// The transfer, and where an item was left if a replace couldn't be
+    /// put back cleanly (A21).
+    nonisolated static func performReporting(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }) -> (state: FilesTransferJob.State, leftover: URL?) {
         let fileManager = FileManager.default
         let exists: (URL) -> Bool = { fileManager.fileExists(atPath: $0.path) }
-        guard exists(job.source) else { return .failed("it no longer exists") }
+        guard exists(job.source) else { return (.failed("it no longer exists"), nil) }
+        // 7.53.7 (A20): the file waiting under this name must still be the
+        // one that was chosen.
+        if let chosen = job.sourceIdentity, FileTools.anyIdentity(job.source) != chosen {
+            return (.failed("The source changed after you chose it. Try Again to use it as it is now."), nil)
+        }
         guard let destination = FilesDualPanePlan.destination(for: job.source, in: job.folder, choice: job.choice, exists: exists) else {
-            return .skipped
+            return (.skipped, nil)
         }
         do {
             if exists(destination) {
                 if job.choice == .replace, !job.replacementPreservesSources(at: destination) {
-                    return .failed("A source folder may be affected. Retry with Keep Both.")
+                    return (.failed("A source folder may be affected. Retry with Keep Both."), nil)
                 }
                 // Recheck the exact reviewed identity after the ancestry walk.
                 guard job.mayReplace(current: FileTools.anyIdentity(destination),
                                      sourceIdentity: FileTools.anyIdentity(job.source)) else {
-                    return .failed("Destination changed or could not be verified. Try again to review it.")
+                    return (.failed("Destination changed or could not be verified. Try again to review it."), nil)
                 }
                 // 7.53.6 (Astra 7.53.5 review): the new item is put next to
                 // the old one first. A copy that fails (a full disk, a file
@@ -238,29 +264,37 @@ final class FilesTransferQueue: ObservableObject {
                     else { try fileManager.copyItem(at: job.source, to: staging) }
                 } catch {
                     // A half-made copy is not left behind; the original stays.
-                    unstage(staging, move: job.move, source: job.source)
-                    return .failed(FilesFileActions.reason(error) + " Nothing was replaced.")
+                    let left = unstage(staging, move: job.move, source: job.source)
+                    return (.failed(FilesFileActions.reason(error) + " Nothing was replaced." + Self.leftoverNote(left)), left)
+                }
+                // 7.53.7 (A19): preparing a large item takes time. The item
+                // that goes to the Trash must still be the one reviewed.
+                guard FileTools.anyIdentity(destination) == job.reviewedDestination else {
+                    let left = unstage(staging, move: job.move, source: job.source)
+                    return (.failed("The file in the destination changed while the copy was prepared. Nothing was replaced; try again to review it."
+                                    + Self.leftoverNote(left)), left)
                 }
                 // Replace: the reviewed item goes to the Trash, so Put Back works.
                 do {
                     try trash(destination)
                 } catch {
-                    unstage(staging, move: job.move, source: job.source)
-                    return .failed(FilesFileActions.reason(error) + " Nothing was replaced.")
+                    let left = unstage(staging, move: job.move, source: job.source)
+                    return (.failed(FilesFileActions.reason(error) + " Nothing was replaced." + Self.leftoverNote(left)), left)
                 }
                 do {
                     try fileManager.moveItem(at: staging, to: destination)
                 } catch {
-                    return .failed(FilesFileActions.reason(error)
-                        + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder.")
+                    return (.failed(FilesFileActions.reason(error)
+                        + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder."),
+                            staging)
                 }
-                return .done
+                return (.done, nil)
             }
             if job.move { try fileManager.moveItem(at: job.source, to: destination) }
             else { try fileManager.copyItem(at: job.source, to: destination) }
-            return .done
+            return (.done, nil)
         } catch {
-            return .failed(FilesFileActions.reason(error))
+            return (.failed(FilesFileActions.reason(error)), nil)
         }
     }
 }
@@ -274,14 +308,24 @@ extension FilesTransferQueue {
     }
 
     /// Takes a prepared item back: a copy is removed, a move goes back to
-    /// where it came from (only into an empty place).
-    nonisolated static func unstage(_ staging: URL, move: Bool, source: URL) {
+    /// where it came from (only into an empty place). Returns where the item
+    /// is still waiting when that couldn't be done (7.53.7, A21) — never
+    /// overwriting whatever took the source's place meanwhile.
+    @discardableResult
+    nonisolated static func unstage(_ staging: URL, move: Bool, source: URL) -> URL? {
         let fileManager = FileManager.default
-        if move, !fileManager.fileExists(atPath: source.path) {
-            try? fileManager.moveItem(at: staging, to: source)
-        } else if !move {
-            try? fileManager.removeItem(at: staging)
+        guard fileManager.fileExists(atPath: staging.path) else { return nil }
+        if move {
+            guard !fileManager.fileExists(atPath: source.path) else { return staging }
+            do { try fileManager.moveItem(at: staging, to: source); return nil } catch { return staging }
         }
+        do { try fileManager.removeItem(at: staging); return nil } catch { return staging }
+    }
+
+    /// The sentence that says where an item was left, or nothing.
+    nonisolated static func leftoverNote(_ left: URL?) -> String {
+        guard let left else { return "" }
+        return " The prepared item is kept as “\(left.lastPathComponent)” in \(left.deletingLastPathComponent().lastPathComponent); Show in Finder finds it."
     }
 }
 

@@ -63,6 +63,10 @@ struct AOMMenuBarCraftPanel: View {
         var onToggleMute: () -> Void
         var onToggleAppAudio: () -> Void
         var onOpenMixer: () -> Void
+        /// 7.53.7 (A31): the drag ended; the next one picks its output anew.
+        var onVolumeEnded: () -> Void = {}
+        /// Set when a drag stopped because the output changed under it.
+        var volumeIssue: String? = nil
     }
 
     /// 7.24 (Paste): one recent copy.
@@ -918,9 +922,11 @@ struct AOMMenuBarCraftPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(sound.muted ? "Unmute" : "Mute")
                 if let volume = sound.volume {
-                    Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1)
+                    Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1,
+                           onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })
                         .controlSize(.small)
                         .accessibilityLabel("Volume")
+                        .help(sound.volumeIssue ?? "Output volume")
                     Text("\(Int((volume * 100).rounded()))%")
                         .font(AOMFont.caption.monospacedDigit())
                         .foregroundStyle(AOMCraftColor.inkSecondary)

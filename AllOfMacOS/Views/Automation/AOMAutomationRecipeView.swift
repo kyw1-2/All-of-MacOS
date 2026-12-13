@@ -18,6 +18,9 @@ struct AOMRecipeStepViewModel: Identifiable {
     let isBranchContainer: Bool
     var thenChildren: [AOMRecipeStepViewModel]
     var elseChildren: [AOMRecipeStepViewModel]
+    /// 7.53.7 (A26): the lists' labels ("THEN", "REPEAT 3×", "TURNING ON").
+    var thenTitle = "THEN"
+    var elseTitle = "OTHERWISE"
 }
 
 struct AOMAutomationRecipeCanvas: View {
@@ -33,6 +36,8 @@ struct AOMAutomationRecipeCanvas: View {
     /// False inside the Automation editor, which already scrolls.
     var scrolls = true
     var canRun = true
+    /// 7.53.7 (A25): the last run's result, said once for the whole run.
+    var runSummary: String? = nil
 
     var body: some View {
         if scrolls {
@@ -52,6 +57,9 @@ struct AOMAutomationRecipeCanvas: View {
                 }
                 Spacer(minLength: 0)
                 Text(scopeLabel).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                if let runSummary {
+                    Text(runSummary).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                }
                 Button(action: onRun) { Label("Run", systemImage: "play.fill") }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(!canRun)
@@ -132,9 +140,9 @@ private struct AOMRecipeStepRows: View {
             }
             if step.isBranchContainer {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    branch("THEN", tint: AOMColor.accent, steps: step.thenChildren)
+                    branch(step.thenTitle, tint: AOMColor.accent, steps: step.thenChildren)
                     if !step.elseChildren.isEmpty {
-                        branch("OTHERWISE", tint: AOMColor.warningText, steps: step.elseChildren)
+                        branch(step.elseTitle.isEmpty ? "OTHERWISE" : step.elseTitle, tint: AOMColor.warningText, steps: step.elseChildren)
                     }
                     Text("END").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                 }

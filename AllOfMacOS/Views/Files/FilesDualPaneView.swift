@@ -201,6 +201,12 @@ struct FilesDualPaneView: View {
                 }
                 .controlSize(.small).fixedSize()
                 .accessibilityLabel("Retry \(job.verb.lowercased()) of \(source) to \(destination)")
+                // 7.53.7 (A21): an item a failed replace left behind is one click away.
+                if let leftover = job.leftover {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([leftover]) }
+                        .controlSize(.small).fixedSize()
+                        .help("Shows where the item was kept")
+                }
                 // 7.53.6: a failure that can't be fixed is closed, not kept forever.
                 AOMIconButton("xmark", label: "Close") { queue.dismissFailed(job.id) }
                     .help("Removes this failed transfer from the list. Nothing on disk changes.")
