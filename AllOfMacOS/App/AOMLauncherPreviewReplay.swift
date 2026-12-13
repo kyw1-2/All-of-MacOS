@@ -274,12 +274,12 @@ final class AOMLauncherPreviewReplay {
         AOMLauncherController.shared.toggleFromGlobalShortcut()
         guard let panel = AOMLauncherController.shared.previewPanel else { finishKill("no-panel"); return }
         waitForQuery(panel, remaining: 180) {
-            self.type(panel, "kill process")
+            self.typeText(panel, "kill process")
             self.after(0.4) {
                 self.press(panel, 36)
                 self.after(0.8) {
                     self.kill["screen"] = PaletteRouteModels.previewKillScreen != nil
-                    self.type(panel, String(process.processIdentifier))
+                    self.typeText(panel, String(process.processIdentifier))
                     self.after(1.6) { self.killKeys(panel) }
                 }
             }
@@ -298,7 +298,7 @@ final class AOMLauncherPreviewReplay {
         "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49,
     ]
 
-    private func type(_ panel: AOMLauncherPanel, _ text: String) {
+    private func typeText(_ panel: AOMLauncherPanel, _ text: String) {
         for character in text { post(panel, String(character), Self.codes[character] ?? 0) }
     }
 
@@ -379,7 +379,7 @@ final class AOMLauncherPreviewReplay {
         let pid = String(sleeper?.processIdentifier ?? 0)
         if left == 2, let text = panel.queryEditorText?.text, text != pid {
             for _ in 0..<(text.count) { press(panel, 51) }
-            type(panel, pid)
+            typeText(panel, pid)
         }
         after(left == 2 ? 0.8 : 0) {
             self.press(panel, 36)
