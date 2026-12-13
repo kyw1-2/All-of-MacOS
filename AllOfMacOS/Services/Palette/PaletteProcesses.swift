@@ -159,10 +159,8 @@ enum PaletteProcesses {
                 case .process: return ownerApp(of: pid)
                 }
             }()
-            let inAOM = path?.hasPrefix(ownBundle + "/") ?? false
-            let protected = pid == ownPID || inAOM || protectedNames.contains(name)
-                || (path.map { protectedNames.contains(($0 as NSString).lastPathComponent) } ?? false)
-                || PaletteAppControl.isProtected(app?.bundleID)
+            let protected = isProtected(pid: pid, name: name, path: path, bundleID: app?.bundleID,
+                                        ownPID: ownPID, ownBundle: ownBundle)
             return Entry(pid: pid, name: name, path: path, started: info.started, kind: kind, owner: owner,
                          bundleID: app?.bundleID, memory: PaletteKillApps.memoryFootprint(pid), isProtected: protected)
         })
@@ -204,15 +202,55 @@ enum PaletteProcesses {
         }
     }
 
+    /// AOM itself, anything inside its bundle, and the session's own hosts.
+    static func isProtected(pid: pid_t, name: String, path: String?, bundleID: String?,
+                            ownPID: pid_t = ProcessInfo.processInfo.processIdentifier,
+                            ownBundle: String = Bundle.main.bundlePath) -> Bool {
+        let inAOM = path?.hasPrefix(ownBundle + "/") ?? false
+        return pid == ownPID || inAOM || protectedNames.contains(name)
+            || (path.map { protectedNames.contains(($0 as NSString).lastPathComponent) } ?? false)
+            || PaletteAppControl.isProtected(bundleID)
+    }
+
     /// Checks the instance, then sends SIGKILL to that one process only.
+    /// 7.53.2: the protection rule is applied again here, not only when the
+    /// list was read.
     static func forceQuit(_ entry: Entry) -> Outcome {
-        guard !entry.isProtected else { return .protected }
+        guard !entry.isProtected,
+              !isProtected(pid: entry.pid, name: entry.name, path: path(entry.pid) ?? entry.path, bundleID: entry.bundleID)
+        else { return .protected }
         let current = bsd(entry.pid)
         let check = outcome(current: current, expectedStart: entry.started, signalErrno: nil)
         guard check == .sent else { return check }
         guard current?.uid == getuid() else { return .notPermitted }
         if Darwin.kill(entry.pid, SIGKILL) == 0 { return .sent }
         return outcome(current: current, expectedStart: entry.started, signalErrno: errno)
+    }
+
+    /// 7.53.2 (Astra's review): Kill Process asks before it force quits.
+    /// The first Return (or click, or footer button) on a row names the
+    /// process and what is lost; only a second, separate press on the same
+    /// instance (PID and start time) ends it. Esc, a new search, another
+    /// selection, the launcher closing or the process leaving the list
+    /// cancels the question. A held-down Return never counts.
+    struct Confirmation: Equatable {
+        enum Decision: Equatable { case ask, kill, ignore }
+        private(set) var armed: String?
+
+        mutating func press(_ id: String, isRepeat: Bool) -> Decision {
+            guard !isRepeat else { return .ignore }
+            if armed == id { armed = nil; return .kill }
+            armed = id
+            return .ask
+        }
+
+        mutating func cancel() { armed = nil }
+
+        /// The list was read again: a question about a process no longer in
+        /// it is dropped.
+        mutating func keep(only ids: Set<String>) {
+            if let armed, !ids.contains(armed) { self.armed = nil }
+        }
     }
 
     /// Whether that instance is still alive (a zombie counts as ended).

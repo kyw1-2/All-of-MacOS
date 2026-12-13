@@ -18,8 +18,11 @@ import SwiftUI
 extension QuickCommandPalette {
     // MARK: Keys
 
-    /// A plain Tab in a filled search opens a draft, never a model request.
-    /// All other keys and native keyboard navigation keep their usual focus chain.
+    /// A plain Tab in the ready root search opens a draft, never a model
+    /// request: what is typed comes along, and an empty search opens an empty
+    /// draft (7.53.2, Raycast's Quick AI; Astra's review). Only Return sends.
+    /// Modified Tab, composition, Actions and native keyboard navigation keep
+    /// their usual focus chain.
     enum RootTabAction: Equatable {
         case focus, draft, consumeRepeat
     }
@@ -28,8 +31,8 @@ extension QuickCommandPalette {
                               nativeNavigation: Bool, modifiers: NSEvent.ModifierFlags,
                               composing: Bool, isRepeat: Bool) -> RootTabAction {
         guard atRoot, fieldFocused, !actionsVisible, !nativeNavigation, !composing,
-              modifiers.intersection([.shift, .command, .control, .option, .function]).isEmpty,
-              !PaletteSearch.trimmedQuery(query).isEmpty else { return .focus }
+              modifiers.intersection([.shift, .command, .control, .option, .function]).isEmpty
+        else { return .focus }
         return isRepeat ? .consumeRepeat : .draft
     }
 
@@ -101,7 +104,12 @@ extension QuickCommandPalette {
             return true
         }
         if event.keyCode == 53, mods.isEmpty, !navigation.isRoot || showsActions {
-            if !event.isARepeat { if showsActions { showsActions = false } else { pop() } }
+            // 7.53.2: Esc first withdraws a pending Kill Process question; the screen stays.
+            if !event.isARepeat {
+                if showsActions { showsActions = false }
+                else if screens.killConfirmation.armed != nil { screens.cancelForceQuit() }
+                else { pop() }
+            }
             return true
         }
         if event.keyCode == 48, navigation.isRoot {

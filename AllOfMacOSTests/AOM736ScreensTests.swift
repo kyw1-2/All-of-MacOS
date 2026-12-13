@@ -135,12 +135,18 @@ final class AOM736ScreensTests: XCTestCase {
                                           isRepeat: isRepeat)
     }
 
-    func testPlainTabOpensOnlyOneDraftForNonemptyRootSearch() {
+    func testPlainTabOpensOneDraftFromTheRootSearchEvenWhenEmpty() {
         XCTAssertEqual(rootTab(), .draft)
         XCTAssertEqual(rootTab("  @clip 질문  ", modifiers: .capsLock), .draft)
         XCTAssertEqual(rootTab(isRepeat: true), .consumeRepeat)
-        XCTAssertEqual(rootTab(""), .focus)
-        XCTAssertEqual(rootTab("  \t\n "), .focus)
+        // 7.53.2 (Astra's review, Raycast's Quick AI): an empty, ready search
+        // opens an empty draft too; it is still only a draft.
+        XCTAssertEqual(rootTab(""), .draft)
+        XCTAssertEqual(rootTab("  \t\n "), .draft)
+        XCTAssertEqual(rootTab("", isRepeat: true), .consumeRepeat)
+        XCTAssertEqual(rootTab("", focused: false), .focus, "not the ready search field")
+        XCTAssertEqual(rootTab("", modifiers: .shift), .focus, "Shift-Tab keeps moving focus")
+        XCTAssertEqual(rootTab("", native: true), .focus, "Full Keyboard Access, VoiceOver, Switch Control")
     }
 
     func testDraftShortcutDoesNotStealFocusOrComposition() {

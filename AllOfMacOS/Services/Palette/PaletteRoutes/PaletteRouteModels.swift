@@ -106,11 +106,41 @@ final class PaletteRouteModels: ObservableObject {
     // Kill Process (7.11)
 
     /// The last read of every process; nil until the first read lands.
-    @Published private(set) var processes: [PaletteProcesses.Entry]?
+    @Published private(set) var processes: [PaletteProcesses.Entry]? {
+        didSet {
+            guard let processes, killConfirmation.armed != nil else { return }
+            killConfirmation.keep(only: Set(processes.map(\.id)))
+            if killConfirmation.armed == nil { notice = nil } // its process left the list
+        }
+    }
+    /// 7.53.2: the row whose force quit is being asked about, if any.
+    @Published private(set) var killConfirmation = PaletteProcesses.Confirmation()
     private var processTimer: Timer?
     private var processTicket = 0
 
+    /// The row's ↩, click or footer button: asks first, ends on the second
+    /// separate press on the same instance.
+    func requestForceQuit(_ entry: PaletteProcesses.Entry, isRepeat: Bool, then ended: () -> Void = {}) {
+        switch killConfirmation.press(entry.id, isRepeat: isRepeat) {
+        case .ignore: return
+        case .ask:
+            noticeTicket &+= 1 // an earlier notice's timer must not clear the question
+            notice = "Force quit \(entry.name) (PID \(entry.pid))? Unsaved work in it is lost. ↩ again to force quit, esc to keep it."
+        case .kill:
+            ended()
+            forceQuit(entry)
+        }
+    }
+
+    /// Esc, a new search, another selection or the launcher closing.
+    func cancelForceQuit() {
+        guard killConfirmation.armed != nil else { return }
+        killConfirmation.cancel()
+        notice = nil
+    }
+
     func watchProcesses(_ on: Bool, keepingRows: Bool = false) {
+        if !on { cancelForceQuit() }
         processTimer?.invalidate()
         processTimer = nil
         guard on else { if !keepingRows { processes = nil }; return }

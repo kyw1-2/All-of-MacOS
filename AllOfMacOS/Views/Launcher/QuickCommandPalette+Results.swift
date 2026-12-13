@@ -63,8 +63,9 @@ extension QuickCommandPalette {
         return (URL(fileURLWithPath: path).deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
 
-    // Kill Process (7.11, spec §1): one row per instance; ↩ force quits that
-    // one at once — no question, no action menu — and the list and search stay.
+    // Kill Process (7.11, spec §1): one row per instance, no action menu, and
+    // the list and search stay. 7.53.2: ↩ asks (name, PID, unsaved work), a
+    // second ↩ on the same instance force quits it.
     private func killProcessItems() -> [PaletteItem] {
         guard let entries = screens.processes else { return [] }
         let quittable = entries.filter { !$0.isProtected }.count
@@ -79,19 +80,23 @@ extension QuickCommandPalette {
                                  icon: "lock", group: "Not ended from here", primary: PaletteAction(title: "Protected") {},
                                  image: image, dimmed: true)
             }
+            let asking = screens.killConfirmation.armed == entry.id
             var item = screenRow(entry.id, entry.name, subtitle,
                                  icon: entry.kind == .process ? "terminal" : "app", group: "Processes · \(quittable)",
-                                 primary: PaletteAction(title: "강제 종료", symbol: "xmark.octagon.fill", effect: .stay,
-                                                        isDestructive: true) {
-                                     // The neighbour is selected at once, so a refresh can't
-                                     // drop the selection onto the first (largest) row (review 7.11).
-                                     let ids = results.map(\.id)
-                                     if let index = ids.firstIndex(of: entry.id) {
-                                         selectedID = ids.indices.contains(index + 1) ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+                                 primary: PaletteAction(title: asking ? "강제 종료 확인" : "강제 종료…",
+                                                        symbol: "xmark.octagon.fill", effect: .stay, isDestructive: true) {
+                                     let isRepeat = NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true
+                                     screens.requestForceQuit(entry, isRepeat: isRepeat) {
+                                         // The neighbour is selected at once, so a refresh can't
+                                         // drop the selection onto the first (largest) row (review 7.11).
+                                         let ids = results.map(\.id)
+                                         if let index = ids.firstIndex(of: entry.id) {
+                                             selectedID = ids.indices.contains(index + 1) ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+                                         }
                                      }
-                                     screens.forceQuit(entry)
                                  },
-                                 accessory: PaletteKillApps.memoryDescription(entry.memory), image: image)
+                                 accessory: asking ? "↩ again · unsaved work is lost" : PaletteKillApps.memoryDescription(entry.memory),
+                                 image: image)
             item.keywords = PaletteProcesses.keywords(entry)
             return item
         }

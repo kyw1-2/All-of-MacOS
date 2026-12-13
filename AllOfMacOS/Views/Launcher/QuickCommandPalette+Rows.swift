@@ -164,7 +164,7 @@ extension QuickCommandPalette {
         case nil where searchScope != .all: return "Try another name or search all sources."
         case nil: return "Try an automation name, an app, a menu item or a sum such as 12 × 11."
         case .killApps?: return "Only apps with a Dock icon are listed; Finder and AOM itself are never quit from here."
-        case .killProcess?: return "Your apps, menu bar apps, helpers and command-line processes. ↩ force quits the selected one at once."
+        case .killProcess?: return "Your apps, menu bar apps, helpers and command-line processes. ↩ asks, ↩ again force quits the selected one."
         case .uninstallApps?: return "Apps that come with macOS and All of MacOS itself aren't listed."
         // 7.12: an empty history isn't a search with no match.
         case .clipboard? where !isSearching && clipboardFilter == nil:
@@ -249,6 +249,9 @@ extension QuickCommandPalette {
                 if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
             }
             .onChange(of: selectedID) { _, id in
+                // 7.53.2: another row drops a pending Kill Process question
+                // (a click selects and asks in one event: that row keeps it).
+                if screens.killConfirmation.armed != id { screens.cancelForceQuit() }
                 if let id { proxy.scrollTo(id, anchor: nil) }
                 previewTheme(forSelection: id)
             }
