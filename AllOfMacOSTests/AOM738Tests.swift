@@ -147,10 +147,17 @@ final class AOM738Tests: XCTestCase {
         let rail = try XCTUnwrap(wide.range(of: "overviewRail(snapshot)"))
         XCTAssertLessThan(actions.lowerBound, rail.lowerBound, "the quick actions head the rail")
         let tiles = home.components(separatedBy: "private var quickActions: some View {")[1]
-        // 7.53: the tiles are numbered (⌘1…) and capped to what fits.
-        let pinned = try XCTUnwrap(tiles.range(of: "ForEach(Array(pins.prefix(visible)"))
-        let builtIn = try XCTUnwrap(tiles.range(of: "ForEach(Array(kinds.prefix("))
-        XCTAssertLessThan(pinned.lowerBound, builtIn.lowerBound, "your pinned automations first")
+        // The featured row takes a prefix of each collection. Overflow
+        // resumes at those exact offsets and must also put pins first.
+        let firstPin = try XCTUnwrap(tiles.range(of: "ForEach(pins.prefix(firstPins))"))
+        let firstAction = try XCTUnwrap(tiles.range(of: "ForEach(kinds.prefix(firstKinds))"))
+        let more = try XCTUnwrap(tiles.range(of: "if visible > count {"))
+        let morePins = try XCTUnwrap(tiles.range(of: "ForEach(pins.dropFirst(firstPins))"))
+        let moreActions = try XCTUnwrap(tiles.range(of: "ForEach(kinds.dropFirst(firstKinds))"))
+        XCTAssertLessThan(firstPin.lowerBound, firstAction.lowerBound, "your pinned automations first")
+        XCTAssertLessThan(firstAction.lowerBound, more.lowerBound)
+        XCTAssertLessThan(more.lowerBound, morePins.lowerBound)
+        XCTAssertLessThan(morePins.lowerBound, moreActions.lowerBound, "overflow pins precede built-ins too")
     }
 
     // MARK: Snapshots name the frame they have
