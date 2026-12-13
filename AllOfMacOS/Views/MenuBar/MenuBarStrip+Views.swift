@@ -15,7 +15,7 @@ struct MenuBarStripView: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: 4) {
             GeometryReader { geometry in
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         Spacer(minLength: 0)
                         if entries.isEmpty {
@@ -31,7 +31,7 @@ struct MenuBarStripView: View {
                         }
                     }
                     .frame(minWidth: geometry.size.width, maxHeight: .infinity, alignment: .trailing)
-                }
+                }.scrollIndicators(.never)
             }
             Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 18)
             barButton(controller.includeAlways ? "eye.fill" : "eye", help: controller.includeAlways ? "Hide Always Hidden icons" : "Show Always Hidden icons too") {

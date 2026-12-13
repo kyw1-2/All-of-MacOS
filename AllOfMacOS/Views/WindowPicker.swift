@@ -111,7 +111,7 @@ private struct WindowPickerView: View {
             .padding(AOMSpace.x3)
             AOMDivider()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.tileMin - AOMSpace.x5), spacing: AOMSpace.tileGap)],
                           spacing: AOMSpace.tileGap) {
                     ForEach(Array(filtered.enumerated()), id: \.offset) { _, window in
@@ -119,7 +119,7 @@ private struct WindowPickerView: View {
                     }
                 }
                 .padding(AOMSpace.x3)
-            }
+            }.scrollIndicators(.never)
 
             AOMDivider()
             HStack {

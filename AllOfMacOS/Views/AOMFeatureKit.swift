@@ -464,6 +464,13 @@ enum AOMCraftColor {
         dark:  NSColor.white.withAlphaComponent(0.09)
     )
 
+    /// 7.54: a floating panel's rim, now that it has no window shadow — a
+    /// little firmer than a hairline so the edge holds on any wallpaper.
+    static let panelRim = dynamic(
+        light: NSColor.black.withAlphaComponent(0.16),
+        dark:  NSColor.white.withAlphaComponent(0.14)
+    )
+
     static let specularEdge = dynamic(
         light: NSColor.white.withAlphaComponent(0.55),
         dark:  NSColor.white.withAlphaComponent(0.14)
@@ -535,13 +542,17 @@ struct AOMFloatingGlassModifier: ViewModifier {
                     .background(AOMColor.surface, in: shape)
                     .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
             } else if #available(macOS 26, *) {
+                // 7.54: the panel has no window shadow (it outlined the
+                // window's rectangle), so a hairline rim gives the edge.
                 content
                     .glassEffect(.regular, in: shape)
-                    .overlay(shape.strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
+                    .overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))
+                    .overlay(shape.inset(by: 0.5).strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
             } else {
                 content
                     .background(.regularMaterial, in: shape)
-                    .overlay(shape.strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
+                    .overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))
+                    .overlay(shape.inset(by: 0.5).strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
             }
         }
     }
@@ -574,7 +585,7 @@ struct AOMLauncherSurfaceModifier: ViewModifier {
             .overlay {
                 shape.strokeBorder(
                     contrast == .increased ? Color(nsColor: .separatorColor)
-                        : AOMCraftColor.hairline,
+                        : AOMCraftColor.panelRim,
                     lineWidth: contrast == .increased ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
@@ -745,5 +756,30 @@ struct AOMCraftKeycap: View {
                 RoundedRectangle(cornerRadius: AOMCraftRadius.keycap, style: .continuous)
                     .strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5)
             )
+    }
+}
+
+/// 7.54: a floating panel's scroll view keeps a thin overlay scroller, shown
+/// while scrolling, even with "Show scroll bars: Always" or a mouse attached —
+/// the legacy bar drew a thick gutter beside the launcher's rows. Wraps the
+/// scroll view's content, so the chrome finds its scroll view from inside.
+struct AOMOverlayScrollers<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content.background(NativeScrollChrome(.overlay))
+    }
+}
+
+extension View {
+    /// 7.54: a list in a rounded well. The `.bordered` list style drew a
+    /// square 1 px frame — dark right angles inside rounded sheets and cards.
+    func aomListWell(alternatesRows: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        return listStyle(.inset(alternatesRowBackgrounds: alternatesRows))
+            .scrollContentBackground(.hidden)
+            .background(AOMColor.sunken, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5).allowsHitTesting(false))
     }
 }

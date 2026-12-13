@@ -42,7 +42,7 @@ struct ShortcutsSettingsView: View {
     }
 
     private var shortcutsList: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 if showsBanner { headerBanner }
                 LauncherShortcutSettings(visit: visit)
@@ -69,7 +69,7 @@ struct ShortcutsSettingsView: View {
                 PaletteShortcutSheetSettings()
             }
             .aomSettingsSheetContent()
-        }
+        }.scrollIndicators(.never)
         // Isolated previews only (`--aom-preview-scroll-bottom`); nil otherwise.
         .defaultScrollAnchor(PreviewScrollAnchor.current)
     }

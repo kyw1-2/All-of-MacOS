@@ -5,6 +5,9 @@
 - Quick actions are round buttons over their names, in a card like the other sections. The Panel and Menu editor previews draw the same buttons.
 - The header shows the app's icon and its state, and Arrange and Settings are round buttons next to the main switch. A running recording or muted microphone shows a filled status badge.
 - Launcher and sidebars: icons whose names end in "filled" no longer disappear. Tile Window Left Half, Right Half and Dim Behind Front Window had shown a blank space where their icons belong.
+- Edges: the launcher, the menu bar panel, Clipboard, What's New, the recording and text bars, pins and the other floating panels no longer show black square corners around their rounded shape. Since macOS 26 the system draws a borderless window's shadow as a thin line around its rectangle. These panels now draw a soft rim of their own instead.
+- Scroll bars: the launcher's results, the menu bar panel and their other lists use a thin scroll bar that appears only while you scroll, even with a mouse connected or "Show scroll bars: Always" on. Strips that should have no scroll bar (thumbnails, chips, toolbars) no longer show a thick one with a mouse connected.
+- The disk review, process and batch rename lists, and Text Capture's text, sit in rounded wells instead of square frames.
 
 ## [7.53.8] - 2026-12-13 — Arrow keys in Workspace search, readable hints, and updates that say what happened
 

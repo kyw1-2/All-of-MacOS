@@ -37,7 +37,7 @@ struct AnnotationBackgroundPanel: View {
         VStack(spacing: 0) {
             header
             Divider()
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     presets
                     gradients
@@ -49,7 +49,7 @@ struct AnnotationBackgroundPanel: View {
                     alignmentAndRatio
                 }
                 .padding(14)
-            }
+            }.scrollIndicators(.never)
         }
         .frame(width: 264)
         .background(.bar)

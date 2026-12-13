@@ -38,7 +38,7 @@ struct LogSidePanel: View {
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
             ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(entries) { entry in
                             LogEntryRow(entry: entry)
@@ -49,7 +49,7 @@ struct LogSidePanel: View {
                             .id("bottom")
                     }
                     .padding(.vertical, AOMSpace.x1)
-                }
+                }.scrollIndicators(.never)
                 .onChange(of: entries.count) { _, _ in
                     DispatchQueue.main.async {
                         withAnimation(AOMMotion.quick) {

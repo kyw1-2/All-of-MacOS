@@ -57,7 +57,10 @@ struct AOMChromeSurface: ViewModifier {
             content
                 .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
                 .overlay {
-                    if showBorders { shape.strokeBorder(AOMColor.hairline, lineWidth: 1).allowsHitTesting(false) }
+                    // 7.54: floating chrome has no window shadow (it outlined
+                    // the window's rectangle), so it always keeps a rim.
+                    shape.strokeBorder(showBorders ? AOMColor.hairline : AOMCraftColor.panelRim, lineWidth: showBorders ? 1 : 0.5)
+                        .allowsHitTesting(false)
                 }
         } else if reduceTransparency || contrast == .increased {
             content
@@ -67,9 +70,11 @@ struct AOMChromeSurface: ViewModifier {
                     .allowsHitTesting(false))
         } else {
             content
+                // 7.54: masked to the shape — a behind-window blur ignores
+                // SwiftUI's clip and showed square corners.
                 .background(VisualEffectBackground(material: role.fallbackMaterial,
                                                    blendingMode: inWindow ? .withinWindow : .behindWindow,
-                                                   state: .active))
+                                                   state: .active, cornerRadius: radius))
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5).allowsHitTesting(false))
                 // Panels of their own already get the window shadow; chrome
@@ -292,9 +297,9 @@ struct AOMScopeBar<ID: Hashable>: View {
                 namesMenu
             }
             HStack(spacing: AOMSpace.x1) {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     row(compact: true).padding(.trailing, AOMSpace.x4)
-                }
+                }.scrollIndicators(.never)
                 .mask {
                     LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86),
                                            .init(color: .clear, location: 1)],

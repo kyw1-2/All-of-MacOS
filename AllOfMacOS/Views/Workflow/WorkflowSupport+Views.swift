@@ -221,7 +221,7 @@ struct CheatSheetView: View {
                     }
                 }
             } else {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(triggers) { trigger in
                             HStack(spacing: 12) {
@@ -291,7 +291,7 @@ struct CheatSheetView: View {
                         }
                     }
                     .padding(16)
-                }
+                }.scrollIndicators(.never)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

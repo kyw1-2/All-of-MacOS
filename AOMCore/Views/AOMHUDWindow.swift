@@ -11,6 +11,11 @@ import SwiftUI
 /// its own, outside the card only (a translucent card would otherwise show
 /// the shadow through it), in a transparent margin large enough that the blur
 /// never reaches the window's edge (a clipped blur is a square edge again).
+///
+/// 7.54: the same holds for every borderless window — the launcher, the menu
+/// bar panel, Clipboard, What's New, the bars and the pins showed square black
+/// corners round their rounded surfaces. None of them asks for the shadow; the
+/// surfaces draw a hairline rim (`aomFloatingGlass`) instead.
 public enum AOMHUDWindow {
     /// Transparent space round the card for the drawn shadow: blur radius 10
     /// plus a 4 pt drop is about 24 pt, so 32 leaves room.

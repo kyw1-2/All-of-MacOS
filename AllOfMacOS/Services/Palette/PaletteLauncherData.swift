@@ -344,7 +344,7 @@ enum AOMLargeType {
         panel.level = .screenSaver
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: LargeTypeView(text: text, size: frame.size))
         panel.orderFrontRegardless()

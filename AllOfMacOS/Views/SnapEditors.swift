@@ -203,12 +203,12 @@ struct CustomSnapZonesEditor: View {
                 .disabled(zones.isEmpty)
                 .help("Turn on every zone in this set")
             }
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 LazyVStack(spacing: AOMSpace.x1) {
                     ForEach(zones) { zone in zoneRow(zone) }
                 }
                 .padding(AOMSpace.x0_5)
-            }
+            }.scrollIndicators(.never)
         }
     }
 
@@ -250,9 +250,9 @@ struct CustomSnapZonesEditor: View {
 
     private func zoneDetail(_ selected: Binding<CustomSnapZone>) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 SnapZoneDetailEditor(zone: selected).padding(AOMSpace.x0_5)
-            }
+            }.scrollIndicators(.never)
             HStack(spacing: AOMSpace.x2) {
                 Spacer()
                 Button("Duplicate") {

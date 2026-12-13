@@ -21,7 +21,7 @@ extension AnnotationEditorView {
             let fit = zoom ?? fitScale(for: canvasSize, in: geometry.size)
             let drawn = canvasSize.scaled(by: fit)
             let origin = document.imageOrigin(scale: scale).scaled(by: fit)
-            ScrollView([.horizontal, .vertical], showsIndicators: false) {
+            ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
                     if let rendered = document.render(scale: scale, draft: privacyDraft) {
                         Image(decorative: rendered, scale: scale).resizable()
@@ -86,7 +86,7 @@ extension AnnotationEditorView {
                 .padding(24)
                 .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                 .background(NativeScrollChrome(.overlay))
-            }
+            }.scrollIndicators(.never)
             .background(Color(nsColor: .underPageBackgroundColor))
             .overlay(alignment: .bottom) {
                 if exportInFlight || status != nil {

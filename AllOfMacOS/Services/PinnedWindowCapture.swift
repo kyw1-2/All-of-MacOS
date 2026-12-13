@@ -208,7 +208,7 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
         }
         panel.title = "Pinned: \(title)"
         controls.title = "Pin Controls: \(title)"
-        panel.hasShadow = true
+        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         controls.hasShadow = false
         let content = LivePinContentView(frame: CGRect(origin: .zero, size: frame.size))
         content.wantsLayer = true

@@ -455,7 +455,7 @@ extension QuickCommandPalette {
 
     func scriptOutputView(_ run: PaletteLauncherData.ScriptRun) -> some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView { AOMOverlayScrollers {
                 Text(run.outcome?.output.isEmpty == false ? run.outcome!.output : (run.running ? "Running…" : "No output"))
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(run.outcome.map { $0.succeeded ? AOMCraftColor.ink : AOMColor.dangerText } ?? AOMCraftColor.inkSecondary)
@@ -463,7 +463,7 @@ extension QuickCommandPalette {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AOMSpace.x3)
                     .id("script.bottom")
-            }
+            }}
             .frame(maxHeight: 250)
             .onChange(of: run.outcome?.output) { _, _ in proxy.scrollTo("script.bottom", anchor: .bottom) }
         }

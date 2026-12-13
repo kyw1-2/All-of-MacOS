@@ -239,7 +239,7 @@ struct ClipboardPanelView: View {
     /// apps you copy from most. Selecting a chip and typing its token are the
     /// same filter.
     private var searchSuggestions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: AOMSpace.x1) {
                 ForEach(ClipboardEntry.Kind.allCases) { kind in
                     quickChip(kind.displayName, icon: symbol(kind), selected: state.kind == kind,
@@ -277,7 +277,7 @@ struct ClipboardPanelView: View {
                     }
                 }
             }.padding(.horizontal, AOMSpace.x6).padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)
-        }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+        }.scrollIndicators(.never).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
     }
     /// The three most-used apps, plus the selected one if it is not among them.
     private var chipSources: [ClipboardStore.AppSource] {
@@ -361,7 +361,7 @@ struct ClipboardPanelView: View {
                 shelfSearchButton
                 if state.searchExpanded {
                     if !ClipboardSearchQuery.filterTokens(in: state.query).isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        ScrollView(.horizontal) {
                             HStack(spacing: AOMSpace.x1) {
                                 ForEach(ClipboardSearchQuery.filterTokens(in: state.query), id: \.self) { token in
                                     ClipboardSearchTokenChip(token: token, update: { edited in
@@ -373,7 +373,7 @@ struct ClipboardPanelView: View {
                                     })
                                 }
                             }
-                        }.frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
+                        }.scrollIndicators(.never).frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
                     }
                     TextField("Search Clipboard", text: Binding(
                         get: { ClipboardSearchQuery.editableText(in: state.query) },
@@ -446,7 +446,7 @@ struct ClipboardPanelView: View {
                         Capsule().strokeBorder(AOMColor.focusRing, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: AOMSpace.x3) {
                         boardButton("Clipboard", color: AOMColor.textSecondary, icon: "clock.arrow.circlepath", id: nil)
                         ForEach(store.boards) { board in
@@ -494,8 +494,8 @@ struct ClipboardPanelView: View {
                     }
                     .padding(.horizontal, AOMSpace.x1)
                     .background(NativeScrollChrome(.hidden))
-                }
-                .scrollIndicators(.hidden)
+                }.scrollIndicators(.never)
+                .scrollIndicators(.never)
                 .frame(width: pinboardScrollWidth(containerWidth: geometry.size.width))
             }
             Spacer(minLength: 0)
@@ -659,7 +659,7 @@ struct ClipboardPanelView: View {
 
     private var filterPopover: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1 + AOMSpace.x0_5), count: 3)
-        return ScrollView(showsIndicators: false) {
+        return ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 HStack {
                     Text("Filters").font(AOMFont.headline).foregroundStyle(AOMColor.text)
@@ -708,7 +708,7 @@ struct ClipboardPanelView: View {
                     }
                 }
             }.padding(AOMSpace.x4)
-        }
+        }.scrollIndicators(.never)
         .frame(width: AOMFeatureSize.shelfFilterPopover.width).frame(maxHeight: AOMFeatureSize.shelfFilterPopover.height)
     }
 
@@ -839,7 +839,7 @@ struct ClipboardPanelView: View {
                     let conceals = preferences.concealSecrets
                     let revealed = state.revealedSecrets
                     ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        ScrollView(.horizontal) {
                             LazyHStack(spacing: spacing) {
                                 ForEach(positions) { item in
                                     let index = item.index
@@ -868,12 +868,12 @@ struct ClipboardPanelView: View {
                             .padding(.bottom, compact ? AOMSpace.x3 : AOMSpace.x6)
                             .frame(minHeight: geometry.size.height, alignment: .center)
                             .background(NativeScrollChrome(.hidden))
-                        }
+                        }.scrollIndicators(.never)
                         .coordinateSpace(name: "clipboardViewport")
                         .modifier(ClipboardVisibleRangeTracker(
                             ids: state.displayedIDs, pitch: cardSide + spacing, side: cardSide,
                             inset: Self.shelfInset, viewportWidth: geometry.size.width, state: state))
-                        .scrollIndicators(.hidden)
+                        .scrollIndicators(.never)
                         .background(NativeScrollChrome(.hidden))
                         .id(state.board?.uuidString ?? "clipboard-history")
                         .onChange(of: state.keyboardScrollTarget) { _, id in

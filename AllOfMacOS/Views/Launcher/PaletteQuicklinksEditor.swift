@@ -46,7 +46,7 @@ struct PaletteQuicklinksEditor: View {
             .padding(.vertical, AOMSpace.x2)
             .accessibilityHidden(true)
 
-            ScrollView {
+            ScrollView { AOMOverlayScrollers {
                 VStack(spacing: AOMSpace.x1) {
                     ForEach($draft) { $link in
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
@@ -78,7 +78,7 @@ struct PaletteQuicklinksEditor: View {
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, AOMSpace.x5)
                 .padding(.bottom, AOMSpace.x3)
-            }
+            }}
 
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {

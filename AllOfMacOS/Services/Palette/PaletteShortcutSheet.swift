@@ -238,7 +238,7 @@ final class PaletteShortcutSheet {
                             backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = !sticky

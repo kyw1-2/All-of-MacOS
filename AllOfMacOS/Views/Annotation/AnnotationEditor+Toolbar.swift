@@ -35,7 +35,7 @@ extension AnnotationEditorView {
                 document.redo(); restoreSelectionAfterHistoryChange()
             }
             .disabled(!document.canRedo)
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(AnnotationToolbarItem.segments) { item in
                         if item == .marker {
@@ -49,8 +49,8 @@ extension AnnotationEditorView {
                 .background(AOMColor.track, in: Capsule())
                 .padding(.vertical, AOMSpace.x0_5)
                 .background(NativeScrollChrome(.hidden))
-            }
-            .scrollIndicators(.hidden)
+            }.scrollIndicators(.never)
+            .scrollIndicators(.never)
             // When the window is too narrow for every tool, the strip fades at
             // its ends so the hidden tools read as "scroll for more".
             .mask {
@@ -201,7 +201,7 @@ extension AnnotationEditorView {
 
     /// Contextual properties for the active tool (or the selected object).
     var propertiesBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: AOMSpace.x3) {
                 palette
                 propertyDivider
@@ -231,8 +231,8 @@ extension AnnotationEditorView {
             .padding(.horizontal, AOMSpace.x4)
             .frame(height: AOMSize.rowStandard)
             .background(NativeScrollChrome(.hidden))
-        }
-        .scrollIndicators(.hidden)
+        }.scrollIndicators(.never)
+        .scrollIndicators(.never)
         .background(.bar)
     }
 
@@ -745,7 +745,7 @@ extension AnnotationEditorView {
     }
 
     var cropToolbar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
         HStack(spacing: AOMSpace.x3) {
             Color.clear.frame(width: AOMFeatureSize.trafficLightsInset, height: AOMFeatureSize.barControlHeight)
             capsuleButton("crop", help: "Exit Crop", active: true) { cropMode = false }
@@ -790,8 +790,8 @@ extension AnnotationEditorView {
                 .disabled(cropRect == nil || (cropRect?.width ?? 0) < 1 || (cropRect?.height ?? 0) < 1)
         }.font(AOMFont.body).padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(NativeScrollChrome(.hidden))
-        }
-        .scrollIndicators(.hidden)
+        }.scrollIndicators(.never)
+        .scrollIndicators(.never)
         .background(.bar)
     }
 

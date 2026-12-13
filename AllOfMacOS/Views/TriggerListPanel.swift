@@ -137,12 +137,12 @@ struct AddTriggerSheet: View {
                     case .normalMouse:
                         mousePicker
                     case .drawings:
-                        ScrollView(showsIndicators: false) {
+                        ScrollView {
                             DrawingPatternComposer(name: $drawingName, samples: $drawingSamples,
                                                    certainty: $drawingCertainty,
                                                    ignoreDirection: $drawingIgnoreDirection)
                                 .padding(AOMSpace.x1)
-                        }.frame(height: AOMEditorSize.drawingComposer)
+                        }.scrollIndicators(.never).frame(height: AOMEditorSize.drawingComposer)
                     case .otherTriggers:
                         otherTriggerPicker
                     case .all:

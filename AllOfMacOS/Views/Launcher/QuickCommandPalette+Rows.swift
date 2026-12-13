@@ -214,7 +214,7 @@ extension QuickCommandPalette {
 
     func resultList(_ items: [PaletteItem], selected: PaletteItem?) -> some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView { AOMOverlayScrollers {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if showsHeader(at: index, in: items) {
@@ -231,7 +231,7 @@ extension QuickCommandPalette {
                     }
                 }
                 .padding(AOMSpace.x2)
-            }
+            }}
             // 7.2 (report 05 §4): rows fade under the field and the footer
             // instead of being cut by a hard edge.
             .mask {
@@ -574,7 +574,7 @@ extension QuickCommandPalette {
                 .padding(.top, AOMSpace.x2 + 2)
                 .padding(.bottom, AOMSpace.x1)
             ScrollViewReader { proxy in
-                ScrollView {
+                ScrollView { AOMOverlayScrollers {
                     VStack(spacing: AOMSpace.x0_5) {
                         ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
                             actionPanelRow(action, index: index, of: item)
@@ -586,7 +586,7 @@ extension QuickCommandPalette {
                                 .id(index)
                         }
                     }
-                }
+                }}
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: actionIndex) { _, index in proxy.scrollTo(index, anchor: nil) }
             }

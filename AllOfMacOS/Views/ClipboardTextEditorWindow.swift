@@ -46,7 +46,7 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             window.level = .floating
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.hasShadow = true
+            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.isMovableByWindowBackground = true

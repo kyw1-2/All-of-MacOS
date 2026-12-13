@@ -247,7 +247,7 @@ private struct AOMCodeBlock: View {
             .padding(.horizontal, 10)
             .frame(height: 26)
             Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5)
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(AOMCraftColor.ink)
@@ -255,7 +255,7 @@ private struct AOMCodeBlock: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: true)
                     .padding(10)
-            }
+            }.scrollIndicators(.never)
         }
         .background(AOMCraftColor.codeWell, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous)
@@ -269,7 +269,7 @@ private struct AOMMarkdownTable: View {
 
     var body: some View {
         let columns = rows.map(\.count).max() ?? 0
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     GridRow {
@@ -284,7 +284,7 @@ private struct AOMMarkdownTable: View {
                 }
             }
             .padding(10)
-        }
+        }.scrollIndicators(.never)
         .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
     }
 }
@@ -434,7 +434,7 @@ struct AOMAITranscriptView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView { AOMOverlayScrollers {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(chat.messages) { message in
                         messageView(message).id(message.id)
@@ -444,7 +444,7 @@ struct AOMAITranscriptView: View {
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            }}
             .onChange(of: chat.messages.last?.text.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
             .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
             .onAppear { proxy.scrollTo("ai.bottom", anchor: .bottom) }

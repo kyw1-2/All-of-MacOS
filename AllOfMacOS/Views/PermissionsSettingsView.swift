@@ -19,7 +19,7 @@ struct PermissionsSettingsView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 header
 
@@ -43,7 +43,7 @@ struct PermissionsSettingsView: View {
                 if !optionalPermissions.isEmpty { optionalSection }
             }
             .aomSettingsSheetContent()
-        }
+        }.scrollIndicators(.never)
         .onAppear {
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-access-expanded") {
                 showsOptional = true

@@ -337,7 +337,9 @@ struct TextCaptureEditorView: View {
         VStack(spacing: AOMSpace.x3 - AOMSpace.x0_5) {
             TextEditor(text: $model.text)
                 .font(AOMFont.body)
-                .frame(minWidth: AOMFeatureSize.textEditorMin.width, minHeight: AOMFeatureSize.textEditorMin.height)
+                // 7.54: in a rounded well, not on the editor's square page.
+                .aomTextWell(minHeight: AOMFeatureSize.textEditorMin.height)
+                .frame(minWidth: AOMFeatureSize.textEditorMin.width)
                 .accessibilityLabel("Recognized text")
             HStack {
                 Text("\(model.text.count) characters").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)

@@ -113,10 +113,10 @@ private struct ClipboardMCPConnectSheet: View {
                 // 7.6 (Codex SEC01): the token isn't on screen as selectable text; Copy carries it.
                 let shown = ClipboardMCPSettings.instructions(for: request.client, token: ClipboardMCPSettings.hiddenToken)
                 Text(instructions.summary).font(AOMFont.callout).foregroundStyle(AOMColor.text)
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     Text(shown.snippet).font(AOMFont.mono).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(AOMSpace.x3)
-                }
+                }.scrollIndicators(.never)
                 .frame(height: request.client == .claudeCode || request.client == .codex
                        ? AOMFeatureSize.snippetShort : AOMFeatureSize.snippetTall)
                 .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))

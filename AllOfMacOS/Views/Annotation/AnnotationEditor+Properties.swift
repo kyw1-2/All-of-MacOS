@@ -106,7 +106,7 @@ extension AnnotationEditorView {
     }
 
     var layers: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if document.objects.isEmpty {
                     // 7.40: says what to do, not only that the list is empty.
@@ -146,7 +146,7 @@ extension AnnotationEditorView {
                     }
                 }
             }
-        }.frame(maxHeight: 360)
+        }.scrollIndicators(.never).frame(maxHeight: 360)
     }
 
     func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

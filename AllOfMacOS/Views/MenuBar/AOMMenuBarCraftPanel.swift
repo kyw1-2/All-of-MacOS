@@ -237,7 +237,7 @@ struct AOMMenuBarCraftPanel: View {
                 // enough (a small display with everything open) does the
                 // body scroll; otherwise the window grows to fit it.
                 ScrollViewReader { proxy in
-                    ScrollView { measuredBody }
+                    ScrollView { AOMOverlayScrollers { measuredBody }}
                         .frame(height: availableHeight)
                         .onChange(of: selectedModule, initial: true) { _, index in
                             guard let index, toggles.indices.contains(index) else { return }
@@ -550,7 +550,7 @@ struct AOMMenuBarCraftPanel: View {
     private var resultsList: some View {
         let list = results
         let selectedResult = Self.selection(selectedIntent, in: list)
-        return ScrollViewReader { proxy in ScrollView {
+        return ScrollViewReader { proxy in ScrollView { AOMOverlayScrollers {
             VStack(alignment: .leading, spacing: 2) {
                 if list.isEmpty {
                     Button { onOpenLauncher(trimmedQuery) } label: {
@@ -577,7 +577,7 @@ struct AOMMenuBarCraftPanel: View {
                     .id(result.id)
                 }
             }
-        }
+        }}
         // The row the keys moved to is always in view (earlier report item 1).
         .onChange(of: selectedResult) { _, next in
             guard let next, list.indices.contains(next) else { return }
@@ -1163,9 +1163,9 @@ struct AOMMenuBarCraftPanel: View {
             }
             .padding(.horizontal, 6)
             ScrollViewReader { proxy in
-                ScrollView {
+                ScrollView { AOMOverlayScrollers {
                     commandRows(commands)
-                }
+                }}
                 .onChange(of: selectedOption, initial: true) { _, next in
                     guard let next, commands.indices.contains(next) else { return }
                     proxy.scrollTo(commands[next].id)

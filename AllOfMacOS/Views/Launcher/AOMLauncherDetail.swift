@@ -187,7 +187,7 @@ struct LauncherLayoutChooser: View {
     let inspect: (String) -> Void
 
     var body: some View {
-        ScrollView {
+        ScrollView { AOMOverlayScrollers {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 Text(title).font(AOMFont.pageTitle).accessibilityAddTraits(.isHeader)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: 3),
@@ -219,7 +219,7 @@ struct LauncherLayoutChooser: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(AOMSpace.x5)
-        }
+        }}
     }
 
     private func miniature(_ target: CGRect) -> some View {
@@ -252,7 +252,7 @@ struct AOMLauncherSummaryDetail: View {
     var body: some View {
         ViewThatFits(in: .vertical) {
             content.fixedSize(horizontal: false, vertical: true)
-            ScrollView { content }
+            ScrollView { AOMOverlayScrollers { content }}
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -330,13 +330,13 @@ struct AOMLauncherInfoDetail: View {
                 .lineLimit(2)
                 .padding(.horizontal, 18)
             if let body = info.body, !body.isEmpty {
-                ScrollView {
+                ScrollView { AOMOverlayScrollers {
                     Text(body)
                         .font(.callout)
                         .foregroundStyle(AOMCraftColor.inkSecondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                }}
                 .frame(maxHeight: 120)
                 .padding(10)
                 .background(AOMCraftColor.rowHover, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

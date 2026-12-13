@@ -150,6 +150,11 @@ names.
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+- since 7.54 (`AOM754Tests`): no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
+  round the window's rectangle, square corners outside a rounded panel) — floating surfaces draw their own rim; a
+  scroll view that hides its scroller says `.never` (`.hidden` still shows the thick legacy bar with a mouse), and
+  the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`); a list sits in a rounded
+  well (`aomListWell`), never the square `.bordered` style.
 - since 7.40 (`AOM740Tests`): a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
   Record Screen is Capture's one filled button; the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and
   says "paused" on its first line with Resume; Clipboard's By Meaning is a visible switch; empty lists use

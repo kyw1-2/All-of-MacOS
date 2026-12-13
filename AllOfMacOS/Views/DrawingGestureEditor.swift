@@ -107,7 +107,7 @@ struct DrawingPatternComposer: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a starter shape, or draw your own")
                 .font(AOMFont.section)
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 9) {
                     ForEach(DrawingPatternLibrary.templates) { template in
                         Button {
@@ -128,7 +128,7 @@ struct DrawingPatternComposer: View {
                         }.buttonStyle(.plain)
                     }
                 }.padding(2)
-            }.frame(height: 106)
+            }.scrollIndicators(.never).frame(height: 106)
             HStack {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
                     .font(AOMFont.section)
@@ -250,11 +250,11 @@ private struct DrawingEditorSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             // The editor-title style every sheet uses (3.3.5, was Title 2 bold).
             Text("Configure Drawing Gesture").font(AOMFont.title)
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 DrawingPatternComposer(name: $name, samples: $samples,
                                        certainty: $certainty, ignoreDirection: $ignoreDirection)
                     .padding(AOMSpace.x1)
-            }
+            }.scrollIndicators(.never)
             HStack {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

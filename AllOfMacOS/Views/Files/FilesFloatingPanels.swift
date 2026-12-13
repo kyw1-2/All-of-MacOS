@@ -18,7 +18,7 @@ class FilesFloatingPanel: NSPanel {
         level = .floating
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         becomesKeyOnlyIfNeeded = true

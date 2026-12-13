@@ -76,7 +76,7 @@ final class MediaHistoryOverlayController: NSObject {
             p.isFloatingPanel = true
             p.isOpaque = false
             p.backgroundColor = .clear
-            p.hasShadow = true
+            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             p.isMovableByWindowBackground = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.contentView = NSHostingView(rootView: MediaHistoryOverlayView(controller: self))
@@ -418,13 +418,13 @@ struct MediaHistoryOverlayView: View {
             .font(AOMFont.callout).padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5)
             .frame(width: AOMFeatureSize.historySearchField, height: AOMSize.rowSingle)
             .background(AOMColor.sunken, in: Capsule())
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: AOMSpace.x1) {
                     ForEach(MediaHistoryFilter.primary) { filter in filterButton(filter) }
                     AOMDivider(axis: .vertical).frame(height: AOMIcon.row).padding(.horizontal, AOMSpace.x1)
                     ForEach(MediaHistoryFilter.extras) { filter in filterButton(filter) }
                 }
-            }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: AOMFeatureSize.historyFilterStrip)
+            }.scrollIndicators(.never).fixedSize(horizontal: false, vertical: true).frame(maxWidth: AOMFeatureSize.historyFilterStrip)
             Spacer(minLength: 0)
             Menu {
                 Menu("Keep History") {
@@ -503,7 +503,7 @@ struct MediaHistoryOverlayView: View {
                     emptyState
                 } else {
                     ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        ScrollView(.horizontal) {
                             LazyHStack(spacing: AOMSpace.x4 + AOMSpace.x0_5) {
                                 ForEach(filteredEntries) { entry in
                                     CaptureHistoryCard(
@@ -521,7 +521,7 @@ struct MediaHistoryOverlayView: View {
                                     ).frame(width: side).id(entry.id)
                                 }
                             }.padding(.horizontal, AOMSpace.x6).padding(.vertical, AOMSpace.x3 - AOMSpace.x0_5)
-                        }
+                        }.scrollIndicators(.never)
                         .onChange(of: keyboardScrollTarget) { _, id in
                             if let id { proxy.scrollTo(id) }
                         }

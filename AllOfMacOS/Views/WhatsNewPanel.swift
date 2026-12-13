@@ -33,6 +33,8 @@ enum WhatsNew {
              detail: "Tools are tiles two to a row. Click a tile's round badge to turn it on or off, or its name for its choices.", note: "New"),
         Item(version: "7.54.0", symbol: "speaker.wave.3", title: "Sound Gets Its Own Card",
              detail: "Drag anywhere on the wide volume bar. Quick actions are round buttons, and the Drop Shelf is a tile.", note: "Changed"),
+        Item(version: "7.54.0", symbol: "square.dashed", title: "No More Square Corners",
+             detail: "Floating panels drop the dark square outline around their rounded shape, and scroll bars stay thin.", note: "Fixed"),
         Item(version: "7.54.0", symbol: "magnifyingglass", title: "Every Launcher Row Has Its Icon",
              detail: "Tile Window Left Half, Right Half and Dim Behind Front Window no longer show a blank space for their icon.", note: "Fixed"),
         // 7.53.8 (A59: the list had stopped at 7.45)
@@ -311,7 +313,7 @@ final class WhatsNewPanelController {
             p.level = .floating
             p.isOpaque = false
             p.backgroundColor = .clear
-            p.hasShadow = true
+            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             p.isMovableByWindowBackground = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             return p

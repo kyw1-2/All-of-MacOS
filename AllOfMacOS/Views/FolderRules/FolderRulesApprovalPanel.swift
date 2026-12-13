@@ -62,7 +62,7 @@ final class FolderRulesFloatingPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         isReleasedWhenClosed = false
         title = "Folder Rules"

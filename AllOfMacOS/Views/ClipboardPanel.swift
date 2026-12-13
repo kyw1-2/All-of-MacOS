@@ -110,7 +110,7 @@ final class ClipboardPanelController {
             window.level = .floating
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.hasShadow = true
+            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.isMovableByWindowBackground = true
@@ -323,7 +323,7 @@ final class ClipboardPanelController {
             window.level = .floating
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.hasShadow = true
+            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

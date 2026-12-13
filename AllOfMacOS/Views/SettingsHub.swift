@@ -1277,7 +1277,7 @@ struct SettingsHubView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .background {
                 if isSearching {
                     // The existing local bridge is scoped to this window,

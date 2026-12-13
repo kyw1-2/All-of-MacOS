@@ -445,7 +445,7 @@ struct CleanupReviewContent: View {
                     ForEach(review.candidates) { row($0) }
                 }
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: !review.groupsByNote))
+            .aomListWell(alternatesRows: !review.groupsByNote)
             .focusEffectDisabled()
             .frame(minHeight: 240)
             HStack(spacing: AOMSpace.x2) {
@@ -520,7 +520,7 @@ struct ProcessReviewSheet: View {
                 }
                 .help(row.detail)
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .aomListWell(alternatesRows: true)
             .focusEffectDisabled()
             .frame(minHeight: 160)
             HStack {

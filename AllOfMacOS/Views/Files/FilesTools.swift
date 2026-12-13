@@ -670,7 +670,7 @@ struct BatchRenameSheet: View {
                 .font(AOMFont.body)
                 .accessibilityElement(children: .combine)
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .aomListWell(alternatesRows: true)
             .focusEffectDisabled()
             .frame(minHeight: 180)
             HStack {

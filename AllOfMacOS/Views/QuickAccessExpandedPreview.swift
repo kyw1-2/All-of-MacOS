@@ -190,14 +190,14 @@ struct CapturePreviewContent: View {
                 let fit = min(max(1, geometry.size.width - AOMSpace.x8) / max(1, entry.pointSize.width),
                               max(1, geometry.size.height - AOMSpace.x8) / max(1, entry.pointSize.height))
                 let factor = zoom ?? min(1, fit)
-                ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                ScrollView([.horizontal, .vertical]) {
                     captureImage
                         .frame(width: entry.pointSize.width * factor, height: entry.pointSize.height * factor)
                         .background(TransparencyGrid())
                         .padding(AOMSpace.x4)
                         .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                         .background(NativeScrollChrome(.overlay))
-                }
+                }.scrollIndicators(.never)
             }
         }
     }

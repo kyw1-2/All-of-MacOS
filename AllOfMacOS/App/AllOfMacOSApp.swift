@@ -194,7 +194,7 @@ struct AllOfMacOSApp: App {
 
         Window("Workflow Variables", id: "workflow-variables") {
             WorkflowVariablesView()
-                .scrollIndicators(.hidden)
+                .scrollIndicators(.never)
         }
         .defaultSize(width: 620, height: 440)
         // aom:// links must not open this window (AppDelegate handles them).
@@ -203,7 +203,7 @@ struct AllOfMacOSApp: App {
         Settings {
             AOMAccentRoot(appState: appState) {
                 SettingsView()
-                    .scrollIndicators(.hidden)
+                    .scrollIndicators(.never)
                     .environmentObject(appState)
             }
         }
@@ -237,7 +237,7 @@ struct BackupSettingsView: View {
     var body: some View {
         // The same sections and rows as the other Settings sheets
         // (Permissions, Shortcuts): monochrome symbols, no coloured squircles.
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 AOMSection("Automatic Backups") {
                     AOMToggleRow("Enable automatic backups",
@@ -311,7 +311,7 @@ struct BackupSettingsView: View {
                 }
             }
             .aomSettingsSheetContent()
-        }
+        }.scrollIndicators(.never)
         .onAppear { backups = PresetManager.listBackups() }
     }
 

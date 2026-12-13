@@ -60,6 +60,43 @@ final class AOM754Tests: XCTestCase {
         XCTAssertTrue(panel.contains(".accessibilityAdjustableAction { direction in"), "VoiceOver adjusts the level")
     }
 
+    // MARK: Square edges and thick scrollers
+
+    private func appSources() throws -> [(name: String, text: String)] {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AllOfMacOS")
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        XCTAssertGreaterThan(files.count, 100)
+        return try files.map { (name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8)) }
+    }
+
+    /// The window server draws a borderless window's shadow as a 1 px line
+    /// round its rectangle: black right angles outside every rounded panel.
+    func testNoBorderlessWindowAsksForTheSystemShadow() throws {
+        let shadowed = try appSources().filter { $0.text.contains("hasShadow = true") }.map(\.name)
+        XCTAssertEqual(shadowed, ["AOMMenuShelf.swift"], "only the titled shelf window, whose corners the system rounds")
+        let kit = try source("AllOfMacOS/Views/AOMFeatureKit.swift")
+        XCTAssertTrue(kit.contains(".overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))"), "the rim instead")
+        let chrome = try source("AllOfMacOS/Views/AOMDesignKit.swift")
+        XCTAssertTrue(chrome.contains("state: .active, cornerRadius: radius))"), "the fallback blur is masked, not square")
+    }
+
+    /// `.hidden` still shows the legacy scroller with a mouse attached; only
+    /// `.never` hides it. The launcher and the panel keep a thin overlay one.
+    func testHiddenScrollersStayHiddenAndPanelsScrollThin() throws {
+        for file in try appSources() {
+            XCTAssertFalse(file.text.contains("showsIndicators: false"), file.name)
+            XCTAssertFalse(file.text.contains(".scrollIndicators(.hidden)"), file.name)
+            XCTAssertFalse(file.text.contains(".listStyle(.bordered"), "\(file.name): a square frame; use aomListWell")
+        }
+        let rows = try source("AllOfMacOS/Views/Launcher/QuickCommandPalette+Rows.swift")
+        XCTAssertTrue(rows.contains("ScrollView { AOMOverlayScrollers {\n                LazyVStack(alignment: .leading, spacing: 0) {"),
+                      "the launcher's results")
+        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
+        XCTAssertTrue(panel.contains("ScrollView { AOMOverlayScrollers { measuredBody }}"))
+    }
+
     func testTheEditorsPreviewSaysWhereTheShelfIs() throws {
         let panes = try source("AllOfMacOS/Views/MenuBar/MenuBarSettingsPanes.swift")
         XCTAssertFalse(panes.contains("Shelf stays beside Sound"))

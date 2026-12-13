@@ -27,7 +27,7 @@ final class ScreenRecordingBarController: NSObject {
             p.level = .floating
             p.isOpaque = false
             p.backgroundColor = .clear
-            p.hasShadow = true
+            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.contentView = NSHostingView(rootView: ScreenRecordingBarView())
             panel = p

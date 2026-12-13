@@ -164,7 +164,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
         panel.isMovable = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
@@ -558,7 +558,7 @@ private struct WindowSwitcherView: View {
 
     private func grid(_ visible: [WindowSwitcherController.Item]) -> some View {
         ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(SwitcherMetrics.cardWidth), spacing: SwitcherMetrics.gap,
                                                              alignment: .top),
                                          count: max(1, controller.columns)),
@@ -576,7 +576,7 @@ private struct WindowSwitcherView: View {
                     }
                 }
                 .padding(SwitcherMetrics.padding)
-            }
+            }.scrollIndicators(.never)
             .aomAnimation(.quick, value: controller.selectedIndex)
             .onChange(of: controller.selectedIndex) { _, newIndex in
                 guard visible.indices.contains(newIndex) else { return }
