@@ -62,7 +62,8 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                                 .accessibilityLabel(focusLabel ?? focus)
                         }
                         if let focusDetail, !focusDetail.isEmpty {
-                            Text(focusDetail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                            Text(focusDetail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                                .lineLimit(1).help(focusDetail)
                         }
                         Spacer(minLength: AOMSpace.x2)
                         if let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
@@ -78,7 +79,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     }
 }
 
-/// The bottom line of a tool window: Callout, secondary, one row high. Empty
+/// The bottom line of a tool window: Callout, guide ink, one row high. Empty
 /// when there is nothing to report, so the window doesn't jump.
 struct AOMToolStatusLine<Content: View>: View {
     @ViewBuilder var content: Content
@@ -88,7 +89,7 @@ struct AOMToolStatusLine<Content: View>: View {
             AOMDivider()
             HStack(spacing: AOMSpace.x2) { content }
                 .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x4)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.actionBarHeight, alignment: .leading)

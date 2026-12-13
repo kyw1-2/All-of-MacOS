@@ -4,7 +4,7 @@ import Foundation
 
 /// Navigation only. A setup result must never execute a command or grant a permission.
 enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
-    case stats, panel, layout, weather, hotkeys, systemTools, displays, audio
+    case stats, panel, layout, weather, hotkeys, launcherShortcut, systemTools, displays, audio
     case clipboard, focus, automation, windowTiling, capture, files, textActions, folderRules
 
     var id: String { rawValue }
@@ -20,8 +20,10 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var page: AOMMainTab {
+    /// The shortcut recorder lives in a separate Settings window.
+    var page: AOMMainTab? {
         switch self {
+        case .launcherShortcut: nil
         case .stats, .panel, .layout, .weather, .hotkeys: .menuBar
         case .systemTools, .displays: .tools
         case .audio: .audio
@@ -39,6 +41,10 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
     @MainActor func open() {
         if let menuPane {
             MenuBarNavigation.open(tab: menuPane)
+            return
+        }
+        guard let page else {
+            AOMModuleSwitches.openSettings(.shortcuts)
             return
         }
         guard let delegate = AppDelegate.current else { return }

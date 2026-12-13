@@ -218,7 +218,7 @@ struct MediaConvertView: View {
             }
             if let result = job.result {
                 Text(result).font(AOMFont.callout)
-                    .foregroundStyle(job.failed ? AOMColor.warningText : AOMColor.textSecondary)
+                    .foregroundStyle(job.failed ? AOMColor.warningText : AOMColor.textGuide)
                     .lineLimit(1).truncationMode(.middle).help(result)
                     .padding(.leading, AOMIcon.row + AOMSpace.x2)
             }
