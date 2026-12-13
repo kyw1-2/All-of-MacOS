@@ -80,7 +80,9 @@ public enum FolderRuleReplaceChoice: Equatable { case replace, keepBoth, cancel 
 /// Everything a run touches outside the file system calls it makes itself,
 /// so the tests swap in a temporary Trash and fake helpers and never touch
 /// the real system.
-public struct FolderRulesEnvironment {
+// 7.55: handed to the rule queue as before the move to AOMCore, where a
+// public type no longer has Sendable inferred (8 warnings).
+public struct FolderRulesEnvironment: @unchecked Sendable {
     public var now: () -> Date = Date.init
     /// Moves an item to the Trash and returns where it went.
     public var trash: (URL) throws -> URL

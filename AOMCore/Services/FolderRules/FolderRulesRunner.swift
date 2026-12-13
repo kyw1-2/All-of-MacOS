@@ -6,7 +6,9 @@ import Foundation
 /// What Folder Rules remembers between passes (state.json). Like Hazel, a
 /// rule that ran on an item leaves it alone afterwards, unless the rule's
 /// conditions change or the item stops matching and later matches again.
-public struct FolderRuleMemory: Codable, Equatable {
+// 7.55: handed to the rule queue as before the move to AOMCore, where a
+// public type no longer has Sendable inferred (8 warnings).
+public struct FolderRuleMemory: Codable, Equatable, @unchecked Sendable {
     public struct Entry: Codable, Equatable {
         public var signature: String
         /// The rule ran successfully, or the person chose Skip.
@@ -207,7 +209,9 @@ public enum FolderRuleFolderState: Equatable {
 }
 
 /// An item a rule wants to change, waiting for the person's OK.
-public struct FolderRuleApprovalRequest: Identifiable, Equatable {
+// 7.55: handed to the rule queue as before the move to AOMCore, where a
+// public type no longer has Sendable inferred (8 warnings).
+public struct FolderRuleApprovalRequest: Identifiable, Equatable, @unchecked Sendable {
     public var id: String { key }
     public let key: String
     public let ruleID: UUID
@@ -421,7 +425,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
 
     private var executor: FolderRuleExecutor { FolderRuleExecutor(environment: environment) }
 
-    public struct PassInput {
+    // 7.55: handed to the rule queue as before the move to AOMCore, where a
+    // public type no longer has Sendable inferred (8 warnings).
+    public struct PassInput: @unchecked Sendable {
         public var config: FolderRulesConfig
         /// Only these folders; nil for all.
         var folderIDs: Set<UUID>?
