@@ -1,4 +1,3 @@
-import AOMCore
 import Foundation
 
 /// 7.5 (Codex F08, ForkLift's Sync preview): what one folder has that the
@@ -13,14 +12,14 @@ import Foundation
 /// Links are compared by where they point and never followed; a folder on
 /// another volume and `.DS_Store` are left out.
 extension Result {
-    var value: Success? { if case .success(let value) = self { return value }; return nil }
+    public var value: Success? { if case .success(let value) = self { return value }; return nil }
 }
 
-enum FolderCompare {
-    enum Status: String, CaseIterable, Identifiable {
+public enum FolderCompare {
+    public enum Status: String, CaseIterable, Identifiable {
         case leftOnly, rightOnly, differs, same, problem
-        var id: String { rawValue }
-        var title: String {
+        public var id: String { rawValue }
+        public var title: String {
             switch self {
             case .leftOnly: return "Only on the Left"
             case .rightOnly: return "Only on the Right"
@@ -31,48 +30,60 @@ enum FolderCompare {
         }
     }
 
-    struct Side: Equatable {
-        let url: URL
-        let size: Int64
-        let modified: Date?
-        let isFolder: Bool
-        let isLink: Bool
+    public struct Side: Equatable {
+        public let url: URL
+        public let size: Int64
+        public let modified: Date?
+        public let isFolder: Bool
+        public let isLink: Bool
         /// A folder's files and their total.
-        var files = 1
-        let fingerprint: FileTools.Fingerprint?
+        public var files = 1
+        public let fingerprint: FileTools.Fingerprint?
         /// A missing folder's tree as compared.
-        var signature: TreeSignature? = nil
+        public var signature: TreeSignature? = nil
+
+        public init(url: URL, size: Int64, modified: Date?, isFolder: Bool, isLink: Bool, files: Int = 1,
+                    fingerprint: FileTools.Fingerprint?, signature: TreeSignature? = nil) {
+            self.url = url
+            self.size = size
+            self.modified = modified
+            self.isFolder = isFolder
+            self.isLink = isLink
+            self.files = files
+            self.fingerprint = fingerprint
+            self.signature = signature
+        }
     }
 
-    struct Item: Identifiable, Equatable {
+    public struct Item: Identifiable, Equatable {
         /// The relative path as matched ("docs/readme.md").
-        let id: String
+        public let id: String
         /// As spelled on the side that has it (the left one when both do).
-        let path: String
-        var left: Side?
-        var right: Side?
-        var status: Status
-        var note: String?
+        public let path: String
+        public var left: Side?
+        public var right: Side?
+        public var status: Status
+        public var note: String?
         /// The folder on the other side a missing item would go into.
-        var otherParent: URL?
+        public var otherParent: URL?
 
         /// Only a missing file or folder (not a link) can be copied.
-        var canCopy: Bool { (status == .leftOnly || status == .rightOnly) && !(left?.isLink ?? right?.isLink ?? false) && otherParent != nil }
+        public var canCopy: Bool { (status == .leftOnly || status == .rightOnly) && !(left?.isLink ?? right?.isLink ?? false) && otherParent != nil }
     }
 
-    struct Comparison {
-        let left: URL
-        let right: URL
-        var items: [Item]
-        let ignoresCase: Bool
-        func count(_ status: Status) -> Int { items.filter { $0.status == status }.count }
+    public struct Comparison {
+        public let left: URL
+        public let right: URL
+        public var items: [Item]
+        public let ignoresCase: Bool
+        public func count(_ status: Status) -> Int { items.filter { $0.status == status }.count }
     }
 
-    enum Failure: LocalizedError, Equatable {
+    public enum Failure: LocalizedError, Equatable {
         case notFolder(String)
         case sameFolder
         case nested
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case .notFolder(let name): return "“\(name)” isn't a folder that can be read"
             case .sameFolder: return "Both sides are the same folder"
@@ -84,7 +95,7 @@ enum FolderCompare {
     // MARK: Comparing
 
     /// Pure: the name as matched.
-    static func key(_ name: String, ignoresCase: Bool) -> String {
+    public static func key(_ name: String, ignoresCase: Bool) -> String {
         let composed = name.precomposedStringWithCanonicalMapping
         return ignoresCase ? composed.lowercased() : composed
     }
@@ -93,8 +104,8 @@ enum FolderCompare {
         (try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
     }
 
-    static func compare(_ left: URL, _ right: URL, isCancelled: @escaping () -> Bool = { false },
-                        progress: @escaping (String) -> Void = { _ in }) throws -> Comparison? {
+    public static func compare(_ left: URL, _ right: URL, isCancelled: @escaping () -> Bool = { false },
+                               progress: @escaping (String) -> Void = { _ in }) throws -> Comparison? {
         for root in [left, right] {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue,
@@ -220,7 +231,7 @@ enum FolderCompare {
         }
     }
 
-    static func side(_ url: URL) -> Side? {
+    public static func side(_ url: URL) -> Side? {
         guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]) else { return nil }
         let isLink = values.isSymbolicLink == true
         return Side(url: url, size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate,
@@ -238,15 +249,15 @@ enum FolderCompare {
         return copy
     }
 
-    struct TreeSignature: Equatable {
-        var identity: String?
-        var files = 0
-        var bytes: Int64 = 0
-        var newest: TimeInterval = 0
+    public struct TreeSignature: Equatable {
+        public var identity: String?
+        public var files = 0
+        public var bytes: Int64 = 0
+        public var newest: TimeInterval = 0
         /// Every item's relative path, kind, size, date and link target folded
         /// together (order-free), so a rename, an empty folder or a re-pointed
         /// link changes it too (Gemini 7.6 review).
-        var digest: UInt64 = 0
+        public var digest: UInt64 = 0
     }
 
     static func treeSignature(_ folder: URL) -> TreeSignature {
@@ -292,7 +303,7 @@ enum FolderCompare {
     }
 
     /// Byte by byte, stopping at the first difference; nil when unreadable or cancelled.
-    static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool? {
+    public static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool? {
         guard let first = try? FileHandle(forReadingFrom: a), let second = try? FileHandle(forReadingFrom: b) else { return nil }
         defer { try? first.close(); try? second.close() }
         while true {
@@ -307,20 +318,20 @@ enum FolderCompare {
 
     // MARK: Copying what's missing
 
-    enum Direction: String, CaseIterable, Identifiable {
+    public enum Direction: String, CaseIterable, Identifiable {
         case leftToRight, rightToLeft
-        var id: String { rawValue }
-        var title: String { self == .leftToRight ? "Left → Right" : "Right → Left" }
-        var copies: Status { self == .leftToRight ? .leftOnly : .rightOnly }
+        public var id: String { rawValue }
+        public var title: String { self == .leftToRight ? "Left → Right" : "Right → Left" }
+        public var copies: Status { self == .leftToRight ? .leftOnly : .rightOnly }
     }
 
-    struct CopyResult: Equatable {
+    public struct CopyResult: Equatable {
         /// Item ids copied.
-        var copied: [String] = []
-        var written: [URL] = []
+        public var copied: [String] = []
+        public var written: [URL] = []
         /// Item id → why it wasn't copied.
-        var skipped: [String: String] = [:]
-        var cancelled = false
+        public var skipped: [String: String] = [:]
+        public var cancelled = false
     }
 
     /// Copies the picked items that are missing on the other side. Each is
@@ -328,8 +339,8 @@ enum FolderCompare {
     /// still free on the other side), copied to a hidden temporary name
     /// and renamed with RENAME_EXCL, so an existing file is never replaced
     /// and a copy cut short leaves no partial file.
-    static func copyMissing(_ picked: [Item], direction: Direction, isCancelled: () -> Bool = { false },
-                            progress: (Int) -> Void = { _ in }) -> CopyResult {
+    public static func copyMissing(_ picked: [Item], direction: Direction, isCancelled: () -> Bool = { false },
+                                   progress: (Int) -> Void = { _ in }) -> CopyResult {
         var result = CopyResult()
         for (number, item) in picked.enumerated() {
             if isCancelled() { result.cancelled = true; break }

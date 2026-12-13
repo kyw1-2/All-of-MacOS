@@ -91,7 +91,7 @@ final class AOM7537Tests: XCTestCase {
     }
 
     func testReplaceChecksTheDestinationAgainAfterPreparing() throws {
-        let source = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/Files/FilesDualPane.swift"),
+        let source = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AOMCore/Services/Files/FilesDualPane.swift"),
                                 encoding: .utf8)
         let staged = try XCTUnwrap(source.range(of: "let staging = stagingURL(for: destination)"))
         let recheck = try XCTUnwrap(source.range(of: "guard FileTools.anyIdentity(destination) == job.reviewedDestination else {"))

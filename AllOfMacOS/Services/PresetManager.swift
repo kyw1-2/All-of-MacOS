@@ -21,14 +21,10 @@ class PresetManager {
     static var isRunningTests: Bool { AOMSupportDirectory.isRunningTests }
 
     #if DEBUG || AOM_INTERNAL_PREVIEWS
-    static let previewDirectory: URL? = {
-        let args = ProcessInfo.processInfo.arguments
-        guard let index = args.firstIndex(of: "--aom-ui-preview"), args.indices.contains(index + 1) else { return nil }
-        let directory = URL(fileURLWithPath: args[index + 1]).resolvingSymlinksInPath().standardizedFileURL
-        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-        return directory.path.hasPrefix(temporary) ? directory : nil
-    }()
-    static let isUIPreview = previewDirectory != nil
+    /// 7.54: read once in AOMCore (`AOMUIPreview`), where the Files and
+    /// Folder Rules services ask too.
+    static var previewDirectory: URL? { AOMUIPreview.directory }
+    static var isUIPreview: Bool { AOMUIPreview.isActive }
     #else
     static let previewDirectory: URL? = nil
     @inline(__always) static var isUIPreview: Bool { false }

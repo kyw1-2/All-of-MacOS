@@ -1,17 +1,16 @@
-import AOMCore
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
 /// An Open or Save dialog the helper is attached to.
-struct FilesDialogState {
-    let pid: pid_t
-    let bundleID: String?
-    let appName: String
-    let element: AXUIElement
+public struct FilesDialogState {
+    public let pid: pid_t
+    public let bundleID: String?
+    public let appName: String
+    public let element: AXUIElement
     let classification: FilesDialogClassification
     /// Accessibility coordinates: global, top-left origin.
-    var frame: CGRect
+    public var frame: CGRect
 
     func isSameDialog(as other: FilesDialogState?) -> Bool {
         guard let other else { return false }
@@ -21,11 +20,11 @@ struct FilesDialogState {
 
 /// Why a jump didn't happen. Each case reads as the end of "Couldn't go to
 /// “Downloads” because …".
-enum FilesJumpFailure: Error, Equatable {
+public enum FilesJumpFailure: Error, Equatable {
     case noDialog, notFrontmost, secureInput, noAccessibility, folderMissing
     case goToDidNotOpen, fieldNotFound, couldNotEnterPath, notAccepted
 
-    var reason: String {
+    public var reason: String {
         switch self {
         case .noDialog: return "the dialog closed"
         case .notFrontmost: return "the dialog's app is no longer in front"
@@ -44,12 +43,12 @@ enum FilesJumpFailure: Error, Equatable {
 /// and sheets, moves and resizes) and reports when its focused window is an
 /// Open or Save dialog. All Accessibility work happens on one serial queue
 /// with short timeouts; the observer's callbacks only hop onto it.
-final class FilesDialogTracker: @unchecked Sendable {
-    static let shared = FilesDialogTracker()
+public final class FilesDialogTracker: @unchecked Sendable {
+    public static let shared = FilesDialogTracker()
 
-    let queue = DispatchQueue(label: "com.kyw.allofmacos.files.dialogs", qos: .userInitiated)
+    public let queue = DispatchQueue(label: "com.kyw.allofmacos.files.dialogs", qos: .userInitiated)
     /// Called on the main thread with the attached dialog, or nil.
-    var publish: (@MainActor (FilesDialogState?) -> Void)?
+    public var publish: (@MainActor (FilesDialogState?) -> Void)?
 
     // Queue-confined state.
     private var enabled = false
@@ -74,7 +73,7 @@ final class FilesDialogTracker: @unchecked Sendable {
 
     // MARK: Control (any thread)
 
-    func setEnabled(_ on: Bool) {
+    public func setEnabled(_ on: Bool) {
         queue.async {
             self.enabled = on
             if on { self.retarget(force: true) } else { self.teardown() }
@@ -266,8 +265,8 @@ final class FilesDialogTracker: @unchecked Sendable {
     /// have to come through the session event tap (posting them to the app's
     /// process doesn't open Go to Folder), the sheet is "GoToWindow" and its
     /// field "PathTextField"; a folder that doesn't exist leaves the sheet open.
-    func jump(to folder: URL, frontmostPID: @escaping @Sendable () -> pid_t?,
-              completion: @escaping @MainActor (Result<URL, FilesJumpFailure>) -> Void) {
+    public func jump(to folder: URL, frontmostPID: @escaping @Sendable () -> pid_t?,
+                     completion: @escaping @MainActor (Result<URL, FilesJumpFailure>) -> Void) {
         queue.async {
             let result = self.performJump(to: folder, frontmostPID: frontmostPID)
             DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
@@ -343,26 +342,26 @@ private func filesAXObserverCallback(_ observer: AXObserver, _ element: AXUIElem
 }
 
 /// Key events for Go to Folder: a private event source (a `.hidSystemState`
-/// source carrying ⌘ or ⇧ can latch that modifier, ActionExecutor.textEvents),
+/// source carrying ⌘ or ⇧ can latch that modifier, AOMSyntheticKeys.textEvents),
 /// tagged so AOM's own monitors skip them, posted through the session tap.
-enum FilesKeys {
-    static func post(_ code: CGKeyCode, flags: CGEventFlags = []) {
+public enum FilesKeys {
+    public static func post(_ code: CGKeyCode, flags: CGEventFlags = []) {
         let source = CGEventSource(stateID: .privateState)
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else { return }
         for event in [down, up] {
             event.flags = flags
-            event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
+            event.setIntegerValueField(.eventSourceUserData, value: AOMSyntheticKeys.selfTag)
         }
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
     }
 
     /// Types text one character at a time as Unicode key events.
-    static func type(_ text: String) {
+    public static func type(_ text: String) {
         for character in text {
             let units = Array(String(character).utf16)
-            guard let (down, up) = ActionExecutor.textEvents(units) else { continue }
+            guard let (down, up) = AOMSyntheticKeys.textEvents(units) else { continue }
             down.post(tap: .cghidEventTap)
             up.post(tap: .cghidEventTap)
             usleep(8_000)

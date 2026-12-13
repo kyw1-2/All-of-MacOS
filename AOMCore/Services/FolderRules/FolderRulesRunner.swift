@@ -1,4 +1,3 @@
-import AOMCore
 import Darwin
 import Foundation
 
@@ -7,30 +6,30 @@ import Foundation
 /// What Folder Rules remembers between passes (state.json). Like Hazel, a
 /// rule that ran on an item leaves it alone afterwards, unless the rule's
 /// conditions change or the item stops matching and later matches again.
-struct FolderRuleMemory: Codable, Equatable {
-    struct Entry: Codable, Equatable {
-        var signature: String
+public struct FolderRuleMemory: Codable, Equatable {
+    public struct Entry: Codable, Equatable {
+        public var signature: String
         /// The rule ran successfully, or the person chose Skip.
-        var handled: Bool
-        var failures: Int
-        var lastSeen: Date
+        public var handled: Bool
+        public var failures: Int
+        public var lastSeen: Date
     }
 
     /// A rule stops retrying an item after this many failed runs in a row
     /// (until the item or the rule changes).
     static let maxFailures = 3
     /// Entries for items not seen for this long are dropped.
-    static let retention: TimeInterval = 30 * 86_400
+    public static let retention: TimeInterval = 30 * 86_400
 
-    var entries: [String: Entry] = [:]
+    public var entries: [String: Entry] = [:]
     /// The next `{counter}` per rule.
-    var counters: [String: Int] = [:]
+    public var counters: [String: Int] = [:]
 
-    init() {}
+    public init() {}
 
-    enum CodingKeys: String, CodingKey { case entries, counters }
+    public enum CodingKeys: String, CodingKey { case entries, counters }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         entries = (try? c.decodeIfPresent([String: Entry].self, forKey: .entries)) ?? [:]
         counters = (try? c.decodeIfPresent([String: Int].self, forKey: .counters)) ?? [:]
@@ -38,11 +37,11 @@ struct FolderRuleMemory: Codable, Equatable {
 
     /// The item's identity: volume, inode and creation date, so a rename or
     /// a move keeps it and a new file with a reused inode doesn't inherit it.
-    static func key(rule: UUID, device: UInt64, inode: UInt64, created: Date?) -> String {
+    public static func key(rule: UUID, device: UInt64, inode: UInt64, created: Date?) -> String {
         "\(rule.uuidString)|\(device)|\(inode)|\(Int((created ?? .distantPast).timeIntervalSince1970))"
     }
 
-    static func key(rule: UUID, _ info: FolderRuleFileInfo) -> String {
+    public static func key(rule: UUID, _ info: FolderRuleFileInfo) -> String {
         key(rule: rule, device: info.device, inode: info.inode, created: info.dateCreated)
     }
 
@@ -65,12 +64,12 @@ struct FolderRuleMemory: Codable, Equatable {
         entries[key] = entry
     }
 
-    mutating func touch(_ key: String, now: Date) { entries[key]?.lastSeen = now }
+    public mutating func touch(_ key: String, now: Date) { entries[key]?.lastSeen = now }
 
     /// The item no longer matches the rule: if it matches again later, the rule runs again.
-    mutating func forget(_ key: String) { entries.removeValue(forKey: key) }
+    public mutating func forget(_ key: String) { entries.removeValue(forKey: key) }
 
-    mutating func prune(now: Date, ruleIDs: Set<UUID>) {
+    public mutating func prune(now: Date, ruleIDs: Set<UUID>) {
         let live = Set(ruleIDs.map(\.uuidString))
         entries = entries.filter { key, entry in
             guard let rule = key.split(separator: "|").first, live.contains(String(rule)) else { return false }
@@ -79,17 +78,17 @@ struct FolderRuleMemory: Codable, Equatable {
         counters = counters.filter { live.contains($0.key) }
     }
 
-    func counter(for rule: UUID) -> Int { max(1, counters[rule.uuidString] ?? 1) }
+    public func counter(for rule: UUID) -> Int { max(1, counters[rule.uuidString] ?? 1) }
     mutating func advanceCounter(for rule: UUID) { counters[rule.uuidString] = counter(for: rule) + 1 }
 }
 
 /// Waits until an item stops changing: a file being written (a download, a
 /// copy) keeps its modification time fresh and its size growing.
-struct FolderRuleStability {
-    struct Observation: Equatable {
-        var size: Int64
-        var modified: Date?
-        var since: Date
+public struct FolderRuleStability {
+    public struct Observation: Equatable {
+        public var size: Int64
+        public var modified: Date?
+        public var since: Date
     }
 
     /// No write for this long before an item counts.
@@ -99,7 +98,7 @@ struct FolderRuleStability {
     /// Untouched this long: not being written, no second look needed.
     static let settledAge: TimeInterval = 60
 
-    private(set) var observations: [String: Observation] = [:]
+    public private(set) var observations: [String: Observation] = [:]
 
     mutating func isStable(_ info: FolderRuleFileInfo, now: Date) -> Bool {
         let path = info.url.path
@@ -120,7 +119,7 @@ struct FolderRuleStability {
         return false
     }
 
-    mutating func prune(keeping paths: Set<String>) {
+    public mutating func prune(keeping paths: Set<String>) {
         observations = observations.filter { paths.contains($0.key) }
     }
 
@@ -130,14 +129,14 @@ struct FolderRuleStability {
     /// Only folders that were listed count (a folder that failed to list
     /// keeps its records), and a folder listed without subfolders covers its
     /// own items only, so a watched folder nested inside it keeps its own.
-    mutating func prune(inFolders folders: [(url: URL, recursive: Bool)], keeping paths: Set<String>) {
+    public mutating func prune(inFolders folders: [(url: URL, recursive: Bool)], keeping paths: Set<String>) {
         observations = observations.filter { path, _ in
             paths.contains(path) || !folders.contains { Self.covers($0.url, recursive: $0.recursive, path: path) }
         }
     }
 
     /// Pure: whether a listing of `folder` would have seen `path`.
-    static func covers(_ folder: URL, recursive: Bool, path: String) -> Bool {
+    public static func covers(_ folder: URL, recursive: Bool, path: String) -> Bool {
         let prefix = folder.path.hasSuffix("/") ? folder.path : folder.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         return recursive || !path.dropFirst(prefix.count).contains("/")
@@ -145,7 +144,7 @@ struct FolderRuleStability {
 }
 
 /// Rate limits and the loop guard.
-struct FolderRuleRateLimiter {
+public struct FolderRuleRateLimiter {
     /// A rule acts on at most this many items a minute; the rest wait.
     static let perMinute = 120
     /// A rule that acts on items Folder Rules itself just made this many
@@ -157,14 +156,14 @@ struct FolderRuleRateLimiter {
     private var runsOnProduced: [UUID: [Date]] = [:]
     private var produced: [String: Date] = [:]
 
-    mutating func allows(_ rule: UUID, now: Date) -> Bool {
+    public mutating func allows(_ rule: UUID, now: Date) -> Bool {
         let recent = (runs[rule] ?? []).filter { now.timeIntervalSince($0) < 60 }
         runs[rule] = recent
         return recent.count < Self.perMinute
     }
 
     /// Records a run; true when the rule just tripped the loop guard.
-    mutating func record(_ rule: UUID, now: Date, onProducedItem: Bool) -> Bool {
+    public mutating func record(_ rule: UUID, now: Date, onProducedItem: Bool) -> Bool {
         runs[rule, default: []].append(now)
         guard onProducedItem else { return false }
         var recent = (runsOnProduced[rule] ?? []).filter { now.timeIntervalSince($0) < Self.loopWindow }
@@ -183,7 +182,7 @@ struct FolderRuleRateLimiter {
         return now.timeIntervalSince(made) < Self.loopWindow
     }
 
-    mutating func reset(_ rule: UUID) {
+    public mutating func reset(_ rule: UUID) {
         runs.removeValue(forKey: rule)
         runsOnProduced.removeValue(forKey: rule)
     }
@@ -191,13 +190,13 @@ struct FolderRuleRateLimiter {
 
 // MARK: - Results
 
-enum FolderRuleFolderState: Equatable {
+public enum FolderRuleFolderState: Equatable {
     case ok(items: Int)
     case denied
     case missing
     case unreadable(String)
 
-    var problem: String? {
+    public var problem: String? {
         switch self {
         case .ok: return nil
         case .denied: return "macOS doesn't let All of MacOS read this folder."
@@ -208,46 +207,46 @@ enum FolderRuleFolderState: Equatable {
 }
 
 /// An item a rule wants to change, waiting for the person's OK.
-struct FolderRuleApprovalRequest: Identifiable, Equatable {
-    var id: String { key }
-    let key: String
-    let ruleID: UUID
-    let folderID: UUID
-    let info: FolderRuleFileInfo
+public struct FolderRuleApprovalRequest: Identifiable, Equatable {
+    public var id: String { key }
+    public let key: String
+    public let ruleID: UUID
+    public let folderID: UUID
+    public let info: FolderRuleFileInfo
     /// 7.53.6 (Astra 7.53.5 review): the rule as it was when this was
     /// asked. An approval runs only that rule; nil (older callers) is unpinned.
-    var rule: FolderRule? = nil
+    public var rule: FolderRule? = nil
 }
 
 /// One finished run, ready for the activity log.
-struct FolderRuleRunRecord: Equatable {
-    let ruleID: UUID
-    let ruleName: String
-    let folderID: UUID
-    let folderName: String
-    let fileName: String
+public struct FolderRuleRunRecord: Equatable {
+    public let ruleID: UUID
+    public let ruleName: String
+    public let folderID: UUID
+    public let folderName: String
+    public let fileName: String
     let originalPath: String
-    let outcome: FolderRuleRunOutcome
+    public let outcome: FolderRuleRunOutcome
 }
 
-struct FolderRulePassOutput: Equatable {
-    var runs: [FolderRuleRunRecord] = []
-    var approvals: [FolderRuleApprovalRequest] = []
-    var folderStates: [UUID: FolderRuleFolderState] = [:]
+public struct FolderRulePassOutput: Equatable {
+    public var runs: [FolderRuleRunRecord] = []
+    public var approvals: [FolderRuleApprovalRequest] = []
+    public var folderStates: [UUID: FolderRuleFolderState] = [:]
     /// Run again this soon: items still changing, or a rate limit.
     var recheckAfter: TimeInterval?
     /// Rules the loop guard stopped, with the reason.
-    var stoppedRules: [UUID: String] = [:]
+    public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
     /// Show Notification texts per rule, posted once per pass.
-    var notifications: [UUID: [String]] = [:]
+    public var notifications: [UUID: [String]] = [:]
     /// 7.2.2: approved or picked items left alone because they changed or
     /// no longer match.
     var skippedApproved = 0
     /// 7.23 (Hazel): cloud-only files left alone by the Leave Them choice,
     /// and those asked to download (rules run once they arrive).
-    var cloudSkipped: [String] = []
-    var cloudDownloading: [String] = []
+    public var cloudSkipped: [String] = []
+    public var cloudDownloading: [String] = []
 
     mutating func recheck(_ seconds: TimeInterval) {
         recheckAfter = min(recheckAfter ?? seconds, seconds)
@@ -256,8 +255,8 @@ struct FolderRulePassOutput: Equatable {
 
 // MARK: - Preview
 
-struct FolderRulePreviewItem: Identifiable, Equatable {
-    enum State: Equatable {
+public struct FolderRulePreviewItem: Identifiable, Equatable {
+    public enum State: Equatable {
         case willRun
         /// Still downloading or being written.
         case waiting
@@ -273,29 +272,45 @@ struct FolderRulePreviewItem: Identifiable, Equatable {
         case cloudOnly(FolderRuleCloudPolicy)
     }
 
-    var id: String
-    var info: FolderRuleFileInfo
-    var state: State
+    public var id: String
+    public var info: FolderRuleFileInfo
+    public var state: State
     /// What each action would do ("Move to ~/Pictures/Screenshots/2026-10").
-    var steps: [String]
+    public var steps: [String]
     /// The verdict of each condition, in order (✓ / ✗ in the inspector).
-    var conditionResults: [Bool]
+    public var conditionResults: [Bool]
+
+    public init(id: String, info: FolderRuleFileInfo, state: State, steps: [String], conditionResults: [Bool]) {
+        self.id = id
+        self.info = info
+        self.state = state
+        self.steps = steps
+        self.conditionResults = conditionResults
+    }
 }
 
-struct FolderRulePreview: Equatable {
-    var ruleID: UUID
-    var folderState: FolderRuleFolderState
-    var items: [FolderRulePreviewItem]
+public struct FolderRulePreview: Equatable {
+    public var ruleID: UUID
+    public var folderState: FolderRuleFolderState
+    public var items: [FolderRulePreviewItem]
     /// Unfinished downloads (.crdownload, .download, .part …) left alone.
-    var inProgress: Int
-    var scanned: Int
+    public var inProgress: Int
+    public var scanned: Int
 
-    var willRun: [FolderRulePreviewItem] { items.filter { $0.state == .willRun } }
+    public init(ruleID: UUID, folderState: FolderRuleFolderState, items: [FolderRulePreviewItem], inProgress: Int, scanned: Int) {
+        self.ruleID = ruleID
+        self.folderState = folderState
+        self.items = items
+        self.inProgress = inProgress
+        self.scanned = scanned
+    }
+
+    public var willRun: [FolderRulePreviewItem] { items.filter { $0.state == .willRun } }
 }
 
 /// Describes what an action would do, without doing it (the dry run).
-enum FolderRulePlanDescriber {
-    static func describe(_ rule: FolderRule, info: FolderRuleFileInfo, now: Date, counter: Int) -> [String] {
+public enum FolderRulePlanDescriber {
+    public static func describe(_ rule: FolderRule, info: FolderRuleFileInfo, now: Date, counter: Int) -> [String] {
         var simulated = info
         var lines: [String] = []
         for action in rule.actions {
@@ -332,7 +347,7 @@ enum FolderRulePlanDescriber {
         return lines
     }
 
-    static func describe(_ action: FolderRuleAction, context: FolderRulePatterns.Context) -> String {
+    public static func describe(_ action: FolderRuleAction, context: FolderRulePatterns.Context) -> String {
         switch action.kind {
         case .move, .copy:
             var folder = URL(fileURLWithPath: (action.folderPath as NSString).expandingTildeInPath, isDirectory: true)
@@ -387,10 +402,10 @@ enum FolderRulePlanDescriber {
 /// owns what is remembered between them. Every method here is synchronous
 /// and expects to be on `queue` (the engine dispatches; tests call directly),
 /// which is what makes the unchecked Sendable conformance hold.
-final class FolderRulesRunner: @unchecked Sendable {
-    let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules", qos: .utility)
-    var environment: FolderRulesEnvironment
-    private(set) var memory: FolderRuleMemory
+public final class FolderRulesRunner: @unchecked Sendable {
+    public let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules", qos: .utility)
+    public var environment: FolderRulesEnvironment
+    public private(set) var memory: FolderRuleMemory
     private var stability = FolderRuleStability()
     private var limiter = FolderRuleRateLimiter()
     /// 7.12 (NEW-2): PDFs already recorded as needing review, by key, with
@@ -399,26 +414,26 @@ final class FolderRulesRunner: @unchecked Sendable {
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
 
-    init(environment: FolderRulesEnvironment, memory: FolderRuleMemory = FolderRuleMemory()) {
+    public init(environment: FolderRulesEnvironment, memory: FolderRuleMemory = FolderRuleMemory()) {
         self.environment = environment
         self.memory = memory
     }
 
     private var executor: FolderRuleExecutor { FolderRuleExecutor(environment: environment) }
 
-    struct PassInput {
-        var config: FolderRulesConfig
+    public struct PassInput {
+        public var config: FolderRulesConfig
         /// Only these folders; nil for all.
         var folderIDs: Set<UUID>?
         /// Items already waiting for approval.
-        var pending: Set<String> = []
+        public var pending: Set<String> = []
         /// Items the person approved in advance (Turn On after the preview).
-        var granted: Set<String> = []
+        public var granted: Set<String> = []
     }
 
     /// One pass over the watched folders: each item goes to the first rule
     /// that matches it and hasn't handled it yet (Hazel's order).
-    func pass(_ input: PassInput) -> FolderRulePassOutput {
+    public func pass(_ input: PassInput) -> FolderRulePassOutput {
         var output = FolderRulePassOutput()
         let now = environment.now()
         var seenPaths: Set<String> = []
@@ -626,22 +641,22 @@ final class FolderRulesRunner: @unchecked Sendable {
 
     /// Forgets what a rule did, so it runs on everything that matches again.
     /// 7.35 (P1-04): a memory read again after it couldn't be (on `queue`).
-    func adopt(_ memory: FolderRuleMemory) {
+    public func adopt(_ memory: FolderRuleMemory) {
         self.memory = memory
     }
 
-    func forget(rule: UUID) {
+    public func forget(rule: UUID) {
         memory.entries = memory.entries.filter { !$0.key.hasPrefix(rule.uuidString + "|") }
         limiter.reset(rule)
     }
 
-    func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
+    public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
         executor.undo(steps)
     }
 
     /// The dry run: what `rule` would do now in its folder, as if it were on,
     /// with the folder's other rules in their order. Nothing is changed.
-    func preview(_ rule: FolderRule, config: FolderRulesConfig) -> FolderRulePreview {
+    public func preview(_ rule: FolderRule, config: FolderRulesConfig) -> FolderRulePreview {
         let now = environment.now()
         guard let folder = config.folder(rule.folderID) else {
             return FolderRulePreview(ruleID: rule.id, folderState: .missing, items: [], inProgress: 0, scanned: 0)
@@ -695,7 +710,7 @@ final class FolderRulesRunner: @unchecked Sendable {
 
     /// 7.23: the cloud-only files a pass left alone or is downloading, in
     /// Hazel's words — "" when there were none.
-    static func cloudSummary(skipped: Int, downloading: Int) -> String {
+    public static func cloudSummary(skipped: Int, downloading: Int) -> String {
         var parts: [String] = []
         if skipped > 0 { parts.append("Skipped \(skipped) cloud-only file\(skipped == 1 ? "" : "s")") }
         if downloading > 0 { parts.append("Downloading \(downloading) cloud-only file\(downloading == 1 ? "" : "s") before applying rules") }
@@ -703,7 +718,7 @@ final class FolderRulesRunner: @unchecked Sendable {
     }
 
     /// One file against one rule (the inspector's "Test a file").
-    func test(_ rule: FolderRule, file: URL) -> FolderRulePreviewItem? {
+    public func test(_ rule: FolderRule, file: URL) -> FolderRulePreviewItem? {
         let now = environment.now()
         guard var info = FolderRuleFileReader.read(file, directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
             return nil
@@ -718,7 +733,7 @@ final class FolderRulesRunner: @unchecked Sendable {
                                      conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now))
     }
 
-    static func state(_ error: FolderRuleFileReader.ListingError) -> FolderRuleFolderState {
+    public static func state(_ error: FolderRuleFileReader.ListingError) -> FolderRuleFolderState {
         switch error {
         case .denied: return .denied
         case .missing: return .missing

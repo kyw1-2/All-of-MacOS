@@ -8,38 +8,38 @@ import Foundation
 /// that can still be undone or retried keeps that action. Nothing is
 /// written to disk: the list lives until AOM quits.
 @MainActor
-final class FilesActivityLog: ObservableObject {
-    static let shared = FilesActivityLog()
+public final class FilesActivityLog: ObservableObject {
+    public static let shared = FilesActivityLog()
 
-    struct Entry: Identifiable {
-        let id = UUID()
-        let date: Date
-        let tool: String
-        let title: String
-        let files: [URL]
-        let failures: [FilesTransfer.Failure]
+    public struct Entry: Identifiable {
+        public let id = UUID()
+        public let date: Date
+        public let tool: String
+        public let title: String
+        public let files: [URL]
+        public let failures: [FilesTransfer.Failure]
         /// Undo for the files that are still the ones this changed.
-        var undo: (() -> Void)?
+        public var undo: (() -> Void)?
         /// Runs the failed part again.
-        var retry: (() -> Void)?
+        public var retry: (() -> Void)?
 
-        var summary: String {
+        public var summary: String {
             failures.isEmpty ? "\(files.count) file\(files.count == 1 ? "" : "s")"
                 : "\(files.count) done · \(failures.count) failed"
         }
     }
 
-    @Published private(set) var entries: [Entry] = []
-    static let limit = 50
+    @Published public private(set) var entries: [Entry] = []
+    public static let limit = 50
 
-    func record(_ title: String, tool: String, files: [URL], failures: [FilesTransfer.Failure],
-                undo: (() -> Void)? = nil, retry: (() -> Void)? = nil, date: Date = Date()) {
+    public func record(_ title: String, tool: String, files: [URL], failures: [FilesTransfer.Failure],
+                       undo: (() -> Void)? = nil, retry: (() -> Void)? = nil, date: Date = Date()) {
         entries.insert(Entry(date: date, tool: tool, title: title, files: files, failures: failures, undo: undo, retry: retry), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
     }
 
     /// An entry's Undo or Retry can run once; afterwards the entry stays as a record.
-    func run(_ id: UUID, retry: Bool) {
+    public func run(_ id: UUID, retry: Bool) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let action = retry ? entries[index].retry : entries[index].undo
         entries[index].undo = nil

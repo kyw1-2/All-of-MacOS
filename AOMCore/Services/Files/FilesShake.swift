@@ -4,20 +4,20 @@ import Foundation
 /// Recognises a shake in a stream of pointer positions: several fast
 /// left-right reversals, each stroke long enough to be deliberate. Pure and
 /// clock-free (times come with the samples), so traces are unit-tested.
-struct FilesShakeDetector {
-    struct Tuning: Equatable {
+public struct FilesShakeDetector {
+    public struct Tuning: Equatable {
         /// Horizontal travel a stroke needs before its reversal counts (points).
         var minimumStroke: CGFloat
         /// Reversals that have to fall inside `window`.
         var reversals: Int
-        var window: TimeInterval
+        public var window: TimeInterval
         /// A slower stroke breaks the shake.
         var maximumStrokeTime: TimeInterval
         /// Back-travel below this is jitter, not a reversal (points).
         var jitter: CGFloat = 4
     }
 
-    static func tuning(for sensitivity: FilesShakeSensitivity) -> Tuning {
+    public static func tuning(for sensitivity: FilesShakeSensitivity) -> Tuning {
         switch sensitivity {
         // design-3.4.0 b.17: three direction changes within half a second.
         case .medium: return Tuning(minimumStroke: 40, reversals: 3, window: 0.5, maximumStrokeTime: 0.25)
@@ -26,7 +26,7 @@ struct FilesShakeDetector {
         }
     }
 
-    var tuning: Tuning
+    public var tuning: Tuning
     private var lastX: CGFloat?
     private var direction: CGFloat = 0
     private var travel: CGFloat = 0
@@ -35,10 +35,10 @@ struct FilesShakeDetector {
     private var oppositeStart: TimeInterval = 0
     private var reversalTimes: [TimeInterval] = []
 
-    init(tuning: Tuning) { self.tuning = tuning }
-    init(sensitivity: FilesShakeSensitivity) { self.init(tuning: Self.tuning(for: sensitivity)) }
+    public init(tuning: Tuning) { self.tuning = tuning }
+    public init(sensitivity: FilesShakeSensitivity) { self.init(tuning: Self.tuning(for: sensitivity)) }
 
-    mutating func reset() {
+    public mutating func reset() {
         lastX = nil
         direction = 0
         travel = 0
@@ -48,7 +48,7 @@ struct FilesShakeDetector {
 
     /// Feeds one sample; true when it completes a shake (the detector then
     /// starts over).
-    mutating func add(x: CGFloat, time: TimeInterval) -> Bool {
+    public mutating func add(x: CGFloat, time: TimeInterval) -> Bool {
         defer { lastX = x }
         guard let lastX else { strokeStart = time; return false }
         let dx = x - lastX
@@ -93,10 +93,10 @@ struct FilesShakeDetector {
 /// the Drop Shelf at the pointer. The monitors exist only while one of the two
 /// switches is on and AOM may act; outside a drag they do nothing.
 @MainActor
-final class FilesShakeMonitor {
-    static let shared = FilesShakeMonitor()
+public final class FilesShakeMonitor {
+    public static let shared = FilesShakeMonitor()
 
-    var onShake: ((NSPoint) -> Void)?
+    public var onShake: ((NSPoint) -> Void)?
     private var monitors: [Any] = []
     private var detector = FilesShakeDetector(sensitivity: .medium)
     private var dragBaseline: Int?
@@ -106,10 +106,10 @@ final class FilesShakeMonitor {
     private var edgeEnabled = false
     private var isExcluded: (String?) -> Bool = { _ in false }
 
-    var isRunning: Bool { !monitors.isEmpty }
+    public var isRunning: Bool { !monitors.isEmpty }
 
-    func configure(shake: Bool, shift: Bool, edge: Bool = false, sensitivity: FilesShakeSensitivity,
-                   isExcluded: @escaping (String?) -> Bool) {
+    public func configure(shake: Bool, shift: Bool, edge: Bool = false, sensitivity: FilesShakeSensitivity,
+                          isExcluded: @escaping (String?) -> Bool) {
         self.isExcluded = isExcluded
         detector = FilesShakeDetector(sensitivity: sensitivity)
         shakeEnabled = shake
@@ -119,7 +119,7 @@ final class FilesShakeMonitor {
         if shake || shift || edge { install() }
     }
 
-    func stop() {
+    public func stop() {
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
         monitors.removeAll()
         dragBaseline = nil
@@ -171,7 +171,7 @@ final class FilesShakeMonitor {
     private func trigger(at point: NSPoint) {
         guard let baseline = dragBaseline, Self.isFileDrag(baseline: baseline) else { return }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        guard AutomationGate.allows(.mouse), !TriggerSuppression.shared.isPaused(forApp: front), !isExcluded(front) else { return }
+        guard AOMAppHooks.automationAllows(.mouse), !AOMAppHooks.isPausedForApp(front), !isExcluded(front) else { return }
         dragHandled = true
         onShake?(point)
     }
@@ -190,12 +190,12 @@ final class FilesShakeMonitor {
 /// 7.23 (DeepSeek design reference §2.5): "against the edge" for a drag —
 /// within two points of the left or right edge of a screen, where no other
 /// screen continues. Pure, so arrangements are unit-tested.
-enum FilesEdgeDetector {
-    enum Edge: Equatable { case left(CGRect), right(CGRect) }
+public enum FilesEdgeDetector {
+    public enum Edge: Equatable { case left(CGRect), right(CGRect) }
 
-    static let margin: CGFloat = 2
+    public static let margin: CGFloat = 2
 
-    static func edge(at point: NSPoint, screens: [CGRect]) -> Edge? {
+    public static func edge(at point: NSPoint, screens: [CGRect]) -> Edge? {
         guard let screen = screens.first(where: { $0.insetBy(dx: -1, dy: 0).contains(point) }) else { return nil }
         func continues(_ x: CGFloat) -> Bool {
             screens.contains { $0 != screen && $0.contains(CGPoint(x: x, y: point.y)) }

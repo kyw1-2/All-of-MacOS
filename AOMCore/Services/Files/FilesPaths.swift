@@ -1,23 +1,22 @@
-import AOMCore
 import AppKit
 import Foundation
 
 /// Where Files keeps its data: Application Support/AllOfMacOS/Files, an
 /// isolated folder in UI previews and a per-process temp folder in tests.
-enum FilesStorage {
-    static var directory: URL {
-        AOMSupportDirectory.resolve("Files", preview: PresetManager.previewDirectory)
+public enum FilesStorage {
+    public static var directory: URL {
+        AOMSupportDirectory.resolve("Files", preview: AOMUIPreview.directory)
     }
 
     static var shelfFile: URL { directory.appendingPathComponent("shelf.json") }
     static var recentFoldersFile: URL { directory.appendingPathComponent("recent-folders.json") }
     /// Files the shelf received from apps that promise files (an image dragged
     /// out of Safari) rather than handing over a file that already exists.
-    static var receivedFolder: URL { directory.appendingPathComponent("Received", isDirectory: true) }
+    public static var receivedFolder: URL { directory.appendingPathComponent("Received", isDirectory: true) }
 }
 
 /// Path rules shared by the dialog helper, the shelf and the recent lists.
-enum FilesPath {
+public enum FilesPath {
     /// `~` and `~/…` expanded against `home`; other text unchanged.
     static func expandTilde(_ raw: String, home: String = NSHomeDirectory()) -> String {
         if raw == "~" { return home }
@@ -28,7 +27,7 @@ enum FilesPath {
 
     /// The comparable form of a path: absolute, `.` and `..` removed, symbolic
     /// links resolved, no trailing slash. Two spellings of one folder share it.
-    static func key(_ path: String, home: String = NSHomeDirectory()) -> String {
+    public static func key(_ path: String, home: String = NSHomeDirectory()) -> String {
         let expanded = expandTilde(path, home: home)
         guard expanded.hasPrefix("/") else { return expanded }
         let resolved = URL(fileURLWithPath: expanded).standardizedFileURL.resolvingSymlinksInPath().path
@@ -38,8 +37,8 @@ enum FilesPath {
     /// The folder a jump goes to: `~` expanded, symbolic links resolved, and a
     /// file (or a package such as an app) replaced by the folder it is in.
     /// Nil when nothing exists at the path or it is not absolute.
-    static func jumpFolder(for raw: String, fileManager: FileManager = .default,
-                           home: String = NSHomeDirectory()) -> URL? {
+    public static func jumpFolder(for raw: String, fileManager: FileManager = .default,
+                                  home: String = NSHomeDirectory()) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let expanded = expandTilde(trimmed, home: home)
@@ -53,12 +52,12 @@ enum FilesPath {
     }
 
     /// Bundles (apps, .rtfd, Photos libraries) open like files in a dialog.
-    static func isPackage(_ url: URL) -> Bool {
+    public static func isPackage(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
     }
 
     /// "Downloads", or the Finder's name for the folder ("iCloud Drive").
-    static func displayName(_ path: String) -> String {
+    public static func displayName(_ path: String) -> String {
         if path == "/" { return FileManager.default.displayName(atPath: "/") }
         if path == iCloudDrivePath { return "iCloud Drive" }
         return FileManager.default.displayName(atPath: path)
@@ -66,7 +65,7 @@ enum FilesPath {
 
     /// "~/Downloads/Invoices" for paths inside the home folder; "iCloud Drive/…"
     /// for iCloud Drive, as the Finder names it.
-    static func abbreviated(_ path: String, home: String = NSHomeDirectory()) -> String {
+    public static func abbreviated(_ path: String, home: String = NSHomeDirectory()) -> String {
         let iCloud = home + "/Library/Mobile Documents/com~apple~CloudDocs"
         if path == iCloud { return "iCloud Drive" }
         if path.hasPrefix(iCloud + "/") { return "iCloud Drive" + path.dropFirst(iCloud.count) }
@@ -82,7 +81,7 @@ enum FilesPath {
     }
 
     private static var previewSampleRoot: String? {
-        guard let preview = PresetManager.previewDirectory else { return nil }
+        guard let preview = AOMUIPreview.directory else { return nil }
         return key(preview.appendingPathComponent("Files/Sample").path)
     }
 
@@ -92,7 +91,7 @@ enum FilesPath {
 
     /// The default favourites: Desktop, Documents, Downloads and iCloud Drive
     /// (iCloud Drive only when it is set up on this Mac).
-    static func defaultFavorites(home: String = NSHomeDirectory(), fileManager: FileManager = .default) -> [String] {
+    public static func defaultFavorites(home: String = NSHomeDirectory(), fileManager: FileManager = .default) -> [String] {
         var paths = ["Desktop", "Documents", "Downloads"].map { home + "/" + $0 }
         let iCloud = home + "/Library/Mobile Documents/com~apple~CloudDocs"
         if fileManager.fileExists(atPath: iCloud) { paths.append(iCloud) }
@@ -105,11 +104,11 @@ enum FilesPath {
 /// with shell escapes) to an item that exists. The result is the item's folder
 /// (the item itself when it is a folder). The text is parsed and forgotten;
 /// nothing is stored.
-enum FilesClipboardPath {
-    static let maximumLength = 2048
+public enum FilesClipboardPath {
+    public static let maximumLength = 2048
 
-    static func folder(fileURLs: [URL], string: String?, fileManager: FileManager = .default,
-                       home: String = NSHomeDirectory()) -> URL? {
+    public static func folder(fileURLs: [URL], string: String?, fileManager: FileManager = .default,
+                              home: String = NSHomeDirectory()) -> URL? {
         if let url = fileURLs.first(where: \.isFileURL) {
             return FilesPath.jumpFolder(for: url.path, fileManager: fileManager, home: home)
         }
@@ -122,7 +121,7 @@ enum FilesClipboardPath {
 
     /// The spellings worth checking, most literal first. Empty when the text
     /// is not a single-line absolute or home-relative path.
-    static func candidates(from string: String) -> [String] {
+    public static func candidates(from string: String) -> [String] {
         var text = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= maximumLength, !text.contains("\n"), !text.contains("\r") else { return [] }
         for quote in ["\"", "'", "“"] {
@@ -160,7 +159,7 @@ enum FilesClipboardPath {
     /// only when the system already allows this app to read it, so the dialog
     /// helper never causes a paste alert.
     @MainActor
-    static func current(pasteboard: NSPasteboard = .general) -> URL? {
+    public static func current(pasteboard: NSPasteboard = .general) -> URL? {
         if #available(macOS 15.4, *) {
             guard pasteboard.accessBehavior == .alwaysAllow else { return nil }
         }
@@ -172,7 +171,7 @@ enum FilesClipboardPath {
 }
 
 /// File-name rules for Move To, Copy To and Compress: never overwrite.
-enum FilesNaming {
+public enum FilesNaming {
     /// "Report.pdf" → "Report 2.pdf" → "Report 3.pdf" (the Finder's style)
     /// until nothing exists at the name; `exists` is injectable for tests.
     static func uniqueDestination(for name: String, in folder: URL,

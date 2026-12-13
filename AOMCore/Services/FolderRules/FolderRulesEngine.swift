@@ -1,4 +1,3 @@
-import AOMCore
 import AppKit
 import Combine
 import Foundation
@@ -6,73 +5,77 @@ import UserNotifications
 
 /// Items one rule wants to change, waiting for the person's OK (grouped per
 /// rule, so a first run over 30 old files asks once, not 30 times).
-struct FolderRuleApproval: Identifiable, Equatable {
-    let id: UUID
-    let ruleID: UUID
-    var ruleName: String
-    var folderName: String
-    var requests: [FolderRuleApprovalRequest]
-    var created: Date
+public struct FolderRuleApproval: Identifiable, Equatable {
+    public let id: UUID
+    public let ruleID: UUID
+    public var ruleName: String
+    public var folderName: String
+    public var requests: [FolderRuleApprovalRequest]
+    public var created: Date
     /// The approve button ("Move to Trash", "Install", "Optimize").
-    var verb: String
+    public var verb: String
     /// "Move “Old.dmg” to the Trash?"
-    var question: String
+    public var question: String
     /// 7.53.6 (Astra 7.53.5 review): the rule as it was when it asked. The
     /// card lists its steps, and Approve runs only this — an edit while it
     /// waits withdraws the question instead of approving the new steps.
-    var rule: FolderRule? = nil
+    public var rule: FolderRule? = nil
     /// Every step, in order: "Optimize Image (original to the Trash) → Move to Trash".
-    var steps: String = ""
+    public var steps: String = ""
 }
 
 /// A message for the Folder Rules page's toast.
-struct FolderRulesMessage: Equatable {
-    let id = UUID()
-    var text: String
-    var tone: AOMTone
+public struct FolderRulesMessage: Equatable {
+    /// 7.54: the page shows it in the matching `AOMTone`, a design token
+    /// AOMCore can't name.
+    public enum Tone: Equatable { case success, warning, danger, info }
+
+    public let id = UUID()
+    public var text: String
+    public var tone: Tone
 }
 
 /// Folder Rules' coordinator: the rules, the watcher and sweep, the runs,
 /// approvals, the activity log with Undo, and the Workspace status. All
 /// file work happens on the runner's queue; this class stays on main.
 @MainActor
-final class FolderRulesEngine: ObservableObject {
-    static let shared = FolderRulesEngine(store: FolderRulesStore(), environment: .live, publishesStatus: true)
+public final class FolderRulesEngine: ObservableObject {
+    public static let shared = FolderRulesEngine(store: FolderRulesStore(), environment: .live, publishesStatus: true)
 
-    @Published private(set) var config: FolderRulesConfig
-    @Published private(set) var activity: [FolderRuleActivity]
-    @Published private(set) var approvals: [FolderRuleApproval] = []
-    @Published private(set) var folderStates: [UUID: FolderRuleFolderState] = [:]
-    @Published private(set) var isRunning = false
+    @Published public private(set) var config: FolderRulesConfig
+    @Published public private(set) var activity: [FolderRuleActivity]
+    @Published public private(set) var approvals: [FolderRuleApproval] = []
+    @Published public private(set) var folderStates: [UUID: FolderRuleFolderState] = [:]
+    @Published public private(set) var isRunning = false
     @Published private(set) var lastPass: Date?
     /// Rules the loop guard turned off, with why.
-    @Published private(set) var stoppedRules: [UUID: String] = [:]
+    @Published public private(set) var stoppedRules: [UUID: String] = [:]
     /// Set when rules.json couldn't be read and was set aside.
-    @Published private(set) var setAside: URL?
+    @Published public private(set) var setAside: URL?
     /// Why rules.json must not be written this session (see `loadConfig`).
-    @Published private(set) var savesBlocked: String?
+    @Published public private(set) var savesBlocked: String?
     /// 7.35 (P1-04): why automatic runs wait — the handled-items memory
     /// couldn't be read or written, so running could act twice on a file.
     /// Runs the person starts themselves still go.
-    @Published private(set) var memoryProblem: String?
+    @Published public private(set) var memoryProblem: String?
     /// Rules or entries the load skipped or turned off.
-    private(set) var loadLosses = 0
+    public private(set) var loadLosses = 0
     /// The disk image a manual install is working on.
     @Published private(set) var installing: String?
-    @Published var message: FolderRulesMessage?
+    @Published public var message: FolderRulesMessage?
     /// 7.23 (Hazel): the last pass's cloud-only files, by name.
-    @Published private(set) var cloudSkipped: [String] = []
-    @Published private(set) var cloudDownloading: [String] = []
+    @Published public private(set) var cloudSkipped: [String] = []
+    @Published public private(set) var cloudDownloading: [String] = []
 
-    let store: FolderRulesStore
-    let runner: FolderRulesRunner
+    public let store: FolderRulesStore
+    public let runner: FolderRulesRunner
     private let publishesStatus: Bool
     private let watcher = FolderRulesWatcher()
     private let saveQueue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules.save", qos: .utility)
     /// Posts a rule's notification (title, body). Replaced in tests.
-    var notify: (String, String) -> Void = { title, body in FolderRulesNotifier.post(title: title, body: body) }
+    public var notify: (String, String) -> Void = { title, body in FolderRulesNotifier.post(title: title, body: body) }
     /// Whether AOM is paused (the master switch or Pause AOM). Replaced in tests.
-    var gateIsOpen: () -> Bool = { AutomationGate.isOn && !TriggerSuppression.shared.isPaused }
+    public var gateIsOpen: () -> Bool = { AOMAppHooks.automationIsOn() }
 
     private var started = false
     private var sweepTimer: Timer?
@@ -93,9 +96,9 @@ final class FolderRulesEngine: ObservableObject {
     private var configSave: DispatchWorkItem?
 
     /// How often the sweep re-checks time-based conditions.
-    static let sweepInterval: TimeInterval = 300
+    public static let sweepInterval: TimeInterval = 300
 
-    init(store: FolderRulesStore, environment: FolderRulesEnvironment, publishesStatus: Bool) {
+    public init(store: FolderRulesStore, environment: FolderRulesEnvironment, publishesStatus: Bool) {
         self.store = store
         self.publishesStatus = publishesStatus
         let loaded = store.loadConfig(defaults: FolderRulesLocations.defaultConfig)
@@ -115,15 +118,15 @@ final class FolderRulesEngine: ObservableObject {
 
     /// Launch: observe Pause AOM and wake, watch the active folders and
     /// catch up on what changed while AOM wasn't running.
-    func start() {
+    public func start() {
         guard !started else { return }
         started = true
         lastGate = gateIsOpen()
-        TriggerSuppression.shared.$pause
+        AOMAppHooks.pauseChanges()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.gateMayHaveChanged() } }
             .store(in: &cancellables)
-        gateObservation = AutomationGate.observe { [weak self] in self?.gateMayHaveChanged() }
+        gateObservation = AOMAppHooks.observeMasterSwitch { [weak self] in self?.gateMayHaveChanged() }
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePass(nil, after: 10) }
@@ -136,15 +139,15 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// 7.3: the module switch (Settings › Modules); off stops watching and sweeping.
-    var moduleOn = true {
+    public var moduleOn = true {
         didSet { guard moduleOn != oldValue else { return }; updateActivity(); if moduleOn { schedulePass(nil, after: 1) } }
     }
 
     /// Active: the module and the master switch are on, AOM isn't paused,
     /// and a folder has a rule that can run.
-    var isActive: Bool { moduleOn && config.isEnabled && gateIsOpen() && !activeRules.isEmpty }
+    public var isActive: Bool { moduleOn && config.isEnabled && gateIsOpen() && !activeRules.isEmpty }
 
-    var activeRules: [FolderRule] { config.rules.filter { $0.isEnabled && $0.problems.isEmpty } }
+    public var activeRules: [FolderRule] { config.rules.filter { $0.isEnabled && $0.problems.isEmpty } }
 
     private var watchedFolders: [FolderRuleFolder] {
         let ids = Set(activeRules.map(\.folderID))
@@ -190,7 +193,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Nil (all folders) absorbs any set; sets merge.
-    static func merge(_ a: Set<UUID>?, _ b: Set<UUID>?) -> Set<UUID>? {
+    public static func merge(_ a: Set<UUID>?, _ b: Set<UUID>?) -> Set<UUID>? {
         guard let a, let b else { return nil }
         return a.union(b)
     }
@@ -215,7 +218,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// "Run Folder Rules Now".
-    func runNow() {
+    public func runNow() {
         schedulePass(nil, after: 0)
     }
 
@@ -330,7 +333,7 @@ final class FolderRulesEngine: ObservableObject {
         if stale { schedulePass(nil, after: 0.5) }
     }
 
-    static func describe(_ approval: inout FolderRuleApproval, rule: FolderRule) {
+    public static func describe(_ approval: inout FolderRuleApproval, rule: FolderRule) {
         let count = approval.requests.count
         let name = approval.requests.first?.info.name ?? "the item"
         let one = count == 1
@@ -367,7 +370,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Runs the approved items; `alwaysAllow` makes the rule run without asking from now on.
-    func approve(_ id: UUID, alwaysAllow: Bool = false) {
+    public func approve(_ id: UUID, alwaysAllow: Bool = false) {
         guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
         let approval = approvals.remove(at: index)
         // 7.53.6: only the steps the card showed. A rule edited (or removed)
@@ -406,7 +409,7 @@ final class FolderRulesEngine: ObservableObject {
     /// picked — the click is the approval, so items that would ask run too.
     /// Each item is re-read and re-matched first; one replaced or changed
     /// since the preview is left alone and counted in the message.
-    func runSelected(_ rule: FolderRule, items: [FolderRulePreviewItem]) {
+    public func runSelected(_ rule: FolderRule, items: [FolderRulePreviewItem]) {
         let picked = items.filter { $0.state == .willRun }
         guard !picked.isEmpty else { return }
         guard gateIsOpen() else {
@@ -455,7 +458,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Skip: the rule leaves those items alone from now on.
-    func skip(_ id: UUID) {
+    public func skip(_ id: UUID) {
         guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
         let approval = approvals.remove(at: index)
         let config = self.config
@@ -477,7 +480,7 @@ final class FolderRulesEngine: ObservableObject {
 
     // MARK: Editing
 
-    func setMasterEnabled(_ on: Bool) {
+    public func setMasterEnabled(_ on: Bool) {
         guard config.isEnabled != on else { return }
         config.isEnabled = on
         saveConfig()
@@ -487,7 +490,7 @@ final class FolderRulesEngine: ObservableObject {
 
     /// Adds a folder to watch. Refuses the inside of packages and duplicates.
     @discardableResult
-    func addFolder(_ url: URL) -> Result<FolderRuleFolder, FolderRuleFailure> {
+    public func addFolder(_ url: URL) -> Result<FolderRuleFolder, FolderRuleFailure> {
         let standardized = url.standardizedFileURL
         if let existing = config.folders.first(where: { $0.path == standardized.path }) { return .success(existing) }
         var isDirectory: ObjCBool = false
@@ -508,7 +511,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Removes a folder with its rules; returns them for Undo.
-    func removeFolder(_ id: UUID) -> (folder: FolderRuleFolder, index: Int, rules: [FolderRule])? {
+    public func removeFolder(_ id: UUID) -> (folder: FolderRuleFolder, index: Int, rules: [FolderRule])? {
         guard let index = config.folders.firstIndex(where: { $0.id == id }) else { return nil }
         let folder = config.folders.remove(at: index)
         let rules = config.rules.filter { $0.folderID == id }
@@ -520,7 +523,7 @@ final class FolderRulesEngine: ObservableObject {
         return (folder, index, rules)
     }
 
-    func restoreFolder(_ folder: FolderRuleFolder, at index: Int, rules: [FolderRule]) {
+    public func restoreFolder(_ folder: FolderRuleFolder, at index: Int, rules: [FolderRule]) {
         guard !config.folders.contains(where: { $0.id == folder.id }) else { return }
         config.folders.insert(folder, at: min(index, config.folders.count))
         config.rules += rules
@@ -529,7 +532,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// A new, empty-ish rule in a folder (off, with one condition and one action to edit).
-    func newRule(in folderID: UUID) -> FolderRule {
+    public func newRule(in folderID: UUID) -> FolderRule {
         let rule = FolderRule(folderID: folderID, name: "New rule",
                               conditions: [FolderRuleCondition(attribute: .kind, kind: .image)],
                               actions: [FolderRuleAction(kind: .move, folderPath: FolderRulesLocations.pictures.path)])
@@ -539,7 +542,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Adds a template's rule (off) to its folder, adding the folder if needed.
-    func add(_ template: FolderRuleTemplate) -> FolderRule? {
+    public func add(_ template: FolderRuleTemplate) -> FolderRule? {
         let folder: FolderRuleFolder
         switch addFolder(template.folderURL) {
         case .success(let found): folder = found
@@ -554,7 +557,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// 7.23: Leave Them or Download, Then Apply for cloud-only files.
-    func setCloudPolicy(_ policy: FolderRuleCloudPolicy) {
+    public func setCloudPolicy(_ policy: FolderRuleCloudPolicy) {
         guard config.cloudFiles != policy else { return }
         config.cloudFiles = policy
         saveConfig()
@@ -563,7 +566,7 @@ final class FolderRulesEngine: ObservableObject {
 
     /// Saves an edited rule. A change to its conditions lets it look at
     /// items it already handled again (Hazel does the same).
-    func update(_ rule: FolderRule) {
+    public func update(_ rule: FolderRule) {
         guard let index = config.rules.firstIndex(where: { $0.id == rule.id }), config.rules[index] != rule else { return }
         let wasActive = config.rules[index].isEnabled
         let changedBehaviour = !config.rules[index].sameBehaviour(as: rule)
@@ -589,7 +592,7 @@ final class FolderRulesEngine: ObservableObject {
         if rule.isEnabled || wasActive { schedulePass([rule.folderID], after: 1) }
     }
 
-    func delete(_ id: UUID) -> (rule: FolderRule, index: Int)? {
+    public func delete(_ id: UUID) -> (rule: FolderRule, index: Int)? {
         guard let index = config.rules.firstIndex(where: { $0.id == id }) else { return nil }
         let rule = config.rules.remove(at: index)
         approvals.removeAll { $0.ruleID == id }
@@ -599,14 +602,14 @@ final class FolderRulesEngine: ObservableObject {
         return (rule, index)
     }
 
-    func restore(_ rule: FolderRule, at index: Int) {
+    public func restore(_ rule: FolderRule, at index: Int) {
         guard !config.rules.contains(where: { $0.id == rule.id }) else { return }
         config.rules.insert(rule, at: min(index, config.rules.count))
         saveConfig()
         updateActivity()
     }
 
-    func duplicate(_ id: UUID) -> FolderRule? {
+    public func duplicate(_ id: UUID) -> FolderRule? {
         guard let index = config.rules.firstIndex(where: { $0.id == id }) else { return nil }
         var copy = config.rules[index]
         copy.id = UUID()
@@ -618,7 +621,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Moves a rule within its folder (rules run top to bottom).
-    func move(_ id: UUID, by offset: Int) {
+    public func move(_ id: UUID, by offset: Int) {
         guard let index = config.rules.firstIndex(where: { $0.id == id }) else { return }
         let folderID = config.rules[index].folderID
         let siblings = config.rules.indices.filter { config.rules[$0].folderID == folderID }
@@ -632,7 +635,7 @@ final class FolderRulesEngine: ObservableObject {
     /// Turns a rule on or off. On comes after the preview: `approving` holds
     /// the items the person saw there, which then run without asking again.
     /// Turning a rule on also turns Folder Rules on.
-    func setRule(_ id: UUID, enabled: Bool, approving keys: Set<String> = []) {
+    public func setRule(_ id: UUID, enabled: Bool, approving keys: Set<String> = []) {
         guard let index = config.rules.firstIndex(where: { $0.id == id }) else { return }
         config.rules[index].isEnabled = enabled
         if enabled {
@@ -650,7 +653,7 @@ final class FolderRulesEngine: ObservableObject {
 
     /// Lets a rule act again on everything that matches (Hazel's "run rules
     /// on all items" after the person asks for it).
-    func forgetHandledItems(of id: UUID) {
+    public func forgetHandledItems(of id: UUID) {
         let runner = self.runner
         let store = self.store
         runner.queue.async { [self] in
@@ -661,7 +664,7 @@ final class FolderRulesEngine: ObservableObject {
 
     // MARK: Preview, test, undo
 
-    func preview(_ rule: FolderRule) async -> FolderRulePreview {
+    public func preview(_ rule: FolderRule) async -> FolderRulePreview {
         let config = self.config
         let runner = self.runner
         return await withCheckedContinuation { continuation in
@@ -669,14 +672,14 @@ final class FolderRulesEngine: ObservableObject {
         }
     }
 
-    func test(_ rule: FolderRule, file: URL) async -> FolderRulePreviewItem? {
+    public func test(_ rule: FolderRule, file: URL) async -> FolderRulePreviewItem? {
         let runner = self.runner
         return await withCheckedContinuation { continuation in
             runner.queue.async { continuation.resume(returning: runner.test(rule, file: file)) }
         }
     }
 
-    func undo(_ id: UUID) {
+    public func undo(_ id: UUID) {
         guard let index = activity.firstIndex(where: { $0.id == id }), activity[index].canUndo else { return }
         let entry = activity[index]
         let runner = self.runner
@@ -702,7 +705,7 @@ final class FolderRulesEngine: ObservableObject {
     /// Clears the activity list (files stay where they are) and returns what
     /// it held, so Clear can be undone.
     @discardableResult
-    func clearActivity() -> [FolderRuleActivity] {
+    public func clearActivity() -> [FolderRuleActivity] {
         let removed = activity
         activity.removeAll()
         saveActivity()
@@ -711,7 +714,7 @@ final class FolderRulesEngine: ObservableObject {
     }
 
     /// Undo of Clear: puts the cleared lines back beside any added since.
-    func restoreActivity(_ lines: [FolderRuleActivity]) {
+    public func restoreActivity(_ lines: [FolderRuleActivity]) {
         let known = Set(activity.map(\.id))
         activity = FolderRulesStore.trimmed(activity + lines.filter { !known.contains($0.id) }, now: Date())
         saveActivity()
@@ -722,7 +725,7 @@ final class FolderRulesEngine: ObservableObject {
 
     /// "Install Disk Image…": installs the app from a disk image the person
     /// chose. It asks before replacing an installed app.
-    func installDiskImage(_ image: URL, trashAfter: Bool) {
+    public func installDiskImage(_ image: URL, trashAfter: Bool) {
         guard installing == nil else {
             message = FolderRulesMessage(text: "Another install is still running.", tone: .warning)
             return
@@ -750,7 +753,7 @@ final class FolderRulesEngine: ObservableObject {
         activity.insert(line, at: 0)
         saveActivity()
         let summary = outcome.steps.last?.summary ?? ""
-        let tone: AOMTone = outcome.failed ? .danger : (line.result == .skipped ? .warning : .success)
+        let tone: FolderRulesMessage.Tone = outcome.failed ? .danger : (line.result == .skipped ? .warning : .success)
         message = FolderRulesMessage(text: outcome.failed ? "Couldn't install: \(summary)" : summary, tone: tone)
         FolderRulesNotifier.hud(title: outcome.failed ? "Install Failed" : (line.result == .skipped ? "Not Installed" : "App Installed"),
                                 detail: summary)
@@ -774,7 +777,7 @@ final class FolderRulesEngine: ObservableObject {
     /// Reads the memory again; when the file reads, the runner takes it (on
     /// its queue, after any run in progress), the problem clears and a pass
     /// is scheduled.
-    func retryMemory(quietly: Bool = false) {
+    public func retryMemory(quietly: Bool = false) {
         let loaded = store.loadMemoryReport()
         guard loaded.problem == nil else {
             if !quietly { message = FolderRulesMessage(text: loaded.problem ?? "", tone: .danger) }
@@ -785,7 +788,7 @@ final class FolderRulesEngine: ObservableObject {
 
     /// The person's choice: start a new memory (the damaged one stays as a
     /// copy); rules may then act again on files they handled before.
-    func startNewMemory() {
+    public func startNewMemory() {
         adopt(FolderRuleMemory(), save: true)
     }
 
@@ -849,16 +852,16 @@ final class FolderRulesEngine: ObservableObject {
     // MARK: Status
 
     /// Successful runs today.
-    var filesToday: Int {
+    public var filesToday: Int {
         let calendar = Calendar.current
         let now = runner.environment.now()
         return activity.filter { $0.result == .succeeded && calendar.isDate($0.date, inSameDayAs: now) }.count
     }
 
-    var waitingCount: Int { approvals.reduce(0) { $0 + $1.requests.count } }
+    public var waitingCount: Int { approvals.reduce(0) { $0 + $1.requests.count } }
 
     /// The one line Workspace shows when something needs the person.
-    var attention: String? {
+    public var attention: String? {
         if let denied = watchedFolders.first(where: { folderStates[$0.id] == .denied }) {
             return "Can't read \(denied.name). Allow All of MacOS in System Settings › Privacy & Security › Files and Folders."
         }
@@ -878,7 +881,7 @@ final class FolderRulesEngine: ObservableObject {
         return nil
     }
 
-    var statusDetail: String {
+    public var statusDetail: String {
         if config.rules.isEmpty { return "No rules yet" }
         if !config.isEnabled {
             let ready = config.rules.count
@@ -893,9 +896,9 @@ final class FolderRulesEngine: ObservableObject {
         return "Watching \(names) · \(today) \(today == 1 ? "file" : "files") today"
     }
 
-    func refreshStatus() {
-        guard publishesStatus else { return }
-        let status = AOMModuleStatusBoard.folderRules
+    public func refreshStatus() {
+        // 7.54: the app's status board (`AOMAppHooks`); none under unit tests.
+        guard publishesStatus, let status = AOMAppHooks.folderRulesStatus() else { return }
         if status.setOn == nil {
             status.setOn = { on in FolderRulesEngine.shared.setMasterEnabled(on) }
         }
@@ -919,10 +922,10 @@ final class FolderRulesEngine: ObservableObject {
 
 /// Folder Rules' notifications: one per rule and pass, a HUD instead while
 /// AOM is in front (design-3.4.0 #111, #112). Never in previews or tests.
-enum FolderRulesNotifier {
-    static var isQuiet: Bool { PresetManager.isRunningTests || PresetManager.isUIPreview }
+public enum FolderRulesNotifier {
+    static var isQuiet: Bool { AOMSupportDirectory.isRunningTests || AOMUIPreview.isActive }
 
-    static func post(title: String, body: String) {
+    public static func post(title: String, body: String) {
         guard !isQuiet else { return }
         if NSRunningApplication.current.isActive { hud(title: title, detail: body); return }
         // UNUserNotificationCenter needs a real app bundle; bare executables trap.
@@ -953,8 +956,8 @@ enum FolderRulesNotifier {
         }
     }
 
-    static func hud(title: String, detail: String) {
+    public static func hud(title: String, detail: String) {
         guard !isQuiet else { return }
-        GestureHUD.shared.show(title: title, detail: detail.isEmpty ? nil : detail)
+        AOMAppHooks.showHUD(title, detail.isEmpty ? nil : detail)
     }
 }

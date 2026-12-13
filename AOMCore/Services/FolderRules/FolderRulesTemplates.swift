@@ -1,19 +1,18 @@
-import AOMCore
 import Foundation
 
 /// A ready-made rule. One click adds it to its folder, switched off, where it
 /// can be edited like any other rule.
-struct FolderRuleTemplate: Identifiable {
-    enum Folder { case downloads, desktop, screenshots }
+public struct FolderRuleTemplate: Identifiable {
+    public enum Folder { case downloads, desktop, screenshots }
 
-    let id: String
-    let title: String
-    let detail: String
-    let symbol: String
-    let folder: Folder
-    let make: (_ folderID: UUID) -> FolderRule
+    public let id: String
+    public let title: String
+    public let detail: String
+    public let symbol: String
+    public let folder: Folder
+    public let make: (_ folderID: UUID) -> FolderRule
 
-    var folderURL: URL {
+    public var folderURL: URL {
         switch folder {
         case .downloads: return FolderRulesLocations.downloads
         case .desktop: return FolderRulesLocations.desktop
@@ -22,8 +21,8 @@ struct FolderRuleTemplate: Identifiable {
     }
 }
 
-enum FolderRuleTemplates {
-    static let all: [FolderRuleTemplate] = [
+public enum FolderRuleTemplates {
+    public static let all: [FolderRuleTemplate] = [
         FolderRuleTemplate(
             id: "old-installers", title: "Clear Out Old Installers",
             detail: "Disk images and installer packages in Downloads go to the Trash after 3 days.",

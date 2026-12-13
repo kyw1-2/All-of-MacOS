@@ -1,4 +1,3 @@
-import AOMCore
 import CryptoKit
 import Foundation
 import Security
@@ -11,11 +10,11 @@ import Security
 /// Signature V4). SFTP runs the system's `/usr/bin/sftp` in batch mode, so
 /// it uses your SSH keys, `~/.ssh/config` and ssh-agent; it can't type a
 /// password. Passwords and secret keys live in the Keychain.
-struct RemoteConnection: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable, CaseIterable, Identifiable {
+public struct RemoteConnection: Codable, Identifiable, Equatable {
+    public enum Kind: String, Codable, CaseIterable, Identifiable {
         case webdav, s3, sftp
-        var id: String { rawValue }
-        var title: String {
+        public var id: String { rawValue }
+        public var title: String {
             switch self {
             case .webdav: return "WebDAV"
             case .s3: return "S3"
@@ -23,40 +22,55 @@ struct RemoteConnection: Codable, Identifiable, Equatable {
             }
         }
     }
-    var id = UUID()
-    var name: String
-    var kind: Kind
+    public var id = UUID()
+    public var name: String
+    public var kind: Kind
     /// WebDAV: the base URL. S3: the endpoint (https://s3.<region>.amazonaws.com
     /// or an S3-compatible one). SFTP: user@host or a ~/.ssh/config alias.
-    var address: String
+    public var address: String
     /// WebDAV user name; S3 access key id. SFTP: unused.
-    var user: String = ""
+    public var user: String = ""
     /// S3 bucket.
-    var bucket: String = ""
+    public var bucket: String = ""
     /// S3 region (us-east-1 when empty).
-    var region: String = ""
+    public var region: String = ""
     /// SFTP port; 0 = 22.
-    var port: Int = 0
+    public var port: Int = 0
     /// The folder a connection opens at.
-    var rootPath: String = "/"
+    public var rootPath: String = "/"
     /// Public HTTPS prefix that corresponds to rootPath.
-    var publicBaseURL: String?
+    public var publicBaseURL: String?
     /// S3 signed link lifetime. Nil preserves existing connection profiles.
-    var signedLinkDays: Int?
+    public var signedLinkDays: Int?
+
+    public init(id: UUID = UUID(), name: String, kind: Kind, address: String, user: String = "", bucket: String = "",
+                region: String = "", port: Int = 0, rootPath: String = "/", publicBaseURL: String? = nil, signedLinkDays: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.address = address
+        self.user = user
+        self.bucket = bucket
+        self.region = region
+        self.port = port
+        self.rootPath = rootPath
+        self.publicBaseURL = publicBaseURL
+        self.signedLinkDays = signedLinkDays
+    }
 }
 
-struct RemoteItem: Equatable, Identifiable {
-    var path: String          // absolute on the server, "/" separated, no trailing slash for files
-    var name: String
-    var isFolder: Bool
-    var size: Int64
-    var modified: Date?
-    var id: String { path }
+public struct RemoteItem: Equatable, Identifiable {
+    public var path: String          // absolute on the server, "/" separated, no trailing slash for files
+    public var name: String
+    public var isFolder: Bool
+    public var size: Int64
+    public var modified: Date?
+    public var id: String { path }
 }
 
-enum RemoteError: LocalizedError {
+public enum RemoteError: LocalizedError {
     case badAddress, http(Int, String), sftp(String), notFound
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .badAddress: return "The address isn't a valid URL."
         case .http(let code, let detail): return "The server answered \(code)\(detail.isEmpty ? "" : ": \(detail)")."
@@ -66,7 +80,7 @@ enum RemoteError: LocalizedError {
     }
 }
 
-protocol RemoteClient {
+public protocol RemoteClient {
     func list(_ path: String) async throws -> [RemoteItem]
     func download(_ path: String, to local: URL) async throws
     func upload(_ local: URL, to path: String) async throws
@@ -75,18 +89,18 @@ protocol RemoteClient {
 }
 
 /// 7.35 (P0-01): a recursive listing and the folders it didn't reach.
-struct RemoteListing {
-    var items: [String: RemoteItem] = [:]
+public struct RemoteListing {
+    public var items: [String: RemoteItem] = [:]
     /// Folders left unlisted when the limit was reached.
     var unlisted: [String] = []
-    var complete: Bool { unlisted.isEmpty }
+    public var complete: Bool { unlisted.isEmpty }
 }
 
 extension RemoteClient {
     /// Every file under `path`, recursively, keyed by path relative to it.
     /// 7.35 (P0-01): at the limit it stops and says which folders it left,
     /// instead of returning a list that looks whole.
-    func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
+    public func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
         var listing = RemoteListing()
         var folders = [path]
         let base = RemotePath.folder(path)
@@ -110,10 +124,10 @@ extension RemoteClient {
     }
 }
 
-enum RemotePath {
+public enum RemotePath {
     /// "/a/b" → "/a/b/" (a folder prefix), "/" stays "/".
-    static func folder(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
-    static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
+    public static func folder(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
+    public static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
     /// The folders above a path, top down, without "/": "/a/b/c.txt" → ["/a", "/a/b"].
     static func ancestors(_ path: String) -> [String] {
         var result: [String] = []
@@ -122,7 +136,7 @@ enum RemotePath {
         return result
     }
 
-    static func parent(_ path: String) -> String {
+    public static func parent(_ path: String) -> String {
         let trimmed = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
         guard let slash = trimmed.lastIndex(of: "/"), slash != trimmed.startIndex else { return "/" }
         return String(trimmed[..<slash])
@@ -131,26 +145,26 @@ enum RemotePath {
 
 // MARK: - Keychain
 
-enum RemoteKeychain {
-    static let service = "com.kyw.allofmacos.remote"
+public enum RemoteKeychain {
+    public static let service = "com.kyw.allofmacos.remote"
 
-    static func secret(for id: UUID) -> String? {
-        guard !PresetManager.isRunningTests else { return nil }
+    public static func secret(for id: UUID) -> String? {
+        guard !AOMSupportDirectory.isRunningTests else { return nil }
         let (status, data) = AOMKeychain(service: service).read(id.uuidString)
         guard status == errSecSuccess, let data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     @discardableResult
-    static func setSecret(_ value: String?, for id: UUID, label: String) -> Bool {
+    public static func setSecret(_ value: String?, for id: UUID, label: String) -> Bool {
         let data = value.flatMap { $0.isEmpty ? nil : Data($0.utf8) }
         return AOMKeychain(service: service).set(data, account: id.uuidString, label: "All of MacOS — \(label)") == errSecSuccess
     }
 
 }
 
-enum RemoteClients {
-    static func make(_ connection: RemoteConnection) throws -> RemoteClient {
+public enum RemoteClients {
+    public static func make(_ connection: RemoteConnection) throws -> RemoteClient {
         let secret = RemoteKeychain.secret(for: connection.id) ?? ""
         switch connection.kind {
         case .webdav:
@@ -170,13 +184,13 @@ enum RemoteClients {
 
 // MARK: - WebDAV
 
-struct WebDAVClient: RemoteClient {
-    let base: URL
-    let user: String
-    let password: String
-    var session: URLSession = .shared
+public struct WebDAVClient: RemoteClient {
+    public let base: URL
+    public let user: String
+    public let password: String
+    public var session: URLSession = .shared
 
-    func url(_ path: String) -> URL {
+    public func url(_ path: String) -> URL {
         let encoded = path.split(separator: "/", omittingEmptySubsequences: true)
             .map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0) }
             .joined(separator: "/")
@@ -203,7 +217,7 @@ struct WebDAVClient: RemoteClient {
         }
     }
 
-    func list(_ path: String) async throws -> [RemoteItem] {
+    public func list(_ path: String) async throws -> [RemoteItem] {
         var request = request("PROPFIND", RemotePath.folder(path))
         request.setValue("1", forHTTPHeaderField: "Depth")
         request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
@@ -215,7 +229,7 @@ struct WebDAVClient: RemoteClient {
             .filter { RemotePath.folder($0.path) != RemotePath.folder(path) }
     }
 
-    func download(_ path: String, to local: URL) async throws {
+    public func download(_ path: String, to local: URL) async throws {
         let (temporary, response) = try await session.download(for: request("GET", path))
         try check(response)
         try? FileManager.default.removeItem(at: local)
@@ -223,7 +237,7 @@ struct WebDAVClient: RemoteClient {
         try FileManager.default.moveItem(at: temporary, to: local)
     }
 
-    func upload(_ local: URL, to path: String) async throws {
+    public func upload(_ local: URL, to path: String) async throws {
         var (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
         // 409: a parent folder is missing (a sync into new folders). Make
         // them, top down, and try once more.
@@ -234,12 +248,12 @@ struct WebDAVClient: RemoteClient {
         try check(response, data)
     }
 
-    func delete(_ path: String) async throws {
+    public func delete(_ path: String) async throws {
         let (data, response) = try await session.data(for: request("DELETE", path))
         try check(response, data)
     }
 
-    func makeFolder(_ path: String) async throws {
+    public func makeFolder(_ path: String) async throws {
         let (data, response) = try await session.data(for: request("MKCOL", RemotePath.folder(path)))
         // 405: it exists already.
         if (response as? HTTPURLResponse)?.statusCode == 405 { return }
@@ -248,8 +262,8 @@ struct WebDAVClient: RemoteClient {
 }
 
 /// Pure: a PROPFIND multistatus body → items.
-enum WebDAVParser {
-    static func items(_ data: Data, basePath: String) -> [RemoteItem] {
+public enum WebDAVParser {
+    public static func items(_ data: Data, basePath: String) -> [RemoteItem] {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
@@ -301,17 +315,17 @@ enum WebDAVParser {
 
 // MARK: - S3 (Signature V4)
 
-struct S3Client: RemoteClient {
-    let endpoint: URL
-    let bucket: String
-    let region: String
+public struct S3Client: RemoteClient {
+    public let endpoint: URL
+    public let bucket: String
+    public let region: String
     let accessKey: String
     let secretKey: String
-    var session: URLSession = .shared
-    var now: () -> Date = Date.init
+    public var session: URLSession = .shared
+    public var now: () -> Date = Date.init
 
     /// Path-style: endpoint/bucket/key — works with AWS and S3-compatible stores.
-    func url(key: String, query: [(String, String)] = []) -> URL {
+    public func url(key: String, query: [(String, String)] = []) -> URL {
         var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) ?? URLComponents()
         components.percentEncodedPath = "/" + S3Signer.encode(bucket) + (key.isEmpty ? "" : "/" + S3Signer.encodePath(key))
         if !query.isEmpty {
@@ -321,7 +335,7 @@ struct S3Client: RemoteClient {
         return components.url ?? endpoint
     }
 
-    func shareURL(path: String, seconds: Int) -> URL? {
+    public func shareURL(path: String, seconds: Int) -> URL? {
         guard endpoint.scheme?.lowercased() == "https", !accessKey.isEmpty, !secretKey.isEmpty else { return nil }
         let base = url(key: Self.key(path))
         return S3Signer.presign(base, accessKey: accessKey, secretKey: secretKey, region: region, date: now(), seconds: seconds)
@@ -343,7 +357,7 @@ struct S3Client: RemoteClient {
         throw RemoteError.http(http.statusCode, S3ListParser.errorMessage(data) ?? "")
     }
 
-    func list(_ path: String) async throws -> [RemoteItem] {
+    public func list(_ path: String) async throws -> [RemoteItem] {
         var prefix = Self.key(RemotePath.folder(path))
         if prefix == "/" || prefix.isEmpty { prefix = "" }
         var items: [RemoteItem] = []
@@ -360,7 +374,7 @@ struct S3Client: RemoteClient {
         return items
     }
 
-    func download(_ path: String, to local: URL) async throws {
+    public func download(_ path: String, to local: URL) async throws {
         let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)))
         try check(response)
         try? FileManager.default.removeItem(at: local)
@@ -368,18 +382,18 @@ struct S3Client: RemoteClient {
         try FileManager.default.moveItem(at: temporary, to: local)
     }
 
-    func upload(_ local: URL, to path: String) async throws {
+    public func upload(_ local: URL, to path: String) async throws {
         let (data, response) = try await session.upload(for: signed("PUT", key: Self.key(path)), fromFile: local)
         try check(response, data)
     }
 
-    func delete(_ path: String) async throws {
+    public func delete(_ path: String) async throws {
         let (data, response) = try await session.data(for: signed("DELETE", key: Self.key(path)))
         try check(response, data)
     }
 
     /// S3 has no folders; an empty "name/" object stands for one.
-    func makeFolder(_ path: String) async throws {
+    public func makeFolder(_ path: String) async throws {
         var request = signed("PUT", key: Self.key(RemotePath.folder(path)))
         request.httpBody = Data()
         let (data, response) = try await session.data(for: request)
@@ -388,10 +402,10 @@ struct S3Client: RemoteClient {
 }
 
 /// Pure: AWS Signature Version 4 for S3 (unsigned payload, over HTTPS).
-enum S3Signer {
-    static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+public enum S3Signer {
+    public static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    static func encode(_ string: String) -> String {
+    public static func encode(_ string: String) -> String {
         string.addingPercentEncoding(withAllowedCharacters: unreserved) ?? string
     }
 
@@ -399,7 +413,7 @@ enum S3Signer {
         key.split(separator: "/", omittingEmptySubsequences: false).map { encode(String($0)) }.joined(separator: "/")
     }
 
-    static func sign(_ request: inout URLRequest, accessKey: String, secretKey: String, region: String, date: Date) {
+    public static func sign(_ request: inout URLRequest, accessKey: String, secretKey: String, region: String, date: Date) {
         guard let url = request.url, let host = url.host else { return }
         let amzDate = timestamp(date)
         let day = String(amzDate.prefix(8))
@@ -455,14 +469,14 @@ enum S3Signer {
         return hex(HMAC<SHA256>.authenticationCode(for: Data(toSign.utf8), using: key))
     }
 
-    static func hex<D: Sequence>(_ bytes: D) -> String where D.Element == UInt8 {
+    public static func hex<D: Sequence>(_ bytes: D) -> String where D.Element == UInt8 {
         bytes.map { String(format: "%02x", $0) }.joined()
     }
 }
 
 /// Pure: ListObjectsV2 results.
-enum S3ListParser {
-    static func parse(_ data: Data) -> (items: [RemoteItem], next: String?) {
+public enum S3ListParser {
+    public static func parse(_ data: Data) -> (items: [RemoteItem], next: String?) {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.delegate = delegate
@@ -480,7 +494,7 @@ enum S3ListParser {
         return (items, delegate.truncated ? delegate.next : nil)
     }
 
-    static func errorMessage(_ data: Data) -> String? {
+    public static func errorMessage(_ data: Data) -> String? {
         guard let text = String(data: data, encoding: .utf8),
               let start = text.range(of: "<Message>"), let end = text.range(of: "</Message>"), start.upperBound <= end.lowerBound else { return nil }
         return String(text[start.upperBound..<end.lowerBound])
@@ -523,9 +537,9 @@ enum S3ListParser {
 
 // MARK: - SFTP (system sftp, batch mode)
 
-struct SFTPClient: RemoteClient {
-    let destination: String
-    let port: Int
+public struct SFTPClient: RemoteClient {
+    public let destination: String
+    public let port: Int
 
     /// user@host, host or a ~/.ssh/config name: no leading "-" (it would be
     /// read as an option such as -oProxyCommand=…), no spaces or control
@@ -536,7 +550,7 @@ struct SFTPClient: RemoteClient {
     }
 
     /// Pure: sftp's last error line in words a person can act on.
-    static func explain(_ message: String, destination: String) -> String {
+    public static func explain(_ message: String, destination: String) -> String {
         if message.contains("Host key verification failed") || message.contains("No ED25519 host key is known")
             || message.contains("No RSA host key is known") || message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
             return "This server's key isn't in ~/.ssh/known_hosts yet (or it changed). Run ssh \(destination) in Terminal once, check the fingerprint, then try again."
@@ -548,7 +562,7 @@ struct SFTPClient: RemoteClient {
     }
 
     /// Runs one batch of sftp commands; key authentication only.
-    func run(_ commands: [String]) async throws -> String {
+    public func run(_ commands: [String]) async throws -> String {
         let destination = self.destination, port = self.port
         guard Self.isSafeDestination(destination) else { throw RemoteError.badAddress }
         return try await Task.detached(priority: .userInitiated) {
@@ -572,14 +586,14 @@ struct SFTPClient: RemoteClient {
     /// A path as one sftp batch argument. Backslash and quote are escaped;
     /// a line break would end the command and start another one in the
     /// batch, so a path with any control character is refused.
-    static func quote(_ path: String) throws -> String {
+    public static func quote(_ path: String) throws -> String {
         guard !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             throw RemoteError.sftp("The path contains a line break or control character.")
         }
         return "\"" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    func list(_ path: String) async throws -> [RemoteItem] {
+    public func list(_ path: String) async throws -> [RemoteItem] {
         let output: String
         do { output = try await run(["ls -la " + (try Self.quote(path))]) } catch RemoteError.sftp(let message) where message.contains("not found") {
             throw RemoteError.notFound
@@ -587,25 +601,25 @@ struct SFTPClient: RemoteClient {
         return SFTPListParser.items(output, in: path)
     }
 
-    func download(_ path: String, to local: URL) async throws {
+    public func download(_ path: String, to local: URL) async throws {
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
         _ = try await run(["get -p " + (try Self.quote(path)) + " " + (try Self.quote(local.path))])
     }
 
-    func upload(_ local: URL, to path: String) async throws {
+    public func upload(_ local: URL, to path: String) async throws {
         // "-" lets a mkdir of a folder that exists fail quietly; every
         // missing level is made, top down.
         let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quote($0)) }
         _ = try await run(folders + ["put -p " + (try Self.quote(local.path)) + " " + (try Self.quote(path))])
     }
 
-    func delete(_ path: String) async throws { _ = try await run(["rm " + (try Self.quote(path))]) }
-    func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + (try Self.quote(path))]) }
+    public func delete(_ path: String) async throws { _ = try await run(["rm " + (try Self.quote(path))]) }
+    public func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + (try Self.quote(path))]) }
 }
 
 /// Pure: `ls -la` output from sftp → items.
-enum SFTPListParser {
-    static func items(_ output: String, in folder: String, now: Date = Date()) -> [RemoteItem] {
+public enum SFTPListParser {
+    public static func items(_ output: String, in folder: String, now: Date = Date()) -> [RemoteItem] {
         output.split(separator: "\n").compactMap { raw -> RemoteItem? in
             let line = String(raw)
             guard let kind = line.first, "-dl".contains(kind) else { return nil }
@@ -623,7 +637,7 @@ enum SFTPListParser {
     }
 
     /// "Nov 28 12:00" (this year, or last year if that is in the future) or "Nov 28 2025".
-    static func date(month: String, day: String, yearOrTime: String, now: Date) -> Date? {
+    public static func date(month: String, day: String, yearOrTime: String, now: Date) -> Date? {
         // 7.27: cached formatters (an SFTP listing parsed one per line).
         if yearOrTime.contains(":") {
             let year = Calendar.current.component(.year, from: now)

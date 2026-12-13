@@ -1,13 +1,12 @@
-import AOMCore
 import AppKit
 import Darwin
 import Foundation
 import UniformTypeIdentifiers
 
 /// Why a step failed, in the words the activity log shows.
-struct FolderRuleFailure: Error, Equatable {
-    let message: String
-    init(_ message: String) { self.message = message }
+public struct FolderRuleFailure: Error, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
 
     static func wrapping(_ error: Error, _ fallback: String) -> FolderRuleFailure {
         if let failure = error as? FolderRuleFailure { return failure }
@@ -18,7 +17,7 @@ struct FolderRuleFailure: Error, Equatable {
 
 /// How to reverse one step. Moves, renames and the Trash keep where the item
 /// went, and undo moves it back (the Trash too: Put Back is a move).
-enum FolderRuleUndo: Codable, Equatable {
+public enum FolderRuleUndo: Codable, Equatable {
     /// The item is now at `current`; undo moves it back to `original`.
     /// `identity` (device and inode, 6.4.0) is the item's when the step
     /// finished: undo leaves a different file at that path alone (Codex
@@ -30,25 +29,25 @@ enum FolderRuleUndo: Codable, Equatable {
 }
 
 /// One step of one rule run, as the activity log keeps it.
-struct FolderRuleStepRecord: Codable, Equatable {
-    enum Result: String, Codable { case done, skipped, failed }
+public struct FolderRuleStepRecord: Codable, Equatable {
+    public enum Result: String, Codable { case done, skipped, failed }
 
-    var action: FolderRuleActionKind
-    var result: Result
-    var summary: String
-    var undo: FolderRuleUndo?
-    var undone = false
+    public var action: FolderRuleActionKind
+    public var result: Result
+    public var summary: String
+    public var undo: FolderRuleUndo?
+    public var undone = false
 
-    init(action: FolderRuleActionKind, result: Result, summary: String, undo: FolderRuleUndo? = nil) {
+    public init(action: FolderRuleActionKind, result: Result, summary: String, undo: FolderRuleUndo? = nil) {
         self.action = action
         self.result = result
         self.summary = summary
         self.undo = undo
     }
 
-    enum CodingKeys: String, CodingKey { case action, result, summary, undo, undone }
+    public enum CodingKeys: String, CodingKey { case action, result, summary, undo, undone }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         action = try c.decode(FolderRuleActionKind.self, forKey: .action)
         result = (try? c.decodeIfPresent(Result.self, forKey: .result)) ?? .done
@@ -57,57 +56,57 @@ struct FolderRuleStepRecord: Codable, Equatable {
         undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
     }
 
-    var canUndo: Bool { undo != nil && !undone && result == .done }
+    public var canUndo: Bool { undo != nil && !undone && result == .done }
 }
 
 /// What one rule did to one item.
-struct FolderRuleRunOutcome: Equatable {
-    var steps: [FolderRuleStepRecord] = []
+public struct FolderRuleRunOutcome: Equatable {
+    public var steps: [FolderRuleStepRecord] = []
     /// Where the item ended up; nil once it went to the Trash.
     var finalURL: URL?
-    var failed = false
+    public var failed = false
     /// New items the run created (copies, archives, optimized images): the
     /// same rule never acts on them, which keeps a rule out of loops.
-    var produced: [URL] = []
+    public var produced: [URL] = []
     var usedCounter = false
     /// Show Notification texts, posted once per pass and rule.
-    var notifications: [String] = []
+    public var notifications: [String] = []
     /// The step's failure, when `failed`.
-    var failure: String? { steps.last(where: { $0.result == .failed })?.summary }
+    public var failure: String? { steps.last(where: { $0.result == .failed })?.summary }
 }
 
-enum FolderRuleReplaceChoice: Equatable { case replace, keepBoth, cancel }
+public enum FolderRuleReplaceChoice: Equatable { case replace, keepBoth, cancel }
 
 /// Everything a run touches outside the file system calls it makes itself,
 /// so the tests swap in a temporary Trash and fake helpers and never touch
 /// the real system.
-struct FolderRulesEnvironment {
-    var now: () -> Date = Date.init
+public struct FolderRulesEnvironment {
+    public var now: () -> Date = Date.init
     /// Moves an item to the Trash and returns where it went.
-    var trash: (URL) throws -> URL
+    public var trash: (URL) throws -> URL
     /// Runs ditto, hdiutil or shortcuts.
-    var run: (FolderRulesProcess.Request) -> FolderRulesProcess.Result
+    public var run: (FolderRulesProcess.Request) -> FolderRulesProcess.Result
     var applicationsFolder = URL(fileURLWithPath: "/Applications", isDirectory: true)
     /// Opens a file, with an app or the default one.
-    var open: (_ file: URL, _ app: URL?) -> Bool
-    var runAutomation: (_ id: UUID, _ name: String, _ file: URL) -> Result<Void, FolderRuleFailure>
+    public var open: (_ file: URL, _ app: URL?) -> Bool
+    public var runAutomation: (_ id: UUID, _ name: String, _ file: URL) -> Result<Void, FolderRuleFailure>
     var isAppRunning: (URL) -> Bool
     /// "Replace “X” in Applications?" Replace, Keep Both or Cancel.
     var confirmReplace: (_ appName: String) -> FolderRuleReplaceChoice
     /// Several apps in one disk image: the manual install asks which one;
     /// rules get nil (they never guess).
-    var chooseApp: ([URL]) -> URL?
+    public var chooseApp: ([URL]) -> URL?
     /// Copies into a folder the user can't write to, through the standard
     /// administrator prompt. Nil means success.
     var copyAsAdministrator: (_ source: URL, _ destination: URL) -> FolderRuleFailure?
     /// 7.23: asks iCloud or the file provider to bring a cloud-only file down.
-    var download: (URL) -> Void = { url in try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
+    public var download: (URL) -> Void = { url in try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
 }
 
 extension FolderRulesEnvironment {
     /// The real system: the Finder Trash, real helpers, NSWorkspace, the
     /// Automation engine and alerts on the main thread.
-    static var live: FolderRulesEnvironment {
+    public static var live: FolderRulesEnvironment {
         FolderRulesEnvironment(
             trash: { url in
                 // An isolated UI preview works on sample files: its "Trash"
@@ -138,26 +137,26 @@ extension FolderRulesEnvironment {
 
 /// Runs a rule's actions on one item, in order. Blocking and synchronous:
 /// the engine calls it on its own serial queue, the tests call it directly.
-struct FolderRuleExecutor {
-    var environment: FolderRulesEnvironment
+public struct FolderRuleExecutor {
+    public var environment: FolderRulesEnvironment
     private let fileManager = FileManager.default
 
-    init(environment: FolderRulesEnvironment) { self.environment = environment }
+    public init(environment: FolderRulesEnvironment) { self.environment = environment }
 
-    struct Step {
-        var record: FolderRuleStepRecord
+    public struct Step {
+        public var record: FolderRuleStepRecord
         /// The item the next action works on (a copy, an archive, the renamed file).
-        var next: URL?
-        var produced: URL?
+        public var next: URL?
+        public var produced: URL?
         var usedCounter = false
-        var notification: String?
+        public var notification: String?
     }
 
     /// Runs every action until one fails (Hazel: later actions don't run,
     /// and the next pass tries again). `folder` is the watched folder: an
     /// item outside it is never touched.
-    func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int = 1,
-             interactive: Bool = false) -> FolderRuleRunOutcome {
+    public func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int = 1,
+                    interactive: Bool = false) -> FolderRuleRunOutcome {
         let info = info.seen(by: rule)
         var outcome = FolderRuleRunOutcome(finalURL: info.url)
         guard FolderRulesSafety.isInside(info.url, folder) else {
@@ -202,8 +201,8 @@ struct FolderRuleExecutor {
         return outcome
     }
 
-    func perform(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
-                 interactive: Bool) throws -> Step {
+    public func perform(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
+                        interactive: Bool) throws -> Step {
         let context = FolderRulePatterns.Context(info: info, now: environment.now(), counter: counter)
         switch action.kind {
         case .move, .copy:
@@ -414,7 +413,7 @@ struct FolderRuleExecutor {
 
     /// Reverses the undoable steps of a run, last first. Returns the records
     /// with `undone` set, and the first failure if a step couldn't be undone.
-    func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
+    public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
         var records = steps
         for index in records.indices.reversed() where records[index].canUndo {
             guard let undo = records[index].undo else { continue }
@@ -498,17 +497,17 @@ struct FolderRuleExecutor {
 }
 
 /// Small file-system checks shared by the engine, the executor and the views.
-enum FolderRulesSafety {
+public enum FolderRulesSafety {
     /// Device and inode: the same item across moves on its volume and into
     /// its Trash. nil when the path is gone.
-    static func identity(_ url: URL) -> String? {
+    public static func identity(_ url: URL) -> String? {
         var status = stat()
         guard lstat(url.path, &status) == 0 else { return nil }
         return "\(status.st_dev):\(status.st_ino)"
     }
 
     /// Exists without following a final symbolic link.
-    static func exists(_ path: String) -> Bool {
+    public static func exists(_ path: String) -> Bool {
         var status = stat()
         return lstat(path, &status) == 0
     }
@@ -521,7 +520,7 @@ enum FolderRulesSafety {
     }
 
     /// `item` lies inside `folder` (symbolic links in the folder's path resolved).
-    static func isInside(_ item: URL, _ folder: URL) -> Bool {
+    public static func isInside(_ item: URL, _ folder: URL) -> Bool {
         let root = folder.resolvingSymlinksInPath().standardizedFileURL.path
         let parent = item.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
         let path = parent + "/" + item.lastPathComponent
@@ -531,7 +530,7 @@ enum FolderRulesSafety {
     /// "~/Pictures/Screenshots" for paths in the home folder. In an isolated
     /// UI preview the sample folders stand in for the home folder, so they
     /// show as "~/Downloads" too.
-    static func display(_ url: URL) -> String {
+    public static func display(_ url: URL) -> String {
         let path = url.standardizedFileURL.path
         if let sample = FolderRulesLocations.sampleRoot?.standardizedFileURL.path {
             if path == sample { return "~" }

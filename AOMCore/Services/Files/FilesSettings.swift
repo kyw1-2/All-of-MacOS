@@ -2,11 +2,11 @@ import Combine
 import Foundation
 
 /// How hard a shake has to be before the Drop Shelf opens.
-enum FilesShakeSensitivity: String, CaseIterable, Identifiable, Codable {
+public enum FilesShakeSensitivity: String, CaseIterable, Identifiable, Codable {
     case low, medium, high
 
-    var id: String { rawValue }
-    var title: String {
+    public var id: String { rawValue }
+    public var title: String {
         switch self {
         case .low: return "Low"
         case .medium: return "Medium"
@@ -19,58 +19,58 @@ enum FilesShakeSensitivity: String, CaseIterable, Identifiable, Codable {
 /// Reset Preferences resets them. Tests and UI previews use a private suite so
 /// they never change the installed app's settings.
 @MainActor
-final class FilesSettings: ObservableObject {
-    static let shared = FilesSettings()
+public final class FilesSettings: ObservableObject {
+    public static let shared = FilesSettings()
 
-    enum Key {
-        static let dialogHelper = "AOMFilesDialogHelper"
+    public enum Key {
+        public static let dialogHelper = "AOMFilesDialogHelper"
         static let finderWindows = "AOMFilesDialogFinderWindows"
-        static let recentFolders = "AOMFilesDialogRecentFolders"
+        public static let recentFolders = "AOMFilesDialogRecentFolders"
         static let newestFiles = "AOMFilesDialogNewestFiles"
         static let clipboardPath = "AOMFilesDialogClipboardPath"
-        static let shortcuts = "AOMFilesDialogShortcuts"
-        static let favorites = "AOMFilesFavorites"
-        static let excludedApps = "AOMFilesExcludedApps"
-        static let shake = "AOMFilesShelfShake"
+        public static let shortcuts = "AOMFilesDialogShortcuts"
+        public static let favorites = "AOMFilesFavorites"
+        public static let excludedApps = "AOMFilesExcludedApps"
+        public static let shake = "AOMFilesShelfShake"
         static let shiftWhileDragging = "AOMFilesShelfShift"
-        static let edge = "AOMFilesShelfEdge"
-        static let sensitivity = "AOMFilesShakeSensitivity"
+        public static let edge = "AOMFilesShelfEdge"
+        public static let sensitivity = "AOMFilesShakeSensitivity"
         static let hideAfterDragOut = "AOMFilesShelfHideAfterDragOut"
     }
 
     /// The Open and Save dialog helper (off until turned on).
-    @Published var dialogHelper: Bool { didSet { store(dialogHelper, Key.dialogHelper) } }
-    @Published var showsFinderWindows: Bool { didSet { store(showsFinderWindows, Key.finderWindows) } }
-    @Published var showsRecentFolders: Bool { didSet { store(showsRecentFolders, Key.recentFolders) } }
+    @Published public var dialogHelper: Bool { didSet { store(dialogHelper, Key.dialogHelper) } }
+    @Published public var showsFinderWindows: Bool { didSet { store(showsFinderWindows, Key.finderWindows) } }
+    @Published public var showsRecentFolders: Bool { didSet { store(showsRecentFolders, Key.recentFolders) } }
     /// Recent folders include the folders of the newest files in Downloads and on the Desktop.
     @Published var includesNewestFiles: Bool { didSet { store(includesNewestFiles, Key.newestFiles) } }
-    @Published var showsClipboardPath: Bool { didSet { store(showsClipboardPath, Key.clipboardPath) } }
+    @Published public var showsClipboardPath: Bool { didSet { store(showsClipboardPath, Key.clipboardPath) } }
     /// ⌘⌥1–9 jump to the first nine favourites while a dialog is open.
-    @Published var favoriteShortcuts: Bool { didSet { store(favoriteShortcuts, Key.shortcuts) } }
+    @Published public var favoriteShortcuts: Bool { didSet { store(favoriteShortcuts, Key.shortcuts) } }
     /// Folder paths in the person's order.
-    @Published var favorites: [String] { didSet { defaults.set(favorites, forKey: Key.favorites); changed() } }
+    @Published public var favorites: [String] { didSet { defaults.set(favorites, forKey: Key.favorites); changed() } }
     /// Bundle identifiers where neither the dialog panel nor the shake shelf appears.
-    @Published var excludedApps: [String] { didSet { defaults.set(excludedApps, forKey: Key.excludedApps); changed() } }
+    @Published public var excludedApps: [String] { didSet { defaults.set(excludedApps, forKey: Key.excludedApps); changed() } }
     /// Shaking the pointer while dragging files opens the Drop Shelf (off until turned on).
-    @Published var shakeOpensShelf: Bool { didSet { store(shakeOpensShelf, Key.shake) } }
+    @Published public var shakeOpensShelf: Bool { didSet { store(shakeOpensShelf, Key.shake) } }
     /// Pressing Shift while dragging files also opens it.
-    @Published var shiftOpensShelf: Bool { didSet { store(shiftOpensShelf, Key.shiftWhileDragging) } }
+    @Published public var shiftOpensShelf: Bool { didSet { store(shiftOpensShelf, Key.shiftWhileDragging) } }
     /// 7.23 (DeepSeek design reference §2.5, DaisyDisk's drop area): a file
     /// dragged against the left or right edge of a screen opens the shelf there.
-    @Published var edgeOpensShelf: Bool { didSet { store(edgeOpensShelf, Key.edge) } }
+    @Published public var edgeOpensShelf: Bool { didSet { store(edgeOpensShelf, Key.edge) } }
     /// 7.3: the shelf hides once its files were dropped somewhere (off until turned on).
-    @Published var hideShelfAfterDragOut: Bool { didSet { store(hideShelfAfterDragOut, Key.hideAfterDragOut) } }
-    @Published var sensitivity: FilesShakeSensitivity {
+    @Published public var hideShelfAfterDragOut: Bool { didSet { store(hideShelfAfterDragOut, Key.hideAfterDragOut) } }
+    @Published public var sensitivity: FilesShakeSensitivity {
         didSet { defaults.set(sensitivity.rawValue, forKey: Key.sensitivity); changed() }
     }
 
-    let defaults: UserDefaults
+    public let defaults: UserDefaults
     /// Every change, after it is stored (the module restarts what it changes).
-    let didChange = PassthroughSubject<Void, Never>()
+    public let didChange = PassthroughSubject<Void, Never>()
     private static let isolatedDefaults = UserDefaults(suiteName: "AOMFiles-Isolated-\(UUID().uuidString)")!
 
-    init(defaults: UserDefaults? = nil) {
-        let defaults = defaults ?? ((PresetManager.isRunningTests || PresetManager.isUIPreview) ? Self.isolatedDefaults : .standard)
+    public init(defaults: UserDefaults? = nil) {
+        let defaults = defaults ?? ((AOMSupportDirectory.isRunningTests || AOMUIPreview.isActive) ? Self.isolatedDefaults : .standard)
         self.defaults = defaults
         func flag(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
         dialogHelper = flag(Key.dialogHelper, false)
@@ -95,35 +95,35 @@ final class FilesSettings: ObservableObject {
 
     private func changed() { didChange.send() }
 
-    func isExcluded(_ bundleID: String?) -> Bool {
+    public func isExcluded(_ bundleID: String?) -> Bool {
         guard let bundleID, !bundleID.isEmpty else { return false }
         return excludedApps.contains { $0.caseInsensitiveCompare(bundleID) == .orderedSame }
     }
 
-    func exclude(_ bundleID: String) {
+    public func exclude(_ bundleID: String) {
         guard !bundleID.isEmpty, !isExcluded(bundleID) else { return }
         excludedApps.append(bundleID)
     }
 
     // MARK: Favourites
 
-    func addFavorite(_ folder: URL) {
+    public func addFavorite(_ folder: URL) {
         let key = FilesPath.key(folder.path)
         guard !favorites.contains(where: { FilesPath.key($0) == key }) else { return }
         favorites.append(key)
     }
 
-    func removeFavorite(_ path: String) {
+    public func removeFavorite(_ path: String) {
         let key = FilesPath.key(path)
         favorites.removeAll { FilesPath.key($0) == key }
     }
 
-    func isFavorite(_ path: String) -> Bool {
+    public func isFavorite(_ path: String) -> Bool {
         let key = FilesPath.key(path)
         return favorites.contains { FilesPath.key($0) == key }
     }
 
-    func moveFavorite(from source: Int, to destination: Int) {
+    public func moveFavorite(from source: Int, to destination: Int) {
         guard favorites.indices.contains(source), destination >= 0, destination <= favorites.count else { return }
         var list = favorites
         let item = list.remove(at: source)
@@ -131,5 +131,5 @@ final class FilesSettings: ObservableObject {
         favorites = list
     }
 
-    func resetFavorites() { favorites = FilesPath.defaultFavorites() }
+    public func resetFavorites() { favorites = FilesPath.defaultFavorites() }
 }
