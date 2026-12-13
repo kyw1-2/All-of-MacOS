@@ -114,8 +114,11 @@ final class PaletteRouteModels: ObservableObject {
     @Published private(set) var processes: [PaletteProcesses.Entry]? {
         didSet {
             guard let processes, killConfirmation.armed != nil else { return }
-            killConfirmation.keep(only: Set(processes.map(\.id)))
-            if killConfirmation.armed == nil { notice = nil } // its process left the list
+            var next = killConfirmation
+            next.keep(only: Set(processes.map(\.id)))
+            guard next != killConfirmation else { return }
+            killConfirmation = next
+            notice = nil // its process left the list
         }
     }
     /// 7.53.2: the row whose force quit is being asked about, if any.
@@ -127,7 +130,11 @@ final class PaletteRouteModels: ObservableObject {
     /// separate press on the same instance.
     func requestForceQuit(_ entry: PaletteProcesses.Entry, input: PaletteProcesses.Confirmation.Input,
                           then ended: () -> Void = {}) {
-        switch killConfirmation.press(entry.id, input) {
+        // Written back only when it changed: an ignored press publishes nothing.
+        var next = killConfirmation
+        let decision = next.press(entry.id, input)
+        if next != killConfirmation { killConfirmation = next }
+        switch decision {
         case .ignore: return
         case .ask:
             noticeTicket &+= 1 // an earlier notice's timer must not clear the question

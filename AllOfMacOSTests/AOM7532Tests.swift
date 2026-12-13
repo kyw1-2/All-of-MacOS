@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -121,9 +122,13 @@ final class AOM7532Tests: XCTestCase {
         XCTAssertTrue(PaletteProcesses.isAlive(entry), "the first Return only asks")
         let notice = try XCTUnwrap(screens.notice)
         XCTAssertTrue(notice.contains("sleep") && notice.contains("PID \(entry.pid)") && notice.contains("Unsaved work"))
+        var published = 0
+        let watch = screens.objectWillChange.sink { _ in published += 1 }
         press(isRepeat: true)
         press()
         XCTAssertTrue(PaletteProcesses.isAlive(entry), "held down: neither the repeat nor another key down counts")
+        XCTAssertEqual(published, 0, "an ignored press publishes nothing (7.53.4)")
+        watch.cancel()
         screens.noteKeyUp(76) // keypad Enter let go
         press(.shift); press(.command); press(.option); press(.control)
         press(composing: true)
@@ -158,6 +163,11 @@ final class AOM7532Tests: XCTestCase {
         let end = try XCTUnwrap(results[start.upperBound...].range(of: "private static func bundlePath"))
         let rows = results[start.upperBound..<end.lowerBound]
         XCTAssertTrue(rows.contains("screens.requestForceQuit(entry"), "↩, click, ⌘1…⌘9 and the footer all run the primary")
+        // 7.53.4: the key is read at once; the answer lands outside SwiftUI's view update.
+        let read = try XCTUnwrap(rows.range(of: "Confirmation.input(NSApp.currentEvent"))
+        let later = try XCTUnwrap(rows.range(of: "DispatchQueue.main.async {"))
+        let answer = try XCTUnwrap(rows.range(of: "screens.requestForceQuit(entry"))
+        XCTAssertTrue(read.lowerBound < later.lowerBound && later.lowerBound < answer.lowerBound)
         XCTAssertFalse(rows.contains("screens.forceQuit("), "nothing ends a process without the question")
         let keys = try source("Views/Launcher/QuickCommandPalette+Interaction.swift")
         XCTAssertTrue(keys.contains("else if screens.killConfirmation.armed != nil { screens.cancelForceQuit() }"))

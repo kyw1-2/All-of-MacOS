@@ -88,15 +88,22 @@ extension QuickCommandPalette {
                                      let composing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
                                      let input = PaletteProcesses.Confirmation.input(NSApp.currentEvent, composing: composing,
                                                                                      releases: screens.releases(of:))
-                                     // 7.53.3: the question pins the selection to its
-                                     // process, so a reorder moves the selection with it.
-                                     selectedID = entry.id
-                                     screens.requestForceQuit(entry, input: input) {
-                                         // The neighbour is selected at once, so a refresh can't
-                                         // drop the selection onto the first (largest) row (review 7.11).
-                                         let ids = results.map(\.id)
-                                         if let index = ids.firstIndex(of: entry.id) {
-                                             selectedID = ids.indices.contains(index + 1) ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+                                     // 7.53.4: the key is read here, while it is the current
+                                     // event; the answer lands on the next turn of the run
+                                     // loop, because SwiftUI runs ↩ inside a view update and
+                                     // publishing there is undefined behaviour (the CI probe
+                                     // logged it on every question).
+                                     DispatchQueue.main.async {
+                                         // 7.53.3: the question pins the selection to its
+                                         // process, so a reorder moves the selection with it.
+                                         selectedID = entry.id
+                                         screens.requestForceQuit(entry, input: input) {
+                                             // The neighbour is selected at once, so a refresh can't
+                                             // drop the selection onto the first (largest) row (review 7.11).
+                                             let ids = results.map(\.id)
+                                             if let index = ids.firstIndex(of: entry.id) {
+                                                 selectedID = ids.indices.contains(index + 1) ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+                                             }
                                          }
                                      }
                                  },
