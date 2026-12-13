@@ -1,3 +1,7 @@
+## [7.53.5] - 2026-12-13 — Quit no longer hangs on a keychain prompt
+
+- Quitting AOM no longer hangs when macOS is still asking for permission to use AOM's clipboard key in the keychain, for example while the Mac is locked. AOM waits a few seconds for clipboard history to finish saving, then quits.
+
 ## [7.53.4] - 2026-12-13 — Kill Process takes only a deliberate second Return
 
 - Kill Process force quits only on a second ordinary Return: one pressed again after the first was let go, with no ⇧, ⌃, ⌥ or ⌘ held. A Return that is held down, repeats, or finishes Korean (or other) input in the search field leaves the process running and the question up.
