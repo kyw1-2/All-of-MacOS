@@ -342,9 +342,7 @@ enum AOMLargeType {
         let frame = screen.visibleFrame.insetBy(dx: screen.visibleFrame.width * 0.08, dy: screen.visibleFrame.height * 0.2)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: LargeTypeView(text: text, size: frame.size))
         panel.orderFrontRegardless()

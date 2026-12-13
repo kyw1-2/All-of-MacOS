@@ -162,9 +162,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         let height = min(visible.height * 0.85, SwitcherMetrics.chromeHeight + max(gridHeight, SwitcherMetrics.emptyHeight))
         let panel = SwitcherPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.isMovable = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]

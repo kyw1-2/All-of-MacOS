@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import AOMCore
 @testable import AllOfMacOS
 
 /// 7.54: the menu bar panel as Control Center, and outline symbols that exist.
@@ -118,6 +119,18 @@ final class AOM754Tests: XCTestCase {
         XCTAssertTrue(kit.contains(".overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))"), "the rim instead")
         let chrome = try source("AllOfMacOS/Views/AOMDesignKit.swift")
         XCTAssertTrue(chrome.contains("state: .active, cornerRadius: radius))"), "the fallback blur is masked, not square")
+    }
+
+    /// 7.54.1: the floating windows share the HUDs' one setup, not 18 copies.
+    @MainActor func testFloatingWindowsShareTheHUDSetup() throws {
+        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.hasShadow = true
+        AOMHUDWindow.configure(window)
+        XCTAssertFalse(window.hasShadow)
+        XCTAssertFalse(window.isOpaque)
+        XCTAssertEqual(window.backgroundColor, .clear)
+        let callers = try appSources().filter { $0.text.contains("AOMHUDWindow.configure(") }
+        XCTAssertGreaterThanOrEqual(callers.count, 18)
     }
 
     /// `.hidden` still shows the legacy scroller with a mouse attached; only

@@ -74,9 +74,7 @@ final class MediaHistoryOverlayController: NSObject {
             )
             p.level = .floating
             p.isFloatingPanel = true
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(p)
             p.isMovableByWindowBackground = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.contentView = NSHostingView(rootView: MediaHistoryOverlayView(controller: self))

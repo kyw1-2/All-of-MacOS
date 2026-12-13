@@ -89,9 +89,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         panel.isFloatingPanel = true
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.title = "AOM Menu Bar Panel"

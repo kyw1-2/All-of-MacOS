@@ -149,9 +149,7 @@ final class QuickAccessOverlayController {
                             styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = true

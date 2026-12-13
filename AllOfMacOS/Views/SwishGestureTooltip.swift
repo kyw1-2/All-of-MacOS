@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 
 /// Swish's gesture tooltip (3.3.3): a small label beside the pointer naming
@@ -86,9 +87,7 @@ final class SwishGestureTooltip {
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 120, height: 28),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.ignoresMouseEvents = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]

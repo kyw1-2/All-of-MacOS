@@ -108,9 +108,7 @@ final class ClipboardPanelController {
             let window = ClipboardStackPanel(contentRect: NSRect(x: 0, y: 0, width: 264, height: 420),
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.level = .floating
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(window)
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.isMovableByWindowBackground = true
@@ -321,9 +319,7 @@ final class ClipboardPanelController {
             let window = ClipboardHistoryPanel(contentRect: .zero,
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.level = .floating
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(window)
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

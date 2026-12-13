@@ -32,10 +32,8 @@ final class GestureHUD {
             defer: false
         )
         panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
         panel.titlebarAppearsTransparent = true
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
@@ -166,7 +164,6 @@ final class GestureHUD {
         let wings: CGFloat = 130
         let size = NSSize(width: notch.width + wings * 2, height: notch.height + 40)
         let panel = notchPanel ?? makePanel(size: size)
-        panel.hasShadow = false
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
         notchPanel = panel
         self.panel?.orderOut(nil)

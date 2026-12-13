@@ -236,9 +236,7 @@ final class PaletteShortcutSheet {
         let size = host.fittingSize
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = !sticky

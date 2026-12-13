@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import AVFoundation
 import CoreMedia
@@ -25,9 +26,7 @@ final class ScreenRecordingBarController: NSObject {
                 defer: false
             )
             p.level = .floating
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(p)
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.contentView = NSHostingView(rootView: ScreenRecordingBarView())
             panel = p

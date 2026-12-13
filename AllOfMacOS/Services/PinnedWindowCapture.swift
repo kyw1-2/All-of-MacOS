@@ -198,8 +198,7 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
         controls = LivePinPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         for window in [panel, controls] {
             window.level = .floating
-            window.backgroundColor = .clear
-            window.isOpaque = false
+            AOMHUDWindow.configure(window)
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -208,8 +207,6 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
         }
         panel.title = "Pinned: \(title)"
         controls.title = "Pin Controls: \(title)"
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
-        controls.hasShadow = false
         let content = LivePinContentView(frame: CGRect(origin: .zero, size: frame.size))
         content.wantsLayer = true
         content.layer?.addSublayer(capture.videoLayer)

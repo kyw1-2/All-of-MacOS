@@ -247,9 +247,7 @@ final class TextActionBarController {
         let panel = TextActionBarPanel(contentRect: NSRect(x: 0, y: 0, width: 240, height: TextActionBarMetrics.height),
                                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = Self.selectionPanelLevel
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false

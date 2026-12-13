@@ -21,11 +21,12 @@ public enum AOMHUDWindow {
     /// plus a 4 pt drop is about 24 pt, so 32 leaves room.
     public static let margin: CGFloat = 32
 
-    /// A HUD panel: borderless, transparent, no window shadow.
-    public static func configure(_ panel: NSPanel) {
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
+    /// Borderless, transparent, no window shadow. 7.54.1: every borderless window with a rounded surface — the HUDs,
+    /// the launcher, the menu bar panel, Clipboard, the bars, the pins.
+    public static func configure(_ window: NSWindow) {
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
     }
 
     public static func passivePanel(size: NSSize, level: NSWindow.Level, position: NSWindow.CollectionBehavior = .stationary,

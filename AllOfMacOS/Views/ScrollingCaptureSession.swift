@@ -115,7 +115,7 @@ final class ScrollingCaptureSession: ObservableObject {
         let panel = ScrollSessionPanel(contentRect: CGRect(x: x, y: y, width: width, height: height),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+        AOMHUDWindow.configure(panel)
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

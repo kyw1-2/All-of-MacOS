@@ -44,9 +44,7 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
                                  styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
             window.sharingType = ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
             window.level = .floating
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(window)
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.isMovableByWindowBackground = true

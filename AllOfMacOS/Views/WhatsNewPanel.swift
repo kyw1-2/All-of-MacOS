@@ -311,9 +311,7 @@ final class WhatsNewPanelController {
             let p = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.level = .floating
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.hasShadow = false  // 7.54: no square outline (AOMHUDWindow)
+            AOMHUDWindow.configure(p)
             p.isMovableByWindowBackground = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             return p
