@@ -28,11 +28,18 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.54.1
+        Item(version: "7.54.1", symbol: "arrow.up.arrow.down", title: "Arrow Keys Follow the Tiles",
+             detail: "In the menu bar panel, ↑ ↓ move down a column and ← → along a row, and the Drop Shelf is one stop.", note: "Fixed"),
+        Item(version: "7.54.1", symbol: "arrow.clockwise", title: "Retry Is a Button Again",
+             detail: "When saving copies stops, Retry or Settings… shows on the tile instead of hiding behind its icon.", note: "Fixed"),
+        Item(version: "7.54.1", symbol: "speaker.wave.2", title: "The Volume Slider Stays Put",
+             detail: "Clicking the knob no longer lowers the volume, and the slider takes the arrow keys. The panel is shorter.", note: "Fixed"),
         // 7.54.0
         Item(version: "7.54.0", symbol: "switch.2", title: "A Menu Bar Panel Like Control Center",
              detail: "Tools are tiles two to a row. Click a tile's round badge to turn it on or off, or its name for its choices.", note: "New"),
         Item(version: "7.54.0", symbol: "speaker.wave.3", title: "Sound Gets Its Own Card",
-             detail: "Drag anywhere on the wide volume bar. Quick actions are round buttons, and the Drop Shelf is a tile.", note: "Changed"),
+             detail: "The output, the mixer and the volume sit together. Quick actions are round buttons; the Drop Shelf is a tile.", note: "Changed"),
         Item(version: "7.54.0", symbol: "square.dashed", title: "No More Square Corners",
              detail: "Floating panels drop the dark square outline around their rounded shape, and scroll bars stay thin.", note: "Fixed"),
         Item(version: "7.54.0", symbol: "magnifyingglass", title: "Every Launcher Row Has Its Icon",

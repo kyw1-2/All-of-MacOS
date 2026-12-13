@@ -1,3 +1,11 @@
+## [7.54.1] - 2026-12-13 — The panel's keys follow its tiles, Retry shows, the system volume slider
+
+- Menu bar panel keys: ↑ and ↓ move down and up a column of tiles (they went through the tiles in reading order, so ↓ from the top left went top right), ← and → move along a row, and → at the right edge opens a tool's choices. The Drop Shelf is one of the stops; the keys skipped it.
+- When saving copies stops, Retry or Settings… shows on the Save Copies tile; it was only the tile's icon. Snap's Accessibility step shows the same way.
+- Sound: the volume is the system slider again inside the Sound card. The drawn bar set the level where the pointer went down, so a click on the knob at 100 % gave about 95 %, and it took no arrow keys.
+- The panel is shorter (it had grown from 568 to 639 points): tighter tiles, quick buttons and gaps.
+- Code: six view components no screen used are gone, the eighteen floating windows share one setup, and twenty-two test classes share one source reader (about 440 lines fewer, no feature removed).
+
 ## [7.54.0] - 2026-12-13 — A menu bar panel like Control Center
 
 - Menu bar panel: tools are now tiles, two to a row. A tile's round badge is its switch and fills with the accent colour while the tool is on. Its name opens its choices, and ↑ ↓, Return and → work as before. The Drop Shelf is a tile next to them.

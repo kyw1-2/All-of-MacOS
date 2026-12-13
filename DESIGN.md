@@ -123,8 +123,8 @@ selected row's summary beside them; the footer says the verb and its target, the
 composing Korean only commits the text. The menu bar panel reads as Control Center (since 7.54): the app's mark,
 its state and one large switch on top, with round Arrange and Settings buttons; the running session; the tools as
 tiles two to a row, each tile's round badge its switch (the accent while on) and its name its choices, the Drop
-Shelf among them; Sound as its own card with a wide level bar; then the pinned actions as round buttons over their
-names.
+Shelf among them, and the arrows move through them as laid out (7.54.1); Sound as its own card with the system
+slider; then the pinned actions as round buttons over their names. A tool that needs a step shows it as a button.
 
 ## Rules the tests hold
 
@@ -151,7 +151,8 @@ names.
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
 - since 7.54 (`AOM754Tests`): no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
-  round the window's rectangle, square corners outside a rounded panel) — floating surfaces draw their own rim; a
+  round the window's rectangle, square corners outside a rounded panel) — each calls `AOMHUDWindow.configure`, and
+  floating surfaces draw their own rim; a
   scroll view that hides its scroller says `.never` (`.hidden` still shows the thick legacy bar with a mouse), and
   the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`); a list sits in a rounded
   well (`aomListWell`), never the square `.bordered` style.
