@@ -18,7 +18,10 @@ final class AOM746AuditDataTests: XCTestCase {
         XCTAssertTrue(delegate.contains("ClipboardStore.shared.flushForQuit()"))
         let store = try source("AllOfMacOS/Services/ClipboardStore.swift")
         XCTAssertTrue(store.contains("func flushForQuit()"))
-        XCTAssertTrue(store.contains("queue.sync { Self.writeIndex("), "the quit write must queue behind an in-flight save")
+        // 7.53.5: still on the same serial queue, behind an in-flight save, but
+        // waited for at most `quitWait` (a keychain prompt once hung Quit).
+        XCTAssertTrue(store.contains("Self.run(on: queue, waitingAtMost: Self.quitWait) {\n            written.success = Self.writeIndex("),
+                      "the quit write must queue behind an in-flight save")
         XCTAssertTrue(store.contains("nonisolated private static func writeIndex("))
     }
 

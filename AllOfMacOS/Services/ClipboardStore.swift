@@ -1310,14 +1310,38 @@ final class ClipboardStore: ObservableObject {
         saveTask = nil
         // A debounced save already writing (it cleared pendingSave and awaits
         // the queue) must land too: wait for it before the process exits.
-        guard storageWritable, !isLoading, pendingSave else { queue.sync {}; return }
+        // 7.53.5: but never without end. The queue reads the archive key from
+        // the keychain, and macOS can hold that read on a confirmation nobody
+        // answers (a locked Mac): quitting then hung for good, waiting on it.
+        guard storageWritable, !isLoading, pendingSave else {
+            _ = Self.run(on: queue, waitingAtMost: Self.quitWait) {}
+            return
+        }
         pendingSave = false
         let document = Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
-        let success = queue.sync { Self.writeIndex(document, directory: directory, encrypt: encrypt) }
-        if !success { pendingSave = true; return }
+        let written = QuitWrite()
+        let finished = Self.run(on: queue, waitingAtMost: Self.quitWait) {
+            written.success = Self.writeIndex(document, directory: directory, encrypt: encrypt)
+        }
+        if !finished || !written.success { pendingSave = true; return }
         releaseWrittenPayloads()
+    }
+
+    /// How long quitting waits for the storage queue.
+    nonisolated static let quitWait: TimeInterval = 3
+
+    /// The quit write's result, set on the storage queue.
+    private final class QuitWrite: @unchecked Sendable { var success = false }
+
+    /// Runs `work` on `queue` and waits for it at most `seconds`: true when
+    /// it finished in time. Work still queued runs if the process lives on.
+    nonisolated static func run(on queue: DispatchQueue, waitingAtMost seconds: TimeInterval,
+                                _ work: @escaping @Sendable () -> Void) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        queue.async { work(); done.signal() }
+        return done.wait(timeout: .now() + seconds) == .success
     }
 
     /// Applies the age, item and storage limits to unpinned history.

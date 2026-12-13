@@ -147,6 +147,26 @@ final class AOM7532Tests: XCTestCase {
         XCTAssertTrue(other.isRunning, "only that instance")
     }
 
+    // MARK: Quitting (7.53.5)
+
+    /// The storage queue held by a keychain read nobody answers: quitting
+    /// waits a bounded time and goes on, instead of hanging for good.
+    func testQuittingDoesNotWaitForeverOnABlockedStorageQueue() throws {
+        let queue = DispatchQueue(label: "test.clipboard-storage")
+        let held = DispatchSemaphore(value: 0)
+        queue.async { held.wait() }
+        let start = Date()
+        XCTAssertFalse(ClipboardStore.run(on: queue, waitingAtMost: 0.2) {})
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
+        held.signal()
+        XCTAssertTrue(ClipboardStore.run(on: queue, waitingAtMost: 2) {}, "a free queue finishes in time")
+        XCTAssertLessThanOrEqual(ClipboardStore.quitWait, 5)
+        let store = try source("Services/ClipboardStore.swift")
+        let start2 = try XCTUnwrap(store.range(of: "func flushForQuit()"))
+        let end = try XCTUnwrap(store[start2.upperBound...].range(of: "nonisolated static let quitWait"))
+        XCTAssertFalse(store[start2.upperBound..<end.lowerBound].contains("queue.sync"), "no unbounded wait at quit")
+    }
+
     func testProtectionIsCheckedAgainRightBeforeTheSignal() {
         // A row read as unprotected that is in fact AOM itself.
         let own = ProcessInfo.processInfo.processIdentifier
