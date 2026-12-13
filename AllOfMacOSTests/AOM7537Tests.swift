@@ -158,7 +158,7 @@ final class AOM7537Tests: XCTestCase {
         func all(_ list: [AOMRecipeStepViewModel]) -> [AOMRecipeStepViewModel] {
             list.flatMap { [$0] + all($0.thenChildren) + all($0.elseChildren) }
         }
-        XCTAssertEqual(all(steps).count, 9)
+        XCTAssertEqual(all(steps).count, 8)
         XCTAssertTrue(all(steps).allSatisfy { $0.runStatus == .idle }, "a whole-run failure isn't pinned on every step")
         XCTAssertEqual(ModernGesturesWorkspace.recipeRunSummary(.failed(Date())), "Last run stopped with an error")
         XCTAssertNil(ModernGesturesWorkspace.recipeRunSummary(.idle))

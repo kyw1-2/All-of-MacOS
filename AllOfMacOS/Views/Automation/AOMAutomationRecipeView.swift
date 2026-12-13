@@ -58,7 +58,7 @@ struct AOMAutomationRecipeCanvas: View {
                 Spacer(minLength: 0)
                 Text(scopeLabel).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 if let runSummary {
-                    Text(runSummary).font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(runSummary).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
                 Button(action: onRun) { Label("Run", systemImage: "play.fill") }
                     .buttonStyle(AOMSoftButtonStyle())
