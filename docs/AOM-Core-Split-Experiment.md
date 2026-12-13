@@ -195,4 +195,8 @@ main의 최근 first-parent 커밋 400개(2026-11-25 – 12-13)에서 Swift를 �
 - §2.4의 경고 8개: 규칙 큐로 넘기는 값 6종(`PassInput`, `FolderRuleApproval`, `FolderRuleApprovalRequest`,
   `FolderRuleActivity`, `FolderRulesEnvironment`, `FolderRuleMemory`)을 `@unchecked Sendable`로 표시했다. 옮기기 전과
   같은 동작이고, 공개 타입이라 추론되지 않던 것을 적어 준 것이다.
-- 실행 비용: perf-bench(release, 기준 7.54.1 `0f0978c8`과 번갈아)로 잰 결과는 CHANGELOG 7.55.0에 적는다.
+- 실행 비용: perf-bench(release, 기준 7.54.1 `0f0978c8`과 한 러너에서 번갈아 3회, run 49121943480).
+  재방문(rebuilt, n 9) 중앙값은 Files 286.8 → 289.2 ms(+0.8%), Folder Rules 334.7 → 342.5 ms(+2.3%)로 잡음 안이다.
+  Folder Rules 첫 방문(n 3)은 382 → 444 ms였지만, 손대지 않은 System Tools도 437 → 513 ms(+17%), Activity는 −12%로
+  첫 방문은 이 표본에서 ±15% 흔들린다. 창 다시 열기(CPU 256 vs 258 ms)와 유휴(0%, 155 MB)는 같다. 7.38의 Audio처럼
+  느려진 곳은 보이지 않아 합쳤다.
