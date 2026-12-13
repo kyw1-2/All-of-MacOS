@@ -1082,22 +1082,14 @@ struct AOMMenuBarCraftPanel: View {
             Spacer()
 
             Button { DisplayMenu.present() } label: {
-                footerLink("Displays", symbol: "display")
+                footerLink(Text("Displays"))
             }
             .buttonStyle(.plain)
             .aomCalmHover(radius: AOMCraftRadius.control)
             .help("Adjust brightness, resolution and refresh rate by display")
 
             Button(action: onShowClassicMenu) {
-                HStack(spacing: AOMSpace.x1) {
-                    Image(systemName: "list.bullet").accessibilityHidden(true)
-                    Text("All Commands")
-                }
-                .font(AOMFont.caption.weight(.medium))
-                .foregroundStyle(AOMColor.textGuide)
-                .padding(.horizontal, 8)
-                .frame(height: AOMMenuBarPanelStyle.footerHeight)
-                .contentShape(Rectangle())
+                footerLink(Text("All Commands"))
             }
             .buttonStyle(.plain)
             .aomCalmHover(radius: AOMCraftRadius.control)
@@ -1107,11 +1099,12 @@ struct AOMMenuBarCraftPanel: View {
         .overlay(alignment: .top) { Divider().offset(y: -AOMSpace.x1) }
     }
 
-    private func footerLink(_ title: String, symbol: String) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            Image(systemName: symbol).accessibilityHidden(true)
-            Text(title)
-        }
+    /// 7.54: words only, on one line — with glyphs the three footer items
+    /// were wider than the panel and "All Commands" was cut.
+    private func footerLink(_ title: Text) -> some View {
+        title
+        .lineLimit(1)
+        .fixedSize()
         .font(AOMFont.caption.weight(.medium))
         .foregroundStyle(AOMColor.textGuide)
         .padding(.horizontal, 8)
