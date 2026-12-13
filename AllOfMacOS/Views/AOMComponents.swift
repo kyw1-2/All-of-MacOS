@@ -1275,49 +1275,6 @@ extension View {
 
 // MARK: - Tool card (6.1)
 
-/// A compact card that opens a tool: tinted mark, name over one line of live
-/// detail, a chevron. Used where a page links to its sub-tools (Window
-/// Tiling's zones, profiles, saved windows).
-struct AOMToolCard: View {
-    let title: String
-    let detail: String
-    let identity: AOMIdentity
-    let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        Button(action: action) {
-            HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-                AOMAppIcon(identity, size: 28)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(AOMFont.body.weight(.medium)).foregroundStyle(AOMColor.text).lineLimit(1)
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
-                }
-                Spacer(minLength: AOMSpace.x1)
-                Image(systemName: "chevron.right")
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: 48)
-            .background(hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
-            .overlay {
-                shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
-                                   lineWidth: contrast == .increased ? 1 : 0.5)
-            }
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
-        .help("\(title) — \(detail)")
-        .accessibilityLabel(title)
-        .accessibilityValue(detail)
-    }
-}
-
 // MARK: - Hero band (7.14)
 
 /// The tool's identity mark beside a status sentence; off tools keep their colour, dimmed.

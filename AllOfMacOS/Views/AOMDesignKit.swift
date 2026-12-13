@@ -552,21 +552,6 @@ struct AOMLayoutDiagram: View {
     }
 }
 
-/// Groups sibling glass shapes so the system renders them as one layer
-/// (and lets them blend) instead of one glass pass each.
-struct AOMGlassGroup<Content: View>: View {
-    var spacing: CGFloat = AOMSpace.x3
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content }
-        } else {
-            content
-        }
-    }
-}
-
 // MARK: - 7.21 segmented controls
 
 extension View {

@@ -20,7 +20,6 @@ import UniformTypeIdentifiers
 //   AOMLogRow / AOMLogSection  live activity rows, newest first, with an empty state
 //   AOMProgressRow         a determinate task with label, value and Cancel
 //   AOMInlineEmpty         a one-line empty state inside a card
-//   AOMTipCard             a dismissible inline tip (instead of TipKit, b.6)
 //   AOMHUDContent          the content of a floating HUD (mic mute, focus start)
 //   AOMIconButton          a 24 pt borderless symbol button with tooltip and label
 //   AOMFlowLayout          wraps chips and tokens onto new lines
@@ -1114,70 +1113,6 @@ struct AOMInlineEmpty: View {
 }
 
 // MARK: - Tips
-
-/// A dismissible inline tip (HIG Offering help: short, actionable, shown in
-/// context). Dismissal is remembered under `AOMTipDismissed.<id>`, which
-/// Reset Preferences clears. AOM does not use TipKit: `Tips.configure()`
-/// writes a shared datastore at launch, which isolated previews and unit
-/// tests must not do (design-3.4.0 b.6).
-struct AOMTipCard: View {
-    let id: String
-    let symbol: String
-    let title: String
-    let message: String
-    var actionTitle: String?
-    var action: (() -> Void)?
-    @AppStorage private var dismissed: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    init(id: String, symbol: String, title: String, message: String,
-         actionTitle: String? = nil, action: (() -> Void)? = nil) {
-        self.id = id
-        self.symbol = symbol
-        self.title = title
-        self.message = message
-        self.actionTitle = actionTitle
-        self.action = action
-        self._dismissed = AppStorage(wrappedValue: false, "AOMTipDismissed.\(id)")
-    }
-
-    var body: some View {
-        if !dismissed {
-            let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-            HStack(alignment: .top, spacing: AOMSpace.x2) {
-                Image(systemName: symbol)
-                    .font(AOMFont.title)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(AOMColor.accent)
-                    .frame(width: AOMIcon.tileBadge)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Text(message)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let actionTitle, let action {
-                        Button(actionTitle, action: action)
-                            .buttonStyle(.link)
-                            .font(AOMFont.callout.weight(.medium))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                AOMIconButton("xmark", label: "Dismiss Tip") {
-                    withAnimation(AOMMotion.standard) { dismissed = true }
-                }
-            }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x2)
-            .background(AOMColor.surface, in: shape)
-            .overlay { if contrast == .increased { shape.strokeBorder(AOMColor.accent.opacity(0.8), lineWidth: 1) } }
-            .transition(.opacity)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Tip: \(title)")
-        }
-    }
-}
 
 // MARK: - HUD
 
