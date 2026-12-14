@@ -523,7 +523,7 @@ extension QuickCommandPalette {
             return AOMLauncherFooterBar(
                 breadcrumbSymbol: "sparkles", breadcrumbPath: "Ask AI",
                 primaryTitle: "Ask \(ai.model.title)", status: ai.isRunning ? "Still answering" : nil,
-                showsActions: hasAdditionalActions(item), bindsKeys: false,
+                showsActions: hasAdditionalActions(item),
                 onPrimary: { askAI(trimmed) },
                 onActionsPanel: { toggleActions(item) })
         }
@@ -542,7 +542,6 @@ extension QuickCommandPalette {
             primaryDestructive: item?.primary.isDestructive ?? false,
             status: status,
             showsActions: hasAdditionalActions(item),
-            bindsKeys: false,
             onPrimary: { if let item { perform(item.primary, of: item) } },
             onActionsPanel: { toggleActions(item) })
     }

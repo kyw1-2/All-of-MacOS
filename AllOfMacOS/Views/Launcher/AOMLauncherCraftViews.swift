@@ -150,8 +150,8 @@ struct AOMWindowLayoutMiniPreview: View {
 // MARK: - 4. 3구역 푸터 액션 바 (38pt)
 
 /// 7.0: the launcher's footer — where you are on the left, the primary
-/// action with its key and Actions ⌘K on the right. `bindsKeys` registers
-/// ↩ and ⌘K; the launcher handles those keys itself and passes false.
+/// action with its key and Actions ⌘K on the right. The launcher handles ↩
+/// and ⌘K itself, so the buttons register no shortcut (7.60, line audit W15).
 struct AOMLauncherFooterBar: View {
     let breadcrumbSymbol: String
     let breadcrumbPath: String
@@ -167,7 +167,6 @@ struct AOMLauncherFooterBar: View {
     /// Said instead of the primary action (a protected row, a pending answer).
     var status: String? = nil
     var showsActions = true
-    var bindsKeys = true
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
 
@@ -233,7 +232,7 @@ struct AOMLauncherFooterBar: View {
                                 .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
                                 .lineLimit(1)
                         }
-                        if !primaryDestructive || !bindsKeys { AOMCraftKeycap(text: primaryKeys) }
+                        AOMCraftKeycap(text: primaryKeys)
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -242,7 +241,6 @@ struct AOMLauncherFooterBar: View {
                 .buttonStyle(.plain)
                 .background(compactSubject ? AOMColor.groupHover : Color.clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .modifier(LauncherDefaultAction(enabled: bindsKeys && !primaryDestructive))
                 .aomCalmHover(radius: 6)
                 .accessibilityLabel(subject.map { "\($0.verb) \($0.target), \(primaryKeys)" } ?? "\(primaryTitle), \(primaryKeys)")
             }
@@ -264,7 +262,6 @@ struct AOMLauncherFooterBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .modifier(LauncherActionsKey(enabled: bindsKeys))
                 .aomCalmHover(radius: 6)
                 .accessibilityLabel("Actions, command K")
             }
@@ -278,22 +275,3 @@ struct AOMLauncherFooterBar: View {
     }
 }
 
-private struct LauncherActionsKey: ViewModifier {
-    let enabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if enabled { content.keyboardShortcut("k", modifiers: .command) }
-        else { content }
-    }
-}
-
-private struct LauncherDefaultAction: ViewModifier {
-    let enabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if enabled { content.keyboardShortcut(.defaultAction) }
-        else { content }
-    }
-}
