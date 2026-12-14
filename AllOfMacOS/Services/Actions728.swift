@@ -4,7 +4,7 @@ import AppKit
 /// 2026-11-29). Each opens or switches one feature on the main actor.
 enum Actions728 {
     static let handled: Set<ActionType> = [
-        .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer,
+        .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .toggleMagnifierPointer,
         .clearScreenDrawing, .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes,
         .linkCurrentItem, .showLinkedItems, .showBluetoothBatteries, .showNetworkConnections,
         // 7.29
@@ -26,6 +26,7 @@ enum Actions728 {
         case .toggleScreenDrawing: PresenterOverlay.shared.toggleDrawing()
         case .toggleSpotlightPointer: PresenterOverlay.shared.togglePointer(.spotlight)
         case .toggleHighlightPointer: PresenterOverlay.shared.togglePointer(.highlight)
+        case .toggleMagnifierPointer: PresenterOverlay.shared.togglePointer(.magnifier)
         case .clearScreenDrawing: PresenterOverlay.shared.clear()
         case .toggleScratchpad: ScratchpadController.shared.toggle()
         case .newScratchNoteFromClipboard: ScratchpadController.shared.newFromClipboard()

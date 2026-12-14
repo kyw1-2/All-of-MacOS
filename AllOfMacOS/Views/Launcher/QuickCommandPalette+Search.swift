@@ -374,6 +374,8 @@ extension QuickCommandPalette {
                 keywords: "presentify spotlight present focus pointer cursor 발표 스포트라이트 커서") { PresenterOverlay.shared.togglePointer(.spotlight) }
         command("present.highlight", "Highlight Pointer", "A yellow ring that follows the pointer · 커서 강조", "cursorarrow.rays",
                 keywords: "presentify highlight pointer cursor ring present 커서 강조 발표") { PresenterOverlay.shared.togglePointer(.highlight) }
+        command("present.magnifier", "Magnifier Lens", "The screen under the pointer, twice as large · 돋보기", "plus.magnifyingglass",
+                keywords: "presentify magnifier magnify zoom lens loupe pointer present 돋보기 확대 렌즈 발표") { PresenterOverlay.shared.togglePointer(.magnifier) }
         command("scratchpad", "Scratchpad", "Notes at the screen edge; a line ending in = adds up · 스크래치패드", "note.text",
                 keywords: "sidenotes scratch scratchpad notes jot sticky memo calculator 메모 스크래치 노트 계산") { ScratchpadController.shared.toggle() }
         command("vault.2fa", "2FA Codes", "Two-factor codes after Touch ID · 2단계 인증 코드", "lock.shield",

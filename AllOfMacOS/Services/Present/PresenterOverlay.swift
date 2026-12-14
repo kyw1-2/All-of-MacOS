@@ -1,4 +1,6 @@
+import AOMCore
 import AppKit
+import ScreenCaptureKit
 
 /// 7.28 (DeepSeek roadmap-16 §2.6, Presentify): draw on the live screen,
 /// spotlight or highlight the pointer while presenting. One panel per
@@ -6,6 +8,11 @@ import AppKit
 /// and in a screen share. Drawing takes the mouse; the pointer effects let
 /// clicks through. Esc ends everything. Nothing runs until it is used, and
 /// the panels and timer go away when nothing is left on screen.
+///
+/// 7.64 (Ghidra report §2 #9, Presentify): a magnifier lens — the screen
+/// under the pointer, twice as large, in a circle the size of the
+/// spotlight. ScreenCaptureKit takes one picture at a time, at most 30 a
+/// second, with these panels left out so the lens never shows itself.
 @MainActor
 final class PresenterOverlay {
     static let shared = PresenterOverlay()
@@ -17,8 +24,9 @@ final class PresenterOverlay {
     static let colors: [NSColor] = [.systemRed, .systemYellow, .systemGreen, .systemBlue, .white]
 
     enum Pointer: String, CaseIterable {
-        case none, spotlight, highlight
+        case none, spotlight, highlight, magnifier
     }
+    static let lensZoom: CGFloat = 2
 
     private(set) var drawing = false
     private(set) var pointer: Pointer = .none
@@ -30,6 +38,9 @@ final class PresenterOverlay {
     private var views: [PresenterCanvasView] { panels.compactMap { $0.contentView as? PresenterCanvasView } }
     private var timer: Timer?
     private var escapeMonitor: Any?
+    /// The lens's latest picture of the screen under the pointer.
+    fileprivate private(set) var lensImage: CGImage?
+    private var lensTask: Task<Void, Never>?
 
     var fadeSeconds: Double {
         let stored = UserDefaults.standard.double(forKey: Self.fadeKey)
@@ -129,6 +140,7 @@ final class PresenterOverlay {
     /// Starts or stops the frame timer, and closes the panels when nothing
     /// is left to show.
     private func settle() {
+        runLens()
         views.forEach { $0.needsDisplay = true }
         let needsFrames = pointer != .none || (fadeSeconds > 0 && views.contains { !$0.strokes.isEmpty })
         if needsFrames, timer == nil {
@@ -159,6 +171,61 @@ final class PresenterOverlay {
             view.needsDisplay = true
         }
         if changed || pointer == .none { settle() }
+    }
+
+    /// Starts or stops reading the screen for the magnifier.
+    private func runLens() {
+        guard pointer == .magnifier else {
+            lensTask?.cancel(); lensTask = nil; lensImage = nil
+            return
+        }
+        guard lensTask == nil else { return }
+        guard ScreenCaptureService.hasPermission else {
+            pointer = .none
+            GestureHUD.shared.show(title: "Screen Recording Needed",
+                                   detail: "The lens reads the screen. Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title), then try again.",
+                                   icon: "plus.magnifyingglass")
+            return
+        }
+        lensTask = Task {
+            var content: SCShareableContent?
+            while !Task.isCancelled, pointer == .magnifier {
+                let started = ContinuousClock.now
+                if content == nil { content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+                var image: CGImage?
+                if let current = content { image = try? await lensPicture(current) }
+                guard !Task.isCancelled else { break }
+                if let image {
+                    lensImage = image
+                } else {
+                    content = nil   // a display came or went, or the panels aren't listed yet
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                try? await Task.sleep(until: started + .milliseconds(33), clock: .continuous)
+            }
+        }
+    }
+
+    /// The square under the pointer that the lens shows, from the display
+    /// it is on; kept inside that display at its edges.
+    private func lensPicture(_ content: SCShareableContent) async throws -> CGImage? {
+        let mouse = NSEvent.mouseLocation
+        let point = CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.height ?? 0) - mouse.y)
+        let overlay = Set(panels.map { CGWindowID($0.windowNumber) })
+        guard let display = content.displays.first(where: { $0.frame.contains(point) }),
+              content.windows.contains(where: { overlay.contains($0.windowID) }) else { return nil }
+        let frame = display.frame
+        let side = min(spotlightRadius * 2 / Self.lensZoom, frame.width, frame.height)
+        let config = SCStreamConfiguration()
+        config.sourceRect = CGRect(x: min(max(point.x - side / 2, frame.minX), frame.maxX - side) - frame.minX,
+                                   y: min(max(point.y - side / 2, frame.minY), frame.maxY - side) - frame.minY,
+                                   width: side, height: side)
+        let scale = NSScreen.screens.first { $0.frame.contains(mouse) }?.backingScaleFactor ?? 2
+        config.width = Int(side * scale)
+        config.height = Int(side * scale)
+        config.showsCursor = false
+        let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlay.contains($0.windowID) })
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     private func tearDown() {
@@ -241,6 +308,19 @@ final class PresenterCanvasView: NSView {
             let outline = NSBezierPath(ovalIn: ring)
             outline.lineWidth = 2
             outline.stroke()
+        case .magnifier:
+            guard here else { return }
+            let lens = NSRect(x: local.x - radius, y: local.y - radius, width: radius * 2, height: radius * 2)
+            let circle = NSBezierPath(ovalIn: lens)
+            NSGraphicsContext.saveGraphicsState()
+            circle.addClip()
+            NSColor.black.setFill()
+            lens.fill()
+            if let image = owner?.lensImage { NSGraphicsContext.current?.cgContext.draw(image, in: lens) }
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.white.withAlphaComponent(0.9).setStroke()
+            circle.lineWidth = 3
+            circle.stroke()
         case .none:
             break
         }

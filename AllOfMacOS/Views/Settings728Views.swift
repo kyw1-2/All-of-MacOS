@@ -60,7 +60,7 @@ struct PresenterSettingsView: View {
             }
             .frame(maxWidth: 320)
             HStack {
-                Text("Spotlight size")
+                Text("Spotlight and lens size")
                 Slider(value: $radius, in: 60...400, step: 10).frame(maxWidth: 220)
                     .accessibilityValue("\(Int(radius)) points")
             }
@@ -69,6 +69,7 @@ struct PresenterSettingsView: View {
                 Button("Draw on Screen") { PresenterOverlay.shared.toggleDrawing() }
                 Button("Spotlight") { PresenterOverlay.shared.togglePointer(.spotlight) }
                 Button("Highlight Pointer") { PresenterOverlay.shared.togglePointer(.highlight) }
+                Button("Magnifier") { PresenterOverlay.shared.togglePointer(.magnifier) }
             }
             AOMFootnote("Keys while drawing: 1–5 color, Z undo, Esc ends", detail: "While drawing: 1–5 color, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

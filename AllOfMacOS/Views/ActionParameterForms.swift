@@ -62,7 +62,8 @@ struct ActionParameterForm: View {
              .pressContextMenuKey, .ctrlLeftClick, .optionLeftClick, .shiftLeftClick, .cmdDoubleClick,
              .startScreenSaver, .sleepDisplay, .toggleHiddenFiles, .openNotificationCenter, .openControlCenter,
              .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles, .emptyTrash, .logOut,
-             .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .clearScreenDrawing,
+             .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .toggleMagnifierPointer,
+             .clearScreenDrawing,
              .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes, .linkCurrentItem, .showLinkedItems,
              .showBluetoothBatteries, .showNetworkConnections, .openArchives, .convertMedia, .compareFiles:
             return .info

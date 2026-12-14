@@ -347,6 +347,7 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case toggleScreenDrawing = "Draw on Screen"
     case toggleSpotlightPointer = "Spotlight Pointer"
     case toggleHighlightPointer = "Highlight Pointer"
+    case toggleMagnifierPointer = "Magnifier Lens"
     case clearScreenDrawing = "Clear Screen Drawing"
     case toggleScratchpad = "Show/Hide Scratchpad"
     case newScratchNoteFromClipboard = "New Scratch Note from Clipboard"

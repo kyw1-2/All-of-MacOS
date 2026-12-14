@@ -534,6 +534,8 @@ extension ActionType {
                                      description: "Darkens the screen except a circle around the pointer.")
         case .toggleHighlightPointer: return ActionMetadata(category: .utilityActions, symbol: "cursorarrow.rays",
                                      description: "Rings the pointer in yellow so viewers can follow it.")
+        case .toggleMagnifierPointer: return ActionMetadata(category: .utilityActions, symbol: "plus.magnifyingglass",
+                                     description: "Shows the screen under the pointer twice as large, in a lens that follows it.")
         case .clearScreenDrawing: return ActionMetadata(category: .utilityActions, symbol: "eraser",
                                      description: "Removes every drawing from the screen.")
         case .toggleScratchpad: return ActionMetadata(category: .utilityActions, symbol: "note.text",
