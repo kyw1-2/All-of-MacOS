@@ -69,13 +69,23 @@ extension SettingsCategory {
     }
 }
 
+/// All Tools' scopes: every page, one group, or the Setup Guide's topics.
+enum AOMDirectoryScope: Hashable {
+    case all, group(AOMFeatureGroup), setup
+
+    var group: AOMFeatureGroup? { if case .group(let group) = self { group } else { nil } }
+}
+
 struct AOMFeatureDirectory: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.openSettings) private var openSettings
     @Binding var query: String
+    @Binding var scope: AOMDirectoryScope
     @Binding var focusSearch: Bool
-    @State private var group: AOMFeatureGroup?
     @FocusState private var searchFocused: Bool
+    /// 7.65: the Setup Guide speaks the Mac's language (Korean or English);
+    /// its search finds either.
+    private static let language = SetupGuideLanguage.preferred(Locale.preferredLanguages)
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
@@ -84,8 +94,9 @@ struct AOMFeatureDirectory: View {
                 TextField("Filter the tools below — try OCR, volume, or 창 배치", text: $query)
                     .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
-                        let results = AOMFeatureSearch.results(query: query, group: group)
+                        let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
                         if results.count == 1, let tab = results.first { appState.selectedMainTab = tab }
+                        else if results.isEmpty, let topic = topics.first { topic.open() }
                     }
                 if !query.isEmpty {
                     Button { query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill") }
@@ -101,19 +112,21 @@ struct AOMFeatureDirectory: View {
             }
             ScrollView(.horizontal) {
                 HStack(spacing: AOMSpace.x2) {
-                    scopeButton("All Tools", value: nil)
-                    ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.rawValue, value: item) }
+                    scopeButton("All Tools", value: .all)
+                    ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.rawValue, value: .group(item)) }
+                    scopeButton("Setup Guide", value: .setup)
                 }
             }.scrollIndicators(.never)
-            let results = AOMFeatureSearch.results(query: query, group: group)
+            let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
             let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
-            if results.isEmpty && settings.isEmpty {
+            if results.isEmpty && settings.isEmpty && topics.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
-                    Button("Show All Tools") { query = ""; group = nil }
+                    Button("Show All Tools") { query = ""; scope = .all }
                 }
             } else {
+                if !results.isEmpty {
                 // 6.0: one grouped list in two columns (System Settings,
                 // Raycast Store) instead of a grid of hue-washed cards.
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: AOMSpace.x1),
@@ -123,6 +136,12 @@ struct AOMFeatureDirectory: View {
                 }
                 .padding(AOMSpace.x1 + AOMSpace.x0_5)
                 .aomCard(padding: 0)
+                }
+                if !topics.isEmpty {
+                    AOMSection("Setup Guide") {
+                        ForEach(topics) { route in setupRow(route) }
+                    }
+                }
                 if !settings.isEmpty {
                     AOMSection("Matching Settings") {
                         ForEach(settings) { category in
@@ -153,27 +172,51 @@ struct AOMFeatureDirectory: View {
             if PresetManager.isUIPreview, let text = note.object as? String { query = text }
         }
         .onChange(of: query) { _, value in
-            if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { group = nil }
+            if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scope.group != nil { scope = .all }
         }
     }
-    private func scopeButton(_ title: String, value: AOMFeatureGroup?) -> some View {
+
+    /// The Setup Guide's topics: all of them in its scope, the matching ones
+    /// under the tools while searching.
+    private var topics: [AOMSetupRoute] {
+        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return scope == .setup || searching ? AOMSetupRoute.matching(query) : []
+    }
+
+    /// A topic: what you want to do, the next step and where; opens the place.
+    private func setupRow(_ route: AOMSetupRoute) -> some View {
+        let copy = route.guideCopy(in: Self.language)
+        return Button { route.open() } label: {
+            HStack(spacing: AOMSpace.x3) {
+                AOMCatalogRow(copy.goal, symbol: route.symbol, detail: copy.nextStep, footnote: route.destination)
+                Image(systemName: "chevron.right").aomText(AOMFont.caption.weight(.semibold), AOMColor.textTertiary)
+            }
+            .padding(AOMSpace.x3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .accessibilityLabel(Self.language == .korean ? "\(copy.goal). \(route.destination) 열기" : "Open \(route.destination). \(copy.goal)")
+        .accessibilityHint(Text(copy.nextStep))
+    }
+
+    private func scopeButton(_ title: String, value: AOMDirectoryScope) -> some View {
         // 6.0: a segmented row of words — the selected one on a raised
         // plate, the rest plain (Linear's view tabs).
-        Button { group = value } label: {
-            Text(title).font(AOMFont.callout.weight(group == value ? .semibold : .regular))
+        Button { scope = value } label: {
+            Text(title).font(AOMFont.callout.weight(scope == value ? .semibold : .regular))
                 .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).frame(height: 26)
-                .foregroundStyle(group == value ? AOMColor.text : AOMColor.textSecondary)
-                .background(group == value ? AOMColor.surface : Color.clear,
+                .foregroundStyle(scope == value ? AOMColor.text : AOMColor.textSecondary)
+                .background(scope == value ? AOMColor.surface : Color.clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .overlay {
-                    if group == value {
+                    if scope == value {
                         RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                             .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                     }
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityAddTraits(.aomSelected(group == value))
+        .buttonStyle(.plain).accessibilityAddTraits(.aomSelected(scope == value))
     }
 }
 

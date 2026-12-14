@@ -157,7 +157,7 @@ class PresetManager {
             "AOMTipTapMinRestTime",
             "AOMSuppressMouseDuringDrawing",
             "launchAtLogin",
-            "showMenuBarIcon", "AOMSetupGuideLanguage",
+            "showMenuBarIcon",
             AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey,
             "AOMWeatherInAOMIcon",
             AOMDefaultsKey.audioEQEnabled, "AOMAudioEQPreset", "AOMAudioEQGains", "AOMAudioUserApps",

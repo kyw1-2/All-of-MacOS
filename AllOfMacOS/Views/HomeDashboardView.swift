@@ -54,9 +54,9 @@ struct AOMHomeView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
     @State private var showsCustomize = false
-    @State private var showsSetupGuide = false
     @SceneStorage("workspace.showAllCommands") private var showAllCommands = true
     @State private var directoryQuery = ""
+    @State private var directoryScope: AOMDirectoryScope = .all
     @State private var focusDirectorySearch = false
     /// 6.7: Workspace opens on Now — what is running, what needs you, what
     /// you did last (the Codex report, p. 3) — and All Tools is the
@@ -124,7 +124,7 @@ struct AOMHomeView: View {
                 // competing with the overview for a narrow, tall rail.
                 if showsOverview && !usesRail { resumeRow(snapshot) }
                 if !showsOverview {
-                    AOMFeatureDirectory(query: $directoryQuery, focusSearch: $focusDirectorySearch)
+                    AOMFeatureDirectory(query: $directoryQuery, scope: $directoryScope, focusSearch: $focusDirectorySearch)
                         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { focusDirectorySearch = true })
                     if layout.shows(.quickActions) { quickActions }
                     if snapshot.showsSetup { setupCard(snapshot) }
@@ -202,10 +202,14 @@ struct AOMHomeView: View {
                 .help("New Automation (⌘N)")
             }
         }
-        .aomSetupGuide(isPresented: $showsSetupGuide)
+        .onReceive(AOMGuideRequest.shared.$pending) { pending in
+            guard pending else { return }
+            AOMGuideRequest.shared.taken()
+            showGuide()
+        }
         .onAppear {
             if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-setup-guide") {
-                showsSetupGuide = true
+                showGuide()
             }
         }
         .sheet(isPresented: $showsCustomize) {
@@ -307,7 +311,7 @@ struct AOMHomeView: View {
             HStack(spacing: AOMSpace.x3) {
                 WorkspaceStatusLine(state: state) { heroAction(state) }
                 if !showsOverview {
-                    Button { showsSetupGuide = true } label: {
+                    Button(action: showGuide) {
                         Label("Setup Guide", systemImage: "book")
                     }
                     .buttonStyle(AOMSoftButtonStyle())
@@ -316,6 +320,13 @@ struct AOMHomeView: View {
             }
             .frame(width: inline ? Self.railWidth : nil)
         }
+    }
+
+    /// 7.65: the Setup Guide is All Tools' last scope, its search focused.
+    private func showGuide() {
+        showsOverview = false
+        directoryScope = .setup
+        focusDirectorySearch = true
     }
 
     /// Opening a tool and performing a command have different consequences.
@@ -330,7 +341,7 @@ struct AOMHomeView: View {
                 WorkspaceDestinationKey(title: "Mixer", symbol: "slider.vertical.3", action: openAudio)
                 WorkspaceDestinationKey(title: "Menu Bar", symbol: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
                 WorkspaceDestinationKey(title: "Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
-                WorkspaceDestinationKey(title: "Setup Guide", symbol: "book") { showsSetupGuide = true }
+                WorkspaceDestinationKey(title: "Setup Guide", symbol: "book", action: showGuide)
                     .help("Find settings for menu bar stats, icons, shortcuts and more")
                 Menu {
                     ForEach(utilityLinks.filter { $0.id != "globalShortcuts" }) { link in

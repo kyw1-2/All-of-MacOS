@@ -80,7 +80,7 @@ public enum AOMPermission: String, CaseIterable, Identifiable {
         case .accessibility: "Window moves, typed snippets and gesture actions do nothing"
         case .inputMonitoring: "Hotkeys and typed abbreviations are not noticed"
         case .screenRecording: "Screenshots show only the desktop and recordings stay black"
-        case .microphone: "Recordings and meeting notes have no voice"
+        case .microphone: "Recordings have no voice and dictation hears nothing"
         case .automation: "Actions that control other apps by AppleScript fail"
         case .filesAndFolders: "Saving into Desktop, Documents or Downloads can fail"
         case .clipboard: "macOS asks again before AOM reads what you copied"

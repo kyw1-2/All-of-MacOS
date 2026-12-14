@@ -48,8 +48,6 @@ struct TutorialOverlayView: View {
     }
 
     private static let pageCount = 3
-    /// A feature's module squircle: the Workspace tile size (design-336 b.7).
-    private static let featureBadge: CGFloat = AOMIcon.tileBadge
 
     var body: some View {
         ZStack {
@@ -150,59 +148,30 @@ struct TutorialOverlayView: View {
         }
     }
 
-    /// The tools in the sidebar, each with its module badge; the four 3.4
-    /// Productivity pages share one row.
+    /// 7.65: the catalog's four groups, each with its pages' squircles (the
+    /// sidebar's groups, so Welcome never lists a page the app doesn't have).
     private var welcomePage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             // 7.40.2: no count to drift ("Ten tools" while the sidebar has more).
             pageTitle("Welcome to All of MacOS", "Tools that work together, one shortcut away.")
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                feature(.capture, "Capture your screen", "Screenshots, recordings, text and measuring, with a preview to copy, edit or drag.")
-                feature(.clipboard, "Keep everything you copy", "A searchable clipboard shelf, encrypted on this Mac.")
-                feature(.gestures, "Automate what you repeat", "Turn gestures, keys and mouse buttons into actions.")
-                feature(.snapping, "Tile your windows", "Drag a window to an edge or zone and it snaps into place.")
-                feature(.audio, "Shape every app's sound", "Per-app volume, Magic Boost and an equalizer for each output.")
-                feature(.tools, "Keep utilities close", "Finder, network, PDF, media and file tools, one click each.")
-                productivityFeature
+                ForEach(AOMFeatureGroup.allCases) { group in
+                    AOMCatalogRow(group.rawValue, detail: group.summary) { groupBadge(group) }
+                }
             }
         }
     }
 
-    /// Folder Rules, Text Actions, Files and Focus: their four squircles in
-    /// the badge's place, one line for what they do together.
-    private var productivityFeature: some View {
-        let modules: [AOMModule] = [.folderRules, .textActions, .files, .focus]
-        let side = (Self.featureBadge - AOMSpace.x0_5) / 2
-        return HStack(alignment: .top, spacing: AOMSpace.x3) {
-            Grid(horizontalSpacing: AOMSpace.x0_5, verticalSpacing: AOMSpace.x0_5) {
-                GridRow { ForEach(modules.prefix(2), id: \.self) { AOMModuleBadge($0, size: side) } }
-                GridRow { ForEach(modules.suffix(2), id: \.self) { AOMModuleBadge($0, size: side) } }
-            }
-            .frame(width: Self.featureBadge, height: Self.featureBadge)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text("Stay in flow").font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                Text("Folder rules, actions for selected text, a file shelf and idle-app rules.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// A group's pages as their module squircles, two to a row, in the badge's place.
+    private func groupBadge(_ group: AOMFeatureGroup) -> some View {
+        let modules = group.tabs.compactMap { AOMModule(tab: $0) }
+        let side = (AOMIcon.tileBadge - AOMSpace.x0_5) / 2
+        return Grid(alignment: .leading, horizontalSpacing: AOMSpace.x0_5, verticalSpacing: AOMSpace.x0_5) {
+            ForEach(Array(stride(from: 0, to: modules.count, by: 2)), id: \.self) { start in
+                GridRow { ForEach(modules[start..<min(start + 2, modules.count)], id: \.self) { AOMModuleBadge($0, size: side) } }
             }
         }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Each tool with its module badge, the same identity the Workspace tiles use.
-    private func feature(_ tab: AOMMainTab, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: AOMSpace.x3) {
-            if let module = AOMModule(tab: tab) {
-                AOMModuleBadge(module, size: Self.featureBadge)
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
+        .frame(width: AOMIcon.tileBadge, height: AOMIcon.tileBadge, alignment: .topLeading)
     }
 
     private var permissionsPage: some View {
@@ -257,18 +226,7 @@ struct TutorialOverlayView: View {
     }
 
     private func permissionRow(_ permission: AOMPermission, first: Bool) -> some View {
-        let status = statuses[permission] ?? .manualReview
-        return AOMSettingRow(permission.title, detail: permission.explanation, symbol: permission.icon, showsDivider: !first) {
-            if let action = PermissionsSettingsView.action(status) {
-                Button(action) { couldNotOpen = permission.openSettings() ? nil : permission }
-                    .help("Opens System Settings › Privacy & Security › \(permission.title)")
-                    .accessibilityLabel("\(status == .manualReview ? "Review" : "Allow") \(permission.title) in System Settings")
-                    .accessibilityValue(status.label)
-                    .accessibilityHint(permission.explanation)
-            } else {
-                AOMStatusPill("Allowed", tone: .success, symbol: "checkmark.circle.fill")
-            }
-        }
+        AOMPermissionRow(permission: permission, status: statuses[permission] ?? .manualReview, showsDivider: !first) { couldNotOpen = $0 }
     }
 
     /// Progress is informational. Someone who doesn’t use a feature can

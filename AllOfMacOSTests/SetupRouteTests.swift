@@ -43,7 +43,7 @@ final class SetupRouteTests: XCTestCase {
 
     func testReadoutChoicesTravelWithPreferencesButSamplesStayLocal() {
         for key in [AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.previousKey, AOMMenuBarStatus.showsLiveKey,
-                    MenuBarWeather.combinedKey, "AOMSetupGuideLanguage"] {
+                    MenuBarWeather.combinedKey] {
             XCTAssertTrue(PresetManager.isBackedUpSetting(key), key)
         }
         XCTAssertFalse(PresetManager.isBackedUpSetting(SensorHistory.snapshotKey))

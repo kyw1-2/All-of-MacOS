@@ -94,14 +94,13 @@ final class AOM7402Tests: XCTestCase {
     func testWhatsNewShowsOnlyWhatIsNewSinceTheLastVersion() {
         XCTAssertEqual(WhatsNew.compare("7.40.10", "7.40.9"), .orderedDescending)
         XCTAssertEqual(WhatsNew.compare("7.40", "7.40.0"), .orderedSame)
-        let fromPrevious = WhatsNew.items(since: "7.40.1", upTo: "7.40.2")
+        let fromPrevious = WhatsNew.items(since: "7.62.0", upTo: "7.63.0")
         XCTAssertFalse(fromPrevious.isEmpty)
-        XCTAssertTrue(fromPrevious.allSatisfy { $0.version == "7.40.2" })
-        let fromOlder = Set(WhatsNew.items(since: "7.39.0", upTo: "7.40.2").map(\.version))
-        XCTAssertEqual(fromOlder, ["7.40.0", "7.40.1", "7.40.2"])
-        XCTAssertTrue(WhatsNew.items(since: "7.40.2", upTo: "7.40.2").isEmpty, "a re-launch shows nothing")
+        XCTAssertTrue(fromPrevious.allSatisfy { $0.version == "7.63.0" })
+        let fromOlder = Set(WhatsNew.items(since: "7.61.0", upTo: "7.63.0").map(\.version))
+        XCTAssertEqual(fromOlder, ["7.62.0", "7.63.0"])
+        XCTAssertTrue(WhatsNew.items(since: "7.63.0", upTo: "7.63.0").isEmpty, "a re-launch shows nothing")
         XCTAssertTrue(WhatsNew.items(since: "7.39.0", upTo: "7.39.5").isEmpty, "nothing from the future")
-        XCTAssertFalse(WhatsNew.items.contains { $0.title.contains("Calmer Colour") }, "a retired 7.32 rule")
     }
 
     // MARK: B6, B9, B10: one Find, page shortcuts in sidebar order

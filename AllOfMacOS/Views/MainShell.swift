@@ -232,7 +232,6 @@ struct AOMSidebar: View, Equatable {
     private var favorites: [AOMMainTab] { AOMSidebarFavorites.decode(favoritesRaw) }
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
-    @State private var showsSetupGuide = false
 
     /// 7.42.1 (startup report U02): the sidebar's group titles measured
     /// 1.88:1 (light) and 2.69:1 (dark) in the system's header ink; guide ink
@@ -319,7 +318,7 @@ struct AOMSidebar: View, Equatable {
                     .buttonStyle(AOMRowButtonStyle())
                     .help("Settings (⌘,)")
                     favoritesEditor
-                    Button { showsSetupGuide = true } label: {
+                    Button { AOMGuideRequest.shared.show() } label: {
                         Image(systemName: "questionmark.circle")
                             .font(AOMFont.section)
                             .frame(width: AOMSpace.x8, height: AOMSpace.x8)
@@ -334,7 +333,6 @@ struct AOMSidebar: View, Equatable {
             .padding(.bottom, AOMSpace.x2)
         }
         .accessibilityElement(children: .contain)
-        .aomSetupGuide(isPresented: $showsSetupGuide)
     }
 
     /// Every page has the same way into Favorites. It used to require
