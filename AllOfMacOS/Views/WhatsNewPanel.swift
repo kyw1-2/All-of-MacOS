@@ -30,7 +30,7 @@ enum WhatsNew {
     static let items: [Item] = [
         // 7.61.0
         Item(version: "7.61.0", symbol: "terminal", title: "Your Scripts in the Menu Bar",
-             detail: "Approve a script in Menu Bar › Scripts and what it prints becomes a menu bar item with its own menu. SwiftBar and xbar plugins run as they are.",
+             detail: "Approve a script in Menu Bar › Scripts and what it prints becomes a menu bar item with its own menu. Most SwiftBar and xbar plugins run as they are.",
              note: "New"),
         Item(version: "7.61.0", symbol: "display", title: "Display Changes Wait to Be Kept",
              detail: "A new resolution, refresh rate or HiDPI setting goes back by itself after 15 seconds unless you keep it, so a dark screen fixes itself.",
