@@ -424,13 +424,13 @@ final class AudioEventLog {
     func save(to directory: URL = AOMSupportDirectory.resolve("Diagnostics", preview: PresetManager.previewDirectory),
               now: Date = Date()) throws -> URL {
         poll()
-        let snapshot = snapshot()
+        let current = snapshot()
         let report: [String: Any] = [
             "saved": Event.timeString(now),
-            "countersSince": Event.timeString(snapshot.resetAt),
-            "counters": snapshot.sinceReset,
-            "lostRecords": snapshot.lost,
-            "events": snapshot.events.map(\.json),
+            "countersSince": Event.timeString(current.resetAt),
+            "counters": current.sinceReset,
+            "lostRecords": current.lost,
+            "events": current.events.map(\.json),
         ]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,

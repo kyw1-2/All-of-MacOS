@@ -172,7 +172,7 @@ final class CaptureHistoryWindowController {
         let windows = AOMToolWindows.shared
         if NSApp.isActive, windows.isKey(Self.key) {
             windows.close(Self.key)
-            returnTo?.activate(options: [])
+            _ = returnTo?.activate(options: [])
             returnTo = nil
             return
         }

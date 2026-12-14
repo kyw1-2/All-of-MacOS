@@ -644,7 +644,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     @objc private func saveAudioEventLog() {
         do {
-            NSWorkspace.shared.activateFileViewerSelecting([try AudioEventLog.shared.save()])
+            let saved = try AudioEventLog.shared.save()
+            NSWorkspace.shared.activateFileViewerSelecting([saved])
         } catch {
             NSAlert(error: error).runModal()
         }
