@@ -684,18 +684,19 @@ final class SystemToolsModel: ObservableObject {
                 synchronize: { CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost) })
         }
 
+        enum Outcome { case applied, putBack, unconfirmed }
+
         /// Pure apart from `store`: writes both keys, reads them back, and
         /// puts both previous values back (present or absent) when either
-        /// didn't take. True when both now hold this choice's values.
-        func apply(to store: Store) -> Bool {
+        /// didn't take. 7.60 (line audit W16): the put-back is read back too,
+        /// so a failed one is said, not assumed.
+        func apply(to store: Store) -> Outcome {
             let previous = Store.keys.map { store.read($0) }
             let wanted: [Int?] = values.map { [$0.0, $0.1] } ?? [nil, nil]
             for (key, value) in zip(Store.keys, wanted) { store.write(key, value) }
-            let synced = store.synchronize()
-            if synced, Store.keys.map({ store.read($0) }) == wanted { return true }
+            if store.synchronize(), Store.keys.map({ store.read($0) }) == wanted { return .applied }
             for (key, value) in zip(Store.keys, previous) { store.write(key, value) }
-            _ = store.synchronize()
-            return false
+            return store.synchronize() && Store.keys.map({ store.read($0) }) == previous ? .putBack : .unconfirmed
         }
 
         /// Pure: the `defaults` invocations for this choice.
@@ -722,14 +723,19 @@ final class SystemToolsModel: ObservableObject {
     }
 
     private func setMenuBarSpacing(_ choice: MenuBarSpacing) {
-        runInBackground(.menuBarSpacing, { () -> (written: Bool, restarted: [String]) in
+        runInBackground(.menuBarSpacing, { () -> (written: MenuBarSpacing.Outcome, restarted: [String]) in
             // Both keys or neither (Codex MB05); the restarts are reported apart.
-            guard choice.apply(to: .live) else { return (false, []) }
-            return (true, AOMSystemRestarter.restart())
+            let written = choice.apply(to: .live)
+            return (written, written == .applied ? AOMSystemRestarter.restart() : [])
         }) { outcome in
             let name = choice.title.components(separatedBy: " —").first ?? choice.title
-            guard outcome.written else {
+            switch outcome.written {
+            case .applied: break
+            case .putBack:
                 self.fail(.menuBarSpacing, "Spacing Not Changed", "macOS didn't keep the two spacing settings, so both were put back as they were.")
+                return
+            case .unconfirmed:
+                self.fail(.menuBarSpacing, "Spacing Not Confirmed", "macOS didn't keep the new spacing, and AOM couldn't confirm the old one is back. Choose Menu Bar Spacing again.")
                 return
             }
             if outcome.restarted.count >= 2 {

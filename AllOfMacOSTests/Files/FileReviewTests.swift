@@ -201,15 +201,15 @@ final class AOM76Tests: XCTestCase {
             if key == "NSStatusItemSelectionPadding", value != nil { return }
             stored[key] = value
         }, synchronize: { true })
-        XCTAssertFalse(SystemToolsModel.MenuBarSpacing.tight.apply(to: failing))
+        XCTAssertEqual(SystemToolsModel.MenuBarSpacing.tight.apply(to: failing), .putBack)
         XCTAssertEqual(stored["NSStatusItemSpacing"], 6, "the first key went back")
         XCTAssertNil(stored["NSStatusItemSelectionPadding"], "absent before, absent after")
         XCTAssertGreaterThan(writes, 2)
         var good: [String: Int] = [:]
         let working = SystemToolsModel.MenuBarSpacing.Store(read: { good[$0] }, write: { good[$0] = $1 }, synchronize: { true })
-        XCTAssertTrue(SystemToolsModel.MenuBarSpacing.compact.apply(to: working))
+        XCTAssertEqual(SystemToolsModel.MenuBarSpacing.compact.apply(to: working), .applied)
         XCTAssertEqual(good, ["NSStatusItemSpacing": 8, "NSStatusItemSelectionPadding": 6])
-        XCTAssertTrue(SystemToolsModel.MenuBarSpacing.standard.apply(to: working))
+        XCTAssertEqual(SystemToolsModel.MenuBarSpacing.standard.apply(to: working), .applied)
         XCTAssertTrue(good.isEmpty)
     }
 

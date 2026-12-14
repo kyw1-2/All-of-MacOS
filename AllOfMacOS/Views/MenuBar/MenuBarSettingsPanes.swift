@@ -158,13 +158,17 @@ struct MenuBarGeneralPane: View {
         spacingBusy = true
         spacingMessage = nil
         DispatchQueue.global(qos: .utility).async {
-            let saved = choice.apply(to: .live)
+            let outcome = choice.apply(to: .live)
+            let saved = outcome == .applied
             // macOS 27 hosts system items in MenuBarAgent (Gemini 7.9).
             let restarted = saved ? AOMSystemRestarter.restart().count : 0
             DispatchQueue.main.async {
                 spacingBusy = false
-                if !saved { spacing = previous; spacingMessage = "Spacing failed; original values were restored." }
-                else { spacingMessage = restarted >= 2 ? "Applied." : "Saved; any remaining icons update at next login." }
+                switch outcome {
+                case .applied: spacingMessage = restarted >= 2 ? "Applied." : "Saved; any remaining icons update at next login."
+                case .putBack: spacing = previous; spacingMessage = "Spacing failed; original values were restored."
+                case .unconfirmed: spacing = previous; spacingMessage = "Spacing failed, and the original values couldn't be confirmed. Choose again."
+                }
                 // MenuBarAgent restarted: ask macOS again for the hiding (Gemini 7.10).
                 if saved { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MenuBarNativeHiding.shared.renewHold() } }
             }
