@@ -252,7 +252,7 @@ final class SelectionOverlayController {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnFocusDelay) {
                 guard Self.returnsFocusAfterCapture(
                     keyWindowIsAOMs: NSApp.keyWindow.map { $0 !== AOMOverlayActivation.mainWindow && $0.isVisible } ?? false) else { return }
-                Self.restore(previous)
+                SelectionOverlayFocusPolicy.restore(previous)
             }
             // A successful capture requires one runloop turn for the selection
             // windows to disappear before ScreenCaptureKit reads any pixels.
