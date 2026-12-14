@@ -58,9 +58,6 @@ final class CaptureDragFiles {
         directory.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    /// Whether a drag file exists on disk for the capture (tests).
-    func hasFiles(for id: UUID) -> Bool { FileManager.default.fileExists(atPath: folder(for: id).path) }
-
     /// A ready drag file for the entry's current pixels, if one exists.
     func readyFile(for entry: CaptureHistoryEntry) -> URL? {
         let key = Key(id: entry.id, revision: entry.imageRevision)

@@ -209,11 +209,4 @@ enum AOMLocalProxy {
         GestureLog.shared.logFromAnyThread("Started the local AI proxy (\(folder.path), pid \(process.processIdentifier))", level: .action)
         return true
     }
-
-    /// Tests: stops the router this process started.
-    @MainActor
-    static func stopStarted() {
-        started?.terminate()
-        started = nil
-    }
 }
