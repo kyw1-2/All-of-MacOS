@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The Menu Bar page's panes, in Bartender 7's sidebar order.
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
-    case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats
+    case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats, scripts
     static let key = "AOMMenuBarSettingsTab"
     static let quickPanes: [Self] = [.layout, .aomMenu, .items, .stats, .weather, .hotkeys, .general]
     static let otherPanes = allCases.filter { !quickPanes.contains($0) }
@@ -33,11 +33,13 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
         case .weather: return ("Weather", "cloud.sun")
         case .aomMenu: return ("AOM Menu", "slider.horizontal.below.rectangle")
         case .stats: return ("System Stats", "cpu")
+        case .scripts: return ("Scripts", "terminal")
         }
     }
     var instructions: String {
         switch self {
         case .stats: "Choose a live reading beside the AOM icon. Icon hiding can stay off."
+        case .scripts: "Run your scripts, and SwiftBar or xbar plugins, as menu bar items."
         case .aomMenu: "A click opens the panel. A right-click opens the command menu."
         case .weather: "Choose a location and where to show its temperature."
         case .hotkeys: "Set shortcuts to reveal icons or open a menu."
@@ -78,6 +80,7 @@ struct MenuBarControlPage: View {
         case .hotkeys: MenuBarHotkeysPane()
         case .advanced: MenuBarAdvancedPane()
         case .weather: MenuBarWeatherPane()
+        case .scripts: MenuBarScriptsPane()
         case .aomMenu: MenuBarAOMMenuPane()
         case .stats:
             AOMSystemStatsSettings()

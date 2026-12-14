@@ -1,0 +1,507 @@
+import AOMCore
+import AppKit
+
+/// What a menu bar script printed, in the format SwiftBar and xbar plugins
+/// use: the first line is the title and the lines after the first `---` the
+/// menu. `--` in front nests a line one submenu deeper, `-----` is a
+/// separator inside one, and `| key=value …` after the text sets options.
+struct MenuBarScriptOutput: Equatable {
+    struct Line: Equatable {
+        var text: String
+        var depth = 0
+        var params: [String: String] = [:]
+        var isSeparator = false
+    }
+
+    var title: Line?
+    var items: [Line] = []
+
+    /// Pure. At most 500 lines are read.
+    static func parse(_ output: String) -> MenuBarScriptOutput {
+        var result = MenuBarScriptOutput()
+        var inMenu = false
+        for raw in output.split(separator: "\n", omittingEmptySubsequences: false).prefix(500) {
+            var body = Substring(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+            var depth = 0
+            while body.hasPrefix("--"), body != "---" { body = body.dropFirst(2); depth += 1 }
+            if body == "---" {
+                if depth == 0, !inMenu { inMenu = true } else if inMenu { result.items.append(Line(text: "", depth: depth, isSeparator: true)) }
+                continue
+            }
+            let parts = body.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            let line = Line(text: parts.first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "", depth: depth,
+                            params: parts.count > 1 ? params(String(parts[1])) : [:])
+            guard !line.text.isEmpty || !line.params.isEmpty else { continue }
+            if inMenu { result.items.append(line) } else if result.title == nil { result.title = line }
+        }
+        return result
+    }
+
+    /// Pure: `key=value` pairs; a value in single or double quotes may hold spaces.
+    static func params(_ text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        var rest = Substring(text)
+        while true {
+            rest = rest.drop { $0 == " " || $0 == "\t" }
+            guard let equals = rest.firstIndex(of: "=") else { break }
+            let key = rest[..<equals].trimmingCharacters(in: .whitespaces).lowercased()
+            rest = rest[rest.index(after: equals)...]
+            let value: Substring
+            if let quote = rest.first, quote == "\"" || quote == "'" {
+                let inner = rest.dropFirst()
+                let end = inner.firstIndex(of: quote) ?? inner.endIndex
+                value = inner[..<end]
+                rest = end < inner.endIndex ? inner[inner.index(after: end)...] : inner[end...]
+            } else {
+                let end = rest.firstIndex { $0 == " " || $0 == "\t" } ?? rest.endIndex
+                value = rest[..<end]
+                rest = rest[end...]
+            }
+            if !key.isEmpty, !key.contains(" ") { result[key] = String(value) }
+        }
+        return result
+    }
+}
+
+/// 7.61 (SwiftBar and xbar, from the Oracle review of 39 reference apps): a
+/// script in the Menu Bar Scripts folder becomes a menu bar item. It is named
+/// as their plugins are — `cpu.10s.sh` runs every ten seconds (ms, s, m, h,
+/// d), `notes.sh` when it loads and on Refresh — so theirs run here. Nothing
+/// runs until approved in Menu Bar › Scripts, and an edited file waits for a
+/// new approval (the launcher's Script Commands rule). Off, it costs nothing.
+@MainActor
+final class MenuBarScripts: NSObject, ObservableObject {
+    static let shared = MenuBarScripts()
+    static let enabledKey = "AOMMenuBarScriptsEnabled"
+    static let trustKey = "AOMMenuBarScriptsTrusted"
+    static var folder: URL { AOMSupportDirectory.folder("Menu Bar Scripts") }
+
+    struct Script: Identifiable, Equatable {
+        let url: URL
+        let name: String
+        /// Seconds between runs; nil runs on load and on Refresh only.
+        let interval: TimeInterval?
+        var id: String { url.path }
+    }
+
+    enum Status: Equatable {
+        case needsApproval, changed, running, shown, failed(String)
+    }
+
+    @Published private(set) var scripts: [Script] = []
+    @Published private(set) var statuses: [String: Status] = [:]
+
+    /// A script's item and its latest menu; on macOS 27 the press opens it
+    /// (a permanent `item.menu` there doesn't close on a second press).
+    @MainActor private struct Shown {
+        let item: NSStatusItem
+        var menu = NSMenu()
+        let presenter = StatusMenuPresenter()
+    }
+
+    private var shown: [String: Shown] = [:]
+    private var timers: [String: Timer] = [:]
+    private var inFlight: Set<String> = []
+    private var watcher: DispatchSourceFileSystemObject?
+    private var themeObserver: NSObjectProtocol?
+
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+
+    func setEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.enabledKey)
+        objectWillChange.send()
+        refresh()
+    }
+
+    /// At launch, and when the switch, the folder or an approval changes.
+    func refresh() {
+        guard isEnabled, !AOMSupportDirectory.isRunningTests else { stop(); return }
+        watch()
+        let found = Self.scan(Self.folder)
+        if found != scripts { scripts = found }
+        for path in Set(shown.keys).union(timers.keys) where !found.contains(where: { $0.id == path && trusted($0) }) {
+            remove(path)
+        }
+        for script in found {
+            guard trusted(script) else { setStatus(trustStatus(script), script); continue }
+            if let interval = script.interval, timers[script.id] == nil {
+                let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.run(script) }
+                }
+                timer.tolerance = interval * 0.1
+                RunLoop.main.add(timer, forMode: .common)
+                timers[script.id] = timer
+            }
+            if shown[script.id] == nil { run(script) }
+        }
+    }
+
+    func approve(_ script: Script) {
+        guard let print = PaletteScripts.fingerprint(script.url) else { return }
+        var table = trustTable
+        table[script.id] = print
+        UserDefaults.standard.set(table, forKey: Self.trustKey)
+        refresh()
+    }
+
+    func revoke(_ script: Script) {
+        var table = trustTable
+        table[script.id] = nil
+        UserDefaults.standard.set(table, forKey: Self.trustKey)
+        remove(script.id)
+        setStatus(.needsApproval, script)
+    }
+
+    /// Runs `script` now unless a run is under way; its output replaces the item's.
+    func run(_ script: Script) {
+        guard !inFlight.contains(script.id) else { return }
+        // An edit since the approval stops it here, before it runs.
+        guard trusted(script) else { remove(script.id); setStatus(trustStatus(script), script); return }
+        inFlight.insert(script.id)
+        if shown[script.id] == nil { setStatus(.running, script) }
+        let command = Self.command(script.url, arguments: [], timeout: 60)
+        Task { @MainActor in
+            let result: StreamingCommand.Result
+            do { result = try await command.run(onLine: nil) }
+            catch { result = .init(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false) }
+            self.inFlight.remove(script.id)
+            // Turned off, revoked or edited meanwhile: nothing to show.
+            guard self.isEnabled, self.trusted(script) else { return }
+            self.show(script, result: result)
+        }
+    }
+
+    func createExample() throws -> URL {
+        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        // The time stays the second-to-last part of the name: clock-2.1m.sh.
+        var url = Self.folder.appendingPathComponent("clock.1m.sh")
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = Self.folder.appendingPathComponent("clock-\(number).1m.sh")
+            number += 1
+        }
+        let text = """
+        #!/bin/zsh
+        # An AOM menu bar script. The first line is the title; the lines after
+        # --- are the menu. "clock.1m.sh" runs every minute.
+        date +%H:%M
+        echo "---"
+        echo "Open Calendar | bash=/usr/bin/open param1=-a param2=Calendar terminal=false"
+        echo "Refresh | refresh=true"
+
+        """
+        try Data(text.utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+
+    // MARK: Scanning and trust
+
+    /// Pure: "cpu.10s.sh" → ("cpu", 10); "notes.sh" → ("notes", nil).
+    nonisolated static func nameAndInterval(_ fileName: String) -> (name: String, interval: TimeInterval?) {
+        let parts = fileName.split(separator: ".").map(String.init)
+        guard parts.count >= 3, let interval = interval(parts[parts.count - 2]) else {
+            return (parts.count >= 2 ? parts.dropLast().joined(separator: ".") : fileName, nil)
+        }
+        return (parts.dropLast(2).joined(separator: "."), interval)
+    }
+
+    /// Pure: "500ms", "10s", "5m", "1h", "1d"; at least a second.
+    nonisolated static func interval(_ text: String) -> TimeInterval? {
+        let units: [(String, Double)] = [("ms", 0.001), ("s", 1), ("m", 60), ("h", 3_600), ("d", 86_400)]
+        for (unit, seconds) in units where text.hasSuffix(unit) {
+            guard let count = Double(text.dropLast(unit.count)), count > 0, count.isFinite else { return nil }
+            return max(1, count * seconds)
+        }
+        return nil
+    }
+
+    /// Runnable files in `folder`: executable, or starting with "#!". A
+    /// README or a data file beside the scripts is not one.
+    static func scan(_ folder: URL) -> [Script] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                                                 options: [.skipsHiddenFiles])) ?? []
+        return urls.compactMap { url -> Script? in
+            guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  FileManager.default.isExecutableFile(atPath: url.path) || firstLine(url).hasPrefix("#!") else { return nil }
+            let parsed = nameAndInterval(url.lastPathComponent)
+            return Script(url: url, name: parsed.name, interval: parsed.interval)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var trustTable: [String: String] {
+        UserDefaults.standard.dictionary(forKey: Self.trustKey) as? [String: String] ?? [:]
+    }
+
+    /// Approved, and unchanged since (the hash is kept per inode, size and
+    /// modification time, so an unedited file isn't read again).
+    private func trusted(_ script: Script) -> Bool {
+        guard let approved = trustTable[script.id] else { return false }
+        return PaletteScripts.cachedFingerprint(script.url) == approved
+    }
+
+    private func trustStatus(_ script: Script) -> Status {
+        trustTable[script.id] == nil ? .needsApproval : .changed
+    }
+
+    private func setStatus(_ status: Status, _ script: Script) {
+        if statuses[script.id] != status { statuses[script.id] = status }
+    }
+
+    // MARK: Running
+
+    nonisolated static func firstLine(_ url: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: 512)) ?? Data()
+        return String(decoding: head, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
+    }
+
+    /// A script or a menu line's `bash=` command, in the script's folder with
+    /// Homebrew on the PATH and the appearance the plugins of both apps read.
+    static func command(_ url: URL, arguments: [String], timeout: TimeInterval) -> StreamingCommand {
+        let start = PaletteScripts.invocation(for: url, firstLine: firstLine(url),
+                                              isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        environment["OS_APPEARANCE"] = dark ? "Dark" : "Light"
+        environment["XBARDarkMode"] = dark ? "true" : "false"
+        environment["AOM_MENU_BAR_SCRIPT"] = "1"
+        return StreamingCommand(start.executable, start.arguments + arguments, environment: environment, timeout: timeout,
+                                currentDirectory: url.deletingLastPathComponent())
+    }
+
+    private func show(_ script: Script, result: StreamingCommand.Result) {
+        var entry = shown[script.id] ?? newEntry(script)
+        let failure: String? = result.status == 0 && !result.timedOut ? nil
+            : result.timedOut ? "Stopped after a minute"
+            : (result.stderr.split(separator: "\n").last.map(String.init) ?? "Exit code \(result.status)")
+        let output = failure == nil ? MenuBarScriptOutput.parse(result.stdout) : MenuBarScriptOutput()
+        setStatus(failure.map(Status.failed) ?? .shown, script)
+        if let button = entry.item.button {
+            let title = output.title ?? .init(text: script.name)
+            let style = Self.style(title, base: .menuBarFont(ofSize: 0))
+            let image = failure == nil ? Self.image(title.params, height: 18)
+                : NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Failed")
+            // Never an item nobody can see or click.
+            let text = style.text.isEmpty && image == nil ? script.name : style.text
+            button.image = image
+            button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
+            if let color = style.color {
+                button.attributedTitle = NSAttributedString(string: text, attributes: [
+                    .font: style.font ?? NSFont.menuBarFont(ofSize: 0), .foregroundColor: color,
+                ])
+            } else {
+                button.font = style.font ?? NSFont.menuBarFont(ofSize: 0)
+                button.title = text
+            }
+            button.toolTip = script.url.lastPathComponent
+            button.setAccessibilityLabel(text.isEmpty ? script.name : text)
+        }
+        entry.menu = menu(for: script, output: output, failure: failure)
+        if #unavailable(macOS 27) { entry.item.menu = entry.menu }
+        shown[script.id] = entry
+    }
+
+    private func newEntry(_ script: Script) -> Shown {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "AOMMenuBarScript.\(script.url.lastPathComponent)"
+        if #available(macOS 27, *), let button = item.button {
+            button.target = self
+            button.action = #selector(pressed(_:))
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
+        return Shown(item: item)
+    }
+
+    @objc private func pressed(_ sender: NSStatusBarButton) {
+        guard let entry = shown.values.first(where: { $0.item.button === sender }) else { return }
+        entry.presenter.toggle(from: sender) { entry.menu }
+    }
+
+    private func menu(for script: Script, output: MenuBarScriptOutput, failure: String?) -> NSMenu {
+        let root = NSMenu()
+        root.autoenablesItems = false
+        var parents: [NSMenu] = [root]
+        var last: NSMenuItem?
+        for line in output.items {
+            // A line deeper than the one before opens a submenu under it.
+            if line.depth >= parents.count, let last {
+                let submenu = NSMenu()
+                submenu.autoenablesItems = false
+                last.submenu = submenu
+                parents.append(submenu)
+            }
+            parents.removeLast(max(0, parents.count - line.depth - 1))
+            let menu = parents[parents.count - 1]
+            if line.isSeparator { menu.addItem(.separator()); last = nil; continue }
+            let item = menuItem(line, script: script)
+            menu.addItem(item)
+            last = item
+        }
+        if let failure {
+            let item = NSMenuItem(title: "Failed: \(failure.prefix(120))", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            root.addItem(item)
+        }
+        if !root.items.isEmpty { root.addItem(.separator()) }
+        root.addItem(SystemToolMenuItem(title: "Refresh") { [weak self] in self?.run(script) })
+        root.addItem(SystemToolMenuItem(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([script.url]) })
+        return root
+    }
+
+    /// One line: `href=` opens a link, `bash=` (or `shell=`) with `param1=`…
+    /// runs a command (in Terminal unless `terminal=false`), `refresh=true`
+    /// runs the script again; `checked`, `disabled`, `alternate`, `color`,
+    /// `font`, `size`, `length`, `sfimage`, `image` and `templateImage` as in theirs.
+    private func menuItem(_ line: MenuBarScriptOutput.Line, script: Script) -> NSMenuItem {
+        let p = line.params
+        let link = p["href"].flatMap { URL(string: $0) }
+        let shell = (p["bash"] ?? p["shell"]).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+        let arguments = p.keys.compactMap { key -> (Int, String)? in
+            guard key.hasPrefix("param"), let index = Int(key.dropFirst(5)) else { return nil }
+            return (index, p[key] ?? "")
+        }.sorted { $0.0 < $1.0 }.map { $0.1 }
+        let refreshes = p["refresh"] == "true"
+        let style = Self.style(line, base: .menuFont(ofSize: 0))
+        let item: NSMenuItem
+        if link != nil || shell != nil || refreshes {
+            item = SystemToolMenuItem(title: style.text) { [weak self] in
+                if let link { NSWorkspace.shared.open(link) }
+                let again: (() -> Void)? = refreshes ? { self?.run(script) } : nil
+                if let shell { Self.launch(shell, arguments: arguments, inTerminal: p["terminal"] != "false", then: again) } else { again?() }
+            }
+        } else {
+            item = NSMenuItem(title: style.text, action: nil, keyEquivalent: "")
+        }
+        if style.font != nil || style.color != nil {
+            var attributes: [NSAttributedString.Key: Any] = [.font: style.font ?? NSFont.menuFont(ofSize: 0)]
+            attributes[.foregroundColor] = style.color
+            item.attributedTitle = NSAttributedString(string: style.text, attributes: attributes)
+        }
+        item.isEnabled = p["disabled"] != "true"
+        item.image = Self.image(p, height: 16)
+        item.state = p["checked"] == "true" ? .on : .off
+        if p["alternate"] == "true" {
+            item.isAlternate = true
+            item.keyEquivalentModifierMask = .option
+        }
+        return item
+    }
+
+    /// A line's `bash=` command: in a Terminal window as both apps do by
+    /// default, or in the background with the HUD only when it fails.
+    private static func launch(_ executable: URL, arguments: [String], inTerminal: Bool, then done: (() -> Void)?) {
+        guard inTerminal else {
+            let command = Self.command(executable, arguments: arguments, timeout: 120)
+            Task { @MainActor in
+                let result = try? await command.run(onLine: nil)
+                if result?.status != 0 || result?.timedOut != false {
+                    let reason = result?.stderr.split(separator: "\n").last.map(String.init) ?? "exit code \(result?.status ?? -1)"
+                    GestureHUD.shared.show(title: executable.lastPathComponent, detail: String("Failed: \(reason)".prefix(160)))
+                }
+                done?()
+            }
+            return
+        }
+        let quoted = ([executable.path] + arguments).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM Menu Bar Script \(UUID().uuidString.prefix(8)).command")
+        guard (try? Data(("#!/bin/zsh\n" + quoted.joined(separator: " ") + "\n").utf8).write(to: file)) != nil,
+              (try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)) != nil,
+              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+        NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { try? FileManager.default.removeItem(at: file) }
+        done?()
+    }
+
+    /// The text after `length=`, and the font and colour a line asks for
+    /// (nil: the standard ones, which follow the appearance).
+    private static func style(_ line: MenuBarScriptOutput.Line, base: NSFont) -> (text: String, font: NSFont?, color: NSColor?) {
+        let p = line.params
+        var text = line.text
+        if let length = p["length"].flatMap(Int.init), length > 0, text.count > length { text = String(text.prefix(length)) + "…" }
+        let size = p["size"].flatMap(Double.init).map { CGFloat($0) }
+        let font = p["font"].flatMap { NSFont(name: $0, size: size ?? base.pointSize) } ?? size.map { base.withSize($0) }
+        return (text, font, p["color"].flatMap(Self.color))
+    }
+
+    /// `#rrggbb` or one of the common names.
+    private static func color(_ text: String) -> NSColor? {
+        let named: [String: NSColor] = ["red": .systemRed, "orange": .systemOrange, "yellow": .systemYellow, "green": .systemGreen,
+                                        "blue": .systemBlue, "purple": .systemPurple, "pink": .systemPink, "gray": .systemGray,
+                                        "grey": .systemGray, "black": .black, "white": .white, "brown": .systemBrown]
+        if let color = named[text.lowercased()] { return color }
+        let hex = text.hasPrefix("#") ? String(text.dropFirst()) : text
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat(value >> 16 & 0xff) / 255, green: CGFloat(value >> 8 & 0xff) / 255,
+                       blue: CGFloat(value & 0xff) / 255, alpha: 1)
+    }
+
+    /// `sfimage=`, or a base64 `image=` / `templateImage=`, at most `height` points tall.
+    private static func image(_ p: [String: String], height: CGFloat) -> NSImage? {
+        let image: NSImage
+        if let symbol = p["sfimage"].flatMap({ NSImage(systemSymbolName: $0, accessibilityDescription: nil) }) {
+            image = symbol
+        } else if let encoded = p["templateimage"] ?? p["image"], let data = Data(base64Encoded: encoded), let decoded = NSImage(data: data) {
+            decoded.isTemplate = p["templateimage"] != nil
+            image = decoded
+        } else {
+            return nil
+        }
+        if image.size.height > height {
+            image.size = NSSize(width: image.size.width * height / image.size.height, height: height)
+        }
+        return image
+    }
+
+    // MARK: Lifecycle
+
+    private func remove(_ path: String) {
+        timers.removeValue(forKey: path)?.invalidate()
+        guard let entry = shown.removeValue(forKey: path) else { return }
+        entry.presenter.cancel()
+        NSStatusBar.system.removeStatusItem(entry.item)
+    }
+
+    private func stop() {
+        for path in Set(shown.keys).union(timers.keys) { remove(path) }
+        if !scripts.isEmpty { scripts = [] }
+        if !statuses.isEmpty { statuses = [:] }
+        watcher?.cancel()
+        watcher = nil
+        if let themeObserver { DistributedNotificationCenter.default().removeObserver(themeObserver) }
+        themeObserver = nil
+    }
+
+    /// Rescans when a file is added, removed or renamed in the folder, and
+    /// runs the shown scripts again when the appearance changes.
+    private func watch() {
+        if themeObserver == nil {
+            themeObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    for script in self.scripts where self.shown[script.id] != nil { self.run(script) }
+                }
+            }
+        }
+        guard watcher == nil else { return }
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let descriptor = open(Self.folder.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .rename, .delete], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let watcher = self.watcher else { return }
+                // The folder itself moved or went away: watch the one refresh makes.
+                if !watcher.data.isDisjoint(with: [.rename, .delete]) { watcher.cancel(); self.watcher = nil }
+                self.refresh()
+            }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        watcher = source
+    }
+}

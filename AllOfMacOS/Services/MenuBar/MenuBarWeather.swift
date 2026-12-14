@@ -74,8 +74,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     var provider = WeatherProvider.openMeteo
     private var item: NSStatusItem?
-    private var trackingMenu: NSMenu?
-    private var lastTracking: ClosedRange<TimeInterval>?
+    private let presenter = StatusMenuPresenter()
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var inFlight: Task<Void, Never>?
@@ -163,10 +162,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         inFlight?.cancel()
         inFlight = nil
         generation += 1
-        let menu = trackingMenu
-        trackingMenu = nil
-        lastTracking = nil
-        menu?.cancelTrackingWithoutAnimation()
+        presenter.cancel()
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
     }
@@ -441,47 +437,14 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         button.toolTip = line.full.isEmpty || line.full == line.text ? spoken : "\(line.full)\n\(spoken)"
     }
 
-    enum MenuPress: Equatable { case open, dismiss, ignore }
-
-    /// A click outside a popup can end native tracking before AppKit delivers
-    /// that same down to the status button. Compare the press, not its delivery
-    /// time: a fresh third click must work immediately. Keyboard and VoiceOver
-    /// actions do not need a mouse event.
-    nonisolated static func menuPress(tracking: Bool, mouseDownAt: TimeInterval?,
-                                      lastTracking: ClosedRange<TimeInterval>?) -> MenuPress {
-        if let mouseDownAt, lastTracking?.contains(mouseDownAt) == true { return .ignore }
-        return tracking ? .dismiss : .open
-    }
-
     @objc private func weatherPressed(_ sender: NSStatusBarButton) {
         guard sender === item?.button else { return }
-        let press = NSApp.currentEvent.flatMap { event -> TimeInterval? in
-            guard event.type == .leftMouseDown || event.type == .rightMouseDown else { return nil }
-            return event.timestamp
+        // Keep the native forecast card, submenu, key equivalents and menu navigation.
+        presenter.toggle(from: sender) {
+            let menu = NSMenu()
+            menuNeedsUpdate(menu)
+            return menu
         }
-        switch Self.menuPress(tracking: trackingMenu != nil, mouseDownAt: press, lastTracking: lastTracking) {
-        case .ignore: return
-        case .dismiss:
-            trackingMenu?.cancelTrackingWithoutAnimation()
-            return
-        case .open: break
-        }
-
-        let now = ProcessInfo.processInfo.systemUptime
-        let start = press.flatMap { $0 > 0 && $0 <= now ? $0 : nil } ?? now
-        let menu = NSMenu()
-        menuNeedsUpdate(menu)
-        trackingMenu = menu
-        let x = sender.userInterfaceLayoutDirection == .rightToLeft ? sender.bounds.maxX : sender.bounds.minX
-        let y = sender.isFlipped ? sender.bounds.maxY : sender.bounds.minY
-        sender.highlight(true)
-        // popUp returns after selection, Escape or an outside click. Keep the
-        // native forecast card, submenu, key equivalents and menu navigation.
-        _ = menu.popUp(positioning: nil, at: NSPoint(x: x, y: y), in: sender)
-        sender.highlight(false)
-        guard trackingMenu === menu else { return } // stopped or moved into AOM's icon
-        trackingMenu = nil
-        lastTracking = start...ProcessInfo.processInfo.systemUptime
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -591,3 +554,59 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     }
 }
 
+/// 9832da1c, shared in 7.61: on macOS 27 a permanent `item.menu` on an icon of
+/// its own doesn't close on a second press, so the press opens the menu here,
+/// and the press that only ended the last one opens nothing.
+@MainActor
+final class StatusMenuPresenter {
+    enum Press: Equatable { case open, dismiss, ignore }
+
+    private var tracking: NSMenu?
+    private var lastTracking: ClosedRange<TimeInterval>?
+
+    /// A click outside a popup can end native tracking before AppKit delivers
+    /// that same down to the status button. Compare the press, not its delivery
+    /// time: a fresh third click must work immediately. Keyboard and VoiceOver
+    /// actions do not need a mouse event.
+    nonisolated static func press(tracking: Bool, mouseDownAt: TimeInterval?,
+                                  lastTracking: ClosedRange<TimeInterval>?) -> Press {
+        if let mouseDownAt, lastTracking?.contains(mouseDownAt) == true { return .ignore }
+        return tracking ? .dismiss : .open
+    }
+
+    /// Opens `make()` under `button`, or closes the menu it opened.
+    func toggle(from button: NSStatusBarButton, menu make: () -> NSMenu) {
+        let press = NSApp.currentEvent.flatMap { event -> TimeInterval? in
+            guard event.type == .leftMouseDown || event.type == .rightMouseDown else { return nil }
+            return event.timestamp
+        }
+        switch Self.press(tracking: tracking != nil, mouseDownAt: press, lastTracking: lastTracking) {
+        case .ignore: return
+        case .dismiss:
+            tracking?.cancelTrackingWithoutAnimation()
+            return
+        case .open: break
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let start = press.flatMap { $0 > 0 && $0 <= now ? $0 : nil } ?? now
+        let menu = make()
+        tracking = menu
+        let x = button.userInterfaceLayoutDirection == .rightToLeft ? button.bounds.maxX : button.bounds.minX
+        let y = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+        button.highlight(true)
+        // popUp returns after selection, Escape or an outside click.
+        _ = menu.popUp(positioning: nil, at: NSPoint(x: x, y: y), in: button)
+        button.highlight(false)
+        guard tracking === menu else { return } // cancelled: the item went away
+        tracking = nil
+        lastTracking = start...ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Closes the open menu, if any, as the item goes away.
+    func cancel() {
+        let menu = tracking
+        tracking = nil
+        lastTracking = nil
+        menu?.cancelTrackingWithoutAnimation()
+    }
+}

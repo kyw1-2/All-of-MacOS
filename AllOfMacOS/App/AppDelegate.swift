@@ -169,6 +169,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 BluetoothBatteries.shared.start()
                 MicrophonePin.shared.refresh()
                 ConnectionMap.shared.refreshWatching()
+                MenuBarScripts.shared.refresh()
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }

@@ -685,3 +685,66 @@ struct MenuBarAOMMenuPane: View {
         return "\(source), \(columns) per row"
     }
 }
+
+/// 7.61: scripts as menu bar items (`MenuBarScripts`). Each one asks once,
+/// and again after an edit, before it runs.
+struct MenuBarScriptsPane: View {
+    @ObservedObject private var scripts = MenuBarScripts.shared
+    @State private var approving: MenuBarScripts.Script?
+    @State private var problem: String?
+
+    var body: some View {
+        AOMSection("Menu Bar Scripts", detail: "SwiftBar and xbar plugins work as they are",
+                   footer: "“cpu.10s.sh” runs every ten seconds (ms, s, m, h or d); a name without one runs when it loads and on Refresh. "
+                       + "The first line it prints is the title; the lines after --- are the menu.") {
+            AOMToggleRow("Run scripts in the menu bar", detail: "Each approved script in the folder becomes an item", symbol: "terminal",
+                         isOn: Binding(get: { scripts.isEnabled }, set: { scripts.setEnabled($0) }))
+            AOMSettingRow("Folder", detail: problem ?? (MenuBarScripts.folder.path as NSString).abbreviatingWithTildeInPath, symbol: "folder") {
+                Button("New Example") {
+                    do {
+                        let example = try scripts.createExample()
+                        NSWorkspace.shared.activateFileViewerSelecting([example])
+                    } catch { problem = "Not created: \(error.localizedDescription)" }
+                }
+                Button("Open") {
+                    try? FileManager.default.createDirectory(at: MenuBarScripts.folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(MenuBarScripts.folder)
+                }
+            }
+            ForEach(scripts.scripts) { script in
+                AOMSettingRow(script.name, detail: detail(script), symbol: "doc.text") {
+                    switch scripts.statuses[script.id] ?? .needsApproval {
+                    case .needsApproval: Button("Approve…") { approving = script }
+                    case .changed: Button("Approve Again…") { approving = script }
+                    default: Button("Stop") { scripts.revoke(script) }
+                    }
+                }
+            }
+        }
+        .confirmationDialog(approving.map { "Run “\($0.name)” in the menu bar?" } ?? "",
+                            isPresented: Binding(get: { approving != nil }, set: { if !$0 { approving = nil } }),
+                            titleVisibility: .visible, presenting: approving) { script in
+            Button("Run in Menu Bar") { scripts.approve(script) }
+            Button("Cancel", role: .cancel) {}
+        } message: { script in
+            Text("\((script.url.path as NSString).abbreviatingWithTildeInPath) runs as you, with access to your files and the network, "
+                 + "and so do the commands in its menu. AOM asks again if the script changes.")
+        }
+    }
+
+    private func detail(_ script: MenuBarScripts.Script) -> String {
+        let cadence = script.interval.map { interval -> String in
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .full
+            formatter.maximumUnitCount = 1
+            return "Every " + (formatter.string(from: interval) ?? "\(Int(interval)) seconds")
+        } ?? "On load and on Refresh"
+        switch scripts.statuses[script.id] ?? .needsApproval {
+        case .needsApproval: return "Not approved · \(cadence)"
+        case .changed: return "Changed since it was approved · \(cadence)"
+        case .running: return "Running… · \(cadence)"
+        case .shown: return "In the menu bar · \(cadence)"
+        case .failed(let reason): return "Failed: \(reason)"
+        }
+    }
+}
