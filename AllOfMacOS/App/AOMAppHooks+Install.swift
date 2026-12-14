@@ -7,6 +7,9 @@ import Combine
 // hook does what the service did itself before it moved.
 extension AOMAppHooks {
     /// Called first thing in `AOMLauncher.main`, before any window, menu or module exists.
+    /// 7.57: not optimised. It runs once, and the release optimiser spent 8.7 s on it alone (function signature
+    /// optimisation, 8.0 s, run 49193601879's pass times); the closures it installs are their own functions and still are.
+    @_optimize(none)
     static func install() {
         automationIsOn = { AutomationGate.isOn && !TriggerSuppression.shared.isPaused }
         automationAllows = { AutomationGate.allows(suppressionKind($0)) }
