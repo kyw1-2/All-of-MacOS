@@ -341,7 +341,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     // 7.22 (DeepSeek 7.21 report)
     case runScene = "Run Scene"
     case convertKeyboardLayout = "Fix Korean/English Typing"
-    case toggleMeetingRecording = "Start / Stop Meeting Recording"
     // 7.28 (DeepSeek roadmap-16)
     case toggleWindowDimming = "Dim Behind Front Window"
     case toggleScreenDrawing = "Draw on Screen"
@@ -431,6 +430,22 @@ struct TriggerAction: Identifiable, Codable, Hashable {
         self.actionType = actionType
         self.isEnabled = true
         self.parameters = parameters
+    }
+
+    /// 7.65: an action whose feature was removed (Start / Stop Meeting
+    /// Recording) opens as a HUD that names it, so the preset around it still loads.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        parameters = try container.decode(ActionParameters.self, forKey: .parameters)
+        let raw = try container.decode(String.self, forKey: .actionType)
+        if let type = ActionType(rawValue: raw) {
+            actionType = type
+        } else {
+            actionType = .showHUD
+            parameters.hudText = "“\(raw)” is no longer in All of MacOS"
+        }
     }
 }
 

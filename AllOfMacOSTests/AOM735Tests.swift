@@ -145,19 +145,6 @@ final class AOM735Tests: XCTestCase {
 
     // MARK: P0-03 — a folder per meeting
 
-    func testTwoMeetingsInTheSameMinuteWithTheSameTitleGetTheirOwnFolders() throws {
-        let name = MeetingRecorder.folderName(title: "Standup", at: Date(timeIntervalSince1970: 1_800_000_000))
-        let first = try MeetingRecorder.reserveFolder(named: name, in: temporary)
-        let second = try MeetingRecorder.reserveFolder(named: name, in: temporary)
-        XCTAssertNotEqual(first.url, second.url)
-        XCTAssertEqual(second.name, name + " 2")
-        try write("one", first.url.appendingPathComponent("meeting.json"))
-        try write("two", second.url.appendingPathComponent("meeting.json"))
-        XCTAssertEqual(try String(contentsOf: first.url.appendingPathComponent("meeting.json"), encoding: .utf8), "one")
-        XCTAssertEqual(MeetingRecorder.notSavedSentence(["the transcript (transcript.md)"]),
-                       "Not saved: the transcript (transcript.md). The recordings are kept.")
-    }
-
     // MARK: P0-04 — private clipboard items stay out of Ask AI
 
     @MainActor

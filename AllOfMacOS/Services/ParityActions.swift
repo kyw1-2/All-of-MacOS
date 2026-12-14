@@ -749,7 +749,7 @@ enum ParityActions {
         .bluetoothDevice, .setWiFiPower, .setBluetoothPower, .setAirplaneMode, .dismissNotifications, .showEmojiPicker,
         .showMenuBarStrip, .markAudioGlitch,
         .recognizeScreenText, .sendMIDI, .sendOSC, .pickScreenColor, .hapticFeedback, .postDistributedNotification,
-        .restartRecording, .runScene, .convertKeyboardLayout, .toggleMeetingRecording]
+        .restartRecording, .runScene, .convertKeyboardLayout]
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
 
@@ -1065,9 +1065,6 @@ enum ParityActions {
                 if let message { log(message, error: !ok) }
                 completion(ok)
             }
-        case .toggleMeetingRecording:
-            MeetingRecorder.shared.toggle()
-            completion(true)
         default:
             completion(false)
         }

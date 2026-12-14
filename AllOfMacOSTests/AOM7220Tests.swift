@@ -147,7 +147,7 @@ final class AOM7220AutomationTests: XCTestCase {
     }
 
     func testNewActionsHaveCatalogCopy() {
-        for type in [ActionType.runScene, .convertKeyboardLayout, .toggleMeetingRecording] {
+        for type in [ActionType.runScene, .convertKeyboardLayout] {
             XCTAssertTrue(ParityActions.handles(type), type.rawValue)
             XCTAssertNotEqual(type.description, type.rawValue)
         }
@@ -214,17 +214,6 @@ final class AOM7220StudioTests: XCTestCase {
         XCTAssertEqual(AOMCursorSampler.recordingSpacing, 1.0 / 60, accuracy: 1e-9)
     }
 
-    func testTranscriptLinesAndMarkdown() {
-        let words: [(time: Double, duration: Double, text: String)] = [(0, 0.3, "안녕하세요"), (0.4, 0.3, "여러분"), (3, 0.2, "다음")]
-        let lines = MeetingTranscript.lines(words: words, speaker: "Me", offset: 50)
-        XCTAssertEqual(lines.map(\.text), ["안녕하세요 여러분", "다음"])
-        XCTAssertEqual(lines.map(\.time), [50, 53])
-        let markdown = MeetingTranscript.markdown(title: "Standup", startedAt: Date(timeIntervalSince1970: 0), duration: 65, lines: lines)
-        XCTAssertTrue(markdown.contains("**[0:50] Me:** 안녕하세요 여러분"))
-        XCTAssertTrue(markdown.contains("1:05"))
-        XCTAssertEqual(MeetingTranscript.clock(3_725), "1:02:05")
-        XCTAssertTrue(MeetingRecorder.folderName(title: "A/B: plan", at: Date(timeIntervalSince1970: 0)).hasSuffix(" A B  plan"))
-    }
 }
 
 @MainActor

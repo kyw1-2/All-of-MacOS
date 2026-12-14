@@ -166,26 +166,6 @@ final class AOM7230StudioMeetingTests: XCTestCase {
         XCTAssertGreaterThan(AOMOneEuroFilter.parameters(smoothing: 0).minCutoff, AOMOneEuroFilter.parameters(smoothing: 1).minCutoff)
     }
 
-    func testVoiceSplitIsConservative() {
-        let two: [Double?] = [110, 115, 108, 220, 225, 112, 218, nil, 230]
-        let groups = MeetingVoices.split(two)
-        XCTAssertNotNil(groups)
-        XCTAssertEqual(groups?[0], groups?[1])
-        XCTAssertNotEqual(groups?[0], groups?[3])
-        XCTAssertNil(groups?[7] ?? nil)
-        XCTAssertNil(MeetingVoices.split([120, 125, 118, 130, 122, 127]), "one voice")
-        XCTAssertNil(MeetingVoices.split([110, 220]), "too few lines")
-        XCTAssertNil(MeetingVoices.split([110, 112, 114, 116, 118, 220]), "second voice too rare")
-    }
-
-    func testPitchOfASine() throws {
-        let rate = 16_000.0
-        let samples = (0..<16_000).map { Float(0.3 * sin(2 * Double.pi * 150 * Double($0) / rate)) }
-        let pitch = try XCTUnwrap(MeetingVoices.pitch(samples, sampleRate: rate))
-        XCTAssertEqual(pitch, 150, accuracy: 6)
-        XCTAssertNil(MeetingVoices.pitch([Float](repeating: 0, count: 16_000), sampleRate: rate), "silence")
-    }
-
     func testAppTrafficParsesTheSecondSampleMinusTheFirst() {
         let text = """
         ,bytes_in,bytes_out,

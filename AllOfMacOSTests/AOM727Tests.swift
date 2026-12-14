@@ -186,13 +186,6 @@ final class AOM727Tests: XCTestCase {
 
     // MARK: Meetings
 
-    func testTranscriptChunksCoverEverything() {
-        let text = String(repeating: "가", count: 12_345)
-        let chunks = MeetingRecorder.chunks(text, size: 5_000)
-        XCTAssertEqual(chunks.map(\.count), [5_000, 5_000, 2_345])
-        XCTAssertEqual(chunks.joined(), text)
-    }
-
     // MARK: Scrolling capture
 
     private func stripes(height: Int, offset: Int) -> CGImage {

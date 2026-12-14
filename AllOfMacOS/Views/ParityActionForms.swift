@@ -125,8 +125,6 @@ struct ParityActionForm: View {
             sceneForm
         case .convertKeyboardLayout:
             note("With nothing selected, the word before the caret is used. “dkssud” becomes “안녕” and back, then the input source switches to the one you meant. Needs Accessibility permission.")
-        case .toggleMeetingRecording:
-            note("Records your microphone and other apps' sound to Documents/AOM Meetings, then writes a transcript on this Mac. Tell the people in the meeting that you are recording.")
         case .toggleDoNotDisturb:
             TextField("Shortcut name (empty = “Toggle Focus”)", text: string(\.shortcutName, default: "")).textFieldStyle(.roundedBorder)
             note("macOS has no public Focus switch, so create a Shortcut with one “Set Focus” action and enter its name.")

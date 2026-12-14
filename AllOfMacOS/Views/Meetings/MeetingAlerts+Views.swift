@@ -5,7 +5,6 @@ import SwiftUI
 struct MeetingAlertView: View {
     let event: PaletteSchedule.Event
     let join: (() -> Void)?
-    var record: (() -> Void)? = nil
     let snooze: () -> Void
     let dismiss: () -> Void
 
@@ -28,10 +27,6 @@ struct MeetingAlertView: View {
                     if let join {
                         Button("Join", action: join).keyboardShortcut(.defaultAction).controlSize(.large)
                     }
-                    if let record {
-                        Button(join == nil ? "Record" : "Join and Record", action: record).controlSize(.large)
-                            .help("Record the mic and the call, then transcribe on this Mac")
-                    }
                     Button("Remind in 1 Minute", action: snooze).controlSize(.large)
                     Button("Dismiss", action: dismiss).keyboardShortcut(.cancelAction).controlSize(.large)
                 }
@@ -49,33 +44,5 @@ struct MeetingAlertView: View {
         let range = "\(PaletteSchedule.clock(event.start))–\(PaletteSchedule.clock(event.end))"
         if seconds > 0 { return "Starts in \(seconds / 60):\(String(format: "%02d", seconds % 60)) · \(range)" }
         return "Started · \(range)"
-    }
-}
-
-struct MeetingRecordOfferView: View {
-    let title: String
-    let record: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "waveform.badge.mic").font(.title2).foregroundStyle(AOMColor.recording)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Record “\(title)”?").font(AOMFont.section).lineLimit(1)
-                Text("Mic on during this meeting. Transcripts stay on this Mac.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
-            }
-            VStack(spacing: 4) {
-                Button("Record", action: record).keyboardShortcut(.defaultAction)
-                Button("Not Now", action: dismiss)
-            }
-            .controlSize(.small)
-        }
-        .padding(12)
-        .frame(width: 380)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Record \(title)?")
     }
 }

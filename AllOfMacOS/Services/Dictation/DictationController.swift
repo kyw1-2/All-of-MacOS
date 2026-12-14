@@ -174,7 +174,18 @@ final class DictationController: ObservableObject {
         let allowed = await AVCaptureDevice.requestAccess(for: .audio)
         if #available(macOS 26, *), allowed { return true }
         guard allowed else { return false }
-        return await MeetingRecorder.speechAuthorization()
+        return await Self.speechAuthorization()
+    }
+
+    static func speechAuthorization() async -> Bool {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return true
+        case .denied, .restricted: return false
+        default:
+            return await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+            }
+        }
     }
 
     @discardableResult
@@ -224,7 +235,7 @@ final class DictationController: ObservableObject {
                                                                               update: update, fail: failed) {
                     speech = analyzer
                 } else {
-                    guard await MeetingRecorder.speechAuthorization() else { throw DictationError.speech }
+                    guard await DictationController.speechAuthorization() else { throw DictationError.speech }
                     speech = try LegacyDictationSpeech(locale: locale, vocabulary: vocabulary, update: update, fail: failed)
                 }
                 guard self.id == id, !Task.isCancelled else { speech.cancel(); return }

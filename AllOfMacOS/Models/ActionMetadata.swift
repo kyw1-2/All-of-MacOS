@@ -524,8 +524,6 @@ extension ActionType {
                                      description: "Runs a saved scene: apps, window layout, audio, appearance and Focus.")
         case .convertKeyboardLayout: return ActionMetadata(category: .utilityActions, symbol: "character.textbox",
                                      description: "Retypes the selection or last word as if the other Korean/English source was on.")
-        case .toggleMeetingRecording: return ActionMetadata(category: .screenCapture, symbol: "waveform.badge.mic",
-                                     description: "Records the microphone and app audio to a file, then writes a transcript.")
         case .toggleWindowDimming: return ActionMetadata(category: .utilityActions, symbol: "circle.lefthalf.filled",
                                      description: "Dims everything behind the front window, or turns the dimming off.")
         case .toggleScreenDrawing: return ActionMetadata(category: .utilityActions, symbol: "pencil.tip",

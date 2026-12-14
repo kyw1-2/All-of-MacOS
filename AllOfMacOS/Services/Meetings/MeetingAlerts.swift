@@ -55,45 +55,12 @@ final class MeetingAlerts: NSObject {
         storeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.feedLoadedAt = nil; self?.feedStale = true; self?.tick() }
         }
-        // 7.22: a call app taking the microphone during a calendar meeting
-        // offers to record it (Granola). Nothing records without a click.
-        if MeetingRecordOffer.isEnabled {
-            let watcher = MicrophoneActivityWatcher { [weak self] active in
-                MainActor.assumeIsolated {
-                    guard active, let self, MeetingRecorder.shared.phase == .idle,
-                          let event = Self.happening(self.feed, now: Date()) else { return }
-                    if MeetingAutoRecord.isEnabled {
-                        // 7.23: asked for in Settings › Capture; once per meeting, the red dot shows it.
-                        MeetingRecordOffer.shared.autoStart(event)
-                    } else {
-                        MeetingRecordOffer.shared.offer(event)
-                    }
-                }
-            }
-            microphoneWatcher = watcher
-            watcher.start()
-        }
         tick()
-    }
-
-    private var microphoneWatcher: MicrophoneActivityWatcher?
-
-    /// The timed event under way now (from 5 minutes before its start).
-    nonisolated static func happening(_ events: [PaletteSchedule.Event], now: Date) -> PaletteSchedule.Event? {
-        events.filter { !$0.isAllDay && $0.start.addingTimeInterval(-300) <= now && $0.end > now }.min { $0.start < $1.start }
-    }
-
-    /// 7.23: applies a changed meeting setting (the microphone watcher) when on.
-    func restartIfRunning() {
-        guard timer != nil else { return }
-        stop()
-        start()
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
-        microphoneWatcher?.stop(); microphoneWatcher = nil
         if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
         storeObserver = nil
         feed = []
@@ -196,7 +163,6 @@ final class MeetingAlerts: NSObject {
             refreshFeed(now: now)
             alerted = alerted.filter { !Self.isStale($0, now: now) }
             snoozed = snoozed.filter { !Self.isStale($0.key, now: now) }
-            MeetingRecordOffer.shared.prune(now: now)
         }
         let next = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
         updateStatus(next.map { Self.countdown($0, now: now) })
@@ -270,11 +236,6 @@ final class MeetingAlerts: NSObject {
             let view = MeetingAlertView(event: event, join: event.meetingLink == nil ? nil : { [weak self] in
                 if let link = event.meetingLink { NSWorkspace.shared.open(link) }
                 self?.closeAndContinue()
-            }, record: MeetingRecorder.shared.phase != .idle ? nil : { [weak self] in
-                // 7.22: Granola's flow — join (when there is a link) and record.
-                if let link = event.meetingLink { NSWorkspace.shared.open(link) }
-                MeetingRecorder.shared.start(title: event.title)
-                self?.closeAndContinue()
             }, snooze: { [weak self] in
                 self?.snoozed[Self.key(event)] = Date().addingTimeInterval(60)
                 self?.closeAndContinue()
@@ -303,63 +264,3 @@ final class MeetingAlertPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-
-/// 7.22: a small panel at the top of the pointer's screen — "Record
-/// “Weekly sync”?" with Record and Not Now — shown once per meeting when
-/// the microphone turns on during it, gone after 20 seconds.
-@MainActor
-final class MeetingRecordOffer {
-    static let shared = MeetingRecordOffer()
-    nonisolated static let defaultsKey = "AOMMeetingRecordOffer"
-    nonisolated static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
-    }
-
-    private var panel: NSPanel?
-    private var offered: Set<String> = []
-
-    func prune(now: Date) { offered = offered.filter { !MeetingAlerts.isStale($0, now: now) } }
-
-    func offer(_ event: PaletteSchedule.Event) {
-        let key = MeetingAlerts.key(event)
-        guard !offered.contains(key), panel == nil else { return }
-        offered.insert(key)
-        let panel = MeetingAlertPanel(contentRect: CGRect(x: 0, y: 0, width: 360, height: 84),
-                                      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let view = MeetingRecordOfferView(title: event.title, record: { [weak self] in
-            MeetingRecorder.shared.start(title: event.title)
-            self?.close()
-        }, dismiss: { [weak self] in self?.close() })
-        let host = NSHostingView(rootView: view)
-        panel.contentView = host
-        let size = host.fittingSize
-        let screen = NSScreen.underPointer
-        let visible = screen?.visibleFrame ?? .zero
-        panel.setFrame(CGRect(x: visible.maxX - size.width - 16, y: visible.maxY - size.height - 12,
-                              width: size.width, height: size.height), display: true)
-        panel.orderFrontRegardless()
-        self.panel = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self, weak panel] in
-            if let panel, self?.panel === panel { self?.close() }
-        }
-    }
-
-    func autoStart(_ event: PaletteSchedule.Event) {
-        let key = MeetingAlerts.key(event)
-        guard !offered.contains(key) else { return }
-        offered.insert(key)
-        MeetingRecorder.shared.start(title: event.title)
-        GestureHUD.shared.show(title: "Recording “\(event.title)”", detail: "Click the red dot in the menu bar to stop")
-    }
-
-    private func close() {
-        panel?.orderOut(nil)
-        panel = nil
-    }
-}

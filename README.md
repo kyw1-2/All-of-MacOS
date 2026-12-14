@@ -21,7 +21,7 @@
 | **Quick Entry** | Non-activating floating capture for Notes, Reminders & natural-language events | `⌃⌥N` |
 | **Automation & Workflows** | Trackpad, keyboard, mouse, drawing, MIDI, watchers, UI/image actions, scripts | `⌘2` |
 | **Window Tiling & Scenes** | Title-bar gestures, Drag-to-Snap zones, starter sets, pinning, switcher, Scenes | `⌘3` / `⌃⇥` |
-| **Capture, Studio & Meetings** | Screenshots, scrolling, OCR, ruler, MP4/GIF studio, annotation, meeting notes | `⌘4` / `⇧⌘3–7` |
+| **Capture & Studio** | Screenshots, scrolling, OCR, ruler, MP4/GIF studio, annotation | `⌘4` / `⇧⌘3–7` |
 | **Clipboard History** | AES-GCM encrypted history, pinboards, secrets masking, `~` semantic search, diff | `⌘5` / `⇧⌘V` |
 | **Audio & Headphone EQ** | Per-app volume (`0–400%`), balance, 10-band EQ + AutoEQ, AUv2, HomePod health | `⌘6` |
 | **System Tools** | Toggles, DDC display, Battery limit, Uninstaller, Storage Map, Network, Brew, VPN | `⌘7` |
@@ -82,11 +82,10 @@
 
 ---
 
-## 4. Screen Capture, Recording Studio, Annotation & Meeting Notes (`⌘4`)
+## 4. Screen Capture, Recording Studio & Annotation (`⌘4`)
 
 - **Capture Modes**: Slim adaptive toolbar for **All-In-One**, **Area** (`⇧⌘4`), **Window** (`⇧⌘5`), **Full Screen** (`⇧⌘3`), **Scrolling Capture** (`⌥⇧⌘S`), **Record Screen** (`⌥⇧⌘R`), plus Self-Timer, **OCR Text Capture (`⇧⌘2`)**, QR recognition, **Screen Ruler (`⇧⌘7`)**, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`) with thumbnail/list views and hover Quick Access curtain.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
-- **Bot-Free Meeting Recorder**: Captures microphone + system call audio to `Documents/AOM Meetings/meeting.m4a`, transcribes locally with Me / Others separation, summarizes action items when Apple Intelligence is active, and integrates with menu bar calendar alerts (**Join and Record**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
 
 ![Capture Studio](docs/images/capture.png)
