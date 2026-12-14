@@ -52,6 +52,7 @@ final class TextCaptureController {
                  allowsAdditive: Bool = true) async throws -> Outcome? {
         let options = TextRecognitionOptions.fromSettings(settings, keepsLineBreaks: keepsLineBreaks)
         let started = Date()
+        let clipboardBefore = pasteboard.changeCount
         let readsBarcodes = settings.readsBarcodes
         async let codes: [String] = readsBarcodes
             ? ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload) : []
@@ -64,6 +65,7 @@ final class TextCaptureController {
             GestureHUD.shared.show(title: "No Text Detected", detail: "The selection contained no recognizable text.")
             return nil
         }
+        guard clipboardUnchanged(since: clipboardBefore) else { return nil }
         let existing = pasteboard.string(forType: .string)
         let clip = Self.clipboardText(for: output, existing: existing,
                                       additive: allowsAdditive && settings.additiveClipboard)
@@ -81,6 +83,15 @@ final class TextCaptureController {
         CaptureCoordinator.textLog.info("deliver links+sound=\(Int(linked.timeIntervalSince(copied) * 1000), privacy: .public)ms hud=\(Int(Date().timeIntervalSince(linked) * 1000), privacy: .public)ms")
         if settings.speaksResult { TextCaptureSpeech.shared.speak(output, languageCode: result.detectedLanguage) }
         return outcome
+    }
+
+    /// 7.61 (line audit W21): whether nothing was copied while the image was
+    /// read. If something was, it stays on the clipboard — the result
+    /// neither replaces it nor adds to it — and the HUD says so.
+    private func clipboardUnchanged(since changeCount: Int) -> Bool {
+        guard pasteboard.changeCount != changeCount else { return true }
+        GestureHUD.shared.show(title: "Not Copied", detail: "You copied something else while AOM was reading. Capture again to copy the text.")
+        return false
     }
 
     private func present(_ outcome: Outcome, result: TextRecognitionResult, anchor: CGRect?) {
@@ -107,12 +118,14 @@ final class TextCaptureController {
     /// "Read QR / Barcode": copies every payload, one per line.
     @discardableResult
     func deliverBarcodes(image: CGImage, anchor: CGRect? = nil) async -> [String] {
+        let clipboardBefore = pasteboard.changeCount
         let codes = ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload)
         guard !codes.isEmpty else {
             if settings.playsSound { AOMSystemSound.play("Funk") }
             GestureHUD.shared.show(title: "No QR/Bar Code Detected", detail: "Try a larger selection.")
             return []
         }
+        guard clipboardUnchanged(since: clipboardBefore) else { return [] }
         let text = codes.joined(separator: "\n")
         let clip = Self.clipboardText(for: text, existing: pasteboard.string(forType: .string),
                                       additive: settings.additiveClipboard)
