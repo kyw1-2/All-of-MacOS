@@ -143,6 +143,13 @@ final class ItemLinks: ObservableObject {
         AOMFileToolsLauncher.linkedItems()
     }
 
+    /// Opens the Linked Items window for a file (a Files row's menu).
+    func showRelated(toFile url: URL) {
+        related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
+        relatedTitle = url.lastPathComponent
+        AOMFileToolsLauncher.linkedItems()
+    }
+
     /// Opens the Linked Items window for the item in front.
     func showRelatedToCurrentItem() {
         Task {

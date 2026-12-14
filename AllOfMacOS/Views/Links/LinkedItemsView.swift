@@ -100,6 +100,42 @@ struct LinkedItemsView: View {
     }
 }
 
+/// 7.63 (Ghidra report §2 #10, Hookmark's Related): what a file is linked
+/// to, in a Files row — a link mark beside its name, kept current as links
+/// change, and a Linked Items menu in its context menu. Nothing when it has
+/// no links. Matched by path only (rows redraw often); the window behind
+/// "All Linked Items…" also finds a moved file's links through its bookmark.
+struct LinkedItemsMark: View {
+    let url: URL
+    @ObservedObject private var links = ItemLinks.shared
+
+    var body: some View {
+        let count = ItemLinks.related(to: url, in: links.library).count
+        if count > 0 {
+            Image(systemName: "link")
+                .font(AOMFont.caption)
+                .foregroundStyle(AOMColor.textSecondary)
+                .help("Linked to \(count) item\(count == 1 ? "" : "s")")
+                .accessibilityLabel("Linked to \(count) item\(count == 1 ? "" : "s")")
+        }
+    }
+}
+
+enum LinkedItemsRow {
+    @MainActor @ViewBuilder static func menu(for url: URL) -> some View {
+        let linked = ItemLinks.related(to: url, in: ItemLinks.shared.library)
+        if !linked.isEmpty {
+            Menu("Linked Items") {
+                ForEach(linked) { item in
+                    Button { ItemLinks.shared.open(item) } label: { Label(item.title, systemImage: LinkedItemsView.symbol(item)) }
+                }
+                Divider()
+                Button("All Linked Items…") { ItemLinks.shared.showRelated(toFile: url) }
+            }
+        }
+    }
+}
+
 extension AOMFileToolsLauncher {
     static func linkedItems() {
         AOMToolWindows.shared.show("linked-items", title: "Linked Items", size: NSSize(width: 520, height: 420),

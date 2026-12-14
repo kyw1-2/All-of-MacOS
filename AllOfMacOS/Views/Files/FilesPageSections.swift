@@ -63,6 +63,7 @@ struct FilesFavoriteRow: View {
         Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: path)]) }
             .disabled(!exists || FilesPageSamples.enabled)
         Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
+        LinkedItemsRow.menu(for: URL(fileURLWithPath: path))
         Divider()
         Button("Move Up") { move(index - 1) }.disabled(index == 0)
         Button("Move Down") { move(index + 1) }.disabled(index >= count - 1)
@@ -676,6 +677,7 @@ struct FilesRecentRow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x2)
+            LinkedItemsMark(url: file.url)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)
@@ -688,6 +690,7 @@ struct FilesRecentRow: View {
         Button("Show in Finder") { FilesFileActions.reveal([file.url]) }
         Button("Copy") { FilesFileActions.copyFiles([file.url]) }
         Button("Copy Path") { FilesFileActions.copyPaths([file.url]) }
+        LinkedItemsRow.menu(for: file.url)
         Divider()
         Button("Move to Trash", role: .destructive, action: trash)
     }
