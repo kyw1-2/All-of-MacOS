@@ -274,11 +274,16 @@ enum TextSelectionReader {
     /// Replaces the selected text through Accessibility. True only when the
     /// app took it: some apps report success and change nothing, so the
     /// selection is read back.
-    static func setSelectedText(_ text: String, in handle: TextSelectionElement, replacing original: String) -> Bool {
-        guard insertText(text, in: handle) else { return false }
-        guard text != original else { return true }
+    enum Replacement { case replaced, selectionChanged, rejected }
+
+    /// 7.61 (line audit W17): writes only over the selection the action was
+    /// made for. One that changed since is reported, so the caller doesn't
+    /// paste over the new one either; `rejected` is the app refusing the write.
+    static func setSelectedText(_ text: String, in handle: TextSelectionElement, replacing original: String) -> Replacement {
+        guard string(handle.element, kAXSelectedTextAttribute) == original else { return .selectionChanged }
+        guard insertText(text, in: handle) else { return .rejected }
         // Still selected and unchanged: the app ignored the write.
-        return string(handle.element, kAXSelectedTextAttribute) != original
+        return text == original || string(handle.element, kAXSelectedTextAttribute) != original ? .replaced : .rejected
     }
 
     /// For insertion at a caret, the selection can be empty before and

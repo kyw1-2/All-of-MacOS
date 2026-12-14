@@ -178,10 +178,15 @@ enum TextActionPerformer {
         guard selection.editability == .editable, let element = selection.element else { paste(); return }
         let original = selection.text
         TextSelectionReader.queue.async {
-            let ok = TextSelectionReader.setSelectedText(text, in: element, replacing: original)
+            let result = TextSelectionReader.setSelectedText(text, in: element, replacing: original)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if ok { completion(.done) } else { paste() }
+                    switch result {
+                    case .replaced: completion(.done)
+                    case .rejected: paste()
+                    case .selectionChanged:
+                        completion(.failed(title: "Could Not Replace the Text", detail: "The selection changed. Select the text again."))
+                    }
                 }
             }
         }
@@ -200,8 +205,17 @@ enum TextActionPerformer {
                   TextActionPasteboard.copy(selection.text) else { completion(failed); return }
             let original = selection.text
             TextSelectionReader.queue.async {
-                let ok = TextSelectionReader.setSelectedText("", in: element, replacing: original)
-                DispatchQueue.main.async { MainActor.assumeIsolated { completion(ok ? .done : failed) } }
+                let result = TextSelectionReader.setSelectedText("", in: element, replacing: original)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        switch result {
+                        case .replaced: completion(.done)
+                        case .rejected: completion(failed)
+                        case .selectionChanged:
+                            completion(.failed(title: "Copied, Not Cut", detail: "The selection changed before AOM could remove it."))
+                        }
+                    }
+                }
             }
         }
     }
