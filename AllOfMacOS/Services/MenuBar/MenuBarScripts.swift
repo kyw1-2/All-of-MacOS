@@ -63,7 +63,7 @@ struct MenuBarScriptOutput: Equatable {
     }
 }
 
-/// 7.61 (SwiftBar and xbar, from the Oracle review of 39 reference apps): a
+/// 7.61 (SwiftBar and xbar, from the Oracle review of 40 reference apps): a
 /// script in the Menu Bar Scripts folder becomes a menu bar item. It is named
 /// as their plugins are — `cpu.10s.sh` runs every ten seconds (ms, s, m, h,
 /// d), `notes.sh` when it loads and on Refresh — so theirs run here. Nothing

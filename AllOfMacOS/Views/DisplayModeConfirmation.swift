@@ -2,7 +2,7 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// 7.61 (Oracle UI/UX spec F6; macOS and BetterDisplay ask the same): a
+/// 7.61 (Oracle UI/UX spec F6, after BetterDisplay's 15-second revert): a
 /// resolution, refresh rate or HiDPI change waits to be kept and goes back by
 /// itself after 15 seconds. A mode the display can't show leaves it dark, and
 /// no menu can be reached to undo it — but the countdown runs, and ⎋ reverts
