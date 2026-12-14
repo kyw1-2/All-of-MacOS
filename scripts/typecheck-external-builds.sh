@@ -42,6 +42,7 @@ check "hardware helper" -swift-version 5 -D AOM_HELPER \
 annotation=("$root"/AOMCore/Models/Annotation*.swift
             "$root"/AOMCore/Models/AnnotationDocument/*.swift
             "$root/AOMCore/Services/Core/AOMPathPolicy.swift"
+            "$root/AOMCore/Services/Core/AOMRawValueID.swift"
             "$root/AOMCore/Services/AnnotationProject.swift")
 check "annotation preview extension" -parse-as-library -application-extension -module-name AOMAnnotationPreview \
     "$root/Extensions/AnnotationPreview/PreviewViewController.swift" "${annotation[@]}"

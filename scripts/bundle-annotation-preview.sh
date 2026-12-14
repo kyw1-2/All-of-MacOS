@@ -11,6 +11,7 @@ xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _N
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
   "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
+  "$root/AOMCore/Services/Core/AOMRawValueID.swift" \
   "$root/AOMCore/Services/AnnotationProject.swift" \
   -framework Quartz -o "$preview/MacOS/AOMAnnotationPreview"
 cp "$root/Extensions/AnnotationPreview/Info.plist" "$preview/Info.plist"
@@ -23,6 +24,7 @@ xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _N
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
   "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
+  "$root/AOMCore/Services/Core/AOMRawValueID.swift" \
   "$root/AOMCore/Services/AnnotationProject.swift" \
   -framework QuickLookThumbnailing -o "$thumbnail/MacOS/AOMAnnotationThumbnail"
 cp "$root/Extensions/AnnotationThumbnail/Info.plist" "$thumbnail/Info.plist"
