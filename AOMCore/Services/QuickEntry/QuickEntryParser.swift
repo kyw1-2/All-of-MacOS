@@ -27,7 +27,6 @@ public enum QuickEntryParser {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 3, trimmed.count <= maximumLength, !trimmed.contains("\n") else { return nil }
         var text = " " + trimmed + " "
-        var found = false
 
         /// Removes the first match of `pattern` and returns its groups ("" for
         /// a group that took no part).
@@ -41,7 +40,6 @@ public enum QuickEntryParser {
                 groups.append(r.location == NSNotFound ? "" : (Range(r, in: text).map { String(text[$0]) } ?? ""))
             }
             text.replaceSubrange(whole, with: " ")
-            found = true
             return groups
         }
 
@@ -78,7 +76,8 @@ public enum QuickEntryParser {
             }
         }
 
-        if let g = take(#"(오전|오후|아침|저녁|밤|새벽|낮)"#) {
+        // 7.61 (line audit W18): a whole word, so "밤하늘" or "아침밥" stays in the title.
+        if let g = take(#"(?<![가-힣])(오전|오후|아침|저녁|밤|새벽|낮)(?=에?(?:\s|$|\d))"#) {
             meridiem = ["오전", "아침", "새벽"].contains(g[0]) ? .am : .pm
             if g[0] == "낮" { meridiem = .pm }
             midnightWord = g[0] == "밤"
@@ -97,7 +96,8 @@ public enum QuickEntryParser {
             hour = Int(g[0]); koreanHour = true
         }
 
-        guard found else { return nil }
+        // A time of day on its own ("저녁 장보기") is not a date or a time.
+        guard monthDay != nil || dayOffset != nil || weekday != nil || hour != nil else { return nil }
         if let h = hour, !(0...23).contains(h) || !(0...59).contains(minute) { return nil }
         // 7.27: "오전 15시" or "3 pm" past 12 is not a time ("오후" only
         // takes 1–12); it used to pass as 15:00.
