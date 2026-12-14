@@ -443,7 +443,20 @@ struct TriggerAction: Identifiable, Codable, Hashable {
             actionType = type
         } else {
             actionType = .showHUD
-            parameters.hudText = "“\(raw)” is no longer in All of MacOS"
+            parameters.hudText = "“\(raw)” \(Self.removedSuffix)"
+        }
+    }
+
+    private static let removedSuffix = "is no longer in All of MacOS"
+
+    /// 7.65.1 (7.65 review): how many of `actions`, the blocks inside them
+    /// included, were kept as a HUD because their feature was removed —
+    /// an import says so instead of changing them without a word.
+    static func removedCount(in actions: [TriggerAction]) -> Int {
+        actions.reduce(0) { total, action in
+            let removed = action.actionType == .showHUD && action.parameters.hudText?.hasSuffix(removedSuffix) == true
+            return total + (removed ? 1 : 0) + removedCount(in: action.parameters.children ?? [])
+                + removedCount(in: action.parameters.elseChildren ?? [])
         }
     }
 }

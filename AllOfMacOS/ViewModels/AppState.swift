@@ -601,8 +601,12 @@ class AppState: ObservableObject {
         guard let kept = replaceCurrentPreset(with: preset, reason: "before-import", rollingBackup: true, failure: failure) else {
             return false
         }
+        let removed = preset.triggers.reduce(0) { $0 + TriggerAction.removedCount(in: $1.actions) }
+        let note = removed == 0 ? "" : "\n\n\(removed) action\(removed == 1 ? " uses a feature" : "s use features") "
+            + "All of MacOS no longer has. Each is kept as a notice that names it; change or remove it in Automations."
         presetOperationReporter("Preset Imported",
-                                "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent).", .success)
+                                "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent)." + note,
+                                removed == 0 ? .success : .actionNeeded)
         return true
     }
 

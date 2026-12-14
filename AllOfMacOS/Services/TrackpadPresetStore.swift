@@ -186,7 +186,11 @@ final class TrackpadPresetStore {
                 var trigger = try decoder.decode(Trigger.self, from: template)
                 let actions = try ordered(record.value(forKey: "actions") as? Set<NSManagedObject> ?? [])
                 trigger.actions = try actions.map { _, row in
-                    guard let kind = row.value(forKey: "kind") as? String, let type = ActionType(rawValue: kind),
+                    // 7.65.1 (7.65 review): the kind stays a string here, so an
+                    // action whose feature was removed reaches TriggerAction's
+                    // decoder, which keeps it as a HUD naming it, instead of
+                    // failing the whole committed preset.
+                    guard let kind = row.value(forKey: "kind") as? String,
                           let parameters = row.value(forKey: "parameters") as? Data,
                           let id = row.value(forKey: "id") as? UUID,
                           let enabled = row.value(forKey: "enabled") as? Bool else { throw PresetCodec.Failure.incompleteDecode }
@@ -199,7 +203,7 @@ final class TrackpadPresetStore {
                         params.shortcutModifiers = rawModifiers.isEmpty ? nil : UInt(rawModifiers)
                     }
                     // Decode through the public Codable representation to preserve immutable IDs.
-                    let payload: [String: Any] = ["id": id.uuidString, "actionType": type.rawValue,
+                    let payload: [String: Any] = ["id": id.uuidString, "actionType": kind,
                         "isEnabled": enabled, "parameters": try JSONSerialization.jsonObject(with: JSONEncoder().encode(params))]
                     return try decoder.decode(TriggerAction.self, from: JSONSerialization.data(withJSONObject: payload))
                 }
