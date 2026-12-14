@@ -8,13 +8,7 @@ import XCTest
 /// sample, guide text contrast, Workspace's resume row, the snapshot frame
 /// contract and the signed release's early check.
 @MainActor
-final class AOM738Tests: XCTestCase {
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM738Tests: XCTestCase, AOMSourceReading {
     // MARK: Files — one VoiceOver stop per recent file
 
     func testRecentFileRowsAreOneVoiceOverElementAgain() throws {

@@ -9,13 +9,7 @@ import XCTest
 /// apart, one stall counted once however many apps reported it, marks that
 /// allow for a receiver's latency and a reaction, and stable-mode proposals
 /// that are recorded and never applied. Replays that evening's five gaps.
-final class AOM738HomePodTests: XCTestCase {
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-    }
-
+final class AOM738HomePodTests: XCTestCase, AOMSourceReading {
     /// 21:00 KST on 2026-12-03.
     private let nine = Date(timeIntervalSince1970: 1_796_299_200)
     private func at(_ seconds: TimeInterval) -> Date { nine.addingTimeInterval(seconds) }
