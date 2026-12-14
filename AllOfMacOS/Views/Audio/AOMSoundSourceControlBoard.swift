@@ -81,14 +81,20 @@ struct AOMOverdriveSlider: View {
         .aomFocusRing(sliderFocused, radius: AOMRadius.control)
         .onMoveCommand { direction in
             switch direction {
-            case .left, .down: value = AOMVolumeScale.clamped(AOMVolumeScale.clamped(value) - 0.01)
-            case .right, .up: value = AOMVolumeScale.clamped(AOMVolumeScale.clamped(value) + 0.01)
+            case .left, .down: value = AOMVolumeScale.stepped(value, up: false)
+            case .right, .up: value = AOMVolumeScale.stepped(value, up: true)
             default: break
             }
         }
-        .accessibilityRepresentation {
-            Slider(value: $value, in: 0...4, step: 0.01) { Text("Volume") }
-                .accessibilityValue(Text("\(Int((AOMVolumeScale.clamped(value) * 100).rounded()))%"))
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue(Text("\(Int((AOMVolumeScale.clamped(value) * 100).rounded()))%"))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = AOMVolumeScale.stepped(value, up: true)
+            case .decrement: value = AOMVolumeScale.stepped(value, up: false)
+            @unknown default: break
+            }
         }
     }
 }
@@ -96,6 +102,15 @@ struct AOMOverdriveSlider: View {
 enum AOMVolumeScale {
     static func clamped(_ value: Double) -> Double {
         value.isFinite ? max(0, min(4, value)) : 0
+    }
+
+    /// 7.61 (line audit W15): one arrow-key or VoiceOver step — 1 % up to
+    /// 100 %, then the 5 % steps Volume Overdrive keeps. A 1 % step past
+    /// 100 % was stored as 100 % again, so the keys never got above it.
+    static func stepped(_ value: Double, up: Bool) -> Double {
+        let v = clamped(value)
+        guard up ? v >= 1 : v > 1 else { return clamped(v + (up ? 0.01 : -0.01)) }
+        return clamped((v * 20).rounded(up ? .down : .up) / 20 + (up ? 0.05 : -0.05))
     }
 
     /// 0~100%가 트랙의 60%, 100~400% 오버드라이브가 우측 40%를 차지하는 비선형 매핑
