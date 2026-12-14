@@ -12,6 +12,13 @@ struct PaletteLinkRouterSettingsView: View {
     @State private var testURL = ""
     @State private var testResult = ""
     @State private var profiles: [String: [BrowserProfileLauncher.Profile]] = [:]
+    /// Apps open now, for a rule's From menu.
+    @State private var sourceApps: [SourceApp] = []
+
+    private struct SourceApp: Identifiable {
+        let name: String
+        let id: String
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -39,7 +46,7 @@ struct PaletteLinkRouterSettingsView: View {
             if let message {
                 AOMNotice(.error, message)
             }
-            AOMSection("Rules", footer: "The first rule that matches wins. Hold ⌥ while clicking a link to choose a browser.") {
+            AOMSection("Rules", footer: "The first rule that matches wins. A rule from one app with no pattern takes every link from that app. Hold ⌥ while clicking a link to choose a browser.") {
                 AOMToggleRow("Route links by these rules", symbol: "arrow.triangle.branch", isOn: $settings.isEnabled)
                 ForEach($settings.rules) { $rule in
                     AOMConditionRow(canRemove: true, addLabel: "Add Rule", removeLabel: "Remove Rule",
@@ -102,6 +109,10 @@ struct PaletteLinkRouterSettingsView: View {
         }
         .onAppear {
             browsers = PaletteLinkRouting.installedBrowsers()
+            sourceApps = NSWorkspace.shared.runningApplications
+                .filter { $0.activationPolicy == .regular && !AOMApp.isOwn($0.bundleIdentifier ?? "") }
+                .compactMap { app in app.bundleIdentifier.map { SourceApp(name: app.localizedName ?? $0, id: $0) } }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             isDefault = PaletteLinkRouter.shared.isDefaultBrowser
         }
         .onChange(of: settings) { _, value in value.save() }
@@ -131,6 +142,15 @@ struct PaletteLinkRouterSettingsView: View {
     private func ruleDestination(_ rule: Binding<PaletteLinkRule>) -> some View {
         let options = profiles[rule.wrappedValue.browserBundleID] ?? []
         return HStack {
+            // 7.63 (Choosy's source-app rules): links opened from one app only.
+            Picker("From", selection: rule.sourceBundleID) {
+                Text("Any App").tag(nil as String?)
+                ForEach(sourceApps) { Text($0.name).tag(Optional($0.id)) }
+                if let id = rule.wrappedValue.sourceBundleID, !sourceApps.contains(where: { $0.id == id }) {
+                    Text(id).tag(Optional(id))
+                }
+            }
+            .fixedSize()
             Picker("Destination", selection: Binding(get: { rule.wrappedValue.appBundleID != nil }, set: {
                 rule.wrappedValue.appBundleID = $0 ? "" : nil
             })) {

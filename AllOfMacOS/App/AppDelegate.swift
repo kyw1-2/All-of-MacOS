@@ -420,9 +420,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // to a browser and never back to AOM.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !PresetManager.isUIPreview else { return }
+        // 7.63: the app that asked to open them (the Apple event's sender),
+        // for link rules limited to one app.
+        let source = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))
+            .flatMap { NSRunningApplication(processIdentifier: $0.int32Value)?.bundleIdentifier }
         for link in urls.prefix(8) {
             if let scheme = link.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                Task { @MainActor in PaletteLinkRouter.shared.route(link) }
+                Task { @MainActor in PaletteLinkRouter.shared.route(link, from: source) }
                 continue
             }
             if let request = AOMSharedImages.parse(link) {

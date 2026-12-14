@@ -25,6 +25,10 @@ struct PaletteLinkRule: Codable, Equatable, Identifiable {
     var profileID: String?
     var appBundleID: String?
     var urlTemplate: String?
+    /// 7.63 (Ghidra report §2 #3, Choosy's source-app rules): only links
+    /// opened from this app. With no pattern the rule takes every link from
+    /// it ("Slack's links open in the work browser").
+    var sourceBundleID: String?
 
     func appURL(for url: URL) -> URL? {
         guard let urlTemplate, !urlTemplate.isEmpty else { return url }
@@ -36,9 +40,12 @@ struct PaletteLinkRule: Codable, Equatable, Identifiable {
         return target
     }
 
-    func matches(_ url: URL) -> Bool {
+    func matches(_ url: URL, from source: String? = nil) -> Bool {
+        guard isEnabled else { return false }
+        let fromApp = !(sourceBundleID ?? "").isEmpty
+        if fromApp, sourceBundleID != source { return false }
         let needle = pattern.trimmingCharacters(in: .whitespaces).lowercased()
-        guard isEnabled, !needle.isEmpty else { return false }
+        guard !needle.isEmpty else { return fromApp }
         let host = url.host?.lowercased() ?? ""
         let whole = url.absoluteString.lowercased()
         switch match {
@@ -158,12 +165,12 @@ enum PaletteLinkRouting {
         var isApp = false
     }
 
-    static func destination(for url: URL, settings: PaletteLinkRouterSettings, ownBundleID: String?,
+    static func destination(for url: URL, settings: PaletteLinkRouterSettings, source: String? = nil, ownBundleID: String?,
                             isInstalled: (String) -> Bool) -> Destination {
         func available(_ id: String) -> Bool {
             id != ownBundleID && !AOMApp.isOwn(id) && isInstalled(id)
         }
-        if settings.isEnabled, let rule = settings.rules.first(where: { $0.matches(url) }) {
+        if settings.isEnabled, let rule = settings.rules.first(where: { $0.matches(url, from: source) }) {
             if let app = rule.appBundleID, available(app), let target = rule.appURL(for: url) {
                 return Destination(bundleID: app, url: target, isApp: true)
             }
@@ -248,26 +255,27 @@ final class PaletteLinkRouter {
     }
 
     /// AppDelegate hands every http and https URL it is asked to open here.
-    func route(_ url: URL, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+    /// `source`: the bundle ID of the app that opened the link, if known.
+    func route(_ url: URL, from source: String? = nil, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
         let settings = self.settings
         let domains = settings.shortLinkDomains ?? []
         if PaletteShortLinks.shouldResolve(url, domains: domains) {
             Task {
                 let resolved = await PaletteShortLinks.resolve(url, domains: domains)
-                deliver(resolved, settings: settings, modifiers: modifiers)
+                deliver(resolved, source: source, settings: settings, modifiers: modifiers)
             }
         } else {
-            deliver(url, settings: settings, modifiers: modifiers)
+            deliver(url, source: source, settings: settings, modifiers: modifiers)
         }
     }
 
-    private func deliver(_ url: URL, settings: PaletteLinkRouterSettings, modifiers: NSEvent.ModifierFlags) {
+    private func deliver(_ url: URL, source: String?, settings: PaletteLinkRouterSettings, modifiers: NSEvent.ModifierFlags) {
         let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(url, parameters: settings.trackingParameters) : url
         if modifiers.contains(.option) {
             showPicker(for: cleaned)
             return
         }
-        let target = Self.destination(for: cleaned, settings: settings)
+        let target = Self.destination(for: cleaned, settings: settings, source: source)
         if target.isApp, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.bundleID) {
             NSWorkspace.shared.open([target.url], withApplicationAt: app, configuration: .init()) { _, error in
                 if error != nil { Task { @MainActor in self.open(cleaned, in: settings.fallbackBrowserBundleID) } }
@@ -278,8 +286,8 @@ final class PaletteLinkRouter {
         }
     }
 
-    static func destination(for url: URL, settings: PaletteLinkRouterSettings) -> PaletteLinkRouting.Destination {
-        PaletteLinkRouting.destination(for: url, settings: settings, ownBundleID: Bundle.main.bundleIdentifier) {
+    static func destination(for url: URL, settings: PaletteLinkRouterSettings, source: String? = nil) -> PaletteLinkRouting.Destination {
+        PaletteLinkRouting.destination(for: url, settings: settings, source: source, ownBundleID: Bundle.main.bundleIdentifier) {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
         }
     }
