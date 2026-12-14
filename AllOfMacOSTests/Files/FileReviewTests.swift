@@ -190,9 +190,6 @@ final class AOM76Tests: XCTestCase {
         XCTAssertNil(AOMMenuShelfPolicy.resolve(twins[1], in: live + [.init(identifier: "status", title: "C")]), "a third twin: no guess")
         XCTAssertEqual(AOMMenuShelfPolicy.resolve(after, in: [.init(identifier: "", title: "20°C"), .init(identifier: "", title: "x")]), 0)
         XCTAssertNil(AOMMenuShelfPolicy.resolve(after, in: [.init(identifier: "", title: "20°C")]), "the list changed length")
-        // Old pins move over only when they name one item.
-        let migrated = AOMMenuShelfPolicy.migratePins(["com.example.weather|0|18°C"], items: [before])
-        XCTAssertEqual(migrated, [before.pinKey])
     }
 
     func testMB05SpacingRollsBackBothKeys() {

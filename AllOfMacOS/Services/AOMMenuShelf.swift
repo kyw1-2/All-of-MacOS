@@ -78,11 +78,6 @@ struct AOMMenuShelfItem: Identifiable, Equatable {
     var pinKey: String {
         !axIdentifier.isEmpty && identifierIsUnique ? "\(ownerBundleID)|ax:\(axIdentifier)" : "\(ownerBundleID)|pos:\(ordinal)"
     }
-
-    /// The pre-7.6 id, to carry old pins over when it picks out one item.
-    var legacyID: String {
-        "\(ownerBundleID)|" + (axIdentifier.isEmpty ? "\(ordinal)|\(title)" : axIdentifier)
-    }
 }
 
 enum AOMMenuShelfPolicy {
@@ -99,19 +94,6 @@ enum AOMMenuShelfPolicy {
                 if lhs != .orderedSame { return lhs == .orderedAscending }
                 return $0.title.localizedStandardCompare($1.title) == .orderedAscending
             }
-    }
-
-    /// Pure (Codex MB01): old pin keys that name exactly one scanned item
-    /// become that item's pin key; the rest stay as they were.
-    static func migratePins(_ pinned: Set<String>, items: [AOMMenuShelfItem]) -> Set<String> {
-        let current = Set(items.map(\.pinKey))
-        var out = Set<String>()
-        for key in pinned {
-            if current.contains(key) || key.contains("|ax:") || key.contains("|pos:") { out.insert(key); continue }
-            let matches = items.filter { $0.legacyID == key }
-            if matches.count == 1 { out.insert(matches[0].pinKey) } else { out.insert(key) }
-        }
-        return out
     }
 
     /// One item read back just before it is pressed.
@@ -519,8 +501,6 @@ final class AOMMenuShelfController: ObservableObject {
                 self.appsLeft = result.appsLeft
                 self.loading = false
                 defer { self.finishPendingOpen() }
-                let migrated = AOMMenuShelfPolicy.migratePins(self.pinned, items: result.items)
-                if migrated != self.pinned { self.pinned = migrated }
                 if let notice = result.notice {
                     self.message = notice
                 } else if result.items.isEmpty {

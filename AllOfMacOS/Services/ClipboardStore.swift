@@ -1792,8 +1792,6 @@ final class ClipboardStore: ObservableObject {
                 .sorted { $0.lastCopiedAt > $1.lastCopiedAt }
             for index in merged.indices { merged[index].pinboardIDs.formIntersection(boardIDs) }
             entries = merged
-            // Anything not yet in the v3 layout is written in it once.
-            if !isolated && !v3Exists { pendingSave = true }
         case .failure(let error):
             handleStorageFailure(error)
         }

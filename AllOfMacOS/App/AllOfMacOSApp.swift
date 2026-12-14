@@ -97,11 +97,6 @@ public enum AOMLauncher {
                 return
             }
             instanceLease = lease
-            // Older builds did not take the lease, so also honor a running older copy.
-            if let other = NSRunningApplication.runningApplications(withBundleIdentifier: AOMApp.bundleID)
-                .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && $0.isFinishedLaunching }) {
-                other.activate(options: []); return
-            }
         } else { ActionExecutor.onActionExecuted = { _ in } }
         AllOfMacOSApp.main()
     }
