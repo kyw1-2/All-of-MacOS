@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.62.0
+        Item(version: "7.62.0", symbol: "wifi.exclamationmark", title: "Connection Errors Say Why",
+             detail: "Remote files and share uploads name the cause when a connection fails: offline, server not found, refused, the clock off, a refused key.",
+             module: .files, note: "Fixed"),
+        Item(version: "7.62.0", symbol: "rectangle.3.group", title: "Layouts Say When They Replace",
+             detail: "Saving windows under a name already in Saved Windows now reads Replace Saved Layout, and a removal that can't be stored keeps the layout.",
+             module: .tiling, note: "Fixed"),
+        Item(version: "7.62.0", symbol: "gauge.with.dots.needle.67percent", title: "Steadier Home and Faster Checks",
+             detail: "Home's Recent Activity stops flickering as runs arrive, a text comparison you moved on from stops, and a PDF that several folder rules read is opened once.",
+             note: "Improved"),
         // 7.61.0
         Item(version: "7.61.0", symbol: "terminal", title: "Your Scripts in the Menu Bar",
              detail: "Approve a script in Menu Bar › Scripts and what it prints becomes a menu bar item with its own menu. Most SwiftBar and xbar plugins run as they are.",
