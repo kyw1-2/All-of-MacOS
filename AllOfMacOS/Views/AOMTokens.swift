@@ -520,7 +520,7 @@ enum AOMModule: String, CaseIterable, Identifiable {
         case .automation: return .aomInk(0x7D71F0, 0xA29FFF, 0x6457C9, 0xBEBEFE)    // periwinkle
         case .tiling: return .aomInk(0x038EAA, 0x02B9DC, 0x067288, 0x62D2F0)        // cyan
         case .capture: return .aomInk(0xB85CCD, 0xD88EE9, 0x9745AA, 0xE8B1F5)       // orchid
-        case .clipboard: return .aomInk(0xD85D12, 0xF58F5F, 0xAF4804, 0xFEB290)     // coral
+        case .clipboard: return .aomInk(0xD85D12, 0xDE8D75, 0xAF4804, 0xF3B6A4)     // coral (quieter in Dark, clear of the warning orange)
         case .audio: return .aomInk(0xD052A8, 0xEF87CA, 0xAC3B89, 0xFAACDC)         // fuchsia
         case .systemTools: return .aomInk(0x02928A, 0x0CBDB3, 0x09746E, 0x5CD6CD)   // teal
         case .folderRules: return .aomInk(0x06955D, 0x36BF7F, 0x05774A, 0x7FD5A5)   // emerald
