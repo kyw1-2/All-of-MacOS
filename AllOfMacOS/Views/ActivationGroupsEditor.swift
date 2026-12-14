@@ -10,9 +10,24 @@ struct ActivationGroupsEditor: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var selectedID: UUID?
-    @State private var pendingDeletion: ActivationGroup?
+    @State private var pendingDeletion: Deletion?
+
+    /// 7.61 (line audit W15): what Delete asked about — the group, the preset
+    /// it was asked in and the automations that go with it — so the delete
+    /// removes those, not what the current preset holds by then.
+    private struct Deletion {
+        let group: ActivationGroup
+        let presetID: UUID
+        let automations: Set<UUID>
+    }
 
     private var groups: [ActivationGroup] { appState.currentPreset.activationGroups }
+
+    private func deletion(of id: UUID?) -> Deletion? {
+        guard let group = groups.first(where: { $0.id == id }) else { return nil }
+        return Deletion(group: group, presetID: appState.currentPreset.id,
+                        automations: Set(appState.currentPreset.triggers.filter { $0.activationGroupID == group.id }.map(\.id)))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +45,7 @@ struct ActivationGroupsEditor: View {
                     AOMDivider()
                     HStack(spacing: AOMSpace.x1) {
                         Button { add() } label: { Image(systemName: "plus") }.help("New Group")
-                        Button { pendingDeletion = groups.first { $0.id == selectedID } } label: { Image(systemName: "minus") }
+                        Button { pendingDeletion = deletion(of: selectedID) } label: { Image(systemName: "minus") }
                             .disabled(selectedID == nil).help("Delete Group")
                         Spacer()
                     }
@@ -40,11 +55,12 @@ struct ActivationGroupsEditor: View {
                 .frame(width: AOMEditorSize.groupsList)
                 AOMDivider(axis: .vertical)
                 Group {
-                    if let index = groups.firstIndex(where: { $0.id == selectedID }) {
+                    // Read by ID: a position could name another group, or none, once the list changed.
+                    if let group = groups.first(where: { $0.id == selectedID }) {
                         ActivationGroupForm(group: Binding(
-                            get: { appState.currentPreset.activationGroups[index] },
+                            get: { appState.currentPreset.activationGroups.first { $0.id == group.id } ?? group },
                             set: { appState.updateActivationGroup($0) }))
-                        .id(groups[index].id)
+                        .id(group.id)
                     } else {
                         AOMEmptyState("No Group Selected", systemImage: "square.stack.3d.up", message: "") {
                             Button("New Group") { add() }
@@ -63,22 +79,37 @@ struct ActivationGroupsEditor: View {
         .frame(minWidth: AOMEditorSize.groupsEditorMinimum.width, idealWidth: AOMEditorSize.groupsEditorIdeal.width,
                minHeight: AOMEditorSize.groupsEditorMinimum.height, idealHeight: AOMEditorSize.groupsEditorIdeal.height)
         .onAppear { selectedID = selectedID ?? appState.selectedActivationGroupID ?? groups.first?.id }
-        .confirmationDialog("Delete “\(pendingDeletion?.name ?? "")”?",
+        .confirmationDialog("Delete “\(pendingDeletion?.group.name ?? "")”?",
                             isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } })) {
             Button("Delete Group and Its Automations", role: .destructive) {
-                if let group = pendingDeletion { appState.removeActivationGroup(group.id) }
-                selectedID = groups.first?.id
+                guard let asked = pendingDeletion else { return }
                 pendingDeletion = nil
+                guard let now = deletion(of: asked.group.id), now.presetID == asked.presetID,
+                      now.automations == asked.automations else {
+                    // The preset or the group's automations changed: ask about what is there now.
+                    DispatchQueue.main.async { pendingDeletion = deletion(of: asked.group.id) }
+                    return
+                }
+                appState.removeActivationGroup(asked.group.id)
+                selectedID = groups.first?.id
             }
             Button("Cancel", role: .cancel) { pendingDeletion = nil }
         } message: {
-            Text("Automations that apply only to this group are deleted with it; they never become global.")
+            Text(Self.deletionMessage(pendingDeletion?.automations.count ?? 0))
         }
     }
 
     private func add() {
         let id = appState.addActivationGroup(name: "New Group")
         selectedID = id
+    }
+
+    static func deletionMessage(_ count: Int) -> String {
+        switch count {
+        case 0: return "No automation applies only to this group."
+        case 1: return "The automation that applies only to this group is deleted with it; it never becomes global."
+        default: return "The \(count) automations that apply only to this group are deleted with it; they never become global."
+        }
     }
 
 }
