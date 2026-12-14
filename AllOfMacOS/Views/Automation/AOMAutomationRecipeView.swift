@@ -122,8 +122,7 @@ private struct AOMRecipeStepRows: View {
             HStack(spacing: AOMSpace.x2) {
                 stepBadge
                 Image(systemName: step.symbol)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body, AOMColor.textSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {

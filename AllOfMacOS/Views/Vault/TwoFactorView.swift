@@ -131,8 +131,7 @@ struct TwoFactorView: View {
             Spacer(minLength: AOMSpace.x2)
             Button { vault.copy(account) } label: {
                 Text(code.map(TOTP.grouped) ?? "missing")
-                    .font(AOMFont.monoNumber)
-                    .foregroundStyle(ending ? AOMColor.warningText : AOMColor.text)
+                    .aomText(AOMFont.monoNumber, ending ? AOMColor.warningText : AOMColor.text)
             }
             .buttonStyle(.plain)
             .help("Copy; cleared from the clipboard after 30 seconds")

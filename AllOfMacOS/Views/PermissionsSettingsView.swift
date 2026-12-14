@@ -173,8 +173,7 @@ struct PermissionsSettingsView: View {
                 HStack(spacing: AOMSpace.x3) {
                     if let action {
                         Text(action)
-                            .font(AOMFont.body)
-                            .foregroundStyle(AOMColor.accent)
+                            .aomText(AOMFont.body, AOMColor.accent)
                     }
                     // One pill column, so every "Allow…" lines up.
                     AOMStatusPill(status.label, tone: tone(status), symbol: status.symbol)

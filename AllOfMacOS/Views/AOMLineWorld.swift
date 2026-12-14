@@ -75,15 +75,13 @@ struct AOMLauncherField: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
-                    .font(AOMFont.command.weight(.medium))
-                    .foregroundStyle(focused ? AOMColor.accent : AOMColor.textGuide)
+                    .aomText(AOMFont.command.weight(.medium), focused ? AOMColor.accent : AOMColor.textGuide)
                     .accessibilityHidden(true)
                 TextField("", text: searchText)
                     .background(alignment: .leading) {
                         if query.isEmpty {
                             Text("Find tools or run a command")
-                                .font(AOMFont.command)
-                                .foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.command, AOMColor.textGuide)
                                 .lineLimit(1)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)

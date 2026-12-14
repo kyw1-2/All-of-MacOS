@@ -142,8 +142,7 @@ struct QuickEntryView: View {
                 .fixedSize()
                 Spacer(minLength: 0)
                 Text(controller.saving ? "Saving… · esc Close" : "⌘↩ Save · esc Close")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textTertiary)
+                    .aomText(AOMFont.caption, AOMColor.textTertiary)
             }
             TextField(placeholder, text: $controller.text, axis: .vertical)
                 .textFieldStyle(.plain).focusEffectDisabled()

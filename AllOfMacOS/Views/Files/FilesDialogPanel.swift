@@ -147,8 +147,7 @@ struct FilesDialogPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Go to Folder").font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
                 Text(model.appName.isEmpty ? (model.kind == .save ? "Save dialog" : "Open dialog") : model.appName)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x1)
@@ -161,8 +160,7 @@ struct FilesDialogPanelView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body, AOMColor.textSecondary)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -227,8 +225,7 @@ struct FilesDialogPanelView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(AOMFont.caption.weight(.semibold))
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(height: 26, alignment: .bottomLeading)
                 .accessibilityAddTraits(.isHeader)
@@ -249,21 +246,18 @@ struct FilesDialogPanelView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(entry.name)
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.body, AOMColor.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(detail)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 if let shortcut {
                     Text(shortcut)
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textTertiary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
                         .accessibilityHidden(true)
                 }
             }
@@ -296,8 +290,7 @@ struct FilesDialogPanelView: View {
                 Image(systemName: symbol).foregroundStyle(AOMColor.textTertiary).frame(width: AOMIcon.row)
             }
             Text(text)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -327,8 +320,7 @@ struct FilesDialogPanelView: View {
                         .accessibilityHidden(true)
                 }
                 Text(text)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(tone == .danger ? AOMColor.dangerText : AOMColor.text)
+                    .aomText(AOMFont.callout, tone == .danger ? AOMColor.dangerText : AOMColor.text)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

@@ -76,8 +76,7 @@ extension QuickCommandPalette {
             if host == .launcher, AOMLauncherController.shared.panelSize.width >= 660 {
                 if isSearching {
                     Text(count == 1 ? "1 result" : "\(count) results")
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         .fixedSize()
                 } else {
                     AOMCraftKeycap(text: "⌃⇥")
@@ -98,8 +97,7 @@ extension QuickCommandPalette {
                         if icons { Image(systemName: scope.symbol).accessibilityHidden(true) }
                         Text(scope.rawValue)
                     }
-                    .font(AOMFont.callout.weight(active ? .semibold : .regular))
-                    .foregroundStyle(active ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.callout.weight(active ? .semibold : .regular), active ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
                     .padding(.horizontal, AOMSpace.x2)
                     .frame(minHeight: AOMSize.rowSingle)
                     .background(active ? launcherSelection : Color.clear,

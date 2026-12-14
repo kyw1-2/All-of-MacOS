@@ -138,8 +138,7 @@ private struct SetupTopicLabel: View {
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
             Image(systemName: route.symbol)
-                .font(AOMFont.title)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.title, AOMColor.textGuide)
                 .frame(width: AOMSpace.x6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {

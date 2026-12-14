@@ -534,8 +534,7 @@ struct MenuBarLayoutEditor: View {
                     // 7.34: no move is offered, so none can look successful;
                     // the guide and the manual path are.
                     Label(reason, systemImage: "lock")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: AOMSpace.x2) {
                         Button("Setup Guide…") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
@@ -620,8 +619,7 @@ struct MenuBarLayoutEditor: View {
             .overlay(alignment: .topTrailing) {
                 if obstruction {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(AOMColor.warningText)
+                        .aomText(AOMFont.caption.weight(.medium), AOMColor.warningText)
                         .padding(AOMSpace.x0_5)
                         .background(AOMColor.overlaySurface, in: Circle())
                         .accessibilityHidden(true)
@@ -1078,8 +1076,7 @@ struct MenuBarMap: View {
                                 Text(section.title)
                                 Text(count.formatted()).monospacedDigit()
                             }
-                            .font(AOMFont.callout.weight(.medium))
-                            .foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                             .frame(maxWidth: .infinity, minHeight: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                         }
@@ -1101,8 +1098,7 @@ struct MenuBarMap: View {
                     Image(systemName: "apple.logo")
                     Text("App menus").italic()
                 }
-                .font(AOMFont.callout)
-                .foregroundStyle(ink.opacity(0.6))
+                .aomText(AOMFont.callout, ink.opacity(0.6))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, AOMSpace.x3)
@@ -1189,8 +1185,7 @@ struct MenuBarMap: View {
                 .overlay(alignment: .trailing) { Rectangle().fill(AOMColor.textTertiary).frame(width: 1, height: 5) }
                 .padding(.horizontal, AOMSpace.x1)
             Text("\(section.title) \(count)")
-                .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
                 .fixedSize()
         }

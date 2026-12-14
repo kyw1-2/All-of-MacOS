@@ -32,14 +32,12 @@ struct ScreenRecordingBarView: View {
                     .opacity(isPulsing ? 1.0 : 0.3)
                     .animation(AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)), value: isPulsing)
                 Text(service.isPaused ? "PAUSED" : "REC")
-                    .font(AOMFont.caption.weight(.bold))
-                    .foregroundStyle(AOMColor.dangerText)
+                    .aomText(AOMFont.caption.weight(.bold), AOMColor.dangerText)
             }
             .onAppear { isPulsing = true }
 
             Text(formattedTime)
-                .font(AOMFont.section.monospacedDigit())
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.section.monospacedDigit(), AOMColor.text)
                 .contentTransition(.numericText())
                 .accessibilityLabel("\(service.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(service.elapsedSeconds)))")
 
@@ -70,11 +68,9 @@ struct ScreenRecordingBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "stop.fill")
-                        .font(.caption)
-                        .foregroundStyle(.white)
+                        .aomText(.caption, .white)
                     Text("Stop")
-                        .font(AOMFont.caption.weight(.bold))
-                        .foregroundStyle(.white)
+                        .aomText(AOMFont.caption.weight(.bold), .white)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4.5)
@@ -102,15 +98,13 @@ struct ScreenRecordingBarView: View {
             } label: {
                 if confirmingDiscard {
                     Text("Discard?")
-                        .font(AOMFont.caption.weight(.bold))
-                        .foregroundStyle(.white)
+                        .aomText(AOMFont.caption.weight(.bold), .white)
                         .padding(.horizontal, 8)
                         .frame(height: 20)
                         .background(AOMColor.danger, in: Capsule())
                 } else {
                     Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .aomText(.caption.weight(.bold), .secondary)
                         .frame(width: 20, height: 20)
                         .background(Color.primary.opacity(0.06), in: Circle())
                 }

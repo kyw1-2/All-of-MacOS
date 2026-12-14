@@ -11,8 +11,7 @@ extension QuickCommandPalette {
         // and the query lines up with the row titles.
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: navigation.isRoot ? searchScope.symbol : "magnifyingglass")
-                .font(AOMFont.command.weight(.medium))
-                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.command.weight(.medium), AOMCraftColor.inkSecondary)
                 .frame(width: PaletteMetrics.rowBadge)
                 .accessibilityHidden(true)
             if let route = navigation.current {
@@ -36,8 +35,7 @@ extension QuickCommandPalette {
                       !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
                 // The matched quicklink reads as a token before the search.
                 Text(match.link.name)
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.accent)
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.accent)
                     .padding(.horizontal, AOMSpace.x2)
                     .frame(minHeight: AOMSize.tokenHeight)
                     .background(AOMColor.accent.opacity(contrast == .increased ? 0.22 : 0.12), in: Capsule())
@@ -88,8 +86,7 @@ extension QuickCommandPalette {
                 rootSearchControls
             } else if isSearching {
                 Text("\(count) result\(count == 1 ? "" : "s")")
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMCraftColor.inkTertiary)
             }
         }
         .padding(.horizontal, AOMSpace.x4)
@@ -129,8 +126,7 @@ extension QuickCommandPalette {
         Button { draftAI() } label: {
             HStack(spacing: AOMSpace.x1) {
                 Label("Ask AI", systemImage: "sparkles")
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
                 if tabDraft { AOMCraftKeycap(text: "⇥").accessibilityHidden(true) }
             }
             .fixedSize()
@@ -219,8 +215,7 @@ extension QuickCommandPalette {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if showsHeader(at: index, in: items) {
                             Text(headerTitle(item, index: index))
-                                .font(AOMFont.callout.weight(.semibold))
-                                .foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                                 .padding(.horizontal, AOMSpace.x2)
                                 .padding(.top, index == 0 ? 0 : (browsingRoot ? AOMSpace.x1 : AOMSpace.x3))
                                 .padding(.bottom, browsingRoot ? AOMSpace.x0_5 : AOMSpace.x1)
@@ -335,8 +330,7 @@ extension QuickCommandPalette {
     func badge(_ item: PaletteItem, selected: Bool) -> some View {
         if item.section == .recent {
             Image(systemName: item.icon)
-                .font(AOMFont.body.weight(.medium))
-                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.body.weight(.medium), AOMCraftColor.inkSecondary)
                 .frame(width: PaletteMetrics.rowBadge)
                 .accessibilityHidden(true)
         } else if let glyph = item.glyph {
@@ -430,8 +424,7 @@ extension QuickCommandPalette {
         return HStack(spacing: AOMSpace.x2 + 2) {
             if let checked = item.checked {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .aomText(.title3.weight(.medium), checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .frame(width: 18)
                     .accessibilityHidden(true)
             }
@@ -443,14 +436,12 @@ extension QuickCommandPalette {
                 : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
             layout {
                 Text(item.title)
-                    .font(AOMFont.body.weight(selected ? .semibold : .medium))
-                    .foregroundStyle(destructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .aomText(AOMFont.body.weight(selected ? .semibold : .medium), destructive ? AOMColor.dangerText : AOMCraftColor.ink)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
                     Text(item.visibleSubtitle(for: query))
-                        .font(twoLines ? AOMFont.caption : AOMFont.callout)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(twoLines ? AOMFont.caption : AOMFont.callout, AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -460,20 +451,17 @@ extension QuickCommandPalette {
             if let accessory = item.accessory {
                 // State such as Off or Protected is more important than a category.
                 Text(accessory)
-                    .font(.subheadline)
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.subheadline, AOMCraftColor.inkSecondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             } else if item.section == .recent, quickRun == nil {
                 Text(item.subtitle)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.subheadline.monospacedDigit(), AOMCraftColor.inkSecondary)
                     .lineLimit(1)
             } else if isSearching, navigation.isRoot, !showsDetailPane,
                       item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
                 Text(sectionTitle(item.section))
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -490,8 +478,7 @@ extension QuickCommandPalette {
             if item.pushes, quickRun == nil, item.shortcut == nil, item.accessory == nil {
                 // Raycast: a command that opens a screen.
                 Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkTertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -566,8 +553,7 @@ extension QuickCommandPalette {
         let listHeight = CGFloat(actions.count) * (AOMSpace.x8 + AOMSpace.x0_5)
         return VStack(alignment: .leading, spacing: 0) {
             Text(item.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x3)
                 .padding(.top, AOMSpace.x2 + 2)
@@ -614,13 +600,11 @@ extension QuickCommandPalette {
         } label: {
             HStack(spacing: AOMSpace.x2 + 2) {
                 Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
+                    .aomText(.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(action.title)
-                    .font(.body)
-                    .foregroundStyle(action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .aomText(.body, action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x3)
                 if index == 0 { AOMCraftKeycap(text: "↩") }

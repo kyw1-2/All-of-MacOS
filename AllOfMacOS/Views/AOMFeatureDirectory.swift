@@ -194,13 +194,11 @@ private struct AOMFeatureCard: View {
                 Spacer(minLength: AOMSpace.x2)
                 if let key = tab.pageShortcutLabel {
                     Text(key)
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textTertiary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
                         .opacity(hovering ? 1 : 0)
                 }
                 Image(systemName: "chevron.right")
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
+                    .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
             }
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
             .frame(height: 50)

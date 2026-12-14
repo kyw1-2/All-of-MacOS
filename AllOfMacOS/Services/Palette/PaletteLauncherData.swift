@@ -366,8 +366,7 @@ enum AOMLargeType {
 
         var body: some View {
             Text(text)
-                .font(.system(size: Self.fontSize(for: text, in: size), weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .aomText(.system(size: Self.fontSize(for: text, in: size), weight: .semibold, design: .rounded), .white)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.2)
                 .padding(40)

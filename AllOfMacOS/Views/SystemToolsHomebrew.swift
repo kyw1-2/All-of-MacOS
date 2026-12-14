@@ -458,8 +458,7 @@ struct HomebrewSheet: View {
                     .font(AOMFont.pageStatus)
                     .lineLimit(1)
                 Text(summary)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(1)
                     .help(model.brew.map { "brew at \($0.path)" } ?? "")
             }
@@ -680,8 +679,7 @@ struct HomebrewSheet: View {
                             LazyVStack(alignment: .leading, spacing: 1) {
                                 ForEach(model.log) { line in
                                     Text(line.text)
-                                        .font(AOMFont.mono)
-                                        .foregroundStyle(line.isError ? AOMColor.warningText : AOMColor.text)
+                                        .aomText(AOMFont.mono, line.isError ? AOMColor.warningText : AOMColor.text)
                                         .textSelection(.enabled)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .id(line.id)

@@ -46,15 +46,13 @@ struct ClipboardLinkCardContent: View {
             .frame(maxWidth: .infinity).frame(height: compact ? AOMSpace.x10 + AOMSpace.x1 : side * 0.36)
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             Text(userTitled ? title : (card?.title ?? title))
-                .font(compact ? AOMFont.caption.weight(.semibold) : AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(compact ? AOMFont.caption.weight(.semibold) : AOMFont.headline, AOMColor.text)
                 .lineLimit(2)
             if !compact, let site = card?.siteName, site.caseInsensitiveCompare(card?.title ?? "") != .orderedSame {
                 Text(site).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             Text(entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? entry.previewText)
-                .font(compact ? AOMFont.badge : AOMFont.caption)
-                .foregroundStyle(AOMColor.accent)
+                .aomText(compact ? AOMFont.badge : AOMFont.caption, AOMColor.accent)
                 .lineLimit(card?.siteName == nil ? 2 : 1).truncationMode(.middle)
             Spacer(minLength: 0)
         }

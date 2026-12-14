@@ -600,8 +600,7 @@ private struct DisplayWorkspaceRow: View {
                     Text(editor.path.rangeLabel).monospacedDigit().fixedSize()
                     Text(editor.path.detail).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
             } else if editor.problem == nil {
                 HStack {
                     Text("Couldn’t read the backlight.")

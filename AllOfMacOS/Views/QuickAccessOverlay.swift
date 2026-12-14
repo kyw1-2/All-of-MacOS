@@ -1206,8 +1206,7 @@ private struct QuickAccessOverlayView: View {
     private func centralButton(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font((compact ? AOMFont.callout : AOMFont.body).weight(.semibold))
-                .foregroundStyle(AOMFeatureColor.mediaPillText)
+                .aomText((compact ? AOMFont.callout : AOMFont.body).weight(.semibold), AOMFeatureColor.mediaPillText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: compact ? min(AOMFeatureSize.quickAccessPillCompact, (width - AOMSpace.x10) / 2)
@@ -1223,8 +1222,7 @@ private struct QuickAccessOverlayView: View {
                              _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
-                .foregroundStyle(AOMFeatureColor.onMedia)
+                .aomText((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold), AOMFeatureColor.onMedia)
                 .frame(width: compact ? AOMIcon.row + AOMSpace.x0_5 : AOMIcon.hitArea - AOMSpace.x0_5,
                        height: compact ? AOMIcon.row + AOMSpace.x0_5 : AOMIcon.hitArea - AOMSpace.x0_5)
         }

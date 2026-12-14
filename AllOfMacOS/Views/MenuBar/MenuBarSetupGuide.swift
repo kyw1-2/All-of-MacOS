@@ -145,8 +145,7 @@ struct MenuBarSetupGuide: View {
                                 button: String, open: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: granted ? "checkmark.circle.fill" : (required ? "exclamationmark.circle.fill" : "circle.dashed"))
-                .font(.title)
-                .foregroundStyle(granted ? AOMColor.successText : (required ? AOMColor.warningText : AOMColor.textTertiary))
+                .aomText(.title, granted ? AOMColor.successText : (required ? AOMColor.warningText : AOMColor.textTertiary))
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.body.weight(.semibold))
                 Text(detail).font(.callout).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)

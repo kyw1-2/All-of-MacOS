@@ -80,12 +80,10 @@ struct FocusIdleRuleRow: View {
                 .opacity(row.app == nil ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(rule.name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(rule.isEnabled ? AOMColor.text : AOMColor.textSecondary)
+                    .aomText(AOMFont.body, rule.isEnabled ? AOMColor.text : AOMColor.textSecondary)
                     .lineLimit(1)
                 Text(row.statusLine(now: now))
-                    .font(AOMFont.callout.monospacedDigit())
-                    .foregroundStyle(statusColor)
+                    .aomText(AOMFont.callout.monospacedDigit(), statusColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -116,8 +114,7 @@ struct FocusIdleRuleRow: View {
                 menuItems
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(AOMFont.body.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

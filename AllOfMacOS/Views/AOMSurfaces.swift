@@ -298,8 +298,7 @@ struct AOMKeycap: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
         Text(text)
-            .font(prominent ? AOMFont.callout.weight(.medium) : AOMFont.badge)
-            .foregroundStyle(textColor)
+            .aomText(prominent ? AOMFont.callout.weight(.medium) : AOMFont.badge, textColor)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, prominent ? AOMSpace.x2 : AOMSpace.x1)
@@ -516,8 +515,7 @@ private struct AOMStatCell: View {
                     .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text(item.title)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
                 if navigates {
                     Image(systemName: "chevron.right")
@@ -529,22 +527,19 @@ private struct AOMStatCell: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1 + 1) {
                     Text(item.value)
-                        .font(AOMFont.metricLarge)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.metricLarge, AOMColor.text)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     if let unit = item.unit {
                         Text(unit)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                             .lineLimit(1)
                     }
                 }
                 if let detail = item.detail {
                     Text(detail)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -592,12 +587,10 @@ struct AOMEmptyState<Actions: View>: View {
                 .accessibilityHidden(true)
             VStack(spacing: AOMSpace.x1) {
                 Text(title)
-                    .font(pageTab == nil ? AOMFont.headline : AOMFont.title)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(pageTab == nil ? AOMFont.headline : AOMFont.title, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Text(message)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

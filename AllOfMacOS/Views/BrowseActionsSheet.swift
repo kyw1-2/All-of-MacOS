@@ -89,8 +89,7 @@ struct BrowseActionsSheet: View {
         VStack(spacing: AOMSpace.x3) {
             HStack {
                 Text(title)
-                    .font(AOMFont.title)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.title, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { dismiss() } label: {
@@ -156,8 +155,7 @@ struct BrowseActionsSheet: View {
                                     .font(AOMFont.body.weight(.medium))
                                     .lineLimit(1)
                                 Text(type.description)
-                                    .font(AOMFont.caption)
-                                    .foregroundStyle(.secondary)
+                                    .aomText(AOMFont.caption, .secondary)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
@@ -186,8 +184,7 @@ struct BrowseActionsSheet: View {
     private var footer: some View {
         HStack(spacing: AOMSpace.x3) {
             Text(selection?.description ?? "")
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Cancel") { dismiss() }

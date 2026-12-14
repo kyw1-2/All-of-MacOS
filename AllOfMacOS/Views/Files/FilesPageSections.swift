@@ -350,8 +350,7 @@ private struct FilesShelfDropZone: View {
                 Text("Drop Files Here")
                     .font(AOMFont.section)
                 Text("Drag them out when you’re ready. Originals stay in place.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -388,8 +387,7 @@ struct FilesShelfItemRow: View {
             Text(name).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 .lineLimit(1).truncationMode(.middle)
             Text(detail)
-                .font(AOMFont.caption)
-                .foregroundStyle(exists ? AOMColor.textGuide : AOMColor.warningText)
+                .aomText(AOMFont.caption, exists ? AOMColor.textGuide : AOMColor.warningText)
                 .lineLimit(1).truncationMode(.middle)
         }
         .padding(.horizontal, AOMSpace.x2)
@@ -671,13 +669,11 @@ struct FilesRecentRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
+                    .aomText(AOMFont.body, selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
                     .lineLimit(1)
             }
             .layoutPriority(1)

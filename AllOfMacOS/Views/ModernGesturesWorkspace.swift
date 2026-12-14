@@ -533,8 +533,7 @@ struct ModernGesturesWorkspace: View {
                     }
                     if let problem = ActionTree.problem([action]) {
                         Label(problem, systemImage: "exclamationmark.triangle")
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.warningText)
+                            .aomText(AOMFont.callout, AOMColor.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -548,8 +547,7 @@ struct ModernGesturesWorkspace: View {
                 AOMInspectorSection("Step", showsDivider: false) {
                     Text(rows.isEmpty ? "Add a step to set its options here."
                                       : "Select a step's chevron to set its options here.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -663,8 +661,7 @@ struct ModernGesturesWorkspace: View {
             Text("\(on) of \(rows.count) on, \(ranToday == 1 ? "1 run" : "\(ranToday) runs") today")
             Spacer(minLength: 0)
         }
-        .font(AOMFont.callout.monospacedDigit())
-        .foregroundStyle(AOMColor.textGuide)
+        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
         .padding(.top, AOMSpace.x2)
         .padding(.horizontal, AOMSpace.rowInset + AOMSpace.x0_5)
         .padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)
@@ -1017,8 +1014,7 @@ struct ModernGesturesWorkspace: View {
             stepsProblem: ActionTree.problem(trigger.actions))
         if status != .ready {
             Label(status.text, systemImage: status.symbol)
-                .font(AOMFont.callout)
-                .foregroundStyle(status.tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
+                .aomText(AOMFont.callout, status.tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Status: \(status.text)")
         }
@@ -1070,8 +1066,7 @@ struct ModernGesturesWorkspace: View {
                     } label: {
                         HStack(spacing: AOMSpace.x1) {
                             Text(trigger.aomListTitle)
-                                .font(AOMFont.pageTitle)
-                                .foregroundStyle(AOMColor.text)
+                                .aomText(AOMFont.pageTitle, AOMColor.text)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             Image(systemName: "pencil").foregroundStyle(AOMColor.textGuide)
@@ -1272,15 +1267,13 @@ struct ModernGesturesWorkspace: View {
                     Button { addAction(for: id) } label: {
                         HStack(spacing: AOMSpace.x3) {
                             Image(systemName: "plus.circle.fill")
-                                .font(AOMFont.title)
-                                .foregroundStyle(.tint)
+                                .aomText(AOMFont.title, .tint)
                                 .frame(width: Self.choiceBadge)
                                 .accessibilityHidden(true)
                             Text("Add Action").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                             Spacer(minLength: AOMSpace.x2)
                             Image(systemName: "chevron.right")
-                                .font(AOMFont.caption.weight(.semibold))
-                                .foregroundStyle(AOMColor.textTertiary)
+                                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textTertiary)
                                 .accessibilityHidden(true)
                         }
                         .padding(.horizontal, AOMSpace.rowInset)
@@ -1673,8 +1666,7 @@ private struct AutomationInputCard: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "plus")
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(hovering ? AOMColor.accent : AOMColor.textTertiary)
+                    .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.accent : AOMColor.textTertiary)
             }
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)

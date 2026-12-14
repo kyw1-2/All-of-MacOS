@@ -132,8 +132,7 @@ private struct DisplayModeConfirmationView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let left = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
                     Text("\(name) returns to \(previous) in \(left) s")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .monospacedDigit()
                         .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
                         .aomAnimation(.quick, value: left)

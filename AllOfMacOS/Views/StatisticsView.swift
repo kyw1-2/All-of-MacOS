@@ -190,8 +190,7 @@ struct StatisticsView: View {
                     .padding(.top, AOMSpace.x2)
                 } label: {
                     Text("Totals and Most-Used Inputs")
-                        .font(AOMFont.section)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.section, AOMColor.text)
                 }
             }
         }
@@ -358,14 +357,12 @@ struct StatisticsView: View {
                     .font(AOMFont.headline)
                 if period == .all {
                     Text("Recorded events only")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
                 Text("\(focus.runs.formatted()) \(focus.runs == 1 ? "run" : "runs")")
                     .font(AOMFont.focusNumber)
                 Text(series.detailLabel(for: focus.start))
-                    .font(AOMFont.callout.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
             }
             .accessibilityElement(children: .combine)
             if selected {
@@ -428,8 +425,7 @@ struct StatisticsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(days.enumerated()), id: \.element.start) { dayIndex, day in
                         Text(AOMActivityLog.dayTitle(day.start, now: now))
-                            .font(AOMFont.callout.weight(.semibold))
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textSecondary)
                             .padding(.horizontal, AOMSpace.rowInset)
                             .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
                             .padding(.bottom, AOMSpace.x1)
@@ -448,22 +444,19 @@ struct StatisticsView: View {
     private func eventLine(_ line: AOMActivityLog.Line, showsDivider: Bool) -> some View {
         HStack(spacing: AOMSpace.x3) {
             Text(AOMActivityLog.timeText(line))
-                .font(AOMFont.callout.monospacedDigit())
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                 .frame(minWidth: 72, alignment: .leading)
             Text(line.gesture).font(AOMFont.body.weight(.medium)).lineLimit(1).help(line.gesture)
             if line.count > 1 {
                 Text("\(line.count.formatted()) times")
-                    .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
                     .padding(.vertical, AOMSpace.x0_5)
                     .background(AOMColor.sunken, in: Capsule())
             }
             Spacer(minLength: AOMSpace.x2)
             Label(line.fired ? "Ran" : "No automation", systemImage: line.fired ? "checkmark.circle" : "minus.circle")
-                .font(AOMFont.callout)
-                .foregroundStyle(line.fired ? AOMColor.successText : AOMColor.textGuide)
+                .aomText(AOMFont.callout, line.fired ? AOMColor.successText : AOMColor.textGuide)
         }
         .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
         .padding(.horizontal, AOMSpace.rowInset)
@@ -596,12 +589,10 @@ struct StatisticsView: View {
                 if index > 0 { AOMRowDivider() }
                 HStack(spacing: AOMSpace.x2) {
                     Text(row.title)
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.body, AOMColor.text)
                     Spacer(minLength: AOMSpace.x2)
                     Text(row.value.formatted())
-                        .font(AOMFont.body.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.body.weight(.semibold).monospacedDigit(), AOMColor.text)
                 }
                 .padding(.vertical, AOMSpace.x2)
                 .padding(.horizontal, AOMSpace.rowInset)
@@ -720,8 +711,7 @@ private struct GestureStatRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
             Text("\(rank)")
-                .font(AOMFont.headline.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textSecondary)
                 .frame(width: StatisticsMetrics.rankColumn, alignment: .trailing)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
@@ -733,19 +723,16 @@ private struct GestureStatRow: View {
                         // mid-sentence, so "Just now" starts lower case.
                         let when = AOMRelativeTime.string(last)
                         Text("Last used \(when.prefix(1).lowercased() + when.dropFirst())")
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                             .lineLimit(1)
                     }
                     if entry.firedCount > 0 {
                         Text("\(entry.firedCount) fired")
-                            .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textSecondary)
                             .lineLimit(1)
                     }
                     Text("\(entry.totalCount)")
-                        .font(AOMFont.headline.monospacedDigit())
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
                 }
                 GeometryReader { geo in
                     let fraction = CGFloat(entry.totalCount) / CGFloat(maxCount)

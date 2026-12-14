@@ -61,8 +61,7 @@ struct CapturePreviewContent: View {
                 Spacer(minLength: AOMSpace.x2)
                 Button { CapturePreviewActions.edit(entry); onClose() } label: {
                     Label(isVideo ? "Edit Recording" : "Annotate", systemImage: isVideo ? "film.stack" : "pencil")
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)
                         .background(AOMColor.track, in: Capsule())
                 }

@@ -179,8 +179,7 @@ private struct WindowCell: View {
                 .frame(height: AOMFeatureSize.windowPickerThumbnail)
 
                 Text(title)
-                    .font(AOMFont.caption.weight(.medium))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                     .lineLimit(1).truncationMode(.middle)
                 Text("\(appName) · \(Int(window.frame.width))×\(Int(window.frame.height))")
                     .font(AOMFont.badge.weight(.regular)).monospacedDigit().foregroundStyle(AOMColor.textSecondary)

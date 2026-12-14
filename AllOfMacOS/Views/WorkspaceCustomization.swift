@@ -243,11 +243,9 @@ struct WorkspaceCustomizeSheet: View {
                 AOMModuleBadge(symbol: "slider.horizontal.3", size: AOMIcon.tileBadge)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Customize Workspace")
-                        .font(AOMFont.title)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.title, AOMColor.text)
                     Text("Choose what Workspace shows. The status line and Needs attention always show.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

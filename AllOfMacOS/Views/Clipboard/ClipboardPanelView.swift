@@ -63,8 +63,7 @@ struct ClipboardPanelView: View {
             if !state.status.isEmpty {
                 HStack(spacing: AOMSpace.x2) {
                     Text(state.status)
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("ClipboardStatus")
@@ -474,8 +473,7 @@ struct ClipboardPanelView: View {
                         if store.storageStatus == .transientFailure {
                             Button { Task { await store.retrySavingNow() } } label: {
                                 Label("Pinboards locked", systemImage: "lock.fill")
-                                    .font(AOMFont.callout.weight(.medium))
-                                    .foregroundStyle(AOMColor.warningText)
+                                    .aomText(AOMFont.callout.weight(.medium), AOMColor.warningText)
                             }
                             .buttonStyle(.plain)
                             .help("Try again to unlock your saved history and pinboards")
@@ -569,8 +567,7 @@ struct ClipboardPanelView: View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             if let icon {
                 Image(systemName: icon)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(state.board == id ? AOMColor.text : AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, state.board == id ? AOMColor.text : AOMColor.textSecondary)
             } else {
                 Circle().fill(color).frame(width: AOMFeatureSize.chipDot + AOMSpace.x1, height: AOMFeatureSize.chipDot + AOMSpace.x1)
             }
@@ -802,11 +799,9 @@ struct ClipboardPanelView: View {
                             .foregroundStyle(AOMColor.textSecondary)
                             .accessibilityHidden(true)
                         Text(store.isLoading ? "Loading Clipboard…" : emptyTitle)
-                            .font(AOMFont.headline)
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(AOMFont.headline, AOMColor.text)
                         Text(emptyMessage)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                             .multilineTextAlignment(.center)
                         // One quiet action per state: fix a broken store, or
                         // resume recording; a merely empty history stays text-only.

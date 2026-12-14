@@ -180,8 +180,7 @@ struct AutomationListRow: View, Equatable {
         let enabled = trigger.isEnabled
         HStack(alignment: .center, spacing: AOMSpace.x2) {
             Image(systemName: symbol)
-                .font(AOMFont.title)
-                .foregroundStyle(ink)
+                .aomText(AOMFont.title, ink)
                 .frame(width: AOMIcon.hitArea)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
@@ -208,8 +207,7 @@ struct AutomationListRow: View, Equatable {
                 flow
                 if let flowMeta {
                     Text(flowMeta)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(secondary)
+                        .aomText(AOMFont.caption, secondary)
                         .lineLimit(1)
                 }
             }
@@ -253,8 +251,7 @@ struct AutomationListRow: View, Equatable {
                 .lineLimit(2)
                 .truncationMode(.middle)
         }
-        .font(AOMFont.callout)
-        .foregroundStyle(secondary)
+        .aomText(AOMFont.callout, secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

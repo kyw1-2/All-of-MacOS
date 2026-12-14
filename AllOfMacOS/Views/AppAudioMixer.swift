@@ -826,8 +826,7 @@ private struct AppAudioMixerView: View {
         if !apps.isEmpty {
             if let title {
                 Text(title)
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                     .padding(.horizontal, AOMSpace.x3)
                     .padding(.top, AOMSpace.x2)
                     .padding(.bottom, AOMSpace.x0_5)
@@ -877,8 +876,7 @@ struct MasterBoostControls: View {
                 Text(service.allAppsBoostEnabled
                      ? "Listening ahead on each output to lift quiet passages without distortion."
                      : "Lifts quiet passages on every output without overdriving loud audio.")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // The output's preset, under its switch and off with it.
@@ -954,8 +952,7 @@ struct MixerOutputSection: View {
                     .help("Volume up 5%")
                     .accessibilityLabel("Volume up")
                 Text("\(Int(volume))%")
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                     .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
                     .accessibilityHidden(true)
             }
@@ -1292,8 +1289,7 @@ struct MixerAppRow: View {
     private func effectRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: AOMSpace.x2) {
             Text(title)
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
                 .frame(width: 112, alignment: .leading)
                 .accessibilityHidden(true)
             content()
@@ -1347,8 +1343,7 @@ struct AirPlayProcessingControls: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(spacing: AOMSpace.x3) {
                     Text("HomePod effects")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                         .lineLimit(1)
                         .frame(width: labelWidth, alignment: .leading)
                         .accessibilityHidden(true)
@@ -1406,8 +1401,7 @@ struct AirPlayProcessingControls: View {
                         ?? "Direct playback: effects and app volume are bypassed on AirPlay."))
             }
         }
-        .font(AOMFont.caption)
-        .foregroundStyle(AOMColor.textSecondary)
+        .aomText(AOMFont.caption, AOMColor.textSecondary)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

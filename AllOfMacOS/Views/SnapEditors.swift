@@ -32,8 +32,7 @@ struct SnapSheetHeader: View {
         VStack(spacing: 0) {
             HStack {
                 Text(title)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done", action: done).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
@@ -137,15 +136,12 @@ struct CustomSnapZonesEditor: View {
         HStack(alignment: .top, spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("Snap Zones")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 AOMFootnote("Drag a window into an area to resize it; Esc cancels", detail: "Drag a window by its title bar into a highlighted area and let go to resize it; Esc cancels.")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                 Text("Editing \(profileName). \(appState.snapStatus).")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x3)
@@ -194,8 +190,7 @@ struct CustomSnapZonesEditor: View {
             HStack(spacing: AOMSpace.x2) {
                 // Sentence case, never tracked caps (c.2).
                 Text("Zones in this set")
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button("Turn On All") {
@@ -226,12 +221,10 @@ struct CustomSnapZonesEditor: View {
                     .opacity(zone.isEnabled ? 1 : AOMRowControlMetrics.dependentOpacity)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(zone.name)
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .lineLimit(1)
                     Text("\(Int(zone.targetWidth * 100))% × \(Int(zone.targetHeight * 100))%\(zone.isEnabled ? "" : " · Off")")
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                 }
                 Spacer(minLength: 0)
                 if selected {
@@ -277,12 +270,10 @@ struct CustomSnapZonesEditor: View {
     private var emptyEditor: some View {
         VStack(spacing: AOMSpace.x3) {
             Image(systemName: "rectangle.split.2x1")
-                .font(.system(size: AOMIcon.empty))
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(.system(size: AOMIcon.empty), AOMColor.textSecondary)
                 .accessibilityHidden(true)
             Text("Choose your first zone")
-                .font(AOMFont.section)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.section, AOMColor.text)
             Text("Pick a position below or a whole set, then set where to drop the window and where it lands.")
                 .font(AOMFont.callout)
                 .multilineTextAlignment(.center)
@@ -299,8 +290,7 @@ struct CustomSnapZonesEditor: View {
                             AOMLayoutDiagram(layout: layout)
                                 .frame(width: SnapEditorMetrics.quickDiagram)
                             Text(layout.rawValue)
-                                .font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMColor.text)
+                                .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, minHeight: SnapEditorMetrics.quickTile)
@@ -364,8 +354,7 @@ private struct SnapZoneCanvas: View {
                         Circle().fill(.green.opacity(0.65)).frame(width: AOMIcon.dot, height: AOMIcon.dot)
                         Spacer()
                         Text("Preview")
-                            .font(AOMFont.badge)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.badge, AOMColor.textSecondary)
                     }
                     .padding(.horizontal, AOMSpace.x3).frame(height: AOMSpace.x6)
                     AOMDivider()
@@ -523,8 +512,7 @@ struct SnapProfilesEditor: View {
                 Toggle("Switch layouts automatically when displays change", isOn: Binding(
                     get: { appState.currentPreset.automaticSnapProfiles }, set: { appState.setAutomaticSnapProfiles($0) }))
                 Text("Connected: \(appState.displayIDs.count) displays · Active: \(appState.activeSnapProfile?.name ?? "Default layout")")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                 AOMEditorNote("Saves the current zones for exactly these displays; saving again updates that profile. Other display setups use the default layout, and Drag to Snap still turns snapping on or off.")
                 HStack(spacing: AOMSpace.x2) {
                     TextField("Profile name (e.g. MacBook / Desk)", text: $name)
@@ -537,8 +525,7 @@ struct SnapProfilesEditor: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(profile.name).font(AOMFont.headline)
                             Text("\(profile.displayIDs.count) displays · \(profile.zones.count) zones")
-                                .font(AOMFont.caption)
-                                .foregroundStyle(AOMColor.textSecondary)
+                                .aomText(AOMFont.caption, AOMColor.textSecondary)
                         }
                         Spacer()
                         if appState.activeSnapProfile?.id == profile.id { AOMStatusPill("Active", tone: .success) }
@@ -628,8 +615,7 @@ struct WindowLayoutsEditor: View {
                         ForEach(plan.skipped, id: \.placement) { skip in
                             Label("\(Self.windowName(layout.windows[skip.placement])) — \(skip.reason.text)",
                                   systemImage: "minus.circle")
-                                .font(AOMFont.callout)
-                                .foregroundStyle(AOMColor.warningText)
+                                .aomText(AOMFont.callout, AOMColor.warningText)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

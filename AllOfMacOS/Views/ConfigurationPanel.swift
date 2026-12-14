@@ -106,8 +106,7 @@ struct TriggerConfigView: View {
                           rows: true, expanded: true) {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     Text(strokes.map(\.displayName).joined(separator: " → "))
-                        .font(AOMFont.mono)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.mono, AOMColor.text)
                     HStack(spacing: AOMSpace.x2) {
                         Button("Record Next Key") {
                             appState.keyboardMonitor.startRecording { shortcut in
@@ -135,8 +134,7 @@ struct TriggerConfigView: View {
                                     update { $0.input = .keySequence(next) }
                                 })) {
                                     Text("\(index + 1). \(stroke.displayName)")
-                                        .font(AOMFont.mono)
-                                        .foregroundStyle(stroke.isRequired ? AOMColor.text : AOMColor.textSecondary)
+                                        .aomText(AOMFont.mono, stroke.isRequired ? AOMColor.text : AOMColor.textSecondary)
                                 }
                                 .toggleStyle(.checkbox)
                         }

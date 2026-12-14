@@ -57,8 +57,7 @@ struct WorkspaceSetupCard: View {
         HStack(spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("Set up AOM")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                 HStack(spacing: AOMSpace.x2) {
                     ProgressView(value: Double(doneCount), total: Double(max(1, steps.count)))
                         .progressViewStyle(.linear)
@@ -67,8 +66,7 @@ struct WorkspaceSetupCard: View {
                         .accessibilityHidden(true)
                     Text(expanded || next == nil ? "\(doneCount) of \(steps.count) done · about a minute"
                          : "\(doneCount) of \(steps.count) done · Next: \(next?.title ?? "")")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
@@ -120,21 +118,18 @@ private struct WorkspaceSetupStep: View {
                 .accessibilityHidden(true)
                 // Two lines in narrow windows instead of a truncated title.
                 Text(item.title)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(item.done ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(AOMFont.headline, item.done ? AOMColor.textSecondary : AOMColor.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(item.detail)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if item.done {
                 Label("Done", systemImage: "checkmark.circle.fill")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.successText)
+                    .aomText(AOMFont.body, AOMColor.successText)
                     .frame(minHeight: AOMIcon.hitArea - AOMSpace.x0_5)
             } else if isNext && prominent {
                 Button(item.actionTitle, action: item.action).buttonStyle(AOMPrimaryButtonStyle())
@@ -156,8 +151,7 @@ struct WorkspaceRecordingClock: View {
 
     var body: some View {
         Text(AOMHomeView.elapsed(recording.elapsedSeconds))
-            .font(AOMFont.caption.monospacedDigit())
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
             .accessibilityLabel(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))
     }
 }
@@ -264,8 +258,7 @@ struct WorkspaceActivityRow: View {
                             .frame(width: AOMIcon.identityRow)
                             .accessibilityHidden(true)
                         Text(event.title)
-                            .font(AOMFont.headline)
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(AOMFont.headline, AOMColor.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: AOMSpace.x1)
@@ -287,8 +280,7 @@ struct WorkspaceActivityRow: View {
                                 .imageScale(.small)
                                 .accessibilityHidden(true)
                         }
-                        .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
                         .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
                         .padding(.vertical, AOMSpace.x0_5)
                         .background(AOMColor.sunken, in: Capsule())
@@ -300,8 +292,7 @@ struct WorkspaceActivityRow: View {
                 }
                 AOMPageTimeline(every: 30) { context in
                     Text(AOMRelativeTime.string(event.date, now: context.date))
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -312,8 +303,7 @@ struct WorkspaceActivityRow: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
                         Text(date.formatted(date: .abbreviated, time: .standard))
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -393,16 +383,14 @@ struct WorkspaceFigure: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text(value.formatted())
-                .font(AOMFont.metricLarge)
-                .foregroundStyle(value == 0 ? AOMColor.textSecondary : AOMColor.text)
+                .aomText(AOMFont.metricLarge, value == 0 ? AOMColor.textSecondary : AOMColor.text)
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             HStack(spacing: AOMSpace.x1) {
                 Circle().fill(hue).frame(width: AOMIcon.dot, height: AOMIcon.dot)
                 Text(label)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(1)
             }
         }
@@ -454,8 +442,7 @@ struct WorkspaceWeekChart: View, Equatable {
         .overlay {
             if peak == 0 {
                 Text("Nothing this week yet")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .padding(.horizontal, AOMSpace.x2)
                     .padding(.vertical, AOMSpace.x1)
                     .background(AOMColor.overlaySurface, in: Capsule())
@@ -540,8 +527,7 @@ private struct WorkspaceGaugeRow: View {
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.body, AOMColor.text)
                 Spacer(minLength: AOMSpace.x2)
                 if tone == .warning {
                     Image(systemName: AOMTone.warning.symbol)
@@ -550,8 +536,7 @@ private struct WorkspaceGaugeRow: View {
                         .accessibilityHidden(true)
                 }
                 Text(value)
-                    .font(AOMFont.body.monospacedDigit())
-                    .foregroundStyle(tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
+                    .aomText(AOMFont.body.monospacedDigit(), tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
                     .lineLimit(1)
             }
             if let fraction {

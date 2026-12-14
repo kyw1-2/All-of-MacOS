@@ -229,8 +229,7 @@ struct ClickHintsPreviewStrip: View {
     private func row(_ caption: String, labels: [String], typed: Int, visible: [Int], style: ClickHintsPillStyle) -> some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
             Text(caption)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .lineLimit(1)
                 .frame(width: AOMSpace.x12 + AOMSpace.x4, alignment: .leading)
             HStack(spacing: AOMSpace.x3) {
@@ -250,8 +249,7 @@ struct ClickHintsPreviewStrip: View {
         let inset = (style.height / 2).rounded()
         return ZStack(alignment: .topLeading) {
             Image(systemName: sample.symbol)
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.body, AOMColor.textSecondary)
                 .frame(width: AOMIcon.hitArea + AOMSpace.x2, height: AOMIcon.hitArea)
                 .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .overlay {
@@ -454,12 +452,10 @@ struct ClickHintsAppRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(1)
                 Text(installed ? bundleID : "Not installed · \(bundleID)")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

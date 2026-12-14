@@ -95,8 +95,7 @@ struct AnnotationDropZoneOverlay: View {
                         .position(position(for: placement, in: size))
                 }
                 Text(active.title)
-                    .font(.system(.body, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .aomText(.system(.body, weight: .semibold), .white)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Color.accentColor, in: Capsule())
                     .position(x: size.width / 2, y: size.height / 2)
@@ -109,8 +108,7 @@ struct AnnotationDropZoneOverlay: View {
 
     private func arrow(_ placement: AnnotationCombinePlacement, highlighted: Bool) -> some View {
         Image(systemName: placement.symbol)
-            .font(.system(.title2, weight: .bold))
-            .foregroundStyle(highlighted ? Color.white : Color.accentColor)
+            .aomText(.system(.title2, weight: .bold), highlighted ? Color.white : Color.accentColor)
             .frame(width: 40, height: 40)
             .background(highlighted ? Color.accentColor : Color(nsColor: .windowBackgroundColor).opacity(0.9),
                         in: Circle())

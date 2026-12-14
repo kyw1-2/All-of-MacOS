@@ -110,8 +110,7 @@ struct AOMLauncherWindowDetail: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: layoutID.contains("pin") || layoutID.contains("Pin") ? "pin.circle" : "rectangle.stack")
-                    .font(.system(size: AOMDisplaySize.glyph, weight: .light))
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .aomText(.system(size: AOMDisplaySize.glyph, weight: .light), AOMCraftColor.inkTertiary)
                 Text(title).font(.title3.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -267,8 +266,7 @@ struct AOMLauncherSummaryDetail: View {
                         .frame(width: AOMSpace.x12, height: AOMSpace.x12)
                 } else if let symbol = info.symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: AOMDisplaySize.glyphLarge, weight: .regular))
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.system(size: AOMDisplaySize.glyphLarge, weight: .regular), AOMCraftColor.inkSecondary)
                 }
             }
             .accessibilityHidden(true)
@@ -315,8 +313,7 @@ struct AOMLauncherInfoDetail: View {
                     Image(nsImage: image).resizable().interpolation(.high).frame(width: 84, height: 84)
                 } else if let symbol = info.symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: AOMDisplaySize.glyphLarge, weight: .regular))
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.system(size: AOMDisplaySize.glyphLarge, weight: .regular), AOMCraftColor.inkSecondary)
                         .frame(width: 84, height: 84)
                         .background(AOMCraftColor.rowHover, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
@@ -324,16 +321,14 @@ struct AOMLauncherInfoDetail: View {
             .padding(.top, 18)
             .accessibilityHidden(true)
             Text(info.title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(AOMCraftColor.ink)
+                .aomText(.title3.weight(.semibold), AOMCraftColor.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .padding(.horizontal, 18)
             if let body = info.body, !body.isEmpty {
                 ScrollView { AOMOverlayScrollers {
                     Text(body)
-                        .font(.callout)
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.callout, AOMCraftColor.inkSecondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }}

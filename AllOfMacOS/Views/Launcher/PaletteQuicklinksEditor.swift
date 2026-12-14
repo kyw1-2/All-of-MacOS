@@ -26,8 +26,7 @@ struct PaletteQuicklinksEditor: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text("Quicklinks").font(AOMFont.title)
                 Text("Type a keyword, a space and a search in ⌘K: “g swift tips” searches Google. {query} marks where the search goes.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(AOMSpace.x5)
@@ -40,8 +39,7 @@ struct PaletteQuicklinksEditor: View {
                 Text("URL").frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: AOMIcon.row, height: 0)
             }
-            .font(AOMFont.caption.weight(.semibold))
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
             .padding(.horizontal, AOMSpace.x5)
             .padding(.vertical, AOMSpace.x2)
             .accessibilityHidden(true)
@@ -68,8 +66,7 @@ struct PaletteQuicklinksEditor: View {
                             }
                             if let problem = issues[link.id] {
                                 Label(PaletteQuicklinks.message(for: problem), systemImage: "exclamationmark.triangle.fill")
-                                    .font(AOMFont.caption)
-                                    .foregroundStyle(AOMColor.warningText)
+                                    .aomText(AOMFont.caption, AOMColor.warningText)
                                     .padding(.leading, QuicklinkColumns.toggle + AOMSpace.x2)
                             }
                         }

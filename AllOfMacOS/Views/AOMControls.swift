@@ -106,8 +106,7 @@ private struct AOMButtonBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize), style: .continuous)
         configuration.label
-            .font(AOMButtonMetrics.font(controlSize))
-            .foregroundStyle(foreground)
+            .aomText(AOMButtonMetrics.font(controlSize), foreground)
             .lineLimit(1)
             .padding(.horizontal, AOMButtonMetrics.horizontalPadding(controlSize))
             .frame(minHeight: AOMButtonMetrics.height(controlSize))
@@ -181,8 +180,7 @@ struct AOMRowSlider: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(format(value))
             Text(format(value))
-                .font(AOMFont.callout.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textSecondary)
                 .lineLimit(1)
                 .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
                 .accessibilityHidden(true)

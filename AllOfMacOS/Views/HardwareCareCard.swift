@@ -92,8 +92,7 @@ struct BatteryCareSection: View {
             HStack(alignment: .center, spacing: AOMSpace.x3) {
                 Image(systemName: model.power?.isCharging == true ? "battery.100percent.bolt"
                       : model.dischargeTarget != nil ? "battery.50percent" : "battery.75percent")
-                    .font(.largeTitle.weight(.regular))
-                    .foregroundStyle(model.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
+                    .aomText(.largeTitle.weight(.regular), model.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(percent.map { "\($0)%" } ?? "—").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()

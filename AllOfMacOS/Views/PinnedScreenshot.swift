@@ -552,8 +552,7 @@ private struct PinnedScreenshotView: View {
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(AOMFont.caption.weight(.semibold))
-                .foregroundStyle(AOMFeatureColor.onMedia)
+                .aomText(AOMFont.caption.weight(.semibold), AOMFeatureColor.onMedia)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Circle())
         }

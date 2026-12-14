@@ -196,8 +196,7 @@ struct AOMMonitorCanvas: View {
                     details(monitor)
                 } else {
                     Text(selectedID == nil ? "No displays available." : Self.disconnectedMessage)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                 }
             }
         }
@@ -244,8 +243,7 @@ struct AOMMonitorCanvas: View {
                         .overlay {
                             if rect.width >= 64, rect.height >= AOMSize.rowStandard {
                                 Text(preview.name)
-                                    .font(AOMFont.caption.weight(.medium))
-                                    .foregroundStyle(AOMColor.text)
+                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                                     .lineLimit(1)
                                     .padding(.horizontal, AOMSpace.x1)
                             }
@@ -333,11 +331,9 @@ struct AOMMonitorCanvas: View {
             if starters.isEmpty {
                 VStack(spacing: AOMSpace.x0_5) {
                     Text("No zones on this display")
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
                     Text("Choose a set below to add them")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -363,8 +359,7 @@ struct AOMMonitorCanvas: View {
         return VStack(spacing: AOMSpace.x2) {
             if usable.height >= 74 && usable.width >= 136 {
                 Text("Choose a Zone Set")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -405,8 +400,7 @@ struct AOMMonitorCanvas: View {
             .controlSize(.small)
             if usable.height >= 150 && usable.width >= 242 {
                 Text("Choosing a set turns on Drag to Snap.")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .multilineTextAlignment(.center)
             }
         }

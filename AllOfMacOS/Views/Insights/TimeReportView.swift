@@ -49,8 +49,7 @@ struct TimeReportView: View {
             if !enabled {
                 Text(titles ? "Tracking saves app names and window titles on this Mac for up to 90 days."
                             : "Tracking saves app names on this Mac for up to 90 days.")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.body, AOMColor.textGuide)
             }
             if total > 0 {
                 categoryBar(categories, total: total)
@@ -127,8 +126,7 @@ struct TimeReportView: View {
                 ForEach(TimeCategory.allCases) { category in
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Label(category.title, systemImage: "circle.fill")
-                            .font(AOMFont.callout.weight(.medium))
-                            .foregroundStyle(color(category))
+                            .aomText(AOMFont.callout.weight(.medium), color(category))
                         Text(TimeReport.duration(totals[category] ?? 0))
                             .font(AOMFont.metricLarge)
                     }

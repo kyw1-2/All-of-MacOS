@@ -83,8 +83,7 @@ struct PaletteLinkRouterSettingsView: View {
                              symbol: "wand.and.stars", isOn: $settings.removesTracking)
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text("Parameters")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                     AOMTokenField(tokens: $settings.trackingParameters, placeholder: "Add parameter",
                                   suggestions: ["utm_*", "fbclid", "gclid", "si", "igshid", "mc_cid", "mc_eid", "msclkid", "yclid", "ref_src"],
                                   normalize: { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.lowercased() })

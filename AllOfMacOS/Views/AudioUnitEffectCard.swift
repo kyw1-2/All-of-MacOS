@@ -37,16 +37,14 @@ struct AudioUnitEffectCard: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     HStack(spacing: AOMSpace.x1) {
                         Text("Audio Unit effect")
-                            .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                             .accessibilityAddTraits(.isHeader)
                         AOMInfoButton(Self.help, topic: "Audio Unit effects")
                     }
                     controls
                     if let message {
                         Text(message)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

@@ -54,13 +54,11 @@ struct SystemMetricPanel: View {
                 HStack(spacing: AOMSpace.x2) {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text(wide ? metric.title : reading(for: metric))
-                            .font(wide ? AOMFont.section : AOMFont.focusNumber)
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(wide ? AOMFont.section : AOMFont.focusNumber, AOMColor.text)
                             .accessibilityAddTraits(.isHeader)
                         if let range = SystemCPUChart.rangeLabel(points) {
                             Text(range)
-                                .font(AOMFont.callout.monospacedDigit())
-                                .foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -117,8 +115,7 @@ struct SystemMetricPanel: View {
                     }
                 }
                 Text(reading(for: choice))
-                    .font(AOMFont.metricLarge)
-                    .foregroundStyle(ink)
+                    .aomText(AOMFont.metricLarge, ink)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

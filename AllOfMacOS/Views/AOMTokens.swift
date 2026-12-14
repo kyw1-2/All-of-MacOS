@@ -299,6 +299,17 @@ enum AOMRadius {
     static func concentric(_ outer: CGFloat, inset: CGFloat) -> CGFloat { max(control, outer - inset) }
 }
 
+/// 7.62 (halving report V2): a text style and its colour in one modifier,
+/// where 537 places set `.font` and `.foregroundStyle` on consecutive lines.
+extension View {
+    func aomText<S: ShapeStyle>(_ font: Font?, _ style: S) -> some View { self.font(font).foregroundStyle(style) }
+}
+
+extension Text {
+    /// Stays a `Text`, so it can still be joined to another with `+`.
+    func aomText<S: ShapeStyle>(_ font: Font?, _ style: S) -> Text { self.font(font).foregroundStyle(style) }
+}
+
 // MARK: - Colour roles
 
 enum AOMColor {

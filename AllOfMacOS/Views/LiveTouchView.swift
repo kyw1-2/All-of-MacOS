@@ -83,12 +83,10 @@ struct LiveTouchView: View {
                 if touchState.touches.isEmpty && touchState.trails.isEmpty {
                     VStack(spacing: 6) {
                         Image(systemName: "hand.point.up")
-                            .font(.system(.title2))
-                            .foregroundStyle(AOMColor.textTertiary)
+                            .aomText(.system(.title2), AOMColor.textTertiary)
                             .accessibilityHidden(true)
                         Text("Touch the trackpad")
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                     }
                 }
             }

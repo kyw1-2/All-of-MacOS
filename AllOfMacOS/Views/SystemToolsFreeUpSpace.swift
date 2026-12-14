@@ -37,8 +37,7 @@ struct FreeUpSpaceSheet: View {
                     } else {
                         VStack(spacing: AOMSpace.x3) {
                             Image(systemName: model.cleanupScan.symbol)
-                                .font(.largeTitle.weight(.light))
-                                .foregroundStyle(AOMColor.textSecondary)
+                                .aomText(.largeTitle.weight(.light), AOMColor.textSecondary)
                             Text(model.cleanupScan.title).font(AOMFont.section)
                             Text(model.cleanupScan.help).font(AOMFont.callout)
                                 .foregroundStyle(AOMColor.textSecondary)
@@ -50,8 +49,7 @@ struct FreeUpSpaceSheet: View {
                                 // The result stays beside the action that made it:
                                 // "No caches to clear" reads apart from what macOS kept private.
                                 Label(notice.text, systemImage: notice.symbol)
-                                    .font(AOMFont.callout)
-                                    .foregroundStyle(AOMColor.textSecondary)
+                                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                                     .multilineTextAlignment(.center)
                             }
                         }

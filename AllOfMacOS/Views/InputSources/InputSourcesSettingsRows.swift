@@ -96,8 +96,7 @@ struct InputSourcesRulesRows: View {
                         .frame(width: AOMIcon.row)
                         .accessibilityHidden(true)
                     Text("No apps yet. Add the apps you type in, then pick each one's input source.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x3)

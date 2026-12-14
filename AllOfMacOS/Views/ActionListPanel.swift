@@ -57,8 +57,7 @@ struct ActionCardView: View {
             Button(action: onToggleExpand) {
                 HStack(spacing: AOMSpace.x2) {
                     Text(index.formatted())
-                        .font(AOMFont.metric)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.metric, AOMColor.textGuide)
                         .frame(minWidth: AOMIcon.row)
                     Image(systemName: action.actionType.iconName)
                         .font(AOMFont.title)
@@ -67,8 +66,7 @@ struct ActionCardView: View {
                         if let branch {
                             Label(branch == .then ? "Then" : "Else",
                                   systemImage: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
-                                .font(AOMFont.callout.weight(.semibold))
-                                .foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                         } else if isElse {
                             Text("Else").font(AOMFont.callout.weight(.semibold))
                         }
@@ -86,8 +84,7 @@ struct ActionCardView: View {
                     }
                     Spacer(minLength: 0)
                     Image(systemName: optionsVisible ? "chevron.down" : "chevron.right")
-                        .font(AOMFont.caption.weight(.semibold))
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                 }
                 .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textGuide)
                 .multilineTextAlignment(.leading)

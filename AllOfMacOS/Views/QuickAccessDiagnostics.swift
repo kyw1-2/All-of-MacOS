@@ -178,8 +178,7 @@ private struct QuickAccessDiagnosticsView: View {
                 Spacer(minLength: 0)
             }
             Text(resultDescription)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(receivedBytesMatch ? .green : .secondary)
+                .aomText(.system(.caption, design: .monospaced), receivedBytesMatch ? .green : .secondary)
 
             Divider()
             Text("Live permission checks").font(.subheadline.weight(.semibold))
@@ -190,13 +189,11 @@ private struct QuickAccessDiagnosticsView: View {
                     let status = permissionStates[permission] ?? .manualReview
                     Label("\(permission.title): \(status.label)",
                           systemImage: status.symbol)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(status.tint)
+                        .aomText(AOMFont.caption, status.tint)
                 }
             }
             AOMFootnote("To test other apps, attach to a draft and don’t send it", detail: "For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
         }
         .padding(20)
         .onAppear(perform: refreshPermissions)

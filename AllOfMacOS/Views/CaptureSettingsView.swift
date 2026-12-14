@@ -158,8 +158,7 @@ struct CaptureSettingsView: View {
             if format == .webp && !WebPEncoder.isAvailable {
                 Label("WebP can't be saved on this Mac: the bundled codec didn't load. Choose another format.",
                       systemImage: "exclamationmark.triangle")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.warningText)
+                    .aomText(AOMFont.caption, AOMColor.warningText)
                     .padding(.horizontal, AOMSpace.rowInset)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -577,8 +576,7 @@ struct CaptureSettingsView: View {
             }
             // The section footer, selectable so a preview can be copied.
             Text("Preview: " + namingPreview)
-                .font(AOMFont.caption.monospaced())
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospaced(), AOMColor.textSecondary)
                 .lineLimit(2)
                 .textSelection(.enabled)
                 .padding(.horizontal, AOMSpace.x1)

@@ -145,8 +145,7 @@ struct TutorialOverlayView: View {
     private func pageTitle(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             Text(title)
-                .font(AOMFont.pageStatus)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.pageStatus, AOMColor.text)
                 .accessibilityAddTraits(.isHeader)
             Text(detail)
                 .font(AOMFont.body).foregroundStyle(AOMColor.textGuide)

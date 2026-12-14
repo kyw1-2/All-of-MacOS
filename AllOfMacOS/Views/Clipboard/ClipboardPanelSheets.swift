@@ -215,8 +215,7 @@ struct ClipboardPreviewSheet: View {
                         .accessibilityLabel("Title")
                 } else {
                     Text(current.title.isEmpty ? current.kind.displayName : current.title)
-                        .font(AOMFont.callout.weight(.semibold))
-                        .foregroundStyle(current.title.isEmpty ? AOMColor.textSecondary : AOMColor.text)
+                        .aomText(AOMFont.callout.weight(.semibold), current.title.isEmpty ? AOMColor.textSecondary : AOMColor.text)
                         .lineLimit(1).truncationMode(.middle)
                         .contentShape(Rectangle())
                         .onTapGesture { beginTitleEdit() }

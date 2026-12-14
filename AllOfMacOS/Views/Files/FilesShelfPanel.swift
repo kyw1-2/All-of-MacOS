@@ -826,8 +826,7 @@ struct FilesShelfView: View {
             ZStack {
                 if store.items.isEmpty {
                     Image(systemName: "tray.and.arrow.down")
-                        .font(AOMFont.title)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.title, AOMColor.textSecondary)
                 } else {
                     ForEach(Array(store.items.prefix(3).enumerated().reversed()), id: \.element.id) { index, item in
                         Image(nsImage: FilesIcons.icon(item.path))
@@ -921,8 +920,7 @@ struct FilesShelfView: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(model.isTargeted ? AOMColor.accent : AOMColor.textTertiary)
                 Text("Drag files here to hold them while you switch apps or desktops.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -978,8 +976,7 @@ struct FilesShelfView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(selected ? Color.white : AOMColor.text)
+                    .aomText(AOMFont.body, selected ? Color.white : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(exists ? FilesShelfView.detail(item) : "Not found")
@@ -1037,8 +1034,7 @@ struct FilesShelfView: View {
                 .foregroundStyle(message.tone.color)
                 .accessibilityHidden(true)
             Text(message.text)
-                .font(AOMFont.callout)
-                .foregroundStyle(message.tone == .danger ? AOMColor.dangerText : AOMColor.text)
+                .aomText(AOMFont.callout, message.tone == .danger ? AOMColor.dangerText : AOMColor.text)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -1064,8 +1060,7 @@ struct FilesShelfView: View {
                 .disabled(empty)
             ShareLink(items: urls) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(AOMFont.body.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
                     .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
             }
             .buttonStyle(.plain)
@@ -1114,8 +1109,7 @@ struct FilesShelfView: View {
                 Button("Clear Shelf", role: .destructive) { controller.clear() }.disabled(store.items.isEmpty)
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(AOMFont.body.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

@@ -303,8 +303,7 @@ struct AOMSectionTitle<Accessory: View>: View {
     /// A title wraps to a second line before it is cut.
     private var titleText: some View {
         Text(title)
-            .font(AOMFont.section)
-            .foregroundStyle(AOMColor.text)
+            .aomText(AOMFont.section, AOMColor.text)
             .lineLimit(AOMSectionTitleText.lines)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
@@ -317,8 +316,7 @@ struct AOMSectionTitle<Accessory: View>: View {
             // 7.14: a bare count is a capsule, like the sidebar's badges.
             let isCount = detail.allSatisfy(\.isNumber)
             Text(detail)
-                .font(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption, AOMColor.textSecondary)
                 .monospacedDigit()
                 .lineLimit(lines)
                 .fixedSize(horizontal: false, vertical: lines > 1)
@@ -368,8 +366,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
                 .aomCard(padding: padding)
             if let footer, !footer.isEmpty {
                 Text(footer)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.rowInset)
@@ -474,8 +471,7 @@ struct AOMSettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .center, spacing: AOMSpace.x1) {
                     Text(title)
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.body, AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let help { AOMInfoButton(help, topic: title) }
@@ -487,8 +483,7 @@ struct AOMSettingRow<Control: View>: View {
                     // 7.41 (contrast): a row's detail is its condition or how
                     // to use it ("Shake the pointer…"): 3.95:1 in light before.
                     Text(detail)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(AOMSettingRowText.detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
@@ -682,8 +677,7 @@ struct AOMInfoButton: View {
         .accessibilityLabel(topic.map { "About \($0)" } ?? "More information")
         .popover(isPresented: $shown, arrowEdge: .bottom) {
             Text(text)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.callout, AOMColor.text)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: AOMSize.helpPopoverWidth, alignment: .leading)
@@ -733,8 +727,7 @@ struct AOMStatusPill: View {
             }
             Text(text).lineLimit(1)
         }
-        .font(AOMFont.caption.weight(.medium))
-        .foregroundStyle(filled ? Color.white : label)
+        .aomText(AOMFont.caption.weight(.medium), filled ? Color.white : label)
         .padding(.horizontal, AOMSpace.x2 - AOMSpace.x0_5)
         // 18 pt: one Caption line with 2 pt above and below its glyph.
         .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
@@ -931,8 +924,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                 if menuButton {
                     Menu { menuItems } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.callout, AOMColor.textSecondary)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -990,8 +982,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     private func figure(showUnit: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
             Text(metric)
-                .font(AOMFont.metric)
-                .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
+                .aomText(AOMFont.metric, active ? AOMColor.text : AOMColor.textSecondary)
                 .contentTransition(.numericText())
             if showUnit, let unit {
                 Text(unit).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -1003,8 +994,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
 
     private var toolName: some View {
         Text(module.title)
-            .font(isCard ? AOMFont.body.weight(.semibold) : AOMFont.headline)
-            .foregroundStyle(AOMColor.text)
+            .aomText(isCard ? AOMFont.body.weight(.semibold) : AOMFont.headline, AOMColor.text)
             .lineLimit(1)
     }
 
@@ -1022,8 +1012,7 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
                     .accessibilityHidden(true)
             }
             Text(status)
-                .font(AOMFont.caption)
-                .foregroundStyle(emphasisedTone?.textColor ?? AOMColor.textGuide)
+                .aomText(AOMFont.caption, emphasisedTone?.textColor ?? AOMColor.textGuide)
                 .lineLimit(isCard ? 2 : 1)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1095,14 +1084,12 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
                 .foregroundStyle(dimmed ? .tertiary : .secondary)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title)
-                    .font(AOMFont.body)
-                    .foregroundStyle(dimmed ? .secondary : .primary)
+                    .aomText(AOMFont.body, dimmed ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail, hasDetail {
                     Text(detail)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(.secondary)
+                        .aomText(AOMFont.caption, .secondary)
                         .lineLimit(detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: detailLines > 1)

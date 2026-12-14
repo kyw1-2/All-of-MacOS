@@ -308,8 +308,7 @@ struct ClipboardCardView: View, Equatable {
                 thumbnailContent
             } else {
                 Text(entry.kind == .link ? (URL(string: entry.text ?? "")?.host ?? entry.previewText) : entry.previewText)
-                    .font(AOMFont.badge.weight(.regular))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.badge.weight(.regular), AOMColor.text)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -330,8 +329,7 @@ struct ClipboardCardView: View, Equatable {
                 }
                 Text(entry.fileURLs.count == 1 ? (entry.fileURLs.first?.lastPathComponent ?? entry.title)
                      : "\(entry.fileURLs.first?.lastPathComponent ?? "") and \(entry.fileURLs.count - 1) more")
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                     .lineLimit(2).truncationMode(.middle)
                     .multilineTextAlignment(.center)
             }

@@ -178,8 +178,7 @@ struct AOMMarkdownView: View {
                             .foregroundStyle(AOMCraftColor.inkSecondary)
                             .frame(minWidth: ordered ? 18 : 10, alignment: .trailing)
                         Text(AOMMarkdown.inline(item))
-                            .font(.system(size: fontSize))
-                            .foregroundStyle(AOMCraftColor.ink)
+                            .aomText(.system(size: fontSize), AOMCraftColor.ink)
                             .lineSpacing(2.5)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -189,8 +188,7 @@ struct AOMMarkdownView: View {
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(AOMCraftColor.inkTertiary).frame(width: 3)
                 Text(AOMMarkdown.inline(body))
-                    .font(.system(size: fontSize))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.system(size: fontSize), AOMCraftColor.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .code(let language, let body):
@@ -210,8 +208,7 @@ struct AOMMarkdownView: View {
             string += mark
         }
         return Text(string)
-            .font(.system(size: fontSize))
-            .foregroundStyle(AOMCraftColor.ink)
+            .aomText(.system(size: fontSize), AOMCraftColor.ink)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -226,8 +223,7 @@ private struct AOMCodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(language.isEmpty ? "code" : language)
-                    .font(.system(.subheadline, design: .monospaced).weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .aomText(.system(.subheadline, design: .monospaced).weight(.medium), AOMCraftColor.inkTertiary)
                 Spacer()
                 Button {
                     let board = NSPasteboard.general
@@ -237,8 +233,7 @@ private struct AOMCodeBlock: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
+                        .aomText(.subheadline.weight(.medium), copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
                 }
                 .buttonStyle(.plain)
                 .help("Copy the code")
@@ -248,8 +243,7 @@ private struct AOMCodeBlock: View {
             Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5)
             ScrollView(.horizontal) {
                 Text(code)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(AOMCraftColor.ink)
+                    .aomText(.system(.callout, design: .monospaced), AOMCraftColor.ink)
                     .lineSpacing(2.5)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: true)
@@ -317,8 +311,7 @@ struct AOMAIProviderGlyph: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
         Image(systemName: provider.resolvedSymbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .aomText(.system(size: size * 0.5, weight: .semibold), .white)
             .frame(width: size, height: size)
             .background {
                 if provider == .apple {
@@ -368,12 +361,10 @@ struct AOMAIModelMenu: View {
             HStack(spacing: 6) {
                 AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
                 Text(chat.model.title)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.ink)
+                    .aomText(.callout.weight(.medium), AOMCraftColor.ink)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.caption2.weight(.semibold), AOMCraftColor.inkSecondary)
             }
             .padding(.horizontal, 8)
             .frame(height: 26)
@@ -456,21 +447,18 @@ struct AOMAITranscriptView: View {
         case .user:
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "person.crop.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(AOMCraftColor.inkTertiary)
+                    .aomText(.title2, AOMCraftColor.inkTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(message.text)
-                        .font(.system(size: fontSize, weight: .semibold))
-                        .foregroundStyle(AOMCraftColor.ink)
+                        .aomText(.system(size: fontSize, weight: .semibold), AOMCraftColor.ink)
                         .lineLimit(6)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     // 7.3: what this question was allowed to read.
                     if let scope = message.scopeSummary {
                         Label(scope, systemImage: "tray.full")
-                            .font(.subheadline)
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .aomText(.subheadline, AOMCraftColor.inkSecondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
                 }
@@ -486,8 +474,7 @@ struct AOMAITranscriptView: View {
                 HStack(spacing: 6) {
                     AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
                     Text(message.model ?? chat.model.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkSecondary)
                     if isStreaming(message) {
                         ProgressView().controlSize(.mini)
                     }
@@ -514,8 +501,7 @@ struct AOMAITranscriptView: View {
                 }
                 if let notice = message.notice {
                     Label(notice, systemImage: "info.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.subheadline, AOMCraftColor.inkSecondary)
                 }
                 if let receipt = message.receipt, !isStreaming(message) || !receipt.used.isEmpty {
                     AOMAIReceiptLine(receipt: receipt)
@@ -528,8 +514,7 @@ struct AOMAITranscriptView: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
-            .font(.callout)
-            .foregroundStyle(AOMColor.dangerText)
+            .aomText(.callout, AOMColor.dangerText)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous))
@@ -561,8 +546,7 @@ struct AOMThinkingDots: View {
                 }
             }
             Text(label)
-                .font(.callout)
-                .foregroundStyle(AOMCraftColor.inkTertiary)
+                .aomText(.callout, AOMCraftColor.inkTertiary)
         }
         .accessibilityLabel(label)
     }
@@ -581,11 +565,9 @@ struct AOMAIHomeHeader: View {
             AOMAIProviderGlyph(provider: provider, size: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Ask \(chat.model.title)")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(AOMCraftColor.ink)
+                    .aomText(.title3.weight(.semibold), AOMCraftColor.ink)
                 Text(ready ? detail(provider) : needs(provider))
-                    .font(.callout)
-                    .foregroundStyle(ready ? AOMCraftColor.inkSecondary : AOMColor.warningText)
+                    .aomText(.callout, ready ? AOMCraftColor.inkSecondary : AOMColor.warningText)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -644,8 +626,7 @@ struct AOMAIReceiptLine: View {
                     .fixedSize(horizontal: false, vertical: expanded)
                     .multilineTextAlignment(.leading)
             }
-            .font(.subheadline)
-            .foregroundStyle(AOMCraftColor.inkTertiary)
+            .aomText(.subheadline, AOMCraftColor.inkTertiary)
         }
         .buttonStyle(.plain)
         .help(receipt.line)

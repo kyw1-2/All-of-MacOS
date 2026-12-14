@@ -180,8 +180,7 @@ struct WeatherMenuCard: View {
             // nowhere (only a test read `trend`).
             if let trend = MenuBarWeather.trend(reading) {
                 Label(trend, systemImage: "clock.arrow.circlepath")
-                    .font(.subheadline.weight(.medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .aomText(.subheadline.weight(.medium).monospacedDigit(), .secondary)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)

@@ -337,8 +337,7 @@ struct FolderRulesPreviewRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(item.info.name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let state = stateText {
@@ -348,8 +347,7 @@ struct FolderRulesPreviewRow: View {
                 }
                 ForEach(Array(Self.visibleSteps(item).enumerated()), id: \.offset) { _, step in
                     Text(step)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -570,8 +568,7 @@ struct FolderRuleActionValue: View {
 
     private func summary(_ text: String) -> some View {
         Text(text)
-            .font(AOMFont.callout)
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.callout, AOMColor.textSecondary)
             .lineLimit(2)
     }
 
@@ -656,8 +653,7 @@ struct FolderRuleActionOptions: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(AOMFont.callout)
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.callout, AOMColor.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -843,8 +839,7 @@ struct FolderRuleSentence: View {
     private func clause<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
             Label(title, systemImage: symbol)
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                 .frame(width: 108, alignment: .leading)
             VStack(alignment: .leading, spacing: AOMSpace.x2) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)

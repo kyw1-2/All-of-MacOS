@@ -10,12 +10,10 @@ struct LogSidePanel: View {
             // Header
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "terminal.fill")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text("Console")
-                    .font(AOMFont.callout.weight(.semibold))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                 Spacer()
                 AOMIconButton("doc.on.doc", label: "Copy Console") {
                     AOMPlainText.write(entries.map(LogEntryRow.line).joined(separator: "\n"))

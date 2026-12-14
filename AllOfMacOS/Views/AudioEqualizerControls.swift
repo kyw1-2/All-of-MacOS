@@ -81,8 +81,7 @@ struct AudioEqualizerControls: View {
             }
             .frame(height: Metrics.sliderHeight)
         }
-        .font(AOMFont.caption.monospacedDigit())
-        .foregroundStyle(AOMColor.textSecondary)
+        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
         .frame(width: Metrics.scaleWidth)
         .accessibilityHidden(true)
     }
@@ -92,15 +91,13 @@ struct AudioEqualizerControls: View {
         let changed = Int(gain.rounded()) != 0
         return VStack(spacing: AOMSpace.x1) {
             Text(Self.gainText(gain))
-                .font(AOMFont.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(changed ? AOMColor.accent : AOMColor.text)
+                .aomText(AOMFont.caption.weight(.semibold).monospacedDigit(), changed ? AOMColor.accent : AOMColor.text)
                 .lineLimit(1)
             AudioBandSlider(gain: Binding(get: { Double(gain) }, set: { onChange(band, Float($0)) }),
                             enabled: enabled, label: Self.spokenFrequency(band))
                 .frame(width: Metrics.bandWidth - AOMSpace.x1, height: Metrics.sliderHeight)
             Text(Self.frequencyText(band))
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             HStack(spacing: AOMSpace.x1) {

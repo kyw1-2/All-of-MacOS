@@ -42,13 +42,11 @@ struct BTTImportReportView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             if let name = report.presetName {
                 Text("Preset “\(name)”")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
             }
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                 Text(report.summary)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout, AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 AOMInfoButton("Exact matches keep their BTT enabled state. Approximate matches and every script step are added disabled. Nothing runs during import, and your current preset is kept.",
                               topic: "the import")
@@ -103,31 +101,26 @@ struct BTTImportReportView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 Text(entry.title)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(2)
                 if entry.needsReview {
                     AOMStatusPill("Review", tone: .warning, symbol: "exclamationmark.shield")
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Text(entry.scope)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             Text("BTT \(entry.kind.rawValue.lowercased()): \(entry.bttName) · \(entry.bttID)")
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
                 .textSelection(.enabled)
             if !entry.detail.isEmpty {
                 Text(entry.detail)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
             }
             ForEach(Array(entry.reasons.enumerated()), id: \.offset) { _, reason in
                 Label(reason, systemImage: "arrow.turn.down.right")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.caption, AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }

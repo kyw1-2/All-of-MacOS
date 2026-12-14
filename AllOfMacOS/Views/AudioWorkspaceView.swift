@@ -166,8 +166,7 @@ struct AudioWorkspaceView: View {
                 AOMInspectorSection("Effects", showsDivider: false) {
                     Text(listedApps.isEmpty ? "Apps appear here while they play."
                                             : "Select an app to adjust its effects and output.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -306,8 +305,7 @@ struct AudioWorkspaceView: View {
                     .accessibilityAddTraits(.isHeader)
                 if total > 0 {
                     Text("\(total)")
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Picker("Mixer", selection: $prefersChannels) {
@@ -473,8 +471,7 @@ private struct AudioMixerHeader: View {
 
     private func title(_ text: String) -> some View {
         Text(text)
-            .font(AOMFont.caption.weight(.medium))
-            .foregroundStyle(AOMColor.textTertiary)
+            .aomText(AOMFont.caption.weight(.medium), AOMColor.textTertiary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
     }
@@ -537,8 +534,7 @@ private struct DeviceTitle: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .font(AOMFont.body)
-            .foregroundStyle(AOMColor.text)
+            .aomText(AOMFont.body, AOMColor.text)
             .fixedSize()
             .frame(minWidth: AudioRowMetrics.deviceTitleWidth, alignment: .leading)
     }
@@ -550,8 +546,7 @@ private struct RowValue: View {
     var tint: Color = AOMColor.textSecondary
     var body: some View {
         Text(text)
-            .font(AOMFont.caption.monospacedDigit())
-            .foregroundStyle(tint)
+            .aomText(AOMFont.caption.monospacedDigit(), tint)
             .lineLimit(1)
             .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
     }
@@ -853,8 +848,7 @@ private struct AudioMasterLine: View {
                 .accessibilityValue("\(Int(volume.rounded())) percent")
                 .onDisappear { interaction.endDrag() }
                 Text("\(Int(volume.rounded()))%")
-                    .font(AOMFont.focusNumber)
-                    .foregroundStyle(isMuted ? AOMColor.textGuide : AOMColor.text)
+                    .aomText(AOMFont.focusNumber, isMuted ? AOMColor.textGuide : AOMColor.text)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .frame(minWidth: 66, alignment: .trailing)
@@ -862,8 +856,7 @@ private struct AudioMasterLine: View {
             } else {
                 Text(directory.current == nil ? "No current output" :
                         (level.writable ? "Level unavailable. Read again." : "Set volume on the device."))
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                 if directory.current == nil || level.writable {
                     Button("Refresh") { refresh() }.controlSize(.small)
                 }
@@ -982,13 +975,11 @@ private struct AudioOutputTile: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(name)
-                        .font(AOMFont.headline)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.headline, AOMColor.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(isCurrent ? "Output, \(state)" : state)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                 }
             }
@@ -1052,8 +1043,7 @@ private struct PanelLabel: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .font(AOMFont.caption)
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.caption, AOMColor.textSecondary)
             .lineLimit(1)
             .frame(width: AudioRowMetrics.panelLabelWidth, alignment: .leading)
             .accessibilityHidden(true)
@@ -1066,8 +1056,7 @@ private struct BalanceEnd: View {
     init(_ side: String) { self.side = side }
     var body: some View {
         Text(side)
-            .font(AOMFont.badge.weight(.semibold))
-            .foregroundStyle(AOMColor.textTertiary)
+            .aomText(AOMFont.badge.weight(.semibold), AOMColor.textTertiary)
             .accessibilityHidden(true)
     }
 }
@@ -1326,8 +1315,7 @@ private struct MagicBoostButton: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         Button(action: action) {
             Image(systemName: "sparkles")
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(isOn ? AOMColor.onAccent(AOMColor.indigo) : AOMColor.textSecondary)
+                .aomText(AOMFont.callout.weight(.semibold), isOn ? AOMColor.onAccent(AOMColor.indigo) : AOMColor.textSecondary)
                 .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
                 .background(isOn ? AOMColor.indigo : AOMColor.track, in: shape)
                 .contentShape(shape)
@@ -1486,15 +1474,13 @@ private struct ApplicationAudioRow: View {
         if let error = app.error {
             // 7.36 (Codex Audio P1): the whole reason, without the pointer.
             Text(error)
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.warningText)
+                .aomText(AOMFont.caption, AOMColor.warningText)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(error)
         } else if service.soundEnabled {
             Text(app.processingStatus)
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
                 .lineLimit(1)
                 .help(app.processingStatus)
         }
@@ -1636,8 +1622,7 @@ private struct AudioAppRouteMenu: View {
                     .lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down")
             }
-            .font(compact ? AOMFont.caption : AOMFont.callout)
-            .foregroundStyle(route.missing ? AOMColor.warningText : AOMColor.text)
+            .aomText(compact ? AOMFont.caption : AOMFont.callout, route.missing ? AOMColor.warningText : AOMColor.text)
             .padding(.horizontal, AOMSpace.x1)
             .padding(.vertical, AOMSpace.x0_5)
             .background(AOMColor.group, in: Capsule())
@@ -1769,8 +1754,7 @@ private struct ApplicationAudioEffects: View {
             if let error = app.error {
                 HStack(spacing: AOMSpace.x2) {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.warningText)
+                        .aomText(AOMFont.caption, AOMColor.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: AOMSpace.x2)
                     Button("Reconnect") {
@@ -1782,8 +1766,7 @@ private struct ApplicationAudioEffects: View {
                 }
             } else if service.soundEnabled {
                 Text(app.processingStatus)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1983,8 +1966,7 @@ struct AudioChannelStrip: View {
                                 Image(nsImage: icon).resizable()
                             } else {
                                 Image(systemName: "app.dashed")
-                                    .font(AOMFont.headline)
-                                    .foregroundStyle(AOMColor.textSecondary)
+                                    .aomText(AOMFont.headline, AOMColor.textSecondary)
                             }
                         }
                         .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
@@ -2007,8 +1989,7 @@ struct AudioChannelStrip: View {
                 // kept on every strip, so "Can't reach the output device"
                 // reads whole and the faders still line up.
                 Text(routing)
-                    .font(AOMFont.caption)
-                    .foregroundStyle((!service.soundEnabled || app.error == nil) ? AOMColor.textGuide : AOMColor.warningText)
+                    .aomText(AOMFont.caption, (!service.soundEnabled || app.error == nil) ? AOMColor.textGuide : AOMColor.warningText)
                     .multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true)
                     .help(routing)
@@ -2031,8 +2012,7 @@ struct AudioChannelStrip: View {
                     .contentTransition(.numericText())
                 if !service.soundEnabled {
                     Text("Saved")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -2092,8 +2072,7 @@ private struct AudioChannelFader: View {
                     let y = height * CGFloat(1 - AOMVolumeScale.position(for: mark))
                     HStack(spacing: AOMSpace.x1) {
                         Text("\(Int(mark * 100))")
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         Rectangle().fill(AOMColor.strongLine).frame(width: 5, height: 1)
                     }
                     .frame(width: 32, height: 14, alignment: .trailing)

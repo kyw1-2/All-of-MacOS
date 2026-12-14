@@ -207,8 +207,7 @@ struct ClipboardStudioView: View {
         return HStack(spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x2) {
                 Text("History")
-                    .font(AOMFont.pageTitle)
-                    .foregroundStyle(store.paused ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(AOMFont.pageTitle, store.paused ? AOMColor.textSecondary : AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol)
                 Toggle("Save clipboard history", isOn: Binding(get: { !store.paused },
@@ -527,8 +526,7 @@ struct ClipboardStudioView: View {
     private func galleryHints(_ entries: [ClipboardEntry]) -> some View {
         HStack(spacing: AOMSpace.x3) {
             Text(galleryCount(entries))
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
             Spacer(minLength: AOMSpace.x2)
             ClipboardKeyHints()
@@ -748,8 +746,7 @@ struct ClipboardStudioView: View {
                         .frame(width: AOMIcon.row - AOMSpace.x1, height: AOMIcon.row - AOMSpace.x1)
                 } else {
                     Image(systemName: ClipboardSecretDisplay.conceals(entry) ? "lock" : entry.kind.symbol)
-                        .font(AOMFont.body)
-                        .foregroundStyle(.secondary)
+                        .aomText(AOMFont.body, .secondary)
                 }
             }
             .frame(width: AOMIcon.row)
@@ -762,8 +759,7 @@ struct ClipboardStudioView: View {
                     // beginning and its end ("developer.apple.com/…/sidebars").
                     .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
                 Text(detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(.secondary)
+                    .aomText(AOMFont.callout, .secondary)
                     .lineLimit(1)
             }
             .layoutPriority(1)
@@ -908,8 +904,7 @@ struct ClipboardStudioView: View {
             } else {
                 AOMInspectorSection("Details", showsDivider: false) {
                     Text("Select an item to see where it came from and what it holds.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -919,8 +914,7 @@ struct ClipboardStudioView: View {
     private func detailRow(_ title: String, _ value: String) -> some View {
         AOMSettingRow(title) {
             Text(value)
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.body, AOMColor.textSecondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
@@ -961,8 +955,7 @@ struct ClipboardStudioView: View {
                         .accessibilityLabel("Title")
                 } else {
                     Text(ClipboardSecretDisplay.title(entry))
-                        .font(AOMFont.title)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.title, AOMColor.text)
                         .lineLimit(2)
                         .contentShape(Rectangle())
                         .onTapGesture { beginRename(entry) }
@@ -973,8 +966,7 @@ struct ClipboardStudioView: View {
                 }
                 Text([entry.kind.displayName, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
                         .compactMap { $0 }.aomMetaLine())
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             .layoutPriority(1)
@@ -1432,8 +1424,7 @@ struct ClipboardKeyHints: View {
             hint("return", "Copy")
             hint("delete.backward", "Delete")
         }
-        .font(AOMFont.caption)
-        .foregroundStyle(AOMColor.textGuide)
+        .aomText(AOMFont.caption, AOMColor.textGuide)
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Arrow keys select. Space previews. Return copies. Delete removes.")
@@ -1632,8 +1623,7 @@ private struct ClipboardStudioCard: View, Equatable {
                     .imageScale(.small)
                     .accessibilityHidden(true)
                 metadata
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: AOMSpace.x1)
@@ -1654,8 +1644,7 @@ private struct ClipboardStudioCard: View, Equatable {
             }
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(AOMColor.textSecondary)
-        .font(AOMFont.callout)
+        .aomText(AOMFont.callout, AOMColor.textSecondary)
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: compact ? AOMSize.rowStandard : Self.footerHeight)
         .frame(maxWidth: .infinity)
@@ -1756,13 +1745,11 @@ extension ClipboardStudioCard {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     let address = entry.text ?? ""
                     Text(URL(string: address)?.host ?? "Link")
-                        .font(AOMFont.pageStatus)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.pageStatus, AOMColor.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(large ? address : String(address.prefix(220)))
-                        .font(large ? AOMFont.body : AOMFont.callout)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(large ? AOMFont.body : AOMFont.callout, AOMColor.textGuide)
                         .lineLimit(large ? nil : 4)
                         .textSelection(.enabled)
                     if large, let onOpenLink {
@@ -1784,8 +1771,7 @@ extension ClipboardStudioCard {
                     }
                     Text(files.count > 1 ? "\(files.first?.lastPathComponent ?? "") +\(files.count - 1)"
                          : files.first?.lastPathComponent ?? "File")
-                        .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .multilineTextAlignment(.center)
@@ -1807,8 +1793,7 @@ extension ClipboardStudioCard {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         textPreview(text, full: full, code: code)
-                            .font(code ? (large ? AOMFont.body : AOMFont.callout).monospaced() : AOMFont.body)
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(code ? (large ? AOMFont.body : AOMFont.callout).monospaced() : AOMFont.body, AOMColor.text)
                             .lineSpacing(AOMSpace.x0_5)
                             .lineLimit(large ? nil : 6)
                             .textSelection(.enabled)
@@ -1946,11 +1931,9 @@ struct ClipboardLockNotice: View {
     private func sentences(wrap: Bool) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text(ClipboardEmptyContent.lockReason)
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMColor.warningText)
+                .aomText(AOMFont.callout.weight(.medium), AOMColor.warningText)
             Text(ClipboardEmptyContent.lockRetryTimes)
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
         }
         .lineLimit(wrap ? nil : 1)
         .fixedSize(horizontal: false, vertical: wrap)
@@ -1968,8 +1951,7 @@ struct ClipboardLockNotice: View {
             HStack(spacing: AOMSpace.x1) {
                 ProgressView().controlSize(.small)
                 Text("Answer the Keychain prompt")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
             }
         } else {
             Button("Try Again") { Task { await store.retrySavingNow() } }

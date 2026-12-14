@@ -654,16 +654,14 @@ private struct AOMSidebarHeader: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text("All of MacOS")
-                    .font(AOMFont.section)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.section, AOMColor.text)
                     .lineLimit(1)
                 HStack(spacing: AOMSpace.x1) {
                     Circle()
                         .fill(engineOn ? AOMColor.success : AOMColor.paused)
                         .frame(width: AOMIcon.dot, height: AOMIcon.dot)
                     Text(engineOn ? "Running" : "Paused")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                 }
             }
             Spacer(minLength: AOMSpace.x1)
@@ -903,8 +901,7 @@ private struct AOMSidebarStatusBadge: View {
             if let symbol { Image(systemName: symbol).imageScale(.small) }
             Text(text).monospacedDigit()
         }
-        .font(quiet ? AOMFont.caption : AOMFont.caption.weight(.semibold))
-        .foregroundStyle(colour)
+        .aomText(quiet ? AOMFont.caption : AOMFont.caption.weight(.semibold), colour)
         .lineLimit(1)
         .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
         .padding(.vertical, 1)

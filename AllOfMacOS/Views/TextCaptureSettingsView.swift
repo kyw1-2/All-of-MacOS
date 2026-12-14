@@ -75,8 +75,7 @@ struct TextCaptureSettingsSection: View {
             ForEach(Array(settings.selectedLanguages.enumerated()), id: \.element) { index, code in
                 HStack(spacing: AOMSpace.x2) {
                     Text("\(index + 1).")
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                         .frame(width: AOMIcon.row, alignment: .trailing)
                     Text(TextCaptureLanguages.displayName(for: code)).font(AOMFont.callout)
                     Text(code).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)

@@ -362,8 +362,7 @@ struct CaptureStudioView: View {
                         }
                     } else {
                         Text("Not saved to a file.")
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
                         if !studioView { saveHistoryImage(entry) }
                     }
                 }
@@ -386,8 +385,7 @@ struct CaptureStudioView: View {
             } else {
                 AOMInspectorSection("Capture", showsDivider: false) {
                     Text("Select a capture to see its size, file and where it is saved.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -630,13 +628,11 @@ struct CaptureStudioView: View {
         return Button(action: tool.action) {
             VStack(spacing: AOMSpace.x1) {
                 Image(systemName: tool.symbol)
-                    .font(AOMFont.pageTitle.weight(.medium))
-                    .foregroundStyle(glyph)
+                    .aomText(AOMFont.pageTitle.weight(.medium), glyph)
                     .frame(height: AOMIcon.row)
                 if titles {
                     Text(tool.title)
-                        .font(AOMFont.callout.weight(primary ? .semibold : .medium))
-                        .foregroundStyle(primary ? Color.white : AOMColor.text)
+                        .aomText(AOMFont.callout.weight(primary ? .semibold : .medium), primary ? Color.white : AOMColor.text)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -767,8 +763,7 @@ struct CaptureStudioView: View {
                 .font(AOMFont.headline)
                 .lineLimit(1).truncationMode(.middle)
             Text(snapshot.detail)
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1).truncationMode(.middle)
         }
         .help(snapshot.title + "\n" + snapshot.detail)
@@ -862,11 +857,9 @@ struct CaptureStudioView: View {
                 .symbolEffect(.pulse, options: .repeating, isActive: !recordingService.isPaused)
                 .accessibilityHidden(true)
             Text(recordingService.isPaused ? "Paused" : "Recording")
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
             Text(AOMFormatters.clock(recordingService.elapsedSeconds))
-                .font(AOMFont.metric)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.metric, AOMColor.text)
                 .contentTransition(.numericText())
                 .accessibilityLabel("\(recordingService.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(recordingService.elapsedSeconds)))")
             Spacer(minLength: AOMSpace.x3)
@@ -1846,8 +1839,7 @@ private struct CaptureCard: View {
         HStack(alignment: .center, spacing: AOMSpace.x2) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(entry.displayName)
-                    .font(AOMFont.pageStatus)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.pageStatus, AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 ViewThatFits(in: .horizontal) {
@@ -1855,8 +1847,7 @@ private struct CaptureCard: View {
                     Text(compactMetadata).fixedSize()
                     Text(AOMRelativeTime.string(entry.capturedAt))
                 }
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(metadataLine)
@@ -1920,8 +1911,7 @@ private struct CaptureCard: View {
     /// 7.48: a neutral plate with a white glyph (media chrome), not a coloured dot.
     private func badge(_ title: String, _ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(AOMFont.badge.weight(.semibold))
-            .foregroundStyle(AOMFeatureColor.onMedia)
+            .aomText(AOMFont.badge.weight(.semibold), AOMFeatureColor.onMedia)
             .frame(width: AOMFeatureSize.thumbnailBadge, height: AOMFeatureSize.thumbnailBadge)
             .background(AOMFeatureColor.mediaControl(pressed: false, hovering: false), in: Circle())
             .help(title)
@@ -1931,8 +1921,7 @@ private struct CaptureCard: View {
     private func hoverButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                 .frame(width: AOMIcon.hitArea + AOMSpace.x1, height: AOMIcon.hitArea)
                 .contentShape(Capsule())
         }
@@ -1999,8 +1988,7 @@ struct ModuleSettingsSheet<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 Text(title)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
@@ -2072,8 +2060,7 @@ private struct CaptureStage: View {
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 if entry.kind == .videoRecording {
                     Image(systemName: "play.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(Color.white.opacity(0.9))
+                        .aomText(.largeTitle, Color.white.opacity(0.9))
                         .shadow(color: .black.opacity(0.4), radius: 4)
                         .accessibilityHidden(true)
                 }
@@ -2144,8 +2131,7 @@ private struct CaptureStage: View {
                     }
                 }
                 Text("\(entry.kind.displayName), \(entry.pixelWidth) × \(entry.pixelHeight), \(AOMRelativeTime.string(entry.capturedAt).lowercased())")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .monospacedDigit()
                     .lineLimit(1)
             }
@@ -2173,8 +2159,7 @@ private struct CaptureStage: View {
     private var missingNotice: some View {
         HStack(spacing: AOMSpace.x2) {
             Label("The saved file was moved or deleted", systemImage: "exclamationmark.triangle")
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(.white)
+                .aomText(AOMFont.callout.weight(.medium), .white)
             if let onShowFolder {
                 Button("Show Folder", action: onShowFolder)
             }

@@ -90,8 +90,7 @@ struct FilesDialogIllustration: View {
                         .foregroundStyle(highlighted ? Color.white : AOMColor.accent)
                         .frame(width: 14)
                     Text(title)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(highlighted ? Color.white : AOMColor.text)
+                        .aomText(AOMFont.caption, highlighted ? Color.white : AOMColor.text)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }

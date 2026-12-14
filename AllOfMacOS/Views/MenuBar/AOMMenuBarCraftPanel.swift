@@ -334,8 +334,7 @@ struct AOMMenuBarCraftPanel: View {
     /// A round header button: one size, one fill, the glyph in ink.
     private func headerButton(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(AOMFont.callout.weight(.semibold))
-            .foregroundStyle(AOMCraftColor.ink)
+            .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)
             .frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton)
             .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
             .contentShape(Circle())
@@ -348,15 +347,13 @@ struct AOMMenuBarCraftPanel: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.inkSecondary)
             TextField("", text: $query)
                 .accessibilityLabel("Search commands, icons, copies")
                 .background(alignment: .leading) {
                     if query.isEmpty {
                         Text("Search commands, icons, copies")
-                            .font(AOMFont.body)
-                            .foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.body, AOMColor.textGuide)
                             .lineLimit(1)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -669,8 +666,7 @@ struct AOMMenuBarCraftPanel: View {
     private var pausedLine: some View {
         HStack(spacing: 8) {
             Image(systemName: "pause.circle.fill")
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(AOMColor.warning)
+                .aomText(AOMFont.callout.weight(.semibold), AOMColor.warning)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("All of MacOS is paused").font(AOMFont.callout.weight(.semibold))
@@ -746,13 +742,11 @@ struct AOMMenuBarCraftPanel: View {
                 HStack(spacing: AOMSpace.x1) {
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         Text(tile.title)
-                            .font(AOMFont.callout.weight(.semibold))
-                            .foregroundStyle(AOMCraftColor.ink)
+                            .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)
                             .lineLimit(1)
                         if let detail = Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil) {
                             Text(detail)
-                                .font(AOMFont.caption)
-                                .foregroundStyle(tile.primary == nil ? AOMColor.textGuide : AOMColor.warningText)
+                                .aomText(AOMFont.caption, tile.primary == nil ? AOMColor.textGuide : AOMColor.warningText)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -762,8 +756,7 @@ struct AOMMenuBarCraftPanel: View {
                         ProgressView().controlSize(.small).accessibilityLabel(tile.subtitle)
                     } else if tile.menu != nil {
                         Image(systemName: "chevron.right")
-                            .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                             .accessibilityHidden(true)
                     }
                 }
@@ -796,8 +789,7 @@ struct AOMMenuBarCraftPanel: View {
     private func tileBadge(_ tile: ToggleTile) -> some View {
         let on = tile.onToggle != nil && tile.isOn
         return Image(systemName: tile.symbol)
-            .font(AOMFont.callout.weight(.semibold))
-            .foregroundStyle(on ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
+            .aomText(AOMFont.callout.weight(.semibold), on ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
             .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
             .background(on ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())
             .contentShape(Circle())
@@ -843,8 +835,7 @@ struct AOMMenuBarCraftPanel: View {
                 HStack(spacing: 10) {
                     // 7.54: a running session's mark is its status colour, filled.
                     Image(systemName: session.symbol)
-                        .font(AOMFont.callout.weight(.semibold))
-                        .foregroundStyle(AOMMenuBarPanelStyle.onAccent)
+                        .aomText(AOMFont.callout.weight(.semibold), AOMMenuBarPanelStyle.onAccent)
                         .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
                         .background(session.tint, in: Circle())
                         .accessibilityHidden(true)
@@ -852,8 +843,7 @@ struct AOMMenuBarCraftPanel: View {
                         Text(session.title).font(AOMFont.body.weight(.semibold)).lineLimit(1)
                         // 7.40: Caption is 11 pt; nothing in a sentence goes below it (DESIGN.md, Type).
                         Text(session.detail)
-                            .font(AOMFont.caption.monospacedDigit())
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .aomText(AOMFont.caption.monospacedDigit(), AOMCraftColor.inkSecondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 6)
@@ -1003,8 +993,7 @@ struct AOMMenuBarCraftPanel: View {
                 if sound.appAudioAvailable {
                     Button(action: sound.onOpenMixer) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(AOMFont.callout.weight(.semibold))
-                            .foregroundStyle(sound.appAudioOn ? AOMColor.accent : AOMCraftColor.ink)
+                            .aomText(AOMFont.callout.weight(.semibold), sound.appAudioOn ? AOMColor.accent : AOMCraftColor.ink)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
@@ -1021,8 +1010,7 @@ struct AOMMenuBarCraftPanel: View {
                     // only the glyph's pixels (a plain button took 13 × 10).
                     // 7.61 (Control Center): the glyph swaps in place.
                     Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(AOMFont.callout.weight(.semibold))
-                        .foregroundStyle(sound.muted ? AOMColor.warningText : AOMCraftColor.ink)
+                        .aomText(AOMFont.callout.weight(.semibold), sound.muted ? AOMColor.warningText : AOMCraftColor.ink)
                         .contentTransition(.symbolEffect(.replace))
                         .aomAnimation(.quick, value: sound.muted)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
@@ -1040,8 +1028,7 @@ struct AOMMenuBarCraftPanel: View {
                         .accessibilityLabel("Volume")
                         .help(sound.volumeIssue ?? "Output volume")
                     Text("\(Int((volume * 100).rounded()))%")
-                        .font(AOMFont.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
                         .frame(width: 36, alignment: .trailing)
                 } else {
                     Text("This output sets its own volume")
@@ -1053,8 +1040,7 @@ struct AOMMenuBarCraftPanel: View {
             // stopped, is said in the panel, not only in a tooltip.
             if let note = sound.outputNote ?? sound.volumeIssue {
                 Text(note)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.warningText)
+                    .aomText(AOMFont.caption, AOMColor.warningText)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.updatesFrequently)
@@ -1132,8 +1118,7 @@ struct AOMMenuBarCraftPanel: View {
         HStack(spacing: AOMSpace.x1) {
             Button(action: onOpenMainWindow) {
                 Label("Open All of MacOS", systemImage: "macwindow")
-                    .font(AOMFont.caption.weight(.semibold))
-                    .foregroundStyle(AOMCraftColor.ink)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.ink)
                     // 7.54: one line; it wrapped beside Displays and All Commands.
                     .lineLimit(1)
                     .fixedSize()
@@ -1171,8 +1156,7 @@ struct AOMMenuBarCraftPanel: View {
         title
         .lineLimit(1)
         .fixedSize()
-        .font(AOMFont.caption.weight(.medium))
-        .foregroundStyle(AOMColor.textGuide)
+        .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
         .padding(.horizontal, 8)
         .frame(height: AOMMenuBarPanelStyle.footerHeight)
         .contentShape(Rectangle())
@@ -1231,8 +1215,7 @@ struct AOMMenuBarCraftPanel: View {
                 }
             }
             Text("↑ ↓ Select    ↩ Run    ← Back")
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
                 .padding(.horizontal, 6)
                 .accessibilityHidden(true)
         }
@@ -1273,16 +1256,14 @@ struct AOMMenuBarCraftPanel: View {
         Button(action: shelf.onOpen) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: shelf.count == 0 ? "tray" : "tray.full.fill")
-                    .font(AOMFont.callout.weight(.semibold))
-                    .foregroundStyle(shelf.count > 0 ? AOMColor.accent : AOMCraftColor.ink)
+                    .aomText(AOMFont.callout.weight(.semibold), shelf.count > 0 ? AOMColor.accent : AOMCraftColor.ink)
                     .frame(width: AOMMenuBarPanelStyle.badge, height: AOMMenuBarPanelStyle.badge)
                     .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Drop Shelf").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
                     Text(Self.shelfText(shelf.count))
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
             }
@@ -1358,8 +1339,7 @@ struct AOMMenuBarPanelMark: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(AOMFont.callout.weight(.semibold))
-            .foregroundStyle(glyph)
+            .aomText(AOMFont.callout.weight(.semibold), glyph)
             .frame(width: AOMIcon.tileBadge, height: AOMIcon.tileBadge)
             // 7.54: round, as every badge in the panel is now.
             .background(fill, in: Circle())
@@ -1387,8 +1367,7 @@ struct AOMPanelCommandKey: View {
                 .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())
                 .accessibilityHidden(true)
             Text(title)
-                .font(AOMFont.caption.weight(.medium))
-                .foregroundStyle(AOMCraftColor.ink)
+                .aomText(AOMFont.caption.weight(.medium), AOMCraftColor.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

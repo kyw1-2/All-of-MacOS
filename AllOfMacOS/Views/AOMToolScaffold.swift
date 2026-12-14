@@ -88,8 +88,7 @@ struct AOMToolStatusLine<Content: View>: View {
         VStack(spacing: 0) {
             AOMDivider()
             HStack(spacing: AOMSpace.x2) { content }
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x4)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.actionBarHeight, alignment: .leading)
@@ -150,20 +149,17 @@ struct AOMSourceWell: View {
     private var label: some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: iconName)
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.body, AOMColor.textSecondary)
                 .frame(width: AOMIcon.row)
             VStack(alignment: .leading, spacing: 0) {
                 Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
                 Text(name)
-                    .font(AOMFont.body)
-                    .foregroundStyle(url == nil ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(AOMFont.body, url == nil ? AOMColor.textSecondary : AOMColor.text)
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.up.chevron.down")
-                .font(AOMFont.badge)
-                .foregroundStyle(hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
+                .aomText(AOMFont.badge, hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
         }
         .padding(.horizontal, AOMSpace.x2)
         .padding(.vertical, AOMSpace.x1)

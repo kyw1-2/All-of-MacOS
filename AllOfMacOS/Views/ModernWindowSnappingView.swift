@@ -276,8 +276,7 @@ struct ModernWindowSnappingView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 HStack(spacing: AOMSpace.x2) {
                     Image(systemName: appState.displayIDs.count > 1 ? "display.2" : "display")
-                        .font(AOMFont.title)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.title, AOMColor.textGuide)
                         .accessibilityHidden(true)
                     Text(profile.name)
                         .font(AOMFont.section)
@@ -285,8 +284,7 @@ struct ModernWindowSnappingView: View {
                         .textSelection(.enabled)
                 }
                 Text(profile.detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Switch automatically",
                        isOn: Binding(get: { appState.currentPreset.automaticSnapProfiles },
@@ -574,8 +572,7 @@ struct ModernWindowSnappingView: View {
                     Text("Drag to edges: \(NativeTiling.dragToEdgeLabel(options))")
                     Text("Margins: \(NativeTiling.marginsLabel(options))")
                 }
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
                 .accessibilityElement(children: .combine)
             }
             .help(Self.systemTilingHelp)
@@ -740,8 +737,7 @@ struct ModernWindowSnappingView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                         Text(item.detail)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -812,8 +808,7 @@ struct ModernWindowSnappingView: View {
                     ForEach(layoutGroups) { group in
                         GridRow {
                             Text(group.title)
-                                .font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMColor.textSecondary)
+                                .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
                                 .lineLimit(1)
                                 .frame(width: compact ? TilingGalleryMetrics.groupLabelCompact : TilingGalleryMetrics.groupLabel,
                                        alignment: .leading)
@@ -864,16 +859,14 @@ struct ModernWindowSnappingView: View {
                     .shadow(color: .black.opacity(hoveredLayout == nil ? 0.10 : 0.04), radius: 2, y: 1)
                     .overlay {
                         Image(systemName: layout == .nextDisplay ? "display.2" : "macwindow")
-                            .font(AOMFont.title.weight(.light))
-                            .foregroundStyle(hoveredLayout == nil ? AOMColor.textTertiary : Color.accentColor)
+                            .aomText(AOMFont.title.weight(.light), hoveredLayout == nil ? AOMColor.textTertiary : Color.accentColor)
                     }
                     .frame(width: max(0, region.width), height: max(0, region.height))
                     .offset(x: inset + region.minX, y: inset + bar + region.minY)
                     .animation(AOMMotion.panel, value: hoveredLayout)
                 Text(hoveredLayout.map { $0 == .nextDisplay ? "Moves to the next display" : "Click to apply · \($0.rawValue)" }
                      ?? "Point at a layout to preview it")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .padding(.horizontal, AOMSpace.x2)
                     .padding(.vertical, AOMSpace.x0_5)
                     .background(AOMColor.overlaySurface.opacity(0.9), in: Capsule())
@@ -966,8 +959,7 @@ struct ModernWindowSnappingView: View {
                 .accessibilityLabel(label)
                 .accessibilityValue("\(Int(value.wrappedValue.rounded())) points")
             Text("\(Int(value.wrappedValue.rounded())) pt")
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                 .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
         }
     }
@@ -1092,8 +1084,7 @@ private struct SnapLayoutChip: View {
                     .shadow(color: .black.opacity(isHovered ? 0.10 : 0.04), radius: isHovered ? 4 : 1, y: 1)
                 if !compact {
                     Text(title)
-                        .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }

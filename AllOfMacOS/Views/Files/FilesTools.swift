@@ -675,8 +675,7 @@ struct BatchRenameSheet: View {
             HStack {
                 Text(problems > 0 ? "\(problems) name\(problems == 1 ? " needs" : "s need") a change; nothing is renamed until all are fine."
                      : "\(changing) of \(rows.count) change. Undo puts them back.")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(problems > 0 ? AOMColor.dangerText : AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, problems > 0 ? AOMColor.dangerText : AOMColor.textSecondary)
                 Spacer()
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 Button("Rename") { onRename(rows) }
@@ -744,8 +743,7 @@ struct PDFComparisonSheet: View {
                         }
                         Text(option.mode.detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Text("\(SystemStatus.size(option.size)) · \(saving ?? "not smaller")")
-                            .font(AOMFont.callout.monospacedDigit())
-                            .foregroundStyle(saving == nil ? AOMColor.warningText : AOMColor.text)
+                            .aomText(AOMFont.callout.monospacedDigit(), saving == nil ? AOMColor.warningText : AOMColor.text)
                     }
                     Spacer(minLength: AOMSpace.x2)
                     Button("Save") { onSave(option) }

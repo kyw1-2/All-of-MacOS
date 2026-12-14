@@ -459,8 +459,7 @@ struct AOMAddRemoveBar<More: View>: View {
                         more
                     } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(AOMFont.body.weight(.medium))
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -509,8 +508,7 @@ struct AOMInspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text(title)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
                 .accessibilityAddTraits(.isHeader)
             content
         }
@@ -556,8 +554,7 @@ struct AOMConditionGroupHeader: View {
             Text(suffix)
             Spacer(minLength: 0)
         }
-        .font(AOMFont.body)
-        .foregroundStyle(AOMColor.text)
+        .aomText(AOMFont.body, AOMColor.text)
         .padding(.leading, AOMSpace.rowInset + CGFloat(depth) * AOMSpace.x5)
         .padding(.trailing, AOMSpace.rowInset)
         .frame(minHeight: AOMSize.rowStandard)
@@ -662,8 +659,7 @@ struct AOMTokenPill: View {
                 .accessibilityLabel("Remove \(text)")
             }
         }
-        .font(AOMFont.callout.weight(.medium))
-        .foregroundStyle(AOMColor.text)
+        .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
         .padding(.leading, AOMSpace.x2)
         .padding(.trailing, onRemove == nil ? AOMSpace.x2 : AOMSpace.x1)
         .frame(height: AOMSize.tokenHeight)
@@ -843,8 +839,7 @@ struct AOMStatusHeader<Actions: View>: View {
                         .minimumScaleFactor(0.6)
                     if let unit {
                         Text(unit)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                     }
                 }
                 .padding(.horizontal, AOMSpace.x3)
@@ -856,16 +851,14 @@ struct AOMStatusHeader<Actions: View>: View {
                 HStack(spacing: AOMSpace.x2) {
                     Circle().fill(active ? module.hue : AOMColor.paused).frame(width: 8, height: 8)
                     Text(title)
-                        .font(AOMFont.title.weight(.semibold))
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.title.weight(.semibold), AOMColor.text)
                         .lineLimit(1)
                     if let status { AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol) }
                 }
                 if let detail, !detail.isEmpty {
                     // 7.41 (contrast): the status header's guide line.
                     Text(detail)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -930,14 +923,12 @@ struct AOMLogRow<Trailing: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.message)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = entry.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(entry.tone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, entry.tone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
                         .lineLimit(2)
                 }
             }
@@ -945,16 +936,14 @@ struct AOMLogRow<Trailing: View>: View {
             Spacer(minLength: AOMSpace.x2)
             if let source = entry.source {
                 Text(source)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 160, alignment: .trailing)
             }
             AOMPageTimeline(every: 30) { context in
                 Text(AOMRelativeTime.string(entry.date, now: context.date))
-                    .font(AOMFont.timestamp)
-                    .foregroundStyle(AOMColor.textTertiary)
+                    .aomText(AOMFont.timestamp, AOMColor.textTertiary)
                     .lineLimit(1)
                     .help(entry.date.formatted(date: .abbreviated, time: .standard))
             }
@@ -1092,8 +1081,7 @@ struct AOMInlineEmpty: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             Text(message)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.headline, AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AOMSpace.x2)
             if let actionTitle, let action {
@@ -1131,13 +1119,11 @@ struct AOMHUDContent: View {
             AOMAppIcon(AOMIdentity(symbol: symbol, color: tone?.color ?? AOMColor.accent),
                        size: AOMIcon.hudGlyph + AOMSpace.x2, colored: true)
             Text(title)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
                 .lineLimit(1)
             if let detail {
                 Text(detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }

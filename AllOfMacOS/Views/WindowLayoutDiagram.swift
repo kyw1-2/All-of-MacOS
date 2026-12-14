@@ -123,8 +123,7 @@ struct AOMLayoutDiagram: View {
                     .offset(x: inset + scaled.minX, y: inset + scaled.minY)
                 if arrow {
                     Image(systemName: "arrow.right")
-                        .font(.system(size: max(8, size.height * 0.34), weight: .semibold))
-                        .foregroundStyle(.white)
+                        .aomText(.system(size: max(8, size.height * 0.34), weight: .semibold), .white)
                         .frame(width: size.width, height: size.height)
                 }
             }

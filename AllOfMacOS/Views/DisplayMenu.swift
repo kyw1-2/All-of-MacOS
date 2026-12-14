@@ -709,18 +709,15 @@ struct ResolutionSliderView: View {
             // Top row: Icon + Dimensions + Badges
             HStack(spacing: 6) {
                 Image(systemName: "rectangle.split.2x1.fill")
-                    .font(.system(.callout))
-                    .foregroundStyle(Color.accentColor)
+                    .aomText(.system(.callout), Color.accentColor)
 
                 if let selected {
                     Text("\(selected.pointWidth) × \(selected.pointHeight)")
-                        .font(.system(.callout, design: .default, weight: .semibold))
-                        .foregroundStyle(Color(nsColor: .labelColor))
+                        .aomText(.system(.callout, design: .default, weight: .semibold), Color(nsColor: .labelColor))
 
                     if selected.isHiDPI {
                         Text("HiDPI")
-                            .font(.system(.caption2, weight: .bold))
-                            .foregroundStyle(.white)
+                            .aomText(.system(.caption2, weight: .bold), .white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.accentColor))
@@ -728,15 +725,13 @@ struct ResolutionSliderView: View {
 
                     if isDefault {
                         Text("Default")
-                            .font(.system(.caption2, weight: .medium))
-                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.caption2, weight: .medium), Color(nsColor: .secondaryLabelColor))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.secondary.opacity(0.14)))
                     } else if let percentage {
                         Text("\(percentage)%")
-                            .font(.system(.caption2, weight: .medium).monospacedDigit())
-                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.caption2, weight: .medium).monospacedDigit(), Color(nsColor: .secondaryLabelColor))
                     }
                 }
                 Spacer()

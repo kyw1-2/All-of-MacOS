@@ -969,8 +969,7 @@ struct AOMHomeView: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
                 Text("Quick Actions")
-                    .font(AOMFont.pageDisplay)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.pageDisplay, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x1)
                 if total > count {
@@ -982,8 +981,7 @@ struct AOMHomeView: View {
                             Image(systemName: showAllCommands ? "chevron.up" : "chevron.down")
                                 .font(AOMFont.caption.weight(.semibold))
                         }
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                         .padding(.horizontal, AOMSpace.x2)
                         .frame(minHeight: AOMSize.rowStandard)
                         .contentShape(Rectangle())
@@ -1232,8 +1230,7 @@ struct AOMHomeView: View {
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text(total == 0 ? "Last 7 days" : "Last 7 days · \(total.formatted())")
-                        .font(AOMFont.caption.weight(.medium))
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
                         .monospacedDigit()
                     WorkspaceWeekChart(days: days)
                         .equatable()
@@ -1470,13 +1467,11 @@ private struct WorkspaceAttentionRow: View {
         // 44 pt tall, the divider starting under the text.
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: symbol)
-                .font(AOMFont.body)
-                .foregroundStyle(tint)
+                .aomText(AOMFont.body, tint)
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             Text(item.text)
-                .font(AOMFont.body)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.body, AOMColor.text)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1512,8 +1507,7 @@ private struct WorkspaceAttentionRow: View {
 private struct WorkspaceTileChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(AOMFont.body.weight(.semibold))
-            .foregroundStyle(AOMColor.textTertiary)
+            .aomText(AOMFont.body.weight(.semibold), AOMColor.textTertiary)
             // Trailing, so the chevron ends on the same line as the switches
             // and buttons in the module rows' control slot.
             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea, alignment: .trailing)
@@ -1576,8 +1570,7 @@ private struct WorkspaceQuickAction: View {
     @ViewBuilder private var destinationMark: some View {
         if opensPanel {
             Image(systemName: "arrow.up.forward")
-                .font(AOMFont.caption.weight(.semibold))
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                 .accessibilityHidden(true)
         }
     }
@@ -1588,8 +1581,7 @@ private struct WorkspaceQuickAction: View {
             // 7.40.2: two lines before the name is cut ("Capture Win…"), and
             // the name wins the room over its shortcut.
             Text(title)
-                .font(pinned ? AOMFont.headline : AOMFont.body.weight(.medium))
-                .foregroundStyle(titleColor)
+                .aomText(pinned ? AOMFont.headline : AOMFont.body.weight(.medium), titleColor)
                 .lineLimit(2)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1640,8 +1632,7 @@ private struct WorkspaceQuickAction: View {
             }
             .frame(minHeight: AOMIcon.hitArea)
             Text(title)
-                .font(AOMFont.section)
-                .foregroundStyle(titleColor)
+                .aomText(AOMFont.section, titleColor)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }

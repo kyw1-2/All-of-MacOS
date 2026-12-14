@@ -132,8 +132,7 @@ struct ShortcutsSettingsView: View {
                             .fill(AOMColor.accent)
                             .frame(width: AOMIcon.dot, height: AOMIcon.dot)
                         Text("Type shortcut…")
-                            .font(AOMFont.caption.weight(.medium))
-                            .foregroundStyle(AOMColor.accent)
+                            .aomText(AOMFont.caption.weight(.medium), AOMColor.accent)
                     }
                     .padding(.horizontal, AOMSpace.x2)
                     .padding(.vertical, AOMSpace.x1)
@@ -149,8 +148,7 @@ struct ShortcutsSettingsView: View {
                     }
                 } else {
                     Text("Record Shortcut")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                         .padding(.horizontal, AOMSpace.x2)
                         .padding(.vertical, AOMSpace.x1)
                         .background(shape.fill(AOMColor.track))
@@ -165,8 +163,7 @@ struct ShortcutsSettingsView: View {
                     shortcuts.setShortcut(nil, for: action)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .help("Clear Shortcut")

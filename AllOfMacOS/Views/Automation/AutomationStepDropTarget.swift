@@ -17,8 +17,7 @@ struct AutomationStepDropTarget<Row: View>: View {
             // the pointer is over its step, not as a column of handles beside
             // every card. Its slot keeps its width so cards never shift.
             Image(systemName: "line.3.horizontal")
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
                 .opacity(showsGrip ? 1 : 0)
                 .frame(width: AOMIcon.row, height: AOMSize.rowDetail)
                 .contentShape(Rectangle())

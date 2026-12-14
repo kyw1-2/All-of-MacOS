@@ -231,8 +231,7 @@ struct AOMCardLink: View {
                     Image(systemName: symbol).imageScale(.small)
                 }
             }
-            .font(AOMFont.callout.weight(.medium))
-            .foregroundStyle(hovering ? AOMColor.text : AOMColor.textSecondary)
+            .aomText(AOMFont.callout.weight(.medium), hovering ? AOMColor.text : AOMColor.textSecondary)
             .padding(.horizontal, AOMSpace.x2)
             .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
             .background(hovering ? AOMColor.track : .clear, in: Capsule())
@@ -390,8 +389,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
                         .foregroundStyle(AOMColor.textTertiary)
                 }
             }
-            .font(AOMFont.caption.weight(selected ? .semibold : .medium))
-            .foregroundStyle(selected || hovering ? AOMColor.text : AOMColor.textGuide)
+            .aomText(AOMFont.caption.weight(selected ? .semibold : .medium), selected || hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
             .background {

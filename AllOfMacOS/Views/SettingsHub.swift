@@ -796,8 +796,7 @@ struct PermissionSummaryBadge: View {
                 if compact {
                     if !complete {
                         Image(systemName: "exclamationmark.circle.fill")
-                            .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(onAccent ? Color.white : AOMColor.warning)
+                            .aomText(AOMFont.caption.weight(.semibold), onAccent ? Color.white : AOMColor.warning)
                             .help("\(review.unresolved.count) permission(s) need attention")
                             .accessibilityLabel("Permissions need attention")
                     }
@@ -806,8 +805,7 @@ struct PermissionSummaryBadge: View {
                     // readable and follows the system text size.
                     Label(complete ? "All allowed" : review.summary,
                           systemImage: complete ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(AOMFont.badge)
-                        .foregroundStyle(complete ? AOMColor.success : AOMColor.warning)
+                        .aomText(AOMFont.badge, complete ? AOMColor.success : AOMColor.warning)
                         .fixedSize()
                 }
             }
@@ -1108,8 +1106,7 @@ struct SettingsHubView: View {
                     if savedFlash {
                         Label("Saved", systemImage: "checkmark.circle.fill")
                             .labelStyle(.titleAndIcon)
-                            .font(AOMFont.caption.weight(.medium))
-                            .foregroundStyle(AOMColor.successText)
+                            .aomText(AOMFont.caption.weight(.medium), AOMColor.successText)
                             .transition(.opacity)
                             .accessibilityLabel("Settings saved")
                     }
@@ -1152,8 +1149,7 @@ struct SettingsHubView: View {
                 .buttonStyle(.borderless)
             }
             Text(category.purpose)
-                .font(AOMFont.callout.weight(.medium))
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AOMSpace.x2)
@@ -1227,8 +1223,7 @@ struct SettingsHubView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Text(hits.count == 1 ? "1 result" : "\(hits.count) results")
-                                .font(AOMFont.callout.monospacedDigit())
-                                .foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                                 .fixedSize()
                             Spacer(minLength: AOMSpace.x2)
                             Text("↑↓ Select   ↩ Open   esc Clear")
@@ -1442,8 +1437,7 @@ struct SettingsHubView: View {
 
     private var footer: some View {
         Label("Changes are applied and saved automatically.", systemImage: "checkmark.circle")
-            .font(AOMFont.caption)
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.caption, AOMColor.textSecondary)
             .padding(.leading, AOMSpace.x1)
             .padding(.top, AOMSpace.x2)
     }

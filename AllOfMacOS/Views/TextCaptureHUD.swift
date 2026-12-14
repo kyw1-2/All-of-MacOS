@@ -208,8 +208,7 @@ struct TextCaptureHUDView: View {
             }
 
             Text(model.text)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.callout, AOMColor.text)
                 .lineLimit(8)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)

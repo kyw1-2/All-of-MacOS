@@ -69,8 +69,7 @@ struct SensorSettingsView: View {
                 ForEach(SensorMenuMetric.allCases) { Text($0.title).tag($0) }
             }
             Text(Self.guidance(for: metric, latest: history.entries.last))
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Temperature and fan alerts", isOn: $alerts)
             if alerts {

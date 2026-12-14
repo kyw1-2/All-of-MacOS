@@ -106,8 +106,7 @@ struct PanelCalendarCard: View {
             Button(action: onOpenSchedule) {
                 VStack(spacing: 1) {
                     Text("\(calendar.component(.day, from: day))")
-                        .font(.caption.monospacedDigit().weight(isToday ? .bold : .regular))
-                        .foregroundStyle(isToday ? Color.white : Color.primary)
+                        .aomText(.caption.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : Color.primary)
                         .frame(width: 22, height: 20)
                         .background(isToday ? Color.accentColor : Color.clear, in: Circle())
                     Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)

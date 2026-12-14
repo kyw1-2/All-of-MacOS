@@ -197,8 +197,7 @@ struct RecordingExportEditor: View {
                         Image(systemName: statusTone.symbol).foregroundStyle(statusTone.color).accessibilityHidden(true)
                     }
                     Text(status)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(statusTone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, statusTone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: AOMSpace.x2)
@@ -485,8 +484,7 @@ struct RecordingExportEditor: View {
                     } label: {
                         Label("\(Self.clock(keyframe.time)) — \(String(format: "%.1f×", keyframe.magnification))",
                               systemImage: editingKeyframeID == keyframe.id ? "diamond.fill" : "diamond")
-                            .font(AOMFont.body.monospacedDigit())
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(AOMFont.body.monospacedDigit(), AOMColor.text)
                     }
                     .buttonStyle(.plain)
                     .help("Load this keyframe to edit it, then Add Keyframe to replace it")

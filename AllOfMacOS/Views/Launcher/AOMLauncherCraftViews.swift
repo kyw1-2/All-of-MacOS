@@ -18,14 +18,12 @@ struct AOMCalculatorSplitCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(expressionLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.subheadline, AOMCraftColor.inkSecondary)
             }
             .frame(maxWidth: .infinity)
 
             Image(systemName: "arrow.right")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .aomText(.body.weight(.semibold), .tertiary)
                 .frame(width: 28)
 
             VStack(spacing: 4) {
@@ -35,8 +33,7 @@ struct AOMCalculatorSplitCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(answerLabel)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.subheadline.weight(.medium), AOMCraftColor.inkSecondary)
             }
             .frame(maxWidth: .infinity)
         }
@@ -174,19 +171,16 @@ struct AOMLauncherFooterBar: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: breadcrumbSymbol)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.footnote.weight(.semibold), AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
                 if compactSubject {
                     Text(breadcrumbPath)
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if let target = subject?.target, !target.isEmpty {
                         Image(systemName: "chevron.right")
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                             .accessibilityHidden(true)
                         Text(target)
                             .font(AOMFont.callout.weight(.medium))
@@ -196,21 +190,18 @@ struct AOMLauncherFooterBar: View {
                     }
                 } else if let subject, status == nil {
                     Text(subject.verb)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(AOMCraftColor.ink)
+                        .aomText(.callout.weight(.semibold), AOMCraftColor.ink)
                         .lineLimit(1)
                         .layoutPriority(1)
                     if !subject.target.isEmpty {
                         Text(subject.target)
-                            .font(.callout)
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .aomText(.callout, AOMCraftColor.inkSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                 } else {
                     Text(breadcrumbPath)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .aomText(.callout.weight(.medium), AOMCraftColor.inkSecondary)
                         .lineLimit(1)
                         .truncationMode(.head)
                 }
@@ -220,16 +211,14 @@ struct AOMLauncherFooterBar: View {
 
             if let status {
                 Text(status)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
+                    .aomText(.callout.weight(.medium), AOMCraftColor.inkSecondary)
                     .lineLimit(1)
             } else if let primaryTitle {
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: 6) {
                         if compactSubject || subject == nil || primaryDestructive {
                             Text(primaryTitle)
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
+                                .aomText(.callout.weight(.semibold), primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
                                 .lineLimit(1)
                         }
                         AOMCraftKeycap(text: primaryKeys)
@@ -253,8 +242,7 @@ struct AOMLauncherFooterBar: View {
                 Button(action: onActionsPanel) {
                     HStack(spacing: 6) {
                         Text("Actions")
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
+                            .aomText(.callout.weight(.medium), AOMCraftColor.inkSecondary)
                         AOMCraftKeycap(text: "⌘K")
                     }
                     .padding(.horizontal, 8)

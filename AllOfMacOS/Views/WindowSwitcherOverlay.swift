@@ -551,8 +551,7 @@ private struct WindowSwitcherView: View {
     private func searchField(count: Int) -> some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: "magnifyingglass")
-                .font(AOMFont.body.weight(.medium))
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
                 .accessibilityHidden(true)
             TextField("Type to search windows", text: $controller.query)
                 .textFieldStyle(.plain).focusEffectDisabled()
@@ -560,8 +559,7 @@ private struct WindowSwitcherView: View {
                 .focused($searchFocused)
                 .accessibilityLabel("Search windows")
             Text(controller.query.isEmpty ? "\(count) window\(count == 1 ? "" : "s")" : "\(count) of \(controller.items.count)")
-                .font(AOMFont.caption.monospacedDigit())
-                .foregroundStyle(AOMColor.textTertiary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
             if controller.groupsByApp {
                 AOMStatusPill("By App", tone: .neutral, symbol: "square.grid.2x2")
             }
@@ -610,12 +608,10 @@ private struct WindowSwitcherView: View {
                 .foregroundStyle(AOMColor.textSecondary)
                 .accessibilityHidden(true)
             Text(controller.query.isEmpty ? "No windows to switch to" : "No windows match “\(controller.query)”")
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
             if !controller.screenRecordingAllowed {
                 Text("Allow Screen Recording for All of MacOS to see window titles and pictures.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .multilineTextAlignment(.center)
             }
         }
@@ -627,13 +623,11 @@ private struct WindowSwitcherView: View {
         HStack(spacing: AOMSpace.x3) {
             if let note = controller.note {
                 Label(note, systemImage: "info.circle")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             } else if !controller.screenRecordingAllowed {
                 Label("Pictures need Screen Recording", systemImage: "rectangle.dashed")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x2)
@@ -695,13 +689,11 @@ private struct WindowSwitcherCard: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title.isEmpty ? item.appName : item.title)
-                    .font(AOMFont.callout.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout.weight(isSelected ? .semibold : .regular), AOMColor.text)
                     .lineLimit(1).truncationMode(.middle)
                 if !item.title.isEmpty {
                     Text(item.appName)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                         .lineLimit(1)
                 }
             }

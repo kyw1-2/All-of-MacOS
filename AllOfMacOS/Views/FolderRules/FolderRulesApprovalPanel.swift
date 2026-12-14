@@ -85,19 +85,16 @@ struct FolderRulesApprovalCard: View {
                 AOMIconButton("xmark", label: "Ask Later", action: close)
             }
             Text(approval.question)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             // 7.53.6 (Astra 7.53.5 review): every step the approval runs, in
             // order — not only the first one that asks.
             if !approval.steps.isEmpty {
                 Text("Steps: \(approval.steps)")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout, AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Steps: \(approval.steps.replacingOccurrences(of: " → ", with: ", then "))")
             }

@@ -110,8 +110,7 @@ struct FilesInfoInspector: View {
                         HStack(spacing: AOMSpace.x0_5) {
                             if index > 0 {
                                 Image(systemName: "chevron.compact.right")
-                                    .font(AOMFont.caption)
-                                    .foregroundStyle(AOMColor.textTertiary)
+                                    .aomText(AOMFont.caption, AOMColor.textTertiary)
                                     .accessibilityHidden(true)
                             }
                             Button(crumb.name) { NSWorkspace.shared.activateFileViewerSelecting([crumb.url]) }
@@ -150,8 +149,7 @@ struct FilesInfoInspector: View {
         AOMInspectorSection("Details") {
             if !info.exists {
                 Label("This path is unavailable.", systemImage: "questionmark.folder")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.warningText)
+                    .aomText(AOMFont.callout, AOMColor.warningText)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
                         guard FilesPageSamples.enabled, sampleInfo?.exists == false,

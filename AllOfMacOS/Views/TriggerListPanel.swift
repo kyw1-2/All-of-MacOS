@@ -113,12 +113,10 @@ struct AddTriggerSheet: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("New \(Self.shortTitle(category)) Automation")
-                            .font(AOMFont.title.weight(.semibold))
-                            .foregroundStyle(AOMColor.text)
+                            .aomText(AOMFont.title.weight(.semibold), AOMColor.text)
                             .accessibilityAddTraits(.isHeader)
                         Text(Self.railDetail(category))
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.callout, AOMColor.textSecondary)
                     }
                     switch category {
                     case .trackpad:
@@ -164,8 +162,7 @@ struct AddTriggerSheet: View {
                 // Why Add is unavailable, in words (HIG Feedback #109).
                 if category != .normalMouse, let reason = missingReason {
                     Label(reason, systemImage: "info.circle")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -331,8 +328,7 @@ struct AddTriggerSheet: View {
     private var trackpadPicker: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Gesture")
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
             TextField("Search gestures", text: $gestureSearch)
                 .textFieldStyle(.roundedBorder)
             // A real list: arrow keys and type-to-select move the selection,
@@ -385,8 +381,7 @@ struct AddTriggerSheet: View {
     private var sequenceRecorder: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text(sequenceStrokes.isEmpty ? "No steps recorded" : sequenceStrokes.map(\.displayName).joined(separator: " → "))
-                .font(AOMFont.body.monospaced())
-                .foregroundStyle(sequenceStrokes.isEmpty ? AOMColor.textSecondary : AOMColor.text)
+                .aomText(AOMFont.body.monospaced(), sequenceStrokes.isEmpty ? AOMColor.textSecondary : AOMColor.text)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
@@ -432,8 +427,7 @@ struct AddTriggerSheet: View {
                     AOMShortcutKeys(shortcut: shortcut)
                 } else {
                     Text(keyboardMonitor.isMonitoring ? "Press a key combination…" : "No shortcut recorded")
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.body, AOMColor.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
@@ -813,8 +807,7 @@ struct AddTriggerSheet: View {
                         Text("Types: " + preview)
                     }
                 }
-                    .font(AOMFont.caption)
-                    .foregroundStyle(failed ? AOMColor.dangerText : AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, failed ? AOMColor.dangerText : AOMColor.textSecondary)
                     .lineLimit(4)
                     .textSelection(.enabled)
             }

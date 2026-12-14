@@ -195,8 +195,7 @@ struct AOMActionBar: View {
                     .foregroundStyle(AOMColor.accent)
                     .accessibilityHidden(true)
                 Text(context.title ?? "Selection")
-                    .font(AOMFont.callout.weight(.semibold))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x3)
@@ -375,8 +374,7 @@ struct AOMActionPanel: View {
         let current = AOMActionPanelSelection.resolve(selectedID, in: actions.map(\.id))
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             Text("Actions for \(title)")
-                .font(AOMFont.caption.weight(.semibold))
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                 .padding(.horizontal, AOMSpace.x2)
                 .padding(.top, AOMSpace.x1)
             // V08: a long list scrolls inside a bounded panel, and the
@@ -387,8 +385,7 @@ struct AOMActionPanel: View {
                         ForEach(sections) { section in
                             if section.id != sections.first?.id { Divider().padding(.vertical, AOMSpace.x1) }
                             Text(section.title)
-                                .font(AOMFont.caption)
-                                .foregroundStyle(AOMColor.textTertiary)
+                                .aomText(AOMFont.caption, AOMColor.textTertiary)
                                 .padding(.horizontal, AOMSpace.x2)
                             ForEach(section.actions) { action in
                                 row(action, isSelected: action.id == current).id(action.id)
@@ -434,14 +431,12 @@ struct AOMActionPanel: View {
             HStack(spacing: AOMSpace.x2) {
                 AOMAppIcon(action.identity, size: AOMIcon.identityRow)
                 Text(action.title)
-                    .font(AOMFont.body)
-                    .foregroundStyle(isSelected ? Color.white : AOMColor.text)
+                    .aomText(AOMFont.body, isSelected ? Color.white : AOMColor.text)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if let keys = action.keysText, !keys.isEmpty {
                     Text(keys)
-                        .font(AOMFont.caption.monospacedDigit())
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), isSelected ? Color.white.opacity(0.85) : AOMColor.textSecondary)
                 }
             }
             .padding(.horizontal, AOMSpace.x2)

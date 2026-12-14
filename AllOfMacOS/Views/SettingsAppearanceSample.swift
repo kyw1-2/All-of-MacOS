@@ -50,8 +50,7 @@ struct AppearanceSampleRow: View {
             samples
             Label(glassNote, systemImage: Self.glassSymbol(userOn: translucent, reduceTransparency: reduceTransparency,
                                                             increaseContrast: increaseContrast))
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textGuide)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x3)

@@ -67,8 +67,7 @@ struct SystemToolTile: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(alignment: .top, spacing: AOMSpace.x2) {
                 Image(systemName: info.symbol)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.headline, AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 Button(action: toggleFavorite) {
@@ -85,14 +84,12 @@ struct SystemToolTile: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(info.title)
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let reading {
                     Text(reading)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -167,12 +164,10 @@ struct SystemToggleTile: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(info.title)
-                        .font(AOMFont.headline)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.headline, AOMColor.text)
                         .lineLimit(1)
                     Text(stateLine)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -222,8 +217,7 @@ struct SystemToolValue: View {
 
     var body: some View {
         Text(state.text)
-            .font(AOMFont.caption.monospacedDigit())
-            .foregroundStyle(state.tone == .success ? AOMColor.successText : AOMColor.textSecondary)
+            .aomText(AOMFont.caption.monospacedDigit(), state.tone == .success ? AOMColor.successText : AOMColor.textSecondary)
             .lineLimit(1)
             .fixedSize()
     }
@@ -394,8 +388,7 @@ struct CleanupReviewContent: View {
                 let second = review.hints[item.id] ?? (review.groupsByNote ? item.url.deletingLastPathComponent().path
                     .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~") : item.note)
                 Text(second)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(review.hints[item.id] == nil ? AOMColor.textSecondary : AOMColor.warningText)
+                    .aomText(AOMFont.caption, review.hints[item.id] == nil ? AOMColor.textSecondary : AOMColor.warningText)
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)
@@ -422,14 +415,12 @@ struct CleanupReviewContent: View {
                 }
                 if review.allowsTrash {
                     Text(SystemToolUndoNote.trashRecovery)
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let note = review.skippedNote {
                     Label(note, systemImage: "lock")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .help(review.skipped.prefix(12).joined(separator: ", ") + (review.skipped.count > 12 ? ", …" : ""))
                 }
             }

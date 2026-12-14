@@ -33,8 +33,7 @@ struct BTTHUDView: View {
         VStack(spacing: 10) {
             // Apple-style SF Symbol
             Image(systemName: iconName)
-                .font(.system(size: notice ? 30 : 42, weight: .medium))
-                .foregroundStyle(.white)
+                .aomText(.system(size: notice ? 30 : 42, weight: .medium), .white)
                 .frame(height: notice ? 34 : 48)
                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1.5)
 
@@ -181,22 +180,19 @@ struct CheatSheetView: View {
             HStack {
                 HStack(spacing: 10) {
                     Image(systemName: "command.square.fill")
-                        .font(.title2)
-                        .foregroundStyle(AOMColor.accent)
+                        .aomText(.title2, AOMColor.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AOM Cheat Sheet")
                             .font(AOMFont.section)
                         Text("Scope: \(app)")
                             .help(bundleID ?? app)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textSecondary)
                     }
                 }
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(.title3, AOMColor.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -228,28 +224,24 @@ struct CheatSheetView: View {
                                 // Trigger icon & name
                                 HStack(spacing: 8) {
                                     Image(systemName: triggerIcon(for: trigger))
-                                        .font(.title3)
-                                        .foregroundStyle(AOMColor.accent)
+                                        .aomText(.title3, AOMColor.accent)
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(trigger.input.displayName)
                                             .font(AOMFont.section)
                                         if trigger.input.category == .keyboard {
                                             Text(trigger.keyboardPhase.rawValue)
-                                                .font(AOMFont.caption)
-                                                .foregroundStyle(AOMColor.textSecondary)
+                                                .aomText(AOMFont.caption, AOMColor.textSecondary)
                                         } else if !trigger.modifierLabel.isEmpty {
                                             Text(trigger.modifierLabel)
-                                                .font(AOMFont.caption)
-                                                .foregroundStyle(AOMColor.textSecondary)
+                                                .aomText(AOMFont.caption, AOMColor.textSecondary)
                                         }
                                     }
                                 }
                                 .frame(width: 200, alignment: .leading)
 
                                 Image(systemName: "arrow.right")
-                                    .font(AOMFont.badge)
-                                    .foregroundStyle(AOMColor.textTertiary)
+                                    .aomText(AOMFont.badge, AOMColor.textTertiary)
                                     .accessibilityHidden(true)
 
                                 // Actions
@@ -257,8 +249,7 @@ struct CheatSheetView: View {
                                     ForEach(Array(trigger.actions.filter(\.isEnabled).enumerated()), id: \.offset) { idx, action in
                                         if idx > 0 {
                                             Image(systemName: "chevron.right")
-                                                .font(AOMFont.badge)
-                                                .foregroundStyle(AOMColor.textSecondary)
+                                                .aomText(AOMFont.badge, AOMColor.textSecondary)
                                         }
                                         Text(action.displayName)
                                             .font(AOMFont.caption.weight(.medium))
@@ -276,8 +267,7 @@ struct CheatSheetView: View {
                                 // App badge
                                 Text(trigger.appBundleID.map(AOMAppDisplayName.name) ?? "All Apps")
                                     .help(trigger.appBundleID ?? "All Apps")
-                                    .font(AOMFont.caption.weight(.medium))
-                                    .foregroundStyle(AOMColor.textSecondary)
+                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(AOMColor.track))

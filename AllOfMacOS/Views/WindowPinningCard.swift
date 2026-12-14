@@ -71,8 +71,7 @@ private struct PinnedWindowRow: View {
                     .controlSize(.small)
                     .accessibilityLabel("Opacity of \(pin.title)")
                 Text("\(Int((pin.opacity * 100).rounded()))%")
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
                     .frame(width: AOMFeatureSize.sliderValue, alignment: .trailing)
             }
         }
@@ -93,8 +92,7 @@ private struct WindowPinningOptionsView: View {
             // The sheet header every tiling sheet shares: title left, Done right.
             HStack {
                 Text("Always on Top")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())

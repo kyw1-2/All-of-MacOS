@@ -431,8 +431,7 @@ private struct WhatsNewView: View {
                 }
             }
             Text("Items marked New default change how something you already use behaves; each one says where to turn it off.")
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, AOMSpace.x1)
         }
@@ -448,11 +447,9 @@ private struct WhatsNewView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("What's New")
-                        .font(AOMFont.pageStatus)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.pageStatus, AOMColor.text)
                     Text("All of MacOS \(version)")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Button(action: close) {
@@ -509,14 +506,12 @@ private struct WhatsNewRow: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                     Text(item.title)
-                        .font(AOMFont.headline)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.headline, AOMColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = item.note { AOMStatusPill(note, tone: .info) }
                 }
                 Text(item.detail)
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

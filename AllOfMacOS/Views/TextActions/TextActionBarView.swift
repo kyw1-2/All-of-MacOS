@@ -18,8 +18,7 @@ struct TextActionBarView: View {
         HStack(spacing: 0) {
             if let confirmation = model.confirmation {
                 Label(confirmation, systemImage: "checkmark")
-                    .font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                     .padding(.horizontal, AOMSpace.x3)
                     .frame(height: TextActionBarMetrics.height)
                     .accessibilityLabel(confirmation)

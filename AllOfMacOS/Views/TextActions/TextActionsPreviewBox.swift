@@ -102,8 +102,7 @@ struct TextActionsPreviewPane: View {
                 TextActionsPreviewBox(settings: settings, sample: sample, selectedAction: selectedAction, edit: edit)
                 if let selectedAction, !actionIsOn {
                     Text("Previewing \(selectedAction.title) while it’s off.")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textGuide)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
             }
             .padding(AOMSpace.x4)
@@ -131,8 +130,7 @@ struct TextActionsPreviewBox: View {
             VStack(spacing: AOMSpace.x3) {
                 if settings.position == .above { sampleBar }
                 Text(sample.text)
-                    .font(sample == .json ? AOMFont.section.monospaced() : AOMFont.section)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(sample == .json ? AOMFont.section.monospaced() : AOMFont.section, AOMColor.text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.x1)

@@ -95,8 +95,7 @@ struct ScenesSheet: View {
                         .foregroundStyle(tint(result.outcome))
                         .accessibilityHidden(true)
                     Text(preview ? previewLine(result) : result.line)
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.text)
+                        .aomText(AOMFont.caption, AOMColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)

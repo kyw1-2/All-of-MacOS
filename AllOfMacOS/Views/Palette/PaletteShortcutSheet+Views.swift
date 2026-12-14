@@ -57,23 +57,20 @@ struct PaletteShortcutSheetView: View {
                 Text("\(content.appName) Shortcuts").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 Spacer(minLength: AOMSpace.x4)
                 Text(content.sticky ? (content.onRun == nil ? "Press any key to close" : "Click to run · any key closes") : "Release ⌘ to close")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
             }
             HStack(alignment: .top, spacing: AOMSpace.x4) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text(column.title)
-                            .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
                             .padding(.bottom, AOMSpace.x0_5)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(column.items) { item in
                             runnable(item) {
                             HStack(spacing: AOMSpace.x2) {
                                 Text(item.title)
-                                    .font(AOMFont.callout)
-                                    .foregroundStyle(item.isEnabled ? AOMColor.text : AOMColor.textTertiary)
+                                    .aomText(AOMFont.callout, item.isEnabled ? AOMColor.text : AOMColor.textTertiary)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer(minLength: AOMSpace.x2)
@@ -95,8 +92,7 @@ struct PaletteShortcutSheetView: View {
             }
             if hiddenCount > 0 {
                 Text("\(hiddenCount) more in menus not shown")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textTertiary)
+                    .aomText(AOMFont.caption, AOMColor.textTertiary)
             }
         }
         .padding(AOMSpace.x5)

@@ -106,8 +106,7 @@ struct FolderRulesInspector: View {
         let entries = Array(engine.activity.filter { $0.ruleID == rule.id }.prefix(8))
         if entries.isEmpty {
             Text("This rule hasn't acted on anything yet.")
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textSecondary)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -211,8 +210,7 @@ struct FolderRulesActivityRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.message)
-                    .font(compact ? AOMFont.callout : AOMFont.body)
-                    .foregroundStyle(activity.undone ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(compact ? AOMFont.callout : AOMFont.body, activity.undone ? AOMColor.textSecondary : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let detail = entry.detail, !detail.isEmpty {
@@ -226,8 +224,7 @@ struct FolderRulesActivityRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             AOMPageTimeline(every: 30) { context in
                 Text(AOMRelativeTime.string(activity.date, now: context.date))
-                    .font(AOMFont.timestamp)
-                    .foregroundStyle(AOMColor.textTertiary)
+                    .aomText(AOMFont.timestamp, AOMColor.textTertiary)
                     .lineLimit(1)
                     .fixedSize()
                     .help(activity.date.formatted(date: .abbreviated, time: .standard))
@@ -335,8 +332,7 @@ struct FolderRulesFolderView: View {
             // 7.46: the destructive step is a footer line, not a card of its own.
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 Text("Removes the folder and its rules from Folder Rules. Its files stay as they are.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
                 Spacer(minLength: AOMSpace.x2)
                 Button("Stop Watching “\(folder.name)”…", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }
             }

@@ -130,8 +130,7 @@ struct ClipboardSearchBar: View {
         let focused = focus.wrappedValue
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: "magnifyingglass")
-                .font(AOMFont.title.weight(.regular))
-                .foregroundStyle(focused ? AOMColor.text : AOMColor.textSecondary)
+                .aomText(AOMFont.title.weight(.regular), focused ? AOMColor.text : AOMColor.textSecondary)
                 .accessibilityHidden(true)
             TextField("Search clipboard", text: $text, prompt: Text(Self.prompt))
                 .textFieldStyle(.plain).focusEffectDisabled()
@@ -158,8 +157,7 @@ struct ClipboardSearchBar: View {
             }
             if let resultLabel {
                 Text(resultLabel)
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -226,8 +224,7 @@ struct ClipboardPinboardTabs: View {
             tabs
             Button(action: onNew) {
                 Image(systemName: "plus")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.body, AOMColor.textGuide)
                     .frame(width: ClipboardBoardTab.height, height: ClipboardBoardTab.height)
                     .background(AOMColor.group, in: Circle())
                     .contentShape(Circle())
@@ -322,8 +319,7 @@ struct ClipboardBoardTab: View {
                     .lineLimit(1)
                     .frame(maxWidth: 158)
                 Text(count.formatted())
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x1)
                     .frame(minWidth: AOMIcon.row)
                     .background(selected ? AOMColor.object : AOMColor.group, in: Capsule())
@@ -437,11 +433,9 @@ struct ClipboardFilterMenus: View {
                 if let symbol { Image(systemName: symbol).imageScale(.small) }
                 Text(title).lineLimit(1).frame(maxWidth: 112)
                 Image(systemName: "chevron.down")
-                    .font(AOMFont.badge)
-                    .foregroundStyle(AOMColor.textTertiary)
+                    .aomText(AOMFont.badge, AOMColor.textTertiary)
             }
-            .font(AOMFont.callout.weight(active ? .semibold : .regular))
-            .foregroundStyle(active ? AOMColor.text : AOMColor.textGuide)
+            .aomText(AOMFont.callout.weight(active ? .semibold : .regular), active ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMFeatureSize.chip)
             .background(active ? AOMColor.groupHover : Color.clear,
@@ -486,12 +480,10 @@ struct ClipboardEmptyBoard<Actions: View>: View {
             .accessibilityHidden(true)
             VStack(spacing: AOMSpace.x2) {
                 Text(title)
-                    .font(AOMFont.section)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.section, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Text(message)
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .aomText(AOMFont.body, AOMColor.textGuide)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: AOMSize.readableText * 0.7)

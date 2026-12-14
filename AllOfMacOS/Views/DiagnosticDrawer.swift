@@ -15,12 +15,10 @@ struct DiagnosticDrawerView: View {
             // Header
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "terminal.fill")
-                    .font(AOMFont.body)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.body, AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text(AOMDiagnosticsNames.menu)
-                    .font(AOMFont.section)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.section, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
 
@@ -28,8 +26,7 @@ struct DiagnosticDrawerView: View {
                     openDetachedWindow()
                 } label: {
                     Image(systemName: "arrow.up.forward.square")
-                        .font(AOMFont.body)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.body, AOMColor.textSecondary)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
@@ -44,8 +41,7 @@ struct DiagnosticDrawerView: View {
                     }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(AOMFont.callout.weight(.semibold))
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout.weight(.semibold), AOMColor.textSecondary)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
@@ -68,12 +64,10 @@ struct DiagnosticDrawerView: View {
                 VStack(spacing: AOMSpace.x1) {
                     HStack {
                         Image(systemName: "hand.point.up.braille.fill")
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.callout, AOMColor.textSecondary)
                             .accessibilityHidden(true)
                         Text("Live Touch Visualizer")
-                            .font(AOMFont.callout.weight(.medium))
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
                         Spacer()
                     }
                     .padding(.horizontal, AOMSpace.rowInset)
@@ -143,8 +137,7 @@ private struct DetachedDiagnosticsView: View {
             VStack(spacing: AOMSpace.x1) {
                 HStack {
                     Text("Live Touch Visualizer")
-                        .font(AOMFont.callout.weight(.medium))
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
                     Spacer()
                 }
                 .padding(.horizontal, AOMSpace.x2)

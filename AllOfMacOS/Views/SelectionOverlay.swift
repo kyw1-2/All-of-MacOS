@@ -787,12 +787,10 @@ private struct SelectionView: View {
             // Window Information Pill (App Name, Window Title, Dimensions)
             HStack(spacing: 6) {
                 Image(systemName: "macwindow")
-                    .font(.system(.subheadline, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
 
                 Text(target.appName)
-                    .font(.system(.callout, weight: .bold))
-                    .foregroundStyle(.white)
+                    .aomText(.system(.callout, weight: .bold), .white)
 
                 if !target.title.isEmpty {
                     Text("•")
@@ -887,22 +885,18 @@ private struct SelectionView: View {
         HStack(spacing: 7) {
             if state.mode == .window {
                 Image(systemName: "camera.fill")
-                    .font(.system(.subheadline, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
                 Text("Click a window to capture it.")
                     .font(.system(.body, weight: .semibold))
                 Text("Space for area · Esc to cancel")
-                    .font(.system(.subheadline))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .aomText(.system(.subheadline), .white.opacity(0.85))
             } else {
                 Image(systemName: "viewfinder")
-                    .font(.system(.subheadline, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
                 Text("Drag to select capture area.")
                     .font(.system(.body, weight: .semibold))
                 Text("Space to select a window · Esc to cancel")
-                    .font(.system(.subheadline))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .aomText(.system(.subheadline), .white.opacity(0.85))
             }
         }
         .foregroundStyle(.white)
@@ -1173,8 +1167,7 @@ private struct AllInOneToolbar: View {
             }
 
             Text(hint)
-                .font(.system(.callout, weight: .medium))
-                .foregroundStyle(.white)
+                .aomText(.system(.callout, weight: .medium), .white)
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(.black.opacity(0.66), in: Capsule())
                 .allowsHitTesting(false)
@@ -1421,8 +1414,7 @@ private struct MagnifierView: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.35), lineWidth: 1))
 
             Text("\(Int((pointer.x * screen.backingScaleFactor).rounded())), \(Int((pointer.y * screen.backingScaleFactor).rounded()))")
-                .font(.system(.caption2, design: .rounded, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white)
+                .aomText(.system(.caption2, design: .rounded, weight: .medium).monospacedDigit(), .white)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.black.opacity(0.8), in: Capsule())
         }

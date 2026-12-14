@@ -202,8 +202,7 @@ struct TextActionsPage: View {
                     Text("\(settings.enabledActions.count) of \(settings.actions.count) enabled")
                 }
             }
-            .font(AOMFont.callout.monospacedDigit())
-            .foregroundStyle(AOMColor.textGuide)
+            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
             .padding(.trailing, AOMSpace.x2)
             .padding(.horizontal, AOMSpace.x1)
             .padding(.vertical, AOMSpace.x0_5)

@@ -500,8 +500,7 @@ struct FileCompareView: View {
                 }
                 if let image = model.image, let original = image.scaledFrom {
                     Text("Compared at \(image.left.width.formatted()) × \(image.left.height.formatted()); the picture is \(Int(original.width).formatted()) × \(Int(original.height).formatted())")
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                 }
                 ZStack {
                     if showDifference, let difference = model.image?.difference {

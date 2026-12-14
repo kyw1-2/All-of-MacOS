@@ -79,14 +79,12 @@ struct AOMEditorGroup<Content: View, Accessory: View>: View {
                     .accessibilityHidden(true)
             }
             Text(title)
-                .font(AOMFont.headline)
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.headline, AOMColor.text)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             if let detail, !detail.isEmpty {
                 Text(detail)
-                    .font(AOMFont.caption)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .lineLimit(1)
             }
             if let help { AOMInfoButton(help, topic: title) }
@@ -144,8 +142,7 @@ struct AOMEditorNote: View {
             .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(text)
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -159,8 +156,7 @@ struct AOMRowValue: View {
 
     var body: some View {
         Text(text)
-            .font(AOMFont.body.monospacedDigit())
-            .foregroundStyle(AOMColor.textSecondary)
+            .aomText(AOMFont.body.monospacedDigit(), AOMColor.textSecondary)
             .lineLimit(1)
             .frame(minWidth: AOMRowControlMetrics.valueWidth, alignment: .trailing)
     }
@@ -277,8 +273,7 @@ struct AOMShortcutRecorderField: View {
                 .symbolEffect(.pulse, options: .repeating, isActive: recording)
             if recording {
                 Text("Press the keys…")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.dangerText)
+                    .aomText(AOMFont.headline, AOMColor.dangerText)
             } else if let shortcut {
                 AOMShortcutKeys(shortcut: shortcut)
             } else {
@@ -287,8 +282,7 @@ struct AOMShortcutRecorderField: View {
             }
             Spacer(minLength: AOMSpace.x2)
             Text(recording ? "Esc to stop" : (shortcut == nil ? "Record" : "Change"))
-                .font(AOMFont.caption)
-                .foregroundStyle(AOMColor.textTertiary)
+                .aomText(AOMFont.caption, AOMColor.textTertiary)
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(minHeight: 34)

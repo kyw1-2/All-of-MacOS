@@ -545,14 +545,12 @@ struct MediaHistoryOverlayView: View {
             VStack(spacing: AOMSpace.x1) {
                 Text(CaptureSettings.historyCapacity == 0 ? "Capture History is off"
                      : searchQuery.isEmpty ? "No captures to restore" : "No captures matching “\(searchQuery)”")
-                    .font(AOMFont.headline)
-                    .foregroundStyle(AOMColor.text)
+                    .aomText(AOMFont.headline, AOMColor.text)
 
                 Text(CaptureSettings.historyCapacity == 0 ? "Choose Keep History in the settings menu to turn it on."
                      : searchQuery.isEmpty ? "Captures you take appear here so closed ones can be restored."
                      : "Try clearing your search query or switching filters.")
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -850,8 +848,7 @@ private struct CaptureHistoryCard: View {
                 // Kept in history: the bookmark, so it never reads as Pin to the Screen.
                 if entry.isPinned { Image(systemName: "bookmark.fill").font(AOMFont.badge).foregroundStyle(AOMColor.accent).help("Kept in history").accessibilityLabel("Kept in history") }
                 Text(entry.displayName)
-                .font(AOMFont.callout.weight(.semibold))
-                .foregroundStyle(AOMColor.text)
+                .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
             }
@@ -859,13 +856,11 @@ private struct CaptureHistoryCard: View {
                 // 7.40: refreshed each minute; was "5m ago" frozen at first render.
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(AOMRelativeTime.string(entry.capturedAt, now: context.date))
-                        .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textSecondary)
                 }
                 Spacer(minLength: AOMSpace.x0_5)
                 Text("\(entry.image.width) × \(entry.image.height)")
-                    .font(AOMFont.badge.monospacedDigit())
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .aomText(AOMFont.badge.monospacedDigit(), AOMColor.textSecondary)
             }
         }
     }
@@ -926,8 +921,7 @@ private struct CaptureHistoryCard: View {
     private func cardButton(_ symbol: String, _ help: String, _ action: @escaping () -> Void, tint: Color = AOMColor.text) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(AOMFont.caption.weight(.semibold))
-                .foregroundStyle(tint)
+                .aomText(AOMFont.caption.weight(.semibold), tint)
                 .frame(width: AOMIcon.hitArea - AOMSpace.x1, height: AOMIcon.hitArea - AOMSpace.x1)
                 .background(AOMColor.track, in: Circle())
                 .contentShape(Circle())
