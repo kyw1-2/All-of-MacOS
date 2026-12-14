@@ -101,9 +101,7 @@ enum AppKitMenuTitles {
 private enum SwishTabAX {
     static func copy(_ element: AXUIElement, _ attribute: String, _ deadline: AXDeadline) -> CFTypeRef? {
         guard deadline.allow(element) else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value
+        return AOMAX.attribute(element, attribute)
     }
 
     /// Several attributes in one request. Missing ones come back as an AXValue

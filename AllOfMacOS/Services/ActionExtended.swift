@@ -575,12 +575,10 @@ enum MenuBarExtras {
     static func pressEditMenuItem(prefix: String) -> Bool {
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
         func children(_ node: AXUIElement) -> [AXUIElement] {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(node, kAXChildrenAttribute as CFString, &value) == .success ? (value as? [AXUIElement] ?? []) : []
+            AOMAX.attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
         func title(_ node: AXUIElement) -> String {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(node, kAXTitleAttribute as CFString, &value) == .success ? (value as? String ?? "") : ""
+            AOMAX.string(node, kAXTitleAttribute) ?? ""
         }
         var bar: CFTypeRef?
         guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXMenuBarAttribute as CFString, &bar) == .success,

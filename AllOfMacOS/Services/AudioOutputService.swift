@@ -314,8 +314,7 @@ final class AudioOutputService {
     }
 
     private func attribute(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(node, key as CFString, &value) == .success ? value : nil
+        AOMAX.attribute(node, key)
     }
     private func text(_ node: AXUIElement, _ key: String) -> String { attribute(node, key) as? String ?? "" }
     private func children(_ node: AXUIElement) -> [AXUIElement] { attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? [] }

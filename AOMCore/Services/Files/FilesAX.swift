@@ -11,9 +11,7 @@ public enum FilesAX {
 
     public static func value(_ element: AXUIElement, _ attribute: String, timeout: Float = timeout) -> CFTypeRef? {
         AXUIElementSetMessagingTimeout(element, timeout)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value
+        return AOMAX.attribute(element, attribute)
     }
 
     public static func string(_ element: AXUIElement, _ attribute: String) -> String? {

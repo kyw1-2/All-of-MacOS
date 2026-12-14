@@ -232,9 +232,7 @@ public enum PaletteMenuReader {
     }
 
     private static func children(_ parent: AXUIElement) -> [AXUIElement]? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, kAXChildrenAttribute as CFString, &value) == .success else { return nil }
-        return value as? [AXUIElement]
+        AOMAX.attribute(parent, kAXChildrenAttribute) as? [AXUIElement]
     }
 
     /// Presses a menu item (the same as choosing it).

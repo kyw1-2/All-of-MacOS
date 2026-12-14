@@ -284,17 +284,13 @@ enum MenuPath {
 /// Small Accessibility readers shared by the parity actions.
 enum AX {
     static func children(_ element: AXUIElement) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
-        return value as? [AXUIElement] ?? []
+        AOMAX.attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
     }
     static func string(_ element: AXUIElement, _ attribute: String) -> String? {
         AOMAX.string(element, attribute)
     }
     static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? Bool
+        AOMAX.attribute(element, attribute) as? Bool
     }
     static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         AOMAX.element(element, attribute)
@@ -305,9 +301,7 @@ enum AX {
         return names as? [String] ?? []
     }
     static func windows(pid: pid_t) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &value) == .success else { return [] }
-        return value as? [AXUIElement] ?? []
+        AOMAX.attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] ?? []
     }
     static func isStandardWindow(_ window: AXUIElement) -> Bool {
         string(window, kAXSubroleAttribute) == (kAXStandardWindowSubrole as String)
