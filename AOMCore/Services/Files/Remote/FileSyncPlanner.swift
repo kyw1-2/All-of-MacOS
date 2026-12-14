@@ -5,7 +5,6 @@ import Foundation
 public enum FileSyncPlanner {
     public enum Direction: String, Codable, CaseIterable, Identifiable {
         case upload, download, twoWay
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .upload: return "Upload (remote mirrors local)"
@@ -16,7 +15,6 @@ public enum FileSyncPlanner {
     }
     public enum ConflictPolicy: String, Codable, CaseIterable, Identifiable {
         case newer, local, remote, skip
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .newer: return "Newer wins"

@@ -16,8 +16,6 @@ import CoreText
 public enum AnnotationFontWeight: String, CaseIterable, Identifiable, Codable {
     case light, regular, medium, semibold, bold, heavy, black
 
-    public var id: String { rawValue }
-
     public var displayName: String { rawValue.capitalized }
 
     public var nsWeight: NSFont.Weight {
@@ -52,8 +50,6 @@ public enum AnnotationFontWeight: String, CaseIterable, Identifiable, Codable {
 public enum AnnotationTextAlignment: String, CaseIterable, Identifiable, Codable {
     case left, center, right
 
-    public var id: String { rawValue }
-
     public var displayName: String { rawValue.capitalized }
 
     public var symbol: String { "text.align\(rawValue)" }
@@ -70,8 +66,6 @@ public enum AnnotationTextAlignment: String, CaseIterable, Identifiable, Codable
 /// The shape drawn behind text.
 public enum AnnotationTextBackground: String, CaseIterable, Identifiable, Codable {
     case none, rectangle, rounded, pill, bubble
-
-    public var id: String { rawValue }
 
     public var displayName: String { aomDisplayNameMetadata.displayName }
 
@@ -95,8 +89,6 @@ public enum AnnotationTextBackground: String, CaseIterable, Identifiable, Codabl
 /// colour as its accent: the glyphs, or the box for the label styles.
 public enum AnnotationTextStylePreset: String, CaseIterable, Identifiable {
     case classic, plain, outline, shadow, label, lightLabel, pill, bubble
-
-    public var id: String { rawValue }
 
     public var displayName: String { aomDisplayNameMetadata.displayName }
 

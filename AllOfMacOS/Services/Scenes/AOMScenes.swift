@@ -34,7 +34,6 @@ struct SceneAudioTarget: Codable, Hashable {
 
 enum SceneAppearance: String, Codable, CaseIterable, Identifiable {
     case light, dark
-    var id: String { rawValue }
     var title: String { self == .dark ? "Dark" : "Light" }
 }
 

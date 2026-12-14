@@ -1027,7 +1027,6 @@ final class SystemToolsModel: ObservableObject {
     /// 3.4.x and keeps its own confirmation-free preview.
     enum CleanupScan: String, CaseIterable, Identifiable {
         case folderSizes, largeFiles, oldDownloads, duplicates, orphans, devJunk, cache, trash
-        var id: String { rawValue }
 
         var title: String {
             switch self {

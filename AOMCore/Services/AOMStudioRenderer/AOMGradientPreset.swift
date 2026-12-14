@@ -8,7 +8,6 @@ import ImageIO
 /// CleanShot-style gradient backdrops for exported recordings (C05).
 public enum AOMGradientPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case ocean, sunset, aurora, candy, forest, dusk, graphite, sand
-    public var id: String { rawValue }
     public var displayName: String { rawValue.capitalized }
     /// Drawn from the lower-left corner to the upper-right corner.
     public var colors: (start: AOMRGBAColor, end: AOMRGBAColor) {

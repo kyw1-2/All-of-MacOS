@@ -7,8 +7,6 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
     case stats, panel, layout, weather, hotkeys, launcherShortcut, systemTools, displays, audio
     case clipboard, focus, automation, windowTiling, capture, files, textActions, folderRules
 
-    var id: String { rawValue }
-
     var menuPane: MenuBarSettingsTab? {
         switch self {
         case .stats: .stats

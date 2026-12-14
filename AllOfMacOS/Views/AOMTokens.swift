@@ -490,8 +490,6 @@ enum AOMModule: String, CaseIterable, Identifiable {
     // 3.4 productivity modules
     case folderRules, textActions, files, focus
 
-    var id: String { rawValue }
-
     var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String) {
@@ -776,7 +774,6 @@ enum AOMTranslucency {
 
     enum Level: String, CaseIterable, Identifiable {
         case subtle, balanced, clear
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .subtle: return "Subtle"

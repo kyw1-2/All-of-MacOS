@@ -6,8 +6,6 @@ import SwiftUI
 enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
     case text, korean, link, email, sum, json
 
-    var id: String { rawValue }
-
     var title: String {
         switch self {
         case .text: return "Text"

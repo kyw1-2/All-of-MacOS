@@ -9,7 +9,6 @@ import Foundation
 public struct PaletteSymbol: Hashable, Identifiable {
     public enum Category: String, CaseIterable, Identifiable {
         case box, arrows, math, shapes, currency
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .box: "Box drawing"

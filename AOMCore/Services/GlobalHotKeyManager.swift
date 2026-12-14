@@ -10,8 +10,6 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
 
     public static let defaultsKey = "AOMLauncherShortcut"
 
-    public var id: String { rawValue }
-
     public static var current: AOMLauncherShortcut {
         get { AOMLauncherShortcut(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .optionSpace }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
@@ -261,7 +259,6 @@ public enum QuickEntryShortcut: String, CaseIterable, Identifiable {
     case controlOptionN, optionShiftSpace, controlOptionJ, off
 
     public static let defaultsKey = "AOMQuickEntryShortcut"
-    public var id: String { rawValue }
 
     public static var current: QuickEntryShortcut {
         get { QuickEntryShortcut(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .controlOptionN }

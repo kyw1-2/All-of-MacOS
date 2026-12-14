@@ -17,7 +17,6 @@ final class FileToolsModel: ObservableObject {
         case convertMedia
         case convertImage, convertVideo, qrCode
         case batchRename, whatsUsing, fileHash
-        var id: String { rawValue }
     }
 
     let toasts = AOMToastModel()

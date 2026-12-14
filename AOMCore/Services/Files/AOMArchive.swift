@@ -22,7 +22,6 @@ import Foundation
 public enum AOMArchive {
     public enum Format: String, CaseIterable, Identifiable {
         case zip, sevenZip = "7z", tarXZ = "tar.xz"
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .zip: return "ZIP"

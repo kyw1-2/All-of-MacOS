@@ -49,7 +49,6 @@ public enum AOMPermission: String, CaseIterable, Identifiable {
     case accessibility, inputMonitoring, screenRecording, microphone
     case automation, filesAndFolders, clipboard, fullDiskAccess
 
-    public var id: String { rawValue }
     public var title: String {
         switch self {
         case .accessibility: "Accessibility"

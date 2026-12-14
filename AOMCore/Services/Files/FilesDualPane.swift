@@ -10,7 +10,6 @@ import Combine
 
 public enum FilesConflictChoice: String, CaseIterable, Identifiable {
     case replace, keepBoth, skip
-    public var id: String { rawValue }
     public var title: String {
         switch self {
         case .replace: "Replace"

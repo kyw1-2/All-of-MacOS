@@ -8,8 +8,6 @@ public enum AOMLauncherDensity: String, CaseIterable, Identifiable {
     public static let key = "AOMLauncherDensity"
     nonisolated(unsafe) private static var cached: AOMLauncherDensity?
 
-    public var id: String { rawValue }
-
     public static var current: AOMLauncherDensity {
         get {
             if let cached { return cached }

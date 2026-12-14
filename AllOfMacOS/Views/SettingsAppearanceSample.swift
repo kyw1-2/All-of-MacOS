@@ -25,7 +25,6 @@ struct AppearanceSampleRow: View {
 
     enum Choice: String, CaseIterable, Identifiable {
         case system, light, dark
-        var id: String { rawValue }
         var title: String { rawValue.capitalized }
     }
 

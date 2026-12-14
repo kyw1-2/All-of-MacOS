@@ -14,8 +14,6 @@ public enum ClickHintsAlphabet: String, CaseIterable, Identifiable, Sendable {
     /// The digits 1–9 and 0.
     case numbers
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .homeRow: return "Home Row"
@@ -57,8 +55,6 @@ public enum ClickHintsAlphabet: String, CaseIterable, Identifiable, Sendable {
 /// fixed point size, so the system text size applies.
 public enum ClickHintsSize: String, CaseIterable, Identifiable, Sendable {
     case small, regular, large
-
-    public var id: String { rawValue }
 
     public var title: String {
         switch self {

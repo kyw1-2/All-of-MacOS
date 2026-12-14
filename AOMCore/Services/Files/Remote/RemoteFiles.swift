@@ -13,7 +13,6 @@ import Security
 public struct RemoteConnection: Codable, Identifiable, Equatable {
     public enum Kind: String, Codable, CaseIterable, Identifiable {
         case webdav, s3, sftp
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .webdav: return "WebDAV"

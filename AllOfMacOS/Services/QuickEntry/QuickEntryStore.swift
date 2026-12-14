@@ -12,7 +12,6 @@ final class QuickEntryStore {
 
     enum Destination: String, CaseIterable, Identifiable {
         case note, reminder, event
-        var id: String { rawValue }
         var title: String {
             switch self {
             // 7.35 (P2-07): a note is kept in Clipboard history, not Notes;

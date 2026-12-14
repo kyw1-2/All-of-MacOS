@@ -6,7 +6,6 @@ import os
 
 enum AccentColorChoice: String, CaseIterable, Identifiable {
     case blue, purple, pink, red, orange, yellow, green, cyan
-    var id: String { rawValue }
     var color: Color {
         switch self {
         case .blue: return Color(red: 0.192, green: 0.510, blue: 0.965)

@@ -57,7 +57,6 @@ public enum RecordingExportService {
     /// explicit quality preset. The original file is never changed.
     public enum StudioQuality: String, CaseIterable, Identifiable {
         case high, compact
-        public var id: String { rawValue }
         public var displayName: String { self == .high ? "High Quality" : "Compact" }
         public var preset: String {
             self == .high ? AVAssetExportPresetHighestQuality : AVAssetExportPresetMediumQuality

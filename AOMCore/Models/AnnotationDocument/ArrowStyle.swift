@@ -7,8 +7,6 @@ import CoreImage
 public enum ArrowStyle: String, CaseIterable, Identifiable, Codable {
     case standard, curved, double, fancy
 
-    public var id: String { rawValue }
-
     public var displayName: String {
         switch self {
         case .standard: return "Standard"

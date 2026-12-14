@@ -7,7 +7,6 @@ import Foundation
 public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
         case text, link, image, file, color
-        public var id: String { rawValue }
         public var displayName: String { rawValue.capitalized }
         public var symbol: String {
             switch self {

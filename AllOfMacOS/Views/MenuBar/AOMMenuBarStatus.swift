@@ -71,7 +71,6 @@ enum AOMMenuBarStatus {
             default: false
             }
         }
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .none: "Nothing"

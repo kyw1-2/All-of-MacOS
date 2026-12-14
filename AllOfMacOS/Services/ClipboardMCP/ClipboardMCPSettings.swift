@@ -95,7 +95,6 @@ final class ClipboardMCPSettings: ObservableObject {
 
     enum Client: String, CaseIterable, Identifiable {
         case claudeCode = "Claude Code", codex = "Codex", cursor = "Cursor", claudeDesktop = "Claude Desktop", custom = "Custom Tool"
-        var id: String { rawValue }
     }
 
     /// What the on-screen snippet shows in place of the token.

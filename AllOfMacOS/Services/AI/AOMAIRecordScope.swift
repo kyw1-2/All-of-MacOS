@@ -77,8 +77,6 @@ extension AOMAIProvider {
 enum AOMAIRecordSource: String, CaseIterable, Codable, Identifiable, Comparable {
     case wiki, memories, claude, codex, chats, shell, docs, files, ssh, clip, screen, window
 
-    var id: String { rawValue }
-
     static func < (a: Self, b: Self) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
     }
@@ -343,8 +341,6 @@ enum AOMAIRecordsMode: String, CaseIterable, Identifiable {
     case mentions
     /// Never, even when mentioned.
     case never
-
-    var id: String { rawValue }
 
     static let key = "AOMAIRecordsMode"
     static let onDeviceKey = "AOMAIRecordsOnDevice"

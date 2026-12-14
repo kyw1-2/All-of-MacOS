@@ -278,7 +278,6 @@ final class MacMagicSystemToolService {
         /// smallest for scans, but the text can no longer be selected or searched.
         case pagesAsImages
 
-        var id: String { rawValue }
         var title: String { self == .keepText ? "Keep Text" : "Pages as Images" }
         var detail: String {
             self == .keepText ? "Text stays selectable; images are recompressed."

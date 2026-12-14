@@ -7,7 +7,6 @@ import CoreImage
 /// (CleanShot "Place on the right / left / top / bottom").
 public enum AnnotationCombinePlacement: String, CaseIterable, Identifiable {
     case top, bottom, left, right
-    public var id: String { rawValue }
 
     public var title: String { "Place on the \(rawValue)" }
 

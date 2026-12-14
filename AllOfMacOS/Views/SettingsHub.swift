@@ -13,7 +13,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     // trackpad's window gestures, and typing (input sources, dictation),
     // have panes of their own; the raw values of the rest stay.
     case general, menuBar, windows, input, capture, clipboard, automation, ai, shortcuts, permissions, data, about
-    var id: String { rawValue }
 
     var title: String { aomTitleMetadata.title }
 
@@ -477,7 +476,6 @@ struct AccentColorRow: View {
 
 enum AdvancedSheet: String, Identifiable {
     case gestures, shortcuts, permissions, backups, clipboardDetail, captureDetail, linkRules
-    var id: String { rawValue }
     var title: String {
         switch self {
         case .gestures: "Automation Inputs"

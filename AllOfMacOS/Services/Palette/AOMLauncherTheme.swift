@@ -117,7 +117,6 @@ enum AOMLauncherMaterial: String, CaseIterable, Identifiable {
     /// Apple's Liquid Glass (macOS 26+; the frosted blur before).
     case glass
 
-    var id: String { rawValue }
     var title: String { self == .frosted ? "Frosted" : "Glass" }
 }
 

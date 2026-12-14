@@ -113,7 +113,6 @@ enum MenuBarPrefs {
     /// The Hider's own icon ("Bartender menu bar icon").
     enum ToggleIcon: String, CaseIterable, Identifiable {
         case chevron, ellipsis, dot, line
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .chevron: return "Chevron"

@@ -11,8 +11,6 @@ enum TextRecognitionEngineMode: String, CaseIterable, Identifiable {
     /// Vision only (no VisionKit).
     case vision
 
-    var id: String { rawValue }
-
     var displayName: String {
         switch self {
         case .automatic: return "Automatic (Vision + Live Text)"

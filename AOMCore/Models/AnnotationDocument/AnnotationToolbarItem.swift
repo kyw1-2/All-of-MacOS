@@ -18,8 +18,6 @@ public enum AnnotationToolbarItem: String, CaseIterable, Identifiable {
     case eraser
     case crop, background, imageLayer
 
-    public var id: String { rawValue }
-
     /// The segmented tool group (CleanShot's 12 + AOM marker + eraser).
     public static let segments: [AnnotationToolbarItem] = [
         .move, .rectangle, .filledRectangle, .ellipse, .line, .arrow, .text,

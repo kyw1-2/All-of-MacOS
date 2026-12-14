@@ -5,8 +5,6 @@ import SwiftUI
 public enum SystemToolGroup: String, CaseIterable, Identifiable {
     case toggles, display, power, apps, storage, network, homebrew, fixIt, tweaks
 
-    public var id: String { rawValue }
-
     public var name: String { aomNameMetadata.name }
 
     private var aomNameMetadata: (name: String, symbol: String) {
@@ -70,8 +68,6 @@ public enum SystemToolID: String, CaseIterable, Identifiable {
     case menuBarSpacing
     // 7.28 (DeepSeek roadmap-16): HazeOver's dimming, AirBuddy's batteries, Little Snitch's list
     case windowDim, bluetoothBatteries, connections
-
-    public var id: String { rawValue }
 }
 
 /// Ids 3.4.x persisted that 3.5.0 merged into one tool. Favorites and the

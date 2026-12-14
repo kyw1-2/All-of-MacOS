@@ -24,8 +24,6 @@ enum AOMModuleSwitch: String, CaseIterable, Identifiable, Codable {
     static let optIn: Set<AOMModuleSwitch> = [.menuBarHider, .memoryWatch, .meetingAlerts, .weather]
     var isOptIn: Bool { Self.optIn.contains(self) }
 
-    var id: String { rawValue }
-
     var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, detail: String, symbol: String) {

@@ -26,8 +26,6 @@ enum TextTransform: String, CaseIterable, Identifiable {
     /// 7.22: dkssud ↔ 안녕 (the 2-set Korean layout).
     case koreanEnglishLayout
 
-    var id: String { rawValue }
-
     var title: String {
         switch self {
         case .uppercase: return "UPPER CASE"
@@ -532,7 +530,6 @@ enum ScreenTextSearch {
 enum MIDIMessage {
     enum Kind: String, CaseIterable, Identifiable {
         case noteOn, noteOff, controlChange, programChange
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .noteOn: return "Note On"

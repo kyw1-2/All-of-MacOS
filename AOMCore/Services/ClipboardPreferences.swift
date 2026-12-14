@@ -10,7 +10,6 @@ public final class ClipboardPreferences: ObservableObject {
     private let defaults: UserDefaults
     public enum Modifier: String, CaseIterable, Identifiable {
         case command, option, control, shift
-        public var id: String { rawValue }
         public var symbol: String { switch self { case .command: return "⌘"; case .option: return "⌥"; case .control: return "⌃"; case .shift: return "⇧" } }
         public var eventModifiers: EventModifiers { switch self { case .command: return .command; case .option: return .option; case .control: return .control; case .shift: return .shift } }
         public var flags: NSEvent.ModifierFlags { switch self { case .command: return .command; case .option: return .option; case .control: return .control; case .shift: return .shift } }

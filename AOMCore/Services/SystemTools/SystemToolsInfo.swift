@@ -20,8 +20,6 @@ public enum SystemInfo {
         case loginItems = "com.apple.LoginItems-Settings.extension"
         case timeMachine = "com.apple.Time-Machine-Settings.extension"
 
-        public var id: String { rawValue }
-
         public var title: String {
             switch self {
             case .battery: return "Battery"

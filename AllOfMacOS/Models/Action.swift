@@ -17,8 +17,6 @@ enum ActionCategory: String, CaseIterable, Identifiable, Codable {
     case controlFlow = "Control Flow"
     case utilityActions = "Utility"
 
-    var id: String { rawValue }
-
     var iconName: String {
         switch self {
         case .workflow: return "list.bullet.indent"
@@ -360,8 +358,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case openArchives = "Open Archives"
     case convertMedia = "Convert Media"
     case compareFiles = "Compare Files"
-
-    var id: String { rawValue }
 
     var category: ActionCategory { metadata.category }
 

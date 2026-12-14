@@ -19,7 +19,6 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var id: String { rawValue }
     var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String) {

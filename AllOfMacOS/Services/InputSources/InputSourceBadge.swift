@@ -59,7 +59,6 @@ enum InputSourceBadgePosition: String, CaseIterable, Identifiable {
     /// Always beside the pointer.
     case pointer
 
-    var id: String { rawValue }
     var title: String { self == .caret ? "Next to the text cursor" : "Next to the pointer" }
 }
 

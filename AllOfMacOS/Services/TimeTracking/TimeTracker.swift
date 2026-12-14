@@ -22,7 +22,6 @@ struct TimeSegment: Codable, Equatable, Identifiable {
 
 enum TimeCategory: String, Codable, CaseIterable, Identifiable {
     case productive, neutral, distracting
-    var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
 

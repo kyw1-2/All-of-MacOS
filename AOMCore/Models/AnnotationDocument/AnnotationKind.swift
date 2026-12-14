@@ -32,8 +32,6 @@ public enum AnnotationKind: String, CaseIterable, Identifiable, Codable {
     /// A free-placed image layer (3.3.3).
     case image
 
-    public var id: String { rawValue }
-
     public var displayName: String { aomDisplayNameMetadata.displayName }
 
     private var aomDisplayNameMetadata: (displayName: String, iconName: String) {

@@ -11,8 +11,6 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
     case count, speak, pinToClipboard, askChatGPT
     case changeCase, formatJSON, urlCoding, base64, markdown
 
-    public var id: String { rawValue }
-
     public var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String, detail: String) {
@@ -67,8 +65,6 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
 public enum TextSearchEngine: String, CaseIterable, Identifiable, Codable {
     case google, naver, bing, duckDuckGo, perplexity, custom
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .google: return "Google"
@@ -96,8 +92,6 @@ public enum TextSearchEngine: String, CaseIterable, Identifiable, Codable {
 /// The translator behind the Translate action.
 public enum TextTranslator: String, CaseIterable, Identifiable, Codable {
     case google, papago
-
-    public var id: String { rawValue }
 
     public var title: String {
         switch self {
@@ -146,8 +140,6 @@ public struct TextTranslateLanguage: Identifiable, Hashable {
 /// Where the bar sits relative to the selection; it flips when there is no room.
 public enum TextActionBarPosition: String, CaseIterable, Identifiable, Codable {
     case above, below
-
-    public var id: String { rawValue }
 
     public var title: String {
         switch self {

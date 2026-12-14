@@ -7,7 +7,6 @@ import ImageIO
 
 public enum AOMVideoBackgroundKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case none, solid, gradient, image, wallpaper
-    public var id: String { rawValue }
     public var displayName: String {
         switch self {
         case .none: return "None"

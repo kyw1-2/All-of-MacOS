@@ -11,7 +11,6 @@ final class HomebrewModel: ObservableObject {
 
     enum Tab: String, CaseIterable, Identifiable {
         case outdated, installed, services, search
-        var id: String { rawValue }
     }
 
     struct Job: Equatable {

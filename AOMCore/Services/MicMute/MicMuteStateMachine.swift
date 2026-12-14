@@ -95,8 +95,6 @@ public struct MicMuteMachine: Equatable {
 public enum MicPushToTalkKey: String, CaseIterable, Codable, Identifiable, Sendable {
     case rightOption, rightCommand, rightControl, rightShift, fn
 
-    public var id: String { rawValue }
-
     public var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, shortTitle: String) {

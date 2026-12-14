@@ -40,7 +40,6 @@ enum BTTPresetImport {
             case imported = "Imported"
             case approximate = "Mapped Approximately"
             case skipped = "Skipped"
-            var id: String { rawValue }
         }
         enum Kind: String { case trigger = "Trigger", action = "Action", scope = "App group" }
         let id: Int

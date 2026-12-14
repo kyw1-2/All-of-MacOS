@@ -95,7 +95,6 @@ struct CustomSnapZone: Identifiable, Codable, Hashable {
         case leftTwoThirds = "Left Two Thirds"
         case rightTwoThirds = "Right Two Thirds"
         case nextDisplay = "Next Display · Maximize"
-        var id: String { rawValue }
         var symbol: String {
             switch self {
             case .leftHalf: "rectangle.lefthalf.filled"
@@ -158,7 +157,6 @@ struct CustomSnapZone: Identifiable, Codable, Hashable {
 
     enum Collection: String, CaseIterable, Identifiable {
         case essentials = "Essentials", corners = "Corners & Halves", complete = "Complete Set"
-        var id: String { rawValue }
         var layouts: [Layout] {
             switch self {
             case .essentials: return [.leftHalf, .rightHalf, .maximize]

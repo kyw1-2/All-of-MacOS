@@ -69,8 +69,6 @@ struct CaptureStudioView: View {
         case unsaved = "Unsaved"
         /// Kept in history: never removed by the count or age limits.
         case kept = "Kept"
-
-        var id: String { rawValue }
     }
 
     private var searchResults: CaptureGallerySearch.Results {

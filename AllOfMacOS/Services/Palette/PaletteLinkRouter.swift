@@ -6,7 +6,6 @@ import SwiftUI
 struct PaletteLinkRule: Codable, Equatable, Identifiable {
     enum Match: String, Codable, CaseIterable, Identifiable {
         case hostContains, hostIs, urlContains, urlStartsWith
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .hostContains: return "Host contains"

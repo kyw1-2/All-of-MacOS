@@ -18,7 +18,6 @@ extension Result {
 public enum FolderCompare {
     public enum Status: String, CaseIterable, Identifiable {
         case leftOnly, rightOnly, differs, same, problem
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .leftOnly: return "Only on the Left"
@@ -320,7 +319,6 @@ public enum FolderCompare {
 
     public enum Direction: String, CaseIterable, Identifiable {
         case leftToRight, rightToLeft
-        public var id: String { rawValue }
         public var title: String { self == .leftToRight ? "Left → Right" : "Right → Left" }
         public var copies: Status { self == .leftToRight ? .leftOnly : .rightOnly }
     }

@@ -7,8 +7,6 @@ import CoreGraphics
 public enum AnnotationCropPreset: String, CaseIterable, Identifiable {
     case freeform, original, square, r16x9, r4x3, r3x2, r21x9, r9x16, r3x4, r2x3, r4x5
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .freeform: return "Freeform"

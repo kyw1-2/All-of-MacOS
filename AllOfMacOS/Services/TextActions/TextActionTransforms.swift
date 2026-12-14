@@ -5,8 +5,6 @@ import Foundation
 enum TextCaseStyle: String, CaseIterable, Identifiable {
     case upper, lower, title, camel, snake, kebab
 
-    var id: String { rawValue }
-
     var title: String {
         switch self {
         case .upper: return "UPPER"
@@ -35,8 +33,6 @@ enum TextCaseStyle: String, CaseIterable, Identifiable {
 /// The four Markdown wraps.
 enum TextMarkdownStyle: String, CaseIterable, Identifiable {
     case bold, italic, code, link
-
-    var id: String { rawValue }
 
     var title: String {
         switch self {

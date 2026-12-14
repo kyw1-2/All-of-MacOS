@@ -447,7 +447,6 @@ struct StorageSunburst: View {
 /// file's modification date, read once per file and kept for the session.
 enum StorageColoring: String, CaseIterable, Identifiable {
     case folders, kind, age
-    var id: String { rawValue }
     var title: String {
         switch self {
         case .folders: "By Folder"

@@ -27,13 +27,11 @@ struct StatisticsView: View {
 
     enum Mode: String, CaseIterable, Identifiable {
         case gestures = "Gestures", time = "Time"
-        var id: String { rawValue }
     }
 
     /// The question each figure answers is scoped to one period.
     enum Period: String, CaseIterable, Identifiable {
         case day = "Last 24 Hours", week = "Last 7 Days", all = "All Time"
-        var id: String { rawValue }
         var interval: TimeInterval? {
             switch self {
             case .day: return 86_400

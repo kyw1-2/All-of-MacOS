@@ -3,7 +3,6 @@ import Foundation
 
 public enum CaptureColorProfile: String, CaseIterable, Identifiable, Sendable {
     case display, sRGB
-    public var id: String { rawValue }
     public var title: String { self == .display ? "Preserve Display Profile" : "Convert to sRGB" }
     /// The packaged WebP encoder writes sRGB pixels without an ICC container.
     public func effective(for format: CaptureFormat) -> Self { format == .webp ? .sRGB : self }

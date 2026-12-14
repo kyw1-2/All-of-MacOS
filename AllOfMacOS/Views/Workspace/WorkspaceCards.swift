@@ -340,7 +340,6 @@ struct WorkspaceActivityRow: View {
 struct WorkspaceDay: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
         case actions, captures, copies
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .actions: return "Actions"

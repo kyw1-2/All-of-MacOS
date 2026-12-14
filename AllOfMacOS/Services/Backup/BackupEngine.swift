@@ -19,12 +19,10 @@ import Foundation
 struct BackupSet: Codable, Identifiable, Equatable {
     enum Mode: String, Codable, CaseIterable, Identifiable {
         case incremental, mirror
-        var id: String { rawValue }
         var title: String { self == .incremental ? "Add and update" : "Mirror (SafetyNet)" }
     }
     enum Schedule: String, Codable, CaseIterable, Identifiable {
         case manual, daily, weekly, onConnect
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .manual: return "Manually"

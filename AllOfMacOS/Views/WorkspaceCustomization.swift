@@ -13,7 +13,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     case captureArea, captureWindow, recordScreen, copyText, clipboardHistory
     case measureScreen, dropShelf, muteMicrophone, windowSwitcher
 
-    var id: String { rawValue }
     var layoutID: String { "qa." + rawValue }
 
     var title: String { aomTitleMetadata.title }
@@ -94,7 +93,6 @@ final class AOMWorkspaceLayout: ObservableObject {
     /// The sections that can be hidden.
     enum Part: String, CaseIterable, Identifiable {
         case tools, productivity, quickActions, recent, today, thisMac
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .tools: return "Tools"

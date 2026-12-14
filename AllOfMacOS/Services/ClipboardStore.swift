@@ -1291,7 +1291,6 @@ final class ClipboardStore: ObservableObject {
 
     enum Lifetime: String, CaseIterable, Identifiable {
         case hour, tomorrow, week, pasteOnce, never
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .hour: return "In 1 Hour"

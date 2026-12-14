@@ -16,8 +16,6 @@ import Foundation
 public enum AnnotationEraserMode: String, CaseIterable, Identifiable, Codable {
     case object, stroke
 
-    public var id: String { rawValue }
-
     public var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, help: String) {

@@ -18,7 +18,6 @@ import ScreenCaptureKit
 
 enum MenuBarSection: String, CaseIterable, Identifiable, Codable {
     case shown, hidden, alwaysHidden
-    var id: String { rawValue }
 
     var title: String { aomTitleMetadata.title }
 

@@ -55,7 +55,6 @@ public enum FolderRuleCloudPolicy: String, Codable, CaseIterable, Identifiable, 
     /// Leave them as they are; they are counted as skipped.
     case skip
 
-    public var id: String { rawValue }
     public var title: String { self == .download ? "Download, Then Apply" : "Leave Them" }
     public var explanation: String {
         switch self {
@@ -92,7 +91,6 @@ public struct FolderRuleFolder: Codable, Equatable, Identifiable, Sendable {
 /// How a rule's conditions combine: "If [all] of the following are true".
 public enum FolderRuleMatch: String, Codable, CaseIterable, Identifiable, Sendable {
     case all, any, none
-    public var id: String { rawValue }
 }
 
 /// One rule: conditions, then actions run in order on each matching item.
@@ -222,8 +220,6 @@ public enum FolderRuleAttribute: String, Codable, CaseIterable, Identifiable, Se
     /// 7.12 (Codex NEW-2, Hazel's "Contents contain"): the first page of a PDF.
     case pdfText
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .name: return "Name"
@@ -263,8 +259,6 @@ public enum FolderRuleComparison: String, Codable, CaseIterable, Identifiable, S
     case greaterThan, lessThan
     case has, hasNot
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .contains: return "contains"
@@ -292,8 +286,6 @@ public enum FolderRuleComparison: String, Codable, CaseIterable, Identifiable, S
 public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case image, screenshot, movie, audio, pdf, archive, diskImage, installerPackage, document, folder, application
 
-    public var id: String { rawValue }
-
     public var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, folderName: String) {
@@ -318,7 +310,6 @@ public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable, Sendabl
 
 public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case minutes, hours, days
-    public var id: String { rawValue }
     public var seconds: Double {
         switch self {
         case .minutes: return 60
@@ -339,7 +330,6 @@ public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable, Sen
 /// Sizes in Finder's decimal units (1 MB = 1,000,000 bytes).
 public enum FolderRuleSizeUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case kilobytes = "KB", megabytes = "MB", gigabytes = "GB"
-    public var id: String { rawValue }
     public var bytes: Double {
         switch self {
         case .kilobytes: return 1_000
@@ -442,8 +432,6 @@ public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable, S
     case move, copy, rename, addTags, setColorLabel, moveToTrash, compress, extract, optimizeImage, installApp
     case openWith, notify, runAutomation, runShortcut
 
-    public var id: String { rawValue }
-
     public var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String) {
@@ -475,7 +463,6 @@ public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable, S
 /// (NSWorkspace.fileLabels: None, Gray, Green, Purple, Blue, Yellow, Red, Orange).
 public enum FolderRuleColorLabel: Int, Codable, CaseIterable, Identifiable, Sendable {
     case none = 0, gray, green, purple, blue, yellow, red, orange
-    public var id: Int { rawValue }
     public var title: String {
         switch self {
         case .none: return "None"
@@ -496,7 +483,6 @@ public enum FolderRuleColorLabel: Int, Codable, CaseIterable, Identifiable, Send
 public struct FolderRuleImageOptions: Codable, Equatable, Sendable {
     public enum Output: String, Codable, CaseIterable, Identifiable, Sendable {
         case keep, jpeg, heic
-        public var id: String { rawValue }
         public var title: String {
             switch self {
             case .keep: return "Keep PNG"
@@ -507,7 +493,6 @@ public struct FolderRuleImageOptions: Codable, Equatable, Sendable {
     }
     public enum Original: String, Codable, CaseIterable, Identifiable, Sendable {
         case trash, overwrite
-        public var id: String { rawValue }
         public var title: String { self == .trash ? "Keep in the Trash" : "Overwrite" }
     }
 

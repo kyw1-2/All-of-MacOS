@@ -6,7 +6,6 @@ public enum ScreenRulerUnit: String, CaseIterable, Identifiable, Codable {
     case points = "pt"
     case pixels = "px"
 
-    public var id: String { rawValue }
     public var symbol: String { rawValue }
     public var title: String { self == .points ? "Points" : "Pixels" }
     public var spokenName: String { self == .points ? "points" : "pixels" }
@@ -21,8 +20,6 @@ public enum ScreenRulerCopyFormat: String, CaseIterable, Identifiable, Codable {
     case compact
     /// "width: 120px; height: 44px;" (always in points: a CSS pixel is a point)
     case css
-
-    public var id: String { rawValue }
 
     /// The format applied to a 120 × 44 measurement.
     public var example: String { ScreenRulerFormat.copyText(width: 120, height: 44, format: self) }

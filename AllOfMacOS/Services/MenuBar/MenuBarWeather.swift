@@ -12,7 +12,6 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     /// Weather). An empty list is the icon alone.
     enum Field: String, CaseIterable, Codable, Identifiable {
         case temperature, feelsLike, highLow, rainChance, humidity, wind
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .temperature: return "Temperature · 기온"

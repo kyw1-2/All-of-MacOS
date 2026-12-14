@@ -212,8 +212,6 @@ enum MediaHistoryFilter: String, CaseIterable, Identifiable {
     case scrolling = "Scrolling"
     case pinned = "Kept"
 
-    var id: String { rawValue }
-
     /// CleanShot's filter buttons; the rest are AOM extras.
     static let primary: [MediaHistoryFilter] = [.all, .screenshots, .recordings]
     static let extras: [MediaHistoryFilter] = [.scrolling, .pinned]

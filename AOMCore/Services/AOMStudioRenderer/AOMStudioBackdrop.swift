@@ -7,7 +7,6 @@ import ImageIO
 
 public enum AOMStudioBackdrop: String, Codable, CaseIterable, Identifiable, Sendable {
     case none, graphite, midnight, slate
-    public var id: String { rawValue }
     public var color: CIColor {
         switch self {
         case .none: return CIColor(red: 0, green: 0, blue: 0)

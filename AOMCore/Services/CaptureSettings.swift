@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 public enum RecordingAudioSource: String, CaseIterable, Identifiable {
     case off, computer, microphone, computerAndMicrophone
 
-    public var id: String { rawValue }
     public var displayName: String {
         switch self {
         case .off: return "Off"
@@ -23,8 +22,6 @@ public enum RecordingAudioSource: String, CaseIterable, Identifiable {
 
 public enum CaptureFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     case png, jpeg, heic, tiff, webp
-
-    public var id: String { rawValue }
 
     public var displayName: String { aomDisplayNameMetadata.displayName }
 
@@ -57,7 +54,6 @@ public enum CaptureFormat: String, CaseIterable, Identifiable, Codable, Sendable
 /// Where the Quick Access Overlay parks itself on screen.
 public enum OverlayCorner: String, CaseIterable, Identifiable, Codable {
     case bottomRight, bottomLeft, topRight, topLeft
-    public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
@@ -88,7 +84,6 @@ public enum OverlayCorner: String, CaseIterable, Identifiable, Codable {
 
 public enum OverlaySize: String, CaseIterable, Identifiable, Codable {
     case extraSmall, small, medium, large, extraLarge
-    public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
@@ -143,7 +138,6 @@ public enum OverlayAutoCloseInterval {
 /// What the overlay does with itself once it has been sitting there.
 public enum OverlayAutoClose: String, CaseIterable, Identifiable, Codable {
     case never, afterDrag, afterInterval
-    public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
@@ -157,7 +151,6 @@ public enum OverlayAutoClose: String, CaseIterable, Identifiable, Codable {
 /// What happens the instant a capture completes, before any overlay appears.
 public enum AfterCaptureAction: String, CaseIterable, Identifiable, Codable {
     case showOverlay, copyToClipboard, saveToDisk, openAnnotate, doNothing
-    public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
@@ -524,7 +517,6 @@ public enum SelfTimerInterval {
 /// CleanShot "Crosshair mode": Always enabled / When ⌘ Command is pressed / Disabled.
 public enum CrosshairMode: String, CaseIterable, Identifiable {
     case always, whileCommand, disabled
-    public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
@@ -551,7 +543,6 @@ extension CaptureSettings {
 /// Where recorded keystrokes appear.
 public enum KeystrokeOverlayPosition: String, CaseIterable, Identifiable {
     case top, bottom
-    public var id: String { rawValue }
     public var displayName: String { self == .top ? "Top" : "Bottom" }
     /// AOMStudioSettings.keystrokeY (0 top … 1 bottom).
     public var studioY: Double { self == .top ? 0.1 : 0.9 }
@@ -559,7 +550,6 @@ public enum KeystrokeOverlayPosition: String, CaseIterable, Identifiable {
 
 public enum KeystrokeOverlaySize: String, CaseIterable, Identifiable {
     case small, medium, large
-    public var id: String { rawValue }
     public var displayName: String { rawValue.capitalized }
     /// AOMStudioSettings.keystrokeScale.
     public var studioScale: Double {
@@ -577,7 +567,6 @@ public enum KeystrokeOverlaySize: String, CaseIterable, Identifiable {
 /// default: with it, Shift-typed capitals and symbols count as shortcuts.
 public enum KeystrokeShortcutModifier: String, CaseIterable, Identifiable {
     case command, control, option, shift
-    public var id: String { rawValue }
     public var symbol: String {
         switch self {
         case .command: return "⌘"

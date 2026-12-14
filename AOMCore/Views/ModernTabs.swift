@@ -19,8 +19,6 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
     case focus = "Focus"
     case menuBar = "Menu Bar"
 
-    public var id: String { rawValue }
-
     public var title: String {
         switch self {
         case .home: return "Workspace"

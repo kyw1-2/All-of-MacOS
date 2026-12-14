@@ -13,8 +13,6 @@ public enum AnnotationColor: String, CaseIterable, Identifiable, Codable {
     // Raw values are what is persisted, so reordering is format-compatible.
     case black, red, orange, yellow, green, turquoise, blue, purple, pink, white, gray
 
-    public var id: String { rawValue }
-
     public var displayName: String { rawValue.capitalized }
 
     /// CleanShot X's default palette, in its order.

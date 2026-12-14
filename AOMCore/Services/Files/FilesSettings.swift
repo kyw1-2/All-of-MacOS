@@ -5,7 +5,6 @@ import Foundation
 public enum FilesShakeSensitivity: String, CaseIterable, Identifiable, Codable {
     case low, medium, high
 
-    public var id: String { rawValue }
     public var title: String {
         switch self {
         case .low: return "Low"

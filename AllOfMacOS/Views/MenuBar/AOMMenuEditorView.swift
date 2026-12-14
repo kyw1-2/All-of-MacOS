@@ -123,7 +123,6 @@ struct AOMMenuEditorView: View {
 
     enum Target: String, CaseIterable, Identifiable {
         case menu, panel
-        var id: String { rawValue }
         var title: String { self == .menu ? "Right-click menu" : "Click panel" }
     }
 

@@ -25,8 +25,6 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
     // 3.4 productivity modules
     case measureScreen, showDropShelf, toggleMicMute, showTextActions, showClickHints
 
-    var id: String { rawValue }
-
     var displayName: String {
         switch self {
         case .captureArea: return "Capture Area"

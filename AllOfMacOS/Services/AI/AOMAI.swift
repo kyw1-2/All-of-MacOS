@@ -30,8 +30,6 @@ enum AOMAIProvider: String, CaseIterable, Identifiable, Codable {
     /// 7.2.2: the DeepSeek Harness desktop app's agent, headless and read-only.
     case deepSeekHarness
 
-    var id: String { rawValue }
-
     var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String) {
@@ -230,7 +228,6 @@ enum AOMAIConfig {
 
     enum Effort: String, CaseIterable, Identifiable {
         case low, medium, high
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .low: return "Fast"

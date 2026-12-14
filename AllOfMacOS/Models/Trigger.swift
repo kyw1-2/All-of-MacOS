@@ -62,11 +62,9 @@ struct DrawingPoint: Codable, Hashable {
 
 enum ScreenCorner: String, Codable, CaseIterable, Identifiable {
     case topLeft = "Top Left", topRight = "Top Right", bottomLeft = "Bottom Left", bottomRight = "Bottom Right"
-    var id: String { rawValue }
 }
 enum ScreenEdge: String, Codable, CaseIterable, Identifiable {
     case top = "Top", bottom = "Bottom", left = "Left", right = "Right"
-    var id: String { rawValue }
 }
 
 /// Scheduled and system-event triggers. These have no physical input, so they

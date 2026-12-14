@@ -524,7 +524,6 @@ struct AOMInspectorSection<Content: View>: View {
 /// How the conditions of a group combine.
 enum AOMConditionMatch: String, CaseIterable, Identifiable, Codable {
     case all, any, none
-    var id: String { rawValue }
     /// The word inside "If [all] of the following are true".
     var title: String {
         switch self {

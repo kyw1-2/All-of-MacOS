@@ -5,7 +5,6 @@ import SwiftUI
 enum AOMFeatureGroup: String, CaseIterable, Identifiable {
     case create = "Capture & Collect", organize = "Organize & Focus"
     case automate = "Automate & Control", system = "Mac & Activity"
-    var id: String { rawValue }
     var tabs: [AOMMainTab] {
         switch self {
         case .create: [.capture, .clipboard, .textActions]

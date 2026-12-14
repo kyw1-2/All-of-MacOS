@@ -8,7 +8,6 @@ import SwiftUI
 final class FolderCompareModel: ObservableObject {
     enum Filter: String, CaseIterable, Identifiable {
         case differences, missing, all
-        var id: String { rawValue }
         var title: String {
             switch self {
             case .differences: return "Differences"

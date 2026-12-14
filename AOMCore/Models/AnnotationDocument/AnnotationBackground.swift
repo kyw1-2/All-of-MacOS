@@ -10,12 +10,10 @@ import CoreImage
 public struct AnnotationBackground: Equatable, Codable {
     public enum Kind: String, CaseIterable, Identifiable, Codable {
         case solid, gradient, blurred, wallpaper
-        public var id: String { rawValue }
     }
 
     public enum GradientPreset: String, CaseIterable, Identifiable, Codable {
         case custom, sunset, ocean, sequoia, aurora, peach, mint, lavender, midnight, ember, citrus, slate
-        public var id: String { rawValue }
         public var displayName: String { rawValue == "custom" ? "Custom" : rawValue.capitalized }
 
         /// The swatches shown in the Gradients section (Custom is edited separately).
@@ -44,7 +42,6 @@ public struct AnnotationBackground: Equatable, Codable {
     public enum Ratio: String, CaseIterable, Identifiable, Codable {
         case auto
         case square = "1:1", r3x4 = "3:4", r4x3 = "4:3", r3x2 = "3:2", r16x9 = "16:9", r4x5 = "4:5", r9x16 = "9:16"
-        public var id: String { rawValue }
         public var title: String { self == .auto ? "Auto" : rawValue }
         /// Width ÷ height, nil for Auto.
         public var value: CGFloat? {
