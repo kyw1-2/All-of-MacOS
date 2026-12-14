@@ -17,7 +17,7 @@ enum AudioEventKind: UInt64, CaseIterable {
          // 7.38 (HomePod report, phase 1): a direct gap's surroundings (one
          // record per gap), why a session's path changed, and a stable-mode
          // proposal (recorded only).
-         gapContext, pathChange, stableModeProposal
+         gapContext, pathChange
 
     var name: String { String(describing: self) }
 
@@ -181,7 +181,6 @@ final class AudioEventRing {
 final class AudioEventLog {
     static let shared = AudioEventLog()
     static let capacity = 200
-    static let pollInterval: TimeInterval = 0.25
 
     struct Event: Equatable {
         var time: Date
@@ -264,16 +263,9 @@ final class AudioEventLog {
     private var baseline: [String: UInt64] = [:]
     private var resetAt = Date()
     private var lost: UInt64 = 0
-    /// 7.38 (HomePod report, phases 1–2): incidents and proposals.
-    private var ledger = AudioIncidentLedger()
-    private let polls: Bool
-    private let queue = DispatchQueue(label: "com.kyw.aom.audio.events", qos: .utility)
-    private var timer: DispatchSourceTimer?
     private let secondsPerTick: Double
 
-    /// `polls: false` (tests) leaves polling to the caller.
-    init(polls: Bool = true) {
-        self.polls = polls
+    init() {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         secondsPerTick = Double(timebase.numer) / Double(max(1, timebase.denom)) / 1e9
@@ -287,31 +279,14 @@ final class AudioEventLog {
         append(Event(time: time, kind: kind, source: source, value: value, detail: detail, receiver: receiver, session: session))
     }
 
-    /// 7.38 (HomePod report, phase 2): what each AirPlay session's chain
-    /// does now (the engine publishes it when it changes).
-    func setRouteFacts(_ facts: [AudioRouteFacts]) {
-        lock.lock(); defer { lock.unlock() }
-        ledger.facts = facts
-    }
-
     @discardableResult
     func register(name: String, receiver: String = "", session: UInt64 = 0, sampleRate: Double = 0,
                   rings: [AudioEventRing], counters: @escaping () -> [String: UInt64] = { [:] }) -> Source {
         let source = Source(name: name, receiver: receiver, session: session, sampleRate: sampleRate, rings: rings, counters: counters)
-        lock.lock()
+        // 7.65: no poller (it ran only for the diagnostics file); a source
+        // is read when asked and once when it goes, so the totals stay whole.
+        lock.lock(); defer { lock.unlock() }
         sources[ObjectIdentifier(source)] = source
-        // The poller wakes only while the diagnostics file is on (it is
-        // read at an output's start); without it a source is still read
-        // once when it goes, so the totals stay whole.
-        let start = polls && timer == nil && UserDefaults.standard.bool(forKey: Self.diagnosticsKey)
-        if start {
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + Self.pollInterval, repeating: Self.pollInterval, leeway: .milliseconds(100))
-            timer.setEventHandler { [weak self] in self?.poll() }
-            self.timer = timer
-            timer.resume()
-        }
-        lock.unlock()
         return source
     }
 
@@ -320,10 +295,6 @@ final class AudioEventLog {
         lock.lock(); defer { lock.unlock() }
         guard sources.removeValue(forKey: ObjectIdentifier(source)) != nil else { return }
         drain(source, now: Date(), host: mach_absolute_time())
-        if sources.isEmpty, let timer {
-            timer.cancel()
-            self.timer = nil
-        }
     }
 
     /// Turns new ring records into events and counter increases into totals.
@@ -364,7 +335,7 @@ final class AudioEventLog {
             }
         }
         fresh.sort { $0.time < $1.time }
-        for event in fresh { append(event, sampleRate: source.sampleRate) }
+        for event in fresh { append(event) }
     }
 
     private static func event(kind: AudioEventKind, source: String, value: UInt64, extra: UInt64, at time: Date) -> Event {
@@ -404,19 +375,8 @@ final class AudioEventLog {
         return readings.isEmpty ? length : "\(length); at its deepest: \(readings)"
     }
 
-    /// Under the lock. 7.38: the ledger sees every event; a proposal it
-    /// makes goes in the list too (recorded only).
-    private func append(_ event: Event, sampleRate: Double = 0) {
-        store(event)
-        let proposals = ledger.ingest(event, sampleRate: sampleRate)
-        for proposal in proposals {
-            store(Event(time: proposal.time, kind: .stableModeProposal, source: "advisor", detail: proposal.detail,
-                        receiver: proposal.receiver))
-        }
-    }
-
     /// Under the lock.
-    private func store(_ event: Event) {
+    private func append(_ event: Event) {
         totals["events.\(event.kind.name)", default: 0] += 1
         if events.count < Self.capacity {
             events.append(event)
@@ -431,10 +391,6 @@ final class AudioEventLog {
         var sinceReset: [String: UInt64]
         var resetAt: Date
         var lost: UInt64
-        /// 7.38 (HomePod report): the direct gaps' incidents and the gaps set
-        /// aside, and the stable-mode proposals made (recorded only).
-        var grouping = AudioIncidents.Grouping()
-        var proposals: [AudioStableModeProposal] = []
     }
 
     /// Events oldest first, and the counters since the last reset.
@@ -446,8 +402,7 @@ final class AudioEventLog {
             let delta = value >= (baseline[key] ?? 0) ? value - (baseline[key] ?? 0) : 0
             if delta > 0 { since[key] = delta }
         }
-        return Snapshot(events: ordered, sinceReset: since, resetAt: resetAt, lost: lost,
-                        grouping: ledger.grouping, proposals: ledger.proposals)
+        return Snapshot(events: ordered, sinceReset: since, resetAt: resetAt, lost: lost)
     }
 
     /// Starts the "since last reset" counters again from now (events stay).

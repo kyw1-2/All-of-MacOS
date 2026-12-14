@@ -64,48 +64,8 @@ final class AppAudioEngine {
     }
 
     var sessions: [pid_t: Session] = [:]
-    /// 7.38 (HomePod report, phase 2): the chains last handed to the event log.
-    private var publishedRouteFacts: [AudioRouteFacts] = []
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
-
-    /// 7.6 (Codex M12): what plays through AOM now, for a glitch mark —
-    /// the app, its path and the direct stream's counters; no device names.
-    /// 7.38 (HomePod report, phase 1): and the receiver (a hash), the
-    /// stream's session and reported latency, and the chain in effect.
-    func markRoutes() -> [[String: Any]] {
-        sessions.values.map { session in
-            var route: [String: Any] = ["bundleID": session.bundleID, "direct": session.isDirect, "airPlay": session.isAirPlay,
-                                        "sampleRate": session.sampleRate]
-            if let stream = session.stream {
-                route["counters"] = stream.statistics
-                route["session"] = stream.session
-                route["latencySeconds"] = (stream.outputLatency * 1_000).rounded() / 1_000
-            }
-            if session.isAirPlay { route["receiver"] = session.receiverKey }
-            route["chain"] = routeFacts(session).json
-            return route
-        }
-    }
-
-    /// 7.38 (HomePod report, phase 2): what a session's chain does now —
-    /// what macOS playback wouldn't keep, were stable mode to take over.
-    func routeFacts(_ session: Session) -> AudioRouteFacts {
-        let defaults = UserDefaults.standard
-        let id = session.bundleID
-        var effects: [String] = []
-        if Self.appEQ(bundleID: id).isEnabled { effects.append("app EQ") }
-        if defaults.bool(forKey: AOMDefaultsKey.audioMagicBoost(id)) { effects.append("Magic Boost") }
-        if AppAudioPreferences.overdrive(bundleID: id) > 1 { effects.append("Volume Overdrive") }
-        if AppAudioPreferences.balance(bundleID: id) != 0 { effects.append("balance") }
-        if Self.masterEQ().isEnabled { effects.append("master EQ") }
-        if AudioDeviceEQ.hasEQ(uid: session.outputUID) { effects.append("receiver EQ") }
-        if controlSnapshot.softwareGain(uid: session.outputUID) != 1 { effects.append("AOM receiver volume") }
-        return AudioRouteFacts(source: session.eventSource?.name ?? "app:" + id, receiver: session.receiverKey,
-                               session: session.stream?.session ?? 0, muted: session.muted || session.muteOnly,
-                               gain: session.gain, separateOutput: defaults.string(forKey: AOMDefaultsKey.audioRoute(id)) != nil,
-                               effects: effects, latency: session.stream?.outputLatency ?? 0)
-    }
 
     /// 7.38 (HomePod report, phase 1): a session's path change and why, in
     /// the event log before it happens.
@@ -488,13 +448,6 @@ final class AppAudioEngine {
         var listChanged = false
         defer {
             syncing = false
-            // 7.38 (HomePod report, phase 2): the chains a stable-mode
-            // proposal is checked against, handed over when they change.
-            let facts = sessions.values.filter { $0.isAirPlay }.map { routeFacts($0) }.sorted { $0.source < $1.source }
-            if facts != publishedRouteFacts {
-                publishedRouteFacts = facts
-                AudioEventLog.shared.setRouteFacts(facts)
-            }
             // While App Audio is off, a playback refresh the mixer asked for
             // only notifies when it changed something; otherwise the reload
             // it causes would ask again.
