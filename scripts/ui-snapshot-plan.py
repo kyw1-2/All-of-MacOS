@@ -47,10 +47,10 @@ ROUTES = (
     (r"Convert/", "", "tool-convert"),
     (r"Workflow/WorkflowSupport|WorkflowSupport/GestureHUD|Files/AOMToolWindows", "", "tool-cheat-empty"),
     (r"Files/AOMToolWindows", "", "tool-twofactor"),
-    (r"Files/(AOMToolWindows|FilesTools|FileCompare|FolderCompare)", "", "tool-compare"),
+    (r"Files/(AOMToolWindows|FilesTools|CompareView|FileCompare|FolderCompare)", "", "tool-compare"),
     (r"Files/(AOMToolWindows|FilesTools|Archive|Zip|AOMArchive)", "", "tool-archives"),
     (r"Files/(AOMToolWindows|FilesTools|MediaConvert)", "", "tool-convert"),
-    (r"Files/(AOMToolWindows|FilesTools|PDFCompare)", "", "tool-pdf-empty"),
+    (r"Files/(AOMToolWindows|FilesTools|CompareView|PDFCompare)", "", "tool-pdf-empty"),
 )
 
 
