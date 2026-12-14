@@ -388,7 +388,22 @@ jobs:
           sort -rn functions.tsv | head -300 > top.tsv
           cut -f3 top.tsv | xcrun swift-demangle --simplified > names.txt
           paste top.tsv names.txt | awk -F '\t' '{ printf "%9.1f ms  %5d  %s\n", $1, $2, $4 }' > report/sil-functions.txt
+          # 7.57: every function's time summed per module and outermost type, to pick what to move out of the app
+          # module by what it costs to optimise rather than by its lines.
+          cut -f3 functions.tsv | xcrun swift-demangle > all-names.txt
+          paste functions.tsv all-names.txt | python3 -c '
+          import re, sys, collections
+          t = collections.Counter(); n = collections.Counter()
+          for line in sys.stdin:
+              ms, count, _, name = line.rstrip("\n").split("\t", 3)
+              m = re.search(r"\b(AllOfMacOS|AOMCore)\.([A-Za-z_][A-Za-z0-9_]*)", name)
+              key = m.group(1) + "." + m.group(2) if m else "(other)"
+              t[key] += float(ms); n[key] += 1
+          for key, ms in t.most_common(400):
+              print(f"{ms:10.1f} ms {n[key]:6}  {key}")
+          ' > report/sil-types.txt
           echo "== passes"; head -30 report/sil-passes.txt
+          echo "== types"; head -60 report/sil-types.txt
           echo "== functions"; head -80 report/sil-functions.txt
       - uses: actions/upload-artifact@v4
         with:
