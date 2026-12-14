@@ -28,6 +28,10 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.58.0
+        Item(version: "7.58.0", symbol: "eye", title: "Focus Without the Session Timer",
+             detail: "Focus quits apps you left idle, saves memory and reminds you to rest. The Pomodoro timer, its countdown and its shortcut are gone.",
+             module: .focus, note: "Changed"),
         // 7.57.0
         Item(version: "7.57.0", symbol: "paintpalette", title: "One Family of Colors",
              detail: "Every tool's color has the same weight in Light and Dark, reads on the sidebar, and none looks like a warning.", note: "Changed"),
