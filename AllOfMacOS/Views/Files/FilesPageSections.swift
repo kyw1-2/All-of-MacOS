@@ -728,7 +728,10 @@ enum FilesThumbnails {
 
     static func thumbnail(for url: URL, size: CGFloat, scale: CGFloat) async -> NSImage? {
         guard imageTypes.contains(url.pathExtension.lowercased()) else { return nil }
-        let key = "\(url.path)#\(Int(size))"
+        // 7.60 (line audit W15): the file's revision and the display scale are
+        // part of the key, so a file saved again under its name shows its new pixels.
+        let revision = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let key = "\(url.path)#\(Int(size))@\(scale)#\(revision?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)-\(revision?.fileSize ?? 0)"
         if let cached = AOMIconCache.thumbnail(forKey: key) { return cached }
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
                                                    scale: max(1, scale), representationTypes: .thumbnail)
