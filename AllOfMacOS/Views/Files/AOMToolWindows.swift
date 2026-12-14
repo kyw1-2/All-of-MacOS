@@ -30,7 +30,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         // A saved frame wins; otherwise centred, or offset from a window of the tools already open.
         let restored = window.setFrameUsingName(autosave)
         window.setFrameAutosaveName(autosave)
-        if let last = windows.values.first {
+        if !restored, let last = windows.values.first {
             window.setFrameTopLeftPoint(NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24))
         } else if !restored {
             window.center()

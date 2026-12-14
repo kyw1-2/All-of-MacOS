@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 
 /// One file or folder a cleanup scan proposes. Nothing is touched until the
 /// user reviews the list and moves the selected items to the Trash.
@@ -9,7 +10,37 @@ public struct CleanupCandidate: Identifiable, Equatable, Hashable {
     /// Why it is listed ("Preferences", "Not opened for 94 days").
     public let note: String
 
-    public init(url: URL, size: Int64, note: String) { self.url = url; self.size = size; self.note = note }
+    private struct FileIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+        let type: mode_t
+        let createdSeconds: Int
+        let createdNanos: Int
+
+        static func read(_ url: URL) -> Self? {
+            guard url.isFileURL else { return nil }
+            return url.withUnsafeFileSystemRepresentation { path in
+                var metadata = stat()
+                guard let path, lstat(path, &metadata) == 0 else { return nil }
+                return Self(device: metadata.st_dev, inode: metadata.st_ino,
+                            type: metadata.st_mode & mode_t(S_IFMT),
+                            createdSeconds: metadata.st_birthtimespec.tv_sec,
+                            createdNanos: metadata.st_birthtimespec.tv_nsec)
+            }
+        }
+    }
+
+    private let reviewedIdentity: FileIdentity?
+
+    public init(url: URL, size: Int64, note: String) {
+        self.url = url; self.size = size; self.note = note
+        reviewedIdentity = FileIdentity.read(url)
+    }
+
+    fileprivate var stillMatchesReviewedItem: Bool {
+        guard let reviewedIdentity else { return false }
+        return reviewedIdentity == FileIdentity.read(url)
+    }
 }
 
 /// Scans for the AppCleaner / Pearcleaner style tools and moves what the
@@ -33,6 +64,10 @@ public enum CleanupTools {
     public static func moveToTrash(_ candidates: [CleanupCandidate], fileManager: FileManager = .default) -> TrashOutcome {
         var outcome = TrashOutcome()
         for candidate in candidates {
+            guard candidate.stillMatchesReviewedItem else {
+                outcome.failures.append("\(candidate.url.lastPathComponent): no longer matches the reviewed item; rescan to confirm")
+                continue
+            }
             do {
                 try fileManager.trashItem(at: candidate.url, resultingItemURL: nil)
                 outcome.moved.append(candidate.url)

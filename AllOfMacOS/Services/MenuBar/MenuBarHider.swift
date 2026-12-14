@@ -643,8 +643,8 @@ final class MenuBarHider: NSObject {
 
 /// Pure (Codex HB-01): when the shown items hide again.
 enum MenuBarRehidePolicy {
-    static func isBusy(pointerInMenuBar: Bool, menuOpen: Bool, buttonsDown: Bool) -> Bool {
-        pointerInMenuBar || menuOpen || buttonsDown
+    static func isBusy(pointerInMenuBar: Bool, menuOpen: @autoclosure () -> Bool, buttonsDown: Bool) -> Bool {
+        pointerInMenuBar || buttonsDown || menuOpen()
     }
 
     /// While busy the countdown restarts from the full time.

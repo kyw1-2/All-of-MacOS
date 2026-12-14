@@ -15,14 +15,14 @@ else
   base="${1:?base commit}" head="${2:?head commit}"
   # A first push (all zeros) or a base the clone lacks counts as product.
   if [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then echo product; exit 0; fi
-  files="$(git diff --name-only "$base" "$head")"
+  files="$(git diff --name-only --no-renames "$base" "$head")"
 fi
 
 kind=other
 while IFS= read -r path; do
   [ -n "$path" ] || continue
   case "$path" in
-    AllOfMacOS/*|AOMCore/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
+    AllOfMacOS/*|AOMMain/*|AOMCore/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
     Package.swift|Package.resolved|build-and-sign.sh|scripts/aomctl.py|\
     scripts/bundle-webp.sh|scripts/build-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
     scripts/package-aom-dev.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)

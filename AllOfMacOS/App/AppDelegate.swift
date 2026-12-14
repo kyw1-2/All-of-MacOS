@@ -941,7 +941,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func stopRecordingFromMenu() {
-        MainActor.assumeIsolated { ScreenRecordingService.shared.toggleRecording() }
+        Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }
     }
 
     // MARK: - Actions

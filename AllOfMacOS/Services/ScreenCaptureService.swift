@@ -284,8 +284,10 @@ final class ScreenCaptureService {
                                 showsCursor: Bool, kind: CaptureKind,
                                 hidesShadow: Bool = true, pixelSnap: Bool = CaptureSettings.pixelSnap) async throws -> CaptureResult {
         let content = try await shareableContent()
-        guard let fresh = content.displays.first(where: { $0.displayID == display.displayID }) ?? content.displays.first else {
-            throw CaptureError.noDisplays
+        // The requested display may have disconnected since selection. Never
+        // substitute another display for a capture using the old screen's crop.
+        guard let fresh = content.displays.first(where: { $0.displayID == display.displayID }) else {
+            throw CaptureError.captureFailed("The selected display is no longer available.")
         }
         let filter = SCContentFilter(display: fresh, excludingWindows: [])
         let backingScale = backingScale(for: fresh)

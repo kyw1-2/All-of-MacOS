@@ -99,8 +99,13 @@ check_size() { # name
   python3 -I - "$OUT" "$1" <<'PY'
 import glob, json, os, sys
 out, name = sys.argv[1], sys.argv[2]
-for path in sorted(glob.glob(f"{out}/{name}-w*.json")):
-    info = json.load(open(path))
+expected = {os.path.splitext(p)[0] for p in glob.glob(f"{out}/{name}-w*.png") if os.path.getsize(p)}
+actual = {os.path.splitext(p)[0] for p in glob.glob(f"{out}/{name}-w*.json")}
+if not expected or expected != actual:
+    sys.exit(f"{name}: incomplete window PNG/JSON pairs (PNG {len(expected)}, JSON {len(actual)})")
+for stem in sorted(actual):
+    with open(f"{stem}.json") as handle:
+        info = json.load(handle)
     if "requested" not in info:
         continue
     frame, asked, png, scale = info["frame"], info["requested"], info["png"], info["backingScaleFactor"]
@@ -177,13 +182,19 @@ PY
 # menu bar used to replace them in some pictures.
 check_menubar_sample() { # mode
   python3 -I - "$OUT" "$1" <<'PY' || echo "menu bar sample ($1): not 9 · 6 · 3 in one order on every tab" >> "$OUT/failures.txt"
-import glob, json, sys
+import glob, json, os, sys
 out, mode = sys.argv[1], sys.argv[2]
+expected = {os.path.splitext(p)[0] for p in glob.glob(f"{out}/tab*-{mode}-w*.png") if os.path.getsize(p)}
+actual = {os.path.splitext(p)[0] for p in glob.glob(f"{out}/tab*-{mode}-w*.json")}
+if not expected or actual != expected:
+    sys.exit(f"{mode}: incomplete tab PNG/JSON pairs")
 lanes = {}
-for path in sorted(glob.glob(f"{out}/tab*-{mode}-w*.json")):
-    sample = json.load(open(path)).get("menuBarSample")
-    if sample:
-        lanes[path.rsplit("/", 1)[-1]] = tuple(tuple(sample[lane]) for lane in ("shown", "hidden", "alwaysHidden"))
+for stem in sorted(actual):
+    with open(f"{stem}.json") as handle:
+        sample = json.load(handle).get("menuBarSample")
+    if not sample:
+        sys.exit(f"{stem}: missing menuBarSample")
+    lanes[stem] = tuple(tuple(sample[lane]) for lane in ("shown", "hidden", "alwaysHidden"))
 orders = set(lanes.values())
 counts = sorted({tuple(len(lane) for lane in order) for order in orders})
 print(f"menu bar sample ({mode}): {len(lanes)} pictures, lanes {counts}, {len(orders)} order(s)")

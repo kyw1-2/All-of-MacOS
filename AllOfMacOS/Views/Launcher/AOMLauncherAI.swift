@@ -47,13 +47,12 @@ enum AOMMarkdown {
 
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if var open = code {
-                if line.hasPrefix("```") {
+            if code != nil {
+                if line.hasPrefix("```"), let open = code {
                     blocks.append(.code(language: open.language, text: open.lines.joined(separator: "\n")))
                     code = nil
                 } else {
-                    open.lines.append(raw)
-                    code = open
+                    code?.lines.append(raw)
                 }
                 continue
             }

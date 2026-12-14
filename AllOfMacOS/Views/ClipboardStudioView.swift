@@ -1149,7 +1149,7 @@ struct ClipboardStudioView: View {
                 if store.paused {
                     Button("Resume History") {
                         store.resume()
-                        showToast("Clipboard history resumed")
+                        toast.show("Clipboard history resumed")
                     }
                 } else {
                     Menu("Pause History") {
@@ -1223,7 +1223,7 @@ struct ClipboardStudioView: View {
         guard !name.isEmpty, name != board.name,
               store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
         store.renameBoard(id: board.id, name: name)
-        showToast("Renamed to “\(name.prefix(40))”")
+        toast.show("Renamed to “\(name.prefix(40))”")
     }
 
     // MARK: - New Board and New Text sheets
@@ -1257,7 +1257,7 @@ struct ClipboardStudioView: View {
                     showingNewTextSheet = false
                     if let entry = store.createTextItem(text) {
                         target.selected = entry.id
-                        showToast("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                        toast.show("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
                     } else {
                         toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
                     }
@@ -1282,7 +1282,7 @@ struct ClipboardStudioView: View {
                     ForEach(boardColors, id: \.self) { colorName in
                         Button { newBoardColor = colorName } label: {
                             Circle()
-                                .fill(colorForBoard(colorName))
+                                .fill(clipboardBoardColor(colorName))
                                 .frame(width: AOMFeatureSize.swatch, height: AOMFeatureSize.swatch)
                                 .overlay(Circle().strokeBorder(AOMColor.text,
                                                                lineWidth: newBoardColor == colorName ? AOMFeatureSize.swatchRing : 0)
@@ -1307,7 +1307,7 @@ struct ClipboardStudioView: View {
                         toast.show("Pinboard limit reached", tone: .warning)
                         return
                     }
-                    showToast("Created pinboard “\(board.name)”")
+                    toast.show("Created pinboard “\(board.name)”")
                 }
                 .buttonStyle(AOMPrimaryButtonStyle())
                 .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1332,13 +1332,27 @@ struct ClipboardStudioView: View {
 
     private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false,
                       version: UUID? = nil) {
-        guard !PresetManager.isUIPreview else { return }
+        guard !PresetManager.isUIPreview,
+              let entry = liveEntry(expecting: id, addressedTo: row),
+              version == nil || version == entry.contentVersion else { return }
+        let pageGeneration = pageActivity.generation
         Task {
-            guard let entry = liveEntry(expecting: id, addressedTo: row),
-                  version == nil || version == entry.contentVersion else { return }
+            var admitted = false
             do {
-                _ = try await store.writeAsync(entryIDs: [entry.id], plainText: plainText, playSound: true)
-                showToast("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                _ = try await store.writeAsync(entryIDs: [entry.id], plainText: plainText, playSound: true,
+                    shouldCommit: {
+                        // The store asks again after its own sort for Paste Once.
+                        // Once admitted, a successful copy's own mutation is not a cancellation.
+                        if admitted { return true }
+                        guard pageGeneration == pageActivity.generation,
+                              let current = liveEntry(expecting: id, addressedTo: row),
+                              current.id == entry.id, current.contentVersion == entry.contentVersion else { return false }
+                        admitted = true
+                        return true
+                    })
+                toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+            } catch is CancellationError {
+                return
             } catch { toast.show("Couldn't copy because \(error.localizedDescription)", tone: .danger) }
         }
     }
@@ -1347,18 +1361,16 @@ struct ClipboardStudioView: View {
         guard let board = store.boards.first(where: { $0.id == boardID }) else { return }
         if entry.pinboardIDs.contains(board.id) {
             if store.unpin(entryID: entry.id, boardID: board.id) {
-                showToast("Unpinned from \(board.name). It was older than the history limit, so it was deleted; Undo Delete restores it")
+                toast.show("Unpinned from \(board.name). It was older than the history limit, so it was deleted; Undo Delete restores it")
             } else {
-                showToast("Unpinned from \(board.name)")
+                toast.show("Unpinned from \(board.name)")
             }
         } else {
             let moves = store.settings.onePinboardPerItem && !entry.pinboardIDs.isEmpty
             store.pin(entryID: entry.id, boardID: board.id)
-            showToast(moves ? "Moved to \(board.name)" : "Pinned to \(board.name)")
+            toast.show(moves ? "Moved to \(board.name)" : "Pinned to \(board.name)")
         }
     }
-
-    private func showToast(_ message: String) { toast.show(message) }
 
     private func deletePendingBoard(_ board: ClipboardStore.BoardDeletionReview, deletingItems: Bool) {
         boardPendingDeletion = nil
@@ -1371,7 +1383,6 @@ struct ClipboardStudioView: View {
                    action: { _ = store.undoDeletion(receipt) })
     }
 
-    private func colorForBoard(_ name: String) -> Color { clipboardBoardColor(name) }
 }
 
 /// The grid and its keyboard share the exact same pitch, even after a resize.
@@ -1528,12 +1539,8 @@ private struct ClipboardStudioCard: View, Equatable {
         case .file:
             let count = entry.fileURLs.count
             return count == 1 ? "1 file" : "\(count) files"
-        case .link:
-            return entry.sourceName ?? "Link"
-        case .color:
-            return entry.sourceName ?? "Color"
-        case .image:
-            return entry.sourceName ?? "Image"
+        case .link, .color, .image:
+            return entry.sourceName ?? entry.kind.displayName
         }
     }
 

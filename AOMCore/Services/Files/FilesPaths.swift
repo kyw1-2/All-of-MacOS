@@ -39,7 +39,6 @@ public enum FilesPath {
     public static func jumpFolder(for raw: String, fileManager: FileManager = .default,
                                   home: String = NSHomeDirectory()) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
         let expanded = expandTilde(trimmed, home: home)
         guard expanded.hasPrefix("/") else { return nil }
         let url = URL(fileURLWithPath: key(expanded, home: home))
@@ -57,7 +56,6 @@ public enum FilesPath {
 
     /// "Downloads", or the Finder's name for the folder ("iCloud Drive").
     public static func displayName(_ path: String) -> String {
-        if path == "/" { return FileManager.default.displayName(atPath: "/") }
         if path == iCloudDrivePath { return "iCloud Drive" }
         return FileManager.default.displayName(atPath: path)
     }

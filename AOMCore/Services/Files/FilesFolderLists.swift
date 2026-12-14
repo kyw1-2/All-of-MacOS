@@ -133,27 +133,28 @@ public final class FilesRecentFolderStore: ObservableObject {
 public enum FilesAtomicWriter {
     private static let queue = DispatchQueue(label: "com.kyw.allofmacos.files.writer", qos: .utility)
 
-    /// The newest data that failed to write, per file (queue-confined).
-    private static var failed: [URL: Data] = [:]
+    /// The most recent failed attempt per file, never read off the writer queue.
+    private struct Pending { let id: UUID; let data: Data }
+    private static var failed: [URL: Pending] = [:]
 
-    /// Codex F20: a failed write (disk full, permissions) was dropped
-    /// silently and the list came back older after a relaunch. It is now
-    /// logged and retried once a few seconds later, unless a newer write of
-    /// the same file has succeeded meanwhile.
     public static func write(_ data: Data, to url: URL, retry: Bool = true) {
-        queue.async {
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
-                failed.removeValue(forKey: url)
-            } catch {
-                failed[url] = data
-                GestureLog.shared.logFromAnyThread("Files: couldn't save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
-                guard retry else { return }
-                queue.asyncAfter(deadline: .now() + 5) {
-                    guard let pending = failed[url] else { return }
-                    write(pending, to: url, retry: false)
-                }
+        queue.async { attempt(data, to: url, retry: retry) }
+    }
+
+    private static func attempt(_ data: Data, to url: URL, retry: Bool) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            failed.removeValue(forKey: url)
+        } catch {
+            GestureLog.shared.logFromAnyThread("Files: couldn't save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+            guard retry else { failed.removeValue(forKey: url); return }
+            let id = UUID()
+            failed[url] = Pending(id: id, data: data)
+            queue.asyncAfter(deadline: .now() + 5) {
+                guard let pending = failed[url], pending.id == id else { return }
+                // Stay in this queue turn: enqueueing again can overwrite a newer save.
+                attempt(pending.data, to: url, retry: false)
             }
         }
     }

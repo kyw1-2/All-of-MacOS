@@ -71,7 +71,7 @@ struct MouseGestureRecognizer {
     /// The earliest time `poll` could produce output, so a caller can sleep exactly that long.
     var nextDeadline: TimeInterval? {
         var all: [TimeInterval] = pending.values.map(\.deadline)
-        all += presses.values.compactMap { $0.longFired ? nil : $0.longDeadline }
+        all += presses.values.compactMap { ($0.longFired || $0.dragFired) ? nil : $0.longDeadline }
         return all.min()
     }
 

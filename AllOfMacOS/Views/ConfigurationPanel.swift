@@ -17,17 +17,15 @@ import UniformTypeIdentifiers
 struct ConfigSection<Content: View>: View {
     let title: String
     let systemImage: String
-    var isAdvanced: Bool = false
     var help: String?
     var rows = false
     @State private var expanded: Bool
     @ViewBuilder var content: () -> Content
 
-    init(_ title: String, systemImage: String, isAdvanced: Bool = false, help: String? = nil, rows: Bool = false,
+    init(_ title: String, systemImage: String, help: String? = nil, rows: Bool = false,
          expanded: Bool = false, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.systemImage = systemImage
-        self.isAdvanced = isAdvanced
         self.help = help
         self.rows = rows
         self.content = content
@@ -47,24 +45,20 @@ struct TriggerConfigView: View {
     /// Which settings to show. The Automation editor puts the input's own
     /// settings under When and the tuning under Options; name, enabled and
     /// scope live in its header, so the embedded parts omit them.
-    enum Part { case all, input, options }
+    enum Part { case input, options }
 
     @EnvironmentObject var appState: AppState
     let trigger: Trigger
-    var part: Part = .all
+    let part: Part
 
-    @State private var name: String
-    @State private var isEnabled: Bool
     @AppStorage("AOMPressDragThreshold") private var pressDragThreshold: Double = 300
     @AppStorage("AOMTipTapMinRestTime") private var tipTapMinRestTime: Double = 0.12
     @AppStorage("AOMSuppressMouseDuringDrawing") private var suppressMouseDuringDrawing: Bool = true
     // swipeMinVelocity is per-gesture, handled via manual UserDefaults binding below
 
-    init(trigger: Trigger, part: Part = .all) {
+    init(trigger: Trigger, part: Part) {
         self.trigger = trigger
         self.part = part
-        _name = State(initialValue: trigger.name)
-        _isEnabled = State(initialValue: trigger.isEnabled)
     }
 
     // 7.38: built from typed section groups, in the same order; as one
@@ -73,72 +67,11 @@ struct TriggerConfigView: View {
         // Groups draw their own hairline above, so they stack with no gap
         // (e.2: groups inside a card, never a card in a card).
         VStack(alignment: .leading, spacing: 0) {
-            generalSections
             recordedInputSections
             executionSections
             inputDetailSections
             valueSections
             gestureSections
-            if part == .all { Spacer() }
-        }
-    }
-
-    @ViewBuilder
-    private var generalSections: some View {
-        if part == .all {
-            ConfigSection("Trigger", systemImage: "cursorarrow.click", rows: true, expanded: true) {
-                AOMSettingRow("Name") {
-                    TextField("Name", text: $name)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMRowControlMetrics.fieldWidth)
-                }
-                .onChange(of: name) { _, newValue in
-                    var updated = trigger
-                    updated.name = newValue
-                    appState.updateTrigger(updated)
-                }
-                AOMToggleRow("Enabled", isOn: $isEnabled)
-                    .onChange(of: isEnabled) { _, newValue in
-                        var updated = trigger
-                        updated.isEnabled = newValue
-                        appState.updateTrigger(updated)
-                    }
-            }
-
-            ConfigSection("Activation scope", systemImage: "square.stack.3d.up",
-                          help: "App-specific overrides group bindings; groups override global bindings.",
-                          rows: true, expanded: true) {
-                AOMSettingRow("Apply to") {
-                    Picker("Apply to", selection: Binding<String>(
-                        get: {
-                            if let id = trigger.activationGroupID { return "group:" + id.uuidString }
-                            return trigger.appBundleID.map { "app:" + $0 } ?? "global"
-                        },
-                        set: { value in
-                            update { trigger in
-                                if value.hasPrefix("group:"), let id = UUID(uuidString: String(value.dropFirst(6))) {
-                                    trigger.activationGroupID = id
-                                    trigger.appBundleID = nil
-                                } else {
-                                    trigger.activationGroupID = nil
-                                    trigger.appBundleID = value == "global" ? nil : String(value.dropFirst(4))
-                                }
-                            }
-                        }
-                    )) {
-                        Text("All Apps").tag("global")
-                        ForEach(appState.currentPreset.appTargets.filter { !$0.isGlobal }) { target in
-                            if let bundleID = target.bundleID {
-                                Text(target.name).tag("app:" + bundleID)
-                            }
-                        }
-                        ForEach(appState.currentPreset.activationGroups) { group in
-                            Text("Group: " + group.name).tag("group:" + group.id.uuidString)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-            }
         }
     }
 
@@ -239,7 +172,7 @@ struct TriggerConfigView: View {
     @ViewBuilder
     private var executionSections: some View {
         if part != .input {
-            ConfigSection("Execution", systemImage: "play.circle", isAdvanced: true,
+            ConfigSection("Execution", systemImage: "play.circle",
                           help: "What happens when the automation fires again before it has finished, and for keys, when it fires and whether it repeats while held.",
                           rows: true) {
                 AOMSettingRow("When already running") {
@@ -286,7 +219,7 @@ struct TriggerConfigView: View {
             }
         }
         if part != .input, trigger.input.category == .trackpad {
-            ConfigSection("Required modifiers", systemImage: "command", isAdvanced: true,
+            ConfigSection("Required modifiers", systemImage: "command",
                           help: "With exact matching, the trigger fires only while exactly these modifier keys are held. None selected means no modifiers; Caps Lock is ignored.",
                           rows: true) {
                 AOMToggleRow("Match exact modifiers",
@@ -418,7 +351,7 @@ struct TriggerConfigView: View {
             if [.circleClockwise, .circleCounterClockwise, .drawTriangle,
                 .leftEdgeSlideUp, .leftEdgeSlideDown, .rightEdgeSlideUp, .rightEdgeSlideDown]
                 .contains(gesture) {
-                ConfigSection("Mouse suppression", systemImage: "cursorarrow.slash", isAdvanced: true,
+                ConfigSection("Mouse suppression", systemImage: "cursorarrow.slash",
                               help: "Disables mouse movement during drawings and edge sliders to prevent accidental clicks.",
                               rows: true) {
                     AOMToggleRow("Suppress mouse while drawing", isOn: $suppressMouseDuringDrawing)
@@ -448,7 +381,7 @@ struct TriggerConfigView: View {
                 .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
                 .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge]
                 .contains(gesture) {
-                ConfigSection("Edge swipe", systemImage: "rectangle.portrait.and.arrow.right", isAdvanced: true) {
+                ConfigSection("Edge swipe", systemImage: "rectangle.portrait.and.arrow.right") {
                     AOMEditorNote("The swipe must start within 12% of the edge and travel about a tenth of the pad. "
                                   + "A swipe that begins on the body of the trackpad is not an edge swipe.")
                 }

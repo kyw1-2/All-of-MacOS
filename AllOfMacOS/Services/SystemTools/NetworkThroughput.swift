@@ -60,8 +60,10 @@ final class NetworkThroughput: ObservableObject {
         guard let last else { return }
         let sample = Self.rate(previous: (last.received, last.sent), current: (totals.received, totals.sent),
                                seconds: now - last.time)
-        samples.append(sample)
-        if samples.count > Self.window { samples.removeFirst(samples.count - Self.window) }
+        var updated = samples
+        updated.append(sample)
+        if updated.count > Self.window { updated.removeFirst(updated.count - Self.window) }
+        samples = updated
     }
 
     /// Pure: bytes per second between two counter readings. A counter that

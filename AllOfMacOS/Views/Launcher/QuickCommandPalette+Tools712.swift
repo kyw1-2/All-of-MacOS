@@ -17,7 +17,7 @@ final class PaletteAvailability: ObservableObject {
     @Published var minutes = 60
     @Published var chosen: [PaletteFreeSlots.Slot] = []
     @Published private(set) var busy: [PaletteFreeSlots.Busy]?
-    @Published private(set) var loadedAt: Date?
+    private var loadGeneration = 0
     /// 7.13 (GPT F07): the last read failed (access taken away meanwhile) —
     /// not the same as a calendar with nothing on it.
     @Published private(set) var readFailed = false
@@ -32,20 +32,27 @@ final class PaletteAvailability: ObservableObject {
         return PaletteFreeSlots.Hours(start: start, end: end)
     }
 
-    func reset() { chosen = []; minutes = 60; readFailed = false }
+    func reset() {
+        loadGeneration &+= 1
+        chosen = []
+        minutes = 60
+        busy = nil
+        readFailed = false
+    }
 
     /// Reads the next seven days of your calendars (titles are not kept).
-    func load(now: Date = Date()) async {
+    @discardableResult
+    func load(now: Date = Date()) async -> Bool {
+        loadGeneration &+= 1
+        let generation = loadGeneration
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 8, to: start) ?? now.addingTimeInterval(8 * 86_400)
-        guard let events = await PaletteSchedule.shared.busyTimes(from: start, to: end) else {
-            readFailed = true
-            return
-        }
-        readFailed = false
+        let events = await PaletteSchedule.shared.busyTimes(from: start, to: end)
+        guard generation == loadGeneration, !Task.isCancelled else { return false }
+        readFailed = events == nil
         busy = events
-        loadedAt = Date()
+        return events != nil
     }
 
     func toggle(_ slot: PaletteFreeSlots.Slot) -> Bool {
@@ -259,10 +266,10 @@ extension QuickCommandPalette {
                                  primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {
                                      Task { @MainActor in
                                          // Checked again right before copying: a meeting booked meanwhile drops out.
-                                         await availability.load()
-                                         // 7.13 (GPT F07): a failed read is not an empty calendar.
-                                         guard !availability.readFailed, let fresh = availability.busy else {
-                                             GestureHUD.shared.show(title: "Not Copied", detail: "Your calendars couldn't be read, so AOM can't tell whether those times are free.")
+                                         let loaded = await availability.load()
+                                         // A failed or superseded read cannot confirm that times are still free.
+                                         guard loaded, let fresh = availability.busy else {
+                                             GestureHUD.shared.show(title: "Not Copied", detail: "AOM couldn't confirm those times are still free.")
                                              sourcesChanged()
                                              return
                                          }

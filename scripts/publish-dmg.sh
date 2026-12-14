@@ -83,23 +83,26 @@ EOF
       # Only a successful fresh local AOM Dev build becomes Latest.
       gh release create "$tag" --repo "$REPO" \
         --title "All of MacOS $version ($build) - $signing" \
-        --latest --notes-file "$tmp/notes.md"
+        --latest --notes-file "$tmp/notes.md" || die "Could not create development release: $tag"
     else
       gh release create "$tag" --repo "$REPO" \
         --title "All of MacOS $version ($build) - $signing" \
-        --prerelease --latest=false --notes-file "$tmp/notes.md"
+        --prerelease --latest=false --notes-file "$tmp/notes.md" || die "Could not create historical prerelease: $tag"
     fi
   fi
-  if gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name' |
-    grep -Fx "$asset" >/dev/null; then
+  local published_assets
+  published_assets="$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name')" ||
+    die "Could not verify release assets: $tag"
+  if printf '%s\n' "$published_assets" | grep -Fx "$asset" >/dev/null; then
     echo "Already published: $tag / $asset"
   else
-    gh release upload "$tag" "$dmg" --repo "$REPO"
+    gh release upload "$tag" "$dmg" --repo "$REPO" || die "Could not upload $asset to $tag"
     echo "Published: $tag / $asset"
   fi
   if [ "$mode" = "--from-build" ]; then
     # Preserve Latest even when a matching release already existed.
-    gh release edit "$tag" --repo "$REPO" --prerelease=false --latest >/dev/null
+    gh release edit "$tag" --repo "$REPO" --prerelease=false --latest >/dev/null ||
+      die "Could not promote verified upload: $tag"
   fi
 )
 

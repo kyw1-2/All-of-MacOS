@@ -462,8 +462,9 @@ final class CaptureHistory: ObservableObject {
     init(directory: URL, residentByteBudget: Int = 192 * 1_024 * 1_024) {
         self.directory = directory
         self.residentByteBudget = max(0, residentByteBudget)
-        load()
-        removeOrphanedImages()
+        if let indexedIDs = load() {
+            removeOrphanedImages(keeping: indexedIDs)
+        }
         // 7.53.7 (A23): a saved file deleted in Finder while AOM was in the
         // background shows as missing as soon as AOM is in front again.
         activationObserver = NotificationCenter.default.addObserver(
@@ -483,14 +484,22 @@ final class CaptureHistory: ObservableObject {
 
     /// 7.27: managed PNGs the manifest no longer lists (left by a crash
     /// between a removal and its file deletion) are deleted at launch.
-    private func removeOrphanedImages() {
-        let known = Set(entries.map(\.id))
+    private func removeOrphanedImages(keeping known: Set<UUID>) {
         let directory = directory
         captureHistoryIOQueue.async {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-            for name in names where name.hasSuffix(".png") {
-                guard let id = UUID(uuidString: String(name.dropLast(4))), !known.contains(id) else { continue }
-                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+            guard let listed = try? FileManager.default.contentsOfDirectory(at: directory,
+                      includingPropertiesForKeys: Array(keys)),
+                  // A preserved index may still reference captures the rebuild could not read.
+                  !listed.contains(where: {
+                      $0.lastPathComponent.hasPrefix("history-v1.unreadable-") && $0.pathExtension == "json"
+                  }) else { return }
+            for file in listed where file.pathExtension == "png" {
+                let name = file.deletingPathExtension().lastPathComponent
+                guard let id = UUID(uuidString: name), id.uuidString == name, !known.contains(id),
+                      let facts = try? file.resourceValues(forKeys: keys),
+                      facts.isRegularFile == true, facts.isSymbolicLink != true else { continue }
+                try? FileManager.default.removeItem(at: file)
             }
         }
     }
@@ -519,7 +528,8 @@ final class CaptureHistory: ObservableObject {
     /// Where an unreadable manifest is kept, if one was found at launch.
     private(set) var preservedManifestURL: URL?
 
-    private func load() {
+    /// Only a successfully decoded primary index can authorize orphan cleanup.
+    private func load() -> Set<UUID>? {
         captureHistoryIOQueue.sync {}
         let data: Data
         do { data = try Data(contentsOf: manifestURL) } catch {
@@ -531,9 +541,9 @@ final class CaptureHistory: ObservableObject {
                 manifestUnreadable = true
                 GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
             }
-            return
+            return nil
         }
-        load(from: data)
+        return load(from: data)
     }
 
     /// 7.35 (P1-05): reads the index that couldn't be read at launch; the
@@ -544,20 +554,20 @@ final class CaptureHistory: ObservableObject {
         entries = []
         manifestUnreadable = false
         manifestWritesBlocked = false
-        load(from: data)
+        _ = load(from: data)
         let older = Set(entries.map(\.id))
         entries = (newer.filter { !older.contains($0.id) } + entries).sorted { $0.capturedAt > $1.capturedAt }
         persistIndex()
     }
 
-    private func load(from data: Data) {
+    private func load(from data: Data) -> Set<UUID>? {
         guard let records = try? JSONDecoder().decode([Record].self, from: data) else {
             // 3.3.1 archive hardening: an unreadable manifest used to load as an
             // empty history, and the next capture overwrote it — every earlier
             // entry, pins included, was gone although its PNG was still here.
             // Keep the bytes under a new name, then rebuild from the cache.
             recoverFromUnreadableManifest(data)
-            return
+            return nil
         }
         // The file name is always derived from the validated UUID and stays in
         // our managed folder, even if manifest text was corrupted. Only the PNG
@@ -590,6 +600,8 @@ final class CaptureHistory: ObservableObject {
             entries.append(entry)
         }
         trim()
+        // Include referenced IDs even if a PNG could not be opened at launch.
+        return seenIDs
     }
 
     private func recoverFromUnreadableManifest(_ data: Data) {

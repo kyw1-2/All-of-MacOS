@@ -174,12 +174,22 @@ final class FileCompareModel: ObservableObject {
         var errorDescription: String? { message }
     }
 
+    private nonisolated static func readBoundedText(_ url: URL, limit: Int) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while data.count <= limit {
+            let nextSize = min(64 * 1_024, limit + 1 - data.count)
+            guard let chunk = try handle.read(upToCount: nextSize), !chunk.isEmpty else { return data }
+            data.append(chunk)
+        }
+        throw TextFailure(message: "Files over 8 MB aren't compared line by line.")
+    }
+
     nonisolated static func textResult(_ left: URL, _ right: URL) -> Result<TextResult, Error> {
         Result {
-            let sizes = [left, right].map { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
-            guard sizes.allSatisfy({ $0 <= textLimit }) else { throw TextFailure(message: "Files over 8 MB aren't compared line by line.") }
-            guard let a = String(data: try Data(contentsOf: left), encoding: .utf8),
-                  let b = String(data: try Data(contentsOf: right), encoding: .utf8) else {
+            guard let a = String(data: try readBoundedText(left, limit: textLimit), encoding: .utf8),
+                  let b = String(data: try readBoundedText(right, limit: textLimit), encoding: .utf8) else {
                 throw TextFailure(message: "These aren't UTF-8 text files or images.")
             }
             let oldLines = TextDiff.lines(a), newLines = TextDiff.lines(b)

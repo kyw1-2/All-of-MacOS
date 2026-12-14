@@ -253,9 +253,6 @@ final class ClipboardStore: ObservableObject {
 
     func resume() {
         paused = false
-        pauseRemainingSeconds = 0
-        pauseTimer?.invalidate()
-        pauseTimer = nil
     }
     @Published var settings: Settings {
         didSet {
@@ -431,9 +428,14 @@ final class ClipboardStore: ObservableObject {
     /// ⌘C / ⌘X was pressed: read the pasteboard soon, a few times.
     func pollSoon() {
         guard timer != nil, settings.enabled, !paused else { return }
+        let generation = captureGeneration
         for delay in Self.copyFollowUps {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.poll() }
+                MainActor.assumeIsolated {
+                    guard let self, self.captureGeneration == generation, self.timer != nil,
+                          self.settings.enabled, !self.paused else { return }
+                    self.poll()
+                }
             }
         }
     }
@@ -743,15 +745,19 @@ final class ClipboardStore: ObservableObject {
     }
 
     func pin(entryID: UUID, boardID: UUID) {
-        guard boards.contains(where: { $0.id == boardID }), let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
-        if settings.onePinboardPerItem {
-            // Paste: one pinboard per item; pinning it elsewhere moves it.
-            guard entries[index].pinboardIDs != [boardID] else { return }
-            entries[index].pinboardIDs = [boardID]
-        } else {
-            guard !entries[index].pinboardIDs.contains(boardID) else { return }
-            entries[index].pinboardIDs.insert(boardID)
-        }
+        movePin(entryID: entryID, from: nil, to: boardID)
+    }
+
+    /// Change the membership once, only if the destination still exists.
+    func movePin(entryID: UUID, from source: UUID?, to destination: UUID) {
+        guard boards.contains(where: { $0.id == destination }),
+              let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        let previous = entries[index].pinboardIDs
+        var updated: Set<UUID> = settings.onePinboardPerItem ? [destination] : previous
+        updated.insert(destination)
+        if let source, source != destination { updated.remove(source) }
+        guard updated != previous else { return }
+        entries[index].pinboardIDs = updated
         scheduleSave()
     }
 

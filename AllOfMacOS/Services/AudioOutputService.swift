@@ -250,14 +250,17 @@ final class AudioOutputService {
         guard let current = Self.currentVolume() else {
             done(false, "Current output volume could not be read"); return
         }
-        var desired = Self.steppedVolume(current, percentagePoints: delta)
+        // Hardware unmute can change its scalar, so do not apply a delta
+        // computed against the pre-unmute value to an absolute request.
+        guard Self.currentDeviceID() == device else { done(false, "Output changed during volume adjustment"); return }
+        var desired = request.absolute ? Float32(request.value / 100) : Self.steppedVolume(current, percentagePoints: delta)
         guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &desired) == noErr else {
             done(false, "Output refused volume change"); return
         }
         func verify(_ left: Int) {
             guard Self.currentDeviceID() == device else { done(false, "Output changed during volume adjustment"); return }
             if let actual = Self.currentVolume(), abs(actual - desired) < 0.001,
-               !(delta > 0 && Self.currentMuteState(device) == true) {
+               !((request.absolute ? request.value > 0 : delta > 0) && Self.currentMuteState(device) == true) {
                 done(true, String(format: "Volume: %.2f%% → %.2f%%", current * 100, actual * 100))
             } else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verify(left - 1) } }
             else { done(false, "Output could not confirm requested volume"); }

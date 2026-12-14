@@ -440,11 +440,15 @@ enum ExtendedActions {
     private static func startDictation(_ completion: @escaping (Bool) -> Void) {
         if MenuBarExtras.pressEditMenuItem(prefix: "Start Dictation") { completion(true); return }
         // Fall back to the default shortcut: press fn twice.
-        let first = SyntheticInput.modifier("fn", down: true, held: ["fn"])
-            && SyntheticInput.modifier("fn", down: false, held: [])
+        func tapFn() -> Bool {
+            let down = SyntheticInput.modifier("fn", down: true, held: ["fn"])
+            // A false result can be an uncertain delivery, not proof nothing was posted.
+            let up = SyntheticInput.modifier("fn", down: false, held: [])
+            return down && up
+        }
+        let first = tapFn()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            let second = SyntheticInput.modifier("fn", down: true, held: ["fn"])
-                && SyntheticInput.modifier("fn", down: false, held: [])
+            let second = tapFn()
             completion(first && second)
         }
     }

@@ -251,15 +251,9 @@ public enum CaptureSettings {
          Key.overlayAfterCopyOrSave, Key.overlayAsksForName, Key.historyCapacity, Key.recordSystemAudio,
          Key.recordingAudioSource, Key.recordingFPS, Key.recordingQuality, Key.recordingClickIndicators,
          Key.recordingCursorMotion, Key.pinnedShadow, Key.pinnedCorners, Key.pinnedBorder,
-         Key.recognizeKeepsLineBreaks, Key.crosshairMode, Key.showsMagnifier,
-         // Kept next to the views that own them (7.40: named in PreferenceKey).
-         PreferenceKey.historyRetentionDays, PreferenceKey.colorProfile, PreferenceKey.filenameTemplate,
-         PreferenceKey.filenameUTC, PreferenceKey.gridDensity, PreferenceKey.recordingOutputFormat,
-         PreferenceKey.recordingGIFFPS, PreferenceKey.recordingCameraOverlay, PreferenceKey.recordingCameraBubble,
-         PreferenceKey.recordingKeystrokeOverlay, PreferenceKey.recordingKeystrokeStyle,
-         PreferenceKey.recordingKeystrokeSize, PreferenceKey.recordingKeystrokePosition,
-         PreferenceKey.recordingKeystrokeAllKeys, PreferenceKey.recordingFocus, PreferenceKey.recordingFocusOn,
-         PreferenceKey.recordingFocusOff, "AOMAnnotationStylePresets", "AOMAnnotationMyColors",
+         Key.recognizeKeepsLineBreaks, Key.crosshairMode, Key.showsMagnifier]
+            + PreferenceKey.all
+            + ["AOMAnnotationStylePresets", "AOMAnnotationMyColors",
          "AOMAnnotationBackgroundPresets", "AOMAnnotationBackgroundAutoPresetID"]
             + recording333BackedUpKeys + AnnotationSettings.backedUpKeys
     }

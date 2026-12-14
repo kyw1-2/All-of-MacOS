@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "AllOfMacOS/**"
+      - "AOMMain/**"
       # 7.38: the app's UI-free layer, its own module since 7.38.
       - "AOMCore/**"
       - "XPC/**"
@@ -329,8 +330,12 @@ jobs:
             if hdiutil create -volname "All of MacOS ${version}" -srcfolder "$app" -format UDZO "$dmg"; then
               created=1; break
             fi
-            echo "hdiutil create failed (attempt $attempt); retrying in $((attempt * 10)) s"
-            sleep $((attempt * 10))
+            if [ "$attempt" -lt 4 ]; then
+              echo "hdiutil create failed (attempt $attempt); retrying in $((attempt * 10)) s"
+              sleep $((attempt * 10))
+            else
+              echo "hdiutil create failed (attempt $attempt); no attempts remain"
+            fi
           done
           test "$created" = 1
           hdiutil verify "$dmg"

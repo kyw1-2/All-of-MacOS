@@ -1,5 +1,3 @@
-import Foundation
-
 /// 7.27: the one list of password managers that start excluded. Clipboard
 /// history, Click Hints, Text Actions and the menu bar each kept a copy, and
 /// the clipboard's copy lacked macOS 15's Passwords app.

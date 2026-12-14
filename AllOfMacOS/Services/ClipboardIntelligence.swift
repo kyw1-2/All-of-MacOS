@@ -548,7 +548,7 @@ enum ClipboardSuggestionRanker {
     }
 
     static func tokens(_ text: String) -> Set<String> {
-        Set(String(text.prefix(2_000)).lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count >= 3 }.map(String.init).prefix(200))
+        Set(String(text.prefix(2_000)).lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count >= 3 }.prefix(200).map(String.init))
     }
 
     /// Up to three entry IDs, best first; nothing older than 30 days unless

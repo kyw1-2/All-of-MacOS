@@ -639,8 +639,7 @@ struct ClipboardPanelView: View {
                     if copies {
                         store.copy(entryID: entryID, toBoard: id)
                     } else {
-                        store.pin(entryID: entryID, boardID: id)
-                        if let sourceBoard, sourceBoard != id { store.unpin(entryID: entryID, boardID: sourceBoard) }
+                        store.movePin(entryID: entryID, from: sourceBoard, to: id)
                     }
                 }
             }

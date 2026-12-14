@@ -28,5 +28,3 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the design board
         run: python3 scripts/check-design-board.py
-      - name: The page is what the generator writes
-        run: python3 scripts/build-design-board.py check

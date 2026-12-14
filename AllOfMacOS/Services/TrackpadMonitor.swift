@@ -693,7 +693,7 @@ class TrackpadMonitor {
     private func trackTrianglePoint(x: Float, y: Float) {
         // Same reasoning as the circle detector: skip entirely when no triangle
         // trigger is bound.
-        guard hasTriangleTrigger else { return }
+        guard !triangleFired, hasTriangleTrigger else { return }
 
         if let last = trianglePoints.last, hypot(x - last.x, y - last.y) < 0.004 { return }
         trianglePoints.append((x: x, y: y))
@@ -701,8 +701,8 @@ class TrackpadMonitor {
             trianglePoints = rdpSimplify(trianglePoints, epsilon: 0.004)
             if trianglePoints.count > 128 { triangleFired = true; return }
         }
-        // Don't check triangle if circle already fired this session, or triangle already fired
-        guard !triangleFired, circleFireCount == 0, trianglePoints.count >= 12 else { return }
+        // Don't check triangle if circle already fired this session.
+        guard circleFireCount == 0, trianglePoints.count >= 12 else { return }
         if isTriangle() {
             // Suppress only once the path is actually a triangle. Suppressing at
             // the 20-point mark swallowed every ordinary drag that lasted longer

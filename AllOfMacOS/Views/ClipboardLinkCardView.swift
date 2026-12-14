@@ -16,10 +16,16 @@ struct ClipboardLinkCardContent: View {
     let userTitled: Bool
     let fetches: Bool
 
-    @State private var card: ClipboardLinkCard?
-    @State private var image: CGImage?
+    @State private var loadedKey: LoadKey?
+    @State private var loadedCard: ClipboardLinkCard?
+    @State private var loadedImage: CGImage?
 
-    private struct LoadKey: Equatable { let version: UUID; let fetches: Bool }
+    private struct LoadKey: Equatable { let id: UUID; let version: UUID; let fetches: Bool; let compact: Bool }
+    private var loadKey: LoadKey {
+        LoadKey(id: entry.id, version: entry.contentVersion, fetches: fetches, compact: compact)
+    }
+    private var card: ClipboardLinkCard? { loadedKey == loadKey && fetches ? loadedCard : nil }
+    private var image: CGImage? { loadedKey == loadKey && fetches && !compact ? loadedImage : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? AOMSpace.x1 : AOMSpace.x2) {
@@ -53,18 +59,21 @@ struct ClipboardLinkCardContent: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: LoadKey(version: entry.contentVersion, fetches: fetches)) {
-            guard fetches, let url = ClipboardLinkPolicy.fetchableURL(for: entry) else {
-                card = nil
-                image = nil
-                return
-            }
+        .task(id: loadKey) {
+            guard !Task.isCancelled else { return }
+            let key = loadKey
+            loadedKey = key
+            loadedCard = nil
+            loadedImage = nil
+            guard fetches, let url = ClipboardLinkPolicy.fetchableURL(for: entry) else { return }
             let store = ClipboardLinkMetadataStore.shared
-            card = store.cachedCard(for: url)
-            guard let loaded = await store.card(for: url, enabled: fetches), !Task.isCancelled else { return }
-            card = loaded
-            guard !compact, let picture = await store.image(for: loaded, enabled: fetches), !Task.isCancelled else { return }
-            image = picture
+            loadedCard = store.cachedCard(for: url)
+            guard let loaded = await store.card(for: url, enabled: fetches),
+                  !Task.isCancelled, loadedKey == key else { return }
+            loadedCard = loaded
+            guard !compact, let picture = await store.image(for: loaded, enabled: fetches),
+                  !Task.isCancelled, loadedKey == key else { return }
+            loadedImage = picture
         }
     }
 }

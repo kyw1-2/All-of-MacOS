@@ -1207,6 +1207,7 @@ struct CaptureStudioView: View {
                 let items = try await request.prepare()
                 // Don't overwrite something copied while these were loading,
                 // or send an earlier edit after the selection has changed.
+                guard !Task.isCancelled, pageActivity.isActive, !studioView else { return }
                 guard request.matches(chosenEntries), NSPasteboard.general.changeCount == change else {
                     toast.show("Selection or clipboard changed. Nothing copied.", tone: .neutral)
                     return

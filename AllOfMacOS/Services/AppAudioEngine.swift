@@ -758,9 +758,7 @@ final class AppAudioEngine {
                 mixer.boostPreset = AudioBoostPreset.index(of: AudioBoostPreset.storedID(bundleID: app.bundleID))
                 mixer.overdrive = AppAudioPreferences.overdrive(bundleID: app.bundleID)
                 mixer.balance = AppAudioPreferences.balance(bundleID: app.bundleID)
-                guard updateProcesses(session, ids: ids, runningOutput: snapshot.runningOutput) else {
-                    continue
-                }
+                updateProcesses(session, ids: ids, runningOutput: snapshot.runningOutput)
                 // A direct session renders on its device's clock: no output
                 // to move or restart, and an AirPlay device has no software gain.
                 if session.isDirect || session.muteOnly { continue }
@@ -1495,11 +1493,11 @@ final class AppAudioEngine {
     }
 
     /// `runningOutput`: the snapshot's playing process objects.
-    private func updateProcesses(_ session: Session, ids: [AudioObjectID], runningOutput: Set<AudioObjectID>) -> Bool {
-        guard ids != session.processIDs else { session.membership.settle(); return true }
+    private func updateProcesses(_ session: Session, ids: [AudioObjectID], runningOutput: Set<AudioObjectID>) {
+        guard ids != session.processIDs else { session.membership.settle(); return }
         // An empty snapshot during helper replacement is transient. Keep the
         // tap alive; the next process-list notification updates its membership.
-        guard !ids.isEmpty, let description = session.tapDescription else { return true }
+        guard !ids.isEmpty, let description = session.tapDescription else { return }
         // Crackle audit 3.3.2, follow-up: browsers' helper processes flap in
         // and out of the process list, and every write of the tap
         // description can glitch the tap's stream. A membership change is
@@ -1510,7 +1508,7 @@ final class AppAudioEngine {
         let current = Set(session.processIDs)
         let outputting = current.union(ids).intersection(runningOutput)
         guard let next = session.membership.propose(Set(ids), current: current, outputting: outputting) else {
-            return true
+            return
         }
         let members = next.sorted()
         let previous = session.processIDs
@@ -1527,7 +1525,7 @@ final class AppAudioEngine {
             // retry membership on the next tick.
             description.processes = previous
             GestureLog.shared.logFromAnyThread("Tap membership update deferred (\(result)) — keeping the session", level: .noMatch)
-            return true
+            return
         }
         session.processIDs = members
         session.tapRewrites += 1
@@ -1535,7 +1533,6 @@ final class AppAudioEngine {
             AudioEventLog.shared.record(.tapRewrite, source: events.name, value: Int64(members.count),
                                         detail: "\(previous.count) → \(members.count) process objects")
         }
-        return true
     }
 
     private func moveOutput(_ session: Session, device: AudioOutputDevice, isAirPlay: Bool) -> Bool {

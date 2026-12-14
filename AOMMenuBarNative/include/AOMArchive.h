@@ -16,8 +16,6 @@ struct archive_entry;
 #define AOM_ARCHIVE_OK 0
 #define AOM_ARCHIVE_EOF 1
 #define AOM_ARCHIVE_WARN (-20)
-#define AOM_ARCHIVE_FAILED (-25)
-#define AOM_ARCHIVE_FATAL (-30)
 #define AOM_AE_IFREG 0100000
 #define AOM_AE_IFDIR 0040000
 

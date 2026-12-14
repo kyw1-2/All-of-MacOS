@@ -64,12 +64,15 @@ final class AOMPageActivity: ObservableObject, @unchecked Sendable {
     static let alwaysActive = AOMPageActivity(isActive: true)
 
     @Published private(set) var isActive: Bool
+    // Async actions keep a ticket so a leave-and-return invalidates an old request.
+    private(set) var generation: UInt64 = 0
 
     init(isActive: Bool) { self.isActive = isActive }
 
     /// Publishes only when the value changes.
     func setActive(_ value: Bool) {
         guard value != isActive, self !== Self.alwaysActive else { return }
+        generation &+= 1
         isActive = value
     }
 }

@@ -399,8 +399,7 @@ final class FilesShelfPanelController: NSObject {
     /// taken when the action starts. The selection, or every item when
     /// nothing is selected.
     var requestedItems: [FilesShelfItem] {
-        let selected = store.items(model.selection)
-        return selected.isEmpty ? store.items : selected
+        model.selection.isEmpty ? store.items : store.items(model.selection)
     }
 
     /// The requested items whose files are still there.

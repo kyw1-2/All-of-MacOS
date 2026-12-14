@@ -417,8 +417,7 @@ final class AOM75Tests: XCTestCase {
 
         let out = scratch.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let picked = reports + [files.first { $0.name == "file7.bin" }!]
-        let outcome = ZipArchive.extract(Array(picked.prefix(2)), from: zip, into: out)
+        let outcome = ZipArchive.extract(Array(reports.prefix(2)), from: zip, into: out)
         XCTAssertEqual(outcome.written.count, 2)
         XCTAssertTrue(outcome.failures.isEmpty, "\(outcome.failures)")
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Bundle/계약/2026/report.pdf"), encoding: .utf8), "new contract")
@@ -428,7 +427,7 @@ final class AOM75Tests: XCTestCase {
                               "Bundle/계약", "Bundle/계약/2026", "Bundle/계약/2026/report.pdf"].sorted(), "only the two files and their folders")
 
         // Again into the same place: the files there stay, the new ones get numbers.
-        let again = ZipArchive.extract(Array(picked.prefix(1)), from: zip, into: out)
+        let again = ZipArchive.extract(Array(reports.prefix(1)), from: zip, into: out)
         XCTAssertEqual(again.written.first?.lastPathComponent, "report 2.pdf")
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Bundle/\(reports[0].folder.dropFirst("Bundle/".count))/report.pdf"), encoding: .utf8),
                        reports[0].folder.contains("계약") ? "new contract" : "old contract")

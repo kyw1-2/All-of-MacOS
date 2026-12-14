@@ -34,8 +34,10 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        entries = (try? c.decodeIfPresent([String: Entry].self, forKey: .entries)) ?? [:]
-        counters = (try? c.decodeIfPresent([String: Int].self, forKey: .counters)) ?? [:]
+        // Only a missing legacy field is empty. A malformed present field must
+        // reach loadMemoryReport, or old files may be handled again.
+        entries = c.contains(.entries) ? try c.decode([String: Entry].self, forKey: .entries) : [:]
+        counters = c.contains(.counters) ? try c.decode([String: Int].self, forKey: .counters) : [:]
     }
 
     /// The item's identity: volume, inode and creation date, so a rename or

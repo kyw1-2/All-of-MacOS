@@ -107,11 +107,6 @@ class UlanziStreamDeck {
         return; // 7.27: a malformed message is ignored, not thrown
       }
 
-      Utils.log(
-        `[ULANZIDECK] ${
-          this.isMain ? "MAIN" : "CLIENT"
-        } WEBSOCKET MESSGE DATA:${JSON.stringify(data)}`
-      );
 
       //没有数据或者有data.code属性,且cmdType不等于REQUEST，则返回
       if (

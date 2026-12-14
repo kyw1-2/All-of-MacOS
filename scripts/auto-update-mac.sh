@@ -127,13 +127,29 @@ backup="$STATE/previous-$installed_version-$installed_build.app"
 if [ -e "$backup" ]; then
   backup="$STATE/previous-$installed_version-$installed_build-$(date +%s).app"
 fi
+aom_pids() {
+  local matches status=0
+  matches="$(pgrep -f '^/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS$')" || status=$?
+  case "$status" in
+    0) printf '%s\n' "$matches" ;;
+    1) return 0 ;;
+    *) return "$status" ;;
+  esac
+}
+postpone_unverified_stop() {
+  echo "Could not check whether AOM stopped; update postponed safely" >&2
+  exit 8
+}
+
 # Ask running app to exit cleanly, then require it to be stopped before replacing.
 osascript -e 'tell application id "com.kyw.allofmacos" to quit' >/dev/null 2>&1 || true
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  if ! pgrep -f '^/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS$' >/dev/null; then break; fi
+  pids="$(aom_pids)" || postpone_unverified_stop
+  [ -n "$pids" ] || break
   sleep 1
 done
-if pgrep -f '^/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS$' >/dev/null; then
+pids="$(aom_pids)" || postpone_unverified_stop
+if [ -n "$pids" ]; then
   echo "App is still running; update postponed safely" >&2
   exit 8
 fi
@@ -158,7 +174,11 @@ if ! open -a "$APP"; then
 fi
 running=""
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-  pid="$(pgrep -f '^/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS$' | head -1)"
+  pids="$(aom_pids)" || {
+    echo "LAUNCH-UNCONFIRMED: the new version was installed but the process check failed" >&2
+    exit 11
+  }
+  pid="${pids%%$'\n'*}"
   if [ -n "$pid" ]; then
     exe="$(ps -p "$pid" -o comm= 2>/dev/null || true)"
     case "$exe" in "/Applications/All of MacOS.app/"*) running="$pid";; esac

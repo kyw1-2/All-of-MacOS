@@ -387,6 +387,7 @@ extension AnnotationEditorView {
             defer { exportInFlight = false }
             do {
                 let url = try await writeEditedToDisk(result, fileName: name)
+                lastSavedURL = url
                 if markExported(exportedState) {
                     // The file holds the pre-await snapshot; the user kept editing.
                     // Keep the newer edits dirty and leave the window open so they
@@ -394,7 +395,6 @@ extension AnnotationEditorView {
                     closeAfterExport = false
                     status = "Saved \(url.lastPathComponent). Newer changes are not saved yet."
                 } else {
-                    lastSavedURL = url
                     status = "Saved \(url.lastPathComponent)."
                     if closeAfterExport {
                         closeAfterExport = false

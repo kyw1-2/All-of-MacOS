@@ -121,7 +121,8 @@ final class AOM7537Tests: XCTestCase {
 
     func testRecipeShowsEveryContainersStepsAndNoUnprovenResult() {
         var loop = TriggerAction(actionType: .repeatLoop)
-        loop.parameters.repeatCount = 3
+        loop.parameters.repeatCount = 9
+        loop.parameters.loopCount = 3
         loop.parameters.children = [TriggerAction(actionType: .maximizeWindow)]
         var cycle = TriggerAction(actionType: .cycleActions)
         cycle.parameters.children = [TriggerAction(actionType: .snapWindowLeft), TriggerAction(actionType: .snapWindowRight)]

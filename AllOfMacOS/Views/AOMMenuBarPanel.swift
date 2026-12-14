@@ -62,7 +62,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
     /// another output that became current mid-drag (AirPods connecting).
     private var volumeDragUID: String?
     @Published var volumeIssue: String?
-    private var outputDevices: [AudioOutputDevice] = []
     let appState: AppState?
 
     init(appState: AppState?) {
@@ -129,7 +128,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
 
     func refreshSound() {
         let devices = AudioOutputService.devices()
-        outputDevices = devices
         let current = AudioOutputService.currentDeviceID()
         let device = devices.first { $0.id == current }
         set(\.outputName, device?.name ?? "Output")

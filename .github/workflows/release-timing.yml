@@ -333,22 +333,36 @@ jobs:
           echo "cpus: $N ($(sysctl -n machdep.cpu.brand_string 2>/dev/null), $(( $(sysctl -n hw.memsize) / 1073741824 )) GB), variant: $VARIANT, extra: ${EXTRA[*]:-none}"
           mkdir -p "$RUNNER_TEMP/stats" report
           start=$(date +%s)
+          build_status=0
           swift build -c release -v -j "$N" --scratch-path "$RUNNER_TEMP/build" \
-            -Xswiftc -stats-output-dir -Xswiftc "$RUNNER_TEMP/stats" ${EXTRA[@]+"${EXTRA[@]}"} > "$RUNNER_TEMP/build.log" 2>&1 || true
+            -Xswiftc -stats-output-dir -Xswiftc "$RUNNER_TEMP/stats" ${EXTRA[@]+"${EXTRA[@]}"} > "$RUNNER_TEMP/build.log" 2>&1 || build_status=$?
           echo "compile wall seconds: $(( $(date +%s) - start ))" | tee report/wall.txt
-          grep -E "Build complete|error:" "$RUNNER_TEMP/build.log" | head -20
+          gzip -c "$RUNNER_TEMP/build.log" > report/build.log.gz
+          echo "swift build status: $build_status" | tee -a report/wall.txt
+          grep -E "Build complete|error:" "$RUNNER_TEMP/build.log" | head -20 || true
+          if [ "$build_status" -ne 0 ]; then
+            echo "::error::Swift build failed ($build_status); compiler timing is not a success result."
+            exit "$build_status"
+          fi
           # The flags the compiler really got for the app module.
           grep -E "swift-frontend.* -module-name AllOfMacOS " "$RUNNER_TEMP/build.log" | head -2 \
             | grep -oE -- " -(num-threads [0-9]+|g|gline-tables-only|gnone|debug-info-format=[a-z]+|O|Osize|Onone|whole-module-optimization|enable-batch-mode|emit-module|c)( |$)" \
             | sort | uniq -c | tee report/flags.txt
           BIN="$RUNNER_TEMP/build/release/AllOfMacOS"
+          if [ ! -x "$BIN" ]; then
+            echo "::error::Swift returned success but the expected executable is missing."
+            exit 1
+          fi
           ls -la "$BIN" | tee -a report/wall.txt
           # build-and-sign.sh splits the debug info into a dSYM; time that too.
           dstart=$(date +%s)
-          xcrun dsymutil "$BIN" -o "$RUNNER_TEMP/AllOfMacOS.dSYM" 2>&1 | tail -3 || true
+          if ! xcrun dsymutil "$BIN" -o "$RUNNER_TEMP/AllOfMacOS.dSYM" > report/dsymutil.log 2>&1; then
+            tail -3 report/dsymutil.log
+            echo "::error::dSYM timing step failed."
+            exit 1
+          fi
+          tail -3 report/dsymutil.log
           echo "dsymutil seconds: $(( $(date +%s) - dstart )), dSYM: $(du -sk "$RUNNER_TEMP/AllOfMacOS.dSYM" | cut -f1) KB" | tee -a report/wall.txt
-          cp "$RUNNER_TEMP/build.log" report/ 2>/dev/null || true
-          gzip -f report/build.log || true
       - name: Phase summary
         run: |
           python3 - "$RUNNER_TEMP/stats" <<'PY' | tee report/phases.txt
@@ -406,6 +420,7 @@ jobs:
           echo "== types"; head -60 report/sil-types.txt
           echo "== functions"; head -80 report/sil-functions.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: release-timing-${{ matrix.variant }}
           path: report

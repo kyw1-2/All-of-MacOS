@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -112,24 +113,40 @@ enum MediaConverter {
     static func convert(_ source: URL, preset: Preset, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         let output = destination(for: source, preset: preset)
         do {
+            try Task.checkCancellation()
+            // Encoders write only to our private staging dir, never to the
+            // chosen destination before its exclusive commit.
+            let staging = output.deletingLastPathComponent()
+                .appendingPathComponent(".aom-media-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: staging) }
+            let staged = staging.appendingPathComponent(output.lastPathComponent)
             switch preset.id {
-            case "mp4-1080": try await export(source, to: output, preset: AVAssetExportPreset1920x1080, type: .mp4, progress: progress)
-            case "mp4-720": try await export(source, to: output, preset: AVAssetExportPreset1280x720, type: .mp4, progress: progress)
-            case "mov-hevc": try await export(source, to: output, preset: AVAssetExportPresetHEVC1920x1080, type: .mov, progress: progress)
+            case "mp4-1080": try await export(source, to: staged, preset: AVAssetExportPreset1920x1080, type: .mp4, progress: progress)
+            case "mp4-720": try await export(source, to: staged, preset: AVAssetExportPreset1280x720, type: .mp4, progress: progress)
+            case "mov-hevc": try await export(source, to: staged, preset: AVAssetExportPresetHEVC1920x1080, type: .mov, progress: progress)
             case "m4a":
                 // 7.29 harness: a silent clip gave AVFoundation's -11838.
                 guard try await !AVURLAsset(url: source).loadTracks(withMediaType: .audio).isEmpty else { throw Failure.noSound }
-                try await export(source, to: output, preset: AVAssetExportPresetAppleM4A, type: .m4a, progress: progress)
-            case "wav": try await pcm(source, to: output, type: .wav, progress: progress)
-            case "aiff": try await pcm(source, to: output, type: .aiff, progress: progress)
-            case "gif": try await gif(source, to: output, progress: progress)
-            default: try await image(source, to: output, preset: preset)
+                try await export(source, to: staged, preset: AVAssetExportPresetAppleM4A, type: .m4a, progress: progress)
+            case "wav": try await pcm(source, to: staged, type: .wav, progress: progress)
+            case "aiff": try await pcm(source, to: staged, type: .aiff, progress: progress)
+            case "gif": try await gif(source, to: staged, progress: progress)
+            default: try await image(source, to: staged, preset: preset)
             }
+            try Task.checkCancellation()
+            try commit(staged, to: output)
+            return output
         } catch {
-            try? FileManager.default.removeItem(at: output)
             throw error is CancellationError ? Failure.cancelled : error
         }
-        return output
+    }
+
+    private static func commit(_ staged: URL, to output: URL) throws {
+        guard renamex_np(staged.path, output.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     private static func export(_ source: URL, to output: URL, preset: String, type: AVFileType,

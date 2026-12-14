@@ -20,8 +20,7 @@ final class MediaConvertModel: ObservableObject {
     @Published var presetID = ""
     @Published var running = false
     private var task: Task<Void, Never>?
-    /// 7.53.7 (A37): which run is current. A stopped run that finishes its
-    /// last file late doesn't end the run started after it.
+    /// A stopped run cannot change a job or end a later run.
     private var runID = UUID()
     /// The converter; tests pass a stand-in.
     var convert: (URL, MediaConverter.Preset, @escaping @Sendable (Double) -> Void) async throws -> URL = {
@@ -30,15 +29,15 @@ final class MediaConvertModel: ObservableObject {
 
     /// The kind every file shares (presets differ per kind), or nil when mixed.
     var kind: MediaConverter.Kind? {
-        let kinds = Set(jobs.compactMap { MediaConverter.kind(of: $0.source).map(String.init(describing:)) })
-        guard kinds.count == 1, let first = jobs.first else { return nil }
-        return MediaConverter.kind(of: first.source)
+        guard let first = jobs.first, let kind = MediaConverter.kind(of: first.source) else { return nil }
+        return jobs.dropFirst().allSatisfy { MediaConverter.kind(of: $0.source).map { $0 == kind } ?? true } ? kind : nil
     }
 
     var presets: [MediaConverter.Preset] { kind.map(MediaConverter.presets) ?? [] }
 
     func add(_ urls: [URL]) {
-        for url in urls where MediaConverter.kind(of: url) != nil && !jobs.contains(where: { $0.source == url }) {
+        var seen = Set(jobs.map(\.source))
+        for url in urls where MediaConverter.kind(of: url) != nil && seen.insert(url).inserted {
             jobs.append(Job(source: url))
         }
         if !presets.contains(where: { $0.id == presetID }) { presetID = presets.first?.id ?? "" }
@@ -80,10 +79,10 @@ final class MediaConvertModel: ObservableObject {
                 guard let self, let source = self.jobs.first(where: { $0.id == id })?.source else { continue }
                 do {
                     let output = try await self.convert(source, preset) { value in
-                        Task { @MainActor [weak self] in self?.update(id) { $0.progress = value } }
+                        Task { @MainActor [weak self] in self?.update(id, in: run) { $0.progress = value } }
                     }
                     let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-                    self.update(id) {
+                    self.update(id, in: run) {
                         // 7.53.8 (A39): one state at a time — a success is never also a failure.
                         $0.failed = false
                         $0.output = output
@@ -91,7 +90,7 @@ final class MediaConvertModel: ObservableObject {
                         $0.result = "\(output.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
                     }
                 } catch {
-                    self.update(id) {
+                    self.update(id, in: run) {
                         $0.failed = true
                         $0.result = error.localizedDescription
                     }
@@ -103,8 +102,10 @@ final class MediaConvertModel: ObservableObject {
         }
     }
 
-    private func update(_ id: UUID, _ change: (inout Job) -> Void) {
-        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+    private func update(_ id: UUID, in run: UUID, _ change: (inout Job) -> Void) {
+        // Progress can arrive even after this job finished and the run moved on.
+        guard running, runID == run, let index = jobs.firstIndex(where: { $0.id == id }),
+              jobs[index].output == nil, !jobs[index].failed else { return }
         change(&jobs[index])
     }
 

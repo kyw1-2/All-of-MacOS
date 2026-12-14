@@ -1389,7 +1389,7 @@ struct ModernGesturesWorkspace: View {
         case .ifElse: return ("THEN", "OTHERWISE")
         case .toggleOnOff: return ("TURNING ON", "TURNING OFF")
         case .repeatLoop:
-            let times = max(1, action.parameters.repeatCount ?? 1)
+            let times = max(0, action.parameters.loopCount ?? 2)
             return ("REPEAT \(times)×", "")
         case .cycleActions: return ("ONE PER RUN, IN TURN", "")
         default: return ("STEPS", "")

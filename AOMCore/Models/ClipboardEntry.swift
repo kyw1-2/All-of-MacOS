@@ -76,7 +76,8 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
 
     public var previewText: String {
         if let text, !text.isEmpty { return String(text.prefix(4_000)) }
-        if !fileURLs.isEmpty { return fileURLs.map(\.lastPathComponent).joined(separator: "\n") }
+        let files = fileURLs
+        if !files.isEmpty { return files.map(\.lastPathComponent).joined(separator: "\n") }
         return title
     }
 
@@ -157,9 +158,10 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
         let text = strings.isEmpty ? nil : strings.joined(separator: "\n")
         var entry = ClipboardEntry(title: "Clipboard Item", text: text, sourceName: sourceName,
                                    sourceBundleID: sourceBundleID, createdAt: date, items: items)
-        if !entry.fileURLs.isEmpty {
+        let files = entry.fileURLs
+        if !files.isEmpty {
             entry.kind = .file
-            entry.title = entry.fileURLs.map(\.lastPathComponent).joined(separator: ", ")
+            entry.title = files.map(\.lastPathComponent).joined(separator: ", ")
         } else if entry.imageData != nil {
             entry.kind = .image
             entry.title = "Image"

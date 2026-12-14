@@ -145,7 +145,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func refresh() {
-        guard isSupported, #available(macOS 14.2, *) else { return }
+        guard #available(macOS 14.2, *) else { return }
         AppAudioEngine.shared.requestSync()
         requestReload()
     }
@@ -546,7 +546,8 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         refresh()
         beginMetering()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.isShowing, event.keyCode == 53 else { return event }
+            guard let self, self.isShowing, event.keyCode == 53,
+                  let panel = self.panel, event.window === panel else { return event }
             self.hide()
             return nil
         }

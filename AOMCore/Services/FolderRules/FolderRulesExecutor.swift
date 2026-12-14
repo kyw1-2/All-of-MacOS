@@ -477,14 +477,7 @@ public struct FolderRuleExecutor {
     }
 
     private func moveBack(_ current: URL, to original: URL) throws {
-        guard FolderRulesSafety.exists(current.path) else {
-            throw FolderRuleFailure("“\(current.lastPathComponent)” is no longer at \(FolderRulesSafety.display(current.deletingLastPathComponent())).")
-        }
-        let folder = original.deletingLastPathComponent()
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw FolderRuleFailure("The folder “\(FolderRulesSafety.display(folder))” is gone, so “\(original.lastPathComponent)” can't go back.")
-        }
+        try checkCanMoveBack(current, to: original)
         let target = FolderRulePatterns.uniqueURL(original) { candidate in
             FolderRulesSafety.exists(candidate.path) && !FolderRulesSafety.sameItem(candidate, current)
         }

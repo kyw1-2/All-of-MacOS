@@ -331,7 +331,7 @@ public enum AOMArchive {
     public static func relativePath(of file: URL, under base: URL) -> String? {
         let baseParts = base.standardizedFileURL.pathComponents
         let parts = file.standardizedFileURL.pathComponents
-        guard parts.count > baseParts.count, Array(parts.prefix(baseParts.count)) == baseParts else { return nil }
+        guard parts.count > baseParts.count, parts.starts(with: baseParts) else { return nil }
         return parts.dropFirst(baseParts.count).joined(separator: "/")
     }
 

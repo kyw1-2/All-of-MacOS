@@ -25,7 +25,9 @@ enum DisplayMenu {
     }
 
     static func build(for target: DisplayTarget? = nil) -> NSMenuItem? {
-        let displays = DisplayControlService.displays().filter { display in
+        let inventory = DisplayControlService.displays()
+        let multipleDisplays = inventory.count > 1
+        let displays = inventory.filter { display in
             guard let target else { return true }
             return target.id == display.id && target.displayID == display.displayID
         }
@@ -52,9 +54,9 @@ enum DisplayMenu {
 
         for (index, display) in displays.enumerated() {
             if index > 0 { submenu.addItem(.separator()) }
-            submenu.addItem(displayHeader(display))
+            submenu.addItem(displayHeader(display, multiple: multipleDisplays))
             submenu.addItem(modeStatusItem(display))
-            if let mainDisplay = setMainDisplayItem(display) { submenu.addItem(mainDisplay) }
+            if let mainDisplay = setMainDisplayItem(display, multiple: multipleDisplays) { submenu.addItem(mainDisplay) }
             // In the workspace brightness is a draft. Never expose a second,
             // live slider in the same context that bypasses Apply.
             if target == nil { submenu.addItem(brightnessItem(display)) }
@@ -106,8 +108,8 @@ enum DisplayMenu {
 
     // MARK: - Main Display Selection
 
-    private static func setMainDisplayItem(_ display: DisplayTarget) -> NSMenuItem? {
-        guard DisplayControlService.displays().count > 1, CGDisplayIsMain(display.displayID) == 0 else { return nil }
+    private static func setMainDisplayItem(_ display: DisplayTarget, multiple: Bool) -> NSMenuItem? {
+        guard multiple, CGDisplayIsMain(display.displayID) == 0 else { return nil }
         let item = NSMenuItem(
             title: "Use as Main Display",
             action: #selector(DisplayMenuAction.setMainDisplay(_:)),
@@ -124,9 +126,8 @@ enum DisplayMenu {
     /// The device header. BetterDisplay marks the main display with an "M", so
     /// a multi-display menu says which one owns the menu bar without being
     /// opened. A single-display menu needs no marker to disambiguate.
-    private static func displayHeader(_ display: DisplayTarget) -> NSMenuItem {
+    private static func displayHeader(_ display: DisplayTarget, multiple: Bool) -> NSMenuItem {
         let isMain = CGDisplayIsMain(display.displayID) != 0
-        let multiple = DisplayControlService.displays().count > 1
         let suffix = (isMain && multiple) ? "  (M)" : ""
         let item = NSMenuItem(title: display.name + suffix, action: nil, keyEquivalent: "")
         item.isEnabled = false

@@ -150,6 +150,10 @@ final class ClipboardImageOptimizer {
         pending = nil
     }
 
+    private static var replacementIsAllowed: Bool {
+        !ClipboardStore.shared.paused && !InputSourceBadge.screenIsLocked && AutomationGate.isOn
+    }
+
     private func poll() {
         guard UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { stop(); return }
         let pasteboard = NSPasteboard.general
@@ -157,14 +161,14 @@ final class ClipboardImageOptimizer {
         guard version != lastChange else { return }
         lastChange = version
         pending?.cancel()
-        guard !ClipboardStore.shared.paused, !InputSourceBadge.screenIsLocked, AutomationGate.isOn,
+        guard Self.replacementIsAllowed,
               let items = pasteboard.pasteboardItems, items.count == 1, let item = items.first,
               Self.isPlainImage(item.types.map(\.rawValue)),
               let type = [NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg")].first(where: { item.types.contains($0) }),
               let data = item.data(forType: type), (1_000_000...80_000_000).contains(data.count) else { return }
         pending = Task {
             guard let result = try? await CompressionEngine.clipboardImage(data),
-                  !Task.isCancelled, pasteboard.changeCount == version else { return }
+                  !Task.isCancelled, pasteboard.changeCount == version, Self.replacementIsAllowed else { return }
             let sourceExtension = UTType(type.rawValue)?.preferredFilenameExtension ?? "image"
             let directory = Self.originals
             let saved: URL
@@ -177,7 +181,7 @@ final class ClipboardImageOptimizer {
                     return output
                 }.value
             } catch { return }
-            guard !Task.isCancelled, pasteboard.changeCount == version,
+            guard !Task.isCancelled, pasteboard.changeCount == version, Self.replacementIsAllowed,
                   UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else {
                 try? FileManager.default.removeItem(at: saved)
                 return

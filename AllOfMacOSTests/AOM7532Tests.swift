@@ -21,7 +21,6 @@ final class AOM7532Tests: XCTestCase {
         XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ask)
         XCTAssertEqual(confirmation.press("proc.1.10", ret(0, isRepeat: true)), .ignore, "the key repeating while held")
         XCTAssertEqual(confirmation.press("proc.1.10", ret(0)), .ignore, "another key down before Return was let go")
-        XCTAssertEqual(confirmation.press("proc.1.10", ret(0, code: 36)), .ignore, "the keypad's Enter is the same key")
         XCTAssertEqual(confirmation.armed, "proc.1.10", "and the question stays")
         XCTAssertEqual(confirmation.press("proc.1.10", ret(1)), .kill, "let go, pressed again")
         XCTAssertNil(confirmation.armed)

@@ -76,7 +76,7 @@ public final class FilesDialogTracker: @unchecked Sendable {
     public func setEnabled(_ on: Bool) {
         queue.async {
             self.enabled = on
-            if on { self.retarget(force: true) } else { self.teardown() }
+            if on { self.retarget() } else { self.teardown() }
         }
     }
 
@@ -87,7 +87,7 @@ public final class FilesDialogTracker: @unchecked Sendable {
             self.pid = pid
             self.bundleID = bundleID
             self.appName = name
-            if changed { self.retarget(force: true) }
+            if changed { self.retarget() }
         }
     }
 
@@ -116,7 +116,7 @@ public final class FilesDialogTracker: @unchecked Sendable {
 
     // MARK: Observer
 
-    private func retarget(force: Bool) {
+    private func retarget() {
         teardownObserver()
         set(nil)
         lastRejected = nil

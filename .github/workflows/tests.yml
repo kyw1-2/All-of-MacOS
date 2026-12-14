@@ -40,6 +40,7 @@ jobs:
           set -euo pipefail
           check() { got="$(printf '%s\n' "$2" | bash scripts/ci-change-kind.sh -)"; test "$got" = "$1" || { echo "$2 → $got, expected $1"; exit 1; }; }
           check product "AOMMenuBarNative/Sources/MenuBarNative.swift"
+          check product "AOMMain/main.swift"
           check product "scripts/aomctl.py"
           check product "scripts/build-webp.sh"
           check tests "AllOfMacOSTests/AOM735Tests.swift"

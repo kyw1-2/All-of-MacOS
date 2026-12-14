@@ -109,17 +109,12 @@ enum TextRecognitionEngine {
                 if let reread = rereads[index] { hints.append((region, reread)) }
             }
         }
+#if DEBUG
         if ProcessInfo.processInfo.environment["AOM_OCR_DEBUG"] != nil {
-            for pass in passes {
-                print("[OCR pass \(pass.label)]")
-                for o in pass.observations {
-                    print("   \(String(format: "%.2f", o.confidence)) \(Int(o.box.minX))-\(Int(o.box.maxX)) | " +
-                          o.tokens.map { "\($0.text)@\(Int($0.box.minX))-\(Int($0.box.maxX))" }.joined(separator: " "))
-                }
-            }
-            print("[OCR live] \(transcript ?? "nil")")
-            for hint in hints { print("[OCR hint] \(hint.region.integral) → \(hint.text)") }
+            let observations = passes.reduce(0) { $0 + $1.observations.count }
+            print("[OCR] passes=\(passes.count) observations=\(observations) live=\(transcript != nil) hints=\(hints.count)")
         }
+#endif
         let fusedWorking = TextRecognitionFusion.fuse(passes, liveTextLines: liveLines,
                                                       regionHints: hints)
         let fused = fusedWorking.map { line -> TextLayoutLine in

@@ -180,23 +180,27 @@ final class SleepTimerService: ObservableObject {
     static let shared = SleepTimerService()
     @Published private(set) var firesAt: Date?
     private var timer: Timer?
+    private var generation: UInt64 = 0
 
     var isActive: Bool { firesAt.map { $0 > Date() } ?? false }
 
     func start(minutes: Int) {
         cancel()
+        let scheduledGeneration = generation
         let date = Date().addingTimeInterval(TimeInterval(minutes) * 60)
         firesAt = date
         timer = Timer.scheduledTimer(withTimeInterval: date.timeIntervalSinceNow, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                self?.firesAt = nil
-                self?.timer = nil
+                guard let self, scheduledGeneration == self.generation else { return }
+                self.firesAt = nil
+                self.timer = nil
                 _ = try? SystemToolsCommand.run("/usr/bin/pmset", ["sleepnow"])
             }
         }
     }
 
     func cancel() {
+        generation &+= 1
         timer?.invalidate()
         timer = nil
         firesAt = nil
