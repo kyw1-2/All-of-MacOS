@@ -233,8 +233,14 @@ struct MenuBarLayoutEditor: View {
                 }
             }
             if let status = model.status, !model.busy {
-                Text(status).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: AOMSpace.x2) {
+                    Text(status).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let undo = model.lastMove {
+                        Button("Undo") { model.undoLastMove() }
+                            .help("Puts \(undo.item.displayName) back where it was")
+                    }
+                }
             }
         }
         .accessibilityElement(children: .contain)

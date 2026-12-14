@@ -291,7 +291,18 @@ final class MenuBarLayoutModel: ObservableObject {
     /// 7.24: how bright the cached pictures are (see MenuBarLaneColor.lane).
     private(set) var pictureLuminance: Double?
     @Published private(set) var busy = false
-    @Published private(set) var status: String?
+    @Published private(set) var status: String? {
+        // An Undo belongs to the move its message reports.
+        didSet { lastMove = nil }
+    }
+    /// 7.63 (Ghidra report §2 #7, Bartender's and Ice's undo): the last move
+    /// and where the icon was — its lane, and the icon right of it there.
+    struct MoveUndo {
+        let item: AOMMenuShelfItem
+        let section: MenuBarSection
+        let neighbor: AOMMenuShelfItem?
+    }
+    @Published private(set) var lastMove: MoveUndo?
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var scanNotice: String?
     @Published private(set) var positionReview: MenuBarPositionReview?
@@ -529,15 +540,20 @@ final class MenuBarLayoutModel: ObservableObject {
     /// Moves the real item to `section`, before `neighbor` in that lane (or
     /// at the lane's end nearest the divider), then reads the menu bar again
     /// and says whether macOS put it there.
-    func move(_ id: String, to section: MenuBarSection, before neighbor: String? = nil) {
+    func move(_ id: String, to section: MenuBarSection, before neighbor: String? = nil, undoable: Bool = true) {
         guard !isSample else { sampleMove(id, to: section, before: neighbor); return }
         guard !busy, let entry = items.first(where: { $0.id == id }) else { return }
+        let undo = undoable ? MoveUndo(item: entry.item, section: entry.section, neighbor: rightNeighbor(of: entry)) : nil
         guard !mirrorReadOnly, !MenuBarPositionReview.currentScreens().contains(where: { $0.mirrored }) else {
             status = "Turn off display mirroring and read the icons again before moving them."
             return
         }
         if let reason = entry.lockedReason { status = "\(entry.item.displayName) can't move: \(reason)."; return }
-        if MenuBarNativeHiding.isAvailable { assign(entry.item.ownerBundleID, to: section, name: entry.item.ownerName); return }
+        if MenuBarNativeHiding.isAvailable {
+            assign(entry.item.ownerBundleID, to: section, name: entry.item.ownerName)
+            if entry.section != section { lastMove = undo }
+            return
+        }
         let hider = MenuBarHider.shared
         guard hider.isRunning || section == .shown else {
             status = "Turn on Hide Icons to give the menu bar hidden sections."
@@ -594,10 +610,9 @@ final class MenuBarLayoutModel: ObservableObject {
                             guard let self, current else { return }
                             self.busy = false
                             self.lastRefresh = Date()
-                            let landed = self.items.first { $0.item.stableKey != nil && $0.item.stableKey == target.stableKey }
-                                ?? self.items.first { $0.item.pid == target.pid && $0.item.baseName == target.baseName }
-                            if landed?.section == section {
+                            if self.entry(for: target)?.section == section {
                                 self.status = "Moved \(target.displayName) to \(section.title)."
+                                self.lastMove = undo
                             } else {
                                 self.status = "macOS didn't move \(target.displayName). Hold ⌘ and drag it in the menu bar, then Refresh."
                             }
@@ -606,6 +621,27 @@ final class MenuBarLayoutModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Puts the last moved icon back: its old lane, left of the icon that
+    /// was right of it (both found again after the rescans).
+    func undoLastMove() {
+        guard let undo = lastMove, let moved = self.entry(for: undo.item) else { lastMove = nil; return }
+        move(moved.id, to: undo.section, before: undo.neighbor.flatMap { self.entry(for: $0)?.id }, undoable: false)
+    }
+
+    /// An item from an earlier scan in this one: by its stable key, else by
+    /// app and name (row IDs carry ordinals, which move with the icons).
+    private func entry(for item: AOMMenuShelfItem) -> MenuBarLayoutItem? {
+        items.first { $0.item.stableKey != nil && $0.item.stableKey == item.stableKey }
+            ?? items.first { $0.item.pid == item.pid && $0.item.baseName == item.baseName }
+    }
+
+    /// The icon right of `entry` in its lane, as the last scan placed them.
+    private func rightNeighbor(of entry: MenuBarLayoutItem) -> AOMMenuShelfItem? {
+        guard let x = entry.item.frame?.minX else { return nil }
+        return items.filter { $0.section == entry.section && $0.id != entry.id && ($0.item.frame?.minX ?? -.infinity) > x }
+            .min { ($0.item.frame?.minX ?? 0) < ($1.item.frame?.minX ?? 0) }?.item
     }
 
     /// 7.10 (macOS 27): an app's section is a setting, applied at once —
