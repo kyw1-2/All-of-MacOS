@@ -1660,22 +1660,12 @@ private struct AutomationInputCard: View {
         }
     }
 
-    private var symbol: String {
-        switch category {
-        case .trackpad: return "hand.point.up.left.fill"
-        case .keyboard: return "keyboard.fill"
-        case .normalMouse: return "computermouse.fill"
-        case .drawings: return "scribble.variable"
-        case .otherTriggers: return "sparkles"
-        case .all: return "square.grid.2x2.fill"
-        }
-    }
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: AOMSpace.x3) {
                 // 7.14: each input kind as a tinted squircle (BTT's input tabs, Shortcuts' gallery).
-                AOMAppIcon(AOMIdentity(symbol: symbol, color: AOMModule.automation.hue), size: AOMIcon.tileMark + 4)
+                // 7.61 (Oracle function review E046): the Add Trigger rail's mark for the same kind.
+                AOMAppIcon(AOMIdentity(symbol: AddTriggerSheet.railSymbol(category), color: AOMModule.automation.hue), size: AOMIcon.tileMark + 4)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
