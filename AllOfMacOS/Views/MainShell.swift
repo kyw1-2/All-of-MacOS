@@ -941,7 +941,7 @@ private struct AOMWorkspaceSidebarBadge: View {
 }
 
 /// A Productivity module: ⚠ while it needs something (its `attention`),
-/// On while a Focus session runs; nothing in the normal state.
+/// A module that needs attention; nothing in the normal state.
 private struct AOMModuleSidebarBadge: View {
     @ObservedObject var status: AOMModuleStatus
 
@@ -950,9 +950,6 @@ private struct AOMModuleSidebarBadge: View {
             AOMSidebarStatusBadge(text: "1", tone: .warning, symbol: "exclamationmark.triangle.fill")
                 .help(attention)
                 .accessibilityLabel("Needs attention: \(attention)")
-        } else if status.module == .focus, FocusModule.isSessionActive {
-            AOMSidebarStatusBadge(text: "On", tone: .success)
-                .help(status.detail)
         }
     }
 }

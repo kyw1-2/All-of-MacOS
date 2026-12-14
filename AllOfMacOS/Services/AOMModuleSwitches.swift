@@ -48,7 +48,7 @@ enum AOMModuleSwitch: String, CaseIterable, Identifiable, Codable {
         case .files: return "Open and Save dialog helper, Drop Shelf, shake to open"
         case .folderRules: return "Watches folders and runs their rules"
         case .textActions: return "The bar over selected text"
-        case .focus: return "Focus timer, idle-app rules, break reminders"
+        case .focus: return "Idle-app rules, memory saver, break reminders"
         case .micMute: return "Mute hotkey, push-to-talk, auto-mute, menu bar dot"
         case .inputSources: return "Per-app input sources and the 한/A badge"
         case .screenRuler: return "Measure on screen"
@@ -115,14 +115,7 @@ final class AOMModuleSwitches: ObservableObject {
     }
 
     /// Why the module can't be turned off now, or nil.
-    func refusal(turningOff module: AOMModuleSwitch) -> String? {
-        switch module {
-        case .focus where FocusModule.isSessionActive:
-            return "A focus session is running. End it first, then turn Focus off."
-        default:
-            return nil
-        }
-    }
+    func refusal(turningOff module: AOMModuleSwitch) -> String? { nil }
 
     /// Turns a module on or off now; false (with why) when it can't be.
     @discardableResult

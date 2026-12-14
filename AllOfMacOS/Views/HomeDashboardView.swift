@@ -64,7 +64,6 @@ struct AOMHomeView: View {
     @AppStorage("AOMWorkspaceShowsNow") private var showsOverview = true
     /// D11: which overview the rail shows.
     @AppStorage("AOMWorkspaceRailPart") private var railPart = AOMWorkspaceLayout.Part.today.rawValue
-    @State private var focusRunning = false
     @State private var micMuted = false
     /// The Productivity modules' `attention` lines, polled with the rest of
     /// the status so a module's countdown never redraws the whole page.
@@ -270,8 +269,6 @@ struct AOMHomeView: View {
             if let text = status.attention, !text.isEmpty { attention[status.module] = text }
         }
         if attention != moduleAttention { moduleAttention = attention }
-        let focus = FocusModule.isSessionActive
-        if focus != focusRunning { focusRunning = focus }
         let mic = MicMuteController.shared.isMuted
         if mic != micMuted { micMuted = mic }
     }
@@ -383,14 +380,6 @@ struct AOMHomeView: View {
             rows.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
                               detail: "The Mac stays awake \(keepAwake.remainingDescription ?? "")", button: "Turn Off") {
                 keepAwake.stop()
-            })
-        }
-        if focusRunning, let session = FocusModule.sessionMinutesLeft {
-            let detail = session.paused ? "Paused with \(session.minutes) min left" : "\(session.minutes) min left"
-            rows.append(.init(id: "focus", symbol: "timer", title: "Focus session",
-                              detail: detail, button: "End") {
-                if FocusModule.isSessionActive { FocusModule.toggleSession() }
-                focusRunning = FocusModule.isSessionActive
             })
         }
         if micMuted {
@@ -1093,19 +1082,16 @@ struct AOMHomeView: View {
     }
 
     private func quickActionTile(_ kind: WorkspaceQuickActionKind, featured: Bool) -> some View {
-        let command = WorkspaceCommand(kind, recording: storeStatus.value.recording, focusing: focusRunning, muted: micMuted)
+        let command = WorkspaceCommand(kind, recording: storeStatus.value.recording, muted: micMuted)
         let perform = {
             // Never restart a session (or mute a mic) from a stale Stop,
             // End or Unmute label while the four-second poll catches up.
-            guard command.matches(recording: recording.isRecording, focusing: FocusModule.isSessionActive,
-                                  muted: MicMuteController.shared.isMuted) else {
-                focusRunning = FocusModule.isSessionActive
+            guard command.matches(recording: recording.isRecording, muted: MicMuteController.shared.isMuted) else {
                 micMuted = MicMuteController.shared.isMuted
                 toast.show("The state changed. Check the updated action and try again.")
                 return
             }
             if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
-            if kind == .focusSession { focusRunning = FocusModule.isSessionActive }
             if kind == .muteMicrophone { micMuted = MicMuteController.shared.isMuted }
         }
         return WorkspaceQuickActionCell(command: command, featured: featured, accepts: { $0 != kind },

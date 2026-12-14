@@ -37,9 +37,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var appAudio = false
     @Published var keepAwake = false
     @Published var hud = true
-    @Published var focusRunning = false
-    /// 7.40: the session's time left and phase, for its live row.
-    @Published var focusDetail: String?
     @Published var micMuted = false
     /// 6.7: sessions that are running now, shown as rows with their control.
     @Published var recording = false
@@ -78,8 +75,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
             MicMuteController.shared.$isMuted.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isRecording.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isPaused.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            KeepAwakeService.shared.$current.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            FocusModule.environment.session.$timer.map { $0.run != nil }.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher()
+            KeepAwakeService.shared.$current.dropFirst().map { _ in () }.eraseToAnyPublisher()
         ]
         if let appState {
             sources.append(appState.$globalEnabled.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher())
@@ -116,8 +112,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwakeRemaining, awake.isActive ? awake.remainingDescription : nil)
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
         set(\.hud, UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true)
-        set(\.focusRunning, FocusModule.isSessionActive)
-        set(\.focusDetail, FocusModule.sessionPanelDetail)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
         set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
@@ -223,14 +217,13 @@ final class AOMMenuBarPanelModel: ObservableObject {
     }
 
     /// Anything running that the panel lists on top.
-    var hasActiveSessions: Bool { focusRunning || micMuted || recording || keepAwake }
+    var hasActiveSessions: Bool { micMuted || recording || keepAwake }
 
     func keepAwakeHour() {
         let service = KeepAwakeService.shared
         if !service.isActive { _ = service.start(minutes: 60, keepDisplay: false) }
         refresh()
     }
-    func startFocus() { if !FocusModule.isSessionActive { FocusModule.toggleSession() }; refresh() }
 
     func toggleEngine() { appState?.toggleGlobalEnabled(); refresh() }
     func toggleSnapping() {
@@ -252,7 +245,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
         UserDefaults.standard.set(!hud, forKey: AOMDefaultsKey.hudEnabled)
         refresh()
     }
-    func endFocus() { if FocusModule.isSessionActive { FocusModule.toggleSession() }; refresh() }
     func unmuteMic() { if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }; refresh() }
     func stopAwake() { KeepAwakeService.shared.stop(); refresh() }
 }
@@ -298,7 +290,6 @@ struct AOMMenuBarPanel: View {
             },
             recentClips: recentClips,
             idleChips: [
-                .init(id: "focus", title: "Focus", symbol: "timer", run: model.startFocus),
                 .init(id: "awake", title: "Awake 1 h", symbol: "cup.and.saucer", run: model.keepAwakeHour),
             ],
             search: { AOMMenuBarPanelSearch.results(for: $0, close: actions.close) },
@@ -386,7 +377,6 @@ struct AOMMenuBarPanel: View {
         case "qa.captureWindow": return "Window"
         case "qa.recordScreen": return command.title == "Stop Recording" ? "Stop & Save" : "Record"
         case "qa.muteMicrophone": return command.title == "Unmute Microphone" ? "Unmute" : "Mute Mic"
-        case "qa.focusSession": return command.title == "End Focus Session" ? "End Focus" : "Start Focus"
         case "focus.awake": return "Keep Awake"
         case "qa.dropShelf": return "Shelf"
         case "bar.revealAll": return command.title == "Set Up Icon Hiding" ? "Set Up Hiding" : "Show All"
@@ -467,10 +457,6 @@ struct AOMMenuBarPanel: View {
         if model.micMuted {
             sessions.append(.init(id: "mic", symbol: "mic.slash.fill", title: "Microphone muted", detail: "Every app hears silence",
                                   tint: AOMColor.recording, stopLabel: "Unmute", onStop: model.unmuteMic))
-        }
-        if model.focusRunning {
-            sessions.append(.init(id: "focus", symbol: "timer", title: "Focus session", detail: model.focusDetail ?? "Running",
-                                  tint: AOMModule.focus.hue, stopLabel: "End", onStop: model.endFocus))
         }
         if model.keepAwake {
             sessions.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",

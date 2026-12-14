@@ -217,7 +217,7 @@ enum AOMFont {
     static let metricLarge = Font.system(.title2, design: .rounded).weight(.medium).monospacedDigit()
 
     /// Title (22) medium, monospaced digits: the one live figure of a page
-    /// (a Focus timer, files tidied today). Never a sentence.
+    /// (files tidied today). Never a sentence.
     static let display = Font.system(.title, design: .rounded).weight(.medium).monospacedDigit()
     /// Time stamps in live logs and history rows.
     static let timestamp = Font.subheadline.monospacedDigit()

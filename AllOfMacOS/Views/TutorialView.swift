@@ -186,7 +186,7 @@ struct TutorialOverlayView: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("Stay in flow").font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                Text("Folder rules, actions for selected text, a file shelf and focus sessions.")
+                Text("Folder rules, actions for selected text, a file shelf and idle-app rules.")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }

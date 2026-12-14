@@ -360,18 +360,17 @@ final class AOM73Tests: XCTestCase {
         scene.audio = SceneAudioTarget(uid: "AirPods-1", name: "AirPods", transport: 1)
         scene.appearance = .dark
         scene.keepAwakeMinutes = 60
-        scene.startsFocus = true
         scene.quitApps = [SceneApp(bundleID: "com.apple.Music", name: "Music")]
         XCTAssertTrue(scene.problems.isEmpty)
-        XCTAssertEqual(ScenePlanner.steps(scene).map(\.stage), ["Apps", "Windows", "System", "System", "System", "Focus", "Quit"])
+        XCTAssertEqual(ScenePlanner.steps(scene).map(\.stage), ["Apps", "Windows", "System", "System", "System", "Quit"])
         let state = SceneState(runningBundleIDs: ["com.apple.Terminal"], layoutNames: [], outputs: [("AirPods-2", "AirPods", 1)],
-                               currentOutputUID: "Speakers", isDark: true, keepAwakeActive: false, focusActive: false)
+                               currentOutputUID: "Speakers", isDark: true, keepAwakeActive: false)
         let preview = ScenePlanner.preview(scene, state: state)
         XCTAssertEqual(preview[0].outcome, .already, "Terminal is open")
         if case .skipped = preview[1].outcome {} else { XCTFail("no such layout: \(preview[1])") }
         XCTAssertEqual(preview[2].outcome, .done(nil), "found again by kind and name after the UID changed")
         XCTAssertEqual(preview[3].outcome, .already)
-        XCTAssertEqual(preview[6].outcome, .already, "Music isn't open")
+        XCTAssertEqual(preview[5].outcome, .already, "Music isn't open")
         scene.quitApps.append(SceneApp(bundleID: "com.apple.Terminal", name: "Terminal"))
         XCTAssertTrue(scene.problems.contains { $0.contains("open and to quit") })
         XCTAssertTrue(SceneAudio.resolve(SceneAudioTarget(uid: "x", name: "Speakers"), in: [("a", "Speakers", 0), ("b", "Speakers", 0)])?.ambiguous == true)

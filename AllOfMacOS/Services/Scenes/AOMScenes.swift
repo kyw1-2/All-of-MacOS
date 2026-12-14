@@ -10,8 +10,8 @@ import Foundation
 // A scene sets up the Mac for one kind of work in one step, in this order:
 // open its apps and wait (8 s at most) for the first window of those that
 // have one → put the windows where a saved Window Tiling layout says, after
-// that finishes → the sound output, the appearance, Keep Awake → a Focus
-// session → last, ask the apps to quit that the scene closes (their own
+// that finishes → the sound output, the appearance, Keep Awake → last,
+// ask the apps to quit that the scene closes (their own
 // Save dialogs are left to answer). Each step reports done, already so,
 // skipped or failed and why; a missing device or display changes nothing;
 // Cancel stops before the next step; Run Failed Steps runs only those.
@@ -48,7 +48,6 @@ struct SceneProfile: Codable, Identifiable, Equatable {
     var appearance: SceneAppearance?
     /// Keep Awake for this many minutes; 0 until turned off; nil leaves it.
     var keepAwakeMinutes: Int?
-    var startsFocus = false
     var quitApps: [SceneApp] = []
 
     /// Pure: what to fix before it can be saved.
@@ -60,7 +59,7 @@ struct SceneProfile: Codable, Identifiable, Equatable {
             let name = launchApps.first { $0.bundleID == id }?.name ?? id
             list.append("\(name) is set to open and to quit")
         }
-        if launchApps.isEmpty, layoutName == nil, audio == nil, appearance == nil, keepAwakeMinutes == nil, !startsFocus, quitApps.isEmpty {
+        if launchApps.isEmpty, layoutName == nil, audio == nil, appearance == nil, keepAwakeMinutes == nil, quitApps.isEmpty {
             list.append("Add at least one step")
         }
         return list
@@ -74,7 +73,6 @@ enum SceneStep: Hashable, Identifiable {
     case audio(SceneAudioTarget)
     case appearance(SceneAppearance)
     case keepAwake(Int)
-    case focus
     case quit(SceneApp)
 
     var id: String {
@@ -84,7 +82,6 @@ enum SceneStep: Hashable, Identifiable {
         case .audio(let target): return "audio.\(target.uid)"
         case .appearance(let mode): return "appearance.\(mode.rawValue)"
         case .keepAwake(let minutes): return "keepAwake.\(minutes)"
-        case .focus: return "focus"
         case .quit(let app): return "quit.\(app.bundleID)"
         }
     }
@@ -96,7 +93,6 @@ enum SceneStep: Hashable, Identifiable {
         case .audio(let target): return "Sound output: \(target.name)"
         case .appearance(let mode): return "Appearance: \(mode.title)"
         case .keepAwake(let minutes): return minutes == 0 ? "Keep Awake until turned off" : "Keep Awake for \(minutes) min"
-        case .focus: return "Start a Focus session"
         case .quit(let app): return "Quit \(app.name)"
         }
     }
@@ -106,7 +102,6 @@ enum SceneStep: Hashable, Identifiable {
         case .launch: return "Apps"
         case .layout: return "Windows"
         case .audio, .appearance, .keepAwake: return "System"
-        case .focus: return "Focus"
         case .quit: return "Quit"
         }
     }
@@ -145,7 +140,6 @@ struct SceneState {
     var currentOutputUID: String?
     var isDark: Bool
     var keepAwakeActive: Bool
-    var focusActive: Bool
 
     @MainActor static func live() -> SceneState {
         SceneState(runningBundleIDs: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
@@ -153,8 +147,7 @@ struct SceneState {
                    outputs: AudioOutputService.devices().map { ($0.uid, $0.name, SceneAudio.transport(of: $0.id)) },
                    currentOutputUID: AudioOutputRestore.defaultOutputUID(),
                    isDark: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark",
-                   keepAwakeActive: KeepAwakeService.shared.isActive,
-                   focusActive: FocusModule.isSessionActive)
+                   keepAwakeActive: KeepAwakeService.shared.isActive)
     }
 }
 
@@ -189,7 +182,6 @@ enum ScenePlanner {
         if let audio = scene.audio { steps.append(.audio(audio)) }
         if let appearance = scene.appearance { steps.append(.appearance(appearance)) }
         if let minutes = scene.keepAwakeMinutes { steps.append(.keepAwake(minutes)) }
-        if scene.startsFocus { steps.append(.focus) }
         steps += scene.quitApps.map { .quit($0) }
         return steps
     }
@@ -213,8 +205,6 @@ enum ScenePlanner {
                 return .init(step: step, outcome: (mode == .dark) == state.isDark ? .already : .done(nil))
             case .keepAwake:
                 return .init(step: step, outcome: state.keepAwakeActive ? .already : .done(nil))
-            case .focus:
-                return .init(step: step, outcome: state.focusActive ? .already : .done(nil))
             case .quit(let app):
                 return .init(step: step, outcome: state.runningBundleIDs.contains(app.bundleID) ? .done(nil) : .already)
             }
@@ -250,7 +240,6 @@ final class SceneStore: ObservableObject {
             coding.layoutName = "Two up"
             coding.appearance = .dark
             coding.keepAwakeMinutes = 120
-            coding.startsFocus = true
             coding.quitApps = [SceneApp(bundleID: "com.apple.Music", name: "Music")]
             scenes = [coding]
         }
@@ -358,14 +347,9 @@ final class SceneRunner: ObservableObject {
                 }
             }
         case .keepAwake(let minutes):
-            // One assertion: a Keep Awake already running (yours or Focus's) is kept.
+            // One assertion: a Keep Awake already running is kept.
             if KeepAwakeService.shared.isActive { return .already }
             return KeepAwakeService.shared.start(minutes: minutes == 0 ? nil : minutes, keepDisplay: false) ? .done(nil) : .failed("macOS refused")
-        case .focus:
-            if FocusModule.isSessionActive { return .already }
-            guard AOMModuleSwitches.shared.isOn(.focus) else { return .skipped("Focus is turned off in Settings › Modules") }
-            FocusModule.environment.session.start(userInitiated: true)
-            return FocusModule.isSessionActive ? .done(nil) : .failed("the session didn't start")
         case .quit(let app): return await quit(app)
         }
     }

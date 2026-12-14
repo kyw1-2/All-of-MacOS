@@ -28,20 +28,6 @@ enum AOMProductivityModules {
     }
 }
 
-/// A fixed, testable priority policy: only an *active* session or an
-/// already-muted microphone merits a top-level productivity shortcut. Other
-/// tools remain available through More, never hidden or disabled.
-enum AOMMenuBarPriority {
-    enum ActiveTool: Equatable { case focusSession, mutedMicrophone }
-
-    static func visibleTools(focusRunning: Bool, microphoneMuted: Bool) -> [ActiveTool] {
-        var tools: [ActiveTool] = []
-        if focusRunning { tools.append(.focusSession) }
-        if microphoneMuted { tools.append(.mutedMicrophone) }
-        return tools
-    }
-}
-
 /// Menu-bar utilities populate only when the user opens More › Productivity
 /// Tools. The delegate is retained by its singleton; NSMenu.delegate is weak.
 /// This keeps the everyday menu click independent of Folder Rules, Files,
@@ -94,7 +80,7 @@ enum AOMModuleStatusBoard {
     static let folderRules = AOMModuleStatus(module: .folderRules, isOn: false, detail: "No rules yet")
     static let textActions = AOMModuleStatus(module: .textActions, isOn: false, detail: "Off")
     static let files = AOMModuleStatus(module: .files, detail: "Dialog shortcuts and a drop shelf")
-    static let focus = AOMModuleStatus(module: .focus, detail: "No session running")
+    static let focus = AOMModuleStatus(module: .focus, detail: "Off")
 
     static var all: [AOMModuleStatus] { [folderRules, textActions, files, focus] }
 

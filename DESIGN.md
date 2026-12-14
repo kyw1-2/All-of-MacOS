@@ -113,9 +113,9 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 | Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions (repeated runs are one line with a count and their times), then the tools |
 | Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu. Activity opens on its chart and the event log under it; picking an hour (or ←/→ on the chart) narrows the log, Esc returns; totals fold away |
 | Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
-| Instrument | Audio, Focus, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource); Focus's session in front — the time left large, the phase in words and a symbol, the controls in one place — over today's band, which leaves unrecorded time empty (Timing); System Tools' live meter (processor, memory, disk) over the status strip |
+| Instrument | Audio, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource); System Tools' live meter (processor, memory, disk) over the status strip |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; a folder rule reads as a sentence with its results before the editor (Hazel); Text Actions opens on the preview stage |
-| Form | Window Tiling, Files, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — on the empty display itself while there are none (advanced settings folded); Files' shelf and favourites (Relink… for a missing one); Settings' appearance samples in General, result groups named by their path ("General › Appearance") and Back to Results (Esc) |
+| Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — on the empty display itself while there are none (advanced settings folded); Files' shelf and favourites (Relink… for a missing one); Settings' appearance samples in General, result groups named by their path ("General › Appearance") and Back to Results (Esc) |
 
 Two windows outside the main one follow the same rules. The launcher (⌥Space) opens small on recent rows —
 searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
@@ -232,7 +232,7 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 - **Empty** is an invitation, never a blank box or a strip of zeros: Window Tiling's map draws the display as a
   screen (menu bar, Dock) and, with no zones, offers the three starter sets on that display, outlining the one
   under the pointer; a
-  section with nothing in it stays away until it has something (Focus's week and activity), so a page says "nothing
+  section with nothing in it stays away until it has something (Focus's activity), so a page says "nothing
   yet" once; a control the Mac can't use isn't offered (no Wi-Fi switch without Wi-Fi hardware), never one that
   reads "None"; an empty section of the menu bar map says "Empty".
 - **Repeated** entries fold: a run of the same input with the same result is one line with a count, and a log sits
@@ -241,7 +241,7 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 - **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a
   folder rule's sentence in its list: `AOMListRow(detailLines: 2)`); "…" and curly quotes, never "..." or straight
   quotes around a value in a sentence.
-- **Data** wears the page's line colour (Activity's bars, Focus's week); the accent marks the chosen bar. A reading
+- **Data** wears the page's line colour (Activity's bars); the accent marks the chosen bar. A reading
   sits at the time it was measured, and a line breaks where nothing was measured (System Tools' processor line
   across a hidden page or sleep) instead of joining old readings to "now".
 - The same choice is offered once: the starter zone sets show on the map's empty display while there are no zones, as chips after;

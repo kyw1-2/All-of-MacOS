@@ -11,7 +11,7 @@ private let focusLog = AOMApp.log("focus")
 /// - Unit tests: a per-process folder in the temporary directory (tests
 ///   that need a clean folder pass their own).
 ///
-/// Lists people make (distracting apps, idle-app rules, input-source rules)
+/// Lists people make (idle-app rules, input-source rules)
 /// and the logs live here, not in UserDefaults, so Settings › Data › Reset
 /// Preferences never deletes them; it only resets `FocusSettings`.
 enum FocusStorage {
@@ -24,16 +24,6 @@ enum FocusStorage {
         }
         if PresetManager.isRunningTests { return AOMSupportDirectory.testFolder("Focus") }
         return AOMSupportDirectory.folder(folderName)
-    }
-
-    /// For files that hold no history (the timer's state): anything that
-    /// can't be read starts fresh. Lists and logs use `loadChecked`.
-    static func load<T: Decodable>(_ type: T.Type, named name: String, in directory: URL) -> T? {
-        let url = directory.appendingPathComponent(name)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return try? decoder.decode(T.self, from: data)
     }
 
     /// What reading a file found (7.54: `AOMCheckedFile.Loaded`, in AOMCore).

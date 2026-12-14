@@ -791,8 +791,7 @@ struct AOMTokenField: View {
 }
 
 // MARK: - Status header
-/// The large live header of a module page (a Focus session, today's tidied
-/// files): the glyph inside an optional 48 pt progress ring, a title (13 pt
+/// The large live header of a module page (today's tidied files): the glyph inside an optional 48 pt progress ring, a title (13 pt
 /// medium), the one live figure in Display (22 pt, monospaced digits, numeric
 /// transition) with its unit, a detail line, an optional status pill, and the
 /// actions at regular size on the trailing edge, on the shared card surface.

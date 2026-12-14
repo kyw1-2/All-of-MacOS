@@ -157,11 +157,11 @@ extension AOMSetupRoute {
                          symbol: "doc.on.clipboard",
                          keywords: "paste clips pinboard 클립보드 복사 붙여넣기 기록")
         case .focus:
-            return Topic(goal: "Start a focus timer",
+            return Topic(goal: "Quit apps you left idle",
                          destination: "Focus",
-                         nextStep: "Check the session length, then click Start Focus to begin the countdown.",
-                         symbol: "timer",
-                         keywords: "pomodoro break work 집중 타이머 뽀모도로 휴식")
+                         nextStep: "Add an app under Idle Apps and choose when to hide or quit it; turn on a break reminder if you want one.",
+                         symbol: "eye",
+                         keywords: "idle memory break reminder eye stand 집중 유휴 앱 메모리 휴식 알림")
         case .automation:
             return Topic(goal: "Run an action with a gesture or shortcut",
                          destination: "Automation",

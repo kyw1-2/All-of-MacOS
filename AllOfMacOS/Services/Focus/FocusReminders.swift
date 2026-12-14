@@ -40,8 +40,7 @@ struct FocusReminderClock: Equatable {
 }
 
 /// Shows the reminders as a gentle HUD. One timer per reminder that is on,
-/// none when both are off. A reminder waits during a focus break (that is
-/// already a rest) and while AOM is paused.
+/// none when both are off. A reminder waits while AOM is paused.
 @MainActor
 final class FocusReminderController {
     static let eyeInterval: TimeInterval = 20 * 60
@@ -50,8 +49,6 @@ final class FocusReminderController {
     private let system: FocusSystem
     private let clock: () -> Date
     private let schedules: Bool
-    /// True during a focus break (from the session controller).
-    var isOnBreak: () -> Bool = { false }
     private(set) var clocks: [FocusReminderKind: FocusReminderClock] = [:]
     private var timers: [FocusReminderKind: Timer] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -102,7 +99,7 @@ final class FocusReminderController {
     func check(_ kind: FocusReminderKind) -> FocusReminderDecision? {
         guard isEnabled(kind), var reminderClock = clocks[kind] else { return nil }
         let now = clock()
-        if isOnBreak() || system.isAOMPaused {
+        if system.isAOMPaused {
             reminderClock.lastRestAt = now
             clocks[kind] = reminderClock
             schedule(kind, at: now.addingTimeInterval(interval(for: kind)))

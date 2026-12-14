@@ -34,9 +34,9 @@ enum AOMMenuCommandCatalog {
         return AOMMenuCommand(id: kind.layoutID, title: snapshot.title, symbol: snapshot.symbol,
                               category: category(kind.module)) {
             switch kind {
-            case .focusSession, .recordScreen, .muteMicrophone:
+            case .recordScreen, .muteMicrophone:
                 guard snapshot.matches(recording: ScreenRecordingService.shared.isRecording,
-                                       focusing: FocusModule.isSessionActive, muted: MicMuteController.shared.isMuted) else {
+                                       muted: MicMuteController.shared.isMuted) else {
                     GestureHUD.shared.show(title: "Action Changed", detail: "Check its new name and try again.")
                     return
                 }
@@ -51,10 +51,9 @@ enum AOMMenuCommandCatalog {
     static func all(panel: AOMMenuBarPanelModel? = nil) -> [AOMMenuCommand] {
         let live = !PresetManager.isUIPreview && !PresetManager.isRunningTests
         let recording = panel?.recording ?? (live && ScreenRecordingService.shared.isRecording)
-        let focusing = panel?.focusRunning ?? (live && FocusModule.isSessionActive)
         let muted = panel?.micMuted ?? (live && MicMuteController.shared.isMuted)
         var commands: [AOMMenuCommand] = WorkspaceQuickActionKind.allCases.map { kind in
-            workspaceCommand(WorkspaceCommand(kind, recording: recording, focusing: focusing, muted: muted))
+            workspaceCommand(WorkspaceCommand(kind, recording: recording, muted: muted))
         }
         commands += [
             AOMMenuCommand(id: "aom.launcher", title: "Open Launcher", symbol: "magnifyingglass", category: "All of MacOS") {

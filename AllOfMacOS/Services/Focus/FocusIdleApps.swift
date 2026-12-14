@@ -1,7 +1,7 @@
 import AOMCore
 import Foundation
 
-/// An app chosen by bundle identifier (distracting apps, rules).
+/// An app chosen by bundle identifier (idle-app rules).
 struct FocusAppRef: Codable, Equatable, Hashable, Identifiable {
     var bundleID: String
     var name: String
@@ -32,8 +32,8 @@ struct FocusIdleRule: Codable, Equatable, Identifiable {
         self.id = id
         self.bundleID = bundleID
         self.name = name
-        self.hideAfterMinutes = hideAfterMinutes.map { FocusPlan.clamp($0, Self.minuteRange) }
-        self.quitAfterMinutes = quitAfterMinutes.map { FocusPlan.clamp($0, Self.minuteRange) }
+        self.hideAfterMinutes = hideAfterMinutes.map { FocusSettings.clamp($0, Self.minuteRange) }
+        self.quitAfterMinutes = quitAfterMinutes.map { FocusSettings.clamp($0, Self.minuteRange) }
         self.quitsUnderMemoryPressure = quitsUnderMemoryPressure
         self.isEnabled = isEnabled
     }

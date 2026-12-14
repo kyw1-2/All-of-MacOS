@@ -11,7 +11,7 @@ import SwiftUI
 /// The built-in quick actions, in their default order.
 enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     case captureArea, captureWindow, recordScreen, copyText, clipboardHistory
-    case measureScreen, dropShelf, focusSession, muteMicrophone, windowSwitcher
+    case measureScreen, dropShelf, muteMicrophone, windowSwitcher
 
     var id: String { rawValue }
     var layoutID: String { "qa." + rawValue }
@@ -25,7 +25,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .clipboardHistory: return "Clipboard History"
         case .measureScreen: return "Measure Screen"
         case .dropShelf: return "Drop Shelf"
-        case .focusSession: return "Focus Session"
         case .muteMicrophone: return "Mute Microphone"
         case .windowSwitcher: return "Window Switcher"
         }
@@ -40,7 +39,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .clipboardHistory: return "doc.on.clipboard"
         case .measureScreen: return "ruler"
         case .dropShelf: return "tray.and.arrow.down"
-        case .focusSession: return "timer"
         case .muteMicrophone: return "mic.slash"
         case .windowSwitcher: return "rectangle.stack"
         }
@@ -52,7 +50,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .captureArea, .captureWindow, .recordScreen, .copyText, .measureScreen: return .capture
         case .clipboardHistory: return .clipboard
         case .dropShelf: return .files
-        case .focusSession: return .focus
         case .muteMicrophone: return .audio
         case .windowSwitcher: return .tiling
         }
@@ -69,7 +66,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .clipboardHistory: return "Opens the clipboard shelf"
         case .measureScreen: return "Measures distances on the screen under the pointer"
         case .dropShelf: return "Opens a shelf to collect files while you drag"
-        case .focusSession: return "Starts a focus session, or ends the running one"
         case .muteMicrophone: return "Mutes or unmutes the microphone"
         case .windowSwitcher: return "Shows every open window to switch to"
         }
@@ -85,7 +81,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .copyText: capture = .ocr
         case .measureScreen: capture = .measureScreen
         case .dropShelf: capture = .showDropShelf
-        case .focusSession: capture = .toggleFocusSession
         case .muteMicrophone: capture = .toggleMicMute
         case .clipboardHistory: return ClipboardShortcuts.shared.shortcut(for: .history)?.displayString
         case .windowSwitcher: capture = .windowSwitcher
@@ -103,7 +98,6 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
         case .clipboardHistory: ClipboardPanelController.shared.show()
         case .measureScreen: ScreenRulerModule.measure()
         case .dropShelf: FilesModule.showShelf()
-        case .focusSession: FocusModule.toggleSession()
         case .muteMicrophone: MicMuteModule.toggleMute()
         case .windowSwitcher: WindowSwitcherController.shared.show()
         }

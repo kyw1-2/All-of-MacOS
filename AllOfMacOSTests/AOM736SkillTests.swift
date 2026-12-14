@@ -72,33 +72,6 @@ final class AOM736SkillTests: XCTestCase {
         XCTAssertNotEqual(StatisticsView.barColor(isSelected: false, anySelected: true), AOMColor.textTertiary)
     }
 
-    // MARK: Focus
-
-    func testFocusShowsTheWeekOnlyOnceItHasSomething() {
-        XCTAssertFalse(FocusTodaySection.shows(FocusStats()), "no strip of zeros under the first-run hint")
-        var stats = FocusStats()
-        stats.lastSevenDays = [FocusDayTotal(day: at(1, 0, 0), sessions: 1, seconds: 1_500),
-                               FocusDayTotal(day: at(2, 0, 0), sessions: 2, seconds: 3_000)]
-        stats.weekSessions = 3
-        stats.weekSeconds = 4_500
-        XCTAssertTrue(FocusTodaySection.shows(stats))
-        XCTAssertEqual(FocusTodaySection.bestDay(stats)?.day, at(2, 0, 0))
-    }
-
-    func testFocusSaysNothingYetOnce() throws {
-        let page = try String(contentsOf: Self.app.appendingPathComponent("Views/Focus/FocusPage.swift"), encoding: .utf8)
-        XCTAssertFalse(page.contains("finished sessions show here"), "the band's “No sessions yet” and Start Focus say it already")
-        XCTAssertTrue(page.contains("if !activity.items.isEmpty"), "Activity stays away until it has something")
-        XCTAssertEqual(FocusTodayBand.caption([]), "No sessions yet")
-    }
-
-    func testFocusDescribesItsPlanAsOneList() {
-        XCTAssertEqual(FocusSessionHeader.idleDetail(plan: FocusPlan()), "25 min focus, 5 min break, 15 min break after 4 sessions")
-        var plain = FocusPlan()
-        plain.longBreaksEnabled = false
-        XCTAssertEqual(FocusSessionHeader.idleDetail(plan: plain), "25 min focus, 5 min break")
-    }
-
     // MARK: Window Tiling
 
     func testTheMapDrawsTheDockWhereTheDockIs() throws {

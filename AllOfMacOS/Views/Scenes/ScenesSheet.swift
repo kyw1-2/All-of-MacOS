@@ -186,16 +186,12 @@ struct SceneEditor: View {
                         ForEach(Self.keepAwakeChoices, id: \.0) { Text($0.0).tag($0.1) }
                     }
                 }
-                Section("4 · Focus") {
-                    Toggle("Start a Focus session (your saved length)", isOn: $scene.startsFocus)
-                    AOMEditorNote("AOM's Focus timer; macOS Focus (Do Not Disturb) is separate — add a Shortcut for it in Automation if you want both.")
-                }
-                Section("5 · Quit apps (last)") {
+                Section("4 · Quit apps (last)") {
                     appList($scene.quitApps, waits: false)
                     AOMEditorNote("Apps are asked to quit like ⌘Q: one with unsaved work asks you first.")
                 }
                 // 7.22 (DeepSeek 7.21 report §4.6): the scene runs by itself.
-                Section("6 · Run by itself") {
+                Section("5 · Run by itself") {
                     let triggers = automationRevision >= 0 ? SceneAutomation.triggers(for: scene, in: AppState.current?.currentPreset.triggers ?? []) : []
                     ForEach(triggers) { trigger in
                         Label(trigger.input.displayName, systemImage: "bolt").foregroundStyle(trigger.isEnabled ? AOMColor.text : AOMColor.textSecondary)

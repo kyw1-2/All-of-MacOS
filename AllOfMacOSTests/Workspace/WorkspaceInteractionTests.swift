@@ -6,7 +6,7 @@ import XCTest
 final class WorkspaceInteractionTests: XCTestCase {
     func testDestinationsStayDistinctFromImmediateCommands() {
         for kind in WorkspaceQuickActionKind.allCases {
-            let command = WorkspaceCommand(kind, recording: true, focusing: true, muted: true)
+            let command = WorkspaceCommand(kind, recording: true, muted: true)
             XCTAssertEqual(command.opensPanel, [.clipboardHistory, .dropShelf, .windowSwitcher].contains(kind))
         }
     }

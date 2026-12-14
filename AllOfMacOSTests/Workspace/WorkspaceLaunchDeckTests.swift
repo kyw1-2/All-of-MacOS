@@ -60,7 +60,7 @@ final class WorkspaceLaunchDeckTests: XCTestCase {
         let restored = AOMWorkspaceLayout(defaults: defaults)
         let expected: [WorkspaceQuickActionKind] = [
             .windowSwitcher, .captureArea, .captureWindow, .copyText,
-            .clipboardHistory, .measureScreen, .dropShelf, .focusSession, .muteMicrophone
+            .clipboardHistory, .measureScreen, .dropShelf, .muteMicrophone
         ]
         XCTAssertEqual(restored.visibleQuickActions, expected)
         let fourColumns = WorkspaceHubLayout.commandColumns(width: 1043, count: expected.count)

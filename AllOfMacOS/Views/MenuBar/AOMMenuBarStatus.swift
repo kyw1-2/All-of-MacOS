@@ -16,9 +16,6 @@ enum AOMMenuBarStatus {
         var triggersPaused = false
         var meetingMinutes: Int?
         var meetingShownElsewhere = false
-        var focusMinutes: Int?
-        var focusPaused = false
-        var focusShownElsewhere = false
     }
 
     /// The running states, in the order they win the one place.
@@ -27,7 +24,6 @@ enum AOMMenuBarStatus {
         case micMuted
         case triggersPaused
         case meeting(minutes: Int)
-        case focus(minutes: Int, paused: Bool)
 
         /// The words in the menu bar.
         var text: String {
@@ -37,7 +33,6 @@ enum AOMMenuBarStatus {
             case .micMuted: return "Mic Off"
             case .triggersPaused: return "Paused"
             case .meeting(let minutes): return "\(minutes)m"
-            case .focus(let minutes, let paused): return paused ? "❚❚ \(minutes)m" : "\(minutes)m"
             }
         }
 
@@ -49,12 +44,11 @@ enum AOMMenuBarStatus {
             case .micMuted: return "Microphone muted"
             case .triggersPaused: return "Gestures and shortcuts paused"
             case .meeting(let minutes): return "Next meeting in \(minutes) min"
-            case .focus(let minutes, let paused): return paused ? "Focus paused, \(minutes) min left" : "Focus, \(minutes) min left"
             }
         }
     }
 
-    /// Recording → muted mic → paused triggers → the next meeting → Focus.
+    /// Recording → muted mic → paused triggers → the next meeting.
     /// When the one on top ends, the next that still holds shows again.
     static func live(_ inputs: Inputs) -> Live? {
         if let seconds = inputs.recordingSeconds {
@@ -63,9 +57,6 @@ enum AOMMenuBarStatus {
         if inputs.micMuted, !inputs.micShownElsewhere { return .micMuted }
         if inputs.triggersPaused { return .triggersPaused }
         if let minutes = inputs.meetingMinutes, !inputs.meetingShownElsewhere { return .meeting(minutes: max(0, minutes)) }
-        if let minutes = inputs.focusMinutes, !inputs.focusShownElsewhere {
-            return .focus(minutes: max(0, minutes), paused: inputs.focusPaused)
-        }
         return nil
     }
 
@@ -150,11 +141,6 @@ enum AOMMenuBarStatus {
         inputs.triggersPaused = TriggerSuppression.shared.isPaused
         inputs.meetingMinutes = MeetingAlerts.shared.minutesToNext
         inputs.meetingShownElsewhere = MeetingAlerts.shared.showsCountdownItem
-        if let focus = FocusModule.sessionMinutesLeft {
-            inputs.focusMinutes = focus.minutes
-            inputs.focusPaused = focus.paused
-        }
-        inputs.focusShownElsewhere = FocusModule.showsOwnCountdown
         return inputs
     }
 

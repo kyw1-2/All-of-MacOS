@@ -3,8 +3,7 @@ import AppKit
 
 /// Everything Focus runs, created once. In unit tests and isolated UI
 /// previews it uses a throwaway settings suite and its own data folder,
-/// and its system seam reads but never acts (no hiding, quitting, muting,
-/// Keep Awake, shortcuts, sounds or HUDs).
+/// and its system seam reads but never acts (no hiding, quitting or HUDs).
 @MainActor
 final class FocusEnvironment {
     static let shared = FocusEnvironment()
@@ -14,12 +13,9 @@ final class FocusEnvironment {
     let system: FocusSystem
     let settings: FocusSettingsStore
     let lists: FocusListsStore
-    let log: FocusLogStore
     let activity: FocusActivityStore
-    let session: FocusSessionController
     let idleApps: FocusIdleAppsController
     let reminders: FocusReminderController
-    let statusItem: FocusStatusItemController
     private(set) var started = false
     /// 7.3: the module switch. Off: idle-app rules and break reminders stop.
     var moduleOn = true {
@@ -40,31 +36,22 @@ final class FocusEnvironment {
         self.system = system
         settings = FocusSettingsStore(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "Focus"))
         lists = FocusListsStore(directory: directory)
-        log = FocusLogStore(directory: directory)
         activity = FocusActivityStore(directory: directory)
         // Timers and observers run in the app and in previews, never under XCTest.
         let schedules = !PresetManager.isRunningTests
-        session = FocusSessionController(system: system, settings: settings, lists: lists, log: log, activity: activity,
-                                         directory: directory, schedules: schedules)
         idleApps = FocusIdleAppsController(system: system, settings: settings, lists: lists, activity: activity,
                                            schedules: schedules && !PresetManager.isUIPreview)
         reminders = FocusReminderController(system: system, settings: settings, schedules: schedules && !PresetManager.isUIPreview)
-        statusItem = FocusStatusItemController(isolated: isolated)
-        statusItem.attach(session)
-        statusItem.openPage = { FocusModule.openPage() }
-        reminders.isOnBreak = { [weak session] in session?.timer.phase?.isBreak ?? false }
-        session.onChange = { [weak self] in self?.sessionChanged() }
         idleApps.onChange = { FocusModule.publishStatus() }
         settings.onChange = { [weak self] old, new in self?.settingsChanged(from: old, to: new) }
         lists.onChange = { [weak self] old, new in self?.listsChanged(from: old, to: new) }
     }
 
-    /// Launch: continue a session left running, start what the settings
-    /// turn on. Nothing runs for a feature that is off.
+    /// Launch: start what the settings turn on. Nothing runs for a feature
+    /// that is off.
     func start() {
         guard !started else { return }
         started = true
-        session.restoreAfterLaunch()
         idleApps.refresh()
         reminders.refresh()
         FocusModule.publishStatus()
@@ -74,28 +61,17 @@ final class FocusEnvironment {
                                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.settings.reload() }
         }
-        // Pending log and state writes finish before AOM exits.
+        // Pending list and activity writes finish before AOM exits.
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                                                     object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.statusItem.remove()
-                FocusStorage.flush()
-            }
+                                                                     object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { FocusStorage.flush() }
         }
     }
 
     private var resetObserver: NSObjectProtocol?
     private var terminationObserver: NSObjectProtocol?
 
-    private func sessionChanged() {
-        statusItem.update()
-        FocusModule.publishStatus()
-    }
-
     private func settingsChanged(from old: FocusSettings, to new: FocusSettings) {
-        if old.plan != new.plan, session.timer.plan != new.plan { session.setPlan(new.plan) }
-        if old.hidesDistractions != new.hidesDistractions { session.updateDistractionWatch() }
-        if old.showsMenuBarCountdown != new.showsMenuBarCountdown { statusItem.update() }
         if old.idleAppsEnabled != new.idleAppsEnabled || old.memoryPressureEnabled != new.memoryPressureEnabled
             || old.memoryPressureMinimumIdleMinutes != new.memoryPressureMinimumIdleMinutes {
             idleApps.refresh()
@@ -109,14 +85,13 @@ final class FocusEnvironment {
 
     private func listsChanged(from old: FocusLists, to new: FocusLists) {
         if old.idleRules != new.idleRules { idleApps.refresh() }
-        if old.distractingApps != new.distractingApps { session.updateDistractionWatch() }
         FocusModule.publishStatus()
     }
 }
 
-/// Focus (Session, Flow and Raycast Focus timers; Quitter's idle-app rules;
-/// a memory saver for 8 GB Macs; break reminders). Per-app input sources
-/// live in Settings › General (`AppInputSourcesModule`). `AOMProductivityModules`
+/// Focus (Quitter's idle-app rules; a memory saver for 8 GB Macs; break
+/// reminders). 7.58: the session timer is gone. Per-app input sources live
+/// in Settings › General (`AppInputSourcesModule`). `AOMProductivityModules`
 /// calls the entry points.
 @MainActor
 enum FocusModule {
@@ -128,83 +103,19 @@ enum FocusModule {
         environment.start()
     }
 
-    /// Starts a focus session with the saved length, or ends the running one.
-    /// The hotkey, the status menu and Workspace call this.
-    static func toggleSession() {
-        guard AOMModuleSwitches.shared.allows(.focus) else { return }
-        environment.session.toggle(userInitiated: true)
-    }
+    /// 7.3: the module switch. Idle-app rules and break reminders stop; the
+    /// lists and the activity stay.
+    static func stop() { environment.moduleOn = false }
 
-    /// 7.3: the module switch (refused while a session runs). Idle-app
-    /// rules and break reminders stop; the lists and the history stay.
-    static func stop() {
-        guard !isSessionActive else { return }
-        environment.moduleOn = false
-    }
-
-    /// A focus or break is running or paused. `AOMModuleStatusBoard.focus.isOn`
-    /// is also on while idle-app rules are on, so views that mean "a session
-    /// is live" (the sidebar's On pill, the quick action's pulse) read this;
-    /// the status board changes at every transition, so observing it is enough.
-    static var isSessionActive: Bool { environment.session.timer.run != nil }
-
-    /// 7.42.2: whole minutes left (rounded up) for AOM's menu bar icon.
-    static var sessionMinutesLeft: (minutes: Int, paused: Bool)? {
-        let session = environment.session
-        guard let run = session.timer.run else { return nil }
-        return (Int((run.remaining(at: session.now) / 60).rounded(.up)), run.isPaused)
-    }
-
-    /// Focus draws its own countdown item (Focus › Show the countdown in the menu bar).
-    static var showsOwnCountdown: Bool { environment.settings.settings.showsMenuBarCountdown }
-
-    /// 7.40: the menu bar panel's line for the live session — "18 min left",
-    /// "Paused, 18 min left", "Short Break, 4 min left" — in minutes, since the
-    /// panel reads it every 5 s (it said "Running" whatever the state).
-    static var sessionPanelDetail: String? {
-        let session = environment.session
-        guard let run = session.timer.run else { return nil }
-        let left = FocusDurationFormat.short(run.remaining(at: session.now))
-        if run.isPaused { return "Paused, \(left) left" }
-        if run.phase.isBreak { return "\(run.phase.title), \(left) left" }
-        return "\(left) left"
-    }
-
-    /// This module's items in the status menu's Productivity section:
-    /// "Start Focus · 25 min" or "Stop Focus · 18:22 left", and "Quit Idle
-    /// Apps Now" while there are idle-app rules.
+    /// The status menu's Productivity item: "Quit Idle Apps Now" while there
+    /// are idle-app rules.
     static func statusMenuItems() -> [NSMenuItem] {
-        let env = environment
-        let session = env.session
-        let title = sessionMenuTitle(timer: session.timer, plan: env.settings.settings.plan, now: session.now)
-        let item = QuickAccessMenuAction.item(title, symbol: "timer") { MainActor.assumeIsolated { toggleSession() } }
-        item.toolTip = session.timer.isIdle ? "Starts a focus session" : "Ends the focus session"
-        if let shortcut = CaptureShortcuts.shared.shortcut(for: .toggleFocusSession) {
-            let key = keyCodeToString(shortcut.keyCode)
-            if key.count == 1 {
-                item.keyEquivalent = key.lowercased()
-                item.keyEquivalentModifierMask = shortcut.modifiers.intersection([.command, .option, .control, .shift])
-            }
+        guard environment.idleApps.hasRules else { return [] }
+        let quit = QuickAccessMenuAction.item("Quit Idle Apps Now", symbol: "memorychip") {
+            MainActor.assumeIsolated { quitIdleAppsNow() }
         }
-        var items = [item]
-        if env.idleApps.hasRules {
-            let quit = QuickAccessMenuAction.item("Quit Idle Apps Now", symbol: "memorychip") {
-                MainActor.assumeIsolated { quitIdleAppsNow() }
-            }
-            quit.toolTip = "Quits the apps in Focus › Idle apps that aren't in use"
-            items.append(quit)
-        }
-        return items
-    }
-
-    /// "Start Focus · 25 min", "Stop Focus · 18:22 left",
-    /// "Stop Focus · Break, 4:10 left", "Stop Focus · Paused, 18:22 left".
-    static func sessionMenuTitle(timer: FocusTimer, plan: FocusPlan, now: Date) -> String {
-        guard let run = timer.run else { return "Start Focus · \(plan.focusMinutes) min" }
-        let left = FocusDurationFormat.countdown(run.remaining(at: now))
-        if run.isPaused { return "Stop Focus · Paused, \(left) left" }
-        if run.phase.isBreak { return "Stop Focus · \(run.phase.title), \(left) left" }
-        return "Stop Focus · \(left) left"
+        quit.toolTip = "Quits the apps in Focus › Idle apps that aren't in use"
+        return [quit]
     }
 
     /// Asks before quitting: names the apps and their memory. Apps with
@@ -244,45 +155,28 @@ enum FocusModule {
         delegate.showMainWindow()
     }
 
-    /// Writes Workspace's Focus tile: on while a session runs or idle-app
-    /// rules are on; today's sessions as the count; the time left or
-    /// today's summary as the detail.
+    /// Writes Workspace's Focus tile: on while idle-app rules or a break
+    /// reminder run.
     static func publishStatus() {
         let env = environment
+        let summary = statusSummary(idleRulesOn: env.idleApps.shouldRun,
+                                    remindersOn: FocusReminderKind.allCases.contains { env.reminders.isEnabled($0) })
         let status = AOMModuleStatusBoard.focus
-        let summary = statusSummary(timer: env.session.timer, stats: env.session.stats, now: env.session.ticker.now,
-                                    idleRulesOn: env.idleApps.shouldRun)
         if status.isOn != summary.isOn { status.isOn = summary.isOn }
-        if status.count != summary.count { status.count = summary.count }
-        if status.unit != summary.unit { status.unit = summary.unit }
         if status.detail != summary.detail { status.detail = summary.detail }
-        let attention = env.session.shortcutProblem
-        if status.attention != attention { status.attention = attention }
     }
 
     struct StatusSummary: Equatable {
         var isOn: Bool
-        var count: Int
-        var unit: String
         var detail: String
     }
 
-    static func statusSummary(timer: FocusTimer, stats: FocusStats, now: Date, idleRulesOn: Bool) -> StatusSummary {
-        let count = stats.todaySessions
-        let unit = count == 1 ? "session" : "sessions"
-        let detail: String
-        if let run = timer.run {
-            let left = FocusDurationFormat.countdown(run.remaining(at: now))
-            if run.isPaused { detail = "Paused · \(left) left" }
-            else if run.phase.isBreak { detail = "\(run.phase.title) · \(left) left" }
-            else { detail = "\(left) left" }
-        } else if count > 0 || stats.todaySeconds >= 60 {
-            detail = stats.todaySummary
-        } else if idleRulesOn {
-            detail = "Watching idle apps"
-        } else {
-            detail = "No session today"
+    static func statusSummary(idleRulesOn: Bool, remindersOn: Bool) -> StatusSummary {
+        switch (idleRulesOn, remindersOn) {
+        case (true, true): return StatusSummary(isOn: true, detail: "Watching idle apps · Break reminders on")
+        case (true, false): return StatusSummary(isOn: true, detail: "Watching idle apps")
+        case (false, true): return StatusSummary(isOn: true, detail: "Break reminders on")
+        case (false, false): return StatusSummary(isOn: false, detail: "Off")
         }
-        return StatusSummary(isOn: timer.run != nil || idleRulesOn, count: count, unit: unit, detail: detail)
     }
 }

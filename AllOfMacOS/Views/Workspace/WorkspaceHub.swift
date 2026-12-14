@@ -112,7 +112,7 @@ struct WorkspaceDestinationKey: View {
 
 // MARK: - Live rows
 
-/// One session that runs (Keep Awake, a focus session, a muted mic) or
+/// One session that runs (Keep Awake, a muted mic) or
 /// something waiting to resume (a paused clipboard or automations).
 struct WorkspaceLiveItem: Identifiable {
     let id: String

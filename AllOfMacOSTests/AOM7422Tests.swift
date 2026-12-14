@@ -14,9 +14,9 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(AOMMenuBarStatus.title(live: nil, pinned: nil), "")
     }
 
-    func testRecordingWinsThenMicThenPauseThenMeetingThenFocus() {
+    func testRecordingWinsThenMicThenPauseThenMeeting() {
         var inputs = AOMMenuBarStatus.Inputs(recordingSeconds: 272, micMuted: true, triggersPaused: true,
-                                             meetingMinutes: 12, focusMinutes: 18)
+                                             meetingMinutes: 12)
         XCTAssertEqual(AOMMenuBarStatus.live(inputs), .recording(minutes: 4, paused: false))
         XCTAssertEqual(AOMMenuBarStatus.live(inputs)?.text, "REC 04m")
         inputs.recordingSeconds = nil
@@ -26,18 +26,13 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         inputs.triggersPaused = false
         XCTAssertEqual(AOMMenuBarStatus.live(inputs), .meeting(minutes: 12))
         inputs.meetingMinutes = nil
-        XCTAssertEqual(AOMMenuBarStatus.live(inputs)?.text, "18m")
+        XCTAssertNil(AOMMenuBarStatus.live(inputs))
     }
 
     func testAStateWithItsOwnIconIsNotRepeated() {
         let inputs = AOMMenuBarStatus.Inputs(micMuted: true, micShownElsewhere: true,
-                                             meetingMinutes: 12, meetingShownElsewhere: true,
-                                             focusMinutes: 18, focusShownElsewhere: false)
-        XCTAssertEqual(AOMMenuBarStatus.live(inputs), .focus(minutes: 18, paused: false),
-                       "the muted-mic icon and the meeting countdown are already in the menu bar")
-        var focusOwn = inputs
-        focusOwn.focusShownElsewhere = true
-        XCTAssertNil(AOMMenuBarStatus.live(focusOwn))
+                                             meetingMinutes: 12, meetingShownElsewhere: true)
+        XCTAssertNil(AOMMenuBarStatus.live(inputs), "the muted-mic icon and the meeting countdown are already in the menu bar")
     }
 
     func testThePinnedValueFollowsWhatRuns() {

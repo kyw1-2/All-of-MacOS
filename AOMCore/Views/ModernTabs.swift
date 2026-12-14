@@ -53,7 +53,7 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
         case .folderRules: return "Rules that tidy Downloads, Desktop and other folders"
         case .textActions: return "A bar of actions over the text you select"
         case .files: return "Open and Save dialog shortcuts, a drop shelf and recent files"
-        case .focus: return "Focus sessions, hiding distractions and quitting idle apps"
+        case .focus: return "Quitting idle apps, a memory saver and break reminders"
         case .menuBar: return "Weather, hidden icons, search, layout and menu bar extras"
         }
     }

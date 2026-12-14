@@ -74,13 +74,13 @@ final class AOM7431Tests: XCTestCase, AOMSourceReading {
     }
 
     func testSessionsCoverOnlyTheirOwnBuiltInAndPreservePinOrder() {
-        let ids = ["qa.recordScreen", "qa.muteMicrophone", "scene.personal", "qa.focusSession", "focus.awake"]
+        let ids = ["qa.recordScreen", "qa.muteMicrophone", "scene.personal", "focus.awake"]
         let actions = ids.map { AOMMenuBarCraftPanel.QuickAction(id: $0, title: "Stop & Save", symbol: "circle") {} }
-        for (index, session) in [(0, "rec"), (1, "mic"), (3, "focus"), (4, "awake")] {
+        for (index, session) in [(0, "rec"), (1, "mic"), (3, "awake")] {
             let visible = AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [session], hasShelfRow: false)
             XCTAssertEqual(visible.map(\.id), ids.filter { $0 != ids[index] })
         }
-        let live = AOMMenuBarCraftPanel.pinned(actions, sessionIDs: ["rec", "mic", "focus", "awake"], hasShelfRow: true)
+        let live = AOMMenuBarCraftPanel.pinned(actions, sessionIDs: ["rec", "mic", "awake"], hasShelfRow: true)
         XCTAssertEqual(live.map(\.id), ["scene.personal"])
         XCTAssertEqual(AOMMenuBarCraftPanel.pinned(actions, sessionIDs: [], hasShelfRow: false).map(\.id), ids)
     }

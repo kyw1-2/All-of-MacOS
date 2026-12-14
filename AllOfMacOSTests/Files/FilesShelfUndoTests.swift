@@ -242,47 +242,7 @@ final class AOM723Tests: XCTestCase {
         XCTAssertFalse(exists(destination))
     }
 
-    // MARK: B08 — an unreadable focus log is kept, never replaced
-
-    private let entry = FocusLogEntry(start: Date(timeIntervalSince1970: 1_800_000_000), end: Date(timeIntervalSince1970: 1_800_001_500),
-                                      plannedMinutes: 25, focusedSeconds: 1500, completed: true)
-
-    @MainActor
-    func testUnreadableFocusLogIsSetAsideNotReplaced() throws {
-        let directory = try subfolder("Focus")
-        let damaged = Data(#"{"version":1,"entries":[{"id":"#.utf8)
-        try damaged.write(to: directory.appendingPathComponent(FocusLogStore.fileName))
-
-        let log = FocusLogStore(directory: directory)
-        XCTAssertTrue(log.entries.isEmpty)
-        let problem = try XCTUnwrap(log.problem)
-        XCTAssertFalse(problem.blocksSaving)
-        XCTAssertTrue(problem.file.lastPathComponent.hasPrefix("sessions.unreadable-"), problem.file.lastPathComponent)
-        XCTAssertEqual(try Data(contentsOf: problem.file), damaged)
-
-        log.append(entry, now: entry.end)
-        FocusStorage.flush()
-        XCTAssertEqual(try Data(contentsOf: problem.file), damaged, "the next session save leaves the old bytes alone")
-        let reopened = FocusLogStore(directory: directory)
-        XCTAssertEqual(reopened.entries, [entry])
-        XCTAssertNil(reopened.problem)
-    }
-
-    @MainActor
-    func testFocusLogThatCantBeReadIsNeverSavedOver() throws {
-        let directory = try subfolder("Focus")
-        let file = directory.appendingPathComponent(FocusLogStore.fileName)
-        let original = Data(#"{"version":1,"entries":[]}"#.utf8)
-        try original.write(to: file)
-        XCTAssertEqual(chmod(file.path, 0o000), 0)
-
-        let log = FocusLogStore(directory: directory)
-        XCTAssertEqual(log.problem?.blocksSaving, true)
-        log.append(entry, now: entry.end)
-        FocusStorage.flush()
-        XCTAssertEqual(chmod(file.path, 0o644), 0)
-        XCTAssertEqual(try Data(contentsOf: file), original)
-    }
+    // MARK: B08 — an unreadable Focus file is kept, never replaced
 
     @MainActor
     func testUnreadableFocusListsAndActivityAreSetAsideToo() throws {
@@ -294,12 +254,12 @@ final class AOM723Tests: XCTestCase {
         let lists = FocusListsStore(directory: directory)
         let activity = FocusActivityStore(directory: directory)
         let listsCopy = try XCTUnwrap(lists.problem?.file), activityCopy = try XCTUnwrap(activity.problem?.file)
-        lists.addDistraction(FocusAppRef(bundleID: "com.example.chat", name: "Chat"))
+        lists.addIdleRule(for: FocusAppRef(bundleID: "com.example.chat", name: "Chat"))
         activity.clear()
         FocusStorage.flush()
         XCTAssertEqual(try Data(contentsOf: listsCopy), damaged)
         XCTAssertEqual(try Data(contentsOf: activityCopy), damaged)
-        XCTAssertEqual(FocusListsStore(directory: directory).lists.distractingApps.map(\.bundleID), ["com.example.chat"])
+        XCTAssertEqual(FocusListsStore(directory: directory).lists.idleRules.map(\.bundleID), ["com.example.chat"])
     }
 
     // MARK: B09 — AI chat writes in order, the newest state last

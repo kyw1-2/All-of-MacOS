@@ -23,7 +23,7 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
     case choosePinnedWindow, selectPinnedWindow, togglePinFrontWindow, togglePinWindowUnderCursor, unpinAllWindows
     case windowSwitcher, keepAwake, appAudioMixer, muteFrontAppAudio
     // 3.4 productivity modules
-    case measureScreen, showDropShelf, toggleFocusSession, toggleMicMute, showTextActions, showClickHints
+    case measureScreen, showDropShelf, toggleMicMute, showTextActions, showClickHints
 
     var id: String { rawValue }
 
@@ -53,7 +53,6 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
         case .muteFrontAppAudio: return "Mute Front App"
         case .measureScreen: return "Measure Screen"
         case .showDropShelf: return "Show Drop Shelf"
-        case .toggleFocusSession: return "Start or Stop Focus Session"
         case .toggleMicMute: return "Mute or Unmute Microphone"
         case .showTextActions: return "Show Text Actions"
         case .showClickHints: return "Click with Keyboard"
@@ -70,7 +69,7 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
             return "System & Switching"
         case .ocr, .history, .toggleDesktopIcons, .pinLast, .openProject:
             return "Tools & Utilities"
-        case .measureScreen, .showDropShelf, .toggleFocusSession, .toggleMicMute, .showTextActions, .showClickHints:
+        case .measureScreen, .showDropShelf, .toggleMicMute, .showTextActions, .showClickHints:
             return "Productivity"
         }
     }
@@ -97,7 +96,6 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
         case .muteFrontAppAudio: return "speaker.minus"
         case .measureScreen: return "ruler"
         case .showDropShelf: return "tray.and.arrow.down"
-        case .toggleFocusSession: return "timer"
         case .toggleMicMute: return "mic.slash"
         case .showTextActions: return "character.cursor.ibeam"
         case .showClickHints: return "cursorarrow.click.2"
@@ -111,7 +109,7 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
         case .pauseRecording:
             return KeyboardShortcut(keyCode: 49, modifiers: [.command, .shift, .option])
         case .allInOne, .openProject, .choosePinnedWindow, .selectPinnedWindow, .togglePinFrontWindow, .togglePinWindowUnderCursor, .unpinAllWindows, .windowSwitcher, .keepAwake, .appAudioMixer, .muteFrontAppAudio,
-             .showDropShelf, .toggleFocusSession, .toggleMicMute, .showTextActions:
+             .showDropShelf, .toggleMicMute, .showTextActions:
             return nil
         case .measureScreen:
             return KeyboardShortcut(keyCode: 26, modifiers: [.command, .shift]) // ⇧⌘7
@@ -285,7 +283,6 @@ final class CaptureShortcuts: ObservableObject {
         case .muteFrontAppAudio: MainActor.assumeIsolated { AppAudioMixerService.shared.toggleMuteFront() }
         case .measureScreen: MainActor.assumeIsolated { ScreenRulerModule.measure() }
         case .showDropShelf: MainActor.assumeIsolated { FilesModule.showShelf() }
-        case .toggleFocusSession: MainActor.assumeIsolated { FocusModule.toggleSession() }
         case .toggleMicMute: MainActor.assumeIsolated { MicMuteModule.toggleMute() }
         case .showTextActions: MainActor.assumeIsolated { TextActionsModule.showForCurrentSelection() }
         case .showClickHints: MainActor.assumeIsolated { ClickHintsModule.showHints() }

@@ -25,7 +25,7 @@ extension AOMMainTab {
         case .textActions: "selection popclip translate click hints 선택 번역 텍스트 클릭 힌트"
         case .files: "open save dialog shelf recent 파일 열기 저장 선반 최근"
         case .folderRules: "tidy downloads rename move organize 폴더 규칙 정리 다운로드 이름 변경"
-        case .focus: "timer pomodoro distractions idle 집중 타이머 뽀모도로"
+        case .focus: "idle apps memory break reminders eye stand 집중 유휴 앱 메모리 휴식 알림"
         case .gestures: "gesture shortcut keyboard mouse trackpad macro automation 제스처 단축키 키보드 마우스 자동화"
         case .snapping: "window snap tiling zone layout display 창 타일링 배치 영역 모니터"
         case .audio: "sound volume EQ equalizer output microphone HomePod AirPlay 소리 볼륨 오디오 마이크 홈팟"

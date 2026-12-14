@@ -1,8 +1,5 @@
 import AOMCore
 import AppKit
-import Carbon
-import CoreAudio
-import IOKit.pwr_mgt
 
 /// Everything Focus reads from or does to the rest of the Mac, behind one
 /// seam. The app uses `FocusLiveSystem`; tests use a fake; isolated UI
@@ -18,20 +15,11 @@ protocol FocusSystem: AnyObject {
     func isRunning(pid: pid_t) -> Bool
     // Audio
     func audioActivity() -> FocusAudioActivity?
-    var isOutputMuted: Bool { get }
-    var outputDeviceUID: String? { get }
-    func toggleOutputMute(completion: @escaping (Bool) -> Void)
     // Memory
     func appFootprints(for pids: [pid_t], completion: @escaping ([pid_t: UInt64]) -> Void)
     func memoryPressure() -> FocusMemoryPressure
-    // Keep awake
-    func beginKeepAwake(minutes: Int) -> IOPMAssertionID?
-    func endKeepAwake(_ id: IOPMAssertionID)
     // Feedback
-    func playSound(_ name: String)
     func showHUD(symbol: String, title: String, detail: String?, seconds: TimeInterval)
-    // Shortcuts
-    func runShortcut(_ shortcut: FocusShortcutRef, completion: @escaping @MainActor (Result<Void, FocusShortcutError>) -> Void)
     // Pause AOM (the master switch, a timed or indefinite pause, per-app pauses)
     var isAOMPaused: Bool { get }
     func isPaused(forApp bundleID: String) -> Bool
@@ -78,17 +66,6 @@ final class FocusLiveSystem: FocusSystem {
 
     func audioActivity() -> FocusAudioActivity? { FocusSystemProbes.audioActivity() }
 
-    var isOutputMuted: Bool { AudioOutputService.isOutputMuted() }
-
-    var outputDeviceUID: String? {
-        AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
-    }
-
-    func toggleOutputMute(completion: @escaping (Bool) -> Void) {
-        guard !isolated else { completion(false); return }
-        AudioOutputService.shared.toggleOutputMute(completion: completion)
-    }
-
     // MARK: Memory
 
     func appFootprints(for pids: [pid_t], completion: @escaping ([pid_t: UInt64]) -> Void) {
@@ -101,41 +78,11 @@ final class FocusLiveSystem: FocusSystem {
 
     func memoryPressure() -> FocusMemoryPressure { FocusSystemProbes.memoryPressure() }
 
-    // MARK: Keep awake
-
-    func beginKeepAwake(minutes: Int) -> IOPMAssertionID? {
-        guard !isolated else { return nil }
-        let service = KeepAwakeService.shared
-        // A Keep Awake the person turned on stays theirs.
-        guard !service.isActive else { return nil }
-        guard service.start(minutes: max(1, minutes), keepDisplay: true) else { return nil }
-        return service.current?.id
-    }
-
-    func endKeepAwake(_ id: IOPMAssertionID) {
-        let service = KeepAwakeService.shared
-        // Only the assertion Focus created; one the person started later is left on.
-        guard service.current?.id == id else { return }
-        service.stop()
-    }
-
     // MARK: Feedback
-
-    func playSound(_ name: String) {
-        guard !isolated, !name.isEmpty else { return }
-        AOMSystemSound.play(name)
-    }
 
     func showHUD(symbol: String, title: String, detail: String?, seconds: TimeInterval) {
         guard !isolated else { return }
         FocusHUD.shared.show(symbol: symbol, title: title, detail: detail, seconds: seconds)
-    }
-
-    // MARK: Shortcuts
-
-    func runShortcut(_ shortcut: FocusShortcutRef, completion: @escaping @MainActor (Result<Void, FocusShortcutError>) -> Void) {
-        guard !isolated else { return }
-        FocusShortcutsCLI.run(shortcut, completion: completion)
     }
 
     // MARK: Pause AOM

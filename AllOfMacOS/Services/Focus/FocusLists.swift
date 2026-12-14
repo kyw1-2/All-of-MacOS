@@ -7,17 +7,16 @@ import UniformTypeIdentifiers
 /// preferences: Reset Preferences keeps them.
 struct FocusLists: Codable, Equatable {
     var version = 1
-    var distractingApps: [FocusAppRef] = []
     var idleRules: [FocusIdleRule] = []
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case version, distractingApps, idleRules }
+    /// 7.58: the session timer's `distractingApps` is no longer read.
+    enum CodingKeys: String, CodingKey { case version, idleRules }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
-        distractingApps = (try? c.decodeIfPresent([FocusAppRef].self, forKey: .distractingApps)) ?? []
         idleRules = (try? c.decodeIfPresent([FocusIdleRule].self, forKey: .idleRules)) ?? []
     }
 }
@@ -44,18 +43,6 @@ final class FocusListsStore: ObservableObject {
         let loaded = FocusStorage.loadChecked(FocusLists.self, named: Self.fileName, in: directory)
         problem = loaded.problem("Your Focus app lists")
         lists = loaded.value ?? FocusLists()
-    }
-
-    // MARK: Distracting apps
-
-    func addDistraction(_ app: FocusAppRef) {
-        guard !FocusIdlePolicy.isProtected(app.bundleID),
-              !lists.distractingApps.contains(where: { $0.bundleID == app.bundleID }) else { return }
-        lists.distractingApps.append(app)
-    }
-
-    func removeDistraction(_ bundleID: String) {
-        lists.distractingApps.removeAll { $0.bundleID == bundleID }
     }
 
     // MARK: Idle rules

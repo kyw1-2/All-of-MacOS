@@ -622,11 +622,10 @@ struct WorkspaceCommand {
     let kind: WorkspaceQuickActionKind
     private let engaged: Bool
 
-    init(_ kind: WorkspaceQuickActionKind, recording: Bool, focusing: Bool, muted: Bool) {
+    init(_ kind: WorkspaceQuickActionKind, recording: Bool, muted: Bool) {
         self.kind = kind
         switch kind {
         case .recordScreen: engaged = recording
-        case .focusSession: engaged = focusing
         case .muteMicrophone: engaged = muted
         default: engaged = false
         }
@@ -642,10 +641,9 @@ struct WorkspaceCommand {
     var endsRecording: Bool { kind == .recordScreen && engaged }
 
     var title: String {
-        guard engaged else { return kind == .focusSession ? "Start Focus Session" : kind.title }
+        guard engaged else { return kind.title }
         switch kind {
         case .recordScreen: return "Stop Recording"
-        case .focusSession: return "End Focus Session"
         case .muteMicrophone: return "Unmute Microphone"
         default: return kind.title
         }
@@ -658,8 +656,8 @@ struct WorkspaceCommand {
 
     var help: String { engaged ? title : kind.help }
 
-    func matches(recording: Bool, focusing: Bool, muted: Bool) -> Bool {
-        engaged == Self(kind, recording: recording, focusing: focusing, muted: muted).engaged
+    func matches(recording: Bool, muted: Bool) -> Bool {
+        engaged == Self(kind, recording: recording, muted: muted).engaged
     }
 }
 

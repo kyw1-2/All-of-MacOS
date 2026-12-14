@@ -651,8 +651,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // Stats' "keep the menu bar items position": a fixed name makes macOS
         // remember where the user ⌘-dragged each AOM item. Without one the
-        // position is keyed by creation order ("Item-0"), and the Focus and
-        // microphone items, which come and go, shuffled the others.
+        // position is keyed by creation order ("Item-0"), and the microphone
+        // item, which comes and goes, shuffled the others.
         statusItem?.autosaveName = AOMStatusItemName.main
         if let button = statusItem?.button {
             button.action = #selector(statusItemClicked)
@@ -782,23 +782,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(entry("Clipboard Shelf", "rectangle.bottomthird.inset.filled", #selector(showClipboard)))
         menu.addItem(.separator())
 
-        // Situational productivity controls: show only an existing focus
-        // session or a muted microphone. Idle/unconfigured modules no longer
-        // take over the menu, but remain available under More.
+        // Situational productivity control: a muted microphone. Idle or
+        // unconfigured modules don't take over the menu; they stay under More.
         let urgent = MainActor.assumeIsolated { () -> [NSMenuItem] in
-            var items: [NSMenuItem] = []
-            let visible = AOMMenuBarPriority.visibleTools(
-                focusRunning: FocusModule.isSessionActive,
-                microphoneMuted: MicMuteController.shared.isMuted)
-            for tool in visible {
-                switch tool {
-                case .focusSession:
-                    if let focus = FocusModule.statusMenuItems().first { items.append(focus) }
-                case .mutedMicrophone:
-                    if let mic = MicMuteModule.statusMenuItems().first { items.append(mic) }
-                }
-            }
-            return items
+            guard MicMuteController.shared.isMuted, let mic = MicMuteModule.statusMenuItems().first else { return [] }
+            return [mic]
         }
         for item in urgent { menu.addItem(item) }
         if !urgent.isEmpty { menu.addItem(.separator()) }
@@ -1209,9 +1197,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.setAccessibilityLabel(["All of MacOS", live?.spoken, reading].compactMap { $0 }.joined(separator: ", "))
     }
 
-    /// 7.42.2: the recording's minutes, a mic muted or unmuted, a Focus
-    /// session starting or ending and the shelf's count redraw the title
-    /// when they change; nothing polls while AOM is idle.
+    /// 7.42.2: the recording's minutes, a mic muted or unmuted and the
+    /// shelf's count redraw the title when they change; nothing polls while
+    /// AOM is idle.
     @MainActor private func observeLiveStatus() {
         liveStatusObservers.removeAll()
         let redraw: () -> Void = { [weak self] in self?.updateStatusIcon() }
@@ -1230,13 +1218,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(MicMuteController.shared.$isMuted.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
-        liveStatusObservers.append(AOMModuleStatusBoard.focus.objectWillChange
-            .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(FilesShelfStore.shared.$items.map(\.count).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
     }
 
-    /// Minute counts (Focus, a meeting) and values that change without
+    /// Minute counts (a meeting) and values that change without
     /// telling AOM (volume, battery) are read again every 20 s, only while
     /// one of them is beside the icon. A pinned system reading uses the
     /// same timer at a two-second interval.

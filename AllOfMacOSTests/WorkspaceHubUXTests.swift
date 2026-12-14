@@ -43,18 +43,15 @@ final class WorkspaceHubUXTests: XCTestCase {
     }
 
     func testLiveCommandsNameTheirActualEffectAndRejectReversedActions() {
-        let focus = WorkspaceCommand(.focusSession, recording: false, focusing: true, muted: false)
-        XCTAssertEqual(focus.title, "End Focus Session")
-        XCTAssertFalse(focus.matches(recording: false, focusing: false, muted: false))
-        XCTAssertTrue(focus.matches(recording: true, focusing: true, muted: true))
-        let mic = WorkspaceCommand(.muteMicrophone, recording: false, focusing: false, muted: true)
+        let mic = WorkspaceCommand(.muteMicrophone, recording: false, muted: true)
         XCTAssertEqual(mic.title, "Unmute Microphone")
-        XCTAssertFalse(mic.matches(recording: false, focusing: false, muted: false))
-        let recording = WorkspaceCommand(.recordScreen, recording: true, focusing: false, muted: false)
+        XCTAssertFalse(mic.matches(recording: false, muted: false))
+        XCTAssertTrue(mic.matches(recording: true, muted: true))
+        let recording = WorkspaceCommand(.recordScreen, recording: true, muted: false)
         XCTAssertEqual(recording.title, "Stop Recording")
-        XCTAssertFalse(recording.matches(recording: false, focusing: false, muted: false))
-        let capture = WorkspaceCommand(.captureArea, recording: false, focusing: false, muted: false)
-        XCTAssertTrue(capture.matches(recording: true, focusing: true, muted: true))
+        XCTAssertFalse(recording.matches(recording: false, muted: false))
+        let capture = WorkspaceCommand(.captureArea, recording: false, muted: false)
+        XCTAssertTrue(capture.matches(recording: true, muted: true))
         XCTAssertEqual(capture.title, WorkspaceQuickActionKind.captureArea.title)
     }
 

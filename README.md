@@ -1,6 +1,6 @@
 # All of MacOS (AOM)
 
-**All of MacOS** is a native macOS productivity suite built with SwiftUI and AppKit for macOS 14 and later. It unifies multi-input automation, window management, screen capture & recording studio, annotation, encrypted clipboard history, contextual text actions, file organization & folder rules, focus sessions, per-app audio & equalizer control, menu bar management, a floating command & AI launcher, MCP integration, and 40+ system utilities into one native workbench.
+**All of MacOS** is a native macOS productivity suite built with SwiftUI and AppKit for macOS 14 and later. It unifies multi-input automation, window management, screen capture & recording studio, annotation, encrypted clipboard history, contextual text actions, file organization & folder rules, idle-app rules, per-app audio & equalizer control, menu bar management, a floating command & AI launcher, MCP integration, and 40+ system utilities into one native workbench.
 
 [![Latest Release](https://img.shields.io/github/v/release/kyw1-2/All-of-MacOS?label=release)](https://github.com/kyw1-2/All-of-MacOS/releases)
 ![Platform](https://img.shields.io/badge/macOS-14%2B-blue)
@@ -29,7 +29,7 @@
 | **Folder Rules** | Watch folders with Dry-Run previews, `{year}-{month}`, PDF OCR, auto-`.dmg` install | `⌘9` |
 | **Text Actions & Click Hints** | Selection toolbar, Korean/English layout conversion, keyboard click labels | Sidebar / `⇧⌘Space` |
 | **Files & Drop Shelf** | Open/Save sidebar, pointer-shake Drop Shelf, Dual-Pane Browser, PDF/Folder Diff | Sidebar |
-| **Focus & Keep Awake** | Pomodoro intervals, distraction app hider, break reminders, Keep Awake timer | Sidebar |
+| **Focus & Keep Awake** | Idle-app rules, memory saver, break reminders, Keep Awake timer | Sidebar |
 | **Menu Bar Manager** | Shown/Hidden/Always Hidden lanes, collapsible secondary Bar, Weather, AOM Menu | Sidebar |
 | **MCP Server & `aom://`** | Unix-socket stdio MCP server (`--mcp`) for clipboard/automation + URL triggers | Settings › AI / Clipboard |
 
@@ -123,11 +123,10 @@
 
 ---
 
-## 7. Focus Sessions & Productivity
+## 7. Focus & Productivity
 
-- **Focus Workspace**: Configurable focus/break presets (`25/5`, `50/10`, `90/15`, or Custom), monospaced menu bar countdown, automatic distraction-app hiding, sound muting during sessions, Keep Awake lock, eye/stand-up break reminders, start/end automation hooks, and optional idle-app cleanup.
+- **Focus**: idle-app rules that hide or quit apps you left (never a force quit; apps with unsaved work ask first), a memory saver for 8 GB Macs, and eye and stand-up break reminders. The Pomodoro session timer was removed in 7.58.
 
-![Focus Workspace](docs/images/focus.png)
 
 ---
 

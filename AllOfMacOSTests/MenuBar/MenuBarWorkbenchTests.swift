@@ -95,14 +95,13 @@ final class MenuBarWorkbenchTests: XCTestCase {
     }
 
     func testPinnedAndSearchCommandsAdvertiseTheLiveActionAndRejectItsOpposite() {
-        for (kind, title) in [(WorkspaceQuickActionKind.recordScreen, "Stop Recording"),
-                              (.focusSession, "End Focus Session"), (.muteMicrophone, "Unmute Microphone")] {
-            let active = WorkspaceCommand(kind, recording: true, focusing: true, muted: true)
+        for (kind, title) in [(WorkspaceQuickActionKind.recordScreen, "Stop Recording"), (.muteMicrophone, "Unmute Microphone")] {
+            let active = WorkspaceCommand(kind, recording: true, muted: true)
             let command = AOMMenuCommandCatalog.workspaceCommand(active)
             XCTAssertEqual(command.id, kind.layoutID)
             XCTAssertEqual(command.title, title)
-            XCTAssertFalse(active.matches(recording: false, focusing: false, muted: false))
-            let idle = AOMMenuCommandCatalog.workspaceCommand(WorkspaceCommand(kind, recording: false, focusing: false, muted: false))
+            XCTAssertFalse(active.matches(recording: false, muted: false))
+            let idle = AOMMenuCommandCatalog.workspaceCommand(WorkspaceCommand(kind, recording: false, muted: false))
             XCTAssertEqual(idle.id, command.id)
             XCTAssertNotEqual(AOMMenuBarPanel.shortTitle(idle), AOMMenuBarPanel.shortTitle(command))
         }

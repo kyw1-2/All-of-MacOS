@@ -705,7 +705,6 @@ struct AOMMenuBarCraftPanel: View {
             case "qa.dropShelf": return !hasShelfRow
             case "qa.recordScreen": return !sessionIDs.contains("rec")
             case "qa.muteMicrophone": return !sessionIDs.contains("mic")
-            case "qa.focusSession": return !sessionIDs.contains("focus")
             case "focus.awake": return !sessionIDs.contains("awake")
             default: return true
             }
