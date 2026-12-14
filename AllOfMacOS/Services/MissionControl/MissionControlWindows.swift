@@ -185,10 +185,7 @@ enum MissionControlWindows {
         for app in apps {
             guard !limit.isSpent else { break }
             let element = AXUIElementCreateApplication(app.processIdentifier)
-            var value: CFTypeRef?
-            guard limit.allow(element),
-                  AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-                  let windows = value as? [AXUIElement] else { continue }
+            guard limit.allow(element), let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             for (index, window) in windows.prefix(64).enumerated() {
                 guard limit.allow(window), AX.isStandardWindow(window), limit.allow(window) else { continue }
                 candidates.append(Candidate(pid: app.processIdentifier, bundleID: app.bundleIdentifier,
@@ -217,9 +214,7 @@ enum MissionControlWindows {
         guard pid != ProcessInfo.processInfo.processIdentifier else { return 0 }
         let limit = AXDeadline(perRequest: 0.3, budget: budget)
         let app = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        guard limit.allow(app), AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return 0 }
+        guard limit.allow(app), let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return 0 }
         var closed = 0
         for window in windows where limit.allow(window) && AX.isStandardWindow(window) {
             if close(window) { closed += 1 }

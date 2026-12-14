@@ -1634,18 +1634,12 @@ final class TitleBarWindowSnap {
         var pid: pid_t = 0
         guard AXUIElementGetPid(hit, &pid) == .success, pid == target.pid else { return false }
         AXUIElementSetMessagingTimeout(hit, 0.25)
-        var role: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(hit, kAXRoleAttribute as CFString, &role) == .success,
-              let role = role as? String else { return false }
+        guard let role = AOMAX.string(hit, kAXRoleAttribute) else { return false }
         if role == kAXWindowRole as String { return CFEqual(hit, target.window) }
         return role == kAXToolbarRole as String
     }
 
-    static func isFullscreen(_ target: WindowManager.Target) -> Bool {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(target.window, "AXFullScreen" as CFString, &value) == .success
-            && (value as? Bool) == true
-    }
+    static func isFullscreen(_ target: WindowManager.Target) -> Bool { AOMAX.attribute(target.window, "AXFullScreen") as? Bool == true }
 
     @discardableResult
     private static func setFullscreen(_ on: Bool, _ target: WindowManager.Target) -> Bool {

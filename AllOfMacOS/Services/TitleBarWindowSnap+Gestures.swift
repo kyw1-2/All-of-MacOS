@@ -395,10 +395,8 @@ extension TitleBarWindowSnap {
     private static func focusedWindow(of pid: pid_t) -> WindowManager.Target? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return WindowManager.Target(window: value as! AXUIElement, pid: pid)
+        guard let window = AOMAX.element(app, kAXFocusedWindowAttribute) else { return nil }
+        return WindowManager.Target(window: window, pid: pid)
     }
 
     /// A window's frame with a bounded wait (a busy app answers late or not at
@@ -413,9 +411,7 @@ extension TitleBarWindowSnap {
     private static func isMinimizedOrFullscreen(_ target: WindowManager.Target) -> Bool {
         AXUIElementSetMessagingTimeout(target.window, 0.25)
         defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        var minimized: CFTypeRef?
-        if AXUIElementCopyAttributeValue(target.window, kAXMinimizedAttribute as CFString, &minimized) == .success,
-           (minimized as? Bool) == true { return true }
+        if AOMAX.attribute(target.window, kAXMinimizedAttribute) as? Bool == true { return true }
         return isFullscreen(target)
     }
 

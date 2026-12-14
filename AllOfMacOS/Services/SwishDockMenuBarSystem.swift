@@ -179,9 +179,7 @@ enum ScrollToTop {
         guard let pick = choose(areas.map(\.frame), pointerX: pointerX) else { return .noScrollArea }
         let bar = areas[pick].bar
         AXUIElementSetMessagingTimeout(bar, 0.25)
-        var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(bar, kAXValueAttribute as CFString, &value) == .success,
-           let number = value as? NSNumber, number.doubleValue <= 0.0001 {
+        if let number = AOMAX.attribute(bar, kAXValueAttribute) as? NSNumber, number.doubleValue <= 0.0001 {
             return .alreadyAtTop
         }
         return AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, NSNumber(value: 0.0)) == .success
@@ -189,10 +187,8 @@ enum ScrollToTop {
     }
 
     private static func frame(of element: AXUIElement, limit: AXDeadline) -> CGRect? {
-        var position: CFTypeRef?
-        var size: CFTypeRef?
-        guard limit.allow(element), AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
-              limit.allow(element), AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success else { return nil }
+        guard limit.allow(element), let position = AOMAX.attribute(element, kAXPositionAttribute),
+              limit.allow(element), let size = AOMAX.attribute(element, kAXSizeAttribute) else { return nil }
         return AOMAX.frame(position: position, size: size)
     }
 }

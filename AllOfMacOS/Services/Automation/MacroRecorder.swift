@@ -423,7 +423,7 @@ enum MacroGeometry {
         AXUIElementSetMessagingTimeout(app, 0.1)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, let hit else { return target }
-        if let window = AOMAX.element(hit, kAXWindowAttribute), let frame = frame(of: window), frame.width > 0, frame.height > 0,
+        if let window = AOMAX.element(hit, kAXWindowAttribute), let frame = AOMAX.frame(of: window), frame.width > 0, frame.height > 0,
            frame.contains(point) {
             target.windowPoint = CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
         }
@@ -469,19 +469,5 @@ enum MacroGeometry {
         return WindowManager.shared.screens().first { $0.frame == bounds }?.visible
     }
 
-    static func frame(of element: AXUIElement) -> CGRect? {
-        var position: CFTypeRef?, size: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
-              let position, let size else { return nil }
-        var origin = CGPoint.zero, extent = CGSize.zero
-        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
-        return CGRect(origin: origin, size: extent)
-    }
-
-    private static func string(_ element: AXUIElement, _ key: String) -> String {
-        var value: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, key as CFString, &value)
-        return value as? String ?? ""
-    }
+    private static func string(_ element: AXUIElement, _ key: String) -> String { AOMAX.string(element, key) ?? "" }
 }

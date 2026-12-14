@@ -191,13 +191,9 @@ enum SelectedTextReader {
     }
 
     static func accessibilitySelection() -> String? {
-        guard AXIsProcessTrusted() else { return nil }
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXSelectedTextAttribute as CFString, &value) == .success else { return nil }
-        return value as? String
+        guard AXIsProcessTrusted(),
+              let focused = AOMAX.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return nil }
+        return AOMAX.string(focused, kAXSelectedTextAttribute)
     }
 
     /// For apps that do not expose AXSelectedText (many Electron apps and web
@@ -260,10 +256,10 @@ enum MenuPath {
     static func choose(_ path: String, pid: pid_t) -> String? {
         let parts = components(path)
         guard !parts.isEmpty else { return "The menu path is empty." }
-        var bar: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXMenuBarAttribute as CFString, &bar) == .success,
-              let bar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return "The app has no accessible menu bar." }
-        var level = AX.children(bar as! AXUIElement)
+        guard let bar = AOMAX.element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute) else {
+            return "The app has no accessible menu bar."
+        }
+        var level = AX.children(bar)
         for (index, part) in parts.enumerated() {
             guard let item = level.first(where: { matches(AX.string($0, kAXTitleAttribute) ?? "", part) }) else {
                 return "No menu item named “\(part)”."
@@ -730,10 +726,7 @@ enum DisplayInputTargeting {
         guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
-        var window: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        let element = window as! AXUIElement
+        guard let element = AOMAX.element(app, kAXFocusedWindowAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.15)
         guard let frame = AOMAX.frame(of: element),
               frame.size.width > 0, frame.size.height > 0 else { return nil }
