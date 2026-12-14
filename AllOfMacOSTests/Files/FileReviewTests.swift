@@ -311,22 +311,6 @@ final class AOM76Tests: XCTestCase {
         XCTAssertEqual(AirPlayGapCause.bin(intervalTicks: 50_000, periodTicks: period), 7)
     }
 
-    func testM12SummaryGroupsTheWindowOnly() {
-        let mark = Date()
-        func event(_ kind: AudioEventKind, _ offset: TimeInterval, value: Int64 = 0) -> AudioEventLog.Event {
-            AudioEventLog.Event(time: mark.addingTimeInterval(offset), kind: kind, source: "Chrome", value: value)
-        }
-        let summary = AudioGlitchMarker.summarize([event(.cycleGap, -3, value: 960), event(.gapCause, -3, value: 1), event(.overload, -3),
-                                                   event(.cycleGap, 25, value: 128), event(.clockSkip, 4)], around: mark)
-        XCTAssertEqual(summary.gaps, 1, "the gap 25 s later is outside ±10 s")
-        XCTAssertEqual(summary.gapFrames, 960)
-        XCTAssertEqual(summary.causes, ["late callback": 1])
-        XCTAssertEqual(summary.overloads, 1)
-        XCTAssertEqual(summary.other, 1)
-        XCTAssertTrue(summary.headline.hasPrefix("1 output gap (1 late callback)"))
-        XCTAssertTrue(AudioGlitchMarker.summarize([], around: mark).headline.hasPrefix("AOM recorded no output gap"))
-    }
-
     // MARK: Gemini 7.6 review, checked against the code
 
     func testReviewFolderCopyFailsWholeOnAnUnreadableFolder() throws {

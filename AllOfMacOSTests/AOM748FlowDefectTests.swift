@@ -78,36 +78,4 @@ final class AOM748FlowDefectTests: XCTestCase {
         XCTAssertEqual(ready.selectedUID, replacement.uid)
     }
 
-    func testRecordedDropoutWithoutAnOverloadDoesNotGetAnAllClear() {
-        let now = Date(timeIntervalSince1970: 2_000_000)
-        func gap(_ offset: TimeInterval) -> AudioIncidents.Gap {
-            let context = AudioGapContext(missingFrames: 256, intervalMicros: 8_008, cause: .lateEntry,
-                                          silentBefore: false, sampleTimeValid: true, inputFrames: 128,
-                                          frames: 128, renderBeforeMicros: 30, renderAfterMicros: 31)
-            return AudioIncidents.Gap(time: now.addingTimeInterval(offset), source: "app:test",
-                                      receiver: "rx-test", session: 1, sampleRate: 48_000, context: context)
-        }
-        let grouping = AudioIncidents.group([gap(-1805), gap(-4), gap(-3.7), gap(10)])
-        let snapshot = AudioEventLog.Snapshot(events: [], sinceReset: [:], resetAt: now, lost: 0, grouping: grouping)
-        let recent = AudioGlitchAdvisor.recent(in: snapshot, now: now)
-        XCTAssertEqual(recent.dropouts, 1, "two recent gaps are one incident; ignore old and future incidents")
-        XCTAssertEqual(recent.overloads, 0)
-        let report = AudioGlitchAdvisor.report(recent: recent, causes: [], top: [], physical: 8_000_000_000)
-        XCTAssertEqual(report.title, "HomePod audio dropped out")
-        XCTAssertTrue(report.detail.contains("1 dropout in the last 30 minutes"))
-        let quiet = AudioGlitchAdvisor.recent(in: snapshot, now: now, window: 2)
-        XCTAssertEqual(quiet.dropouts, 0)
-    }
-
-    func testLatestStreamStartIsNotReportedAsTheTimeOfFailure() throws {
-        let now = Date(timeIntervalSince1970: 2_000_000)
-        let latest = AudioHistoryRecord(kind: .endedWhileStreaming, time: now.addingTimeInterval(-300), version: "7.48")
-        let older = AudioHistoryRecord(kind: .endedWhileStreaming, time: now.addingTimeInterval(-800), version: "7.47")
-        let future = AudioHistoryRecord(kind: .endedWhileStreaming, time: now.addingTimeInterval(100), version: "future")
-        let summary = try XCTUnwrap(AudioIncidentHistory.summary([latest, older, future], now: now))
-        XCTAssertTrue(summary.contains("2 times"))
-        XCTAssertTrue(summary.contains("Last stream started \(latest.time.formatted(date: .abbreviated, time: .shortened)) with AOM 7.48"))
-        XCTAssertTrue(summary.contains("end time unknown"))
-        XCTAssertNil(AudioIncidentHistory.summary([future], now: now))
-    }
 }

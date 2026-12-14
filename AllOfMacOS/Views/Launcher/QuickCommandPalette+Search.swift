@@ -405,10 +405,6 @@ extension QuickCommandPalette {
                 keywords: "compare diff kaleidoscope text image difference 비교 차이 diff") { AOMFileToolsLauncher.compareFiles() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
                 keywords: "menu bar icons notch hidden status items ice bar bartender 메뉴바 노치 숨은 아이콘") { MenuBarStripController.shared.show() }
-        command("audio.mark", "I Just Heard a Glitch", "Save what AOM saw 10 s before and after; playback isn't touched · 방금 잡음 들림", "waveform.badge.exclamationmark",
-                keywords: "crackle glitch noise airplay homepod audio mark 지지직 잡음 끊김 표시") { AudioGlitchMarker.mark() }
-        command("audio.mark.reveal", "Reveal Last Glitch Mark", "The newest audio-marks file in Finder · 잡음 기록 보기", "doc.text.magnifyingglass",
-                keywords: "glitch mark file audio diagnostics finder 잡음 기록") { AudioGlitchMarker.revealLast() }
         // 7.8 (Codex HB-03, ME-01): reveal everything from anywhere, and the menu editor.
         command("menubar.revealAll", "Show All Hidden Menu Bar Icons", "Both Hider sections, until you hide them again · 숨긴 아이콘 모두 보기", "chevron.left.2",
                 keywords: "hider hidden bar reveal show all icons 숨김 해제 전체 펼치기 메뉴바") { MenuBarHider.shared.expand(all: true) }
@@ -554,10 +550,6 @@ extension QuickCommandPalette {
                 "When a HomePod stays silent while the app plays · 홈팟 소리 복구", "arrow.triangle.2.circlepath",
                 keywords: "homepod airplay 홈팟 에어플레이 소리 무음 복구 다시 연결 reconnect repair silent") {
             AudioRecovery.reconnect()
-        }
-        command("audio.check", "Check HomePod Audio", "Why it crackles, the last 30 minutes, which app to reopen · 홈팟 끊김 점검", "stethoscope",
-                keywords: "homepod airplay 홈팟 지지직 끊김 crackle 점검 check memory 메모리") {
-            AudioRecovery.checkHomePod()
         }
         command("audio.restartCoreAudio", "Restart Core Audio…",
                 "Silent in every app · asks for a password · 오디오 재시작",

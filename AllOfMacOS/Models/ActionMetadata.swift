@@ -504,8 +504,6 @@ extension ActionType {
                                      description: "Opens the Emoji & Symbols viewer in the front app.")
         case .showMenuBarStrip: return ActionMetadata(category: .systemActions, symbol: "menubar.rectangle",
                                      description: "Shows every menu bar icon in one row on this display, hidden ones first.")
-        case .markAudioGlitch: return ActionMetadata(category: .systemActions, symbol: "waveform.badge.exclamationmark",
-                                     description: "Marks a crackle and saves what AOM saw 10 seconds before and after it.")
         case .recognizeScreenText: return ActionMetadata(category: .utilityActions, symbol: "text.magnifyingglass",
                                      description: "Reads text on the pointer's display and clicks a phrase or stores all of it.")
         case .sendMIDI: return ActionMetadata(category: .utilityActions, symbol: "pianokeys",

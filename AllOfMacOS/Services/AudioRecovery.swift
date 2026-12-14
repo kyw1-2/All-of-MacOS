@@ -155,9 +155,4 @@ enum AudioSystemLoad {
 }
 
 extension AudioRecovery {
-    /// ⌘K "Check HomePod Audio": what is in the way right now.
-    static func checkHomePod() {
-        // 7.12: the last 30 minutes' overloads, the apps using the most memory, and a fix.
-        AudioGlitchAdvisor.check()
-    }
 }

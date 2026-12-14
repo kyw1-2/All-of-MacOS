@@ -3,89 +3,6 @@ import Foundation
 import AOMMenuBarNative
 import Darwin
 
-/// Opt-in local counters only: never records sample audio. Encoding takes
-/// place on control; bounded atomic file replacement happens off the UI queue.
-enum AudioDiagnostics {
-    private static let writer = DispatchQueue(label: "com.kyw.aom.audio.diagnostics", qos: .utility)
-    /// `defaults write com.kyw.allofmacos AOMAudioDiagnosticsResetAt -float $(date +%s)`
-    /// resets the "since last reset" counters (3.3.3, A03); read on each write.
-    static let resetRequestKey = "AOMAudioDiagnosticsResetAt"
-    private nonisolated(unsafe) static var appliedResetRequest: Double = 0
-
-    /// The file's content (pure apart from the log it reads).
-    static func payload(captures: [String: [String: Any]], outputs: [String: [String: Any]],
-                        control: [String: Double] = [:],
-                        log: AudioEventLog = .shared, now: Date = Date()) -> [String: Any] {
-        let snapshot = log.snapshot()
-        var object: [String: Any] = ["timestamp": now.timeIntervalSince1970,
-                "sourceRevision": Bundle.main.object(forInfoDictionaryKey: "AOMSourceRevision") as? String ?? "test",
-                "captures": captures, "outputs": outputs,
-                // 3.3.3 (A03): the last 200 events with wall-clock times, and
-                // counters that survive output and session restarts.
-                "events": snapshot.events.map { $0.json },
-                "eventsLost": snapshot.lost,
-                "sinceReset": ["resetAt": AudioEventLog.Event.timeString(snapshot.resetAt),
-                               "seconds": (now.timeIntervalSince(snapshot.resetAt) * 10).rounded() / 10,
-                               "counters": snapshot.sinceReset],
-                // 7.38 (HomePod report, phases 1–2): the direct gaps as incidents
-                // per receiver, the gaps set aside (silence, not playing, route
-                // changes, clock resets), and stable-mode proposals, never applied.
-                "incidents": snapshot.grouping.incidents.map(\.json),
-                "gapsSetAside": snapshot.grouping.setAsideJSON,
-                "stableModeProposals": snapshot.proposals.map(\.json)]
-        // Audio control timings since reset: gather mean, worst main-thread apply.
-        for (key, value) in control { object[key] = value }
-        return object
-    }
-
-    /// 3.4.43: the sync runs every second while audio is captured, and each
-    /// write serialised up to 200 events and replaced the file with an fsync.
-    /// A reset request still writes at once.
-    static let minimumWriteInterval: TimeInterval = 5
-    private nonisolated(unsafe) static var lastWriteAt: TimeInterval = -.infinity
-
-    static func shouldWrite(now: TimeInterval, lastWrite: TimeInterval, resetRequested: Bool) -> Bool {
-        resetRequested || now - lastWrite >= minimumWriteInterval
-    }
-
-    /// Lets the caller skip collecting statistics nobody will write.
-    static var isWriteDue: Bool {
-        shouldWrite(now: ProcessInfo.processInfo.systemUptime, lastWrite: lastWriteAt,
-                    resetRequested: isResetRequested)
-    }
-
-    /// A reset request the next write will apply; callers reset their own
-    /// "since reset" numbers before collecting them.
-    static var isResetRequested: Bool {
-        UserDefaults.standard.double(forKey: resetRequestKey) > appliedResetRequest
-    }
-
-    static func write(captures: [String: [String: Any]], outputs: [String: [String: Any]],
-                      control: [String: Double] = [:]) {
-        let request = UserDefaults.standard.double(forKey: resetRequestKey)
-        let resetRequested = request > appliedResetRequest
-        let now = ProcessInfo.processInfo.systemUptime
-        guard shouldWrite(now: now, lastWrite: lastWriteAt, resetRequested: resetRequested) else { return }
-        lastWriteAt = now
-        if resetRequested {
-            appliedResetRequest = request
-            AudioEventLog.shared.resetCounters()
-        }
-        let object = payload(captures: captures, outputs: outputs, control: control)
-        // 7.28 (audio review P1-1): serialized on the writer queue, not on
-        // main inside the audio control apply.
-        writer.async {
-            guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
-            let directory = AOMSupportDirectory.folder("Diagnostics")
-            do {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                    attributes: [.posixPermissions: 0o700])
-                try data.write(to: directory.appendingPathComponent("audio-health.json"), options: .atomic)
-            } catch { /* Optional diagnostics must never interrupt playback. */ }
-        }
-    }
-}
-
 /// What the event log records (3.3.3, A03). New kinds go at the end: the raw
 /// values are what the realtime rings carry.
 enum AudioEventKind: UInt64, CaseIterable {
@@ -265,8 +182,6 @@ final class AudioEventLog {
     static let shared = AudioEventLog()
     static let capacity = 200
     static let pollInterval: TimeInterval = 0.25
-    /// The opt-in that writes audio-health.json (docs/airplay-crackle-3.3.2.md).
-    static let diagnosticsKey = AOMDefaultsKey.audioDiagnostics
 
     struct Event: Equatable {
         var time: Date
@@ -351,9 +266,6 @@ final class AudioEventLog {
     private var lost: UInt64 = 0
     /// 7.38 (HomePod report, phases 1–2): incidents and proposals.
     private var ledger = AudioIncidentLedger()
-    /// 7.41: told, under the lock, when a direct gap, an overload or a
-    /// proposal arrives (`AudioIncidentHistory` only schedules a write).
-    private var incidentObserver: (() -> Void)?
     private let polls: Bool
     private let queue = DispatchQueue(label: "com.kyw.aom.audio.events", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -373,12 +285,6 @@ final class AudioEventLog {
                 detail: String = "", at time: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
         append(Event(time: time, kind: kind, source: source, value: value, detail: detail, receiver: receiver, session: session))
-    }
-
-    /// 7.41: `handler` runs under the log's lock, so it must only schedule work.
-    func observeIncidents(_ handler: @escaping () -> Void) {
-        lock.lock(); defer { lock.unlock() }
-        incidentObserver = handler
     }
 
     /// 7.38 (HomePod report, phase 2): what each AirPlay session's chain
@@ -507,8 +413,6 @@ final class AudioEventLog {
             store(Event(time: proposal.time, kind: .stableModeProposal, source: "advisor", detail: proposal.detail,
                         receiver: proposal.receiver))
         }
-        // 7.41: the history keeps what the ledger forgets after two hours.
-        if event.kind == .gapContext || event.kind == .overload || !proposals.isEmpty { incidentObserver?() }
     }
 
     /// Under the lock.

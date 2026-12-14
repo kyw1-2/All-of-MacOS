@@ -137,7 +137,7 @@
   - **Menu Bar Weather**: Open-Meteo weather in `°C` / `°F` with multi-city switching, 8-hour & 7-day forecast card, figure-space width stabilization, and optional **Inside AOM's icon** combined view.
 - **Per-App Audio (`⌘6`, macOS 14.2+)**:
   - Core Audio process taps with **0–400% Volume Overdrive**, per-app Mute & Stereo Balance, Magic Boost dynamics, **10-band Headphone Equalizer** with **AutoEQ** import, **Audio Unit v2** plugin hosting, and per-app output routing.
-  - **HomePod / AirPlay Diagnostics**: Direct AirPlay stream continuity, page residency guard (`AOMAudioWireCode`), **"I Just Heard a Glitch"** 20-second diagnostic capture, and `Check HomePod Audio` advisor.
+  - **HomePod / AirPlay Streaming**: Direct AirPlay stream continuity and the page residency guard (`AOMAudioWireCode`).
 
 | Menu Bar Layout & Hider | Per-App Audio & Equalizer |
 | :---: | :---: |

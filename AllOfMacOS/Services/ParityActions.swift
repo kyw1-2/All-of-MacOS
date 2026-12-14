@@ -747,7 +747,7 @@ enum ParityActions {
         .activateWindowByTitle, .minimizeAppWindows, .gatherWindowsToPointerDisplay, .tileFrontWindowsSideBySide,
         .switchInputSource, .setSoundInput, .toggleDisplayMirroring, .setDisplayInputSource, .toggleXDRBrightness, .ejectAllDisks, .toggleDockAutoHide,
         .bluetoothDevice, .setWiFiPower, .setBluetoothPower, .setAirplaneMode, .dismissNotifications, .showEmojiPicker,
-        .showMenuBarStrip, .markAudioGlitch,
+        .showMenuBarStrip,
         .recognizeScreenText, .sendMIDI, .sendOSC, .pickScreenColor, .hapticFeedback, .postDistributedNotification,
         .restartRecording, .runScene, .convertKeyboardLayout]
 
@@ -978,9 +978,6 @@ enum ParityActions {
             }
         case .showMenuBarStrip:
             MenuBarStripController.shared.toggle()
-            completion(true)
-        case .markAudioGlitch:
-            AudioGlitchMarker.mark()
             completion(true)
         case .dismissNotifications:
             NotificationDismisser.dismissAllInBackground { closed in

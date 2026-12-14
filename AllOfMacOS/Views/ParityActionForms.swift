@@ -94,8 +94,6 @@ struct ParityActionForm: View {
             note("Presses Close on each notification in Notification Center through Accessibility.")
         case .showMenuBarStrip:
             note("Opens on the display under the pointer. Needs Accessibility to read other apps' menu bar items; nothing is moved.")
-        case .markAudioGlitch:
-            note("Playback isn't touched. The record goes to Application Support/AllOfMacOS/Diagnostics/audio-marks.")
         case .bluetoothDevice:
             bluetoothForm
         case .showEmojiPicker:

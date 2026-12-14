@@ -318,8 +318,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 TextRecognitionEngine.prewarm()
                 ScreenCaptureService.shared.prewarm()
                 AOMSystemSound.prewarm()
-                // 7.41: the HomePod history (and a run that ended while streaming).
-                if !PresetManager.isRunningTests && !PresetManager.isUIPreview { AudioIncidentHistory.shared.start() }
                 ShortcutConflicts.resolveIfNeeded()
                 DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
                 TextCaptureHUDController.shared.prewarm()
@@ -606,9 +604,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview { InputRemapService.shared.removeOwnedMappingsNow() }
         MainActor.assumeIsolated {
             if #available(macOS 14.2, *) { AppAudioEngine.shared.stopAll() }
-            // 7.41: a quit is clean; only a run that ends otherwise while it
-            // streams to a HomePod is recorded as one at the next launch.
-            AudioIncidentHistory.shared.closeCleanly()
             _ = AudioOutputRestore.restoreIfNeeded(reason: "quit")
             AudioOutputRestore.rememberLocalDefault()
             WindowPinningService.shared.unpinAll()
@@ -807,12 +802,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let audio = entry("App Audio Engine", "speaker.wave.2", #selector(toggleAppAudio))
             audio.state = AppAudioEngine.shared.isEnabled ? .on : .off
             menu.addItem(audio)
-            // 7.6 (Codex M12): only while App Audio is processing.
-            if AppAudioEngine.shared.isEnabled {
-                let mark = entry("I Just Heard a Glitch", "waveform.badge.exclamationmark", #selector(markAudioGlitch))
-                mark.toolTip = "Saves what AOM saw 10 seconds before and after (Diagnostics/audio-marks); playback isn't touched"
-                menu.addItem(mark)
-            }
         }
         let enabled = MainActor.assumeIsolated { appState?.globalEnabled ?? true }
         let engine = entry("Automation", "bolt", #selector(toggleEnabled))
@@ -962,10 +951,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if #available(macOS 14.2, *) {
             AppAudioEngine.shared.isEnabled.toggle()
         }
-    }
-
-    @objc private func markAudioGlitch() {
-        MainActor.assumeIsolated { AudioGlitchMarker.mark() }
     }
 
     @objc private func showMenuBarStrip() {

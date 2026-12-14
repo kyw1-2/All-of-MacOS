@@ -40,7 +40,6 @@ enum PreferenceResetRegistry {
             ("AOMMCPTools", "\(consent) (AI tool access)"),
             ("AOMIntelligentClipboardEnabled", "\(consent) (reads clipboard content)"),
             ("AOMIntelligentClipboardReadsScreen", "\(consent) (reads the screen)"),
-            (AOMDefaultsKey.audioDiagnostics, "\(consent) (diagnostics opt-in)"),
             ("AOMAudioAirPlaySafetyReason", "\(runtime) (the last native AirPlay fallback explanation; no reset should re-enable supplemental HAL processing)"),
             // How much history stays: a default would delete older items or
             // record apps the user excluded.
@@ -79,7 +78,6 @@ enum PreferenceResetRegistry {
             // holds these spellings to `CaptureSettings.machineSpecificKeys`.
             ("AOMCaptureLastArea", "\(runtime) (the last capture area)"),
             ("AOMCaptureLastAreaDisplayID", "\(runtime) (the last capture area)"),
-            (AudioDiagnostics.resetRequestKey, "a one-off request, not a preference"),
             ("AOMLastSeenVersion", once), ("AOMSpaceShortcutHintShown", once),
             ("AOMHasSeenTutorial", "\(once) (Settings › Data › Onboarding Tour shows it again)"),
             ("AOMBackupPath", backupStore), ("AOMBackupsEnabled", backupStore), ("AOMMaxBackups", backupStore),

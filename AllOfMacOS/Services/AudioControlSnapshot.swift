@@ -79,7 +79,6 @@ struct AudioControlSnapshot: Sendable {
     var apps: [AudioAppIdentity]?
     var identityGeneration: UInt64 = 0
     var takenAt: TimeInterval = -.infinity
-    var gatherMS: Double = 0
 
     static let empty = AudioControlSnapshot()
 
@@ -113,7 +112,6 @@ struct AudioControlSnapshot: Sendable {
     static func gather(_ request: AudioControlGatherRequest) -> AudioControlSnapshot {
         let interval = AOMPerformance.begin("Audio.sync")
         defer { AOMPerformance.end("Audio.sync", interval) }
-        let start = mach_absolute_time()
         var snapshot = AudioControlSnapshot(sequence: request.sequence, announce: request.announce,
                                             identityGeneration: request.identityGeneration,
                                             takenAt: ProcessInfo.processInfo.systemUptime)
@@ -177,7 +175,6 @@ struct AudioControlSnapshot: Sendable {
             }
         }
         if includeIdentities { snapshot.apps = appIdentities() }
-        snapshot.gatherMS = AudioHostTime.milliseconds(from: start, to: mach_absolute_time())
         return snapshot
     }
 
@@ -252,46 +249,5 @@ struct AudioControlSyncGate: Equatable {
         guard sequence > applied else { return false }
         applied = sequence
         return true
-    }
-}
-
-/// Opt-in diagnostics: how long gathers take and the worst main-thread apply.
-struct AudioControlTimingStats: Equatable {
-    private(set) var gatherCount = 0
-    private(set) var gatherTotalMS: Double = 0
-    private(set) var applyMaxMS: Double = 0
-
-    var gatherMeanMS: Double { gatherCount == 0 ? 0 : gatherTotalMS / Double(gatherCount) }
-
-    mutating func recordGather(ms: Double) {
-        guard ms.isFinite, ms >= 0 else { return }
-        gatherCount += 1
-        gatherTotalMS += ms
-    }
-
-    mutating func recordApply(ms: Double) {
-        guard ms.isFinite, ms >= 0 else { return }
-        applyMaxMS = max(applyMaxMS, ms)
-    }
-
-    mutating func reset() { self = Self() }
-
-    /// Diagnostics JSON values, in milliseconds to 0.001 ms.
-    var json: [String: Double] {
-        ["controlGatherMeanMS": (gatherMeanMS * 1000).rounded() / 1000,
-         "controlApplyMaxMS": (applyMaxMS * 1000).rounded() / 1000]
-    }
-}
-
-enum AudioHostTime {
-    private static let timebase: mach_timebase_info_data_t = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return info
-    }()
-
-    static func milliseconds(from start: UInt64, to end: UInt64) -> Double {
-        guard end > start, timebase.denom != 0 else { return 0 }
-        return Double(end - start) * Double(timebase.numer) / Double(timebase.denom) / 1_000_000
     }
 }

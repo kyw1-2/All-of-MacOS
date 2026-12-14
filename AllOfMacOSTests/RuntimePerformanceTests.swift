@@ -94,13 +94,6 @@ final class RuntimePerformanceTests: XCTestCase {
         XCTAssertEqual(resolves, 3)
     }
 
-    func testAudioDiagnosticsWritesAreThrottledUnlessResetIsRequested() {
-        XCTAssertTrue(AudioDiagnostics.shouldWrite(now: 0, lastWrite: -.infinity, resetRequested: false))
-        XCTAssertFalse(AudioDiagnostics.shouldWrite(now: 4.9, lastWrite: 0, resetRequested: false))
-        XCTAssertTrue(AudioDiagnostics.shouldWrite(now: 4.9, lastWrite: 0, resetRequested: true))
-        XCTAssertTrue(AudioDiagnostics.shouldWrite(now: 5, lastWrite: 0, resetRequested: false))
-    }
-
     @available(macOS 14.2, *)
     func testOwnerResolutionTTLIsABackstopNotASweepCadence() {
         XCTAssertGreaterThanOrEqual(AppAudioEngine.ownerResolutionTTL, 30)

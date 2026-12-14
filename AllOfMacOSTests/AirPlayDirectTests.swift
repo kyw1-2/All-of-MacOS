@@ -178,32 +178,5 @@ final class AirPlayDirectTests: XCTestCase {
 
     // MARK: Diagnostics
 
-    func testDirectSessionDiagnosticsCarryItsCounters() {
-        let counters = AirPlayDirectCounters(
-            callbacks: 1_000, frames: 128_000, capturedFrames: 128_000, ioGaps: 2, ioGapFrames: 384, overloads: 1,
-            costTicks: 50_000_000, costCycles: 1_000, costMaxTicks: 200_000, secondsPerTick: 1e-9,
-            bufferFrames: 128, configuredIOFrames: 128, oversizedCycles: 0, sampleRate: 44_100, peak: 0.5, wired: true)
-        let stats = AirPlayDirectStream.diagnostics(statistics: counters.json, bundleID: "com.google.Chrome", tapRewrites: 3)
-        let payload = AudioDiagnostics.payload(captures: ["42": stats], outputs: [:], log: AudioEventLog())
-        guard let captures = payload["captures"] as? [String: [String: Any]], let entry = captures["42"] else {
-            return XCTFail("the direct session is missing from captures")
-        }
-        XCTAssertEqual(entry["direct"] as? Bool, true)
-        XCTAssertEqual(entry["airPlay"] as? Bool, true)
-        XCTAssertEqual(entry["bundleID"] as? String, "com.google.Chrome")
-        XCTAssertEqual(entry["tapRewrites"] as? Int, 3)
-        XCTAssertEqual(entry["callbacks"] as? UInt64, 1_000)
-        XCTAssertEqual(entry["frames"] as? UInt64, 128_000)
-        XCTAssertEqual(entry["ioGaps"] as? UInt64, 2)
-        XCTAssertEqual(entry["ioGapFrames"] as? UInt64, 384)
-        XCTAssertEqual(entry["overloads"] as? UInt64, 1)
-        XCTAssertEqual(entry["renderCostMeanMicros"] as? Double, 50)
-        XCTAssertEqual(entry["renderCostMaxMicros"] as? Double, 200)
-        XCTAssertEqual(entry["bufferFrames"] as? UInt64, 128)
-        XCTAssertEqual(entry["sampleRate"] as? Double, 44_100)
-        XCTAssertEqual(entry["peak"] as? Double, 0.5)
-        XCTAssertNotNil(try? JSONSerialization.data(withJSONObject: payload), "the payload must stay serialisable")
-        XCTAssertEqual(AirPlayDirectCounters().json["renderCostMeanMicros"] as? Double, 0, "no cycles yet")
-    }
 }
 

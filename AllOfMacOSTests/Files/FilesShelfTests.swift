@@ -220,25 +220,4 @@ final class AOM712Tests: XCTestCase {
 
     // MARK: HomePod advisor
 
-    func testRecentOverloadsAreReadFromTheirDetails() {
-        let now = Date()
-        let recent = AudioGlitchAdvisor.recent([
-            (now.addingTimeInterval(-60), "kAudioDeviceProcessorOverload · load 4.8 · memory warn · swap 7.2 GB · thermal nominal"),
-            (now.addingTimeInterval(-120), "kAudioDeviceProcessorOverload · load 15.0 · memory warn · swap 7.6 GB · thermal nominal"),
-            (now.addingTimeInterval(-300), "kAudioDeviceProcessorOverload · load 2.0 · memory normal · swap 1.0 GB · thermal nominal"),
-            (now.addingTimeInterval(-4000), "kAudioDeviceProcessorOverload · memory warn"),
-        ], now: now)
-        XCTAssertEqual(recent.overloads, 3)
-        XCTAssertEqual(recent.underMemoryPressure, 2)
-        XCTAssertEqual(recent.swapRange, 1.0...7.6)
-        XCTAssertTrue(recent.mostlyMemory)
-        let gb: UInt64 = 1 << 30
-        XCTAssertEqual(AudioGlitchAdvisor.runaway([("Google Chrome", 3 * gb), ("UlanziDeck", 2_600_000_000)], physical: 8 * gb)?.name, "UlanziDeck",
-                       "browsers are left out; a deck app at 2.6 GB is named")
-        XCTAssertNil(AudioGlitchAdvisor.runaway([("Notes", 300_000_000)], physical: 8 * gb))
-        XCTAssertTrue(AudioGlitchAdvisor.shouldNotify(stamps: [now, now.addingTimeInterval(-60), now.addingTimeInterval(-500)],
-                                                      now: now, underPressure: true, lastNotice: nil))
-        XCTAssertFalse(AudioGlitchAdvisor.shouldNotify(stamps: [now, now, now], now: now, underPressure: true, lastNotice: now.addingTimeInterval(-600)))
-        XCTAssertFalse(AudioGlitchAdvisor.shouldNotify(stamps: [now, now, now], now: now, underPressure: false, lastNotice: nil))
-    }
 }

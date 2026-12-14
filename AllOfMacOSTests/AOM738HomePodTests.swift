@@ -82,34 +82,6 @@ final class AOM738HomePodTests: XCTestCase {
         XCTAssertGreaterThan(incidents[2].start.timeIntervalSince(incidents[1].end), 300)
     }
 
-    func testOneStallReportedByTwoAppsOnOneReceiverIsOneOverload() {
-        let warn = "kAudioDeviceProcessorOverload · memory warn"
-        let overloads = [
-            AudioIncidents.Overload(time: at(10.000), source: "app:com.google.Chrome", receiver: "rx-homepod", detail: warn),
-            AudioIncidents.Overload(time: at(10.003), source: "app:com.apple.Music", receiver: "rx-homepod", detail: warn),
-            AudioIncidents.Overload(time: at(10.001), source: "app:com.spotify.client", receiver: "rx-kitchen", detail: warn),
-            AudioIncidents.Overload(time: at(10.500), source: "app:com.google.Chrome", receiver: "rx-homepod", detail: warn)]
-        let merged = AudioIncidents.mergeOverloads(overloads)
-        XCTAssertEqual(merged.count, 3, "two apps' reports of one stall are one; another receiver's is its own")
-        XCTAssertEqual(merged.first(where: { $0.receiver == "rx-homepod" })?.sources.sorted(),
-                       ["app:com.apple.Music", "app:com.google.Chrome"])
-        let incidents = AudioIncidents.group([gap(10.006, interval: 9_000, missing: 300)], overloads: overloads).incidents
-        XCTAssertEqual(incidents.first?.overloads.count, 2, "the stall at 10.000 once, and the one at 10.500")
-        // One stream's two reports 11 ms apart are two missed cycles (21:46:10 had two).
-        let twice = AudioIncidents.mergeOverloads([
-            AudioIncidents.Overload(time: at(20.401), source: "app:com.google.Chrome", receiver: "rx-homepod", detail: warn),
-            AudioIncidents.Overload(time: at(20.412), source: "app:com.google.Chrome", receiver: "rx-homepod", detail: warn)])
-        XCTAssertEqual(twice.count, 2)
-        // The burst notice counts a stall once too.
-        let chrome = (time: at(10.000), source: "app:com.google.Chrome")
-        XCTAssertTrue(AudioGlitchAdvisor.isSameStall(receiver: "rx-homepod", source: "app:com.apple.Music", now: at(10.003), last: chrome))
-        XCTAssertFalse(AudioGlitchAdvisor.isSameStall(receiver: "rx-homepod", source: "app:com.google.Chrome", now: at(10.011), last: chrome),
-                       "the same stream again: another missed cycle")
-        XCTAssertFalse(AudioGlitchAdvisor.isSameStall(receiver: "rx-homepod", source: "app:com.apple.Music", now: at(10.5), last: chrome))
-        XCTAssertFalse(AudioGlitchAdvisor.isSameStall(receiver: "", source: "app:com.apple.Music", now: at(10.003), last: chrome),
-                       "no receiver: never merged")
-    }
-
     func testSilenceNotPlayingRouteChangesAndClockResetsAreKeptApart() {
         let routes = [AudioIncidents.RouteChange(time: at(100), source: "app:com.apple.Music", receiver: "rx-kitchen",
                                                  kind: .outputStarted)]
@@ -175,34 +147,6 @@ final class AOM738HomePodTests: XCTestCase {
         XCTAssertEqual(AudioReceiverKey.make(uid: ""), "")
     }
 
-    func testAMarkNamesTheGapHeardAfterTheReceiversLatencyAndAReaction() {
-        let incidents = AudioIncidents.group(eveningGaps).incidents
-        let latency = ["rx-homepod": 2.0]
-        // Rendered at 21:20:53.857, heard about 2 s later, marked 3 s after that.
-        XCTAssertEqual(AudioMarkMatch.likelyHeard(incidents, markedAt: at(1_258.9), latency: latency).map(\.start), [at(1_253.857)])
-        XCTAssertTrue(AudioMarkMatch.likelyHeard(incidents, markedAt: at(1_252), latency: latency).isEmpty,
-                      "a gap can't follow the press that names it")
-        // Sixteen seconds on: past the reaction for a receiver 2 s behind, within it for one 7 s behind.
-        XCTAssertTrue(AudioMarkMatch.likelyHeard(incidents, markedAt: at(1_270.5), latency: latency).isEmpty)
-        XCTAssertEqual(AudioMarkMatch.likelyHeard(incidents, markedAt: at(1_270.5), latency: ["rx-homepod": 7]).count, 1)
-        // Each receiver's latency: as reported, or assumed for AirPlay.
-        XCTAssertEqual(AudioMarkMatch.latencies([["receiver": "rx-a", "airPlay": true, "latencySeconds": 1.8],
-                                                 ["receiver": "rx-b", "airPlay": true],
-                                                 ["bundleID": "com.apple.Music"]]),
-                       ["rx-a": 1.8, "rx-b": AudioMarkMatch.assumedAirPlayLatency])
-        // The mark's window reaches back by the latency; the summary with it.
-        XCTAssertFalse(AudioMarkMatch.inWindow(at(-11), mark: at(0), latency: 0))
-        XCTAssertTrue(AudioMarkMatch.inWindow(at(-11), mark: at(0), latency: 2))
-        XCTAssertFalse(AudioMarkMatch.inWindow(at(10.5), mark: at(0), latency: 2))
-    }
-
-    @MainActor
-    func testTheMarksSummaryReachesBackByTheLatency() {
-        let gap = AudioEventLog.Event(time: at(-11), kind: .cycleGap, source: "app:com.google.Chrome", value: 1_028)
-        XCTAssertEqual(AudioGlitchMarker.summarize([gap], around: at(0)).gaps, 0, "eleven seconds before: outside ±10 s")
-        XCTAssertEqual(AudioGlitchMarker.summarize([gap], around: at(0), latency: 2).gaps, 1, "heard two seconds later: inside")
-    }
-
     // MARK: Phase 2 — a stable-mode proposal, recorded only
 
     func testTwoIndependentIncidentsWithinThirtyMinutesProposeOnce() {
@@ -266,43 +210,4 @@ final class AOM738HomePodTests: XCTestCase {
         XCTAssertEqual(ledger.grouping.incidents.first?.gaps.first?.chain?.effects, ["master EQ"], "each gap keeps its chain")
     }
 
-    func testTheEventLogTurnsRingRecordsIntoIncidentsAndAProposal() throws {
-        var timebase = mach_timebase_info_data_t()
-        mach_timebase_info(&timebase)
-        let ticksPerSecond = 1e9 * Double(timebase.denom) / Double(timebase.numer)
-        let now = mach_absolute_time()
-        try XCTSkipIf(Double(now) < 10 * ticksPerSecond, "the host clock started under 10 s ago")
-        let log = AudioEventLog(polls: false)
-        let ring = AudioEventRing(capacity: 16)
-        let source = log.register(name: "app:com.google.Chrome", receiver: "rx-homepod", session: 7, sampleRate: 48_000, rings: [ring])
-        func push(secondsAgo: Double, missing: Int) {
-            let words = AudioGapContext(missingFrames: missing, intervalMicros: 24_000, cause: .lateEntry, inputFrames: 128,
-                                        frames: 128).packed
-            ring.push(.gapContext, value: words.value, extra: words.extra, host: now - UInt64(secondsAgo * ticksPerSecond))
-        }
-        push(secondsAgo: 6, missing: 1_028)
-        push(secondsAgo: 5.6, missing: 256)
-        push(secondsAgo: 0.6, missing: 504)
-        log.record(.overload, source: "app:com.google.Chrome", receiver: "rx-homepod", session: 7,
-                   detail: "kAudioDeviceProcessorOverload · memory warn", at: Date().addingTimeInterval(-6.01))
-        log.poll()
-        let snapshot = log.snapshot()
-        XCTAssertEqual(snapshot.grouping.incidents.count, 2)
-        XCTAssertEqual(snapshot.grouping.incidents.first?.sessions, [7])
-        XCTAssertEqual(snapshot.grouping.incidents.first?.overloads.count, 1)
-        XCTAssertEqual(snapshot.proposals.count, 1)
-        XCTAssertEqual(snapshot.proposals.first?.receiver, "rx-homepod")
-        let context = try XCTUnwrap(snapshot.events.first(where: { $0.kind == .gapContext }))
-        XCTAssertEqual(context.receiver, "rx-homepod")
-        XCTAssertEqual(context.json["session"] as? UInt64, 7)
-        XCTAssertEqual(context.json["missingFrames"] as? Int, 1_028)
-        XCTAssertTrue(context.detail.contains("input 128 of 128 frames"))
-        XCTAssertTrue(snapshot.events.contains { $0.kind == .stableModeProposal && $0.detail.hasSuffix("(recorded only)") })
-        let payload = AudioDiagnostics.payload(captures: [:], outputs: [:], log: log)
-        XCTAssertEqual((payload["incidents"] as? [[String: Any]])?.count, 2)
-        XCTAssertEqual((payload["stableModeProposals"] as? [[String: Any]])?.count, 1)
-        XCTAssertNotNil(payload["gapsSetAside"] as? [String: Int])
-        XCTAssertNotNil(try? JSONSerialization.data(withJSONObject: payload), "audio-health.json stays serialisable")
-        log.unregister(source)
-    }
 }

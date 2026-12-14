@@ -8,7 +8,6 @@ public enum AOMDefaultsKey {
     public static let hudEnabled = "AOMHUDEnabled"
     public static let audioMasterBoost = "AOMAudioMasterBoostEnabled"
     public static let audioEQEnabled = "AOMAudioEQEnabled"
-    public static let audioDiagnostics = "AOMAudioDiagnostics"
 
     public static func audioMute(_ bundleID: String) -> String { "AOMAudioMute_\(bundleID)" }
     public static func audioGain(_ bundleID: String) -> String { "AOMAudioGain_\(bundleID)" }

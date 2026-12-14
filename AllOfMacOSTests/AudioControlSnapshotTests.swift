@@ -122,40 +122,4 @@ final class AudioControlSnapshotTests: XCTestCase {
 
     // MARK: Diagnostics timings
 
-    func testTimingStatsReportGatherMeanAndApplyMaxSinceReset() {
-        var stats = AudioControlTimingStats()
-        XCTAssertEqual(stats.json, ["controlGatherMeanMS": 0, "controlApplyMaxMS": 0])
-        stats.recordGather(ms: 4)
-        stats.recordGather(ms: 8)
-        stats.recordGather(ms: .nan)
-        stats.recordApply(ms: 0.4)
-        stats.recordApply(ms: 1.23456)
-        stats.recordApply(ms: 0.2)
-        stats.recordApply(ms: -1)
-        XCTAssertEqual(stats.gatherCount, 2)
-        XCTAssertEqual(stats.json["controlGatherMeanMS"], 6)
-        XCTAssertEqual(stats.json["controlApplyMaxMS"], 1.235)
-        stats.reset()
-        XCTAssertEqual(stats, AudioControlTimingStats())
-    }
-
-    func testHostTimeConversionIsMonotonicAndNeverNegative() {
-        let start = mach_absolute_time()
-        let end = start + 10_000_000
-        let ms = AudioHostTime.milliseconds(from: start, to: end)
-        XCTAssertGreaterThan(ms, 0)
-        XCTAssertEqual(AudioHostTime.milliseconds(from: end, to: start), 0)
-        XCTAssertLessThan(AudioHostTime.milliseconds(from: start, to: start + 1_000), ms)
-    }
-
-    func testDiagnosticsPayloadCarriesControlTimings() {
-        let log = AudioEventLog()
-        let payload = AudioDiagnostics.payload(captures: [:], outputs: [:],
-                                               control: ["controlGatherMeanMS": 3.5, "controlApplyMaxMS": 0.8], log: log)
-        XCTAssertEqual(payload["controlGatherMeanMS"] as? Double, 3.5)
-        XCTAssertEqual(payload["controlApplyMaxMS"] as? Double, 0.8)
-        XCTAssertNotNil(payload["sinceReset"], "the existing keys are unchanged")
-        XCTAssertNil(AudioDiagnostics.payload(captures: [:], outputs: [:], log: log)["controlApplyMaxMS"],
-                     "the keys appear only when the engine supplies them")
-    }
 }

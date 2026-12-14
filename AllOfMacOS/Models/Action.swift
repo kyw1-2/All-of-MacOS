@@ -328,7 +328,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case showEmojiPicker = "Show Emoji & Symbols"
     // 7.6 (Codex M08, M12)
     case showMenuBarStrip = "Show Menu Bar Strip"
-    case markAudioGlitch = "Mark Audio Glitch"
     // Utility
     case recognizeScreenText = "Find Text on Screen (OCR)"
     case sendMIDI = "Send MIDI Message"

@@ -460,8 +460,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     }
 
     deinit {
-        // 7.41: a stream that never reached stop() still leaves the marker.
-        if procID != nil { AudioIncidentHistory.shared.streamStopped(session: session) }
         releaseBuffers()
     }
 
@@ -478,9 +476,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         let status = AudioDeviceStart(aggregateID, procID)
         if status == noErr {
             napGuard.acquire()
-            // 7.41: marked as streaming until stop(); a run that ends before
-            // that is found at the next launch (AudioIncidentHistory).
-            AudioIncidentHistory.shared.streamStarted(session: session, receiver: receiverKey)
         }
         return status
     }
@@ -497,7 +492,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         AudioDeviceDestroyIOProcID(aggregateID, procID)
         self.procID = nil
         napGuard.release()
-        AudioIncidentHistory.shared.streamStopped(session: session)
         for (address, block) in listeners {
             var address = address
             AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, block)
@@ -539,8 +533,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             self.overloads.add()
             let detail = AudioSystemLoad.overloadDetail()
             AudioEventLog.shared.record(.overload, source: name, receiver: receiver, session: session, detail: detail)
-            // 7.12: a burst while memory is short gets one notice an hour.
-            AudioGlitchAdvisor.noteOverload(detail: detail, receiver: receiver, source: name)
         }
         if AudioObjectAddPropertyListenerBlock(aggregateID, &overload, queue, block) == noErr {
             listeners.append((overload, block))
@@ -826,14 +818,4 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         }
     }
 
-    /// Engine diagnostics for a direct session (the stream's counters plus
-    /// the session's identity).
-    static func diagnostics(statistics: [String: Any], bundleID: String, tapRewrites: Int) -> [String: Any] {
-        var stats = statistics
-        stats["direct"] = true
-        stats["bundleID"] = bundleID
-        stats["airPlay"] = true
-        stats["tapRewrites"] = tapRewrites
-        return stats
-    }
 }

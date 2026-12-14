@@ -212,7 +212,6 @@ final class AppAudioEngine {
     private var syncGate = AudioControlSyncGate()
     private var pendingAnnounce = false
     var pendingPlaybackRefresh = false
-    private var controlTimings = AudioControlTimingStats()
     private let controlQueue = DispatchQueue(label: "com.kyw.allofmacos.audio.control", qos: .userInitiated)
     private var timer: Timer?
     private var lastSyncAt: TimeInterval = 0
@@ -470,10 +469,7 @@ final class AppAudioEngine {
 
     private func applyMeasured(_ snapshot: AudioControlSnapshot) {
         let interval = AOMPerformance.begin("Audio.apply")
-        let start = mach_absolute_time()
         apply(snapshot)
-        controlTimings.recordApply(ms: AudioHostTime.milliseconds(from: start, to: mach_absolute_time()))
-        controlTimings.recordGather(ms: snapshot.gatherMS)
         AOMPerformance.end("Audio.apply", interval)
     }
 
@@ -498,23 +494,6 @@ final class AppAudioEngine {
             if facts != publishedRouteFacts {
                 publishedRouteFacts = facts
                 AudioEventLog.shared.setRouteFacts(facts)
-            }
-            if UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioDiagnostics), AudioDiagnostics.isWriteDue {
-                if AudioDiagnostics.isResetRequested { controlTimings.reset() }
-                let capture = Dictionary(uniqueKeysWithValues: sessions.values.compactMap { session -> (String, [String: Any])? in
-                    if let stream = session.stream {
-                        return (String(session.pid), AirPlayDirectStream.diagnostics(
-                            statistics: stream.statistics, bundleID: session.bundleID, tapRewrites: session.tapRewrites))
-                    }
-                    guard let transport = session.transport else { return nil }
-                    var stats = transport.statistics
-                    stats["bundleID"] = session.bundleID
-                    stats["airPlay"] = session.isAirPlay
-                    stats["tapRewrites"] = session.tapRewrites
-                    return (String(session.pid), stats)
-                })
-                let outputs = MainActor.assumeIsolated { SharedOutputRenderer.shared.airPlayStatistics }
-                AudioDiagnostics.write(captures: capture, outputs: outputs, control: controlTimings.json)
             }
             // While App Audio is off, a playback refresh the mixer asked for
             // only notifies when it changed something; otherwise the reload

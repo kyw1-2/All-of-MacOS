@@ -245,9 +245,6 @@ enum WhatsNew {
         Item(version: "7.41.0", symbol: "arrow.clockwise", title: "Read Icons Again Where It Is Asked For",
              detail: "Every Menu Bar pane offers the retry beside “scan incomplete”, and help buttons click across their whole square.",
              note: "Improved"),
-        Item(version: "7.41.0", symbol: "hifispeaker", title: "A HomePod History That Lasts",
-             detail: "Dropouts, missed deadlines and a run that ended while streaming are kept for 14 days; ⌘K › Check HomePod Audio sums them up.",
-             module: .audio, note: "New"),
         // 7.40.2
         Item(version: "7.40.2", symbol: "globe", title: "Input Sources Hold After the Launcher",
              detail: "An app opened from the launcher types in its own input source again, even when it was already in front, and letting go of ⌘ no longer stops the switch.",
