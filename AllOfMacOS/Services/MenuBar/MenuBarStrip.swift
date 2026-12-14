@@ -26,6 +26,14 @@ enum MenuBarStripPolicy {
     static func axRect(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
+
+    static func displays() -> [Display] {
+        let primary = NSScreen.screens.first?.frame.height ?? 0
+        return NSScreen.screens.map { screen in
+            Display(frame: axRect(screen.frame, primaryHeight: primary),
+                    notch: GestureHUD.notchRect(screen).map { axRect($0, primaryHeight: primary) })
+        }
+    }
 }
 
 final class MenuBarStripPanel: NSPanel {
