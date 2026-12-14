@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// Isolated UI previews (3.3.3 integration): `--aom-preview-scroll-fraction

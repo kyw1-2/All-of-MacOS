@@ -884,7 +884,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         guard !recordings.isEmpty else { return }
         let alert = NSAlert()
         alert.messageText = "Recover interrupted recordings?"
-        alert.informativeText = "AOM found \(recordings.count) interrupted recording(s). Recover the saved video fragments, keep them for later, or discard them. The last few seconds may be unavailable."
+        alert.informativeText = "AOM found \(recordings.count) interrupted recording(s). Recover the saved video fragments, keep them for later, or move them to the Trash. The last few seconds may be unavailable."
         alert.addButton(withTitle: "Recover"); alert.addButton(withTitle: "Later"); alert.addButton(withTitle: "Discard")
         let response = alert.runModal()
         if response == .alertThirdButtonReturn {
