@@ -1,3 +1,14 @@
+## [7.57.0] - 2026-12-14 — One family of colours, the app compiled once for the tests
+
+- Colours: every tool's colour now has the same lightness and strength in each appearance (OKLCH), so no mark shouts over its neighbours. On the sidebar they keep 3.2–3.6:1 in Light and 4.6–5.0:1 in Dark (7.56's Clipboard orange was 2.0:1 in Light; Automation, Workspace and Activity were under 3:1 in Dark), 5.6:1 and 8.2:1 with Increase Contrast. None is a status colour any more: Clipboard was the warning orange itself, Folder Rules sat by the success green and Audio by the danger red. The tools are orchid, coral, gold, blue, emerald, rose, periwinkle, cyan, fuchsia and teal; Menu Bar lavender and Activity slate stay quieter.
+- Menu bar panel: never wider than its screen less 8 pt a side, so it never starts left of the screen; with no screen to measure it is centred under its icon.
+- Build: the app is a library and the executable one line that starts it. As an executable target, every test build compiled the whole app twice — the executable and a testable copy — and every edit to an app file rebuilt both. The release compiler cache follows the new layout.
+- Build: the release optimiser spent 8.7 s of the app's serial optimisation time on the 30-line function that installs the app's hooks once at launch; it is no longer optimised.
+- Code: the Folder Rules queue's values (approvals, requests, activity, memory, a pass's input) are checked Sendable instead of unchecked; six unused lines are gone; two more test classes share the source reader.
+- Lines: measured in docs/design-7.57.md. 217,779 lines of code; clones are 1.7–3.9 % and mostly tables, and 6 of Periphery's 172 unused findings were dead. Cutting much more means removing features.
+- Tests: AOM757Tests resolves the colours as macOS draws them (contrast on the sidebar, one lightness, neighbours apart, no status colour) and checks the panel's width on a narrow screen. It caught the first Dark coral sitting 0.044 from macOS 26's darker orange.
+- Source: the integrated audit of 7.55.0 (2026-12-14): F01 Sendable, F05 panel width, F07 `try!` and `fatalError` (all constant patterns or unused `init(coder:)`, none reached by input).
+
 ## [7.56.0] - 2026-12-14 — Closing panels let go at once, scroll bars follow your setting, the panel under its icon
 
 - Floating windows close at once: a closing panel is ordered out and macOS fades it as a utility window, so the click or key right after closing reaches the window behind. 7.55 faded it over 0.12 s while it still took clicks and keys. Work that waits for the window to be gone runs after the fade and skips a window shown again. The automation conflict palette, which 7.55 listed but only faded in, now leaves the same way.
