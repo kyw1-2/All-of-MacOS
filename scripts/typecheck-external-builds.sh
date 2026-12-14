@@ -12,10 +12,19 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 target="$(uname -m)-apple-macosx14.0"
 
+# 7.56: the five source sets are independent, so they run side by side
+# (33 s one after another on a three-core runner). Each writes its own log,
+# printed in order, and any failure fails the script after all have finished.
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+pids=()
+names=()
 check() {
     local name="$1"; shift
-    echo "type-check: $name"
-    xcrun swiftc -typecheck -target "$target" -sdk "$sdk" "$@"
+    local log="$logs/${#pids[@]}.log"
+    xcrun swiftc -typecheck -target "$target" -sdk "$sdk" "$@" > "$log" 2>&1 &
+    pids+=("$!")
+    names+=("$name")
 }
 
 check "XPC script runner" -swift-version 5 \
@@ -41,4 +50,15 @@ check "annotation thumbnail extension" -parse-as-library -application-extension 
 check "annotation share extension" -parse-as-library -application-extension -module-name AOMAnnotationShare \
     "$root/Extensions/AnnotationShare/ShareViewController.swift" \
     "$root/AOMCore/Services/AOMSharedImageStaging.swift"
+failed=0
+for i in "${!pids[@]}"; do
+    if wait "${pids[$i]}"; then
+        echo "type-check: ${names[$i]}"
+    else
+        echo "type-check FAILED: ${names[$i]}"
+        failed=1
+    fi
+    cat "$logs/$i.log"
+done
+[ "$failed" -eq 0 ] || exit 1
 echo "type-check: all helper and extension source sets compile"
