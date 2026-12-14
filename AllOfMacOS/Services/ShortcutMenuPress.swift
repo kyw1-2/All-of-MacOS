@@ -119,21 +119,27 @@ enum ShortcutMenuPress {
         guard let bar = element(attribute(app, kAXMenuBarAttribute)) else { return false }
         AXUIElementSetMessagingTimeout(bar, 0.08)
         var remaining = 120
+        // 7.63: one batched request per menu node, as the reference apps read
+        // menus and AOM's palette menu index already does; it was three or four
+        // round trips on the key's way to the app.
+        let names = ["AXMenuItemCmdChar", "AXMenuItemCmdModifiers", kAXEnabledAttribute, kAXChildrenAttribute] as CFArray
         func walk(_ node: AXUIElement, depth: Int) -> Bool {
             guard depth <= 4, remaining > 0, ProcessInfo.processInfo.systemUptime < deadline else { return false }
             remaining -= 1
             AXUIElementSetMessagingTimeout(node, 0.08)
-            if matches(cmdChar: attribute(node, "AXMenuItemCmdChar") as? String,
-                       cmdModifiers: (attribute(node, "AXMenuItemCmdModifiers") as? NSNumber)?.intValue,
+            var values: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(node, names, [], &values) == .success,
+                  let list = values as? [AnyObject], list.count == 4 else { return false }
+            if matches(cmdChar: list[0] as? String, cmdModifiers: (list[1] as? NSNumber)?.intValue,
                        character: character, modifiers: modifiers),
-               (attribute(node, kAXEnabledAttribute) as? Bool) == true,
+               (list[2] as? Bool) == true,
                NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier, canPress() {
                 let pressed = AXUIElementPerformAction(node, kAXPressAction as CFString) == .success
                 if pressed { MenuItemCache.shared.store(node, for: cacheKey, now: ProcessInfo.processInfo.systemUptime) }
                 return pressed
             }
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            for child in attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            for child in list[3] as? [AXUIElement] ?? [] {
                 if walk(child, depth: depth + 1) { return true }
                 if remaining <= 0 || ProcessInfo.processInfo.systemUptime >= deadline { break }
             }

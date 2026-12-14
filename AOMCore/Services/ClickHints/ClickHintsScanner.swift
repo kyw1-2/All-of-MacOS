@@ -92,11 +92,17 @@ public final class ClickHintsLiveReader: ClickHintsTreeReader {
 
     // MARK: Values
 
+    /// 7.63: the first `maxChildren` values as a range (the reference
+    /// click-hint apps read children this way), so the app sends only those:
+    /// a container of 50,000 children could not answer within the request's
+    /// limit and lost every hint in it.
     private func elements(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
         guard deadline.allow(element) else { return nil }
         requests += 1
-        guard let value = AOMAX.attribute(element, attribute), CFGetTypeID(value) == CFArrayGetTypeID() else { return nil }
-        return (value as? [AnyObject])?.compactMap { AOMAX.cast($0) }
+        var values: CFArray?
+        guard AXUIElementCopyAttributeValues(element, attribute as CFString, 0, maxChildren, &values) == .success,
+              let list = values as? [AnyObject] else { return nil }
+        return list.compactMap { AOMAX.cast($0) }
     }
 
     private func single(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {

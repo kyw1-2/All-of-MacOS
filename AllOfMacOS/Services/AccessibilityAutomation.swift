@@ -27,21 +27,18 @@ enum AccessibilityAutomation {
             var offset = 0
             var found: AXUIElement?
             let deadline = ProcessInfo.processInfo.systemUptime + 5
-            func string(_ element: AXUIElement, _ key: CFString) -> String {
-                var value: CFTypeRef?; AXUIElementCopyAttributeValue(element, key, &value)
-                return value as? String ?? ""
-            }
+            // 7.63: one batched request per element, as click hints and the
+            // reference window and click-hint apps read; it was four round trips.
+            let names = [kAXTitleAttribute, kAXIdentifierAttribute, kAXRoleAttribute, kAXChildrenAttribute] as CFArray
             while offset < queue.count, offset < 2_000, ProcessInfo.processInfo.systemUptime < deadline {
                 let (element, depth) = queue[offset]; offset += 1
-                if selector.matches(title: string(element, kAXTitleAttribute as CFString),
-                                    identifier: string(element, kAXIdentifierAttribute as CFString),
-                                    role: string(element, kAXRoleAttribute as CFString)) { found = element; break }
-                guard depth < 12 else { continue }
-                var children: CFTypeRef?
-                if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
-                   let elements = children as? [AXUIElement] {
-                    queue.append(contentsOf: elements.prefix(max(0, 2_000 - queue.count)).map { ($0, depth + 1) })
-                }
+                var values: CFArray?
+                guard AXUIElementCopyMultipleAttributeValues(element, names, [], &values) == .success,
+                      let list = values as? [AnyObject], list.count == 4 else { continue }
+                if selector.matches(title: list[0] as? String ?? "", identifier: list[1] as? String ?? "",
+                                    role: list[2] as? String ?? "") { found = element; break }
+                guard depth < 12, let elements = list[3] as? [AXUIElement] else { continue }
+                queue.append(contentsOf: elements.prefix(max(0, 2_000 - queue.count)).map { ($0, depth + 1) })
             }
             DispatchQueue.main.async {
                 guard !isCancelled(), !target.isTerminated, let found else { completion(false); return }
