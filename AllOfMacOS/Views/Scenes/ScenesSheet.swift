@@ -16,7 +16,7 @@ struct ScenesSheet: View {
         VStack(spacing: 0) {
             SnapSheetHeader(title: "Scenes") { dismiss() }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                AOMEditorNote("A scene opens your apps, waits for their windows, arranges them with a saved layout, then sets the sound output, appearance, Keep Awake and Focus, and quits the apps you name — in that order. Each step says what it did; nothing that is already so is done twice.")
+                AOMEditorNote("A scene opens your apps, waits for their windows, arranges them with a saved layout, then sets the sound output, appearance and Keep Awake, and quits the apps you name — in that order. Each step says what it did; nothing that is already so is done twice.")
                 if let problem = store.problem {
                     AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }

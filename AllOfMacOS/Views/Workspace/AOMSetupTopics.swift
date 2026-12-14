@@ -53,8 +53,8 @@ extension AOMSetupRoute {
             return GuideCopy(goal: "전에 복사한 내용 다시 찾기",
                              nextStep: "클립보드 기록을 검색하세요. 원하는 항목을 선택하고 ‘Copy’를 누르면 다시 붙여넣을 수 있습니다.")
         case .focus:
-            return GuideCopy(goal: "집중 타이머 시작하기",
-                             nextStep: "집중할 시간을 정하고 ‘Start Focus’를 누르세요. 남은 시간이 표시됩니다.")
+            return GuideCopy(goal: "쉬고 있는 앱 끝내기",
+                             nextStep: "‘Idle Apps’에 앱을 추가하고 숨기거나 끝낼 때를 고르세요. 휴식 알림이 필요하면 켜세요.")
         case .automation:
             return GuideCopy(goal: "제스처나 단축키로 동작 실행하기",
                              nextStep: "트리거를 추가하고 사용할 제스처나 단축키를 선택하세요. 그 입력에 연결할 동작을 지정하세요.")
