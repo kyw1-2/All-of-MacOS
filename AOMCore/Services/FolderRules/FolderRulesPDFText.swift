@@ -52,6 +52,10 @@ public enum FolderRulePDFText {
     nonisolated(unsafe) private static var cache: [String: (content: FolderRulePDFContent, at: TimeInterval)] = [:]
     nonisolated(unsafe) private static var order: [String] = []
     nonisolated(unsafe) private static var cachedBytes = 0
+    /// 7.62 (Ghidra report U12): versions being read now. Another rule or
+    /// folder asking for one waits for that read instead of opening the PDF,
+    /// or recognizing the scan, a second time.
+    nonisolated(unsafe) private static var reading: [String: DispatchGroup] = [:]
     public static let cacheLimit = (entries: 64, bytes: 4 << 20, seconds: 600.0)
 
     public static func read(_ info: FolderRuleFileInfo, recognizesScans: Bool) -> FolderRulePDFContent {
@@ -61,10 +65,20 @@ public enum FolderRulePDFText {
         // 7.14 (Codex 7.13): expired pages go on every read, not only when evicted.
         evictExpired(now: now)
         if let cached = cache[key] { lock.unlock(); return cached.content }
+        if let running = reading[key] {
+            lock.unlock()
+            running.wait()
+            return read(info, recognizesScans: recognizesScans)
+        }
+        let flight = DispatchGroup()
+        flight.enter()
+        reading[key] = flight
+        defer { flight.leave() }
         let started = cacheGeneration
         lock.unlock()
         let content = readUncached(info.url, recognizesScans: recognizesScans)
         lock.lock()
+        reading[key] = nil
         // Folder Rules stopped while this page was read: it isn't kept.
         guard started == cacheGeneration else { lock.unlock(); return content }
         if let old = cache[key] { cachedBytes -= old.content.text.utf8.count; order.removeAll { $0 == key } }
