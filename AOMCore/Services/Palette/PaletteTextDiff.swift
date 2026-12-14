@@ -89,33 +89,10 @@ public enum PaletteTextDiff {
         let n = a.count, m = b.count
         if n == 0 || m == 0 { return a.map { .removed($0) } + b.map { .added($0) } }
         guard !shouldStop() else { return [] }
-        guard n <= 4_000_000 / m else {
-            // The standard library Myers pass itself is not interruptible. Never
-            // start it when superseded, or convert/publish its cancelled result.
-            return myers(a, b, shouldStop: shouldStop)
-        }
-        // Each distinct line gets a number once and the table compares
-        // numbers (a Dictionary keys lines by the same equality as ==), in one
-        // flat buffer instead of an array per row. Same script, row for row.
-        var numbers: [String: Int32] = [:]
-        numbers.reserveCapacity(n + m)
-        var x = [Int32](), y = [Int32]()
-        x.reserveCapacity(n)
-        y.reserveCapacity(m)
-        for line in a {
-            if let known = numbers[line] { x.append(known) } else {
-                let next = Int32(numbers.count)
-                numbers[line] = next
-                x.append(next)
-            }
-        }
-        for line in b {
-            if let known = numbers[line] { y.append(known) } else {
-                let next = Int32(numbers.count)
-                numbers[line] = next
-                y.append(next)
-            }
-        }
+        guard n <= 4_000_000 / m else { return myers(a, b, shouldStop: shouldStop) }
+        // The table compares line numbers in one flat buffer instead of an
+        // array per row. Same script, row for row.
+        let (x, y) = numbered(a, b)
         let width = m + 1
         var table = [Int32](repeating: 0, count: (n + 1) * width)
         for i in stride(from: n - 1, through: 0, by: -1) {
@@ -139,17 +116,52 @@ public enum PaletteTextDiff {
         return ops
     }
 
-    /// Swift's own Myers difference, for middles too big for the LCS table.
+    /// Each distinct line gets a number once, so the passes compare numbers
+    /// (a Dictionary keys lines by the same equality as ==).
+    private static func numbered(_ a: [String], _ b: [String]) -> (x: [Int32], y: [Int32]) {
+        var numbers: [String: Int32] = [:]
+        numbers.reserveCapacity(a.count + b.count)
+        func number(_ line: String) -> Int32 {
+            if let known = numbers[line] { return known }
+            let next = Int32(numbers.count)
+            numbers[line] = next
+            return next
+        }
+        return (a.map(number), b.map(number))
+    }
+
+    /// Myers' shortest edit script, O((N+M)·D), for middles too big for the
+    /// LCS table. 7.62 (Ghidra report N12): AOM's own, so a superseded
+    /// comparison stops between steps of edit distance; Swift's
+    /// `difference(from:)` ran to the end once started.
     private static func myers(_ a: [String], _ b: [String], shouldStop: () -> Bool) -> [LineChange] {
-        guard !shouldStop() else { return [] }
-        let difference = b.difference(from: a)
+        let (x, y) = numbered(a, b)
+        let n = x.count, m = y.count, offset = n + m + 1
+        var v = [Int32](repeating: 0, count: 2 * offset + 1)
+        // v[k] for k in -d-1...d+1 before each step d, to walk the path back.
+        var trace: [[Int32]] = []
+        search: for d in 0...(n + m) {
+            if d % 16 == 0, shouldStop() { return [] }
+            trace.append(Array(v[(offset - d - 1)...(offset + d + 1)]))
+            for k in stride(from: -d, through: d, by: 2) {
+                let down = k == -d || (k != d && v[offset + k - 1] < v[offset + k + 1])
+                var col = Int(down ? v[offset + k + 1] : v[offset + k - 1] + 1)
+                var row = col - k
+                while col < n, row < m, x[col] == y[row] { col += 1; row += 1 }
+                v[offset + k] = Int32(col)
+                if col >= n, row >= m { break search }
+            }
+        }
         guard !shouldStop() else { return [] }
         var removed = Set<Int>(), inserted = Set<Int>()
-        for change in difference {
-            switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, _, _): inserted.insert(offset)
-            }
+        var col = n, row = m
+        for d in stride(from: trace.count - 1, through: 1, by: -1) {
+            let saved = trace[d], k = col - row
+            let down = k == -d || (k != d && saved[k + d] < saved[k + d + 2])
+            let previous = down ? k + 1 : k - 1
+            col = Int(saved[previous + d + 1])
+            row = col - previous
+            if down { inserted.insert(row) } else { removed.insert(col) }
         }
         var ops: [LineChange] = []
         var i = 0, j = 0
@@ -196,7 +208,9 @@ public enum PaletteTextDiff {
 @MainActor
 public final class PaletteDiffJob {
     public static let shared = PaletteDiffJob()
-    /// Below this many UTF-8 bytes in all, comparing on the spot is quicker than a hop.
+    /// Below this many UTF-16 units in all, comparing on the spot is quicker
+    /// than a hop. 7.62 (Ghidra report U10): units, not UTF-8 bytes, so Korean
+    /// text is not sent off three times sooner than Latin text of one length.
     public static let inlineLimit = 64 * 1024
 
     private var request: (old: String, new: String)?
@@ -231,7 +245,7 @@ public final class PaletteDiffJob {
         request = (old, new)
         pendingReady = nil
         result = nil
-        if old.utf8.count + new.utf8.count <= Self.inlineLimit {
+        if old.utf16.count + new.utf16.count <= Self.inlineLimit {
             let changes = PaletteTextDiff.changes(old, new)
             result = changes
             running = false
