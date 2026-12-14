@@ -95,24 +95,22 @@ class PresetManager {
     }
     static let maxSafetySnapshots = 5
 
+    /// The preset backups in `directory`, newest first by creation date (each
+    /// date read once). 7.61 (Oracle function review E021): the list, the
+    /// prune and the launch fallback enumerated them three times over.
+    private static func backupFiles(in directory: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey, .fileSizeKey])
+            .filter(isPresetBackup)
+            .map { ($0, (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+            .map { $0.0 }
+    }
+
     /// Returns info about existing backups (date and file size), newest first.
     static func listBackups(in directory: URL = backupDirectory) -> [(date: Date, size: Int64, url: URL)] {
-        do {
-            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey, .fileSizeKey])
-                .filter(isPresetBackup)
-                .sorted { a, b in
-                    let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    return da > db
-                }
-            return files.compactMap { url in
-                let vals = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
-                let date = vals?.creationDate ?? .distantPast
-                let size = Int64(vals?.fileSize ?? 0)
-                return (date: date, size: size, url: url)
-            }
-        } catch {
-            return []
+        ((try? backupFiles(in: directory)) ?? []).map { url in
+            let vals = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
+            return (date: vals?.creationDate ?? .distantPast, size: Int64(vals?.fileSize ?? 0), url: url)
         }
     }
 
@@ -620,13 +618,7 @@ class PresetManager {
 
     private static func pruneOldBackups(in directory: URL = backupDirectory, protecting: URL? = nil) {
         do {
-            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey])
-                .filter(isPresetBackup)
-                .sorted { a, b in
-                    let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    return da > db // newest first
-                }
+            let files = try backupFiles(in: directory)
             let rolling = files.filter { !isSafetySnapshot($0) }
             let snapshots = files.filter(isSafetySnapshot)
             // Compared as resolved paths: /var and /private/var are one folder.
@@ -647,14 +639,7 @@ class PresetManager {
     /// a newer AOM, or damaged) hid every older one that would have loaded.
     static func loadLatestBackup(in directory: URL = backupDirectory) -> Preset? {
         do {
-            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey])
-                .filter(isPresetBackup)
-                .sorted { a, b in
-                    let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    return da > db
-                }
-            for file in files {
+            for file in try backupFiles(in: directory) {
                 guard let data = try? Data(contentsOf: file), let preset = try? PresetCodec.decode(data) else {
                     presetLog.notice("Backup could not be read, trying an older one: \(file.lastPathComponent, privacy: .public)")
                     continue
