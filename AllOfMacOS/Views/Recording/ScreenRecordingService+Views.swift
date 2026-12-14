@@ -57,6 +57,8 @@ struct ScreenRecordingBarView: View {
             Button { service.togglePause() } label: {
                 Image(systemName: service.isPaused ? "play.fill" : "pause.fill")
                     .font(AOMFont.body.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .aomAnimation(.quick, value: service.isPaused)
             }
             .buttonStyle(.plain)
             .help(service.isPaused ? "Resume Recording" : "Pause Recording")

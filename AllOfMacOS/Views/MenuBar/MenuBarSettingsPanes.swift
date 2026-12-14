@@ -699,7 +699,8 @@ struct MenuBarScriptsPane: View {
                        + "The first line it prints is the title; the lines after --- are the menu.") {
             AOMToggleRow("Run scripts in the menu bar", detail: "Each approved script in the folder becomes an item", symbol: "terminal",
                          isOn: Binding(get: { scripts.isEnabled }, set: { scripts.setEnabled($0) }))
-            AOMSettingRow("Folder", detail: problem ?? (MenuBarScripts.folder.path as NSString).abbreviatingWithTildeInPath, symbol: "folder") {
+            AOMSettingRow("Folder", detail: problem ?? (scripts.isEnabled && scripts.scripts.isEmpty ? "No scripts yet · " : "")
+                              + (MenuBarScripts.folder.path as NSString).abbreviatingWithTildeInPath, symbol: "folder") {
                 Button("New Example") {
                     do {
                         let example = try scripts.createExample()

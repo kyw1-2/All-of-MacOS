@@ -1019,9 +1019,12 @@ struct AOMMenuBarCraftPanel: View {
                 Button(action: sound.onToggleMute) {
                     // 7.41 (UI/UX review): the whole 24 pt square clicks, not
                     // only the glyph's pixels (a plain button took 13 × 10).
+                    // 7.61 (Control Center): the glyph swaps in place.
                     Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(AOMFont.callout.weight(.semibold))
                         .foregroundStyle(sound.muted ? AOMColor.warningText : AOMCraftColor.ink)
+                        .contentTransition(.symbolEffect(.replace))
+                        .aomAnimation(.quick, value: sound.muted)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
