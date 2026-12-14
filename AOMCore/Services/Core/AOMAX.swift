@@ -26,6 +26,27 @@ public enum AOMAX {
         return element
     }
 
+    /// 7.63: the focused text caret in global top-left coordinates, if the
+    /// app tells: an empty range at the insertion point, else the character
+    /// before it (some apps need one). The input source badge, the snippet
+    /// form and the recorder's typing marks read it; two copies before.
+    public static func caretRect(timeout: Float = 0.08) -> CGRect? {
+        guard AXIsProcessTrusted(), let element = focusedElement(timeout: timeout),
+              let selection = range(element, kAXSelectedTextRangeAttribute) else { return nil }
+        var caret = CFRange(location: selection.location + selection.length, length: 0)
+        for attempt in 0..<2 {
+            if attempt == 1 { caret = CFRange(location: max(0, caret.location - 1), length: 1) }
+            guard let parameter = AXValueCreate(.cfRange, &caret) else { continue }
+            var bounds: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                             parameter, &bounds) == .success,
+                  let rect = value(bounds, .cgRect, CGRect.zero), rect.height > 0,
+                  rect.origin.x.isFinite, rect.origin.y.isFinite else { continue }
+            return CGRect(x: attempt == 1 ? rect.maxX : rect.minX, y: rect.minY, width: max(1, rect.width), height: rect.height)
+        }
+        return nil
+    }
+
     /// The app's focused window, asked with a short answer limit.
     public static func focusedWindow(pid: pid_t, timeout: Float = 0.1) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)

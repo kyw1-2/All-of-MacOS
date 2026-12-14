@@ -237,26 +237,7 @@ final class InputSourceBadge {
 
     /// The focused text caret in Cocoa screen coordinates, if the app tells.
     static func caretRect() -> CGRect? {
-        guard AXIsProcessTrusted() else { return nil }
-        guard let element = AOMAX.focusedElement(timeout: 0.08),
-              let range = AOMAX.range(element, kAXSelectedTextRangeAttribute) else { return nil }
-        // The caret: a zero-length range at the insertion point (some apps
-        // need one character to give bounds).
-        var caretRange = CFRange(location: range.location + range.length, length: 0)
-        for attempt in 0..<2 {
-            if attempt == 1 { caretRange = CFRange(location: max(0, caretRange.location - 1), length: 1) }
-            guard let parameter = AXValueCreate(.cfRange, &caretRange) else { continue }
-            var value: CFTypeRef?
-            guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &value) == .success,
-                  let value, CFGetTypeID(value) == AXValueGetTypeID() else { continue }
-            var rect = CGRect.zero
-            guard AXValueGetValue(value as! AXValue, .cgRect, &rect), rect.height > 0, rect.origin.x.isFinite, rect.origin.y.isFinite else { continue }
-            // AX is top-left origin on the main display.
-            let mainHeight = NSScreen.screens.first?.frame.height ?? 0
-            let cocoa = CGRect(x: attempt == 1 ? rect.maxX : rect.minX, y: mainHeight - rect.maxY, width: max(1, rect.width), height: rect.height)
-            return cocoa
-        }
-        return nil
+        AOMAX.caretRect().map { SnippetCaretGeometry.flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
     }
 
     /// 7.27: the one screen-lock test (`ScreenLock`), not a second copy.

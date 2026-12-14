@@ -17,25 +17,7 @@ enum SnippetCaretGeometry {
     /// left), or nil when the app doesn't say.
     @MainActor
     static func caretRect() -> CGRect? {
-        guard AXIsProcessTrusted() else { return nil }
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.15)
-        var rangeValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeValue) == .success,
-              let rangeValue else { return nil }
-        var bounds: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                                                         rangeValue, &bounds) == .success,
-              let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
-        var rect = CGRect.zero
-        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect), rect.origin.x.isFinite, rect.origin.y.isFinite,
-              rect.origin != .zero || rect.size != .zero else { return nil }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        return flipped(rect, primaryHeight: primaryHeight)
+        AOMAX.caretRect(timeout: 0.15).map { flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
     }
 
     /// AX (top-left origin) → AppKit (bottom-left origin).
