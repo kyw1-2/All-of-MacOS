@@ -70,6 +70,26 @@
   - `AOMMain`의 파일은 앱 소스로 센다.
   - 실행 파일의 오브젝트는 캐시하지 않는다. 빌드가 다시 쓴다.
 
+### 릴리스 최적화 시간이 가는 곳(run 49193601879, 7.57의 타입별 합산)
+
+- 앱 모듈의 WMO 컴파일은 벽시계 1,212초다.
+  - SIL 최적화 703초. WMO에서는 직렬이다.
+  - LLVM 164초.
+  - IRGen 155초.
+  - 타입 검사 152초.
+- 함수 단위로 2 ms 이상 걸린 패스를 모두 더하면 121초다. 나머지는 모듈 전체를 도는 패스다.
+  - sil-deadfuncelim 46초.
+  - loadable-address 28초.
+  - loop-invariant-code-motion 21초.
+  - ownership-model-eliminator 18초.
+- 타입별로는 QuickCommandPalette 16.9초(함수 230개), AOMAppHooks 8.7초(함수 2개), BTTPresetImport 3.7초, SettingsCatalog 2.6초, AOMMarkdown 2.3초 순이다.
+  한 서비스가 몰아 쓰는 곳은 없다. 모듈 전체 패스가 크기에 비례해서 나머지를 쓴다.
+- 이상치는 `AOMAppHooks.install()` 하나였다.
+  시작할 때 한 번 도는 30줄짜리 함수인데, 함수 시그니처 최적화가 8.0초를 썼다.
+  `@_optimize(none)`로 최적화를 건너뛴다. 이 함수가 설치하는 클로저는 각자 따로 최적화된다.
+- 다음 후보는 QuickCommandPalette.body다. destroy-addr-hoisting이 약 9번, 합쳐 5.5초를 쓴다. `.onReceive` 사슬을 함수로 나누면 줄어들 수 있다.
+  UI만 바꾼 빌드를 더 줄이려면 잘 바뀌지 않는 서비스를 AOMCore로 옮긴다(7.55 방식). 이때 위 표를 기준으로 고른다.
+
 ## 3. 줄 수: 기능을 그대로 두고 줄일 수 있는 양
 
 7.56.0 기준으로 1,077개 파일, 267,816줄이다. 코드 217,779줄, 주석 29,392줄, 빈 줄 20,645줄이다.
