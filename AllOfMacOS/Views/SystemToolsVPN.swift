@@ -73,6 +73,17 @@ final class VPNModel: ObservableObject {
         }
     }
 
+    /// 7.60 (line audit W17): one read of the list, awaited, so Connect and
+    /// Disconnect judge the state that follows them, not the last one cached.
+    private func readServices() async -> [VPNTools.Service]? {
+        let list = await Task.detached(priority: .utility) {
+            (try? SystemToolsCommand.run(VPNTools.scutil.path, VPNTools.listArguments())).map { VPNTools.parseServiceList($0.stdout) }
+        }.value
+        if let list, list != services { services = list }
+        if let list, lastServices != list { lastServices = list }
+        return list
+    }
+
     func refreshTailscale(force: Bool, interval: TimeInterval = 20) {
         guard let cli = VPNTools.tailscaleExecutable(), !readingTailscale else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -105,19 +116,23 @@ final class VPNModel: ObservableObject {
             let command = StreamingCommand(VPNTools.scutil, VPNTools.toggleArguments(for: service), timeout: 20)
             let result = try? await command.run()
             if let result, result.succeeded {
-                // scutil returns at once; wait (up to 15 s) for the new state.
+                // scutil returns at once; wait (up to 15 s) for the new state,
+                // read afresh each time. Disconnect is confirmed like Connect.
+                let wanted: VPNTools.Service.State = connecting ? .connected : .disconnected
+                var now: VPNTools.Service.State?
                 for _ in 0..<30 {
                     try? await Task.sleep(for: .milliseconds(500))
-                    self.refresh()
-                    if let now = self.services.first(where: { $0.id == service.id }), now.state.isUp == connecting,
-                       now.state != .connecting, now.state != .disconnecting { break }
+                    now = await self.readServices()?.first(where: { $0.id == service.id })?.state
+                    if now == wanted { break }
                 }
-                let now = self.services.first(where: { $0.id == service.id })?.state
-                if connecting && now != .connected {
-                    self.toasts.show("Couldn't connect \(service.name): it stayed \(now?.title.lowercased() ?? "disconnected"). Check its settings or password in System Settings › VPN.",
+                if now == wanted {
+                    self.toasts.show(connecting ? "Connected \(service.name)" : "Disconnected \(service.name)", tone: .success)
+                } else if connecting {
+                    self.toasts.show("Couldn't connect \(service.name): it stayed \(now?.title.lowercased() ?? "unreadable"). Check its settings or password in System Settings › VPN.",
                                      tone: .danger, seconds: 8)
                 } else {
-                    self.toasts.show(connecting ? "Connected \(service.name)" : "Disconnected \(service.name)", tone: .success)
+                    self.toasts.show("Couldn't confirm \(service.name) disconnected: it's \(now?.title.lowercased() ?? "unreadable"). Check System Settings › VPN.",
+                                     tone: .danger, seconds: 8)
                 }
             } else {
                 let reason = result?.failureDetail ?? "scutil didn't run"
