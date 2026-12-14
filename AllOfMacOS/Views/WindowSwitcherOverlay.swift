@@ -42,10 +42,14 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         didSet { followSelection() }
     }
     private var selectedBeforeChange: CGWindowID?
+    /// 7.60 (line audit W16): the window the person picked went away (its app
+    /// quit, or it closed). The highlight moves to a neighbour they did not
+    /// pick, so letting go of the trigger returns to where they were instead.
+    private var pickGone = false
     /// Index into `visibleItems`. Internal setter for the controller tests.
     @Published var selectedIndex = 0
     /// The type-to-filter text.
-    @Published var query = "" { didSet { if query != oldValue { selectedIndex = 0; searchMode = searchMode || !query.isEmpty } } }
+    @Published var query = "" { didSet { if query != oldValue { selectedIndex = 0; pickGone = false; searchMode = searchMode || !query.isEmpty } } }
     @Published var groupsByApp = UserDefaults.standard.bool(forKey: WindowSwitcherController.groupByAppKey)
     /// A one-line note in the footer ("Can't close a window in another Space").
     @Published private(set) var note: String?
@@ -82,7 +86,10 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         // 7.0: the switcher takes the screen alone.
         AOMOverlayCoordinator.shared.present(.windowSwitcher, dismiss: { [weak self] in
             // No focus hand-back: the surface taking over keeps the keyboard.
-            if self?.panel != nil { self?.closeForHandoff() }
+            // 7.60 (line audit W16): also while the window list is still being
+            // read, so a late list never builds a panel over the new surface.
+            guard let self, self.panel != nil || self.isPresenting else { return }
+            self.closeForHandoff()
         }) { [weak self] in self?.overlay.hold($0) }
         isPresenting = true
         session += 1
@@ -144,6 +151,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         }
         selectedIndex = SwitcherFilter.initialSelection(count: visibleItems.count,
                                                         firstIsFrontmost: visibleItems.first?.pid == frontmost)
+        pickGone = false
         buildPanel()
         loadThumbnails()
     }
@@ -207,10 +215,12 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         let count = visibleItems.count
         guard count > 0 else { return }
         selectedIndex = SwitcherFilter.move(selectedIndex, by: offset, count: count, columns: columns, vertical: false)
+        pickGone = false
     }
 
     private func moveRow(_ offset: Int) {
         selectedIndex = SwitcherFilter.move(selectedIndex, by: offset, count: visibleItems.count, columns: columns, vertical: true)
+        pickGone = false
     }
 
     private func clampSelection() {
@@ -223,6 +233,10 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         if let id = selectedBeforeChange, let index = visibleItems.firstIndex(where: { $0.id == id }) {
             if index != selectedIndex { selectedIndex = index }
         } else {
+            if selectedBeforeChange != nil, panel != nil {
+                pickGone = true
+                note = "That window closed. Pick another, or let go to stay where you were."
+            }
             clampSelection()
         }
     }
@@ -335,6 +349,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         groupsByApp.toggle()
         UserDefaults.standard.set(groupsByApp, forKey: Self.groupByAppKey)
         selectedIndex = 0
+        pickGone = false
     }
 
     // MARK: Keys
@@ -379,7 +394,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
             guard let self, self.isShowing else { return event }
             let held = event.modifierFlags.intersection([.command, .control, .option])
             if held.isEmpty {
-                if self.sawHeldModifier && !self.searchMode { self.confirm() }
+                if self.sawHeldModifier && !self.searchMode { self.pickGone ? self.cancel() : self.confirm() }
             } else {
                 self.sawHeldModifier = true
             }
