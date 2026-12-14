@@ -491,29 +491,41 @@ extension AudioOutputService {
     }
 
     /// Flips the default microphone's mute state. Returns the new muted state,
-    /// or nil when the input exposes no writable mute switch (many USB mics).
+    /// or nil when the input has neither a mute switch nor a volume, or the
+    /// change didn't hold.
     @discardableResult
     static func toggleInputMute() -> Bool? {
         guard let device = defaultInputDeviceID() else { return nil }
+        let next = !isInputMuted(device)
+        return setInputMuted(next, device: device) ? next : nil
+    }
+
+    /// 7.61 (line audit W21): sets — not flips — one device's mute and reads
+    /// that device back. Reading the default input again for each step could
+    /// flip a device that became the default meanwhile the wrong way, and
+    /// report another one's state. Inputs without a mute switch (many USB
+    /// mics) go to volume 0 and back to the level they had.
+    static func setInputMuted(_ muted: Bool, device: AudioDeviceID) -> Bool {
         var properties = inputMuteProperties(device)
         if properties.isEmpty {
-            guard let current = currentInputVolume() else { return nil }
+            guard let current = inputVolume(device) else { return false }
             let key = "AOMAudioInputUnmute_" + string(device, kAudioDevicePropertyDeviceUID)
-            if current > 0 {
+            if muted, current > 0 {
                 UserDefaults.standard.set(Double(current), forKey: key)
-                return setInputVolume(percent: 0) ? true : nil
+                guard setInputVolume(percent: 0, device: device) else { return false }
+            } else if !muted, current == 0 {
+                let saved = UserDefaults.standard.object(forKey: key) as? Double ?? 0.8
+                guard setInputVolume(percent: max(1, min(100, saved * 100)), device: device) else { return false }
             }
-            let saved = UserDefaults.standard.object(forKey: key) as? Double ?? 0.8
-            return setInputVolume(percent: max(1, min(100, saved * 100))) ? false : nil
+        } else {
+            var value: UInt32 = muted ? 1 : 0
+            var ok = true
+            for index in properties.indices {
+                ok = AudioObjectSetPropertyData(device, &properties[index], 0, nil, UInt32(MemoryLayout.size(ofValue: value)), &value) == noErr && ok
+            }
+            guard ok else { return false }
         }
-        var first: UInt32 = 0; var size = UInt32(MemoryLayout.size(ofValue: first))
-        guard AudioObjectGetPropertyData(device, &properties[0], 0, nil, &size, &first) == noErr else { return nil }
-        var next: UInt32 = first == 0 ? 1 : 0
-        var ok = true
-        for index in properties.indices {
-            ok = AudioObjectSetPropertyData(device, &properties[index], 0, nil, UInt32(MemoryLayout.size(ofValue: next)), &next) == noErr && ok
-        }
-        return ok ? next != 0 : nil
+        return isInputMuted(device) == muted
     }
 
     // MARK: - Input Device Discovery & Control
@@ -563,8 +575,9 @@ extension AudioOutputService {
         guard let device = defaultInputDeviceID() else { return false }
         return !inputMuteProperties(device).isEmpty || !inputVolumeProperties(device).isEmpty
     }
-    static func currentInputVolume() -> Float32? {
-        guard let device = defaultInputDeviceID() else { return nil }
+    static func currentInputVolume() -> Float32? { defaultInputDeviceID().flatMap { inputVolume($0) } }
+    /// One input device's volume, 0–1 (the mean of its channels).
+    static func inputVolume(_ device: AudioDeviceID) -> Float32? {
         var total: Float = 0
         let properties = inputVolumeProperties(device)
         guard !properties.isEmpty else { return nil }
@@ -577,7 +590,12 @@ extension AudioOutputService {
     }
     @discardableResult
     static func setInputVolume(percent: Double) -> Bool {
-        guard percent.isFinite, (0...100).contains(percent), let device = defaultInputDeviceID() else { return false }
+        guard let device = defaultInputDeviceID() else { return false }
+        return setInputVolume(percent: percent, device: device)
+    }
+    @discardableResult
+    static func setInputVolume(percent: Double, device: AudioDeviceID) -> Bool {
+        guard percent.isFinite, (0...100).contains(percent) else { return false }
         let properties = inputVolumeProperties(device)
         guard !properties.isEmpty else { return false }
         var value = Float32(percent / 100)
@@ -586,10 +604,9 @@ extension AudioOutputService {
         return ok
     }
 
-    static func isInputMuted() -> Bool {
-        guard let device = defaultInputDeviceID() else { return false }
-        let props = inputMuteProperties(device)
-        guard var first = props.first else { return currentInputVolume() == 0 }
+    static func isInputMuted() -> Bool { defaultInputDeviceID().map { isInputMuted($0) } ?? false }
+    static func isInputMuted(_ device: AudioDeviceID) -> Bool {
+        guard var first = inputMuteProperties(device).first else { return inputVolume(device) == 0 }
         var value: UInt32 = 0
         var size: UInt32 = 4
         guard AudioObjectGetPropertyData(device, &first, 0, nil, &size, &value) == noErr else { return false }

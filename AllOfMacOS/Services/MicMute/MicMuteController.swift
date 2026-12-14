@@ -25,10 +25,11 @@ struct CoreAudioMicHardware: MicMuteHardware {
 
     func isMuted() -> Bool { AudioOutputService.isInputMuted() }
 
+    /// 7.61 (line audit W21): the default input is read once; the state is
+    /// set on that device and read back from it.
     func setMuted(_ muted: Bool) -> Bool {
-        if AudioOutputService.isInputMuted() == muted { return true }
-        guard let now = AudioOutputService.toggleInputMute() else { return false }
-        return now == muted && AudioOutputService.isInputMuted() == muted
+        guard let device = deviceID() else { return false }
+        return AudioOutputService.setInputMuted(muted, device: device)
     }
 
     func canMute() -> Bool { AudioOutputService.canMuteInput() }
