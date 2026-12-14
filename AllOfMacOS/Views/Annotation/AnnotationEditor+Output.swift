@@ -280,9 +280,7 @@ extension AnnotationEditorView {
         let side = 96
         let factor = CGFloat(side) / CGFloat(max(image.width, image.height, 1))
         let w = max(1, Int(CGFloat(image.width) * factor)), h = max(1, Int(CGFloat(image.height) * factor))
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        guard let ctx = AOMBitmap.context(width: w, height: h, alpha: .premultipliedFirst) else { return nil }
         ctx.interpolationQuality = .medium
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage()

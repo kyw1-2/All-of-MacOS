@@ -190,8 +190,7 @@ enum MenuBarItemImager {
     static func removeBackground(_ image: CGImage) -> CGImage? {
         let width = image.width, height = image.height
         guard width > 2, height > 2,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let context = AOMBitmap.context(width: width, height: height, bytesPerRow: width * 4),
               let data = context.data else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)

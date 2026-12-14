@@ -159,9 +159,7 @@ enum ClipboardImageText {
         let scale = CGFloat(minimumSide) / CGFloat(shortest)
         let width = Int(CGFloat(image.width) * scale), height = Int(CGFloat(image.height) * scale)
         guard width <= 8_192, height <= 8_192,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+              let context = AOMBitmap.context(width: width, height: height) else { return nil }
         context.interpolationQuality = .high
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))

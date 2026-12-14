@@ -314,9 +314,7 @@ final class ScreenCaptureService {
             let width = Int((globalRect.width * scale).rounded())
             let height = Int((globalRect.height * scale).rounded())
             guard width > 0, height > 0, Int64(width) * Int64(height) <= 150_000_000,
-                  let canvas = CGContext(data: nil, width: width, height: height,
-                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                  let canvas = AOMBitmap.context(width: width, height: height) else {
                 throw CaptureError.captureFailed("The selected canvas is too large.")
             }
             canvas.interpolationQuality = .high

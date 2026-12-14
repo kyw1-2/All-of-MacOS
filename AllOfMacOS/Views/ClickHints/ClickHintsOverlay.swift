@@ -133,8 +133,7 @@ enum ClickHintsSearchBadge {
         let size = size(text, style: style, scale: scale)
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+              let context = AOMBitmap.context(width: width, height: height, space: space) else { return nil }
         context.scaleBy(x: scale, y: scale)
         let rect = CGRect(origin: .zero, size: size).insetBy(dx: style.borderWidth / 2, dy: style.borderWidth / 2)
         let path = CGPath(roundedRect: rect, cornerWidth: rect.height / 2, cornerHeight: rect.height / 2, transform: nil)

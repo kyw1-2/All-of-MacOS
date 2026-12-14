@@ -1094,9 +1094,7 @@ final class ClipboardIntelligence {
     private static func downscaled(_ image: CGImage, maxSide: CGFloat) -> CGImage? {
         let scale = min(1, maxSide / CGFloat(max(image.width, image.height)))
         let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: Int(size.width), height: Int(size.height)) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(origin: .zero, size: size))
         return context.makeImage()

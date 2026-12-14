@@ -1,3 +1,4 @@
+import AOMCore
 import AVFoundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -92,9 +93,7 @@ enum CompressionEngine {
         // 26 MB redraw); other layouts are drawn as before.
         if let direct = alphaScan(image) { return direct }
         guard width > 0, height > 0,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let context = AOMBitmap.context(width: width, height: height),
               let base = context.data else { return true }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let row = context.bytesPerRow

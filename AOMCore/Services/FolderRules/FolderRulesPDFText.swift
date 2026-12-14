@@ -173,9 +173,7 @@ public enum FolderRulePDFText {
         guard bounds.width > 0, bounds.height > 0 else { return nil }
         let scale = min(200.0 / 72.0, 4000 / max(bounds.width, bounds.height))
         let width = Int(bounds.width * scale), height = Int(bounds.height * scale)
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height, alpha: .noneSkipLast) else { return nil }
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.scaleBy(x: scale, y: scale)

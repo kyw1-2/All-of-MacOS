@@ -369,9 +369,7 @@ final class CaptureHistoryEntry: Identifiable {
     }
 
     private static let placeholderImage: CGImage = {
-        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let context = AOMBitmap.context(width: 1, height: 1, bytesPerRow: 4)!
         return context.makeImage()!
     }()
 

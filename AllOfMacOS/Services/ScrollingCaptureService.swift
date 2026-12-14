@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 import AppKit
 import CoreGraphics
@@ -141,9 +142,7 @@ final class ScrollingCaptureService {
     /// The image turned a quarter so its columns become rows.
     nonisolated private static func rotated(_ image: CGImage) -> CGImage? {
         let width = image.height, height = image.width
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
-                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height, space: CGColorSpaceCreateDeviceGray(), alpha: .none) else { return nil }
         // 7.27.1: a quarter turn clockwise, so source column x becomes row x
         // (top first). The counter-clockwise turn made it row width-1-x, and
         // the refinement then searched the shift with the wrong sign.
@@ -244,9 +243,7 @@ final class ScrollingCaptureService {
             let size = pixelSize
             let width = max(1, Int((size.width * scale).rounded()))
             let height = max(1, Int((size.height * scale).rounded()))
-            guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+            guard let context = AOMBitmap.context(width: width, height: height, alpha: .premultipliedFirst) else { return nil }
             context.interpolationQuality = scale < 1 ? .medium : .none
             context.scaleBy(x: scale, y: scale)
             switch direction {
@@ -272,9 +269,7 @@ final class ScrollingCaptureService {
         }
 
         private static func copy(_ image: CGImage) -> CGImage? {
-            guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-                                          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+            guard let context = AOMBitmap.context(width: image.width, height: image.height, alpha: .premultipliedFirst) else { return nil }
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return context.makeImage()
         }

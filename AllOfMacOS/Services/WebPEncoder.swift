@@ -57,9 +57,7 @@ enum WebPEncoder {
     }
 
     private static func selfTestImage(width: Int, height: Int) -> CGImage? {
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
         let third = CGFloat(width) / 3
         context.clear(CGRect(x: 0, y: 0, width: width, height: height))
         context.setFillColor(CGColor(srgbRed: 1, green: 0.2, blue: 0.1, alpha: 128.0 / 255))

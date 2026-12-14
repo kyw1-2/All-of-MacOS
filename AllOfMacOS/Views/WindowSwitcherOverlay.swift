@@ -488,9 +488,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
 
     private static func sampleThumbnail(_ color: NSColor) -> CGImage? {
         let size = SwitcherThumbnailCache.pixelSize
-        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: Int(size.width), height: Int(size.height)) else { return nil }
         context.setFillColor(NSColor.white.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
         context.setFillColor(color.withAlphaComponent(0.85).cgColor)

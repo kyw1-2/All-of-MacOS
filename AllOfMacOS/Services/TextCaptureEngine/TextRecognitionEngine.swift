@@ -273,9 +273,7 @@ enum TextRecognitionEngine {
     static func prewarm() {
         DispatchQueue.global(qos: .utility).async {
             _ = TextCaptureLanguages.supported
-            guard let context = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
-                                          space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            guard let context = AOMBitmap.context(width: 64, height: 32) else { return }
             context.setFillColor(CGColor(gray: 1, alpha: 1))
             context.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
             guard let image = context.makeImage() else { return }

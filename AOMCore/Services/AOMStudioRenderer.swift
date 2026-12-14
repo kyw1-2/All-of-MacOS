@@ -282,9 +282,7 @@ public enum AOMStudioRenderer {
         let line = CTLineCreateWithAttributedString(attributed)
         let textWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         let width = Int(ceil(max(70, textWidth + 36))), height = 58
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
         context.setFillColor(style == .light ? CGColor(gray: 1, alpha: 0.92) : CGColor(gray: 0, alpha: 0.75))
         context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height),
                                cornerWidth: 14, cornerHeight: 14, transform: nil))
@@ -300,10 +298,7 @@ public enum AOMStudioRenderer {
     }
 
     private static let cursorGlyph: CIImage? = {
-        guard let context = CGContext(data: nil, width: 24, height: 32,
-                                      bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        guard let context = AOMBitmap.context(width: 24, height: 32) else {
             return nil
         }
         let path = CGMutablePath()

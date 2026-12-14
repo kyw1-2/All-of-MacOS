@@ -13,9 +13,7 @@ public enum TextCaptureImageTools {
         let width = Int((CGFloat(image.width) * factor).rounded())
         let height = Int((CGFloat(image.height) * factor).rounded())
         guard width * height <= 40_000_000,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+              let context = AOMBitmap.context(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .high

@@ -902,7 +902,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     }
     private func stopTimer() { timer?.invalidate(); timer = nil }
     private static func makeFallbackThumbnail(size: CGSize) -> CGImage {
-        let context = CGContext(data: nil, width: 400, height: 240, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let context = AOMBitmap.context(width: 400, height: 240)!
         return context.makeImage()!
     }
 

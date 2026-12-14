@@ -23,11 +23,7 @@ public enum QuickAccessImageTools {
     }
 
     public static func rotatedLeft(_ image: CGImage) -> CGImage? {
-        guard let context = CGContext(data: nil,
-                                      width: image.height, height: image.width,
-                                      bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: image.height, height: image.width) else { return nil }
         context.interpolationQuality = .high
         // Counter-clockwise quarter turn: (x, y) -> (H - y, x), so the original
         // top edge becomes the left edge (CleanShot "Rotate Left").
@@ -52,10 +48,7 @@ public enum QuickAccessImageTools {
 
     private static func draw(_ image: CGImage, width: Int, height: Int,
                              flipX: Bool = false) -> CGImage? {
-        guard let context = CGContext(data: nil, width: width, height: height,
-                                     bitsPerComponent: 8, bytesPerRow: 0,
-                                     space: CGColorSpaceCreateDeviceRGB(),
-                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height) else { return nil }
         context.interpolationQuality = .high
         if flipX {
             context.translateBy(x: CGFloat(width), y: 0)

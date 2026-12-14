@@ -1,4 +1,5 @@
 #if DEBUG || AOM_INTERNAL_PREVIEWS
+import AOMCore
 import AppKit
 import CoreGraphics
 
@@ -55,9 +56,7 @@ enum CapturePreviewSamples {
     /// a screenshot in a thumbnail.
     private static func draw(size: CGSize, tint: [CGFloat], seed: Int) -> CGImage? {
         let width = Int(size.width), height = Int(size.height)
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = AOMBitmap.context(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
         let top = CGColor(srgbRed: tint[0], green: tint[1], blue: tint[2], alpha: 1)
         let bottom = CGColor(srgbRed: tint[0] * 0.55, green: tint[1] * 0.55, blue: tint[2] * 0.6, alpha: 1)
         if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
