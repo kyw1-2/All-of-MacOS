@@ -5,10 +5,7 @@ import SwiftUI
 private let tutorialStorageKey = "AOMHasSeenTutorial"
 
 extension UserDefaults {
-    static var hasSeenTutorial: Bool {
-        get { UserDefaults.standard.bool(forKey: tutorialStorageKey) }
-        set { UserDefaults.standard.set(newValue, forKey: tutorialStorageKey) }
-    }
+    @StoredFlag(tutorialStorageKey) static var hasSeenTutorial: Bool
 }
 
 // The 1.x seven-step `TutorialStep` tour ("Map 30+ gesture types…", "Click {{plus}}")

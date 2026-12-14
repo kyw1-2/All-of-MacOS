@@ -103,10 +103,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     /// 7.24 (Stats' combined modules): the weather inside AOM's own icon
     /// instead of an icon of its own — one fewer item beside the notch.
     static let combinedKey = "AOMWeatherInAOMIcon"
-    static var showsInAOMIcon: Bool {
-        get { UserDefaults.standard.bool(forKey: combinedKey) }
-        set { UserDefaults.standard.set(newValue, forKey: combinedKey) }
-    }
+    @StoredFlag(combinedKey) static var showsInAOMIcon: Bool
     /// The short line AOM's icon shows when combined ("12°"), nil otherwise.
     @Published private(set) var combinedText: String?
     private var running = false

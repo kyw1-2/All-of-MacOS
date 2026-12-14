@@ -404,10 +404,7 @@ public enum CaptureSettings {
         }
     }
 
-    public static var recordingCameraOverlay: Bool {
-        get { d.bool(forKey: PreferenceKey.recordingCameraOverlay) }
-        set { d.set(newValue, forKey: PreferenceKey.recordingCameraOverlay) }
-    }
+    @StoredFlag(PreferenceKey.recordingCameraOverlay) public static var recordingCameraOverlay: Bool
     /// CleanShot's live webcam bubble while recording (with Camera Overlay on).
     @StoredFlag(PreferenceKey.recordingCameraBubble, fallback: true) public static var recordingCameraBubble: Bool
     /// CleanShot's keystroke-overlay options for recordings.
@@ -425,23 +422,14 @@ public enum CaptureSettings {
     }
     /// Off (default): shortcuts and navigation keys only. On: every key,
     /// except while a password field has Secure Input.
-    public static var recordingKeystrokesAllKeys: Bool {
-        get { d.bool(forKey: PreferenceKey.recordingKeystrokeAllKeys) }
-        set { d.set(newValue, forKey: PreferenceKey.recordingKeystrokeAllKeys) }
-    }
+    @StoredFlag(PreferenceKey.recordingKeystrokeAllKeys) public static var recordingKeystrokesAllKeys: Bool
 
-    public static var recordingKeystrokeOverlay: Bool {
-        get { d.bool(forKey: PreferenceKey.recordingKeystrokeOverlay) }
-        set { d.set(newValue, forKey: PreferenceKey.recordingKeystrokeOverlay) }
-    }
+    @StoredFlag(PreferenceKey.recordingKeystrokeOverlay) public static var recordingKeystrokeOverlay: Bool
 
     /// CleanShot's "Do Not Disturb while recording". macOS has no public Focus
     /// API, so AOM runs two user-owned Shortcuts (each a single "Set Focus"
     /// action) when a recording starts and when it ends.
-    public static var recordingFocus: Bool {
-        get { d.bool(forKey: PreferenceKey.recordingFocus) }
-        set { d.set(newValue, forKey: PreferenceKey.recordingFocus) }
-    }
+    @StoredFlag(PreferenceKey.recordingFocus) public static var recordingFocus: Bool
     public static let defaultRecordingFocusOnShortcut = "AOM Focus On"
     public static let defaultRecordingFocusOffShortcut = "AOM Focus Off"
     public static var recordingFocusOnShortcut: String {
@@ -469,15 +457,9 @@ public enum CaptureSettings {
         set { d.set(min(3, max(1, newValue)), forKey: Key.recordingQuality) }
     }
 
-    public static var recordingCursorMotion: Bool {
-        get { d.bool(forKey: Key.recordingCursorMotion) }
-        set { d.set(newValue, forKey: Key.recordingCursorMotion) }
-    }
+    @StoredFlag(Key.recordingCursorMotion) public static var recordingCursorMotion: Bool
 
-    public static var recordingClickIndicators: Bool {
-        get { d.bool(forKey: Key.recordingClickIndicators) }
-        set { d.set(newValue, forKey: Key.recordingClickIndicators) }
-    }
+    @StoredFlag(Key.recordingClickIndicators) public static var recordingClickIndicators: Bool
 
     @StoredFlag(Key.pinnedShadow, fallback: true) public static var pinnedShadow: Bool
 
@@ -633,10 +615,7 @@ extension CaptureSettings {
 
     /// Hide Finder's desktop icons while a recording runs (opt-in; restarts
     /// Finder at start and stop, restored after a crash at the next launch).
-    public static var recordingHidesDesktopIcons: Bool {
-        get { d.bool(forKey: RecordingKey.hidesDesktopIcons) }
-        set { d.set(newValue, forKey: RecordingKey.hidesDesktopIcons) }
-    }
+    @StoredFlag(RecordingKey.hidesDesktopIcons) public static var recordingHidesDesktopIcons: Bool
 
     public static let recordingGIFSizeChoices = [480, 640, 800, 960, 1280]
     /// Longest edge of exported GIF frames, in pixels (960 before 3.3.3).
@@ -653,10 +632,7 @@ extension CaptureSettings {
 
     /// CleanShot's "Scale Retina videos to 1x": record Retina displays at
     /// standard resolution for files about a quarter of the size.
-    public static var recordingScalesTo1x: Bool {
-        get { d.bool(forKey: RecordingKey.scalesTo1x) }
-        set { d.set(newValue, forKey: RecordingKey.scalesTo1x) }
-    }
+    @StoredFlag(RecordingKey.scalesTo1x) public static var recordingScalesTo1x: Bool
 
     private static func clamped(_ key: String, _ range: ClosedRange<Double>, default value: Double) -> Double {
         guard let stored = d.object(forKey: key) as? Double, stored.isFinite else { return value }
@@ -685,10 +661,7 @@ extension CaptureSettings {
     }
 
     /// A halo under the pointer, drawn at export from the cursor track.
-    public static var recordingCursorHighlight: Bool {
-        get { d.bool(forKey: RecordingKey.cursorHighlight) }
-        set { d.set(newValue, forKey: RecordingKey.cursorHighlight) }
-    }
+    @StoredFlag(RecordingKey.cursorHighlight) public static var recordingCursorHighlight: Bool
 
     public static var recordingCursorHighlightStyle: AOMCursorHighlight {
         get {

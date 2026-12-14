@@ -8,10 +8,7 @@ import SwiftUI
 /// Settings › Automation can turn it off (then all run, as before 7.25).
 enum ConflictPaletteSettings {
     static let key = "AOMShortcutConflictPalette"
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
+    @StoredFlag(key, fallback: true) static var isEnabled: Bool
 
     /// Pure: whether a press with these immediate matches asks first.
     static func shouldAsk(matchCount: Int, enabled: Bool = isEnabled) -> Bool { enabled && matchCount >= 2 }

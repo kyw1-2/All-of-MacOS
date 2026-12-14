@@ -249,10 +249,7 @@ final class TypingAutoFix {
     /// 7.31 (efficiency audit #1): read from the keyboard tap before any other
     /// work, so typing costs nothing while the opt-in fix is off.
     nonisolated static var isEnabledForTap: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: defaultsKey) }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
-    }
+    @StoredFlag(defaultsKey) static var isEnabled: Bool
     /// Code and terminals, where a non-word like "dkssud" may be meant.
     static let excludedApps: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "com.apple.dt.Xcode", "com.microsoft.VSCode",
                                             "dev.warp.Warp-Stable", "com.todesktop.230313mzl4w4u92", "com.jetbrains.intellij", "net.kovidgoyal.kitty",

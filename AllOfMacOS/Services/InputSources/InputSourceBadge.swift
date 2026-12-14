@@ -66,10 +66,7 @@ enum InputSourceBadgeSettings {
     static let enabledKey = "AOMInputSourceBadge"
     static let positionKey = "AOMInputSourceBadgePosition"
 
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: enabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
-    }
+    @StoredFlag(enabledKey) static var isEnabled: Bool
 
     static var position: InputSourceBadgePosition {
         get { UserDefaults.standard.string(forKey: positionKey).flatMap(InputSourceBadgePosition.init(rawValue:)) ?? .caret }

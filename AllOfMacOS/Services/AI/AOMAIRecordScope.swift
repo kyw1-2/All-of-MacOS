@@ -361,10 +361,7 @@ enum AOMAIRecordsMode: String, CaseIterable, Identifiable {
 
     /// On-device models (a local Ollama model) may read @mac without a
     /// mention. Off unless chosen.
-    static var onDeviceReadsMac: Bool {
-        get { UserDefaults.standard.bool(forKey: onDeviceKey) }
-        set { UserDefaults.standard.set(newValue, forKey: onDeviceKey) }
-    }
+    @StoredFlag(onDeviceKey) static var onDeviceReadsMac: Bool
 
     /// Pure: the scope a question gets.
     static func effective(_ asked: AOMAIRecordScope, egress: AOMAIEgress, mode: AOMAIRecordsMode, onDeviceReadsMac: Bool) -> AOMAIRecordScope {

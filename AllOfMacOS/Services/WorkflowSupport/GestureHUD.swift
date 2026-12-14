@@ -140,10 +140,7 @@ final class GestureHUD {
 
     static let atNotchKey = "AOMHUDAtNotch"
     /// Settings › General: HUDs hang from the notch on a display that has one.
-    static var atNotch: Bool {
-        get { UserDefaults.standard.bool(forKey: atNotchKey) }
-        set { UserDefaults.standard.set(newValue, forKey: atNotchKey) }
-    }
+    @StoredFlag(atNotchKey) static var atNotch: Bool
 
     /// The notch in screen coordinates, from the menu bar areas either side of it.
     static func notchRect(_ screen: NSScreen) -> CGRect? {

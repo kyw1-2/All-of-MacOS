@@ -77,10 +77,7 @@ enum MeetingSpeechAnalyzer {
 /// clear stays "Others" — a wrong name is worse than none.
 enum MeetingVoices {
     static let defaultsKey = "AOMMeetingSplitVoices"
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
-    }
+    @StoredFlag(defaultsKey, fallback: true) static var isEnabled: Bool
 
     /// Hz between the two groups' centres before they count as two voices.
     static let minimumGap = 35.0
@@ -203,8 +200,5 @@ enum MeetingVoices {
 /// during a calendar meeting (off by default; the red menu bar dot shows).
 enum MeetingAutoRecord {
     static let defaultsKey = "AOMMeetingAutoRecord"
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: defaultsKey) }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
-    }
+    @StoredFlag(defaultsKey) static var isEnabled: Bool
 }
