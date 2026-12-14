@@ -426,8 +426,10 @@ extension QuickCommandPalette {
             items.append(copy)
         }
         if !run.running, let script = data.scripts.first(where: { $0.id == run.scriptID }) {
+            // 7.61 (line audit W19): the first run's path — a changed script asks
+            // again, and one that takes an argument asks for it.
             items.append(screenRow("script.again", "Run Again", script.title, icon: "arrow.clockwise", group: nil,
-                                   primary: PaletteAction(title: "Run", effect: .stay) { data.run(script, argument: nil) { _ in } }))
+                                   primary: PaletteAction(title: "Run", effect: .stay) { runScript(script, argument: nil) }))
         }
         return items
     }
