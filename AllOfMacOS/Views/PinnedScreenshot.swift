@@ -312,7 +312,12 @@ private final class PinnedWindow: NSPanel {
             guard let self else { return event }
             let recover = self.ignoresMouseEvents && self.frame.contains(NSEvent.mouseLocation)
             guard event.window === self || recover else { return event }
-            if event.type == .keyDown { return self.handleKey(event) ? nil : event }
+            if event.type == .keyDown {
+                // 7.61 (line audit W21): over a click-through pin, another AOM
+                // window gives up only ⌘T — its ⌘W, ⌘C, ⌘S… stay its own.
+                guard event.window === self || Self.togglesClickThrough(event) else { return event }
+                return self.handleKey(event) ? nil : event
+            }
             guard !self.ignoresMouseEvents else { return event }
             if event.type == .scrollWheel {
                 // ⌥-scroll keeps the AOM opacity gesture; plain scroll zooms (CleanShot).
@@ -335,12 +340,16 @@ private final class PinnedWindow: NSPanel {
         recoveryMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, self.isVisible, self.ignoresMouseEvents,
-                      self.frame.contains(NSEvent.mouseLocation),
-                      event.modifierFlags.contains(.command),
-                      event.charactersIgnoringModifiers?.lowercased() == "t" else { return }
+                      self.frame.contains(NSEvent.mouseLocation), Self.togglesClickThrough(event) else { return }
                 self.toggleClickThrough()
             }
         }
+    }
+
+    /// ⌘T, the key that makes a click-through pin clickable again.
+    private static func togglesClickThrough(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+            && event.charactersIgnoringModifiers?.lowercased() == "t"
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
