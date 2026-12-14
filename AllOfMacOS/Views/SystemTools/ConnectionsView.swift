@@ -36,7 +36,7 @@ struct ConnectionsView: View {
                                 Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
                                 Text(event.remote).font(AOMFont.mono)
                                 Spacer()
-                                Button("Quit") { map.quit(pid: event.pid) }.controlSize(.small)
+                                Button("Quit") { map.quit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
                             }
                         }
                     } header: {
@@ -62,7 +62,7 @@ struct ConnectionsView: View {
                                 Spacer()
                                 Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
                                     .accessibilityLabel("\(process.connections.count) connections")
-                                Button("Quit") { map.quit(pid: process.pid) }.controlSize(.small)
+                                Button("Quit") { map.quit(pid: process.pid, started: process.started, name: process.name) }.controlSize(.small)
                                     .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
                             }
                         }

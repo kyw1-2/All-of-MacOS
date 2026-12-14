@@ -29,6 +29,8 @@ final class ConnectionMap: ObservableObject {
         var name: String
         var pid: Int
         var connections: [Connection]
+        /// When the process started, so Quit reaches this one only.
+        var started: UInt64? = nil
         var id: Int { pid }
     }
 
@@ -37,6 +39,7 @@ final class ConnectionMap: ObservableObject {
         let date: Date
         let process: String
         let pid: Int
+        let started: UInt64?
         let remote: String
     }
 
@@ -94,7 +97,11 @@ final class ConnectionMap: ObservableObject {
         Task.detached(priority: .utility) {
             let result = await AOMProcessRunner.run("/usr/bin/nettop", ["-L", "1", "-n", "-x", "-J", "state"],
                                               timeout: 5, outputLimit: 8 << 20)
-            let parsed = result.succeeded ? Self.parse(result.stdoutText) : nil
+            let parsed = result.succeeded ? Self.parse(result.stdoutText).map { row in
+                var row = row
+                row.started = PaletteProcesses.bsd(pid_t(row.pid))?.started
+                return row
+            } : nil
             await MainActor.run {
                 let map = ConnectionMap.shared
                 map.reading = false
@@ -122,7 +129,7 @@ final class ConnectionMap: ObservableObject {
             for connection in process.connections where fresh.contains(Self.pairKey(process.name, connection)) {
                 let remote = "\(connection.remoteHost):\(connection.remotePort)"
                 if added.contains(where: { $0.process == process.name && $0.remote == remote }) { continue }
-                added.append(Event(date: Date(), process: process.name, pid: process.pid,
+                added.append(Event(date: Date(), process: process.name, pid: process.pid, started: process.started,
                                    remote: "\(connection.remoteHost):\(connection.remotePort)"))
             }
         }
@@ -136,11 +143,19 @@ final class ConnectionMap: ObservableObject {
 
     func clearEvents() { events.removeAll() }
 
-    /// Quits the process's app (or asks a plain process to end).
-    func quit(pid: Int) {
+    /// Quits the process's app (or asks a plain process to end) — the one
+    /// that was listed. 7.61 (line audit W20): its start time is checked, so
+    /// an event minutes old can't reach a program that has its number now.
+    func quit(pid: Int, started: UInt64?, name: String) {
         // 7.29 (DeepSeek D1): never AOM itself (its own rows are listed too).
         guard Self.canQuit(pid: pid) else {
             GestureHUD.shared.show(title: "Not Quit", detail: "That is All of MacOS itself.", icon: "xmark.octagon")
+            return
+        }
+        guard started == nil || PaletteProcesses.bsd(pid_t(pid))?.started == started else {
+            GestureHUD.shared.show(title: "Not Quit", detail: "\(name) has already quit; process \(pid) is another program now.",
+                                   icon: "xmark.octagon")
+            refresh()
             return
         }
         let ok: Bool
