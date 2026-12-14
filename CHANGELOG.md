@@ -1,3 +1,11 @@
+## [7.58.0] - 2026-12-14 — Focus without the session timer, one-time migrations gone, a shorter test run
+
+- Focus: the Pomodoro session timer is gone — its countdown in the menu bar, its menu bar item, the session log, the Shortcuts it ran at the start and end, and the session controls on the Focus page. Focus keeps quitting apps you left idle, saving memory, eye and stand breaks, the HUD and dimming.
+- Migrations: code that moved data from layouts older than this Mac's is gone, each checked here first (flag set, old file absent): the time-tracking folder move, AirPlay Direct's and the sound-source model's one-time moves, clipboard v1/v2 readers and the 7.27 password-manager exclusion, the paste log's legacy file, the Drop Shelf's `shelf.json`, gesture statistics from before the snapshot file, the menu bar shelf's pre-7.6 pin keys and the launch check for builds without the instance lease.
+- Code: one `#available(macOS 14.0, *)` that the deployment target already guarantees; the menu bar's status items are the main icon and the microphone; the panel preview has no Focus cell; Focus is a Form page.
+- Tests: 217 tests are gone — checks that read source files, pinned design-token values or waited. The suite runs 1,244 tests in 13.6 s (run 49213815864); 7.57 ran 1,480 in 48.6 s. DESIGN.md's rules stay as design rules; the run-time checks for sidebar contrast, scroll bars and the panel's placement remain.
+- Lines: product 236,175 → 233,587 physical lines; tests 24,151 → 20,284 (docs/design-7.58.md).
+
 ## [7.57.0] - 2026-12-14 — One family of colours, the app compiled once for the tests
 
 - Colours: every tool's colour now has the same lightness and strength in each appearance (OKLCH), so no mark shouts over its neighbours. On the sidebar they keep 3.2–3.6:1 in Light and 4.6–5.0:1 in Dark (7.56's Clipboard orange was 2.0:1 in Light; Automation, Workspace and Activity were under 3:1 in Dark), 5.6:1 and 8.2:1 with Increase Contrast. None is a status colour any more: Clipboard was the warning orange itself, Folder Rules sat by the success green and Audio by the danger red. The tools are orchid, coral, gold, blue, emerald, rose, periwinkle, cyan, fuchsia and teal; Menu Bar lavender and Activity slate stay quieter.
