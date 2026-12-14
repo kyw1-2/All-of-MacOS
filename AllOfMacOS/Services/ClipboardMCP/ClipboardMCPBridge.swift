@@ -3,8 +3,6 @@ import CryptoKit
 import Darwin
 import Foundation
 
-// 7.27: split out of ClipboardMCP.swift (one type per file).
-
 enum ClipboardMCPBridge {
     /// Runs before NSApplication starts; never returns.
     static func run(arguments: [String]) -> Never {

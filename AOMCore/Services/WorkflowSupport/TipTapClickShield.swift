@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// Suppress at most one residual native click immediately following a TipTap.
 /// The old two-second window also swallowed unrelated intentional mouse clicks
 /// after navigating web pages. Failing open matters more than a late residual.

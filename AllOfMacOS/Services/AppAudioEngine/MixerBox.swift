@@ -7,8 +7,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Control writes are short and synchronized. The audio callback never waits
 /// for the UI; it retains the previous render configuration on contention.
 /// Rendering is block based: EQ, Magic Boost, volume with balance and Volume

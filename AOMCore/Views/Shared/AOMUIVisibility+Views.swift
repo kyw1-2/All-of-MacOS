@@ -2,9 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-// 7.27: the SwiftUI views of AOMUIVisibility.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// Owns refresh demand for the actual hosting window, not all AOM panels.
 /// SwiftUI can keep a page mounted after orderOut, so onDisappear alone is
 /// insufficient. No timer is needed to discover visibility changes.

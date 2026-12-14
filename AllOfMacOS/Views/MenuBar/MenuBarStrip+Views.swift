@@ -3,9 +3,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-// 7.27: the SwiftUI views of MenuBarStrip.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct MenuBarStripView: View {
     @ObservedObject var controller: MenuBarStripController
     @ObservedObject private var model = MenuBarLayoutModel.shared

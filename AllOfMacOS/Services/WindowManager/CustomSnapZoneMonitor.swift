@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 /// Accessibility is top-left based, but NSEvent and NSScreen are bottom-left
 /// based. Keep the pointer-to-centre offset from the first verified move; it
 /// follows a continued drag without issuing an AX request on every event.

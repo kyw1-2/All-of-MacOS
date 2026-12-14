@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// The preset colours, matching the swatch row CleanShot shows.
 ///
 /// Stored as a fixed enum rather than a free colour so a preset saved on one

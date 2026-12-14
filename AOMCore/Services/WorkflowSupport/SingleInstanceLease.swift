@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// A process-lifetime lease prevents installed and development copies from
 /// both observing hardware. Kernel cleanup also releases it after a crash.
 public final class SingleInstanceLease {

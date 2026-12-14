@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 /// Drawn only while a window is actually being dragged. Two reusable, click-through
 /// nonactivating panels communicate the drop zones and resulting window frame.
 final class SnapDragOverlay {

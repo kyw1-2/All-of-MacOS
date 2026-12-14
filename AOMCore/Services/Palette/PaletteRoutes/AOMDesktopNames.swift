@@ -3,8 +3,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// 7.4: names for Desktop 1–9 that the launcher shows and finds
 /// ("Desktop 2 · Mail"). macOS keeps no names for Spaces, so these are
 /// AOM's, by desktop number.

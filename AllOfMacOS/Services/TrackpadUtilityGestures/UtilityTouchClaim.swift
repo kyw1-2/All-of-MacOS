@@ -1,8 +1,6 @@
 import AppKit
 import ApplicationServices
 
-// 7.27: split out of TrackpadUtilityGestures.swift (one type per file).
-
 /// N333-08: what a two-finger touch is to the trigger engine, as the utility
 /// gestures see it: the part of the screen it landed on. Pure, so the rule is
 /// tested without a trackpad (`TrackpadUtilityGestures.claimsNow` applies it).

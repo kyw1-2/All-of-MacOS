@@ -2,9 +2,6 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-// 7.27: the SwiftUI views of KeystrokeOverlay.swift, moved out of Services/ so the
-// service code holds no UI.
-
 public struct KeystrokeOverlayView: View {
     @ObservedObject public var model: KeystrokeOverlay
 

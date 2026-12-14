@@ -3,8 +3,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// Small named string state shared by workflows. Writes are event-driven, not polled.
 /// Persist only explicitly configured variables; cap storage to prevent unbounded growth.
 enum WorkflowVariables {

@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 public struct AOMStudioProject: Codable {
     public var version = 1
     public var sourceName: String

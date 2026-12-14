@@ -8,8 +8,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// Cameras and microphones a recording can use (3.3.3, CS-33/35 device
 /// choice). Listing devices records nothing and needs no permission.
 public struct RecordingInputDevice: Identifiable, Equatable {

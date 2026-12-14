@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// Transparent lookahead peak limiter in the manner of AudioHijackKit's
 /// `peak_limiter` (used by its Volume Overdrive): 64-frame lookahead at
 /// 44.1/48 kHz, release to -20 dB in 25 ms. Required gain is minimum-filtered

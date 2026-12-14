@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// Inter-sample peak estimate for the limiter's detector, as ITU-R
 /// BS.1770-4 true-peak meters take it: 4× oversampling, i.e. each sample and
 /// three points interpolated between it and the next, from a 64-tap

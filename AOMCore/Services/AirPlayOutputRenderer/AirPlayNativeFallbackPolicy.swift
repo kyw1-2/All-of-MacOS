@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// A safety fuse for repeated receiver HAL deadline errors that do not
 /// reproduce as app-capture underruns. Network outputs use a native sender
 /// after two separately observed episodes in a five-minute window.

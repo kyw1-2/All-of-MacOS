@@ -7,8 +7,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// App settings outlive processes. UI rows must never address a closed app by
 /// its temporary list index (or a PID that may be reused after an app quits).
 enum AppAudioPreferences {

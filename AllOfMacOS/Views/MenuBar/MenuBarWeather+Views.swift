@@ -2,9 +2,6 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of MenuBarWeather.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// Search a city by name and pick one; only the name typed is sent.
 struct WeatherCityPicker: View {
     @ObservedObject var weather: MenuBarWeather

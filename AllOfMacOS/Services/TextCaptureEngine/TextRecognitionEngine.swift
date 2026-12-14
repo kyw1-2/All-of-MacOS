@@ -25,8 +25,6 @@ import NaturalLanguage
 // by how plausible the token's script is for that pass, and Live Text votes
 // for the alternatives its transcript contains. Geometry from the Vision
 // passes then drives reading order, columns and paragraph re-flow.
-//
-// 7.27: split out of TextCaptureEngine.swift; 7.61: the file's overview moved here.
 
 enum TextRecognitionEngine {
     enum EngineError: LocalizedError {

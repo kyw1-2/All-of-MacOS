@@ -5,8 +5,6 @@ import Foundation
 import Vision
 import ImageIO
 
-// 7.27: split out of ClipboardStore.swift (one type per file).
-
 /// Public system sounds provide local feedback without bundling proprietary audio.
 @MainActor
 enum ClipboardAudioFeedback {

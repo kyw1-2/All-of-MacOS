@@ -7,8 +7,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Routes by channel count, not buffer count: mono, interleaved stereo and
 /// planar stereo all share the same gain/mute/EQ path. Extra outputs are silent.
 nonisolated enum Mixer {

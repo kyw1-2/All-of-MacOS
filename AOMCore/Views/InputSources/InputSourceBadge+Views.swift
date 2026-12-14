@@ -3,9 +3,6 @@ import ApplicationServices
 import Carbon
 import SwiftUI
 
-// 7.27: the SwiftUI views of InputSourceBadge.swift, moved out of Services/ so the
-// service code holds no UI.
-
 public struct InputSourceBadgeView: View {
     public let glyph: String
 

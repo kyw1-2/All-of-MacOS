@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// How an object is painted.
 public struct AnnotationStyle: Equatable, Codable {
     public var color: AnnotationColor = .red

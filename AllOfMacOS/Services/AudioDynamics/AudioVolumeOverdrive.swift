@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// Per-app Volume Overdrive (SoundSource: up to 400 %). Up to unity the
 /// signal passes untouched; above unity the multiplier feeds the lookahead
 /// limiter. Engaging or releasing the limiter crossfades for 20 ms, the

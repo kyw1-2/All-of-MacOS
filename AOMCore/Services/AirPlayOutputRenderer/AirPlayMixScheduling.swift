@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// How the scheduler really runs the calling thread. `thread_policy_set`
 /// accepts a time-constraint request even when the host clamps the whole
 /// process (a tool started by a background agent or launchd job, App Nap):

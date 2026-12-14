@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// Recordings a crash or quit cut off, found again at the next launch.
 ///
 /// 7.35 (P1-14): the journal from before 7.35 is only read (and edited when it

@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Local-output taps that exist only for master effects follow the app's
 /// playback: attached when it plays, released after a silent minute. The
 /// output graph goes 15 s after its last source, so the speakers stop and

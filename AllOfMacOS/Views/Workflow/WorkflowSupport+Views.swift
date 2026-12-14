@@ -3,9 +3,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: the SwiftUI views of WorkflowSupport.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// Apple-native translucent frosted glass HUD with vibrant typography and high background legibility.
 struct BTTHUDView: View {
     let title: String

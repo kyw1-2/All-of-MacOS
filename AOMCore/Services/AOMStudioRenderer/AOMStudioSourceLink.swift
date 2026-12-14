@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// The exported presentation is self-contained. Its adjacent local link lets
 /// AOM reopen the untouched screen/camera/telemetry sources for later editing.
 public enum AOMStudioSourceLink {

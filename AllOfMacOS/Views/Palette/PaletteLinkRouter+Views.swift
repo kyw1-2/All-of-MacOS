@@ -2,9 +2,6 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of PaletteLinkRouter.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// Settings › Links: the default-browser step, the rules, tracking
 /// parameters, app links and the fallback browser.
 struct PaletteLinkRouterSettingsView: View {

@@ -9,9 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of ScreenRecordingService.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct ScreenRecordingBarView: View {
     @ObservedObject var service = ScreenRecordingService.shared
     @State private var isPulsing = false

@@ -5,8 +5,6 @@ import Vision
 import VisionKit
 import NaturalLanguage
 
-// 7.27: split out of TextCaptureEngine.swift (one type per file).
-
 /// Per-capture recognition options. `fromSettings` mirrors the user's
 /// Text Recognition preferences.
 struct TextRecognitionOptions: Equatable {

@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 enum PaletteAIProvider: String, CaseIterable, Identifiable {
     // 7.0: kept as the agents beside the native models (AOMAIProvider).
     case claude, codex

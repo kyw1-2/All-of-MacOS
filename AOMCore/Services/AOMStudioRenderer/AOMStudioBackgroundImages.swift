@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// Background pictures for the Studio canvas, decoded once (down-sampled to
 /// at most 4096 px) and shared by the preview and the export threads.
 public enum AOMStudioBackgroundImages {

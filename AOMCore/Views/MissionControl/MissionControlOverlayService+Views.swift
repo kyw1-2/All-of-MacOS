@@ -2,9 +2,6 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-// 7.27: the SwiftUI views of MissionControlOverlayService.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// The ✕ button rendered inside a tile-sized click-through panel; only the
 /// button itself intercepts clicks, the rest passes through to Mission Control.
 public struct MissionControlTileOverlay: View {

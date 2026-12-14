@@ -4,8 +4,6 @@ import Foundation
 import Vision
 import ImageIO
 
-// 7.27: split out of ClipboardStore.swift (one type per file).
-
 /// Shared wording for deleting a pinboard (panel, Studio).
 public enum ClipboardBoardDeletionCopy {
     public static func message(onlyHere: Int) -> String {

@@ -2,8 +2,6 @@ import AppKit
 import AVFoundation
 import Synchronization
 
-// 7.27: split out of SharedOutputRenderer.swift (one type per file).
-
 /// macOS 14: the OSAtomic barrier forms are sequentially consistent
 /// (<libkern/OSAtomicDeprecated.h>: memory_order_seq_cst), as in
 /// AudioAtomicCounter's fallback; storage is allocated at init.

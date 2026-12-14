@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// Click marks drawn at export from the recorded click track: shape, a colour
 /// for left and for right clicks, size and how long each mark lasts.
 public struct AOMClickStyle: Codable, Equatable, Sendable {

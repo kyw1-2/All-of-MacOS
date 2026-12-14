@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// Monotonic deadlines, no catch-up bursts, and at most one action in flight.
 /// Tests inject a clock and drive tick(), without relying on wall-clock scheduling.
 public final class HoldRepeater {

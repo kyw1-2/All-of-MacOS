@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-// 7.27: split out of MenuBarWeather.swift (one type per file).
-
 /// 7.6 (Codex W01; Raycast Weather, Menubar Weather): the weather of one
 /// city you choose, in a menu bar item of its own ("☁ 6°"), with the
 /// details a click away. It needs no permission: no location, no

@@ -3,8 +3,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// Evaluates an If/Else action at execution time, independently of its
 /// Run Only When filter. Both branches have normal ordering and cancellation.
 enum WorkflowBranchCondition {

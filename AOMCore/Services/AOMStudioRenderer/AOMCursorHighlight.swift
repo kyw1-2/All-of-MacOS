@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// A soft halo under the pointer, drawn from the recorded cursor track, also
 /// when the pointer itself is hidden or already in the video (C06).
 public struct AOMCursorHighlight: Codable, Equatable, Sendable {

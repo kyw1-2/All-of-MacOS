@@ -3,8 +3,6 @@ import Foundation
 import AppKit
 import Carbon
 
-// 7.27: split out of ActionExecutor.swift (one type per file).
-
 /// Bounded, asynchronous ordered runner; delays never block the contact run loop.
 final class ActionSequenceRunner {
     typealias Perform = (TriggerAction, @escaping (Bool) -> Void) -> Void

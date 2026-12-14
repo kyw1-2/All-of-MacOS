@@ -4,8 +4,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// What one mix thread measured about itself (audit F12): when it was asked
 /// to start, when it first ran and first mixed, and every wake-up's lateness
 /// and output, so start-up cost and sustained supply are read separately.

@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// Runs the user's Focus Shortcuts around a recording (CleanShot's "Do Not
 /// Disturb while recording"). The Shortcuts CLI is launched directly, without a
 /// shell, so a Shortcut name never needs quoting. A failure is reported once and

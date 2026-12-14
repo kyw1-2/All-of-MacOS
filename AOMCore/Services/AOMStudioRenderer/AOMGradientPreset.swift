@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// CleanShot-style gradient backdrops for exported recordings (C05).
 public enum AOMGradientPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case ocean, sunset, aurora, candy, forest, dusk, graphite, sand

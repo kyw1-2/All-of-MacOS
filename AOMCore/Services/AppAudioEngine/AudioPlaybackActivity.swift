@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Playback changes independently from app names/icons. Helpers count toward
 /// their owning app; a stopped or disappeared producer clears the next state.
 public enum AudioPlaybackActivity {

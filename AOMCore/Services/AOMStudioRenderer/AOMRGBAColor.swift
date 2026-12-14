@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// An sRGB colour kept as plain numbers, so Studio projects and settings stay
 /// readable JSON (3.3.3: video backgrounds, click and highlight colours).
 public struct AOMRGBAColor: Codable, Equatable, Hashable, Sendable {

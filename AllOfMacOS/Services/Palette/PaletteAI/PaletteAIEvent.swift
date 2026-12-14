@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// One line of the CLI's JSON stream, reduced to what the panel shows. Pure.
 enum PaletteAIEvent: Equatable {
     case session(String)

@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// Magic Boost, modelled on the behaviour of SoundSource 6's output and
 /// per-app Magic Boost (Rogue Amoeba AudioHijackKit `AHCompressorNode`,
 /// preset "Music": push 1, speed 0, makeup 1). The constants were recovered

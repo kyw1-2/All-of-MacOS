@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// The mix clock's scheduling rule, kept pure so a virtual clock can drive it
 /// in tests. Times are host ticks (mach_absolute_time units in the app, plain
 /// nanoseconds in tests).

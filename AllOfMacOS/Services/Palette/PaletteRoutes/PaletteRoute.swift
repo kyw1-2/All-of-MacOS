@@ -4,8 +4,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// One screen the launcher pushes over the root search.
 enum PaletteRoute: Hashable {
     case tool(LauncherTool)

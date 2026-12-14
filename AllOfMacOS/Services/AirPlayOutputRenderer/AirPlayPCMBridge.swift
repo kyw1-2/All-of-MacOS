@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// A bounded, preallocated PCM queue between the local mix clock and AirPlay's
 /// device clock. The HAL callback never runs DSP, dispatches work, or waits.
 ///

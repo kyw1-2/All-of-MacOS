@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of ConflictPalette.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct ConflictPaletteView: View {
     let shortcut: String
     let names: [String]

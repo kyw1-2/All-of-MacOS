@@ -1,7 +1,5 @@
 import Foundation
 
-// 7.27: split out of PresetManager.swift (one type per file).
-
 extension PresetCodec.Failure: LocalizedError {
     var errorDescription: String? {
         switch self {

@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// Device-queue-only detector for sustained failures, not isolated HAL gaps.
 /// A short device-wide miss is already handled by the PCM bridge. Recreating
 /// all taps after each miss added seconds of interruption and did not prevent

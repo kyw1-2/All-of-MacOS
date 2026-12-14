@@ -2,9 +2,6 @@ import AppKit
 import Carbon
 import SwiftUI
 
-// 7.27: the SwiftUI views of MacroRecorder.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// The floating bar while a recording runs: what has been captured, Stop.
 struct MacroRecordingBar: View {
     @ObservedObject var recorder: MacroRecorder

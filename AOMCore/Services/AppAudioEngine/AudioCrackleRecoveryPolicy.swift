@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Counts only actual transport underflows/trim events, never exact-zero PCM
 /// samples: naturally quiet music must not trigger a mute/tap restart.
 public struct AudioCrackleRecoveryPolicy {

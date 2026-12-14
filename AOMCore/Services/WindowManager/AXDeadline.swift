@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 /// A total time budget for a run of Accessibility requests made on main
 /// (3.3.2 review): each request waits at most `perRequest` and never past the
 /// deadline, so one slow app cannot stall the trackpad frames queued behind

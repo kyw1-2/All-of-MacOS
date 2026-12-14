@@ -3,8 +3,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 final class AudioMagicBoost {
     static let lookaheadFrames = 512
     static let threshold: Float = 0.9

@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 public enum AOMStudioAspect: String, Codable, CaseIterable, Sendable {
     case source, landscape, standard, portrait, square
     public var displayName: String {

@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// The annotate toolbar, in CleanShot X order with its single-letter keys
 /// (V R F E L A T P H C D M, plus K crop and B background).
 ///

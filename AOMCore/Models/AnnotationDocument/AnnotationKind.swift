@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// The annotate tools, matching CleanShot's toolbar.
 ///
 /// The set is the same because these are the tools a screenshot annotation

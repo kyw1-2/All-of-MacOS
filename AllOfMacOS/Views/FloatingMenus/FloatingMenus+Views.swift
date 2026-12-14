@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of FloatingMenus.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct FloatingVariableValue: View {
     let name: String
     @State private var value: String?

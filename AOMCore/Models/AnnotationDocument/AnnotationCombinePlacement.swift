@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// Where an added image goes relative to the current canvas
 /// (CleanShot "Place on the right / left / top / bottom").
 public enum AnnotationCombinePlacement: String, CaseIterable, Identifiable {

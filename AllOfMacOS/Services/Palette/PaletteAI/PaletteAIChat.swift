@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// The launcher's conversation (7.0). Shared, so closing and reopening the
 /// launcher keeps it; after ten quiet minutes a question starts a new one
 /// (Raycast's auto-new chat). Answers come from the chosen model: a native

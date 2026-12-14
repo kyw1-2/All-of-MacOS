@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// Small journals for system state a recording changes (Focus, desktop
 /// icons). Each is written before the change, so the next launch can undo it
 /// after a crash or force quit. Tests use a temporary folder.

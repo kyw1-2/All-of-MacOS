@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// Camera remains a separate movie so disabling/moving it never damages screen pixels.
 public final class AOMStudioCameraFrames: @unchecked Sendable {
     public static func url(for source: URL) -> URL { source.appendingPathExtension("aom-camera.mp4") }

@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// CleanShot "Redaction style" names for AOM's privacy kinds.
 public enum AnnotationRedactionStyle: CaseIterable, Identifiable {
     case pixelate, blur, secureBlur, blackOut

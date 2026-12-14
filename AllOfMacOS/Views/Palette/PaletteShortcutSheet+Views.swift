@@ -3,9 +3,6 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-// 7.27: the SwiftUI views of PaletteShortcutSheet.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// The HUD: one column per menu (File, Edit, View …), each row the item's
 /// title with its key caps trailing.
 struct PaletteShortcutSheetView: View {

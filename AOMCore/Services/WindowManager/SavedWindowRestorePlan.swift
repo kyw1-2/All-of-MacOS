@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 /// Workbench 2 (D22): how a saved layout maps onto the windows and displays
 /// there are now. The rules are restore's own (7.x), moved here so the
 /// editor can show the plan before anything moves.

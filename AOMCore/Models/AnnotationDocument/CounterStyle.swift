@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// Counter sequence formatting styles.
 public enum CounterStyle: String, CaseIterable, Identifiable, Codable {
     case numbers, upperAlpha, lowerAlpha, roman

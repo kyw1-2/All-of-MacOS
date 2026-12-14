@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 public enum WindowGeometry {
     /// AX/CG use a top-left origin; AppKit uses bottom-left of the primary display.
     public static func accessibilityFrame(_ frame: CGRect, primaryTop: CGFloat) -> CGRect {

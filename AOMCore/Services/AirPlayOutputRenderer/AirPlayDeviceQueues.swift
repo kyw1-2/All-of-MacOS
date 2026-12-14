@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// Weak entries retain ordering while a renderer or its queued teardown lives,
 /// without retaining a queue forever for every transient CoreAudio device ID.
 public enum AirPlayDeviceQueues {

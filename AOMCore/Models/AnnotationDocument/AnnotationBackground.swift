@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// The background behind an expanded canvas (CleanShot Background Tool).
 ///
 /// Decoding tolerates every key being absent so projects written before a

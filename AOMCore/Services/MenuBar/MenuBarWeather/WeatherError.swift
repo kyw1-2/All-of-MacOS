@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-// 7.27: split out of MenuBarWeather.swift (one type per file).
-
 public enum WeatherError: Error, Equatable {
     case offline
     case limited(until: Date)

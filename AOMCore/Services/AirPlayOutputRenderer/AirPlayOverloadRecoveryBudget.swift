@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// Bounded across output replacements, so a troubled HomePod cannot trigger
 /// a rapid stop/reattach loop. The engine's existing retry policy separately
 /// limits automatic tap reattachment.

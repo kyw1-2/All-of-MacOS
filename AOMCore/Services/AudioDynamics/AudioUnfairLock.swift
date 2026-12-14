@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// Priority-donating lock for realtime render paths. A waiting audio thread
 /// boosts the owner instead of inverting priority like a plain mutex.
 public final class AudioUnfairLock {

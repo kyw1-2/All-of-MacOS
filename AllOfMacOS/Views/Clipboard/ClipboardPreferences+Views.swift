@@ -3,9 +3,6 @@ import AppKit
 import SwiftUI
 import WebKit
 
-// 7.27: the SwiftUI views of ClipboardPreferences.swift, moved out of Services/ so the
-// service code holds no UI.
-
 /// Every URL becomes its own native dragging item. A single NSItemProvider
 /// cannot represent several public.file-url values without dropping files.
 struct ClipboardNativeDragView: NSViewRepresentable {

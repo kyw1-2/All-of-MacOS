@@ -5,8 +5,6 @@ import Vision
 import VisionKit
 import NaturalLanguage
 
-// 7.27: split out of TextCaptureEngine.swift (one type per file).
-
 public enum TextRecognitionFusion {
     /// How plausible `text` is as output of a pass reading `group`. A Korean
     /// pass that "reads" Katakana, or a Chinese pass that emits Cyrillic, is

@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// Dedicated capture queue avoids blocking the main actor while the camera starts.
 final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()

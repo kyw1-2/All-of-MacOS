@@ -2,8 +2,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// 3.3.4 (N334, AirPlay crackle): the leveler in front of a network bus's
 /// true-peak limiter.
 ///

@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Per-app stereo balance, -1 (full left) … 0 (centre) … +1 (full right).
 /// Linear balance law: the centre is unity on both sides and moving away
 /// only attenuates the opposite side, so balancing never makes an app louder.

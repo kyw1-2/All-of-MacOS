@@ -17,8 +17,6 @@ private let mcpLog = AOMApp.log("mcp")
 // stored. Nothing listens on the network. MCP is off until the user turns it
 // on and connects a tool; secrets detected by Intelligent Clipboard are never
 // returned.
-//
-// 7.27: split out of ClipboardMCP.swift; 7.61: the file's overview moved here.
 
 @MainActor
 final class ClipboardMCPServer {

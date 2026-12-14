@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// 7.0: one Claude Code process kept up for the conversation
 /// (`claude -p --input-format stream-json`): each question is a line on its
 /// stdin, the answer streams back on stdout, and the process waits for the

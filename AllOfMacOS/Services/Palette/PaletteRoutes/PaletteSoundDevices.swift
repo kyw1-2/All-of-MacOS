@@ -3,8 +3,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// Outputs and inputs read off the main thread (HAL reads can block while
 /// an AirPlay receiver wakes).
 struct PaletteSoundDevices: Equatable {

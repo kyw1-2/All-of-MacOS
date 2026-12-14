@@ -3,8 +3,6 @@ import Foundation
 import Darwin
 import AudioToolbox
 
-// 7.27: split out of AudioDynamics.swift (one type per file).
-
 /// One Audio Unit effect (a v2 component: Apple's AULowpass, AUPeakLimiter,
 /// AUNBandEQ, AUDelay… or an installed third-party one) on an output's master
 /// chain. Everything that can block or allocate — finding the component,

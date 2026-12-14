@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 7.27: split out of MenuBarWeather.swift (one type per file).
-
 /// Where readings come from: Open-Meteo, or a stand-in in tests.
 struct WeatherProvider {
     var search: (String) async throws -> [WeatherCity]

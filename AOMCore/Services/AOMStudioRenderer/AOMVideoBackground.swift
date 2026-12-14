@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 /// The canvas an exported recording sits on (3.3.3, audit CS-45 / C05): a
 /// colour, a gradient, an image or the desktop picture, with uniform padding,
 /// rounded corners and a drop shadow. Laid out on the output canvas, so the

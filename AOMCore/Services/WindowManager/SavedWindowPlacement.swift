@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of WindowManager.swift (one type per file).
-
 public struct SavedWindowPlacement: Codable, Equatable {
     public var bundleID: String
     public var title: String

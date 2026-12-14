@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import IOKit.ps
 
-// 7.27: split out of WorkflowSupport.swift (one type per file).
-
 /// Structural comparisons avoid tearing down unrelated event taps on every save.
 struct MonitorBindings: Equatable {
     var triggers: [Trigger]

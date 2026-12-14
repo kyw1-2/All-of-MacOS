@@ -4,8 +4,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// The local 48 kHz mix clock for one AirPlay output. A GCD timer was delayed
 /// by up to 110 ms under load on a MacBook Air, and the old policy discarded
 /// the whole PCM bridge after 100 ms — an audible gap each time. This thread

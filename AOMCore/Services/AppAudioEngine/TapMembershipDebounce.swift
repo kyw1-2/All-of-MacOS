@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Tap membership debounce (crackle audit 3.3.2, follow-up). Every sync
 /// (once a second, plus CoreAudio notifications) rewrote the tap description
 /// whenever an app's set of process objects changed, and browsers' helper

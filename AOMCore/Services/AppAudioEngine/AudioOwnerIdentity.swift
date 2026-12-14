@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Value snapshot for fallback helper ownership. Bundle URLs are resolved once
 /// per sweep, not once per helper times every running app.
 public struct AudioOwnerIdentity {

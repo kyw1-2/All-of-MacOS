@@ -3,8 +3,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// A question asked inside the panel before something that cannot be
 /// undone (Raycast's confirmAlert): Cancel is the selected row, ↩ on a held
 /// key does not repeat into it, and esc goes back to the screen below.

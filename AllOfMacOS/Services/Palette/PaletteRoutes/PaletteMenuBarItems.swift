@@ -4,8 +4,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// Every app's menu bar extra through Accessibility — including those the
 /// notch hides — so the launcher can find one by name and open its menu.
 enum PaletteMenuBarItems {

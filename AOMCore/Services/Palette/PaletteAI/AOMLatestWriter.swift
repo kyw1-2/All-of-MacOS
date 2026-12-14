@@ -4,8 +4,6 @@ import os
 
 private let writerLog = AOMApp.log("storage")
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// One file written off the main thread, one write at a time, the newest
 /// state last. A write superseded by a newer one before it starts is
 /// skipped (its state is already stale). `beforeWrite` lets the tests slow

@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 7.27: split out of MenuBarWeather.swift (one type per file).
-
 struct WeatherReading: Codable, Equatable {
     let cityID: Int
     var temperature: Double

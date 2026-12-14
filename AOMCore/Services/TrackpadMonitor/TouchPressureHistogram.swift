@@ -1,8 +1,6 @@
 import Foundation
 import AppKit
 
-// 7.27: split out of TrackpadMonitor.swift (one type per file).
-
 /// Diagnostics-only count of touch frames per tenth of pressure. Recording is
 /// an array increment (no string or hashing per frame); the labelled form
 /// ("0.0" … "0.9", then "1.0", "1.1" …) is built only for the diagnostics

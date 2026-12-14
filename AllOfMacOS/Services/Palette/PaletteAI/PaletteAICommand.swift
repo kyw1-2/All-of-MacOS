@@ -1,8 +1,6 @@
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// Raycast's AI Commands on the selected text ({selection}).
 struct PaletteAICommand: Identifiable {
     let id: String

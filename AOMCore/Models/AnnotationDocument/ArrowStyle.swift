@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// The four arrow head shapes CleanShot offers.
 public enum ArrowStyle: String, CaseIterable, Identifiable, Codable {
     case standard, curved, double, fancy

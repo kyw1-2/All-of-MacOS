@@ -2,9 +2,6 @@ import AppKit
 import EventKit
 import SwiftUI
 
-// 7.27: the SwiftUI views of MeetingAlerts.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct MeetingAlertView: View {
     let event: PaletteSchedule.Event
     let join: (() -> Void)?

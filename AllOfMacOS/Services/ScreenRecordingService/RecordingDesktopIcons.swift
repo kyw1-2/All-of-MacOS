@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 /// CleanShot's "Hide desktop icons while recording" (3.3.3, §10 CS-옵션):
 /// opt-in, through Finder's `CreateDesktop` preference and a Finder restart.
 /// The previous value is journaled before anything changes, and put back on

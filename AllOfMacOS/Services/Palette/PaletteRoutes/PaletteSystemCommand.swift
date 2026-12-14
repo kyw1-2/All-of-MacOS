@@ -4,8 +4,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// Raycast's System Commands (manual.raycast.com/system-commands) that AOM
 /// already performs as actions, plus Restart and Shut Down through macOS's
 /// own dialogs. Each runs on the app that was in front.

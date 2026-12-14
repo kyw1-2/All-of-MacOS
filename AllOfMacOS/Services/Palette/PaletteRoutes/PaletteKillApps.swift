@@ -3,8 +3,6 @@ import CoreAudio
 import Combine
 import Darwin
 
-// 7.27: split out of PaletteRoutes.swift (one type per file).
-
 /// The running apps Kill Apps lists: regular (Dock) apps, the ones that can
 /// be quit first by memory footprint (Activity Monitor's order, so the
 /// heavy app is on top), then the ones AOM never quits from here.

@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 
-// 7.27: split out of PaletteAI.swift (one type per file).
-
 /// 7.0: past conversations for AI Chat's sidebar, newest first, at most 60,
 /// in Application Support (never answers with errors only).
 @MainActor

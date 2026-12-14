@@ -9,8 +9,6 @@ import Foundation
 import ScreenCaptureKit
 import SwiftUI
 
-// 7.27: split out of ScreenRecordingService.swift (one type per file).
-
 @MainActor
 final class ScreenRecordingBarController: NSObject {
     static let shared = ScreenRecordingBarController()

@@ -5,8 +5,6 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-// 7.27: split out of AOMStudioRenderer.swift (one type per file).
-
 public enum AOMStudioResolution: String, Codable, CaseIterable, Sendable {
     case source, hd720, hd1080, uhd2160
     public var displayName: String {

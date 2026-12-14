@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Five-millisecond, sample-counted ramps stay continuous across callback sizes.
 ///
 /// 7.38 (AOMCore): the app's mixer calls `next()` three times a frame on the

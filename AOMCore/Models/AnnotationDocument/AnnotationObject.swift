@@ -3,8 +3,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-// 7.27: split out of AnnotationDocument.swift (one type per file).
-
 /// One drawn object on the annotate canvas.
 ///
 /// Objects are value types held in an ordered array rather than a node tree: the

@@ -6,8 +6,6 @@ import AVFoundation
 import Darwin
 import os
 
-// 7.27: split out of AppAudioEngine.swift (one type per file).
-
 /// Per-app control through public Core Audio process taps. Capture lifetime is
 /// independent of playback activity; output is mixed by a stable device graph.
 /// This is an AOM implementation, not Rogue Amoeba's proprietary ARK backend.

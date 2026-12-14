@@ -3,9 +3,6 @@ import SwiftUI
 import ApplicationServices
 import Combine
 
-// 7.27: the SwiftUI views of AOMMenuShelf.swift, moved out of Services/ so the
-// service code holds no UI.
-
 struct AOMMenuShelfView: View {
     @ObservedObject var controller: AOMMenuShelfController
 

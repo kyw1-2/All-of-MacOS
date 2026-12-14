@@ -3,8 +3,6 @@ import AudioToolbox
 import CoreAudio
 import Darwin
 
-// 7.27: split out of AirPlayOutputRenderer.swift (one type per file).
-
 /// Holds a latency-critical process activity while an AirPlay output runs
 /// (crackle audit 3.3.2, follow-up). Nothing in AOM asked for one, so App Nap
 /// and timer coalescing could demote the mix clock whenever AOM's windows were
