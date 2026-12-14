@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.61.0
+        Item(version: "7.61.0", symbol: "terminal", title: "Your Scripts in the Menu Bar",
+             detail: "Approve a script in Menu Bar › Scripts and what it prints becomes a menu bar item with its own menu. SwiftBar and xbar plugins run as they are.",
+             note: "New"),
+        Item(version: "7.61.0", symbol: "display", title: "Display Changes Wait to Be Kept",
+             detail: "A new resolution, refresh rate or HiDPI setting goes back by itself after 15 seconds unless you keep it, so a dark screen fixes itself.",
+             module: .systemTools, note: "Safer"),
+        Item(version: "7.61.0", symbol: "checkmark.shield", title: "Choices Act on What You Saw",
+             detail: "Replacing selected text, picking from the trigger chooser, saving snap zones and deleting an activation group stop if what they showed changed meanwhile.",
+             note: "Safer"),
         // 7.60.0
         Item(version: "7.60.0", symbol: "checkmark.shield", title: "Approvals Run What You Saw",
              detail: "An approval acts only on the items its card showed. If more arrived meanwhile, the card asks again.",
