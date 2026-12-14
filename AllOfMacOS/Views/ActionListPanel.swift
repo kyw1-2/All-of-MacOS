@@ -169,6 +169,7 @@ struct ActionCardView: View {
         case .captureScrolling: return "stitch a scrolling region"
         case .captureAllDisplays: return "every display"
         case .captureText, .captureTextWithLineBreaks, .captureTextWithoutLineBreaks: return "OCR to clipboard"
+        case .captureTextPreviousArea: return CaptureSettings.lastArea.map { "OCR \(Int($0.width)) × \(Int($0.height))" } ?? "no previous area"
         case .captureSelfTimer: return "\(action.parameters.selfTimerSeconds ?? 5) s delay"
         case .annotateLastCapture, .pinLastCapture, .copyLastCapture, .saveLastCapture,
              .ocrLastCapture, .openCaptureHistory, .unpinAllCaptures, .toggleCaptureOverlay:

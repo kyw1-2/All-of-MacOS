@@ -565,7 +565,7 @@ struct ActionConfigView: View {
 
         case .captureArea, .captureFullscreen, .captureWindow, .captureWindowUnderCursor,
              .capturePreviousArea, .captureScrolling, .captureAllDisplays, .captureText,
-             .captureTextWithLineBreaks, .captureTextWithoutLineBreaks:
+             .captureTextWithLineBreaks, .captureTextWithoutLineBreaks, .captureTextPreviousArea:
             captureOptionsGroup
         case .captureSelfTimer:
             AOMEditorGroup("Self-timer", help: "Counts down on the HUD, then opens the area selection.", rows: true) {

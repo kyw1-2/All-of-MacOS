@@ -254,6 +254,8 @@ extension ActionType {
                                      description: ActionType.describeCaptureAction(self))
         case .captureTextWithoutLineBreaks: return ActionMetadata(category: .screenCapture, symbol: "text.viewfinder",
                                      description: ActionType.describeCaptureAction(self))
+        case .captureTextPreviousArea: return ActionMetadata(category: .screenCapture, symbol: "text.viewfinder",
+                                     description: ActionType.describeCaptureAction(self))
         case .captureAllDisplays: return ActionMetadata(category: .screenCapture, symbol: "display.2",
                                      description: ActionType.describeCaptureAction(self))
         case .captureSelfTimer: return ActionMetadata(category: .screenCapture, symbol: "timer",

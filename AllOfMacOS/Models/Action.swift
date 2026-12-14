@@ -174,6 +174,7 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case captureText = "Capture Text (OCR)"
     case captureTextWithLineBreaks = "Capture Text With Line Breaks"
     case captureTextWithoutLineBreaks = "Capture Text Without Line Breaks"
+    case captureTextPreviousArea = "Capture Text From Previous Area"
     case captureAllDisplays = "Capture All Displays"
     case captureSelfTimer = "Capture With Self-Timer"
     case annotateLastCapture = "Annotate Last Capture"
@@ -403,6 +404,7 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
         case .captureAllDisplays: return "Captures every connected display as a separate image."
         case .captureText, .captureTextWithLineBreaks, .captureTextWithoutLineBreaks:
             return "Reads text out of a region you select and copies it to the clipboard."
+        case .captureTextPreviousArea: return "Reads text out of the last region you dragged, without asking again, and copies it."
         case .captureSelfTimer: return "Waits, then opens the area selection."
         case .annotateLastCapture: return "Opens the annotate editor on the most recent capture."
         case .pinLastCapture: return "Floats the most recent capture on top of every window."

@@ -312,16 +312,39 @@ final class CaptureCoordinator {
             return
         }
         run(kind: .previousArea, completion: completion) {
-            let displays = try await ScreenCaptureService.shared.shareableContentDisplays()
-            guard let display = displays.first(where: { $0.displayID == CaptureSettings.lastAreaDisplayID })
-                    ?? ScreenCaptureService.displayUnderPointer(in: displays) ?? displays.first else {
-                throw CaptureError.noDisplays
-            }
-            // The stored rectangle is display-local. Never pass it to bestDisplay()
-            // directly: a secondary display can have the same local coordinates.
-            let global = rect.offsetBy(dx: display.frame.origin.x, dy: display.frame.origin.y)
-            let result = try await ScreenCaptureService.shared.captureArea(global)
+            let result = try await ScreenCaptureService.shared.captureArea(try await Self.previousAreaOnScreen(rect))
             return (result, CaptureKind.previousArea)
+        }
+    }
+
+    /// The stored rectangle is display-local: placed on its display again (or
+    /// the one under the pointer). Never pass it to bestDisplay() directly: a
+    /// secondary display can have the same local coordinates.
+    private static func previousAreaOnScreen(_ rect: CGRect) async throws -> CGRect {
+        let displays = try await ScreenCaptureService.shared.shareableContentDisplays()
+        guard let display = displays.first(where: { $0.displayID == CaptureSettings.lastAreaDisplayID })
+                ?? ScreenCaptureService.displayUnderPointer(in: displays) ?? displays.first else {
+            throw CaptureError.noDisplays
+        }
+        return rect.offsetBy(dx: display.frame.origin.x, dy: display.frame.origin.y)
+    }
+
+    /// 7.63 (Ghidra report §2 #5, CleanShot's repeat): Capture Text on the
+    /// last dragged area without asking for it again, for reading the same
+    /// place over and over (a counter, a subtitle line, a game's dialogue).
+    func captureTextFromPreviousArea(completion: ((Bool) -> Void)? = nil) {
+        guard let rect = CaptureSettings.lastArea else {
+            GestureHUD.shared.show(title: "No Previous Area", detail: "Drag an area capture first.")
+            completion?(false)
+            return
+        }
+        let keepBreaks = TextCaptureSettings.shared.keepsLineBreaks
+        run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
+            afterCaptureOverride: .doNothing, completion: completion) {
+            let result = try await ScreenCaptureService.shared.captureArea(try await Self.previousAreaOnScreen(rect))
+            guard try await TextCaptureController.shared.deliver(image: result.image, keepsLineBreaks: keepBreaks,
+                                                                 anchor: result.globalRect) != nil else { return nil }
+            return (result, CaptureKind.area)
         }
     }
 

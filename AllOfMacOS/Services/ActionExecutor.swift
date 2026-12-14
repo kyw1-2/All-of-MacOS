@@ -545,6 +545,7 @@ class ActionExecutor {
         case .captureText, .captureTextWithLineBreaks, .captureTextWithoutLineBreaks:
             let breaks: Bool? = action.actionType == .captureText ? nil : action.actionType == .captureTextWithLineBreaks
             onMain { CaptureCoordinator.shared.captureText(keepsLineBreaks: breaks, completion: completion) }; return
+        case .captureTextPreviousArea: onMain { CaptureCoordinator.shared.captureTextFromPreviousArea(completion: completion) }; return
         case .copyLastCapture: onMain { CaptureActions.copyLastCapture(completion: completion) }; return
         case .saveLastCapture: onMain { CaptureActions.saveLastCapture(completion: completion) }; return
         case .pinLastCapture: onMain { CaptureActions.pinLastCapture(completion: completion) }; return
@@ -701,7 +702,7 @@ class ActionExecutor {
         // Capture actions above complete only after their output is ready.
         case .captureArea, .captureFullscreen, .captureWindow, .captureWindowUnderCursor,
              .capturePreviousArea, .captureScrolling, .captureText, .captureTextWithLineBreaks,
-             .captureTextWithoutLineBreaks, .captureAllDisplays, .captureSelfTimer, .ocrLastCapture,
+             .captureTextWithoutLineBreaks, .captureTextPreviousArea, .captureAllDisplays, .captureSelfTimer, .ocrLastCapture,
              .copyLastCapture, .saveLastCapture, .pinLastCapture:
             break
         case .recordScreen:
