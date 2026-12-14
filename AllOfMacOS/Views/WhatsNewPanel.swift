@@ -28,6 +28,10 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.64.0
+        Item(version: "7.64.0", symbol: "plus.magnifyingglass", title: "A Magnifier Lens for Presenting",
+             detail: "Magnifier Lens shows the screen under the pointer twice as large, in a circle that follows it. It is as big as the spotlight; Esc ends it.",
+             note: "New"),
         // 7.63.0
         Item(version: "7.63.0", symbol: "plus.magnifyingglass", title: "Smart Zoom Follows Typing",
              detail: "Suggest Smart Zooms zooms in where you typed and scrolled, not only where you clicked. A recording keeps when and where, never the keys.",
