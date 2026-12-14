@@ -95,21 +95,14 @@ public final class ClickHintsLiveReader: ClickHintsTreeReader {
     private func elements(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
         guard deadline.allow(element) else { return nil }
         requests += 1
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == CFArrayGetTypeID() else { return nil }
-        return (value as? [AnyObject])?.compactMap { item in
-            CFGetTypeID(item) == AXUIElementGetTypeID() ? (item as! AXUIElement) : nil
-        }
+        guard let value = AOMAX.attribute(element, attribute), CFGetTypeID(value) == CFArrayGetTypeID() else { return nil }
+        return (value as? [AnyObject])?.compactMap { AOMAX.cast($0) }
     }
 
     private func single(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         guard deadline.allow(element) else { return nil }
         requests += 1
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
+        return AOMAX.element(element, attribute)
     }
 
     public static func string(_ value: AnyObject?) -> String? {
@@ -263,17 +256,12 @@ public enum ClickHintsScanner {
     public static func focusedWindow(of app: AXUIElement) -> AXUIElement? {
         if let window = AOMAX.element(app, kAXFocusedWindowAttribute) { return window }
         if let window = AOMAX.element(app, kAXMainWindowAttribute) { return window }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AnyObject], let first = windows.first,
-              CFGetTypeID(first) == AXUIElementGetTypeID() else { return nil }
-        return (first as! AXUIElement)
+        return AOMAX.cast((AOMAX.attribute(app, kAXWindowsAttribute) as? [AnyObject])?.first)
     }
 
     /// Whether the app answers Accessibility at all (its role).
     public static func answers(_ app: AXUIElement) -> Bool {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value) == .success
+        AOMAX.attribute(app, kAXRoleAttribute) != nil
     }
 
     /// Electron apps build their tree when AXManualAccessibility is set
@@ -282,11 +270,7 @@ public enum ClickHintsScanner {
     /// can slow their window moves, so it is set only while hints are shown
     /// and put back afterwards (AOM's window moves already suspend it).
     public static func enableAccessibility(_ app: AXUIElement) -> (() -> Void)? {
-        var current: CFTypeRef?
-        if AXUIElementCopyAttributeValue(app, manualAccessibility as CFString, &current) == .success,
-           (current as? Bool) == true {
-            return nil
-        }
+        if AOMAX.attribute(app, manualAccessibility) as? Bool == true { return nil }
         if AXUIElementSetAttributeValue(app, manualAccessibility as CFString, kCFBooleanTrue) == .success {
             // The tree is built on demand; give it a moment.
             usleep(120_000)
