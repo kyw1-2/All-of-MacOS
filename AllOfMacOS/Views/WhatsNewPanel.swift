@@ -29,8 +29,8 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
         // 7.57.0
-        Item(version: "7.57.0", symbol: "paintpalette", title: "One Family of Colours",
-             detail: "Every tool's colour has the same weight in Light and Dark, reads on the sidebar, and none looks like a warning.", note: "Changed"),
+        Item(version: "7.57.0", symbol: "paintpalette", title: "One Family of Colors",
+             detail: "Every tool's color has the same weight in Light and Dark, reads on the sidebar, and none looks like a warning.", note: "Changed"),
         // 7.56.0
         Item(version: "7.56.0", symbol: "cursorarrow.click", title: "Closing Panels Let Go at Once",
              detail: "A panel on its way out no longer takes the click or key you meant for the window behind it.", note: "Fixed"),
