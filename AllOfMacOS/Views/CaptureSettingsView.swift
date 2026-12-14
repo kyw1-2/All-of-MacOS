@@ -721,6 +721,7 @@ struct CaptureSettingsView: View {
 struct MeetingSettingsSection: View {
     @State private var offers = MeetingRecordOffer.isEnabled
     @State private var auto = MeetingAutoRecord.isEnabled
+    @State private var autoStop = MeetingAutoStop.isEnabled
     @State private var voices = MeetingVoices.isEnabled
 
     var body: some View {
@@ -730,6 +731,8 @@ struct MeetingSettingsSection: View {
             AOMToggleRow("Record without asking", detail: "Starts at once instead of offering; click the red dot to stop",
                          indent: true, isOn: $auto)
                 .aomDependentRows(enabled: offers)
+            AOMToggleRow("Stop when the call ends", detail: "Two minutes after the last other app lets go of the microphone",
+                         isOn: $autoStop)
             AOMToggleRow("Tell voices apart in “Others”", detail: "Others 1 and Others 2 when two voices are clearly different",
                          isOn: $voices)
         }
@@ -739,6 +742,7 @@ struct MeetingSettingsSection: View {
             MeetingAlerts.shared.restartIfRunning()
         }
         .onChange(of: auto) { _, value in MeetingAutoRecord.isEnabled = value }
+        .onChange(of: autoStop) { _, value in MeetingAutoStop.isEnabled = value }
         .onChange(of: voices) { _, value in MeetingVoices.isEnabled = value }
     }
 }

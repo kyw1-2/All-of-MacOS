@@ -227,6 +227,7 @@ final class MeetingRecorder: NSObject, ObservableObject {
             current = recording
             save(recording)
             phase = .recording(since: now)
+            callHeardAt = nil
             showIndicator(since: now)
             GestureHUD.shared.show(title: "Recording Meeting", detail: recording.hasOthers ? "Microphone and other apps' sound"
                                    : "Microphone only")
@@ -280,9 +281,29 @@ final class MeetingRecorder: NSObject, ObservableObject {
                                                                   key: "meeting", minimumDigits: 4)
         }
         update()
-        let timer = Timer(timeInterval: 1, repeats: true) { _ in update() }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            update()
+            MainActor.assumeIsolated { self?.stopIfCallEnded() }
+        }
         RunLoop.main.add(timer, forMode: .common)
         indicatorTimer = timer
+    }
+
+    /// When another app last used the microphone during this recording.
+    private var callHeardAt: TimeInterval?
+
+    /// See `MeetingAutoStop`. The audio engine's last sweep, at most 10 s
+    /// old (asking for one when it is older); it counts regular apps, never AOM.
+    private func stopIfCallEnded() {
+        guard MeetingAutoStop.isEnabled, #available(macOS 14.2, *),
+              let owners = AppAudioEngine.shared.recentAudioOwners(maxAge: 10) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if !owners.recording.isEmpty {
+            callHeardAt = now
+        } else if let heard = callHeardAt, now - heard >= MeetingAutoStop.quietSeconds {
+            stop()
+            GestureHUD.shared.show(title: "Call Ended", detail: "Recording stopped: no other app has used the microphone for two minutes.")
+        }
     }
 
     private func hideIndicator() {

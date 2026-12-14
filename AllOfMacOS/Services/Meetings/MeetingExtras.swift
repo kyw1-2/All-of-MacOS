@@ -202,3 +202,13 @@ enum MeetingAutoRecord {
     static let defaultsKey = "AOMMeetingAutoRecord"
     @StoredFlag(defaultsKey) static var isEnabled: Bool
 }
+
+/// 7.63 (Ghidra report §2 #2): a recording stops by itself once the call
+/// ends — another app used the microphone during it, and for two minutes no
+/// app but AOM has (Core Audio's per-process input state, macOS 14.2+). An
+/// in-person meeting, with no call app, records until it is stopped.
+enum MeetingAutoStop {
+    static let defaultsKey = "AOMMeetingAutoStop"
+    @StoredFlag(defaultsKey, fallback: true) static var isEnabled: Bool
+    static let quietSeconds: TimeInterval = 120
+}
