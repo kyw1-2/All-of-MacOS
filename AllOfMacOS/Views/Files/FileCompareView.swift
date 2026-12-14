@@ -80,6 +80,9 @@ final class FileCompareModel: ObservableObject {
         image = nil
     }
 
+    /// 7.65: two PDFs go to the Compare window's PDFs view.
+    var openPDFs: ((URL, URL) -> Void)?
+
     /// Starts comparing the chosen pair when both sides are set.
     func compareIfReady() {
         if left != nil, right != nil { compare() }
@@ -92,7 +95,7 @@ final class FileCompareModel: ObservableObject {
         let leftType = UTType(filenameExtension: left.pathExtension.lowercased())
         let rightType = UTType(filenameExtension: right.pathExtension.lowercased())
         if leftType?.conforms(to: .pdf) == true, rightType?.conforms(to: .pdf) == true {
-            AOMFileToolsLauncher.comparePDFs([left, right])
+            if let openPDFs { openPDFs(left, right) } else { AOMFileToolsLauncher.comparePDFs([left, right]) }
             return
         }
         let generation = self.generation

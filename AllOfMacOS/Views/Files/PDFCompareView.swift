@@ -202,9 +202,9 @@ struct PDFCompareView: View {
 
     /// The focal line: whether the two pages' text matches.
     private var verdict: (title: String, detail: String)? {
-        guard let (verdict, linked) = model.textVerdict else { return nil }
+        guard let (result, linked) = model.textVerdict else { return nil }
         let pages = linked ? "on the linked pages" : "on the two pages shown"
-        switch verdict {
+        switch result {
         case .same: return ("Same text", pages)
         case .differs: return ("The text differs", pages)
         case .noMatchingPage: return ("No matching page", "on one side")

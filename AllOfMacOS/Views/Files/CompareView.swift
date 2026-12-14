@@ -25,7 +25,15 @@ final class CompareModel: ObservableObject {
     let folders = FolderCompareModel()
     let pdfs = PDFCompareModel()
 
-    init(kind: CompareKind) { self.kind = kind }
+    init(kind: CompareKind) {
+        self.kind = kind
+        files.openPDFs = { [weak self] left, right in
+            guard let self else { return }
+            self.kind = .pdfs
+            self.pdfs.open(left, side: .left)
+            self.pdfs.open(right, side: .right)
+        }
+    }
 
     /// The first two items on their kind's sides, compared at once when both are there.
     func load(_ urls: [URL]) {
