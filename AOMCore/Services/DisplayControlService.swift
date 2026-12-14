@@ -460,23 +460,6 @@ public enum DisplayControlService {
         }
     }
 
-    /// Switches the display between HiDPI and LoDPI at its current point size,
-    /// the way BetterDisplay's High Resolution toggle does.
-    ///
-    /// The size is held rather than the backing scale, so the desktop keeps the
-    /// same amount of workspace and only the sharpness changes. An exact
-    /// counterpart may not exist, in which case this refuses rather than
-    /// silently landing on a different size.
-    @discardableResult
-    public static func setHiDPI(_ id: CGDirectDisplayID, _ hiDPI: Bool) -> Bool {
-        guard let current = currentMode(id) else { return false }
-        return setMode(id,
-                       pointWidth: current.pointWidth,
-                       pointHeight: current.pointHeight,
-                       refreshRate: current.refreshRate,
-                       hiDPI: hiDPI)
-    }
-
     /// Applies a mode. `hiDPI` is a preference, not a requirement: when the
     /// requested backing scale is unavailable the sharpest candidate is used so
     /// the requested size still lands instead of failing.

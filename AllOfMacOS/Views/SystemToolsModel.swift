@@ -808,7 +808,7 @@ final class SystemToolsModel: ObservableObject {
 
     private func applyMode(_ display: DisplayTarget, width: Int, height: Int, refresh: Double, hiDPI: Bool) {
         let id = display.displayID
-        guard DisplayControlService.setMode(id, pointWidth: width, pointHeight: height, refreshRate: refresh, hiDPI: hiDPI),
+        guard DisplayModeConfirmation.shared.apply(id, pointWidth: width, pointHeight: height, refreshRate: refresh, hiDPI: hiDPI),
               let now = DisplayControlService.currentMode(id), now.pointWidth == width, now.pointHeight == height else {
             fail(.resolution, "Mode Not Changed", "\(display.name) didn't switch to \(width) × \(height). The display may not support that mode."); return
         }

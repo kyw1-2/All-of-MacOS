@@ -255,11 +255,8 @@ enum DisplayMenu {
             defaultMode: defaultMode,
             enabled: selectable,
             onCommit: { option in
-                _ = DisplayControlService.setMode(display.displayID,
-                                                  pointWidth: option.pointWidth,
-                                                  pointHeight: option.pointHeight,
-                                                  refreshRate: option.refreshRate,
-                                                  hiDPI: option.isHiDPI)
+                DisplayModeConfirmation.shared.apply(display.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
+                                                     refreshRate: option.refreshRate, hiDPI: option.isHiDPI)
             }
         )
         let item = NSMenuItem()
@@ -411,26 +408,23 @@ final class DisplayMenuAction: NSObject {
     @objc func setResolution(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? ResolutionRequest else { return }
         let option = request.option
-        _ = DisplayControlService.setMode(request.displayID,
-                                          pointWidth: option.pointWidth,
-                                          pointHeight: option.pointHeight,
-                                          refreshRate: option.refreshRate,
-                                          hiDPI: option.isHiDPI)
+        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
+                                             refreshRate: option.refreshRate, hiDPI: option.isHiDPI)
     }
 
     @objc func setRefreshRate(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? RefreshRequest,
               let current = DisplayControlService.currentMode(request.displayID) else { return }
-        _ = DisplayControlService.setMode(request.displayID,
-                                          pointWidth: current.pointWidth,
-                                          pointHeight: current.pointHeight,
-                                          refreshRate: request.rate,
-                                          hiDPI: current.isHiDPI)
+        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
+                                             refreshRate: request.rate, hiDPI: current.isHiDPI)
     }
 
     @objc func toggleHiDPI(_ sender: NSMenuItem) {
-        guard let request = sender.representedObject as? HiDPIRequest else { return }
-        _ = DisplayControlService.setHiDPI(request.displayID, request.enable)
+        guard let request = sender.representedObject as? HiDPIRequest,
+              let current = DisplayControlService.currentMode(request.displayID) else { return }
+        // The size holds, so the desktop keeps its room and only the sharpness changes.
+        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
+                                             refreshRate: current.refreshRate, hiDPI: request.enable)
     }
 
     @objc func setMainDisplay(_ sender: NSMenuItem) {
