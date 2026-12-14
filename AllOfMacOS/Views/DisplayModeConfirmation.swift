@@ -34,6 +34,8 @@ final class DisplayModeConfirmation {
         if let previous, let now = DisplayControlService.currentMode(id), !now.matches(previous) {
             let name = DisplayControlService.displays().first { $0.displayID == id }?.name ?? "The display"
             ask(Pending(id: id, uuid: DisplayControlService.displayUUID(id), name: name, previous: previous))
+        } else if pending?.id == id {
+            close() // chosen back to the first mode: nothing is left to keep
         }
         return true
     }
