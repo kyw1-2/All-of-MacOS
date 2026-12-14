@@ -227,18 +227,19 @@ jobs:
           rm -f "$cert"
           bash scripts/resolve-signing-identity.sh AOM\ Dev >/dev/null
 
-      - name: Build the image codec for the app's minimum macOS
+      - name: Choose the image codec's target (built beside the app's compile)
         # 7.37 (R1): libwebp from its pinned source (SHA-256 checked), built
         # for the deployment target Package.swift declares. Homebrew's bottle
         # is built for the runner's macOS: 7.36's DMG carried a codec needing
-        # macOS 27.0 in an app that runs on 14.0.
+        # macOS 27.0 in an app that runs on 14.0. 7.56: build-and-sign.sh
+        # builds it with the other helpers while the app compiles.
         shell: bash
         run: |
           set -euo pipefail
           target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
           test -n "$target"
-          bash scripts/build-webp.sh "$RUNNER_TEMP/aom-webp" "$target" arm64
           echo "AOM_WEBP_ROOT=$RUNNER_TEMP/aom-webp" >> "$GITHUB_ENV"
+          echo "AOM_WEBP_BUILD_TARGET=$target" >> "$GITHUB_ENV"
 
       - name: Build and sign app
         env:

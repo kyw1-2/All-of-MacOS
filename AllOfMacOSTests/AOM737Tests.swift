@@ -469,7 +469,9 @@ final class AOM737Tests: XCTestCase {
         XCTAssertTrue(build.contains("-DCMAKE_OSX_DEPLOYMENT_TARGET=\"$target\""))
         let release = try String(contentsOf: root.appendingPathComponent(".github/workflows/release.yml"), encoding: .utf8)
         XCTAssertFalse(release.contains("brew install webp"), "Homebrew's bottle is built for the runner's macOS")
-        XCTAssertTrue(release.contains("bash scripts/build-webp.sh"))
+        XCTAssertTrue(release.contains("AOM_WEBP_BUILD_TARGET=$target"), "the release asks for the pinned codec")
+        let sign = try String(contentsOf: root.appendingPathComponent("build-and-sign.sh"), encoding: .utf8)
+        XCTAssertTrue(sign.contains("bash \"$PWD/scripts/build-webp.sh\""), "7.56: built beside the app's compile")
         XCTAssertTrue(release.contains("Binaries needing a newer macOS than the app's"), "a newer binary fails the release")
         XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-oldest-macos]"), "publishing waits for the oldest macOS")
         // GitHub retired its macOS 14 runners: a job asking for one never starts, and publishing would wait forever.

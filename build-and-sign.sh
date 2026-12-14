@@ -69,6 +69,11 @@ echo "==> Helper tools (in the background)"
     helper_start=$SECONDS
     "$PWD/XPC/build-runner.sh" "$CONTENTS" "$SIGN_ID"
     bash "$PWD/HardwareHelper/build-helper.sh" "$CONTENTS" "$SIGN_ID"
+    # 7.56: CI asks for the codec here (AOM_WEBP_BUILD_TARGET), beside the
+    # app's compile, instead of in a step before it (26 s on the critical path).
+    if [ -n "${AOM_WEBP_BUILD_TARGET:-}" ]; then
+        bash "$PWD/scripts/build-webp.sh" "${AOM_WEBP_ROOT:?}" "$AOM_WEBP_BUILD_TARGET" arm64
+    fi
     bash "$PWD/scripts/bundle-webp.sh" "$CONTENTS" "$SIGN_ID"
     bash "$PWD/scripts/bundle-annotation-preview.sh" "$CONTENTS" "$SIGN_ID"
     checkpoint "Helpers, extensions and WebP bundling (parallel)" "$helper_start"

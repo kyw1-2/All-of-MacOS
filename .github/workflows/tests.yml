@@ -128,13 +128,13 @@ jobs:
         run: |
           # 7.37 (R1): the codec as the release builds it — pinned source,
           # the app's minimum macOS — not Homebrew's bottle.
+          # 7.56: built by build-and-sign.sh beside the app's compile.
           target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
-          bash scripts/build-webp.sh "$RUNNER_TEMP/aom-webp" "$target" arm64
           # 7.38: the release build has its own scratch folder. Built into the
           # cached .build beside the debug build, it made the next run's debug
           # build start over (412 s for a change to one test file, after a
           # packaged run; 63 s for an app file after an unpackaged one).
-          AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" ALLOFMACOS_BUILD_JOBS="$JOBS" \
+          AOM_WEBP_ROOT="$RUNNER_TEMP/aom-webp" AOM_WEBP_BUILD_TARGET="$target" ALLOFMACOS_BUILD_JOBS="$JOBS" \
             ALLOFMACOS_SCRATCH_PATH="$RUNNER_TEMP/aom-release-build" ./build-and-sign.sh
       - name: Verify application identity
         run: |
