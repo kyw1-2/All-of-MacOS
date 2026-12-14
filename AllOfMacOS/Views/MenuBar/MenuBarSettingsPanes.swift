@@ -145,9 +145,7 @@ struct MenuBarGeneralPane: View {
     }
 
     private func seconds(_ value: Binding<Double>, _ choices: [Double]) -> some View {
-        Picker("Seconds", selection: value) {
-            ForEach(choices, id: \.self) { Text($0 == 0 ? "None" : "\($0.formatted()) s").tag($0) }
-        }
+        AOMPicker("Seconds", selection: value, choices, id: \.self) { Text($0 == 0 ? "None" : "\($0.formatted()) s").tag($0) }
         .labelsHidden().fixedSize()
     }
 
@@ -212,9 +210,7 @@ struct MenuBarBarPane: View {
             AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under ❮", symbol: "cursorarrow", isOn: atMouse.binding)
             AOMToggleRow("Hide the Bar when your pointer leaves it", symbol: "rectangle.portrait.and.arrow.right", isOn: autohide.binding)
             AOMSettingRow("After", symbol: "timer", indent: true) {
-                Picker("After", selection: leave.binding) {
-                    ForEach([0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
-                }
+                AOMPicker("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
                 .labelsHidden().fixedSize()
             }
             .disabled(!autohide.binding.wrappedValue)
@@ -412,9 +408,7 @@ struct MenuBarAdvancedPane: View {
                          detail: "The menu bar can't fit them beside the notch or the app's menus", symbol: "rectangle.compress.vertical",
                          isOn: noRoom.binding)
             AOMSettingRow("Delay before hiding temporarily shown menu bar items from the Bar", symbol: "hourglass") {
-                Picker("Delay", selection: temporary.binding) {
-                    ForEach([2.0, 5, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) Seconds").tag($0) }
-                }
+                AOMPicker("Delay", selection: temporary.binding, [2.0, 5, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) Seconds").tag($0) }
                 .labelsHidden().fixedSize()
             }
             if !MenuBarHider.shared.native {
@@ -599,9 +593,7 @@ struct MenuBarAOMMenuPane: View {
                          symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding)
             AOMSettingRow("Always show", detail: "After what is running. Weather is the same switch as Weather › Inside AOM's icon",
                           symbol: "pin") {
-                Picker("Always show", selection: pinned.binding) {
-                    ForEach(AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Always show", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
                 .labelsHidden().fixedSize()
             }
         }

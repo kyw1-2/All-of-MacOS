@@ -122,9 +122,7 @@ struct MediaConvertView: View {
             Button("Add…") { addFiles() }
             Button("Clear") { model.clear() }.disabled(model.jobs.isEmpty || model.running)
             Spacer(minLength: AOMSpace.x2)
-            Picker("Convert to", selection: $model.presetID) {
-                ForEach(model.presets) { Text($0.title).tag($0.id) }
-            }
+            AOMPicker("Convert to", selection: $model.presetID, model.presets) { Text($0.title).tag($0.id) }
             .labelsHidden()
             .fixedSize()
             .disabled(model.presets.isEmpty || model.running)

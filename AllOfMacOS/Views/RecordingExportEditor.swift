@@ -552,9 +552,7 @@ struct RecordingExportEditor: View {
     private var clickAndHighlightControls: some View {
         AOMSection("Clicks & Highlight") {
             AOMSettingRow("Click style") {
-                Picker("Click style", selection: $clickStyle.shape) {
-                    ForEach(AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
-                }
+                AOMPicker("Click style", selection: $clickStyle.shape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
                 .pickerStyle(.menu)
             }
             AOMSettingRow("Click colors", detail: "Left and right clicks") {
@@ -699,9 +697,7 @@ struct RecordingExportEditor: View {
                         .pickerStyle(.menu)
                     }
                     AOMSettingRow("GIF size", indent: true, help: "Longest edge of the GIF frames") {
-                        Picker("Size", selection: $gifSize) {
-                            ForEach(CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
-                        }
+                        AOMPicker("Size", selection: $gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
                         .pickerStyle(.menu)
                         .help("Longest edge of the GIF frames")
                     }
@@ -734,9 +730,7 @@ struct RecordingExportEditor: View {
                 }
             case .gradient:
                 AOMSettingRow("Gradient", indent: true) {
-                    Picker("Gradient", selection: $background.gradient) {
-                        ForEach(AOMGradientPreset.allCases) { Text($0.displayName).tag($0) }
-                    }
+                    AOMPicker("Gradient", selection: $background.gradient, AOMGradientPreset.allCases) { Text($0.displayName).tag($0) }
                     .pickerStyle(.menu)
                 }
             case .image:

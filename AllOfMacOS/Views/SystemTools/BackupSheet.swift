@@ -111,12 +111,8 @@ private struct BackupSetEditor: View {
                 TextField("Name", text: $set.name)
                 folderRow("Source", path: $set.source)
                 folderRow("Destination", path: $set.destination)
-                Picker("Copy", selection: $set.mode) {
-                    ForEach(BackupSet.Mode.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Run", selection: $set.schedule) {
-                    ForEach(BackupSet.Schedule.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Copy", selection: $set.mode, BackupSet.Mode.allCases) { Text($0.title).tag($0) }
+                AOMPicker("Run", selection: $set.schedule, BackupSet.Schedule.allCases) { Text($0.title).tag($0) }
                 if set.mode == .mirror {
                     Stepper("Keep SafetyNet \(set.safetyNetDays) days", value: $set.safetyNetDays, in: 1...90)
                 }

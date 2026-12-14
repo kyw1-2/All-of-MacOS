@@ -19,9 +19,7 @@ extension AnnotationEditorView {
             }
                 if inspectedKind == .arrow {
                     section("Arrow Style") {
-                        Picker("", selection: $style.arrowStyle) {
-                            ForEach(ArrowStyle.allCases) { Text($0.displayName).tag($0) }
-                        }
+                        AOMPicker("", selection: $style.arrowStyle, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
                         .aomSegmented()
                         .labelsHidden()
                         .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }

@@ -488,9 +488,7 @@ struct QuickEntryShortcutSettings: View {
         AOMSettingRow("Quick Entry", detail: "\(value.status) · \(hint)", symbol: "square.and.pencil") {
             HStack(spacing: AOMSpace.x2) {
                 if value.modified { ShortcutChangedMark(defaultKey: value.defaultKey) }
-                Picker("", selection: Binding(get: { saved }, set: select)) {
-                    ForEach(QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
-                }
+                AOMPicker("", selection: Binding(get: { saved }, set: select), QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Quick Entry shortcut")
@@ -560,9 +558,7 @@ private struct LauncherDensityChoices: View {
                     .accessibilityAddTraits(.aomSelected(active, base: .isButton))
                 }
             }
-            Picker("Row size", selection: $density) {
-                ForEach(AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Row size", selection: $density, AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
             .aomSegmented()
         }
         .padding(AOMSpace.x2)

@@ -21,9 +21,7 @@ struct MIDITriggerFilterFields: View {
 
     var body: some View {
         AOMSettingRow("Message", help: help) {
-            Picker("Message", selection: $status) {
-                ForEach(MIDIMessageType.allCases) { Text($0.title).tag($0.rawValue) }
-            }
+            AOMPicker("Message", selection: $status, MIDIMessageType.allCases) { Text($0.title).tag($0.rawValue) }
             .pickerStyle(.menu)
         }
         .onChange(of: status) { _, newValue in
@@ -99,9 +97,7 @@ struct ContinuousValueBindingEditor: View {
             let current = binding ?? ContinuousValueBinding()
             Group {
                 AOMSettingRow("Target", indent: true, help: current.target.help) {
-                    Picker("Target", selection: field(\.target)) {
-                        ForEach(ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Target", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
                     .pickerStyle(.menu)
                 }
                 if current.target == .appVolume {
@@ -122,9 +118,7 @@ struct ContinuousValueBindingEditor: View {
                 slider("Output from", field(\.outputMinimum), in: 0...1, format: Self.percent)
                 slider("Output to", field(\.outputMaximum), in: 0...1, format: Self.percent)
                 AOMSettingRow("Curve", indent: true) {
-                    Picker("Curve", selection: field(\.curve)) {
-                        ForEach(ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Curve", selection: field(\.curve), ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
                     .pickerStyle(.menu)
                 }
                 AOMToggleRow("Invert", indent: true, isOn: field(\.inverted))

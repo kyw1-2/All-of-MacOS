@@ -542,9 +542,7 @@ struct AddTriggerSheet: View {
             AOMSettingRow("Event", help: BTTInputTriggerKinds.kind(for: systemEventKind) != nil
                           ? "Stage 1 fires on the click, stage 2 on the deep press, once per press. Stage 2 needs Force Click and haptic feedback turned on in Trackpad settings."
                           : nil) {
-                Picker("Event", selection: $systemEventKind) {
-                    ForEach(Self.systemEvents, id: \.0) { event in Text(event.1).tag(event.0) }
-                }
+                AOMPicker("Event", selection: $systemEventKind, Self.systemEvents, id: \.0) { event in Text(event.1).tag(event.0) }
                 .pickerStyle(.menu)
             }
             if ["wifiOn", "wifiOff", "usbOn", "usbOff", "btOn", "btOff", "midi", "gamepad"].contains(systemEventKind) {
@@ -1071,9 +1069,7 @@ struct MouseTriggerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            Picker("Mouse gesture", selection: $draft.family) {
-                ForEach(MouseInputDraft.Family.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
+            AOMPicker("Mouse gesture", selection: $draft.family, MouseInputDraft.Family.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             .aomSegmented()
             .labelsHidden()
             Picker("Gesture", selection: $draft.kind) {

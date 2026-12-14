@@ -45,9 +45,7 @@ struct PaletteLinkRouterSettingsView: View {
                     AOMConditionRow(canRemove: true, addLabel: "Add Rule", removeLabel: "Remove Rule",
                                     add: { settings.rules.append(PaletteLinkRule()) },
                                     remove: { settings.rules.removeAll { $0.id == rule.id } }) {
-                        Picker("Match", selection: $rule.match) {
-                            ForEach(PaletteLinkRule.Match.allCases) { Text($0.title).tag($0) }
-                        }
+                        AOMPicker("Match", selection: $rule.match, PaletteLinkRule.Match.allCases) { Text($0.title).tag($0) }
                         .labelsHidden()
                         .fixedSize()
                     } value: {

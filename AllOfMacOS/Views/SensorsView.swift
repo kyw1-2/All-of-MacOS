@@ -65,9 +65,7 @@ struct SensorSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Sensor on the menu bar", selection: $metric) {
-                ForEach(SensorMenuMetric.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Sensor on the menu bar", selection: $metric, SensorMenuMetric.allCases) { Text($0.title).tag($0) }
             Text(Self.guidance(for: metric, latest: history.entries.last))
                 .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)

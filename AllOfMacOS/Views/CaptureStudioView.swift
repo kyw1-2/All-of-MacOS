@@ -656,9 +656,7 @@ struct CaptureStudioView: View {
     /// an area, the arrow sets how long (Capture Settings' interval).
     private func selfTimerMenu(titled: Bool) -> some View {
         Menu {
-            Picker("Count Down", selection: $selfTimerInterval) {
-                ForEach(SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
-            }
+            AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
             if titled {

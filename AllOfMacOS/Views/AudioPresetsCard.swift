@@ -187,9 +187,7 @@ struct HeadphoneEQCard: View {
     }
 
     private var outputPicker: some View {
-        Picker("Output", selection: $deviceUID) {
-            ForEach(devices) { device in Text(device.name).tag(device.uid) }
-        }
+        AOMPicker("Output", selection: $deviceUID, devices) { device in Text(device.name).tag(device.uid) }
         .pickerStyle(.menu)
         .accessibilityLabel("Output device")
     }

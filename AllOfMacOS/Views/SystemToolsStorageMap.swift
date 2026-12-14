@@ -139,9 +139,7 @@ struct StorageMapView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Picker("Color", selection: $model.coloring) {
-                ForEach(StorageColoring.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Color", selection: $model.coloring, StorageColoring.allCases) { Text($0.title).tag($0) }
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .help("Color the map by folder, by kind of file, or by when files last changed")
             Picker("View", selection: $model.showsRings) {

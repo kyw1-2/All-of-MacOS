@@ -177,9 +177,7 @@ struct FilesShelfSection: View {
         AOMToggleRow("Shake while dragging opens the shelf", detail: "Shake the pointer left and right during a file drag",
                      symbol: "hand.draw", isOn: $settings.shakeOpensShelf)
         AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, indent: true) {
-            Picker("Shake sensitivity", selection: $settings.sensitivity) {
-                ForEach(FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Shake sensitivity", selection: $settings.sensitivity, FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
             .aomSegmented()
             .frame(width: 210)
         }

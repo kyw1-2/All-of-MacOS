@@ -402,9 +402,7 @@ struct FolderRuleConditionSubject: View {
                 ForEach(FolderRuleAttribute.allCases) { Text($0.title).tag($0) }
             }
             .accessibilityLabel("Attribute")
-            Picker("Comparison", selection: $condition.comparison) {
-                ForEach(condition.attribute.comparisons) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Comparison", selection: $condition.comparison, condition.attribute.comparisons) { Text($0.title).tag($0) }
             .accessibilityLabel("Comparison")
         }
     }
@@ -433,9 +431,7 @@ struct FolderRuleConditionValue: View {
                               return value.isEmpty || value.contains("/") ? nil : value
                           })
         case .kind:
-            Picker("Kind", selection: $condition.kind) {
-                ForEach(FolderRuleKind.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Kind", selection: $condition.kind, FolderRuleKind.allCases) { Text($0.title).tag($0) }
             .fixedSize()
             .accessibilityLabel("Kind")
         case .dateAdded, .dateCreated, .dateModified, .dateLastOpened:
@@ -444,9 +440,7 @@ struct FolderRuleConditionValue: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 64)
                     .accessibilityLabel("Amount")
-                Picker("Unit", selection: $condition.timeUnit) {
-                    ForEach(FolderRuleTimeUnit.allCases) { Text($0.title(condition.amount)).tag($0) }
-                }
+                AOMPicker("Unit", selection: $condition.timeUnit, FolderRuleTimeUnit.allCases) { Text($0.title(condition.amount)).tag($0) }
                 .fixedSize()
                 .accessibilityLabel("Unit")
                 if condition.comparison == .olderThan {
@@ -459,9 +453,7 @@ struct FolderRuleConditionValue: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 72)
                     .accessibilityLabel("Size")
-                Picker("Unit", selection: $condition.sizeUnit) {
-                    ForEach(FolderRuleSizeUnit.allCases) { Text($0.rawValue).tag($0) }
-                }
+                AOMPicker("Unit", selection: $condition.sizeUnit, FolderRuleSizeUnit.allCases) { Text($0.rawValue).tag($0) }
                 .fixedSize()
                 .accessibilityLabel("Unit")
             }
@@ -690,17 +682,13 @@ struct FolderRulesImageOptionsEditor: View {
             }
             GridRow {
                 label("PNG screenshots")
-                Picker("PNG screenshots", selection: $options.screenshotOutput) {
-                    ForEach(FolderRuleImageOptions.Output.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("PNG screenshots", selection: $options.screenshotOutput, FolderRuleImageOptions.Output.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .fixedSize()
             }
             GridRow {
                 label("Original")
-                Picker("Original", selection: $options.original) {
-                    ForEach(FolderRuleImageOptions.Original.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Original", selection: $options.original, FolderRuleImageOptions.Original.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .fixedSize()
             }

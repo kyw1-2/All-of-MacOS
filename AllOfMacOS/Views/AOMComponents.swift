@@ -494,6 +494,47 @@ struct AOMSettingRow<Control: View>: View {
     }
 }
 
+/// 7.62 (halving report V1): a picker over a collection — the
+/// `Picker { ForEach(…) { … } }` that settings rows and forms repeated.
+/// Its label, as a Picker's, is what VoiceOver reads when the row hides it.
+struct AOMPicker<Data: RandomAccessCollection, ID: Hashable, Selection: Hashable, Row: View>: View {
+    let label: Text
+    @Binding var selection: Selection
+    let data: Data
+    let id: KeyPath<Data.Element, ID>
+    let row: (Data.Element) -> Row
+
+    var body: some View {
+        Picker(selection: $selection) { ForEach(data, id: id, content: row) } label: { label }
+    }
+}
+
+extension AOMPicker {
+    init(_ title: LocalizedStringKey, selection: Binding<Selection>, _ data: Data, id: KeyPath<Data.Element, ID>,
+         @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(label: Text(title), selection: selection, data: data, id: id, row: row)
+    }
+
+    @_disfavoredOverload
+    init<S: StringProtocol>(_ title: S, selection: Binding<Selection>, _ data: Data, id: KeyPath<Data.Element, ID>,
+                            @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(label: Text(title), selection: selection, data: data, id: id, row: row)
+    }
+}
+
+extension AOMPicker where Data.Element: Identifiable, ID == Data.Element.ID {
+    init(_ title: LocalizedStringKey, selection: Binding<Selection>, _ data: Data,
+         @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(label: Text(title), selection: selection, data: data, id: \.id, row: row)
+    }
+
+    @_disfavoredOverload
+    init<S: StringProtocol>(_ title: S, selection: Binding<Selection>, _ data: Data,
+                            @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(label: Text(title), selection: selection, data: data, id: \.id, row: row)
+    }
+}
+
 /// How much of a row's text shows before it truncates.
 enum AOMSettingRowText {
     static let detailLines = 2

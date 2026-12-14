@@ -327,9 +327,7 @@ extension AnnotationEditorView {
                            label: "\(Int(style.thickness)) pt")
         }
         if kind == .arrow {
-            Picker("Arrow style", selection: $style.arrowStyle) {
-                ForEach(ArrowStyle.allCases) { Text($0.displayName).tag($0) }
-            }
+            AOMPicker("Arrow style", selection: $style.arrowStyle, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
             .labelsHidden().frame(width: AOMFeatureSize.barPicker)
             .help("Arrow style")
             .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }
@@ -465,16 +463,12 @@ extension AnnotationEditorView {
                 .accessibilityLabel("Irreversible redaction")
         }
         if kind == .secureBlur {
-            Picker("Block size", selection: $style.pixelBlockSize) {
-                ForEach([16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
-            }
+            AOMPicker("Block size", selection: $style.pixelBlockSize, [16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Secure blur block size (larger hides more)")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         }
         if kind == .pixelate {
-            Picker("Pixel size", selection: $style.pixelBlockSize) {
-                ForEach([8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
-            }
+            AOMPicker("Pixel size", selection: $style.pixelBlockSize, [8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Pixel block size")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         } else if kind == .blur {

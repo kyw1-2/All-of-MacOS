@@ -149,9 +149,7 @@ struct CaptureSettingsView: View {
     private var formatGroup: some View {
         AOMSection("Format") {
             AOMSettingRow("Image format", help: "PNG is lossless; JPEG and HEIC are smaller.") {
-                Picker("Image Format", selection: $formatRaw) {
-                    ForEach(CaptureFormat.allCases) { Text($0.displayName).tag($0.rawValue) }
-                }
+                AOMPicker("Image Format", selection: $formatRaw, CaptureFormat.allCases) { Text($0.displayName).tag($0.rawValue) }
                 .pickerStyle(.menu)
             }
             // 7.37 (R1): said before a capture is saved, not after it fails.
@@ -173,9 +171,7 @@ struct CaptureSettingsView: View {
                 if format == .webp {
                     Text("sRGB (WebP)").foregroundStyle(AOMColor.textSecondary)
                 } else {
-                    Picker("Color Profile", selection: $colorProfile) {
-                        ForEach(CaptureColorProfile.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
+                    AOMPicker("Color Profile", selection: $colorProfile, CaptureColorProfile.allCases) { Text($0.title).tag($0.rawValue) }
                     .pickerStyle(.menu)
                 }
             }
@@ -225,9 +221,7 @@ struct CaptureSettingsView: View {
             AOMToggleRow("Freeze screen",
                          help: "Hold the desktop still while you draw the selection.", isOn: $freezeScreen)
             AOMSettingRow("Crosshair mode", help: "Guides while selecting an area.") {
-                Picker("Crosshair Mode", selection: $crosshairModeRaw) {
-                    ForEach(CrosshairMode.allCases) { Text($0.displayName).tag($0.rawValue) }
-                }
+                AOMPicker("Crosshair Mode", selection: $crosshairModeRaw, CrosshairMode.allCases) { Text($0.displayName).tag($0.rawValue) }
                 .pickerStyle(.menu)
             }
             AOMToggleRow("Show magnifier",
@@ -249,15 +243,11 @@ struct CaptureSettingsView: View {
             }
             Group {
                 AOMSettingRow("GIF frame rate", indent: true) {
-                    Picker("GIF Frame Rate", selection: $recordingGIFFPS) {
-                        ForEach([5, 8, 10, 15, 20, 30], id: \.self) { Text("\($0) fps").tag($0) }
-                    }
+                    AOMPicker("GIF Frame Rate", selection: $recordingGIFFPS, [5, 8, 10, 15, 20, 30], id: \.self) { Text("\($0) fps").tag($0) }
                     .pickerStyle(.menu)
                 }
                 AOMSettingRow("GIF size", indent: true, help: "The longest edge of GIF frames.") {
-                    Picker("GIF Size", selection: gifSize) {
-                        ForEach(CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
-                    }
+                    AOMPicker("GIF Size", selection: gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
                     .pickerStyle(.menu)
                 }
                 AOMToggleRow("Loop GIF", help: "Off plays the GIF once.", indent: true, isOn: $gifLoops)
@@ -317,9 +307,7 @@ struct CaptureSettingsView: View {
                          help: "Highlight clicks during screen recordings.", isOn: $recordingClickIndicators)
             Group {
                 AOMSettingRow("Click style", indent: true) {
-                    Picker("Click Style", selection: clickShape) {
-                        ForEach(AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
-                    }
+                    AOMPicker("Click Style", selection: clickShape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
                     .pickerStyle(.menu)
                 }
                 AOMSettingRow("Left click color", indent: true) {
@@ -404,9 +392,7 @@ struct CaptureSettingsView: View {
                         Picker("Keystroke size", selection: $keystrokeSize) {
                             ForEach(KeystrokeOverlaySize.allCases) { Text($0.displayName).tag($0.rawValue) }
                         }
-                        Picker("Keystroke style", selection: $keystrokeStyle) {
-                            ForEach(AOMKeystrokeStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
-                        }
+                        AOMPicker("Keystroke style", selection: $keystrokeStyle, AOMKeystrokeStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu)
                 }
@@ -532,9 +518,7 @@ struct CaptureSettingsView: View {
         AOMSection("After Capture") {
             CaptureUploadSettingsRow()
             AOMSettingRow("Action", help: "What happens the moment a capture completes.") {
-                Picker("Action", selection: $afterActionRaw) {
-                    ForEach(AfterCaptureAction.allCases) { Text($0.displayName).tag($0.rawValue) }
-                }
+                AOMPicker("Action", selection: $afterActionRaw, AfterCaptureAction.allCases) { Text($0.displayName).tag($0.rawValue) }
                 .pickerStyle(.menu)
             }
             AOMSettingRow("Save location", detail: (saveDirectory as NSString).abbreviatingWithTildeInPath) {

@@ -91,9 +91,7 @@ struct TextActionsPreviewPane: View {
                 AOMInfoButton("Choose an action on the sample bar to see its effect. Nothing is sent, copied or changed.", topic: "Live Preview")
             }
             VStack(spacing: AOMSpace.x3) {
-                Picker("Sample text", selection: $sample) {
-                    ForEach(TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .aomSegmented()
                 .controlSize(.regular)

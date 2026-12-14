@@ -228,9 +228,7 @@ struct InputSourcesBadgeRow: View {
                     .toggleStyle(AOMRowSwitchStyle())
             }
             HStack(spacing: AOMSpace.x2) {
-                Picker("Where", selection: $position) {
-                    ForEach(InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Where", selection: $position, InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
                 .fixedSize()
                 Spacer(minLength: AOMSpace.x3)
                 Button("Preview") {

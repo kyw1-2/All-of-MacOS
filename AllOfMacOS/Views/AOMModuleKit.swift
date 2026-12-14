@@ -545,9 +545,7 @@ struct AOMConditionGroupHeader: View {
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             Text(prefix)
-            Picker(prefix, selection: $match) {
-                ForEach(AOMConditionMatch.allCases) { Text($0.title).tag($0) }
-            }
+            AOMPicker(prefix, selection: $match, AOMConditionMatch.allCases) { Text($0.title).tag($0) }
             .labelsHidden()
             .fixedSize()
             Text(suffix)

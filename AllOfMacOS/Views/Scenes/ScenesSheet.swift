@@ -185,9 +185,7 @@ struct SceneEditor: View {
                         Text("Leave as it is").tag(SceneAppearance?.none)
                         ForEach(SceneAppearance.allCases) { Text($0.title).tag(Optional($0)) }
                     }
-                    Picker("Keep Awake", selection: $scene.keepAwakeMinutes) {
-                        ForEach(Self.keepAwakeChoices, id: \.0) { Text($0.0).tag($0.1) }
-                    }
+                    AOMPicker("Keep Awake", selection: $scene.keepAwakeMinutes, Self.keepAwakeChoices, id: \.0) { Text($0.0).tag($0.1) }
                 }
                 Section("4 · Quit apps (last)") {
                     appList($scene.quitApps, waits: false)

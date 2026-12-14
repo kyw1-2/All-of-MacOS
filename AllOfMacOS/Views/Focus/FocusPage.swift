@@ -67,9 +67,7 @@ struct FocusRemindersSection: View {
             AOMToggleRow("Stand-up reminders", detail: "After \(options.standMinutes) min at the screen", symbol: "figure.stand",
                          isOn: $settings.settings.standBreaksEnabled)
             AOMSettingRow("Remind after", indent: true) {
-                Picker("Remind after", selection: $settings.settings.standMinutes) {
-                    ForEach(Self.standChoices, id: \.self) { Text("\($0) min").tag($0) }
-                }
+                AOMPicker("Remind after", selection: $settings.settings.standMinutes, Self.standChoices, id: \.self) { Text("\($0) min").tag($0) }
             }
             .disabled(!options.standBreaksEnabled)
         }

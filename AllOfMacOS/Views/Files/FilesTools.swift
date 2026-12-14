@@ -619,9 +619,7 @@ struct BatchRenameSheet: View {
             HStack {
                 Text("Rename \(urls.count) File\(urls.count == 1 ? "" : "s")").font(AOMFont.title)
                 Spacer()
-                Picker("Preset", selection: $preset) {
-                    ForEach(BatchRename.presets) { Text($0.title).tag($0.id) }
-                }
+                AOMPicker("Preset", selection: $preset, BatchRename.presets) { Text($0.title).tag($0.id) }
                 .labelsHidden()
                 .frame(width: 170)
                 .onChange(of: preset) { _, id in

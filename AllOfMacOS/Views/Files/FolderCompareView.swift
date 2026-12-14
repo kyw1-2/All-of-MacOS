@@ -171,9 +171,7 @@ struct FolderCompareView: View {
             }
             if let comparison = model.comparison {
                 HStack(spacing: AOMSpace.x3) {
-                    Picker("Show", selection: $model.filter) {
-                        ForEach(FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Show", selection: $model.filter, FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
                     .aomSegmented()
                     .fixedSize()
                     Text(counts(comparison)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
@@ -272,9 +270,7 @@ struct FolderCompareView: View {
                 Text(message).font(AOMFont.callout).textSelection(.enabled)
             }
             HStack(spacing: AOMSpace.x3) {
-                Picker("Copy", selection: $model.direction) {
-                    ForEach(FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
-                }
+                AOMPicker("Copy", selection: $model.direction, FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
                 .aomSegmented()
                 .fixedSize()
                 .disabled(model.copying)

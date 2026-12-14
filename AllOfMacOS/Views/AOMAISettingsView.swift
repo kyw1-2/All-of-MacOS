@@ -113,9 +113,7 @@ struct AOMAISettingsView: View {
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     Spacer()
-                    Picker("Effort", selection: $effort) {
-                        ForEach(AOMAIConfig.Effort.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Effort", selection: $effort, AOMAIConfig.Effort.allCases) { Text($0.title).tag($0) }
                     .labelsHidden()
                     .aomSegmented()
                     .fixedSize()

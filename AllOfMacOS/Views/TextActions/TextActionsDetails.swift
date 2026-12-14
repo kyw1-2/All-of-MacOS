@@ -227,9 +227,7 @@ struct TextActionDetail: View {
         case .search:
             AOMSection("Search With") {
                 AOMSettingRow("Search engine") {
-                    Picker("Search engine", selection: $settings.searchEngine) {
-                        ForEach(TextSearchEngine.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Search engine", selection: $settings.searchEngine, TextSearchEngine.allCases) { Text($0.title).tag($0) }
                     .pickerStyle(.menu)
                 }
                 if settings.searchEngine == .custom {
@@ -243,9 +241,7 @@ struct TextActionDetail: View {
         case .translate:
             AOMSection("Translate With", footer: "With Detect Language, text already in the target language goes to English (or from English to the other language you use).") {
                 AOMSettingRow("Translator") {
-                    Picker("Translator", selection: $settings.translator) {
-                        ForEach(TextTranslator.allCases) { Text($0.title).tag($0) }
-                    }
+                    AOMPicker("Translator", selection: $settings.translator, TextTranslator.allCases) { Text($0.title).tag($0) }
                     .pickerStyle(.menu)
                 }
                 AOMSettingRow("From") {
@@ -257,9 +253,7 @@ struct TextActionDetail: View {
                     .pickerStyle(.menu)
                 }
                 AOMSettingRow("To") {
-                    Picker("To", selection: $settings.translateTo) {
-                        ForEach(TextTranslateLanguage.all) { Text($0.name).tag($0.code) }
-                    }
+                    AOMPicker("To", selection: $settings.translateTo, TextTranslateLanguage.all) { Text($0.name).tag($0.code) }
                     .pickerStyle(.menu)
                 }
             }

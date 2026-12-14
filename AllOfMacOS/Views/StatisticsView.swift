@@ -108,14 +108,10 @@ struct StatisticsView: View {
         .onChange(of: period) { _, _ in selectedBucket = nil }
         .aomPageToolbar {
             ToolbarItemGroup(placement: .automatic) {
-                Picker("Show", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                }
+                AOMPicker("Show", selection: $mode, Mode.allCases) { Text($0.rawValue).tag($0) }
                 .aomSegmented()
                 .help("Gesture statistics, or the time spent in each app")
-                Picker("Period", selection: $period) {
-                    ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
-                }
+                AOMPicker("Period", selection: $period, Period.allCases) { Text($0.rawValue).tag($0) }
                 .aomSegmented()
                 .help("The period every figure on this page covers")
                 // 7.38 (review): Reset Statistics is under Totals; in the

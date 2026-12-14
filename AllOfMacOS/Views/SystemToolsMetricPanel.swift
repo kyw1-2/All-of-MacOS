@@ -44,9 +44,7 @@ struct SystemMetricPanel: View {
                 }
                 .frame(width: 184)
             } else {
-                Picker("Metric", selection: $metricRaw) {
-                    ForEach(Metric.allCases) { Text($0.title).tag($0.rawValue) }
-                }
+                AOMPicker("Metric", selection: $metricRaw, Metric.allCases) { Text($0.title).tag($0.rawValue) }
                 .aomSegmented()
                 .labelsHidden()
             }

@@ -13,9 +13,7 @@ struct DictationSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Picker("Global shortcut", selection: $shortcut) {
-                ForEach(DictationSettings.Shortcut.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
+            AOMPicker("Global shortcut", selection: $shortcut, DictationSettings.Shortcut.allCases, id: \.self) { Text($0.title).tag($0) }
             if !dictation.shortcutStatus.isEmpty { Text(dictation.shortcutStatus).font(AOMFont.caption) }
             Picker("Language", selection: $language) {
                 Text("Follow the keyboard input source").tag("auto")

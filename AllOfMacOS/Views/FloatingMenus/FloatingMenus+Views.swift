@@ -429,9 +429,7 @@ struct FloatingSliderBindingFields: View {
     @Binding var binding: ContinuousValueBinding?
 
     var body: some View {
-        Picker("Drives", selection: field(\.target)) {
-            ForEach(ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
-        }
+        AOMPicker("Drives", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
         Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         if binding?.target == .appVolume {
             TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
@@ -441,9 +439,7 @@ struct FloatingSliderBindingFields: View {
             Slider(value: field(\.outputMinimum), in: 0...1)
             Slider(value: field(\.outputMaximum), in: 0...1)
         }
-        Picker("Curve", selection: field(\.curve)) {
-            ForEach(ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
-        }
+        AOMPicker("Curve", selection: field(\.curve), ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
         Toggle("Invert", isOn: field(\.inverted))
         if let problem = binding?.mappingProblem { Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.dangerText) }
     }
