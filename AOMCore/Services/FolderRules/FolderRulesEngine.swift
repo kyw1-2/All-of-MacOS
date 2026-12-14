@@ -452,13 +452,11 @@ public final class FolderRulesEngine: ObservableObject {
         runner.queue.async { [weak self] in
             let output = runner.runApproved(requests, config: config)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.finishPass(output, wasPass: false)
-                    self.message = Self.selectedRunMessage(ran: output.runs.count, skipped: output.skippedApproved,
-                                                           failed: output.runs.filter(\.outcome.failed).count)
-                }
+            AOMMain.async {
+                guard let self else { return }
+                self.finishPass(output, wasPass: false)
+                self.message = Self.selectedRunMessage(ran: output.runs.count, skipped: output.skippedApproved,
+                                                       failed: output.runs.filter(\.outcome.failed).count)
             }
         }
     }
@@ -817,13 +815,11 @@ public final class FolderRulesEngine: ObservableObject {
                     failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
                 }
             }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.memoryProblem = failure
-                    self.refreshStatus()
-                    if failure == nil { self.schedulePass(nil, after: 0) }
-                }
+            AOMMain.async {
+                guard let self else { return }
+                self.memoryProblem = failure
+                self.refreshStatus()
+                if failure == nil { self.schedulePass(nil, after: 0) }
             }
         }
     }

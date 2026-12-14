@@ -363,30 +363,28 @@ final class FilesShelfPanelController: NSObject {
         }
         for promise in promises {
             promise.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: queue) { url, error in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        let controller = FilesShelfPanelController.shared
-                        if let error {
-                            batch.failures.append(.init(url: url, reason: FilesFileActions.reason(error)))
-                        } else {
-                            batch.received.append(contentsOf: controller.store.add([url], received: true, to: shelfID).map(\.id))
-                        }
-                        batch.finished += 1
-                        guard !batch.gaveUp else { return }
-                        controller.showReceiveProgress()
-                        guard batch.finished >= batch.total else { return }
-                        if controller.store.activeID == shelfID {
-                            controller.model.selection = Set(batch.alreadyAdded + batch.received)
-                        } else {
-                            controller.model.selections[shelfID] = Set(batch.alreadyAdded + batch.received)
-                        }
-                        if let failure = batch.failures.first {
-                            let others = batch.failures.count > 1 ? " (and \(batch.failures.count - 1) more)" : ""
-                            controller.model.show("Received \(batch.received.count) of \(batch.total). Couldn't receive “\(failure.url.lastPathComponent)”\(others) because \(failure.reason)", tone: .danger)
-                        }
-                        FilesActivityLog.shared.record("Received \(batch.received.count) of \(batch.total) promised files", tool: "Drop Shelf",
-                                                       files: controller.store.items(Set(batch.received), in: shelfID).map(\.url), failures: batch.failures)
+                AOMMain.async {
+                    let controller = FilesShelfPanelController.shared
+                    if let error {
+                        batch.failures.append(.init(url: url, reason: FilesFileActions.reason(error)))
+                    } else {
+                        batch.received.append(contentsOf: controller.store.add([url], received: true, to: shelfID).map(\.id))
                     }
+                    batch.finished += 1
+                    guard !batch.gaveUp else { return }
+                    controller.showReceiveProgress()
+                    guard batch.finished >= batch.total else { return }
+                    if controller.store.activeID == shelfID {
+                        controller.model.selection = Set(batch.alreadyAdded + batch.received)
+                    } else {
+                        controller.model.selections[shelfID] = Set(batch.alreadyAdded + batch.received)
+                    }
+                    if let failure = batch.failures.first {
+                        let others = batch.failures.count > 1 ? " (and \(batch.failures.count - 1) more)" : ""
+                        controller.model.show("Received \(batch.received.count) of \(batch.total). Couldn't receive “\(failure.url.lastPathComponent)”\(others) because \(failure.reason)", tone: .danger)
+                    }
+                    FilesActivityLog.shared.record("Received \(batch.received.count) of \(batch.total) promised files", tool: "Drop Shelf",
+                                                   files: controller.store.items(Set(batch.received), in: shelfID).map(\.url), failures: batch.failures)
                 }
             }
         }

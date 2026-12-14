@@ -652,11 +652,9 @@ class KeyboardMonitor: ObservableObject {
         if onFire == nil, ConflictPaletteSettings.shouldAsk(matchCount: immediate.count) {
             for trigger in immediate { handledByPressCount.insert(trigger.id) }
             let label = shortcut.displayString
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    ConflictPalette.shared.present(immediate, shortcut: label) { chosen in
-                        for trigger in chosen { self?.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
-                    }
+            AOMMain.async { [weak self] in
+                ConflictPalette.shared.present(immediate, shortcut: label) { chosen in
+                    for trigger in chosen { self?.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
                 }
             }
         }

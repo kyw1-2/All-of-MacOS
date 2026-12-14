@@ -153,17 +153,15 @@ final class MenuBarNativeHiding {
         guard launchObserver == nil else { return }
         // Coalesced: a login or a build starts dozens of helpers at once.
         launchObserver = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) { _, _ in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    let native = MenuBarNativeHiding.shared
-                    native.launchWork?.cancel()
-                    let work = DispatchWorkItem {
-                        guard native.isHolding, native.lift == nil else { return }
-                        native.hide(native.hiding)
-                    }
-                    native.launchWork = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            AOMMain.async {
+                let native = MenuBarNativeHiding.shared
+                native.launchWork?.cancel()
+                let work = DispatchWorkItem {
+                    guard native.isHolding, native.lift == nil else { return }
+                    native.hide(native.hiding)
                 }
+                native.launchWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
             }
         }
     }

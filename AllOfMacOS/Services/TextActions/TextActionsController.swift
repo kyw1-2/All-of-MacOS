@@ -253,12 +253,10 @@ final class TextActionsController {
             if let read, TextActionsGate.check(read.attributes) == nil, let text = read.attributes.selectedText {
                 traits = TextSelectionClassifier.classify(text)
             }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self?.finishRead(app: app, read: read, traits: traits, unchanged: unchanged, pointer: pointer,
-                                     automatic: automatic, token: token, attempt: attempt,
-                                     anchor: anchor, gesture: gesture)
-                }
+            AOMMain.async {
+                self?.finishRead(app: app, read: read, traits: traits, unchanged: unchanged, pointer: pointer,
+                                 automatic: automatic, token: token, attempt: attempt,
+                                 anchor: anchor, gesture: gesture)
             }
         }
     }
@@ -335,17 +333,15 @@ final class TextActionsController {
             }
             TextSelectionReader.queue.async { [weak self] in
                 let traits = TextSelectionClassifier.classify(text)
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, self.generation == token,
-                              NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
-                              TextActionsGate.check(self.environment(for: app), settings: self.preferences.settings,
-                                  automatic: automatic) == nil else { return }
-                        let selection = TextSelection(text: text, traits: traits, attributes: read?.attributes ?? TextSelectionAttributes(),
-                                                      element: read?.element, pid: app.processIdentifier,
-                                                      bundleID: app.bundleIdentifier, appName: app.localizedName, source: .copy)
-                        self.present(selection, pointer: pointer ?? NSEvent.mouseLocation, automatic: automatic)
-                    }
+                AOMMain.async {
+                    guard let self, self.generation == token,
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                          TextActionsGate.check(self.environment(for: app), settings: self.preferences.settings,
+                              automatic: automatic) == nil else { return }
+                    let selection = TextSelection(text: text, traits: traits, attributes: read?.attributes ?? TextSelectionAttributes(),
+                                                  element: read?.element, pid: app.processIdentifier,
+                                                  bundleID: app.bundleIdentifier, appName: app.localizedName, source: .copy)
+                    self.present(selection, pointer: pointer ?? NSEvent.mouseLocation, automatic: automatic)
                 }
             }
         }

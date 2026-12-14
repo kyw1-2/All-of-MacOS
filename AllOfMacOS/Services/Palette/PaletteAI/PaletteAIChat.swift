@@ -559,11 +559,9 @@ final class PaletteAIChat: ObservableObject {
             let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
                 .flatMap { PaletteAIEvent.parse($0, provider: provider) }
             let stderr = reader.errorText(errors.fileHandleForReading.drainWithoutWaiting())
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if !tail.isEmpty { self?.applyAgent(tail) }
-                    self?.finish(status: status, stderr: stderr, title: provider.title)
-                }
+            AOMMain.async {
+                if !tail.isEmpty { self?.applyAgent(tail) }
+                self?.finish(status: status, stderr: stderr, title: provider.title)
             }
         }
         do {

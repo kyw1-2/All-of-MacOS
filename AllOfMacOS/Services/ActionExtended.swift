@@ -75,9 +75,7 @@ enum ExtendedActions {
     private static func log(_ message: String, error: Bool = true) {
         GestureLog.shared.logFromAnyThread(message, level: error ? .error : .action)
     }
-    private static func onMain(_ work: @escaping () -> Void) {
-        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
-    }
+    private static func onMain(_ work: @escaping () -> Void) { AOMMain.now(work) }
 
     static func perform(_ action: TriggerAction, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         let p = action.parameters

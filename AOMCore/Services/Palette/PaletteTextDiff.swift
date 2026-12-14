@@ -267,18 +267,16 @@ public final class PaletteDiffJob {
             let changes = Self.currentGeneration() == ticket
                 ? PaletteTextDiff.changes(old, new) { Self.currentGeneration() != ticket }
                 : []
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    let job = PaletteDiffJob.shared
-                    job.workerBusy = false
-                    if Self.currentGeneration() == ticket, let request = job.request,
-                       request.old == old, request.new == new {
-                        job.result = changes
-                        job.running = false
-                        ready()
-                    }
-                    job.launchPending()
+            AOMMain.async {
+                let job = PaletteDiffJob.shared
+                job.workerBusy = false
+                if Self.currentGeneration() == ticket, let request = job.request,
+                   request.old == old, request.new == new {
+                    job.result = changes
+                    job.running = false
+                    ready()
                 }
+                job.launchPending()
             }
         }
     }

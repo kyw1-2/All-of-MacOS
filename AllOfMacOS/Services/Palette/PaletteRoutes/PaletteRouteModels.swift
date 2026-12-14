@@ -196,11 +196,9 @@ final class PaletteRouteModels: ObservableObject {
         let apps = PaletteProcesses.runningApps()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let list = PaletteProcesses.snapshot(apps: apps)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, ticket == self.processTicket else { return }
-                    self.processes = list
-                }
+            AOMMain.async {
+                guard let self, ticket == self.processTicket else { return }
+                self.processes = list
             }
         }
     }

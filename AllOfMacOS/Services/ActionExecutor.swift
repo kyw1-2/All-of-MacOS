@@ -768,13 +768,7 @@ class ActionExecutor {
     ///
     /// The capture path is main-actor isolated, but actions can be dispatched
     /// from an event tap thread, so every capture case hops rather than assuming.
-    private static func onMain(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { work() }
-        } else {
-            DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
-        }
-    }
+    private static func onMain(_ work: @escaping @MainActor () -> Void) { AOMMain.now(work) }
 
     // MARK: - Key Stroke Sending (tries multiple strategies)
 

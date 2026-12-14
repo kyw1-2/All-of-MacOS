@@ -125,11 +125,9 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         // The icon reads as pressed while its panel is open. After this
         // click's own mouse-up, which would clear it again.
         self.button = button
-        DispatchQueue.main.async { [weak self, weak button] in
-            MainActor.assumeIsolated {
-                guard self?.panel != nil else { return }
-                button?.highlight(true)
-            }
+        AOMMain.async { [weak self, weak button] in
+            guard self?.panel != nil else { return }
+            button?.highlight(true)
         }
         // A display arriving or leaving, or a new resolution, moves the menu
         // bar; the panel closes like a menu instead of staying where it was.

@@ -589,13 +589,7 @@ final class TitleBarWindowSnap {
     /// transitions run at once instead of each queueing one more main-queue
     /// turn (3.3.2: part of the lag before the preview appeared). Frames fed
     /// from any other thread still hop.
-    private static func onMain(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { work() }
-        } else {
-            DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
-        }
-    }
+    private static func onMain(_ work: @escaping @MainActor () -> Void) { AOMMain.now(work) }
 
     /// From `TrackpadMonitor.source.onFrame`. Cheap and non-blocking: it
     /// forwards to the recognizer only while the snap is on and AOM is not

@@ -125,14 +125,12 @@ enum TextActionPerformer {
             }
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
                 let reason = error?.localizedDescription
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        if let reason {
-                            completion(.failed(title: "Could Not Open ChatGPT", detail: reason))
-                        } else {
-                            GestureHUD.shared.show(title: "AI Prompt Ready", detail: "Review and press ⌘V in ChatGPT. Nothing was sent automatically.")
-                            completion(.done)
-                        }
+                AOMMain.async {
+                    if let reason {
+                        completion(.failed(title: "Could Not Open ChatGPT", detail: reason))
+                    } else {
+                        GestureHUD.shared.show(title: "AI Prompt Ready", detail: "Review and press ⌘V in ChatGPT. Nothing was sent automatically.")
+                        completion(.done)
                     }
                 }
             }
@@ -179,14 +177,12 @@ enum TextActionPerformer {
         let original = selection.text
         TextSelectionReader.queue.async {
             let result = TextSelectionReader.setSelectedText(text, in: element, replacing: original)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    switch result {
-                    case .replaced: completion(.done)
-                    case .rejected: paste()
-                    case .selectionChanged:
-                        completion(.failed(title: "Could Not Replace the Text", detail: "The selection changed. Select the text again."))
-                    }
+            AOMMain.async {
+                switch result {
+                case .replaced: completion(.done)
+                case .rejected: paste()
+                case .selectionChanged:
+                    completion(.failed(title: "Could Not Replace the Text", detail: "The selection changed. Select the text again."))
                 }
             }
         }
@@ -206,14 +202,12 @@ enum TextActionPerformer {
             let original = selection.text
             TextSelectionReader.queue.async {
                 let result = TextSelectionReader.setSelectedText("", in: element, replacing: original)
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        switch result {
-                        case .replaced: completion(.done)
-                        case .rejected: completion(failed)
-                        case .selectionChanged:
-                            completion(.failed(title: "Copied, Not Cut", detail: "The selection changed before AOM could remove it."))
-                        }
+                AOMMain.async {
+                    switch result {
+                    case .replaced: completion(.done)
+                    case .rejected: completion(failed)
+                    case .selectionChanged:
+                        completion(.failed(title: "Copied, Not Cut", detail: "The selection changed before AOM could remove it."))
                     }
                 }
             }

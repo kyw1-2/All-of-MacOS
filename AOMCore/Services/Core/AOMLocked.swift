@@ -22,3 +22,16 @@ public final class AOMLocked<Value>: @unchecked Sendable {
         return try body(&stored)
     }
 }
+
+/// 7.64 (halving report S5): the two ways work moves to the main actor —
+/// `async` on the next turn of the main queue, always; `now` at once when
+/// already on the main thread.
+public enum AOMMain {
+    public static func async(_ work: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
+    }
+
+    public static func now(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread { MainActor.assumeIsolated { work() } } else { Self.async(work) }
+    }
+}

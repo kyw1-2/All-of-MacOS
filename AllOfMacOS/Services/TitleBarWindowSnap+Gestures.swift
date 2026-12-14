@@ -707,13 +707,11 @@ extension TitleBarWindowSnap {
                 moves.append(Resnap(key: key, target: target, frame: frame, anchor: anchor))
             }
             guard !moves.isEmpty else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    let service = TitleBarWindowSnap.shared
-                    guard service.resnapAllowedNow else { return }
-                    GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
-                    service.applyResnaps(moves[...], request: batch.id)
-                }
+            AOMMain.async {
+                let service = TitleBarWindowSnap.shared
+                guard service.resnapAllowedNow else { return }
+                GestureLog.shared.logFromAnyThread("Resnapping after display change: \(moves.count) window(s)", level: .action)
+                service.applyResnaps(moves[...], request: batch.id)
             }
         }
     }

@@ -359,12 +359,10 @@ final class MacroRecorder: ObservableObject {
     }
 
     nonisolated static func deliver(_ event: MacroRecordedEvent) {
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                let recorder = MacroRecorder.shared
-                guard recorder.isRecording else { return }
-                recorder.events.append(event) // @Published: the bar updates itself
-            }
+        AOMMain.async {
+            let recorder = MacroRecorder.shared
+            guard recorder.isRecording else { return }
+            recorder.events.append(event) // @Published: the bar updates itself
         }
     }
 

@@ -453,79 +453,77 @@ final class MenuBarLayoutModel: ObservableObject {
         let own = ProcessInfo.processInfo.processIdentifier
         worker.async { [weak self] in
             let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5, appLimit: apps.count)
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
+            AOMMain.async { [weak self] in
+                guard let self, ticket == self.generation else { done(false); return }
+                guard AXIsProcessTrusted() else {
+                    self.items = []
+                    self.positionReview = nil
+                    self.scanNotice = nil
+                    self.lastScanComplete = false
+                    self.status = "Allow Accessibility so AOM can read the menu bar."
+                    done(true); return
+                }
+                self.lastScanComplete = snapshot.appsLeft == 0
+                // AOM's own icons (its menu, weather) are items like any other;
+                // only the Hider's chevron and dividers are left out.
+                let native = MenuBarNativeHiding.isAvailable
+                if native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
+                   let chevron = hiderFrames.toggle, MenuBarSectionStore.all.isEmpty, !MenuBarNativeHiding.shared.isHolding {
+                    // First run on macOS 27: what already sat left of ❮ starts Hidden.
+                    let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own }.compactMap { item in
+                        item.frame.map { (item.ownerBundleID, $0.minX) } }, chevronMinX: chevron.minX)
+                    for (bundle, section) in seed { MenuBarSectionStore.set(section, for: bundle) }
+                    UserDefaults.standard.set(true, forKey: "AOMMenuBarSections.seeded")
+                }
+                // 7.10: an app seen for the first time starts where the
+                // "New Menu Bar Items" pill is (the policy `hide` also uses).
+                let seen = MenuBarPrefs.seenApps
+                let owners = Set(snapshot.items.filter { $0.pid != own }.map(\.ownerBundleID))
+                var sections = MenuBarSectionStore.all
+                if native {
+                    let placed = MenuBarTriggerPolicy.sections(running: Array(owners), stored: sections, seen: seen,
+                                                               newItems: MenuBarPrefs.newItemsSection)
+                    for (bundle, section) in placed where sections[bundle] == nil { MenuBarSectionStore.set(section, for: bundle) }
+                    sections = placed
+                }
+                if !owners.isSubset(of: seen) { MenuBarPrefs.seenApps = seen.union(owners) }
+                let laid = snapshot.items.filter { !MenuBarLayoutPolicy.isHiderControl($0, ownPID: own) }.map { item -> MenuBarLayoutItem in
+                    let locked = MenuBarLayoutPolicy.lockedReason(item, ownPID: own, native: native)
+                    let section: MenuBarSection = native
+                        ? (locked == nil ? sections[item.ownerBundleID] ?? .shown : .shown)
+                        : MenuBarLayoutPolicy.section(of: item.frame, divider: hiderFrames.divider, always: hiderFrames.always)
+                    return MenuBarLayoutItem(item: item, section: section, lockedReason: locked)
+                }
+                self.items = laid
+                self.scanNotice = snapshot.notice
+                self.positionReview = MenuBarPositionReview(items: laid, screens: screens, gaps: snapshot.gaps,
+                                                           stale: screens != MenuBarPositionReview.currentScreens())
+                var frames: [String: CGRect] = [:]
+                // While anything is hidden only the Shown items are where they look.
+                let collapsed = MenuBarHider.shared.isRunning
+                    && (native ? MenuBarNativeHiding.shared.isHolding : MenuBarHider.shared.isCollapsed)
+                for entry in laid where !collapsed || entry.section == .shown {
+                    if let frame = entry.item.frame { frames[entry.imageKey] = frame }
+                }
+                let displays = MenuBarItemImager.displays()
+                Task { @MainActor [weak self] in
+                    let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                     guard let self, ticket == self.generation else { done(false); return }
-                    guard AXIsProcessTrusted() else {
-                        self.items = []
-                        self.positionReview = nil
-                        self.scanNotice = nil
-                        self.lastScanComplete = false
-                        self.status = "Allow Accessibility so AOM can read the menu bar."
-                        done(true); return
+                    // Pictures stay from earlier reads (an item behind the notch keeps its last one).
+                    var merged = self.images.merging(pictures.images) { _, new in new }
+                    // 7.27: bounded. Past the limit only today's items and
+                    // fresh pictures stay (removed apps' pictures piled up).
+                    if merged.count > Self.pictureLimit {
+                        let keep = Set(laid.map(\.imageKey)).union(pictures.images.keys)
+                        merged = merged.filter { keep.contains($0.key) }
                     }
-                    self.lastScanComplete = snapshot.appsLeft == 0
-                    // AOM's own icons (its menu, weather) are items like any other;
-                    // only the Hider's chevron and dividers are left out.
-                    let native = MenuBarNativeHiding.isAvailable
-                    if native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
-                       let chevron = hiderFrames.toggle, MenuBarSectionStore.all.isEmpty, !MenuBarNativeHiding.shared.isHolding {
-                        // First run on macOS 27: what already sat left of ❮ starts Hidden.
-                        let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own }.compactMap { item in
-                            item.frame.map { (item.ownerBundleID, $0.minX) } }, chevronMinX: chevron.minX)
-                        for (bundle, section) in seed { MenuBarSectionStore.set(section, for: bundle) }
-                        UserDefaults.standard.set(true, forKey: "AOMMenuBarSections.seeded")
+                    self.images = merged
+                    self.store(pictures.images)
+                    if let color = pictures.background {
+                        self.barColor = color
+                        MenuBarLaneColor.store(color)
                     }
-                    // 7.10: an app seen for the first time starts where the
-                    // "New Menu Bar Items" pill is (the policy `hide` also uses).
-                    let seen = MenuBarPrefs.seenApps
-                    let owners = Set(snapshot.items.filter { $0.pid != own }.map(\.ownerBundleID))
-                    var sections = MenuBarSectionStore.all
-                    if native {
-                        let placed = MenuBarTriggerPolicy.sections(running: Array(owners), stored: sections, seen: seen,
-                                                                   newItems: MenuBarPrefs.newItemsSection)
-                        for (bundle, section) in placed where sections[bundle] == nil { MenuBarSectionStore.set(section, for: bundle) }
-                        sections = placed
-                    }
-                    if !owners.isSubset(of: seen) { MenuBarPrefs.seenApps = seen.union(owners) }
-                    let laid = snapshot.items.filter { !MenuBarLayoutPolicy.isHiderControl($0, ownPID: own) }.map { item -> MenuBarLayoutItem in
-                        let locked = MenuBarLayoutPolicy.lockedReason(item, ownPID: own, native: native)
-                        let section: MenuBarSection = native
-                            ? (locked == nil ? sections[item.ownerBundleID] ?? .shown : .shown)
-                            : MenuBarLayoutPolicy.section(of: item.frame, divider: hiderFrames.divider, always: hiderFrames.always)
-                        return MenuBarLayoutItem(item: item, section: section, lockedReason: locked)
-                    }
-                    self.items = laid
-                    self.scanNotice = snapshot.notice
-                    self.positionReview = MenuBarPositionReview(items: laid, screens: screens, gaps: snapshot.gaps,
-                                                               stale: screens != MenuBarPositionReview.currentScreens())
-                    var frames: [String: CGRect] = [:]
-                    // While anything is hidden only the Shown items are where they look.
-                    let collapsed = MenuBarHider.shared.isRunning
-                        && (native ? MenuBarNativeHiding.shared.isHolding : MenuBarHider.shared.isCollapsed)
-                    for entry in laid where !collapsed || entry.section == .shown {
-                        if let frame = entry.item.frame { frames[entry.imageKey] = frame }
-                    }
-                    let displays = MenuBarItemImager.displays()
-                    Task { @MainActor [weak self] in
-                        let pictures = await MenuBarItemImager.capture(frames, displays: displays)
-                        guard let self, ticket == self.generation else { done(false); return }
-                        // Pictures stay from earlier reads (an item behind the notch keeps its last one).
-                        var merged = self.images.merging(pictures.images) { _, new in new }
-                        // 7.27: bounded. Past the limit only today's items and
-                        // fresh pictures stay (removed apps' pictures piled up).
-                        if merged.count > Self.pictureLimit {
-                            let keep = Set(laid.map(\.imageKey)).union(pictures.images.keys)
-                            merged = merged.filter { keep.contains($0.key) }
-                        }
-                        self.images = merged
-                        self.store(pictures.images)
-                        if let color = pictures.background {
-                            self.barColor = color
-                            MenuBarLaneColor.store(color)
-                        }
-                        done(true)
-                    }
+                    done(true)
                 }
             }
         }
@@ -593,29 +591,27 @@ final class MenuBarLayoutModel: ObservableObject {
                     moved = true
                 }
                 usleep(450_000)
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
+                AOMMain.async { [weak self] in
+                    guard let self else { return }
+                    self.busy = false
+                    if !moved {
+                        hider.endInspection()
+                        self.status = "\(target.displayName) isn't on screen (behind the notch?). ⌘-drag it yourself, then Refresh."
+                        return
+                    }
+                    self.generation &+= 1
+                    let ticket = self.generation
+                    self.busy = true
+                    self.scan(ticket: ticket) { [weak self] current in
+                        hider.endInspection()
+                        guard let self, current else { return }
                         self.busy = false
-                        if !moved {
-                            hider.endInspection()
-                            self.status = "\(target.displayName) isn't on screen (behind the notch?). ⌘-drag it yourself, then Refresh."
-                            return
-                        }
-                        self.generation &+= 1
-                        let ticket = self.generation
-                        self.busy = true
-                        self.scan(ticket: ticket) { [weak self] current in
-                            hider.endInspection()
-                            guard let self, current else { return }
-                            self.busy = false
-                            self.lastRefresh = Date()
-                            if self.entry(for: target)?.section == section {
-                                self.status = "Moved \(target.displayName) to \(section.title)."
-                                self.lastMove = undo
-                            } else {
-                                self.status = "macOS didn't move \(target.displayName). Hold ⌘ and drag it in the menu bar, then Refresh."
-                            }
+                        self.lastRefresh = Date()
+                        if self.entry(for: target)?.section == section {
+                            self.status = "Moved \(target.displayName) to \(section.title)."
+                            self.lastMove = undo
+                        } else {
+                            self.status = "macOS didn't move \(target.displayName). Hold ⌘ and drag it in the menu bar, then Refresh."
                         }
                     }
                 }

@@ -80,15 +80,13 @@ final class PaletteAgentSession {
             let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
                 .flatMap { PaletteAIEvent.parse($0, provider: .claude) }
             let stderr = reader.errorText(errors.fileHandleForReading.drainWithoutWaiting())
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.process === finished else { return }
-                    if !tail.isEmpty { self.deliver(tail) }
-                    self.process = nil
-                    self.input = nil
-                    self.isBusy = false
-                    self.onExit?(status, stderr)
-                }
+            AOMMain.async {
+                guard let self, self.process === finished else { return }
+                if !tail.isEmpty { self.deliver(tail) }
+                self.process = nil
+                self.input = nil
+                self.isBusy = false
+                self.onExit?(status, stderr)
             }
         }
         do {

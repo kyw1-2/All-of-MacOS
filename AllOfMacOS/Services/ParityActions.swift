@@ -1021,16 +1021,14 @@ enum ParityActions {
             let picker = NSColorSampler()
             sampler = picker
             picker.show { color in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        sampler = nil
-                        guard let color else { completion(false); return }
-                        let hex = ColorHex.string(color)
-                        AOMPlainText.write(hex)
-                        if let name = nonEmpty(p.variableName) { WorkflowVariables.set(name, value: hex) }
-                        GestureHUD.shared.show(title: "Color Copied", detail: hex, icon: "eyedropper")
-                        completion(true)
-                    }
+                AOMMain.async {
+                    sampler = nil
+                    guard let color else { completion(false); return }
+                    let hex = ColorHex.string(color)
+                    AOMPlainText.write(hex)
+                    if let name = nonEmpty(p.variableName) { WorkflowVariables.set(name, value: hex) }
+                    GestureHUD.shared.show(title: "Color Copied", detail: hex, icon: "eyedropper")
+                    completion(true)
                 }
             }
         case .hapticFeedback:

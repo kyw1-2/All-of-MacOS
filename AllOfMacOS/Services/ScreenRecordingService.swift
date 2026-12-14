@@ -647,13 +647,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             let appended = writer.status == .writing && videoInput.isReadyForMoreMediaData
                 && adaptor.append(destination, withPresentationTime: pts)
             let first = appended && wantsFirstImage ? context.createCGImage(canvas, from: canvas.extent) : nil
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.rendersInFlight = max(0, self.rendersInFlight - 1)
-                    if let first, self.firstImage == nil { self.firstImage = first }
-                    else if wantsFirstImage, first == nil { self.firstImageRequested = false }
-                }
+            AOMMain.async {
+                guard let self else { return }
+                self.rendersInFlight = max(0, self.rendersInFlight - 1)
+                if let first, self.firstImage == nil { self.firstImage = first }
+                else if wantsFirstImage, first == nil { self.firstImageRequested = false }
             }
         }
     }
@@ -802,12 +800,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             let place = caret.map { CGPoint(x: $0.midX, y: $0.midY) } ?? pointer
             let x = (place.x - rect.minX) / rect.width, y = (place.y - rect.minY) / rect.height
             guard (0...1).contains(x), (0...1).contains(y) else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    // One serial queue keeps the marks in time order.
-                    guard let self, self.isRecording, (self.activityEvents.last?.time ?? 0) <= time else { return }
-                    self.activityEvents.append(AOMActivityEvent(time: time, x: x, y: y, kind: kind))
-                }
+            AOMMain.async {
+                // One serial queue keeps the marks in time order.
+                guard let self, self.isRecording, (self.activityEvents.last?.time ?? 0) <= time else { return }
+                self.activityEvents.append(AOMActivityEvent(time: time, x: x, y: y, kind: kind))
             }
         }
     }
@@ -856,14 +852,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             sidecarQueue.async { [weak self] in
                 let failure: String?
                 do { try track.write(for: url); failure = nil } catch { failure = error.localizedDescription }
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        self.sidecarWriteInFlight = false
-                        if let failure, failure != self.loggedSidecarFailure {
-                            self.loggedSidecarFailure = failure
-                            RecordingEventLog.record("sidecar-write-failed", file: url, detail: failure)
-                        }
+                AOMMain.async {
+                    guard let self else { return }
+                    self.sidecarWriteInFlight = false
+                    if let failure, failure != self.loggedSidecarFailure {
+                        self.loggedSidecarFailure = failure
+                        RecordingEventLog.record("sidecar-write-failed", file: url, detail: failure)
                     }
                 }
             }

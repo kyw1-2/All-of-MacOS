@@ -219,10 +219,8 @@ final class TimeTracker: ObservableObject {
         let generation = self.generation
         Self.ioQueue.async {
             let title = Self.windowTitle(pid: pid)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false, generation: generation)
-                }
+            AOMMain.async {
+                TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false, generation: generation)
             }
         }
     }

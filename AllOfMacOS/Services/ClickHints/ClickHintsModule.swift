@@ -62,11 +62,9 @@ enum ClickHintsModule {
         isScanning = true
         DispatchQueue.global(qos: .userInteractive).async {
             let result = ClickHintsScanner.scan(request, dockPID: dockPID)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    isScanning = false
-                    present(result, app: app, alphabet: alphabet, size: size, startsInSearch: startsInSearch)
-                }
+            AOMMain.async {
+                isScanning = false
+                present(result, app: app, alphabet: alphabet, size: size, startsInSearch: startsInSearch)
             }
         }
     }

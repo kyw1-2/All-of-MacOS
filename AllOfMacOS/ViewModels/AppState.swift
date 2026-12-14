@@ -107,11 +107,9 @@ class AppState: ObservableObject {
         // empty or older set of automations without a word.
         if let unreadable = PresetManager.takeUnreadablePresetReport() {
             let opened = preset.triggers.count
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.presetOperationReporter("Automations Could Not Be Read",
-                                                  Self.unreadablePresetDetail(kept: unreadable.kept, opened: opened), .failure)
-                }
+            AOMMain.async { [weak self] in
+                self?.presetOperationReporter("Automations Could Not Be Read",
+                                              Self.unreadablePresetDetail(kept: unreadable.kept, opened: opened), .failure)
             }
         }
         // Create a backup on startup so there's always a recent copy
