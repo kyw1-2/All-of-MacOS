@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from aom_build_cache import APP, CORE, DB, MAPS, NATIVE, OBJECTS, SDK_IMPORTS, Snapshot, role, source_keys
+from aom_build_cache import APP, CORE, DB, MAIN, MAPS, NATIVE, OBJECTS, SDK_IMPORTS, Snapshot, role, source_keys
 from aom_build_cache import stage, recover
 
 EDIT = Path(APP) / "View.swift"
@@ -210,7 +210,7 @@ class Proof(unittest.TestCase):
         repo = self.root / "repo"
         for name in ("Package.swift", "build-and-sign.sh", ".github/workflows/release.yml",
                      "scripts/ci-restore-mtimes.sh", "scripts/aom_build_cache.py",
-                     CORE + "/model.swift", NATIVE + "/native.m"):
+                     CORE + "/model.swift", NATIVE + "/native.m", MAIN + "/main.swift"):
             put(repo / name, b"input")
         put(repo / EDIT, TITLE)
         return repo
@@ -227,6 +227,9 @@ class Proof(unittest.TestCase):
         updated, app = source_keys(repo, "context")
         self.assertEqual(updated, original)
         self.assertNotEqual(app, ui)
+        put(repo / MAIN / "main.swift", b"different")
+        self.assertEqual(source_keys(repo, "context"), (original, source_keys(repo, "context")[1]))
+        self.assertNotEqual(source_keys(repo, "context")[1], app, "the executable's file is app source")
         for name in ("Package.resolved", CORE + "/model.swift", NATIVE + "/native.m"):
             put(repo / name, b"different")
             family, _ = source_keys(repo, "context")

@@ -2,10 +2,10 @@ import AOMCore
 import SwiftUI
 import AppKit
 
-@main
-enum AOMLauncher {
+/// The process entry: `AOMMain/main.swift` calls `main()` (7.57: the app is a library, Package.swift says why).
+public enum AOMLauncher {
     private static var instanceLease: SingleInstanceLease?
-    static func main() {
+    public static func main() {
         // 7.54: what the Files and Folder Rules services in AOMCore ask of the app.
         AOMAppHooks.install()
         let args = ProcessInfo.processInfo.arguments

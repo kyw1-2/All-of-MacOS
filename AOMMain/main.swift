@@ -1,0 +1,3 @@
+import AllOfMacOS
+
+AOMLauncher.main()

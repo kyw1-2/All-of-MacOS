@@ -5,7 +5,7 @@ let package = Package(
     name: "AllOfMacOS",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "AllOfMacOS", targets: ["AllOfMacOS"]),
+        .executable(name: "AllOfMacOS", targets: ["AOMMain"]),
     ],
     targets: [
         // 7.10: macOS 27's menu bar visibility restriction (see its header).
@@ -29,11 +29,19 @@ let package = Package(
             // debug builds keep them for AllOfMacOSTests.
             swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
         ),
-        .executableTarget(
+        // 7.57: the app is a library and the executable one call into it. As an executable target the tests'
+        // build compiled the whole app twice, the executable and a testable copy of it (578 + 578 objects in
+        // docs/AOM-Core-Split-Experiment.md); a library is compiled once and linked by both.
+        .target(
             name: "AllOfMacOS",
             dependencies: ["AOMCore", "AOMMenuBarNative"],
             path: "AllOfMacOS",
             exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]
+        ),
+        .executableTarget(
+            name: "AOMMain",
+            dependencies: ["AllOfMacOS"],
+            path: "AOMMain"
         ),
         .testTarget(
             name: "AllOfMacOSTests",

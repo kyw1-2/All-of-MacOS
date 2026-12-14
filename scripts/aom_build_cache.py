@@ -18,6 +18,7 @@ import stat
 import tempfile
 
 APP = "AllOfMacOS"
+MAIN = "AOMMain"  # 7.57: the executable's one file; its object is rebuilt, never cached
 CORE = "AOMCore"
 NATIVE = "AOMMenuBarNative"
 INT = Path("out/Intermediates.noindex")
@@ -25,14 +26,14 @@ DB = INT / "XCBuildData/build.db"
 RELEASE = INT / "AllOfMacOS.build/Release"
 OBJECTS = {
     RELEASE / target / "Objects-normal/arm64": module
-    for module, target in ((APP, "AllOfMacOS-p.build"), (CORE, "AOMCore-t.build"),
+    for module, target in ((APP, "AllOfMacOS-t.build"), (CORE, "AOMCore-t.build"),
                            (NATIVE, "AOMMenuBarNative-t.build"))
 }
 SWIFT_IMPORTS = INT / "SwiftExplicitPrecompiledModules"
 SDK_IMPORTS = Path("out/SDKExplicitPrecompiledModules")
 MODULES = (INT / "ExplicitPrecompiledModules", SWIFT_IMPORTS, SDK_IMPORTS)
 MAPS = INT / "GeneratedModuleMaps"
-MODULE_MAPS = {parent / (m + ".modulemap"): m for m in (CORE, NATIVE)
+MODULE_MAPS = {parent / (m + ".modulemap"): m for m in (APP, CORE, NATIVE)
                for parent in (MAPS, RELEASE / (m + "-t.build"))}
 DRIVER = (".SwiftFileList", "-OutputFileMap.json", "_const_extract_protocols.json", ".abi.json")
 MAGIC = {
@@ -55,8 +56,8 @@ def role(rel):
         return None
     if rel in MODULE_MAPS:
         return MODULE_MAPS[rel]
-    if rel == MAPS / "AOMCore-Swift.h":
-        return CORE
+    if rel in (MAPS / "AOMCore-Swift.h", MAPS / "AllOfMacOS-Swift.h"):
+        return rel.name[:-len("-Swift.h")]
     module = OBJECTS.get(rel.parent)
     if module:
         if module in (APP, CORE) and rel.name in {module + ext for ext in DRIVER}:
@@ -150,7 +151,7 @@ def driver_metadata(root, rel, scratch=None):
     module = role(rel)
     payload = (root / rel).read_text()
     if rel in MODULE_MAPS:
-        header = ('header "AOMCore-Swift.h"' if module == CORE else
+        header = (f'header "{module}-Swift.h"' if module != NATIVE else
                   f'umbrella header "{Path.cwd() / NATIVE}/include/AOMMenuBarNative.h"')
         return payload.strip() == f"module {module} {{\n{header}\nexport *\n}}"
 
@@ -284,7 +285,7 @@ def source_keys(project, context):
     if os.path.lexists(project / "Package.resolved"):
         common.append("Package.resolved")
     family = hashlib.sha256((context + "\0" + digest(common)).encode()).hexdigest()
-    return family, digest([APP])
+    return family, digest([APP, MAIN])
 
 
 PREFIX = "spm-signed-main-v2-"
