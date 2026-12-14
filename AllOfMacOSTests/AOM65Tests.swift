@@ -71,7 +71,6 @@ final class PaletteAppActionTests: XCTestCase {
         XCTAssertEqual(other.actions.count, 4)
         XCTAssertEqual(row.actions[5].title, "A4")
     }
-
 }
 
 final class PaletteCommandSearchTests: XCTestCase {

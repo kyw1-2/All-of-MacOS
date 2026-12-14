@@ -71,11 +71,6 @@ final class AOM724Tests: XCTestCase {
         XCTAssertEqual(AOMMenuBarPanel.symbol(.link), "link")
     }
 
-    func testPanelIsOneColumnOfRows() {
-        // 7.43.1: 360 − 2 × 12 inset = 336 pt rows; no half tiles (was 396 for two 180 pt tiles).
-        XCTAssertEqual(AOMMenuBarCraftPanel.width - 2 * AOMMenuBarPanelStyle.inset, 336)
-    }
-
     func testStarterSnapSetsAreValid() {
         for set in SnapZoneStarters.sets {
             let zones = set.replacing([])

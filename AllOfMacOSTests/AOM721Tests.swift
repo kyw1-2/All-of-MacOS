@@ -37,5 +37,4 @@ final class AOM721Tests: XCTestCase {
         try pipe.fileHandleForReading.close()
         XCTAssertThrowsError(try pipe.fileHandleForWriting.write(contentsOf: Data("hello\n".utf8)))
     }
-
 }

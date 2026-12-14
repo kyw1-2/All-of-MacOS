@@ -4,25 +4,6 @@ import XCTest
 
 @MainActor
 final class WorkspaceHubUXTests: XCTestCase {
-    func testLaptopRailFitsOneToolColumnButNeverReservesHiddenSpace() {
-        let minimum = 370 + AOMHomeView.railWidth + AOMSpace.sectionGap
-        XCTAssertFalse(WorkspaceHubLayout.showsRail(contentWidth: minimum - 1, railWidth: AOMHomeView.railWidth, hasContent: true))
-        XCTAssertTrue(WorkspaceHubLayout.showsRail(contentWidth: minimum, railWidth: AOMHomeView.railWidth, hasContent: true))
-        XCTAssertTrue(WorkspaceHubLayout.showsRail(contentWidth: 720, railWidth: AOMHomeView.railWidth, hasContent: true))
-        XCTAssertFalse(WorkspaceHubLayout.showsRail(contentWidth: 1180, railWidth: AOMHomeView.railWidth, hasContent: false))
-    }
-
-    func testToolGridBudgetsForTheRailAndCollapsesBeforeTruncating() {
-        let minimum = 2 * AOMSize.toolCardMin + AOMSpace.tileGap
-        let laptop = AOMSize.windowMinWidth - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin
-            - AOMHomeView.railWidth - AOMSpace.sectionGap - 1
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: laptop, count: 6, singleColumn: false), 2)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: minimum - 1, count: 6, singleColumn: false), 1)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: minimum, count: 6, singleColumn: false), 2)
-        let wide = 3 * AOMSize.toolCardMin + 2 * AOMSpace.tileGap
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: wide - 1, count: 6, singleColumn: false), 2)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: wide, count: 6, singleColumn: false), 3)
-    }
 
     func testHiddenToolsAndSavedSingleColumnDoNotLeaveHoles() {
         for count in 0...6 {

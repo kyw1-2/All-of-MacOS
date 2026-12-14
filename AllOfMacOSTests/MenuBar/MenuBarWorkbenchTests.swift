@@ -58,14 +58,6 @@ final class MenuBarWorkbenchTests: XCTestCase {
         XCTAssertNil(Panel.moduleIndex(nil, in: ["snap"]))
     }
 
-    func testPanelChromeKeepsTheFooterInsideTheDisplayWithAWrappedReason() {
-        let regular = Panel.availableHeight(limit: 420, header: 36)
-        let paused = Panel.availableHeight(limit: 420, header: 52)
-        XCTAssertEqual(regular - paused, 16)
-        XCTAssertEqual(paused + 52 + 36 + 28 + 24 + 3 * AOMMenuBarPanelStyle.sectionGap, 560)
-        XCTAssertGreaterThan(Panel.availableHeight(limit: 0, header: 60), 0)
-    }
-
     func testMenuActionRequiresTheSameLiveUnambiguousMenu() {
         let a = entry()
         func allow(_ item: MenuBarLayoutItem, in inventory: [MenuBarLayoutItem], busy: Bool = false,

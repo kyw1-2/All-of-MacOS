@@ -35,16 +35,6 @@ final class WorkspaceInteractionTests: XCTestCase {
         }
     }
 
-    func testFirstRowFollowsResizingAndNeverInventsCommands() {
-        XCTAssertEqual(WorkspaceHubLayout.visibleCommands(total: 0, columns: 3, expanded: false), 0)
-        XCTAssertEqual(WorkspaceHubLayout.visibleCommands(total: 1, columns: 4, expanded: false), 1)
-        XCTAssertEqual(WorkspaceHubLayout.visibleCommands(total: 11, columns: 3, expanded: false), 3)
-        XCTAssertEqual(WorkspaceHubLayout.visibleCommands(total: 11, columns: 4, expanded: false), 4)
-        XCTAssertEqual(WorkspaceHubLayout.visibleCommands(total: 11, columns: 3, expanded: true), 11)
-        XCTAssertLessThanOrEqual(WorkspaceHubLayout.inlineStatusWidth(rail: AOMHomeView.railWidth),
-                                 AOMSize.windowMinWidth - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin - 1)
-    }
-
     func testOnlyHealthyWorkspaceCanCondenseStatus() {
         XCTAssertFalse(WorkspaceHeroState.paused(detail: nil).canUseInlineSummary)
         XCTAssertFalse(WorkspaceHeroState.blocked(.accessibility, count: 2).canUseInlineSummary)

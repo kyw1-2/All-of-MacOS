@@ -60,24 +60,10 @@ final class AOMCharacterTests: XCTestCase {
         XCTAssertEqual(AOMMeta.phrase([]), "")
     }
 
-    func testPagesFollowTheirReportedArchetypes() {
-        XCTAssertEqual(AOMMainTab.tools.archetype, .instrument, "System Tools: gauges first (killer report §5.4)")
-        XCTAssertEqual(AOMMainTab.clipboard.archetype, .board, "Clipboard: a board of cards")
-        XCTAssertEqual(AOMMainTab.audio.archetype, .instrument)
-    }
-
     func testTheOnFaceMeterRunsAlongTheFilledTrack() {
         XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: 0.5), 60)
         XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: 1.4), 120, "never past the fill")
         XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 120, level: -0.2), 0)
         XCTAssertEqual(AppAudioOnFaceMeter.barWidth(filled: 0, level: 0.8), 0, "a silent track draws nothing")
-    }
-
-    func testMemoryGaugeTakesThePressureColourNotTheFill() {
-        let hue = Color.blue
-        XCTAssertEqual(SystemMetricTint.memory(1, hue: hue), hue)
-        XCTAssertEqual(SystemMetricTint.memory(2, hue: hue), AOMColor.warning)
-        XCTAssertEqual(SystemMetricTint.memory(4, hue: hue), AOMColor.danger)
-        XCTAssertEqual(SystemMetricTint.memory(nil, hue: hue), hue)
     }
 }

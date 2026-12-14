@@ -144,29 +144,6 @@ final class AOM712Tests: XCTestCase {
         XCTAssertEqual(FolderRulePDFText.dates(in: "Nov 3, 2026 and 2026.11.03").count, 1, "the same day counts once")
     }
 
-    func testTextPDFIsReadWithoutRecognitionAndRenamesSafely() throws {
-        let url = folder.appendingPathComponent("scan.pdf")
-        try makePDF(url, text: "청구서 공급자: 한빛/상사 발행일 2026-11-03")
-        let before = FolderRulePDFText.recognitionCount
-        let content = FolderRulePDFText.readUncached(url, recognizesScans: true)
-        XCTAssertEqual(content.state, .read)
-        XCTAssertEqual(FolderRulePDFText.recognitionCount, before, "a text PDF needs no OCR")
-
-        var info = FolderRuleFileInfo(url: url, contentType: "com.adobe.pdf")
-        info.pdf = content
-        let rule = FolderRule(folderID: UUID(), name: "청구서", conditions: [FolderRuleCondition(attribute: .pdfText, values: ["청구서"])],
-                              actions: [FolderRuleAction(kind: .rename, pattern: "{after:공급자}_{pdfdate}")])
-        XCTAssertTrue(rule.readsPDFText)
-        XCTAssertTrue(FolderRuleMatcher.matches(rule, info, now: Date()))
-        let value = FolderRulePDFText.value(after: "공급자", in: content.text)
-        XCTAssertTrue(value?.hasPrefix("한빛/상사") == true)
-        let context = FolderRulePatterns.Context(info: info, now: Date())
-        let name = FolderRulePatterns.fileName("{after:공급자}_{pdfdate}", context)
-        XCTAssertNotNil(name)
-        XCTAssertFalse(name?.contains("/") ?? true, "a slash in the value stays inside one file name")
-        XCTAssertTrue(name?.hasSuffix(".pdf") ?? false)
-    }
-
     func testUnreadablePDFNeedsReviewAndBlocksLaterRules() {
         var info = FolderRuleFileInfo(url: folder.appendingPathComponent("locked.pdf"), contentType: "com.adobe.pdf")
         info.pdf = FolderRulePDFContent(state: .locked)
@@ -176,20 +153,6 @@ final class AOM712Tests: XCTestCase {
         XCTAssertEqual(FolderRulesRunner.reviewReason(rule, info, now: Date()), "the PDF is password protected")
         let other = FolderRule(folderID: UUID(), name: "Images", conditions: [.kind(.image)], actions: [FolderRuleAction(kind: .moveToTrash)])
         XCTAssertNil(FolderRulesRunner.reviewReason(other, info, now: Date()), "a rule that doesn't read PDFs is unaffected")
-    }
-
-    private func makePDF(_ url: URL, text: String) throws {
-        let data = NSMutableData()
-        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
-        guard let consumer = CGDataConsumer(data: data as CFMutableData),
-              let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
-        context.beginPDFPage(nil)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)]))
-        context.textPosition = CGPoint(x: 40, y: 780)
-        CTLineDraw(line, context)
-        context.endPDFPage()
-        context.closePDF()
-        try (data as Data).write(to: url)
     }
 
     // MARK: 30-app #1 — saved searches

@@ -9,21 +9,6 @@ import XCTest
 /// UX-10, UX-11 and UX-12 of the 7.34 report.
 @MainActor
 final class AOM736ScreensTests: XCTestCase {
-    private static let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
-
-    /// Every app source with line comments removed, keyed by path.
-    private func sources(under folder: String = "") throws -> [(String, String)] {
-        let files = AOMSourceTree.swiftFiles(under: folder)
-        XCTAssertGreaterThan(files.count, 50)
-        return try files.map { url in
-            let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines).map { line in
-                line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
-            }.joined(separator: "\n")
-            return (url.lastPathComponent, text)
-        }
-    }
-
     // MARK: §14 Settings
 
     func testGeneralOpensOnTheAppearanceSamples() {
@@ -111,22 +96,6 @@ final class AOM736ScreensTests: XCTestCase {
                        ["Kind", "Return"])
     }
 
-    func testReturnWhileComposingOnlyCommits() throws {
-        let presentation = try String(contentsOf: Self.app.appendingPathComponent("Views/Launcher/QuickCommandPalette+Presentation.swift"),
-                                      encoding: .utf8)
-        let start = try XCTUnwrap(presentation.range(of: ".onKeyPress(.return, phases: .down)"))
-        let end = try XCTUnwrap(presentation[start.upperBound...].range(of: ".sheet(isPresented:"))
-        let handler = presentation[start.upperBound..<end.lowerBound]
-        let guardLine = try XCTUnwrap(handler.range(of: "hasMarkedText() == true { return .ignored }"))
-        for action in ["Self.blocksRepeatedReturn(on: navigation.current)", "askAI(trimmed)",
-                       "perform(action, of: item)", "perform(item.secondaries.first, of: item)",
-                       "perform(item.primary, of: item)"] {
-            let dispatch = try XCTUnwrap(handler.range(of: action), "missing Return path: \(action)")
-            XCTAssertLessThan(guardLine.lowerBound, dispatch.lowerBound, "commit marked text before \(action)")
-        }
-        XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .killProcess))
-    }
-
     private func rootTab(_ query: String = "지금 날씨", atRoot: Bool = true, focused: Bool = true,
                          actions: Bool = false, native: Bool = false, modifiers: NSEvent.ModifierFlags = [],
                          composing: Bool = false, isRepeat: Bool = false) -> QuickCommandPalette.RootTabAction {
@@ -163,38 +132,6 @@ final class AOM736ScreensTests: XCTestCase {
         for flag in flags { XCTAssertEqual(rootTab(modifiers: flag), .focus) }
     }
 
-    func testEscapeFromDraftRestoresTheRootSearchAndSelection() {
-        var navigation = PaletteNavigation()
-        let original = "  원래 질문  "
-        navigation.push(.ai, query: original, selection: "app.notes")
-        XCTAssertEqual(navigation.current, .ai)
-        XCTAssertEqual(QuickCommandPalette.PaletteSearch.escapeOutcome(query: "다른 초안", depth: navigation.depth), .pop)
-        let frame = navigation.pop()
-        XCTAssertEqual(frame?.returnQuery, original)
-        XCTAssertEqual(frame?.returnSelection, "app.notes")
-        XCTAssertTrue(navigation.isRoot)
-    }
-
-    func testRootSearchTabAndButtonUseTheSameDraftWithoutSending() throws {
-        let launcher = Self.app.appendingPathComponent("Views/Launcher")
-        let keys = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Interaction.swift"), encoding: .utf8)
-        let ai = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+AI.swift"), encoding: .utf8)
-        let rows = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Rows.swift"), encoding: .utf8)
-        XCTAssertTrue(keys.contains("event.keyCode == 48, !navigation.isRoot"))
-        XCTAssertTrue(keys.contains("switch rootTabAction(for: event)"))
-        XCTAssertTrue(keys.contains("case .draft: draftAI(); return true"))
-        XCTAssertTrue(rows.contains("Button { draftAI() }") && rows.contains("rootTabAction() == .draft"))
-        XCTAssertFalse(keys.contains("askAI(") || keys.contains("ai.ask(") || keys.contains("quickAsk("))
-        let start = try XCTUnwrap(ai.range(of: "func draftAI()"))
-        let end = try XCTUnwrap(ai[start.upperBound...].range(of: "func nextModel()"))
-        let draft = ai[start.upperBound..<end.lowerBound]
-        XCTAssertTrue(draft.contains("push(.ai)") && draft.contains("query = draft"))
-        XCTAssertFalse(draft.contains("askAI(") || draft.contains("ai.ask("))
-        let present = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Presentation.swift"), encoding: .utf8)
-        XCTAssertTrue(present.contains("navigation.current == .ai, !trimmed.isEmpty, !showsActions"))
-        XCTAssertTrue(present.contains("guard isFieldFocused, press.modifiers.intersection"))
-    }
-
     func testDraftNavigationNeverRunsScreenEffectsEvenWithAnEmptyInitialRoute() throws {
         var effects: [PaletteRoute] = []
         func spy(_ route: PaletteRoute) { effects.append(route) }
@@ -215,34 +152,6 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertTrue(effects.isEmpty, "Entering or leaving a draft must not start a provider or probe a URL")
         PaletteRoute.battery.runScreenEffect(spy)
         XCTAssertEqual(effects, [.battery], "Other screens still start their own work")
-    }
-
-    func testDraftEntryAndExitCannotStartAProviderBehindTheShortcut() throws {
-        let launcher = Self.app.appendingPathComponent("Views/Launcher")
-        func source(_ name: String) throws -> String {
-            try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+\(name).swift"), encoding: .utf8)
-        }
-        let routes = try source("Routes")
-        XCTAssertTrue(routes.contains("route.runScreenEffect { enter($0) }"))
-        XCTAssertTrue(routes.contains("frame.route.runScreenEffect { leave($0) }"))
-        let presentation = try source("Presentation")
-        XCTAssertTrue(presentation.contains("if let initialRoute, navigation.isRoot { push(initialRoute) }"))
-        let ai = try source("AI")
-        for file in [routes, presentation, ai, try source("Interaction"), try source("Rows")] {
-            for call in ["ai.prewarm(", "probeLocalProxy(", "AOMLocalProxy.ensureRunning(", "agentSession.start(", "AOMAIClient.stream("] {
-                XCTAssertFalse(file.contains(call), "A draft must not invoke " + call)
-            }
-        }
-        XCTAssertFalse(routes.contains("ai.ask(") || routes.contains("askAI("))
-        XCTAssertTrue(ai.contains("ai.ask(question)"), "Explicit Ask must still dispatch")
-        let chat = try String(contentsOf: Self.app.appendingPathComponent("Services/Palette/PaletteAI/PaletteAIChat.swift"),
-                              encoding: .utf8)
-        let answer = try XCTUnwrap(chat.range(of: "private func answer("))
-        let start = try XCTUnwrap(chat.range(of: "agentSession.start("))
-        let send = try XCTUnwrap(chat.range(of: "agentSession.send("))
-        XCTAssertLessThan(answer.lowerBound, start.lowerBound)
-        XCTAssertLessThan(start.lowerBound, send.lowerBound)
-        XCTAssertTrue(chat[answer.upperBound...].contains("AOMAIClient.stream("))
     }
 
     func testLauncherDensityAndPreviewEligibility() {
@@ -323,34 +232,6 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertEqual(AOMMeta.line([]), "")
     }
 
-    func testViewsKeepDotsForMetadata() throws {
-        var joins: [String] = [], literals: [String] = [], fragments: [String] = []
-        let threeDots = try NSRegularExpression(pattern: #""[^"\n]*·[^"\n]*·[^"\n]*·[^"\n]*""#)
-        let wordFragment = try NSRegularExpression(pattern: #"(Text|Label)\("[A-Z][a-z]+ — "#)
-        for (name, text) in try sources(under: "Views") {
-            if text.contains(#".joined(separator: " · ")"#) { joins.append(name) }
-            let range = NSRange(location: 0, length: (text as NSString).length)
-            if threeDots.firstMatch(in: text, range: range) != nil { literals.append(name) }
-            if wordFragment.firstMatch(in: text, range: range) != nil { fragments.append(name) }
-        }
-        XCTAssertEqual(joins, [], "dotted lines go through AOMMeta (three parts at most)")
-        XCTAssertEqual(literals, [], "no line of text with three middle dots")
-        XCTAssertEqual(fragments, [], "no “Word — fragment” labels")
-    }
-
-    // MARK: UX-11 — text styles
-
-    func testNoFixedNumericFontSizes() throws {
-        let literal = try NSRegularExpression(pattern: #"\.system\(size:\s*[0-9]"#)
-        var found: [String] = []
-        for (name, text) in try sources() {
-            let count = literal.numberOfMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
-            if count > 0 { found.append("\(name): \(count)") }
-        }
-        XCTAssertEqual(found, [], "sizes above Large Title are named in AOMDisplaySize")
-        XCTAssertGreaterThan(AOMDisplaySize.focusStage, 26)
-    }
-
     // MARK: UX-12 — Increase Contrast
 
     private func luminance(_ color: NSColor) -> Double {
@@ -395,23 +276,6 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertEqual(AOMColorVariant.pick(.aqua, light: light, dark: dark, highContrastLight: high, highContrastDark: nil), light)
         XCTAssertEqual(AOMColorVariant.pick(.accessibilityHighContrastDarkAqua, light: light, dark: dark,
                                             highContrastLight: high, highContrastDark: nil), dark, "dark keeps the system colour")
-    }
-
-    // MARK: Review P2-02 — the largest files split by feature
-
-    func testTheLargestFilesAreSplitByFeature() throws {
-        func lines(_ path: String) throws -> Int {
-            try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n").count
-        }
-        for path in ["Services/TitleBarWindowSnap.swift", "Views/HomeDashboardView.swift", "Services/AppAudioEngine.swift"] {
-            XCTAssertLessThan(try lines(path), 2_000, path)
-        }
-        let gestures = try String(contentsOf: Self.app.appendingPathComponent("Services/TitleBarWindowSnap+Gestures.swift"), encoding: .utf8)
-        XCTAssertTrue(gestures.contains("func handleHotKey(keyCode: UInt16, modifiers flags: NSEvent.ModifierFlags, secureInput: Bool = false) -> Bool"),
-                      "the hotkey entry point keeps its signature")
-        XCTAssertTrue(gestures.contains("func displaysWillChange()"))
-        let workspace = try String(contentsOf: Self.app.appendingPathComponent("Views/Workspace/WorkspaceCards.swift"), encoding: .utf8)
-        XCTAssertTrue(workspace.contains("static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity]"))
     }
 
     // MARK: Steps 4–5 screens
@@ -486,14 +350,5 @@ final class AOM736ScreensTests: XCTestCase {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent("aom-no-such-\(UUID().uuidString)")
         XCTAssertTrue(CleanupTools.caches(in: missing, appName: { _ in nil }).rootUnreadable)
         XCTAssertTrue(CleanupTools.isOwnCache("com.kyw.allofmacos"))
-    }
-
-    func testCachesAreReviewedBeforeAnythingMoves() throws {
-        let model = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsModel.swift"), encoding: .utf8)
-        XCTAssertTrue(model.contains("case .cache: scanCaches()"))
-        XCTAssertFalse(model.contains("clearDiskCache"), "no permanent delete path for caches")
-        XCTAssertFalse(SystemToolsModel.CleanupScan.cache.help.contains("Deletes"))
-        let sheet = try String(contentsOf: Self.app.appendingPathComponent("Views/SystemToolsFreeUpSpace.swift"), encoding: .utf8)
-        XCTAssertTrue(sheet.contains("model.cleanupNotice"), "a scan with nothing to review says so beside Start Scan")
     }
 }

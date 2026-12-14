@@ -499,12 +499,12 @@ struct AOMSettingRow<Control: View>: View {
     }
 }
 
-/// How much of a row's text shows before it truncates (held by AOM736SkillTests).
+/// How much of a row's text shows before it truncates.
 enum AOMSettingRowText {
     static let detailLines = 2
 }
 
-/// How many lines a section title takes before it truncates (held by AOM736SkillTests).
+/// How many lines a section title takes before it truncates.
 enum AOMSectionTitleText {
     static let lines = 2
     /// A detail that moved under its title wraps this far before it is cut.

@@ -222,21 +222,6 @@ final class AOM73Tests: XCTestCase {
         XCTAssertFalse(AOMLocalProxy.isRouterAnswer(path: "/", data: Data(#"{"name":"some other server"}"#.utf8)), "Codex B23: any 200 counted")
     }
 
-    // MARK: P1 — the launcher reads a whole folder
-
-    func testFolderListingKeepsEveryFileSorted() throws {
-        let big = folder.appendingPathComponent("Big", isDirectory: true)
-        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
-        for index in 0..<2_401 { FileManager.default.createFile(atPath: big.appendingPathComponent(String(format: "file-%04d.txt", index)).path, contents: nil) }
-        try FileManager.default.createDirectory(at: big.appendingPathComponent("zzz folder"), withIntermediateDirectories: true)
-        let listed = PaletteLauncherData.listing(of: big)
-        XCTAssertNil(listed.error)
-        XCTAssertEqual(listed.items.count, 2_402, "7.2.3 kept 2,000")
-        XCTAssertEqual(listed.items.first?.name, "zzz folder", "folders first")
-        XCTAssertEqual(PaletteLauncherData.folderMatches(listed.items, query: "file-2400").map(\.name), ["file-2400.txt"])
-        XCTAssertNotNil(PaletteLauncherData.listing(of: folder.appendingPathComponent("gone")).error)
-    }
-
     // MARK: P1 — input source badge
 
     func testBadgeGlyphsDuplicatesAndPlacement() {

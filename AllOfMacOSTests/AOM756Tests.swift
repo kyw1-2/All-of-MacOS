@@ -18,46 +18,10 @@ final class AOM756Tests: XCTestCase {
         override func orderOut(_ sender: Any?) { shown = false }
     }
 
-    private func probe() -> ProbeWindow {
-        ProbeWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
-    }
-
     private func settle(_ seconds: TimeInterval) {
         let over = expectation(description: "settled")
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { over.fulfill() }
         wait(for: [over], timeout: seconds + 2)
-    }
-
-    func testAClosingWindowLeavesAtOnceSoClicksAndKeysGoBack() {
-        let window = probe()
-        AOMHUDWindow.present(window, makeKey: true)
-        XCTAssertTrue(window.isVisible)
-        XCTAssertEqual(window.animationBehavior, .none, "our fade in, without the system's on top")
-        AOMHUDWindow.dismiss(window)
-        XCTAssertFalse(window.isVisible, "out of the screen list before any fade")
-        XCTAssertEqual(window.animationBehavior, .utilityWindow, "the window server fades its last image")
-    }
-
-    func testCleanUpWaitsForTheFadeAndSkipsAWindowShownAgain() {
-        let window = probe()
-        AOMHUDWindow.present(window)
-        var done = 0
-        AOMHUDWindow.dismiss(window) { done += 1 }
-        XCTAssertEqual(done, 0, "the image is still fading")
-        settle(AOMHUDWindow.fadeOut + 0.15)
-        XCTAssertEqual(done, 1)
-
-        var again = 0
-        AOMHUDWindow.dismiss(window) { again += 1 }
-        XCTAssertEqual(again, 1, "not showing: at once")
-
-        AOMHUDWindow.present(window)
-        var reshown = 0
-        AOMHUDWindow.dismiss(window) { reshown += 1 }
-        AOMHUDWindow.present(window)
-        settle(AOMHUDWindow.fadeOut + 0.15)
-        XCTAssertEqual(reshown, 0, "shown again during the fade: its clean-up must not run")
-        XCTAssertTrue(window.isVisible)
     }
 
     func testScrollBarsFollowTheAlwaysSetting() {

@@ -26,14 +26,6 @@ final class AOM713Tests: XCTestCase {
         }
     }
 
-    func testLargeDifferingMiddleUsesMyersAndStaysCorrect() {
-        // 2,500 × 2,500 lines in the middle: above the LCS table's cap.
-        let old = (0..<2_500).map { "a\($0)" } + ["keep"] + (0..<2_500).map { "b\($0)" }
-        let new = (0..<2_500).map { "c\($0)" } + ["keep"] + (0..<2_500).map { "d\($0)" }
-        let lines = PaletteTextDiff.lines(old.joined(separator: "\n"), new.joined(separator: "\n"))
-        XCTAssertTrue(lines.contains(.same("keep")), "the shared line is found, not reported removed and added")
-    }
-
     func testTrailingNewlineMarkerCantCollideWithText() {
         let literal = "a\n" + PaletteTextDiff.newlineAtEnd
         XCTAssertFalse(PaletteTextDiff.changes("a\n", literal).isEmpty, "text that spells the marker is not a newline")

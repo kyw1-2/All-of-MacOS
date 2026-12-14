@@ -5,7 +5,7 @@ import XCTest
 /// 7.46 (Audio, System Tools, the menu bar panel and Displays): objects, not
 /// plates or card rows; a row names its state in words.
 @MainActor
-final class AOM746AudioTests: XCTestCase, AOMSourceReading {
+final class AOM746AudioTests: XCTestCase {
 
     func testOutputSymbolsReadTheDeviceName() {
         XCTAssertEqual(AudioOutputSymbol.symbol(for: "AirPods Pro"), "airpods")
@@ -19,5 +19,4 @@ final class AOM746AudioTests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("Off", hasSwitch: true), "Off")
         XCTAssertNil(AOMMenuBarCraftPanel.rowDetail("", hasSwitch: false))
     }
-
 }

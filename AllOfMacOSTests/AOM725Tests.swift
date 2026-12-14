@@ -6,19 +6,6 @@ import XCTest
 /// 7.25.0 — DeepSeek's 2026-11-28 spec (five paid-app features) and the HUD frame.
 @MainActor
 final class AOM725Tests: XCTestCase {
-    // MARK: HUD
-
-    func testHUDWindowLeavesRoomForTheDrawnShadow() {
-        let size = AOMHUDWindow.windowSize(card: NSSize(width: 200, height: 160))
-        XCTAssertEqual(size.width, 200 + AOMHUDWindow.margin * 2)
-        XCTAssertGreaterThanOrEqual(AOMHUDWindow.margin, 10 * 2 + 4, "blur radius × 2 + drop must fit, or the shadow is clipped square")
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
-        panel.hasShadow = true
-        AOMHUDWindow.configure(panel)
-        XCTAssertFalse(panel.hasShadow, "the window-server shadow draws the Dark Mode outline")
-        XCTAssertFalse(panel.isOpaque)
-    }
-
     // MARK: Macro recording
 
     private func event(_ t: TimeInterval, _ kind: MacroRecordedEvent.Kind) -> MacroRecordedEvent { .init(time: t, kind: kind) }

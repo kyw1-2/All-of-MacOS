@@ -177,7 +177,7 @@ enum AOMSize {
 /// size and brightness. 7.34 (DESIGN.md): a page's title is bold at Large
 /// Title size (`pageDisplay`), as Music and the App Store set theirs; rows and
 /// sentences stay regular, medium or semibold. Nothing in a sentence is below
-/// 11 pt (`DesignSystemRulesTests`).
+/// 11 pt (DESIGN.md, Design rules).
 enum AOMFont {
     /// Large Title (26) bold: a page's title, once per page (7.34).
     static let pageDisplay = Font.largeTitle.weight(.bold)

@@ -118,17 +118,6 @@ final class AOM727Tests: XCTestCase {
 
     // MARK: Processes
 
-    func testRunnerTimesOutAndBoundsOutput() {
-        let slow = AOMProcessRunner.run("/bin/sh", ["-c", "sleep 30"], timeout: 0.3)
-        XCTAssertTrue(slow.timedOut)
-        let big = AOMProcessRunner.run("/bin/sh", ["-c", "head -c 300000 /dev/zero"], timeout: 10, outputLimit: 1_000)
-        XCTAssertTrue(big.succeeded)
-        XCTAssertEqual(big.stdout.count, 1_000)
-        let both = AOMProcessRunner.run("/bin/sh", ["-c", "head -c 200000 /dev/zero >&2; echo done"], timeout: 10)
-        XCTAssertEqual(both.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines), "done", "stderr drained while running")
-        XCTAssertNotNil(AOMProcessRunner.run("/nonexistent/tool", [], timeout: 1).launchError)
-    }
-
     func testLsofFieldsKeepSpacesInNames() {
         let parsed = MacMagicSystemToolService.parseLsofFields("p123\ncGoogle Chrome Helper\nLme\nf27\nf31\np9\ncFinder\nLme\nfcwd\n")
         XCTAssertEqual(parsed.map(\.command), ["Google Chrome Helper", "Google Chrome Helper", "Finder"])

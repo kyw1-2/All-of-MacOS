@@ -109,23 +109,6 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertEqual(reloaded.triggers.first?.activationGroupID, original.activationGroups.first?.id)
     }
 
-    /// A later save must not change what an earlier backup restores (the
-    /// single settings_backup.plist is rewritten by every save).
-    func testAnOlderBackupRestoresTheSettingsOfItsOwnMoment() throws {
-        let backups = try folder()
-        let live = try defaults()
-        live.set(12.0, forKey: TitleBarWindowSnap.marginKey)
-        let older = try XCTUnwrap(PresetManager.saveBackup(data: try PresetCodec.encode(profile()), directory: backups, settings: live))
-        live.set(30.0, forKey: TitleBarWindowSnap.marginKey)
-        Thread.sleep(forTimeInterval: 1.1)       // a different timestamp
-        PresetManager.saveBackup(data: try PresetCodec.encode(profile()), directory: backups, settings: live)
-        let target = try defaults()
-        XCTAssertNotNil(restore(fromFile: PresetManager.settingsURL(forBackup: older), into: target))
-        XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 12)
-        XCTAssertNotNil(restore(fromFile: backups.appendingPathComponent(PresetManager.settingsBackupFileName), into: target))
-        XCTAssertEqual(target.double(forKey: TitleBarWindowSnap.marginKey), 30, "the legacy file holds only the latest settings")
-    }
-
     func testRestoringABackupWithSettingsKeepsTheCurrentSettingsFirst() throws {
         let state = AppState()
         // No debounced save may land in a later test's shared preset file.

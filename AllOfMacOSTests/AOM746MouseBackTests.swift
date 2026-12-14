@@ -8,7 +8,7 @@ import XCTest
 /// Event Input, and they went to the front app instead of the window under
 /// the pointer.
 @MainActor
-final class AOM746MouseBackTests: XCTestCase, AOMSourceReading {
+final class AOM746MouseBackTests: XCTestCase {
 
     func testAPointerDeviceIsTheReceiverOrAMouseThatIsNotAKeyboard() {
         XCTAssertTrue(PointerKeyOrigin.isPointerDevice(vendor: 0x2b89, product: 0x0912, hasMouse: false, hasKeyboard: true),
@@ -42,5 +42,4 @@ final class AOM746MouseBackTests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(PointerNavigationTarget.decide(layer: 3, isOwn: true), false, "a pin or AOM's own window: the front app keeps it")
         XCTAssertNil(PointerNavigationTarget.decide(layer: 1000, isOwn: true))
     }
-
 }

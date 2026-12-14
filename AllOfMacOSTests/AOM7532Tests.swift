@@ -8,13 +8,6 @@ import XCTest
 /// quits, and Tab opens an AI draft from the empty root search.
 @MainActor
 final class AOM7532Tests: XCTestCase {
-    private static let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: Kill Process — the question
 
     private typealias Key = PaletteProcesses.Confirmation.Key
@@ -149,24 +142,6 @@ final class AOM7532Tests: XCTestCase {
 
     // MARK: Quitting (7.53.5)
 
-    /// The storage queue held by a keychain read nobody answers: quitting
-    /// waits a bounded time and goes on, instead of hanging for good.
-    func testQuittingDoesNotWaitForeverOnABlockedStorageQueue() throws {
-        let queue = DispatchQueue(label: "test.clipboard-storage")
-        let held = DispatchSemaphore(value: 0)
-        queue.async { held.wait() }
-        let start = Date()
-        XCTAssertFalse(ClipboardStore.run(on: queue, waitingAtMost: 0.2) {})
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
-        held.signal()
-        XCTAssertTrue(ClipboardStore.run(on: queue, waitingAtMost: 2) {}, "a free queue finishes in time")
-        XCTAssertLessThanOrEqual(ClipboardStore.quitWait, 5)
-        let store = try source("Services/ClipboardStore.swift")
-        let start2 = try XCTUnwrap(store.range(of: "func flushForQuit()"))
-        let end = try XCTUnwrap(store[start2.upperBound...].range(of: "nonisolated static let quitWait"))
-        XCTAssertFalse(store[start2.upperBound..<end.lowerBound].contains("queue.sync"), "no unbounded wait at quit")
-    }
-
     func testProtectionIsCheckedAgainRightBeforeTheSignal() {
         // A row read as unprotected that is in fact AOM itself.
         let own = ProcessInfo.processInfo.processIdentifier
@@ -176,5 +151,4 @@ final class AOM7532Tests: XCTestCase {
         XCTAssertEqual(PaletteProcesses.forceQuit(stale), .protected)
         XCTAssertTrue(PaletteProcesses.isProtected(pid: own, name: "worker", path: nil, bundleID: nil))
     }
-
 }

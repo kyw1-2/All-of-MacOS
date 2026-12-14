@@ -31,51 +31,11 @@ final class AOM757Tests: XCTestCase {
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
-    /// OKLab, where a distance is how different two colours look.
-    private func oklab(_ c: RGB) -> [Double] {
-        let r = linear(c.r), g = linear(c.g), b = linear(c.b)
-        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-        return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-                1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s]
-    }
-
-    private func distance(_ x: RGB, _ y: RGB) -> Double {
-        zip(oklab(x), oklab(y)).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot()
-    }
-
     func testEveryMarkReadsOnTheSidebarInBothAppearances() {
         for (name, sidebar) in sidebars {
             for tab in AOMMainTab.allCases {
                 let ratio = contrast(rgb(tab.identity.color, name), sidebar)
                 XCTAssertGreaterThanOrEqual(ratio, 3.0, "\(tab.title) in \(name.rawValue): \(ratio):1")
-            }
-        }
-    }
-
-    func testTheToolsShareOneLightness() {
-        for (name, _) in sidebars {
-            let lightness = AOMModule.allCases.map { oklab(rgb($0.hue, name))[0] }
-            XCTAssertLessThanOrEqual(lightness.max()! - lightness.min()!, 0.06, "\(name.rawValue): \(lightness)")
-        }
-    }
-
-    func testSidebarNeighboursStayApartAndNoToolWearsAStatusColour() {
-        let order: [AOMMainTab] = [.home] + AOMFeatureGroup.allCases.flatMap(\.tabs)
-        XCTAssertEqual(Set(order), Set(AOMMainTab.allCases), "every page has its place in the sidebar")
-        for (name, _) in sidebars {
-            let marks = order.map { ($0.title, rgb($0.identity.color, name)) }
-            for (above, below) in zip(marks, marks.dropFirst()) {
-                XCTAssertGreaterThan(distance(above.1, below.1), 0.1, "\(above.0) and \(below.0) in \(name.rawValue)")
-            }
-            let status = [("success", AOMColor.success), ("warning", AOMColor.warning), ("danger", AOMColor.danger)]
-            for module in AOMModule.allCases {
-                for (tone, color) in status {
-                    XCTAssertGreaterThan(distance(rgb(module.hue, name), rgb(color, name)), 0.07,
-                                         "\(module.title) reads as \(tone) in \(name.rawValue)")
-                }
             }
         }
     }

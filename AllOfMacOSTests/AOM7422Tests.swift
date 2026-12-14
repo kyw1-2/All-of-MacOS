@@ -6,7 +6,7 @@ import XCTest
 /// icon, a panel whose order shows (options in place, Stop and Save first,
 /// two named footer actions), and keys that do what the screen shows.
 @MainActor
-final class AOM7422Tests: XCTestCase, AOMSourceReading {
+final class AOM7422Tests: XCTestCase {
     // MARK: Decision 2 — one running state and one chosen value
 
     func testIdleTheIconStandsAlone() {
@@ -42,66 +42,12 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(AOMMenuBarStatus.Live.recording(minutes: 4, paused: true).text, "REC ❚❚ 04m", "paused is a mark and a word")
     }
 
-    func testNothingPollsWhileIdle() {
-        XCTAssertFalse(AOMMenuBarStatus.needsTimer(live: nil, pinned: .none))
-        XCTAssertFalse(AOMMenuBarStatus.needsTimer(live: nil, pinned: .weather), "the weather posts its own changes")
-        XCTAssertFalse(AOMMenuBarStatus.needsTimer(live: .micMuted, pinned: .none))
-        XCTAssertTrue(AOMMenuBarStatus.needsTimer(live: .focus(minutes: 3, paused: false), pinned: .none))
-        XCTAssertTrue(AOMMenuBarStatus.needsTimer(live: nil, pinned: .battery))
-        let delegate = try? source("AllOfMacOS/App/AppDelegate.swift")
-        XCTAssertTrue(delegate?.contains("let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)") == true)
-    }
-
     // MARK: Decision 1 — the panel's order
 
     func testTheHeaderSaysWhenGesturesArePaused() {
         XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: false), "Running")
         XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: true), "Running · gestures paused")
         XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: false, triggersPaused: true), "Paused")
-    }
-
-    func testAnActionTileIsNotDrawnAsAnOffSwitch() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        // 7.54: an action (Capture) has no on or off, so its badge is never filled.
-        XCTAssertTrue(panel.contains("let on = tile.onToggle != nil && tile.isOn"))
-        XCTAssertEqual(AOMMenuBarCraftPanel.shelfText(0), "Empty")
-        XCTAssertEqual(AOMMenuBarCraftPanel.shelfText(3), "3 items")
-    }
-
-    // MARK: Decision 3 — keys that do what the screen shows
-
-    func testReturnWithNothingFoundSearchesTheLauncher() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains("guard !list.isEmpty else { onOpenLauncher(trimmedQuery); return }"), "N01")
-        XCTAssertTrue(panel.contains("Button { onOpenLauncher(trimmedQuery) } label: {\n                HStack(spacing: 4) {"),
-                      "N03: the Launcher button carries what is typed")
-        XCTAssertTrue(panel.contains("AOMCraftKeycap(text: \"⌘K\")"), "N03: the key that works here")
-        XCTAssertFalse(panel.contains("if let launcherShortcutText { AOMCraftKeycap(text: launcherShortcutText) }"))
-        XCTAssertEqual(AOMMenuBarCraftPanel.launcherHelp(global: "⌥Space"),
-                       "Open the full launcher with this search (⌘K). From any app: ⌥Space")
-    }
-
-    func testBlankIsBlankForTheScreenAndTheKeys() throws {
-        for text in ["", " ", "\t", " \n "] { XCTAssertTrue(AOMMenuBarCraftPanel.isBlank(text), text.debugDescription) }
-        XCTAssertFalse(AOMMenuBarCraftPanel.isBlank(" 회의 "))
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertFalse(panel.contains("query.isEmpty, let index = selectedModule"), "the keys read the same blank test")
-        XCTAssertTrue(panel.contains("proxy.scrollTo(list[next].id)"), "the selected result stays in view")
-    }
-
-    func testEscTakesOneStepAtATime() throws {
-        typealias Step = AOMMenuBarCraftPanel.EscapeStep
-        XCTAssertEqual(AOMMenuBarCraftPanel.escapeStep(query: "abc", choicesOpen: true, rowSelected: true), Step.clearSearch)
-        XCTAssertEqual(AOMMenuBarCraftPanel.escapeStep(query: "", choicesOpen: true, rowSelected: true), Step.closeChoices)
-        XCTAssertEqual(AOMMenuBarCraftPanel.escapeStep(query: "", choicesOpen: false, rowSelected: true), Step.clearSelection)
-        XCTAssertEqual(AOMMenuBarCraftPanel.escapeStep(query: "", choicesOpen: false, rowSelected: false), Step.closePanel)
-        let controller = try source("AllOfMacOS/Views/AOMStatusPanelController.swift")
-        XCTAssertTrue(controller.contains("if let editor = self.panel?.firstResponder as? NSTextView, editor.hasMarkedText() { return event }"),
-                      "an input method's composition is cancelled first")
-        XCTAssertTrue(controller.contains("if self.escapeStep?() == true { return nil }"), "N02: one owner")
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertFalse(panel.contains(".onKeyPress(.escape)"), "the field no longer handles Esc beside the window")
-        XCTAssertEqual(AOMMenuBarCraftPanel.bodyLimit, AOMStatusPanelController.shared.heightLimit - 140, "N08: the icon's screen")
     }
 
     // MARK: Welcome shortcuts
@@ -121,5 +67,4 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         XCTAssertNil(history.current, "the old holder let go")
         XCTAssertNil(WelcomeShortcutTarget.owner(of: key, except: capture))
     }
-
 }

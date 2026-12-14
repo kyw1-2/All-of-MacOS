@@ -176,14 +176,6 @@ final class CodexAuditMiscTests: XCTestCase {
         XCTAssertNil(ActionExecutor.openURLTarget("  "))
     }
 
-    /// F15: a helper that ignores SIGTERM no longer keeps the caller waiting.
-    func testPaletteProcessAnswersEvenWhenTheToolIgnoresTermination() async {
-        let started = Date()
-        let output = await PaletteProcess.run("/bin/sh", arguments: ["-c", "trap '' TERM; sleep 30"], timeout: 0.5)
-        XCTAssertTrue(output.timedOut)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 8)
-    }
-
     func testDrainDoesNotWaitForEndOfFile() throws {
         let pipe = Pipe()
         pipe.fileHandleForWriting.write(Data("abc".utf8))

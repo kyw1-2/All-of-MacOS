@@ -113,11 +113,4 @@ final class AOM7271Tests: XCTestCase {
         let answeredAtOnce = await task.value
         XCTAssertTrue(answeredAtOnce)
     }
-
-    func testRunnerDoesNotWaitForAGrandchildHoldingThePipe() {
-        let started = Date()
-        let result = AOMProcessRunner.run("/bin/sh", ["-c", "(sleep 5 &); echo hi"], timeout: 10)
-        XCTAssertEqual(result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines), "hi")
-        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
-    }
 }

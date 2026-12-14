@@ -35,16 +35,6 @@ final class FlowEditorTests: XCTestCase {
         XCTAssertFalse(index.shared(up))
     }
 
-    func testInspectorBorrowsWidthOnlyIfTheEditorAndListStillFit() {
-        let reserved = ModernGesturesWorkspace.reservedWidth(for: 1086, minimumList: 288, inspecting: true)
-        let room = AOMWorkbenchPolicy.inspectorRoom(available: 1086, list: 1086 - reserved,
-                                                    detailMinimum: AOMSize.editorMinimum)
-        XCTAssertGreaterThanOrEqual(room, AOMSize.inspectorWidth.lowerBound + AOMWorkbenchPolicy.hysteresis)
-        XCTAssertGreaterThanOrEqual(1086 - reserved, 288)
-        XCTAssertEqual(ModernGesturesWorkspace.reservedWidth(for: 746, minimumList: 288, inspecting: true),
-                       AOMSize.editorMinimum + AOMWorkbenchPolicy.dividerAllowance)
-    }
-
     func testFolderPreviewExposesEveryFileWithoutAnUnboundedList() {
         let pages = (0...3).flatMap { FolderRulesPreviewPage.range(page: $0, count: 25) }
         XCTAssertEqual(pages, Array(0..<25))

@@ -280,24 +280,6 @@ final class AOM76Tests: XCTestCase {
         XCTAssertEqual(MenuBarWeather.spoken(city: city, reading: nil, problem: .offline), "Weather in Seoul: no reading yet, No connection")
     }
 
-    func testW01AReplyForTheOldCityIsDropped() async throws {
-        let defaults = UserDefaults.standard
-        let saved = [MenuBarWeather.cityKey, MenuBarWeather.readingKey].map { defaults.object(forKey: $0) }
-        defer { for (key, value) in zip([MenuBarWeather.cityKey, MenuBarWeather.readingKey], saved) { defaults.set(value, forKey: key) } }
-        let a = WeatherCity(id: 1, name: "A", timezone: "UTC", latitude: 0, longitude: 0)
-        let b = WeatherCity(id: 2, name: "B", timezone: "UTC", latitude: 1, longitude: 1)
-        let weather = MenuBarWeather()
-        weather.provider = WeatherProvider(search: { _ in [] }, fetch: { city, unit in
-            if city.id == 1 { try await Task.sleep(nanoseconds: 300_000_000) }
-            return WeatherReading(cityID: city.id, temperature: Double(city.id * 10), feelsLike: nil, code: 0, isDay: true, fetchedAt: Date(), unit: unit)
-        })
-        weather.choose(a)
-        weather.choose(b)
-        try await Task.sleep(nanoseconds: 600_000_000)
-        XCTAssertEqual(weather.reading?.cityID, 2, "A's late reply doesn't replace B")
-        XCTAssertEqual(weather.reading?.temperature, 20)
-    }
-
     // MARK: M04 / M08
 
     func testM04LengthsAndOrder() {

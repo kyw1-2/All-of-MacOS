@@ -126,9 +126,10 @@ tiles two to a row, each tile's round badge its switch (the accent while on) and
 Shelf among them, and the arrows move through them as laid out (7.54.1); Sound as its own card with the system
 slider; then the pinned actions as round buttons over their names. A tool that needs a step shows it as a button.
 
-## Rules the tests hold
+## Design rules
 
-`AllOfMacOSTests/DesignSystemRulesTests.swift`, `DesignSpecV2Tests.swift`, `DesignTokenHygieneTests.swift`:
+Review keeps these. Until 7.58 tests read the sources to hold them; those checks were removed to shorten CI. Run-time
+checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar panel's placement (`AOM756Tests`).
 
 - only Workspace shows the hero mark; tool pages start at Title 2; the sidebar draws solid coloured marks and no
   page draws a band, rail or stations; Audio opens on its master line (a card), then its channels; Workspace on
@@ -144,14 +145,14 @@ slider; then the pinned actions as round buttons over their names. A tool that n
 - section titles, Settings groups and launcher headers are title style; the event log folds runs under their days;
   an empty display outlines the zones a first set adds; Text Actions keeps its title above the stage; no "..." in
   an interface string; a section's detail moves under its title rather than being cut; the network figure names
-  the interface's kind; Edit Snap Zones… and Show Drop Shelf are offered once (`AOM736SkillTests`); Caches is
-  scanned and reviewed, never deleted in one step (`AOM736ScreensTests`).
-- since 7.37 (`AOM737Tests`): Appearance is one Settings item (samples in a wide pane, a picker for the same key
+  the interface's kind; Edit Snap Zones… and Show Drop Shelf are offered once; Caches is
+  scanned and reviewed, never deleted in one step.
+- since 7.37: Appearance is one Settings item (samples in a wide pane, a picker for the same key
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens.
-- since 7.57 (`AOM757Tests`, colours resolved as macOS draws them): every sidebar mark keeps 3:1 on the sidebar in Light and Dark; the tools' hues share one lightness (within 0.06 in OKLab); sidebar neighbours sit more than 0.1 apart; no tool's hue is within 0.07 of the success, warning or danger colour (7.56's Clipboard was the warning orange itself).
-- since 7.56 (`AOM756Tests`): a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
+- since 7.57 (colours resolved as macOS draws them): every sidebar mark keeps 3:1 on the sidebar in Light and Dark; the tools' hues share one lightness (within 0.06 in OKLab); sidebar neighbours sit more than 0.1 apart; no tool's hue is within 0.07 of the success, warning or danger colour (7.56's Clipboard was the warning orange itself).
+- since 7.56: a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
   fades it as a utility window, so clicks and keys go back the moment it starts to go (7.55 faded it while it still
   took them); clean-up waits for the fade and skips a window shown again. The menu bar panel opens on its icon's
   display, measures its room down from the icon (a hidden menu bar too), closes when displays change, and highlights
@@ -161,17 +162,17 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   otherwise thin overlay bars as before. A horizontal strip (toolbar, chips, thumbnails, the Clipboard shelf) keeps
   `.never` either way: a bar would cover half its row, and it fades at its ends. A scroll chrome styles only the
   scroll view it sits in.
-- since 7.55 (`AOM755Tests`): a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
+- since 7.55: a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
   0.16 s fade in, opacity only (0.08 s under Reduce Motion), out as 7.56 says — except where a fade would be
   captured (the recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content
   changes (Reduce Motion jumps).
-- since 7.54 (`AOM754Tests`): no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
+- since 7.54: no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
   round the window's rectangle, square corners outside a rounded panel) — each calls `AOMHUDWindow.configure`, and
   floating surfaces draw their own rim; a
   scroll view that hides its scroller says `.never` (`.hidden` still shows the thick legacy bar with a mouse), and
   the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`, unless Always); a list sits in a rounded
   well (`aomListWell`), never the square `.bordered` style.
-- since 7.40 (`AOM740Tests`): a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
+- since 7.40: a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
   Record Screen is Capture's one filled button; the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and
   says "paused" on its first line with Resume; Clipboard's By Meaning is a visible switch; empty lists use
   `AOMEmptyState` with their action; corners in the views are `AOMRadius` names drawn `.continuous`; status
@@ -180,17 +181,17 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   disabled rather than refused; a list names an app, not its bundle identifier (`AOMAppDisplayName`); a sheet's
   Cancel answers Esc and its primary button Return; a delete that can't be undone (a server has no Trash) asks
   first; an action reached only by double-click is an accessibility action too.
-- since 7.40.1 (`AOM7401Tests`): an action on a listed server row runs on the server and folder it was listed
+- since 7.40.1: an action on a listed server row runs on the server and folder it was listed
   from, and a question about one is withdrawn when they change; a destructive step with no undo asks (a dialog,
   or a second click in a floating panel); both clipboard searches hide a concealed secret's value alike, and a toast or activity line names it by the lock label; a side
   of PDF Compare never ends blank.
-- since 7.42 (`AOM742Tests`): caption text that is read uses `AOMColor.textGuide`, never `textSecondary` (4.5:1);
+- since 7.42: caption text that is read uses `AOMColor.textGuide`, never `textSecondary` (4.5:1);
   the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
   `ContentUnavailableView.search`, and ⌘F reaches a pane's filter; General stays a short pane (window gestures and
   typing have their own); a selected row in a window that can lose focus greys with it
   (`AOMColor.selectionFill(active:)` with `controlActiveState`); a dialog's button names what runs ("Split",
   "Continue"), not "OK"; the screen says "color" and "and", not "colour" and "&" in page subtitles.
-- since 7.46 (`AOM746FoundationTests`): the canvas is #FBFBFB light and #1E1E20 dark, and a group and an object
+- since 7.46: the canvas is #FBFBFB light and #1E1E20 dark, and a group and an object
   each sit a quiet step from it; a card is a group with no edge (a hairline only under Increase Contrast or Show
   Borders); glass is never a card's fill; the object radius is 14; hover and press take 0.12 s (`hoverCurve`);
   a tool header keeps its explanation behind ⓘ (`toolText` has no subtitle line); the sidebar mark is

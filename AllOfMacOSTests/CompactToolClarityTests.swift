@@ -30,5 +30,4 @@ final class CompactToolClarityTests: XCTestCase {
                                    title: "Sync paused", axIdentifier: "", ordinal: 0)
         XCTAssertEqual(app.layoutLaneName, "Sync")
     }
-
 }

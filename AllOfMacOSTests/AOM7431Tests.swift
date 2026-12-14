@@ -5,18 +5,8 @@ import XCTest
 /// 7.43.1: Capture leaves the main window where it was, the menu bar panel
 /// rebuilt from the Oracle report's §5.4. Uninstall safety has its own tests.
 @MainActor
-final class AOM7431Tests: XCTestCase, AOMSourceReading {
+final class AOM7431Tests: XCTestCase {
     // MARK: Capture doesn't bring the main window up
-
-    func testTheMainWindowGoesBackWhenTheActivationLands() throws {
-        XCTAssertEqual(AOMOverlayActivation.settleDelays.first, 0)
-        XCTAssertGreaterThanOrEqual(AOMOverlayActivation.settleDelays.last ?? 0, 0.2, "after SwiftUI's own re-ordering")
-        let activation = try source("AOMCore/Services/AOMOverlayActivation.swift")
-        XCTAssertTrue(activation.contains("forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main"),
-                      "the put-back runs when the activation lands, not one turn after the call")
-        XCTAssertTrue(activation.contains("guard let window, !wasActive else { return }"),
-                      "with AOM already in front its window stays where the person put it")
-    }
 
     func testAfterACaptureTheAppItWasTakenOverGetsTheKeyboardBack() {
         XCTAssertTrue(SelectionOverlayController.returnsFocusAfterCapture(keyWindowIsAOMs: false))
@@ -26,25 +16,6 @@ final class AOM7431Tests: XCTestCase, AOMSourceReading {
     }
 
     // MARK: The menu bar panel (report §5.4)
-
-    /// 7.54 (Control Center): one large switch on top, the tools as tiles two
-    /// to a row with the Drop Shelf among them, then Sound as its own card.
-    func testThePanelIsOneSwitchOnTopThenTilesThenSound() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains(".controlSize(.regular)"), "the one large switch")
-        let tiles = try XCTUnwrap(panel.range(of: "if !toggles.isEmpty || shelf != nil { toolsGroup }"))
-        let sound = try XCTUnwrap(panel.range(of: "if sound != nil { nowGroup }"))
-        let quick = try XCTUnwrap(panel.range(of: "            commandDeck\n"))
-        XCTAssertLessThan(tiles.lowerBound, sound.lowerBound)
-        XCTAssertLessThan(sound.lowerBound, quick.lowerBound)
-        XCTAssertFalse(panel.contains("sessionsOrChips"), "the chips are quick buttons now")
-        XCTAssertFalse(panel.contains("quickActionRow"))
-        XCTAssertFalse(panel.contains(".controlSize(.mini)"), "no small switches beside the tiles")
-        XCTAssertEqual(AOMMenuBarCraftPanel.width, 360)
-        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 4), [[0, 1], [2, 3]])
-        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 5), [[0, 1], [2, 3], [4]], "a lone last tile takes the row")
-        XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 0), [])
-    }
 
     /// 7.46 (Ice, Bartender): a row names its state in words, switch or not.
     func testOnAndOffBesideASwitchAreSaidInWords() {

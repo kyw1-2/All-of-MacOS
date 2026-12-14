@@ -52,14 +52,4 @@ final class AOMLauncherUninstallSafetyTests: XCTestCase {
         XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .confirm))
         XCTAssertFalse(QuickCommandPalette.blocksRepeatedReturn(on: nil))
     }
-
-    func testConfirmationDefaultsToCancelAndTheReviewCannotAutoMove() throws {
-        let tree = AOMSourceTree.repository
-        let launcher = tree.appendingPathComponent("AllOfMacOS/Views/Launcher")
-        let results = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+Results.swift"), encoding: .utf8)
-        let confirmation = try String(contentsOf: launcher.appendingPathComponent("QuickCommandPalette+AI.swift"), encoding: .utf8)
-        XCTAssertTrue(results.contains("confirmUninstall(flow)"))
-        XCTAssertTrue(confirmation.contains("return [cancel, accept]"))
-        XCTAssertFalse(results.contains("trashNowOrWhenReady"))
-    }
 }

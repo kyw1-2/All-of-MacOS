@@ -96,5 +96,4 @@ final class FilesTransferHistoryTests: XCTestCase {
         XCTAssertTrue(job.mayReplace(current: "new", sourceIdentity: "source"))
         XCTAssertEqual(job.id, id)
     }
-
 }

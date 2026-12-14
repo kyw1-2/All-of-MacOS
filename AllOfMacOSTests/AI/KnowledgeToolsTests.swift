@@ -119,5 +119,4 @@ final class AOM721AIToolTests: XCTestCase {
         XCTAssertEqual(AOMLocalProxy.unreachableHint(host: "127.0.0.1", port: 11434), " Is Ollama running?")
         XCTAssertEqual(AOMLocalProxy.unreachableHint(host: "api.deepseek.com", port: nil), "")
     }
-
 }

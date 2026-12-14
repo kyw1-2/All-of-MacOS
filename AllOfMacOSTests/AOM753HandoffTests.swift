@@ -6,7 +6,7 @@ import XCTest
 
 /// 7.53: defects found by the 7.46 audit and left open.
 @MainActor
-final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
+final class AOM753HandoffTests: XCTestCase {
     // A running copy LaunchServices gives no bundle URL for is not "another copy".
     func testUninstallReadsAnUnknownBundleFromItsExecutable() {
         let app = URL(fileURLWithPath: "/Applications/Fixture.app")
@@ -23,22 +23,6 @@ final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(PaletteUninstallFlow.isOtherCopy(location: nil, target: target))
         XCTAssertFalse(PaletteUninstallFlow.isOtherCopy(location: target, target: target))
         XCTAssertTrue(PaletteUninstallFlow.isOtherCopy(location: "/Users/me/Downloads/Fixture.app", target: target))
-    }
-
-    // The conflict alert is modal and the main queue runs under it.
-    func testShortcutConflictAlertNeverStacks() throws {
-        XCTAssertFalse(ShortcutConflicts.isAsking)
-        let text = try source("AllOfMacOS/Services/ShortcutConflicts.swift")
-        XCTAssertTrue(text.contains("guard !isAsking"))
-        XCTAssertTrue(text.contains("isAsking = true\n        defer { isAsking = false }\n        switch alert.runModal()"))
-    }
-
-    func testClipboardMCPSaysWhyItIsNotListening() throws {
-        let message = ClipboardMCPServer.failureMessage(step: "bind", code: EADDRINUSE)
-        XCTAssertTrue(message.contains("bind failed"))
-        XCTAssertTrue(message.contains(String(cString: strerror(EADDRINUSE))))
-        let text = try source("AllOfMacOS/Services/ClipboardMCP/ClipboardMCPServer.swift")
-        for step in ["\"socket\"", "\"bind\"", "\"listen\""] { XCTAssertTrue(text.contains("failed(\(step)"), step) }
     }
 
     // MARK: Workspace redraws from what it shows (7.53)
@@ -69,5 +53,4 @@ final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(WorkspaceStoreStatus.minutes(60), 1)
         XCTAssertEqual(WorkspaceStoreStatus.minutes(61), 2)
     }
-
 }

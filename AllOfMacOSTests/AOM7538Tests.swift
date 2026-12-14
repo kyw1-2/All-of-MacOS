@@ -8,7 +8,7 @@ import XCTest
 /// a blank search is no search, and an update says "UPDATED" only once the
 /// new version runs.
 @MainActor
-final class AOM7538Tests: XCTestCase, AOMSourceReading {
+final class AOM7538Tests: XCTestCase {
     // MARK: A59 — What's New
 
     func testWhatsNewReachesThisReleaseAndIsSeenOnlyOnceShown() {
@@ -35,7 +35,4 @@ final class AOM7538Tests: XCTestCase, AOMSourceReading {
         let note = AOMMenuBarPanelModel.switchFailedNote("USB Audio (2)", still: "MacBook Speakers")
         XCTAssertTrue(note.contains("USB Audio (2)") && note.contains("Still on MacBook Speakers"), note)
     }
-
-    // MARK: A39 — Convert Media
-
 }

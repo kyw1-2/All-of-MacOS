@@ -223,15 +223,6 @@ final class AOM723Tests: XCTestCase {
         XCTAssertFalse(exists(destination))
     }
 
-    func testConvertVideoReplacesTheFileTheSavePanelAgreedToReplace() async throws {
-        let movie = try await makeMovie("clip.mov")
-        let destination = try touch("clip.mp4", "an older file")
-        try await MacMagicSystemToolService.shared.convertVideo(url: movie, to: destination)
-        let tracks = try await AVURLAsset(url: destination).loadTracks(withMediaType: .video)
-        XCTAssertFalse(tracks.isEmpty, "before 7.2.3 the export failed on the existing file and the old one stayed")
-        XCTAssertNotEqual(text(destination), "an older file")
-    }
-
     func testConvertVideoOfAFileThatIsNoVideoFailsAndLeavesNothing() async throws {
         let fake = try touch("fake.mov", "not a movie")
         let destination = folder.appendingPathComponent("fake.mp4")

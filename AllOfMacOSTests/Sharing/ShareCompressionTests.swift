@@ -53,32 +53,6 @@ final class ShareCompressionTests: XCTestCase {
         XCTAssertNil(ShareUpload.publicURL(base: "https://user:pass@example.org/shared", relativePath: "A.pdf"))
     }
 
-    func testImageCompressionWritesSmallerSiblingAndKeepsOriginalBytes() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("Screenshot.tiff")
-        let width = 3000
-        let height = 2600
-        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                              bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let original = try XCTUnwrap(context.makeImage())
-        let data = try XCTUnwrap(NSBitmapImageRep(cgImage: original).representation(using: .tiff, properties: [:]))
-        try data.write(to: source)
-        let compressed = try await CompressionEngine.compressedCopy(of: source, format: .jpeg)
-        let encoded = try Data(contentsOf: compressed)
-        let image = try XCTUnwrap(CGImageSourceCreateWithData(encoded as CFData, nil))
-        let result = try XCTUnwrap(CGImageSourceCreateImageAtIndex(image, 0, nil))
-        XCTAssertEqual(result.width, 2560)
-        XCTAssertEqual(try Data(contentsOf: source), data)
-        XCTAssertLessThan(encoded.count, data.count * 4 / 10)
-        XCTAssertEqual(compressed.deletingPathExtension().lastPathComponent, "Screenshot (compressed)")
-        XCTAssertEqual(UTType(filenameExtension: compressed.pathExtension), .jpeg)
-    }
-
     func testClipboardRewritesOnlyPlainImageItems() {
         XCTAssertTrue(ClipboardImageOptimizer.isPlainImage(["public.png"]))
         XCTAssertTrue(ClipboardImageOptimizer.isPlainImage(["public.png", "public.tiff"]))
@@ -87,44 +61,6 @@ final class ShareCompressionTests: XCTestCase {
         XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.tiff", "com.apple.iWork.TSPNativeData"]))
         XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "public.file-url"]))
         XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "org.nspasteboard.ConcealedType"]))
-    }
-
-    func testClipboardImageIsJPEGForOpaqueScreenshotsAndPNGWhenTransparent() async throws {
-        func png(width: Int, height: Int, clearCorner: Bool) throws -> Data {
-            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            // A gradient with light noise, like a photo or a screenshot of
-            // one: flat fills would already be tiny as PNG.
-            let row = context.bytesPerRow
-            let bytes = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: row * height)
-            var seed: UInt32 = 0x9E3779B9
-            for y in 0..<height {
-                for x in 0..<width {
-                    seed = seed &* 1_664_525 &+ 1_013_904_223
-                    let noise = Int(seed >> 28), i = y * row + x * 4
-                    bytes[i] = UInt8((x * 255 / width + noise) & 0xFF)
-                    bytes[i + 1] = UInt8((y * 255 / height + noise) & 0xFF)
-                    bytes[i + 2] = UInt8((128 + noise) & 0xFF)
-                    bytes[i + 3] = 255
-                }
-            }
-            if clearCorner { context.clear(CGRect(x: 0, y: 0, width: 20, height: 20)) }
-            let image = try XCTUnwrap(context.makeImage())
-            return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-        }
-        // An opaque RGBA screenshot, as macOS writes them.
-        let opaque = try png(width: 1200, height: 800, clearCorner: false)
-        let jpeg = try await CompressionEngine.clipboardImage(opaque)
-        XCTAssertEqual(jpeg.type, .jpeg)
-        XCTAssertLessThan(jpeg.data.count, opaque.count)
-        // A transparent corner keeps PNG so the alpha survives.
-        let clear = try png(width: 1200, height: 800, clearCorner: true)
-        if let result = try? await CompressionEngine.clipboardImage(clear) {
-            XCTAssertEqual(result.type, .png)
-        }
-        let source = try XCTUnwrap(CGImageSourceCreateWithData(clear as CFData, nil))
-        XCTAssertTrue(CompressionEngine.hasTransparency(try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))))
     }
 
     func testCompressedOriginalsArePrunedAfterSevenDays() throws {

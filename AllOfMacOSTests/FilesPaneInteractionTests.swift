@@ -84,5 +84,4 @@ final class FilesPaneInteractionTests: XCTestCase {
         XCTAssertTrue(model.dragURLs(for: [a.id, "/test-fixture/gone"]).isEmpty)
         XCTAssertTrue(model.dragURLs(for: [a.id]).isEmpty)
     }
-
 }

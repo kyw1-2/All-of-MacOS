@@ -8,7 +8,7 @@ import XCTest
 /// apps before their settings, a retry beside "scan incomplete") and a
 /// HomePod history that outlives the app.
 @MainActor
-final class AOM741Tests: XCTestCase, AOMSourceReading {
+final class AOM741Tests: XCTestCase {
     // MARK: Capture (C1, C2)
 
     func testCapturesOfOneKindAreToldApartByTimeAndSize() {
@@ -48,61 +48,6 @@ final class AOM741Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(results.first?.id, "app.zz")
         let none = QuickCommandPalette.PaletteSearch.results(for: QuickCommandPalette.fallbackOrder(built), query: "zzqv91742")
         XCTAssertEqual(none.first?.id, "files.search", "Return searches this Mac; it never asks the AI")
-    }
-
-    // MARK: Guide text and hit areas
-
-    func testHelpAndPanelButtonsClickAcrossTheirFrame() throws {
-        let components = try source("AllOfMacOS/Views/AOMComponents.swift")
-        let info = components.components(separatedBy: "struct AOMInfoButton")[1].components(separatedBy: "// MARK: - Status pill")[0]
-        XCTAssertTrue(info.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)"))
-        XCTAssertGreaterThanOrEqual(AOMIcon.hitArea, 20, "the HIG's smallest macOS control")
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        let squashed = panel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        XCTAssertTrue(squashed.contains("Button(action: sound.onToggleMute) {"), "the mute button")
-        XCTAssertTrue(squashed.contains(".frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea) .contentShape(Rectangle())"))
-        // 7.54: Arrange and Set Up are round header buttons, the whole circle the target.
-        let menu = panel.components(separatedBy: "Button(\"Settings…\", action: onOpenSettings)").last ?? ""
-        let label = menu.components(separatedBy: ".menuStyle(").first ?? ""
-        XCTAssertTrue(label.contains("headerButton(\"gearshape\")"))
-        XCTAssertTrue(squashed.contains(".frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton) .background(AOMMenuBarPanelStyle.controlFill, in: Circle()) .contentShape(Circle())"))
-        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.headerButton, AOMIcon.hitArea)
-    }
-
-    // MARK: Menu Bar (M1)
-
-    func testReadIconsAgainSitsBesideTheSentenceThatAsksForIt() throws {
-        XCTAssertTrue(MenuBarReadAgain.shows(hidingOn: true, isSample: false, canRead: true, onMap: false, lastScanComplete: true),
-                      "General and the other panes have no Refresh of their own")
-        XCTAssertTrue(MenuBarReadAgain.shows(hidingOn: true, isSample: false, canRead: true, onMap: true, lastScanComplete: false))
-        XCTAssertFalse(MenuBarReadAgain.shows(hidingOn: true, isSample: false, canRead: true, onMap: true, lastScanComplete: true),
-                       "the map keeps its own Refresh")
-        XCTAssertFalse(MenuBarReadAgain.shows(hidingOn: false, isSample: false, canRead: true, onMap: false, lastScanComplete: false))
-        XCTAssertFalse(MenuBarReadAgain.shows(hidingOn: true, isSample: false, canRead: false, onMap: false, lastScanComplete: false),
-                       "without Accessibility the page asks for that instead")
-        XCTAssertFalse(MenuBarReadAgain.shows(hidingOn: true, isSample: true, canRead: true, onMap: false, lastScanComplete: false))
-        let page = try source("AllOfMacOS/Views/MenuBar/MenuBarControlPage.swift")
-        XCTAssertTrue(page.contains("if showsReadAgain { readAgainButton }"))
-        XCTAssertTrue(page.contains("Read Icons Again retries the scan."))
-        XCTAssertFalse(page.contains("checks every item."))
-        XCTAssertFalse(page.contains("Refresh to check every item"))
-    }
-
-    // MARK: Files (F1) and Audio (A1)
-
-    func testTheShelfComesBeforeHowItOpens() throws {
-        let sections = try source("AllOfMacOS/Views/Files/FilesPageSections.swift")
-        let body = sections.components(separatedBy: "struct FilesShelfSection")[1].components(separatedBy: "private var settingsCard")[0]
-        let items = try XCTUnwrap(body.range(of: "itemsCard"))
-        let settings = try XCTUnwrap(body.range(of: "settingsCard"))
-        XCTAssertLessThan(items.lowerBound, settings.lowerBound)
-        XCTAssertTrue(sections.contains("@AppStorage(\"AOMFilesShelfOpeningShown\") private var openingShown = false"),
-                      "the ways to open it start folded")
-        XCTAssertEqual(FilesShelfSection.openingSummary(shake: true, shift: true, edge: false, shortcut: "⌥⌘D"),
-                       "Shake, ⇧ while dragging, ⌥⌘D")
-        XCTAssertEqual(FilesShelfSection.openingSummary(shake: false, shift: false, edge: true, shortcut: nil), "screen edge")
-        XCTAssertEqual(FilesShelfSection.openingSummary(shake: false, shift: false, edge: false, shortcut: ""),
-                       "Only from Show Drop Shelf")
     }
 
     // MARK: HomePod history

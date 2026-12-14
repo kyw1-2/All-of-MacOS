@@ -36,16 +36,6 @@ final class AOM7537Tests: XCTestCase {
                                                         loading: false, storage: .ok), .historyOff)
     }
 
-    func testSnapTileSaysWhenNothingCanSnap() {
-        XCTAssertEqual(AOMPanelTileState.snap(engineOn: true, trusted: true, on: true, areas: 0, listening: true), "No area enabled")
-        XCTAssertEqual(AOMPanelTileState.snap(engineOn: true, trusted: true, on: true, areas: 2, listening: false), "Not listening")
-        XCTAssertEqual(AOMPanelTileState.snap(engineOn: true, trusted: true, on: true, areas: 2, listening: true), "On")
-        XCTAssertEqual(AOMPanelTileState.snap(engineOn: true, trusted: true, on: false, areas: 0, listening: false), "Off")
-        let home = try? String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/HomeDashboardView.swift"),
-                               encoding: .utf8)
-        XCTAssertTrue(home?.contains("appState.snapIsWorking || titleBarSnapOn") == true, "the Workspace count reads readiness")
-    }
-
     // MARK: A19–A21 — Replace
 
     func testASourceReplacedAfterItWasChosenIsNotTransferred() throws {

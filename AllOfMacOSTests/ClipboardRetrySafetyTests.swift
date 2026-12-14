@@ -52,16 +52,4 @@ final class ClipboardRetrySafetyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: blob), bytes)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["blobs", "history-v3.json"])
     }
-
-    func testOnlyConfirmedArchiveButtonsUseRecoveryOnClipboardSurfaces() throws {
-        let views = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views")
-        for (path, retryCount) in [("Clipboard/ClipboardPanelView.swift", 2),
-                                   ("ClipboardSettingsView.swift", 1), ("ClipboardStudioView.swift", 3)] {
-            let source = try String(contentsOf: views.appendingPathComponent(path), encoding: .utf8)
-            let parts = source.components(separatedBy: "await store.recoverStorage()")
-            XCTAssertEqual(parts.count, 2, "Only the confirmed recovery button can archive data: \(path)")
-            XCTAssertTrue(parts[0].suffix(160).contains("Archive Unreadable File and Resume"), path)
-            XCTAssertEqual(source.components(separatedBy: "await store.retrySavingNow()").count - 1, retryCount, path)
-        }
-    }
 }

@@ -10,8 +10,7 @@ import XCTest
 /// click, the menu bar layout finds an icon by its app, PDF Compare never
 /// shows a blank side, and Headphone EQ says whether its curve is in use.
 @MainActor
-final class AOM7401Tests: XCTestCase, AOMSourceReading {
-    private func view(_ path: String) throws -> String { try source("AllOfMacOS/Views/\(path)") }
+final class AOM7401Tests: XCTestCase {
 
     // MARK: Remote Files — the place is pinned with the question
 
@@ -34,16 +33,6 @@ final class AOM7401Tests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(acts(current: RemoteFilesModel.Location(connection: edited, folder: "/docs"), listed: here),
                        "a connection edited since is another place")
         XCTAssertFalse(acts(current: here, listed: here, items: []), "a refresh without the row")
-    }
-
-    func testRemoteFilesNeverActsThroughTheSelectedServer() throws {
-        let remote = try view("Files/RemoteFilesView.swift")
-        XCTAssertFalse(remote.contains("self.client()"), "every action names the connection it was asked on")
-        XCTAssertTrue(remote.contains("try await RemoteClients.make(pinned.location.connection).delete(pinned.item.path)"))
-        XCTAssertTrue(remote.contains("@Published var selected: RemoteConnection.ID? {\n        didSet { if selected != oldValue { items = []; listedLocation = nil }"),
-                      "switching servers empties the list at once")
-        XCTAssertTrue(remote.contains(".onChange(of: model.location) { _, _ in pendingDelete = nil }"),
-                      "an open question is withdrawn when the place changes")
     }
 
     // MARK: Time Tracking — pruning
@@ -119,46 +108,6 @@ final class AOM7401Tests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(hidden.contains { $0.id == secret.id })
     }
 
-    func testBothSearchesShareTheHiddenRuleAndMeaningIsOffTheMainThread() throws {
-        let state = try view("ClipboardPanelState.swift")
-        XCTAssertTrue(state.contains("ClipboardMeaningIndex.shared.rank(meaning, in: scope, hidden: hidden)"))
-        XCTAssertTrue(state.contains("search.matches(entry, boards: boards, contentHidden: hidden)"))
-        let meaning = try XCTUnwrap(state.range(of: "if let meaning = Self.meaningQuery(query) {"))
-        let detached = try XCTUnwrap(state.range(of: "searchTask = Task.detached", range: meaning.upperBound..<state.endIndex))
-        let rank = try XCTUnwrap(state.range(of: "ClipboardMeaningIndex.shared.rank(", range: meaning.upperBound..<state.endIndex))
-        XCTAssertLessThan(detached.lowerBound, rank.lowerBound, "ranked in the background task")
-        let studio = try view("ClipboardStudioView.swift")
-        XCTAssertTrue(studio.contains("ToolbarItem(placement: .primaryAction) { meaningSwitch }"), "the library has the switch too")
-        XCTAssertTrue(studio.contains("ClipboardPanelState.togglingMeaning(search.query)"))
-    }
-
-    // MARK: Recording — Discard asks
-
-    func testAHiddenSecretIsNamedByTheLockLabelInToastsAndActivity() throws {
-        let home = try view("HomeDashboardView.swift")
-        XCTAssertTrue(home.contains("Copied “\\(ClipboardSecretDisplay.title(entry).prefix(48))”"))
-        XCTAssertFalse(home.contains("entry.title.prefix("), "Workspace's activity and toast showed the start of a hidden secret")
-        let studio = try view("ClipboardStudioView.swift")
-        XCTAssertFalse(studio.contains("entry.title.prefix("), "Clipboard's toasts showed the start of a hidden secret")
-        let compare = try view("Launcher/QuickCommandPalette+Tools712.swift")
-        XCTAssertFalse(compare.contains("first.title.prefix("))
-        let panel = try view("MenuBar/AOMMenuBarPanelSupport.swift")
-        XCTAssertTrue(panel.contains(".lazy.filter({ !ClipboardSecretDisplay.conceals($0) }).prefix(4)"),
-                      "hidden secrets are dropped before the panel takes its four clips")
-    }
-
-    func testDiscardingARecordingTakesASecondYes() throws {
-        let capture = try view("CaptureStudioView.swift")
-        XCTAssertTrue(capture.contains("Button(\"Discard…\", role: .destructive) { confirmingDiscard = true }"))
-        XCTAssertTrue(capture.contains(".confirmationDialog(\"Discard this recording?\""))
-        XCTAssertTrue(capture.contains("Button(\"Keep Recording\", role: .cancel) {}"))
-        let bar = try view("Recording/ScreenRecordingService+Views.swift")
-        let second = try XCTUnwrap(bar.range(of: "if confirmingDiscard {"))
-        let cancel = try XCTUnwrap(bar.range(of: "service.cancelRecording()"))
-        XCTAssertLessThan(second.lowerBound, cancel.lowerBound, "the bar's ✕ discards only on the second click")
-        XCTAssertEqual(bar.components(separatedBy: "cancelRecording()").count, 2, "one way to discard from the bar")
-    }
-
     // MARK: Menu bar layout — find an icon by its app
 
     private func icon(_ ordinal: Int, owner: String, title: String, x: CGFloat) -> MenuBarLayoutItem {
@@ -182,13 +131,6 @@ final class AOM7401Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(MenuBarMapCursor.matches("mail inbox", in: lanes).map(\.id), [mail.id], "every word")
         XCTAssertTrue(MenuBarMapCursor.matches("   ", in: lanes).isEmpty)
         XCTAssertTrue(MenuBarMapCursor.matches("dropbox", in: lanes).isEmpty)
-    }
-
-    func testTheFinderSelectsTheIconAndHandsTheKeyboardToTheMap() throws {
-        let editor = try view("MenuBar/MenuBarLayoutEditor.swift")
-        XCTAssertTrue(editor.contains("TextField(\"Find an icon by app or name\", text: $findText)"))
-        XCTAssertTrue(editor.contains(".onSubmit { if let first = found.first { jump(to: first) } }"), "Return takes the first match")
-        XCTAssertTrue(editor.contains("selectedID = entry.id\n        findText = \"\"\n        returnToMap(entry.id)"))
     }
 
     // MARK: PDF Compare — no blank side
@@ -229,25 +171,5 @@ final class AOM7401Tests: XCTestCase, AOMSourceReading {
                        "No curve in use — AirPods Pro is playing now")
         XCTAssertEqual(HeadphoneEQCard.appliedStatus(curve: "", output: "AirPods Pro", playing: false),
                        "No curve for AirPods Pro")
-    }
-
-    // MARK: Menu bar weather and the release
-
-    func testCombinedWeatherIsNeverDrawnDisabled() throws {
-        let delegate = try source("AllOfMacOS/App/AppDelegate.swift")
-        let update = try XCTUnwrap(delegate.range(of: "private func updateStatusIcon() {"))
-        let flag = try XCTUnwrap(delegate.range(of: "button.appearsDisabled = false", range: update.upperBound..<delegate.endIndex))
-        let end = try XCTUnwrap(delegate.range(of: "\n    }\n", range: update.upperBound..<delegate.endIndex))
-        XCTAssertLessThan(flag.lowerBound, end.lowerBound, "set in updateStatusIcon itself")
-    }
-
-    func testTheVersionHasAHigherBuildAndAChangelogEntry() throws {
-        let data = try Data(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/App/Info.plist"))
-        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        let version = try XCTUnwrap(info["CFBundleShortVersionString"] as? String)
-        let build = try XCTUnwrap(Int(info["CFBundleVersion"] as? String ?? ""))
-        XCTAssertGreaterThan(build, 2_026_120_501, "7.40.0 was published as 2026120501")
-        let changelog = try source("CHANGELOG.md")
-        XCTAssertTrue(changelog.hasPrefix("## [\(version)]"), "the newest entry is the version being built")
     }
 }

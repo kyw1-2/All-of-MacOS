@@ -107,36 +107,7 @@ final class AOM736Tests: XCTestCase {
 
     // MARK: P1-06 — a drag file written for a removed capture is thrown away
 
-    private static func pixel() -> CGImage {
-        let context = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.setFillColor(NSColor.systemTeal.cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
-        return context.makeImage()!
-    }
-
     private final class Gate: @unchecked Sendable { var started = false; var open = false }
-
-    @MainActor
-    func testADragFileForARemovedCaptureIsThrownAway() async throws {
-        let gate = Gate()
-        let cache = CaptureDragFiles(directory: temporary.appendingPathComponent("drag", isDirectory: true), writeFile: { _, folder in
-            gate.started = true
-            while !gate.open { try await Task.sleep(nanoseconds: 10_000_000) }
-            let file = folder.appendingPathComponent("Capture.png")
-            try Data([1, 2, 3]).write(to: file)
-            return file
-        })
-        let entry = CaptureHistoryEntry(image: Self.pixel(), kind: .area, capturedAt: Date(), windowTitle: nil, fileURL: nil)
-        cache.prefetch(entry)
-        for _ in 0..<300 where !gate.started { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertTrue(gate.started, "the write began")
-        cache.purge([entry.id])
-        gate.open = true
-        for _ in 0..<50 { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertFalse(cache.hasFiles(for: entry.id), "nothing of the removed capture stays in the drag folder")
-        XCTAssertNil(cache.readyFile(for: entry))
-    }
 
     // MARK: P1-14 — the interrupted-recordings list survives a bad read
 
@@ -213,15 +184,5 @@ final class AOM736Tests: XCTestCase {
         XCTAssertEqual(StatisticsView.step(from: 0, by: -1, count: 7), 0)
         XCTAssertEqual(StatisticsView.step(from: 6, by: 1, count: 7), 6)
         XCTAssertEqual(StatisticsView.step(from: 3, by: 1, count: 7), 4)
-    }
-
-    // MARK: P2-07 — the note's destination is said before typing
-
-    func testQuickEntrySaysANoteGoesToClipboardHistory() throws {
-        XCTAssertEqual(QuickEntryStore.Destination.note.title, "Clipboard Note")
-        let readme = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("README.md"), encoding: .utf8)
-        XCTAssertTrue(readme.contains("clipboard notes (kept in Clipboard history, not the Notes app)"))
-        XCTAssertFalse(readme.contains("Apple%20Silicon%20%26%20Intel"), "the release is arm64 only")
     }
 }

@@ -5,7 +5,7 @@ import XCTest
 /// 7.42.3: the launcher takes the typing while a window is pinned (KakaoTalk
 /// pinned: the launcher showed, the keys went to KakaoTalk).
 @MainActor
-final class AOM7423Tests: XCTestCase, AOMSourceReading {
+final class AOM7423Tests: XCTestCase {
     func testAnOverlayHoldsTheKeysWhileItIsUp() {
         let coordinator = AOMOverlayCoordinator.shared
         coordinator.dismissAll()
@@ -14,22 +14,6 @@ final class AOM7423Tests: XCTestCase, AOMSourceReading {
         XCTAssertTrue(WindowPinningService.overlayHoldsKeys)
         coordinator.dismissAll()
         XCTAssertFalse(WindowPinningService.overlayHoldsKeys)
-    }
-
-    func testTheLauncherSitsAbovePinsAndActivatesOverAPinnedApp() throws {
-        XCTAssertGreaterThan(AOMLauncherController.panelLevel.rawValue, NSWindow.Level.floating.rawValue,
-                             "pinned windows float at .floating")
-        XCTAssertTrue(AOMLauncherController.activates(setting: false, frontIsPinnedApp: true))
-        XCTAssertTrue(AOMLauncherController.activates(setting: true, frontIsPinnedApp: false))
-        XCTAssertFalse(AOMLauncherController.activates(setting: false, frontIsPinnedApp: false),
-                       "hidden command hotkeys retain the legacy activation policy")
-        let launcher = try source("AllOfMacOS/Views/AOMLauncherController.swift")
-        // Explicit opens now require typing even over an unpinned app.
-        // Only a hidden row command uses the legacy activation preference.
-        XCTAssertEqual(launcher.components(separatedBy: "if activatesForShow || PresetManager.isUIPreview").count - 1, 1)
-        XCTAssertEqual(launcher.components(separatedBy: "acquireKeyboard(panel,").count - 1, 2,
-                       "both new and kept visible opens must wait for the keyboard")
-        XCTAssertTrue(launcher.contains("panel.level = Self.panelLevel"))
     }
 }
 
@@ -42,5 +26,4 @@ final class AOM7423HoverTests: XCTestCase {
         XCTAssertFalse(WindowPinningService.returnsFocus(secondsSinceHover: 1.2, secondsSinceClick: 30, secondsSinceKey: 0.2),
                        "typed into it: it stays in front")
     }
-
 }

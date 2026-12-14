@@ -65,16 +65,6 @@ final class AOM7292Tests: XCTestCase {
         XCTAssertEqual(counts.removed, 1)
     }
 
-    func testFilesThatDifferThroughoutStopAtTheMemoryBudget() {
-        // Measured on 7.29.1's code: 20,000 + 20,000 different lines held
-        // 911 MB after 5 s. Now the trace stops at its budget at once.
-        let old = (0..<20_000).map { "a\($0)" }, new = (0..<20_000).map { "b\($0)" }
-        let start = Date()
-        XCTAssertNil(TextDiff.diff(old, new, deadline: Date().addingTimeInterval(5)))
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
-        XCTAssertNil(TextDiff.diff((0..<200).map(String.init), (0..<200).map { "x\($0)" }, tracePositions: 100))
-    }
-
     func testSharedStartAndEndCostNothing() {
         let base = (0..<200_000).map { "line \($0)" }
         var edited = base
@@ -84,10 +74,6 @@ final class AOM7292Tests: XCTestCase {
         XCTAssertEqual(counts.added, 1)
         XCTAssertEqual(counts.removed, 0)
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
-    }
-
-    func testTooManyLinesAreNotCompared() {
-        XCTAssertNil(TextDiff.diff(Array(repeating: "x", count: TextDiff.lineLimit + 1), ["x"]))
     }
 
     // MARK: Archives

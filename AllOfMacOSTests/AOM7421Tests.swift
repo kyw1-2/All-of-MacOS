@@ -6,7 +6,7 @@ import XCTest
 /// the main thread while it classified old clipboard items) and its first UI
 /// batch, U01 to U04.
 @MainActor
-final class AOM7421Tests: XCTestCase, AOMSourceReading {
+final class AOM7421Tests: XCTestCase {
     // MARK: P0 — the launch sweep
 
     func testTheLaunchTrimClassifiesOldItemsOffTheMainThread() async throws {
@@ -37,25 +37,6 @@ final class AOM7421Tests: XCTestCase, AOMSourceReading {
         await store.finishSecretSweep()
         XCTAssertFalse(store.isSweepingSecrets)
         XCTAssertEqual(store.entries.map(\.id), [plain.id], "the 48-hour-old secret leaves once its verdict is in")
-    }
-
-    // MARK: U01 — the empty shelf names only the ways that are on
-
-    func testTheEmptyShelfNamesOnlyTheGesturesThatAreOn() throws {
-        XCTAssertEqual(FilesShelfSection.emptyMessage(shake: false, shift: false, edge: false),
-                       "Empty. Drop files here, or choose Add Files…")
-        XCTAssertEqual(FilesShelfSection.emptyMessage(shake: true, shift: false, edge: false),
-                       "Empty. Drop files here, or shake while dragging to open the shelf.")
-        XCTAssertEqual(FilesShelfSection.emptyMessage(shake: true, shift: true, edge: false),
-                       "Empty. Drop files here, or shake while dragging or press ⇧ while dragging to open the shelf.")
-        XCTAssertEqual(FilesShelfSection.emptyMessage(shake: false, shift: false, edge: true),
-                       "Empty. Drop files here, or drag to a screen edge to open the shelf.")
-        for shake in [false, true] {
-            XCTAssertEqual(FilesShelfSection.emptyMessage(shake: shake, shift: false, edge: false).contains("shake"), shake)
-        }
-        let sections = try source("AllOfMacOS/Views/Files/FilesPageSections.swift")
-        XCTAssertFalse(sections.contains("\"Empty. Drop files here, or shake while dragging.\""))
-        XCTAssertTrue(sections.contains("actionTitle: \"Add Files…\", action: chooseFiles"))
     }
 
     // MARK: U04 — Settings' sidebar names fit

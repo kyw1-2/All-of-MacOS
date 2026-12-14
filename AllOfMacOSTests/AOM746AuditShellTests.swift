@@ -4,7 +4,7 @@ import XCTest
 
 /// 7.46 audit, app shell and services: defects found by reading the code.
 @MainActor
-final class AOM746AuditShellTests: XCTestCase, AOMSourceReading {
+final class AOM746AuditShellTests: XCTestCase {
     /// A save that leaves out `enabled` must not switch an existing automation off.
     func testSavingWithoutEnabledKeepsAnExistingTriggerAsItWas() {
         XCTAssertTrue(AutomationMCP.namedTriggerEnabled(argument: nil, existing: true))
@@ -20,5 +20,4 @@ final class AOM746AuditShellTests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(AutomationMCP.namedTriggerEnabled(argument: nil, existing: nil))
         XCTAssertTrue(AutomationMCP.namedTriggerEnabled(argument: true, existing: nil))
     }
-
 }

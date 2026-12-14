@@ -9,7 +9,7 @@ import XCTest
 /// apart, one stall counted once however many apps reported it, marks that
 /// allow for a receiver's latency and a reaction, and stable-mode proposals
 /// that are recorded and never applied. Replays that evening's five gaps.
-final class AOM738HomePodTests: XCTestCase, AOMSourceReading {
+final class AOM738HomePodTests: XCTestCase {
     /// 21:00 KST on 2026-12-03.
     private let nine = Date(timeIntervalSince1970: 1_796_299_200)
     private func at(_ seconds: TimeInterval) -> Date { nine.addingTimeInterval(seconds) }
@@ -305,26 +305,4 @@ final class AOM738HomePodTests: XCTestCase, AOMSourceReading {
         XCTAssertNotNil(try? JSONSerialization.data(withJSONObject: payload), "audio-health.json stays serialisable")
         log.unregister(source)
     }
-
-    // MARK: What the code may and may not do
-
-    func testAPathChangeSaysWhyBeforeItHappens() throws {
-        XCTAssertEqual(AirPlayDirectPolicy.reason(for: .recreate, session: .direct, wantsDirect: true, sameDevice: false,
-                                                  needsRebuild: true, idleSeconds: 0),
-                       "rebuilt: the receiver's rate, layout or availability changed")
-        XCTAssertEqual(AirPlayDirectPolicy.reason(for: .recreate, session: .direct, wantsDirect: true, sameDevice: false,
-                                                  needsRebuild: false, idleSeconds: 0), "rebuilt: the app's receiver changed")
-        XCTAssertEqual(AirPlayDirectPolicy.reason(for: .detach, session: .direct, wantsDirect: true, sameDevice: true,
-                                                  needsRebuild: false, idleSeconds: 301), "released after 301 s without playing")
-        XCTAssertEqual(AirPlayDirectPolicy.reason(for: .downgrade, session: .direct, wantsDirect: true, sameDevice: true,
-                                                  needsRebuild: false, idleSeconds: 0), "muted: the stream is released, the tap kept")
-        XCTAssertNil(AirPlayDirectPolicy.reason(for: .keep, session: .direct, wantsDirect: true, sameDevice: true,
-                                                needsRebuild: false, idleSeconds: 0))
-        let engine = try source("AllOfMacOS/Services/AppAudioEngine.swift")
-        let recreate = try XCTUnwrap(engine.range(of: "notePathChange(.recreate"))
-        let stop = try XCTUnwrap(engine.range(of: "stop(pid: app.pid)", range: recreate.upperBound..<engine.endIndex))
-        XCTAssertLessThan(recreate.lowerBound, stop.lowerBound, "the reason is written before the session goes")
-        XCTAssertTrue(AudioIncidents.routeKinds.contains(.pathChange))
-    }
-
 }

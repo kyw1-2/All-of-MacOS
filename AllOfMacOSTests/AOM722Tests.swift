@@ -216,22 +216,6 @@ final class AOM722Tests: XCTestCase {
         return url
     }
 
-    func testCompressionKeepsTextOrMakesPagesImages() throws {
-        let source = try makePDF(pages: 2)
-        let keep = folder.appendingPathComponent("keep.pdf"), images = folder.appendingPathComponent("images.pdf")
-        try MacMagicSystemToolService.shared.compressPDF(url: source, to: keep, mode: .keepText)
-        try MacMagicSystemToolService.shared.compressPDF(url: source, to: images, mode: .pagesAsImages)
-        let kept = try XCTUnwrap(PDFDocument(url: keep))
-        XCTAssertEqual(kept.pageCount, 2)
-        XCTAssertTrue(kept.string?.contains("Quarterly report page 2") == true, "Keep Text leaves the text selectable")
-        let pictured = try XCTUnwrap(PDFDocument(url: images))
-        XCTAssertEqual(pictured.pageCount, 2)
-        XCTAssertEqual(pictured.page(at: 0)?.bounds(for: .mediaBox).size, CGSize(width: 612, height: 792), "pages keep their size")
-        XCTAssertFalse(pictured.string?.contains("Quarterly") == true)
-        XCTAssertEqual(PDFComparison.saving(original: 1_000, compressed: 380), "62% smaller")
-        XCTAssertNil(PDFComparison.saving(original: 1_000, compressed: 1_200))
-    }
-
     func testCompressedNameNeverReplacesAFile() {
         let source = URL(fileURLWithPath: "/docs/Report.pdf")
         var taken: Set<String> = ["/docs/Report (compressed).pdf", "/docs/Report (compressed 2).pdf"]

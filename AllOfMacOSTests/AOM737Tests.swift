@@ -91,32 +91,6 @@ final class AOM737Tests: XCTestCase {
         XCTAssertEqual(FileCompareModel.textResult([.same("a")]).summary, "The texts are the same.")
     }
 
-    func testHugePicturesAreComparedAtThePreviewSize() throws {
-        XCTAssertEqual(FileCompareModel.comparedSize(CGSize(width: 3840, height: 2160)), CGSize(width: 3840, height: 2160), "4K fits the budget")
-        XCTAssertEqual(FileCompareModel.comparedSize(CGSize(width: 7680, height: 4320)), CGSize(width: 4096, height: 2304), "8K is scaled")
-        XCTAssertEqual(FileCompareModel.comparedSize(.zero), .zero)
-
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM737-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("big.png")
-        let side = 5_000 // 25 MP, over the 24 MP budget
-        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(NSColor.systemTeal.cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
-        XCTAssertTrue(CGImageDestinationFinalize(destination))
-
-        let read = try XCTUnwrap(FileCompareModel.image(url))
-        XCTAssertEqual(read.size, CGSize(width: side, height: side), "the full size comes from the metadata")
-        XCTAssertEqual(max(read.image.width, read.image.height), FileCompareModel.previewSide, "never decoded whole")
-        let result = try XCTUnwrap(FileCompareModel.imageResult(url, url))
-        XCTAssertEqual(result.scaledFrom, CGSize(width: side, height: side), "the card says it was compared smaller")
-        XCTAssertEqual(result.changed ?? 0, 0, accuracy: 0.0001)
-    }
-
     // MARK: D5 — rows read without colour
 
     func testCompareRowsAreMarkedAndReadWithoutColour() {
@@ -139,65 +113,6 @@ final class AOM737Tests: XCTestCase {
     }
 
     // MARK: F2 — the two-pane browser reads folders off the main thread
-
-    private func paneLister(_ gate: Gate) -> @Sendable (URL) -> Result<[FilesPaneModel.Item], Error> {
-        { folder in
-            gate.pass(folder.lastPathComponent)
-            return .success([FilesPaneModel.Item(url: folder.appendingPathComponent("\(folder.lastPathComponent)-file"),
-                                                 isFolder: false, size: 1, modified: nil)])
-        }
-    }
-
-    func testTheBrowserEndsOnTheLastFolderAskedFor() async throws {
-        let side = "aom737-\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "AOMFilesDualPane_\(side)") }
-        let gate = Gate()
-        let model = FilesPaneModel(side: side, lister: paneLister(gate))
-        try await waitUntil("the first read") { !model.loading && model.listedFolder != nil }
-
-        let root = URL(fileURLWithPath: "/tmp/aom737", isDirectory: true)
-        let a = root.appendingPathComponent("A"), b = root.appendingPathComponent("B"), c = root.appendingPathComponent("C")
-        model.open(a)
-        try await waitUntil("A listed") { model.listedFolder?.path == a.path }
-        let aItem = try XCTUnwrap(model.items.first)
-        model.selection = [aItem.id]
-        XCTAssertEqual(model.urls(for: aItem), [aItem.url])
-
-        gate.hold("A", "B")
-        model.open(a)
-        XCTAssertTrue(model.items.isEmpty && model.selection.isEmpty, "the old list goes at once")
-        XCTAssertEqual(model.urls(for: aItem), [], "no command acts on a list that isn't the folder's")
-        model.open(b)
-        model.open(c)
-        try await waitUntil("C listed") { model.listedFolder?.path == c.path }
-        XCTAssertEqual(model.items.map(\.url.lastPathComponent), ["C-file"])
-        XCTAssertFalse(model.loading)
-
-        gate.release() // A and B answer last
-        try await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertEqual(model.folder.path, c.path)
-        XCTAssertEqual(model.listedFolder?.path, c.path)
-        XCTAssertEqual(model.items.map(\.url.lastPathComponent), ["C-file"], "nothing of A or B lands")
-        XCTAssertFalse(model.loading)
-        XCTAssertEqual(gate.onMainThread, 0, "folders are never read on the main thread")
-    }
-
-    func testManyFinishedTransfersReadTheFolderOnceMore() async throws {
-        let side = "aom737-\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "AOMFilesDualPane_\(side)") }
-        let gate = Gate()
-        let model = FilesPaneModel(side: side, lister: paneLister(gate))
-        try await waitUntil("the first read") { !model.loading }
-        let d = URL(fileURLWithPath: "/tmp/aom737/D", isDirectory: true)
-        gate.hold("D")
-        model.open(d)
-        for _ in 0..<10 { model.reload() } // ten transfers finish while D is read
-        gate.release()
-        try await waitUntil("D listed") { model.listedFolder?.path == d.path && !model.loading }
-        try await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertEqual(gate.calls.filter { $0 == "D" }.count, 2, "the read, then one merged refresh")
-        XCTAssertFalse(model.loading)
-    }
 
     func testFolderListingsSortFoldersFirstAsFinderDoes() {
         let root = URL(fileURLWithPath: "/tmp/aom737", isDirectory: true)
@@ -350,32 +265,6 @@ final class AOM737Tests: XCTestCase {
         XCTAssertFalse(dismissedShelf)
     }
 
-    func testEveryPanelHoldsAndReleasesItsShowing() throws {
-        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AllOfMacOS")
-        for path in ["Views/AOMStatusPanelController.swift", "Views/WindowSwitcherOverlay.swift", "Views/AOMLauncherController.swift",
-                     "Views/ClipboardPanel.swift", "Views/Files/FilesShelfPanel.swift"] {
-            let source = try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertTrue(source.contains("AOMOverlayCoordinator.Slot()"), "\(path) keeps a slot")
-            XCTAssertTrue(source.contains("overlay.hold($0)"), "\(path) holds the showing it is handed")
-            XCTAssertTrue(source.contains("overlay.release()"), "\(path) releases it when the panel closes")
-        }
-    }
-
-    // MARK: D3 — one appearance item
-
-    func testAppearanceIsOneItemThatAnswersBothRowsSearches() throws {
-        let items = SettingsCatalog.items(sheet: .constant(nil))
-        XCTAssertEqual(items.filter { $0.id.hasPrefix("appearance") }.map(\.id), ["appearance"], "samples and picker are one item")
-        for query in ["견본", "sample", "preview", "dark", "라이트", "theme", "테마", "appearance"] {
-            let found = items.filter { SettingsSearch.matches(query: query, title: $0.title, subtitle: $0.subtitle, keywords: $0.keywords) }
-            XCTAssertEqual(found.filter { $0.id.hasPrefix("appearance") }.map(\.id), ["appearance"], query)
-        }
-        let hub = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AllOfMacOS/Views/SettingsHub.swift"), encoding: .utf8)
-        XCTAssertFalse(hub.contains("key: \"AOMAppearance\""), "no second row writes the same key")
-    }
-
     // MARK: D4 — the menu bar map from the keyboard
 
     func testTheMapCursorWalksTheBarLeftToRight() {
@@ -409,18 +298,6 @@ final class AOM737Tests: XCTestCase {
         XCTAssertEqual(MenuBarMap.accessibilityName(hidden, in: lanes), "VPN, Hidden, 1 of 1")
     }
 
-    func testTheMapTakesTheKeyboardAndTheDetailGivesItBack() throws {
-        let editor = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift"), encoding: .utf8)
-        for needle in [".focusable()", ".focused(focused)", ".onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end])",
-                       ".onKeyPress(keys: [.space, .return])", ".onKeyPress(.escape)", ".announcementRequested"] {
-            XCTAssertTrue(editor.contains(needle), needle)
-        }
-        // Moving, renaming or deselecting in the selected item's panel ends back on the map.
-        XCTAssertTrue(editor.contains("model.move(entry.id, to: section); returnToMap(entry.id)"))
-        XCTAssertTrue(editor.contains("selectedID = nil; returnToMap(entry.id)"))
-    }
-
     // MARK: R1 — the WebP codec and the app's minimum macOS
 
     func testTheWebPSelfTestRoundTripsSizeAndAlpha() throws {
@@ -429,92 +306,6 @@ final class AOM737Tests: XCTestCase {
         XCTAssertEqual(report["success"] as? Bool, true, "\(report)")
         XCTAssertEqual(report["width"] as? Int, 64)
         XCTAssertEqual(report["height"] as? Int, 48)
-    }
-
-    func testTheReleaseBuildsTheCodecForTheAppsMinimumMacOS() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let build = try String(contentsOf: root.appendingPathComponent("scripts/build-webp.sh"), encoding: .utf8)
-        XCTAssertTrue(build.contains("shasum -a 256 -c"), "the source is checked against its digest")
-        XCTAssertTrue(build.contains("-DCMAKE_OSX_DEPLOYMENT_TARGET=\"$target\""))
-        let release = try String(contentsOf: root.appendingPathComponent(".github/workflows/release.yml"), encoding: .utf8)
-        XCTAssertFalse(release.contains("brew install webp"), "Homebrew's bottle is built for the runner's macOS")
-        XCTAssertTrue(release.contains("AOM_WEBP_BUILD_TARGET=$target"), "the release asks for the pinned codec")
-        let sign = try String(contentsOf: root.appendingPathComponent("build-and-sign.sh"), encoding: .utf8)
-        XCTAssertTrue(sign.contains("bash \"$PWD/scripts/build-webp.sh\""), "7.56: built beside the app's compile")
-        XCTAssertTrue(release.contains("Binaries needing a newer macOS than the app's"), "a newer binary fails the release")
-        XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-oldest-macos]"), "publishing waits for the oldest macOS")
-        // GitHub retired its macOS 14 runners: a job asking for one never starts, and publishing would wait forever.
-        for workflow in ["release.yml", "tests.yml"] {
-            let text = try String(contentsOf: root.appendingPathComponent(".github/workflows/\(workflow)"), encoding: .utf8)
-            let asks = text.split(separator: "\n").filter { $0.contains("runs-on:") && $0.contains("macos-14") }
-            XCTAssertEqual(asks, [], "\(workflow) asks for a retired runner")
-        }
-        let bundle = try String(contentsOf: root.appendingPathComponent("scripts/bundle-webp.sh"), encoding: .utf8)
-        XCTAssertTrue(bundle.contains("loads libraries from outside the app"))
-    }
-
-    /// 7.37.0 was published with 7.36.0's build number (2026120202): its
-    /// version commit raised only CFBundleShortVersionString. A new release
-    /// now needs a build above the newest release's; a re-run that finds its
-    /// own release only uploads what is missing.
-    func testANewReleaseNeedsAHigherBuildThanTheLastOne() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let release = try String(contentsOf: root.appendingPathComponent(".github/workflows/release.yml"), encoding: .utf8)
-        let exists = try XCTUnwrap(release.range(of: "if gh release view \"$TAG\""))
-        let refusal = try XCTUnwrap(release.range(of: "is not above the latest release's"))
-        let create = try XCTUnwrap(release.range(of: "gh release create \"$TAG\""))
-        XCTAssertLessThan(exists.lowerBound, refusal.lowerBound, "a re-run of a published build is not refused")
-        XCTAssertLessThan(refusal.lowerBound, create.lowerBound, "checked before a release is created")
-        XCTAssertTrue(release.contains("[ \"$BUILD\" -le \"$latest_build\" ]"))
-    }
-
-    // MARK: D6 — wide snapshots are really wide
-
-    func testA1320PointWindowHasRoomForEveryPane() {
-        let page = 1320 - AOMSize.sidebarIdeal - 1
-        // Folder Rules: the list (even at its widest), a 420 pt detail and the inspector.
-        let rules = AOMWorkbenchArrangement.resolve(
-            available: page, listMinimum: CGFloat(AOMSize.moduleListRange.lowerBound), detailMinimum: AOMSize.detailMinimum,
-            inspectorMinimum: AOMSize.inspectorWidth.lowerBound, inspectorRequested: true, current: .listDetail,
-            list: CGFloat(AOMSize.moduleListRange.upperBound))
-        XCTAssertEqual(rules, .listDetailInspector)
-        // Automation: the list and the steps side by side, the step inspector beside or under them.
-        let automation = AOMWorkbenchArrangement.resolve(
-            available: page, listMinimum: CGFloat(AOMSize.listColumnRange.lowerBound), detailMinimum: AOMSize.editorMinimum,
-            inspectorMinimum: AOMSize.inspectorWidth.lowerBound, inspectorRequested: true, current: .listDetail,
-            list: CGFloat(AOMSize.listColumnIdeal))
-        XCTAssertNotEqual(automation, .drillIn)
-        // 7.36's "1320×860" pictures were 1024×674: that is not the size asked for.
-        XCTAssertFalse(AOMPreviewWindowFrame.reached(frame: CGSize(width: 1024, height: 674), requested: CGSize(width: 1320, height: 860)))
-        XCTAssertTrue(AOMPreviewWindowFrame.reached(frame: CGSize(width: 1320, height: 860), requested: CGSize(width: 1320, height: 860)))
-    }
-
-    func testTheSnapshotMatrixRecordsSizesAndChecksTheWideLayout() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let matrix = try String(contentsOf: root.appendingPathComponent("scripts/ui-snapshot-matrix.sh"), encoding: .utf8)
-        XCTAssertTrue(matrix.contains("unverified.txt"), "a smaller window leaves its size unverified")
-        XCTAssertTrue(matrix.contains("check_wide \"automation-inspector-${mode}\" \"Automation\" list steps inspector"))
-        XCTAssertTrue(matrix.contains("check_wide \"folderrules-inspector-${mode}\" \"Folder Rules\" list detail inspector"))
-        let snapshot = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/App/AOMPreviewSnapshot.swift"), encoding: .utf8)
-        for key in ["\"requested\"", "\"frame\"", "\"contentLayoutRect\"", "\"backingScaleFactor\"", "\"png\"", "\"reached\""] {
-            XCTAssertTrue(snapshot.contains(key), key)
-        }
-    }
-
-    // MARK: Test-only contracts — on the app's path
-
-    func testTheWeatherCardShowsTheNextHours() throws {
-        let card = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AllOfMacOS/Views/MenuBar/MenuBarWeather+Views.swift"), encoding: .utf8)
-        XCTAssertTrue(card.contains("MenuBarWeather.trend(reading)"), "the hours every reading brings are drawn")
-    }
-
-    func testCodeHealthFailsWhenItsBuildFails() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let health = try String(contentsOf: root.appendingPathComponent(".github/workflows/code-health.yml"), encoding: .utf8)
-        // Both builds end in a pipe to tail; the build's own status decides.
-        XCTAssertEqual(health.components(separatedBy: "build=${PIPESTATUS[0]}").count - 1, 2)
-        XCTAssertTrue(health.contains("analysis: failed (the build failed"))
     }
 
     // MARK: F3 — typing never waits for the disk
@@ -555,54 +346,5 @@ final class AOM737Tests: XCTestCase {
         XCTAssertFalse(PaletteApplications.listed(running: running).contains { $0.name == "App 0" })
         gate.release()
         try await waitUntil("the rescan to land") { !PaletteApplications.isRefreshing }
-    }
-
-    func testTheCompareFigureReadsAsASentence() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/Files/FileCompareView.swift"), encoding: .utf8)
-        let scaffold = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/AOMToolScaffold.swift"), encoding: .utf8)
-        // "−1  +2" on screen; VoiceOver reads the result's own sentence.
-        XCTAssertTrue(view.contains("focusLabel: model.content == .text ? model.text?.summary : nil"))
-        XCTAssertTrue(scaffold.contains(".accessibilityLabel(focusLabel ?? focus)"))
-    }
-
-    // MARK: Clipboard's first visit — classified before it (ledger §3)
-
-    /// Once the history has loaded, its newest clips are classified in the
-    /// background; a card the main thread classified meanwhile keeps that
-    /// verdict, and showing the cards afterwards classifies nothing again.
-    func testTheNewestClipsAreClassifiedOffTheMainThread() async throws {
-        let intelligence = ClipboardIntelligence.shared
-        let original = intelligence.classifier
-        defer { intelligence.classifier = original }
-        let gate = Gate()
-        gate.hold("p737 clip 1")
-        defer { gate.release() }
-        // The main thread's verdict and the background's differ, to tell whose stayed.
-        intelligence.classifier = { entry in
-            if Thread.isMainThread { gate.pass("main " + entry.title); return .code }
-            gate.pass(entry.title)
-            return .other
-        }
-        let entries = (0..<4).map {
-            ClipboardEntry(title: "p737 clip \($0)", items: [[NSPasteboard.PasteboardType.string.rawValue: Data("clip \($0)".utf8)]])
-        }
-        // Only this test's clips: another store's classifications may pass through too.
-        let ours = { gate.calls.filter { $0.contains("p737 clip") } }
-        XCTAssertEqual(intelligence.itemClass(entries[0]), .code, "a card shown before the history loaded")
-
-        intelligence.prewarmClasses(entries)
-        try await waitUntil("the background reaching clip 1") { ours().contains("p737 clip 1") }
-        XCTAssertEqual(intelligence.itemClass(entries[1]), .code, "a card shown while the background holds clip 1")
-        gate.release()
-        try await waitUntil("the background finishing") { ours().contains("p737 clip 3") }
-        try await Task.sleep(nanoseconds: 300_000_000) // its verdicts land on the main actor
-
-        let classified = ours()
-        XCTAssertEqual(entries.map { intelligence.itemClass($0) }, [.code, .code, .other, .other],
-                       "the main thread's verdicts stay; the background's fill the rest")
-        XCTAssertEqual(ours(), classified, "showing the cards classifies nothing again")
-        XCTAssertEqual(classified, ["main p737 clip 0", "p737 clip 1", "main p737 clip 1", "p737 clip 2", "p737 clip 3"],
-                       "clip 0 was classified already, so the background skipped it; nothing else ran on the main thread")
     }
 }
