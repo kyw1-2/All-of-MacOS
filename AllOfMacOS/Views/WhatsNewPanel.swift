@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.60.0
+        Item(version: "7.60.0", symbol: "checkmark.shield", title: "Approvals Run What You Saw",
+             detail: "An approval acts only on the items its card showed. If more arrived meanwhile, the card asks again.",
+             module: .folderRules, note: "Safer"),
+        Item(version: "7.60.0", symbol: "arrow.triangle.2.circlepath", title: "A New Server Syncs From Scratch",
+             detail: "Pointing a connection at another server, account or bucket no longer turns files missing there into deletions here.",
+             module: .files, note: "Safer"),
+        Item(version: "7.60.0", symbol: "lock.doc", title: "Attachments Stay Where You Sent Them",
+             detail: "After you switch AI providers, Ask Again sends only the question's words, not the text attached for the first one.",
+             note: "Safer"),
         // 7.59.0
         Item(version: "7.59.0", symbol: "archivebox", title: "A Failed Archive Keeps Your File",
              detail: "A new archive replaces a file of the same name only once it is complete. Cancelling leaves the old file as it was.",
