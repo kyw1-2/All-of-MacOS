@@ -133,7 +133,9 @@ final class RemoteFilesModel: ObservableObject {
         busy = label
         error = nil
         Task {
-            do { try await body() } catch { self.error = error.localizedDescription }
+            do { try await body() } catch {
+                self.error = ConnectFailureReason.describe(error, host: self.connection.flatMap { URL(string: $0.address)?.host })
+            }
             self.busy = nil
         }
     }
@@ -300,7 +302,7 @@ final class RemoteFilesModel: ObservableObject {
                         }
                     }
                 } catch {
-                    failures.append("\(operation.path): \(error.localizedDescription)")
+                    failures.append("\(operation.path): \(ConnectFailureReason.describe(error))")
                     failed.insert(operation.path)
                 }
                 self.progress = (index + 1, plan.operations.count)

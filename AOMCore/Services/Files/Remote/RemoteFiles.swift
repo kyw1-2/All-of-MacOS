@@ -72,7 +72,10 @@ public enum RemoteError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .badAddress: return "The address isn't a valid URL."
-        case .http(let code, let detail): return "The server answered \(code)\(detail.isEmpty ? "" : ": \(detail)")."
+        case .http(let code, let detail):
+            // 7.62 (P1): 401/403, 429 and 5xx by their reason.
+            let head = ConnectFailureReason.classify(status: code)?.title ?? "The server answered \(code)"
+            return head + (detail.isEmpty ? "." : ": \(detail).")
         case .sftp(let detail): return detail.isEmpty ? "sftp failed." : detail
         case .notFound: return "Not found on the server."
         }

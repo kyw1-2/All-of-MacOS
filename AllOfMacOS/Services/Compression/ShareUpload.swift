@@ -69,7 +69,7 @@ enum ShareUpload {
                 _ = TextActionPasteboard.copy(link.absoluteString)
                 GestureHUD.shared.show(title: "Capture Link Copied", detail: link.absoluteString)
             } catch {
-                GestureHUD.shared.show(title: "Capture Upload Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Capture Upload Failed", detail: ConnectFailureReason.describe(error))
             }
         }
     }
@@ -89,12 +89,12 @@ enum ShareUpload {
             } catch CompressionEngine.Failure.notSmaller {
                 if let destination {
                     do { links.append(try await upload(file, connection: destination, folder: folder)) }
-                    catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
+                    catch { failures.append("\(file.lastPathComponent): \(ConnectFailureReason.describe(error))") }
                 } else {
                     failures.append("\(file.lastPathComponent): \(CompressionEngine.Failure.notSmaller.localizedDescription)")
                 }
             } catch {
-                failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                failures.append("\(file.lastPathComponent): \(ConnectFailureReason.describe(error))")
             }
         }
         if !links.isEmpty { TextActionPasteboard.copy(links.map(\.absoluteString).joined(separator: "\n")) }

@@ -73,4 +73,24 @@ public enum ConnectFailureReason: Equatable {
 
     /// Title and meaning in one line, for places with room for one.
     public var sentence: String { "\(title). \(informative)" }
+
+    /// An HTTP status that has a reason of its own.
+    public static func classify(status: Int) -> ConnectFailureReason? {
+        switch status {
+        case 401, 403: .auth
+        case 429: .rateLimited
+        case 500...599: .serverError(status)
+        default: nil
+        }
+    }
+
+    /// 7.62 (Ghidra report P1): a thrown error in one line. A URLError reads by
+    /// its reason, as AI providers and weather already did; any other error as
+    /// it describes itself. Remote files and share uploads said only "failed".
+    public static func describe(_ error: Error, host: String? = nil) -> String {
+        guard let error = error as? URLError else { return error.localizedDescription }
+        let reason = classify(error, host: host)
+        if case .other = reason { return error.localizedDescription }
+        return reason.sentence
+    }
 }
