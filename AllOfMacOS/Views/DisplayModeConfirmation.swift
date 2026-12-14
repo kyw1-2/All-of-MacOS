@@ -19,7 +19,10 @@ final class DisplayModeConfirmation {
         let previous: DisplayModeOption
     }
 
-    private var pending: Pending?
+    /// 7.65.1: one change per display, oldest first. A second display's
+    /// change used to keep the first one's without asking; now one card asks
+    /// for every display, and the countdown takes them all back.
+    private var pending: [Pending] = []
     private var panel: NSPanel?
     private var timer: Timer?
     private var screensObserver: NSObjectProtocol?
@@ -28,30 +31,37 @@ final class DisplayModeConfirmation {
     @discardableResult
     func apply(_ id: CGDirectDisplayID, pointWidth: Int, pointHeight: Int, refreshRate: Double?, hiDPI: Bool?) -> Bool {
         // A second change before the answer still returns to the first mode.
-        let previous = pending?.id == id ? pending?.previous : DisplayControlService.currentMode(id)
+        let earlier = pending.first { $0.id == id }
+        let previous = earlier?.previous ?? DisplayControlService.currentMode(id)
         guard DisplayControlService.setMode(id, pointWidth: pointWidth, pointHeight: pointHeight,
                                             refreshRate: refreshRate, hiDPI: hiDPI) else { return false }
-        if let previous, let now = DisplayControlService.currentMode(id), !now.matches(previous) {
+        pending.removeAll { $0.id == id }
+        // A mode that can't be read back counts as changed: the way back stays.
+        if let previous, DisplayControlService.currentMode(id)?.matches(previous) != true {
             let name = DisplayControlService.displays().first { $0.displayID == id }?.name ?? "The display"
-            ask(Pending(id: id, uuid: DisplayControlService.displayUUID(id), name: name, previous: previous))
-        } else if pending?.id == id {
-            close() // chosen back to the first mode: nothing is left to keep
+            pending.append(Pending(id: id, uuid: DisplayControlService.displayUUID(id), name: name, previous: previous))
+            ask()
+        } else if earlier != nil {
+            // Chosen back to the first mode: nothing is left to keep there.
+            if pending.isEmpty { close() } else { ask() }
         }
         return true
     }
 
-    private func ask(_ change: Pending) {
-        if let pending, pending.id != change.id { close() } // another display's change is kept
-        pending = change
+    private func ask() {
+        guard let latest = pending.last else { return close() }
         timer?.invalidate()
         let timer = Timer(timeInterval: Self.seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.revert() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        let single = pending.count == 1
+        let name = single ? latest.name : "\(pending.count) displays"
+        let previous = single ? latest.previous.label : "their previous settings"
         let panel = self.panel ?? Self.makePanel()
         panel.contentView = NSHostingView(rootView: DisplayModeConfirmationView(
-            name: change.name, previous: change.previous.label, deadline: Date().addingTimeInterval(Self.seconds),
+            name: name, previous: previous, single: single, deadline: Date().addingTimeInterval(Self.seconds),
             keep: { [weak self] in self?.close() }, revert: { [weak self] in self?.revert() }))
         self.panel = panel
         place()
@@ -61,36 +71,48 @@ final class DisplayModeConfirmation {
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.place() }
         }
-        let spoken = "\(change.name) changed. It returns to \(change.previous.label) in 15 seconds unless you keep it."
+        let spoken = single
+            ? "\(name) changed. It returns to \(previous) in 15 seconds unless you keep it."
+            : "\(name) changed. They return to \(previous) in 15 seconds unless you keep them."
         AccessibilityNotification.Announcement(spoken).post()
     }
 
     /// A third of the way down the changed display, where the eye already is.
     private func place() {
-        guard let panel, let pending, let size = panel.contentView?.fittingSize else { return }
-        let screen = NSScreen.screens.first { $0.displayID == pending.id } ?? NSScreen.main
+        guard let panel, let latest = pending.last, let size = panel.contentView?.fittingSize else { return }
+        let screen = NSScreen.screens.first { $0.displayID == latest.id } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
         panel.setFrame(CGRect(x: visible.midX - size.width / 2, y: visible.maxY - visible.height / 3 - size.height / 2,
                               width: size.width, height: size.height), display: true)
     }
 
     private func revert() {
-        guard let change = pending else { return close() }
+        let changes = pending
         close()
-        let previous = change.previous
-        // After a reconnect the same ID can name another display.
-        let back = DisplayControlService.displayUUID(change.id) == change.uuid
-            && DisplayControlService.setMode(change.id, pointWidth: previous.pointWidth, pointHeight: previous.pointHeight,
-                                             refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI)
-        GestureHUD.shared.show(title: back ? "Display Setting Reverted" : "Not Reverted",
-                               detail: back ? "\(change.name) is back at \(previous.label)"
-                                   : "Change \(change.name) in System Settings › Displays")
+        guard let first = changes.first else { return }
+        var failed: [String] = []
+        for change in changes.reversed() {
+            let previous = change.previous
+            // After a reconnect the same ID can name another display.
+            let back = DisplayControlService.displayUUID(change.id) == change.uuid
+                && DisplayControlService.setMode(change.id, pointWidth: previous.pointWidth, pointHeight: previous.pointHeight,
+                                                 refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI)
+            if !back { failed.append(change.name) }
+        }
+        if !failed.isEmpty {
+            GestureHUD.shared.show(title: "Not Reverted",
+                                   detail: "Change \(failed.joined(separator: ", ")) in System Settings › Displays")
+        } else if changes.count == 1 {
+            GestureHUD.shared.show(title: "Display Setting Reverted", detail: "\(first.name) is back at \(first.previous.label)")
+        } else {
+            GestureHUD.shared.show(title: "Display Settings Reverted", detail: "\(changes.count) displays are back where they were")
+        }
     }
 
     private func close() {
         timer?.invalidate()
         timer = nil
-        pending = nil
+        pending = []
         if let screensObserver { NotificationCenter.default.removeObserver(screensObserver) }
         screensObserver = nil
         if let panel { AOMHUDWindow.dismiss(panel) }
@@ -115,6 +137,8 @@ final class DisplayModeConfirmation {
 private struct DisplayModeConfirmationView: View {
     let name: String
     let previous: String
+    /// One display ("returns") or several ("return").
+    let single: Bool
     let deadline: Date
     let keep: () -> Void
     let revert: () -> Void
@@ -128,10 +152,10 @@ private struct DisplayModeConfirmationView: View {
                 .foregroundStyle(AOMColor.textSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Keep This Display Setting?").font(AOMFont.section)
+                Text(single ? "Keep This Display Setting?" : "Keep These Display Settings?").font(AOMFont.section)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let left = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
-                    Text("\(name) returns to \(previous) in \(left) s")
+                    Text("\(name) \(single ? "returns" : "return") to \(previous) in \(left) s")
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                         .monospacedDigit()
                         .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
@@ -150,6 +174,6 @@ private struct DisplayModeConfirmationView: View {
         .frame(width: 380)
         .aomFloatingGlass()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Keep this display setting?")
+        .accessibilityLabel(single ? "Keep this display setting?" : "Keep these display settings?")
     }
 }
