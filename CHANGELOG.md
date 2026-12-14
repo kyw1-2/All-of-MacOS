@@ -1,3 +1,17 @@
+## [7.60.0] - 2026-12-14 — Approvals run what you saw, a new server syncs from scratch, the line audit is done
+
+- Folder Rules: an approval acts only on the items its card showed. If more arrived for the same rule meanwhile, the card asks again.
+- Files: two-way sync keeps its starting point per server. A connection pointed at another server, account or bucket syncs from scratch — it copies what each side lacks and deletes nothing — instead of reading the files missing there as deletions. A file saved again under its name shows its new thumbnail.
+- Backups: a run in which a copy or move failed no longer lets old SafetyNet copies expire, and a link is replaced with one rename instead of delete-then-move.
+- Records that can't be read are set aside, not overwritten: a day of time tracking or the HomePod incident history that fails to load is moved beside the original before anything new is saved.
+- AI: after you switch providers, Ask Again sends only the question's words, not the attachments and records allowed for the first one. Opening a saved chat clears the records scope picked for the chat before.
+- System Tools: Quit checks the process is still the one listed (same start time), and Focus quits an idle app only if it is the launch it measured. VPN Disconnect is confirmed from a fresh read, like Connect. Menu bar spacing says when it couldn't confirm the old values are back. A Free Up Space scan's result stays with the scan it was started from.
+- Window switcher: a window list that arrives after another panel took over is dropped. When the window you picked closes, letting go returns you to where you were instead of switching to its neighbour, and the footer says why. No cached pictures once Screen Recording is off.
+- Also: Delete… on a floating menu deletes the menu you right-clicked, as it was when asked. Locking 2FA Codes cancels a pending Touch ID request. The window picker keeps each cell's window while you search. The audio effect picker changes the effect only when you choose one. A new scene gets an automation only once it is saved. The Korean setup guide and the Scenes note no longer mention the Focus timer removed in 7.58.
+- Line audit (Dot, Waves 15–21; with 7.59's Waves 01–14, all 263,448 lines in 1,081 files of 7.58 are read): 17 patches as written and 16 fixes for findings that came with a design only.
+- Code: the selection overlay and the screen ruler share one capture and restore of the app in front (Oracle function review E049). The launcher footer registers no shortcuts (both callers passed false). The card surface keeps its one used style. Three files that held only imports and comments are gone.
+- Lines: product 233,114 → 233,121 physical lines (SLOC 188,007 → 188,022), 851 → 848 files: −119 from the audit's patches, E049, the launcher footer and the card surface; +126 from the rest. Tests unchanged at 20,272 lines; three asserts compare menu bar spacing's new outcome. 1,244 tests run in 13.8 s (run 49240695307); the UI snapshots pass in both appearances on the first attempt (run 49240700166).
+
 ## [7.59.0] - 2026-12-14 — A failed archive keeps your file, Undo Delete brings back images, two outside audits applied
 
 - Files: Archive writes the new archive beside the destination and moves it into place only when it is complete. A failed or cancelled archive used to empty, then delete, a file of the same name.
