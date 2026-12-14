@@ -138,6 +138,10 @@ struct SceneEditor: View {
     @State var scene: SceneProfile
     let onSave: (SceneProfile) -> Void
     let onCancel: () -> Void
+    /// 7.60 (line audit W21): an automation runs a scene by its id, so a new
+    /// scene gets one only once it is saved; before, Cancel left a trigger
+    /// that ran nothing.
+    private var isSaved: Bool { SceneStore.shared.scenes.contains { $0.id == scene.id } }
     @ObservedObject private var windows = WindowManager.shared
     /// Read once when the editor opens, not on every keystroke (7.3 review).
     @State private var outputs: [AudioOutputDevice] = []
@@ -202,7 +206,7 @@ struct SceneEditor: View {
                         }
                     }
                     .fixedSize()
-                    .disabled(scene.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!isSaved || scene.name.trimmingCharacters(in: .whitespaces).isEmpty)
                     AOMEditorNote("Adds an automation that runs this scene; change or remove it in Automation › Other Triggers. Save the scene first if it is new.")
                 }
                 if !scene.problems.isEmpty {
