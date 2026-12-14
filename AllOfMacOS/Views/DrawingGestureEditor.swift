@@ -128,7 +128,7 @@ struct DrawingPatternComposer: View {
                         }.buttonStyle(.plain)
                     }
                 }.padding(2)
-            }.scrollIndicators(.never).frame(height: 106)
+            }.scrollIndicators(.aomQuiet).frame(height: 106)
             HStack {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
                     .font(AOMFont.section)
@@ -254,7 +254,7 @@ private struct DrawingEditorSheet: View {
                 DrawingPatternComposer(name: $name, samples: $samples,
                                        certainty: $certainty, ignoreDirection: $ignoreDirection)
                     .padding(AOMSpace.x1)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
             HStack {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

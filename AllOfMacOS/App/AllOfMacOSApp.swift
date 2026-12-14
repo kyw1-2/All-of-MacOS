@@ -196,7 +196,7 @@ struct AllOfMacOSApp: App {
 
         Window("Workflow Variables", id: "workflow-variables") {
             WorkflowVariablesView()
-                .scrollIndicators(.never)
+                .scrollIndicators(.aomQuiet)
         }
         .defaultSize(width: 620, height: 440)
         // aom:// links must not open this window (AppDelegate handles them).
@@ -205,7 +205,7 @@ struct AllOfMacOSApp: App {
         Settings {
             AOMAccentRoot(appState: appState) {
                 SettingsView()
-                    .scrollIndicators(.never)
+                    .scrollIndicators(.aomQuiet)
                     .environmentObject(appState)
             }
         }
@@ -313,7 +313,7 @@ struct BackupSettingsView: View {
                 }
             }
             .aomSettingsSheetContent()
-        }.scrollIndicators(.never)
+        }.scrollIndicators(.aomQuiet)
         .onAppear { backups = PresetManager.listBackups() }
     }
 

@@ -86,7 +86,7 @@ extension AnnotationEditorView {
                 .padding(24)
                 .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                 .background(NativeScrollChrome(.overlay))
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
             .background(Color(nsColor: .underPageBackgroundColor))
             .overlay(alignment: .bottom) {
                 if exportInFlight || status != nil {

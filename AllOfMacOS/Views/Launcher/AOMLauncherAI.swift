@@ -255,7 +255,7 @@ private struct AOMCodeBlock: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: true)
                     .padding(10)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
         }
         .background(AOMCraftColor.codeWell, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous)
@@ -284,7 +284,7 @@ private struct AOMMarkdownTable: View {
                 }
             }
             .padding(10)
-        }.scrollIndicators(.never)
+        }.scrollIndicators(.aomQuiet)
         .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
     }
 }

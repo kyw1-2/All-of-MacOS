@@ -119,7 +119,7 @@ private struct WindowPickerView: View {
                     }
                 }
                 .padding(AOMSpace.x3)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
 
             AOMDivider()
             HStack {

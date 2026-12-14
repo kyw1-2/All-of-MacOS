@@ -274,7 +274,7 @@ struct ClipboardPinboardTabs: View {
                 }
                 .padding(.vertical, AOMSpace.x0_5)
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(.aomQuiet)
             .onChange(of: selection, initial: true) { _, id in
                 proxy.scrollTo(id?.uuidString ?? "history")
             }

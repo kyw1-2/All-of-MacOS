@@ -197,7 +197,7 @@ struct CapturePreviewContent: View {
                         .padding(AOMSpace.x4)
                         .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                         .background(NativeScrollChrome(.overlay))
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
             }
         }
     }

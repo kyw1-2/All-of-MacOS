@@ -82,6 +82,39 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
     // `pageShortcutLabel` (AOMPageCommands.swift).
 }
 
+/// 7.56 (audit, 2026-12-14): the user's scroll-bar choice. AOM keeps thin
+/// overlay scrollers that hide when idle — in its windows, panels and strips
+/// — unless System Settings › Appearance › Show scroll bars is "Always":
+/// then every scroll view keeps the system's scrollers, as Apple's apps do.
+/// 7.54 forced the overlay style even then, so that choice did nothing.
+public enum AOMScrollBars {
+    /// `AppleShowScrollBars` in the global domain: "Always", "WhenScrolling",
+    /// or "Automatic" (also when unset).
+    public static func alwaysShown(_ setting: String?) -> Bool { setting == "Always" }
+    public static var alwaysShown: Bool { alwaysShown(UserDefaults.standard.string(forKey: "AppleShowScrollBars")) }
+
+    /// Overlay scrollers, hidden when idle, or none at all (`hide`); with
+    /// "Always", the system's own style, left alone.
+    @MainActor public static func apply(to scroll: NSScrollView, hide: Bool = false, alwaysShown: Bool = alwaysShown) {
+        guard !alwaysShown else {
+            if scroll.scrollerStyle != NSScroller.preferredScrollerStyle { scroll.scrollerStyle = NSScroller.preferredScrollerStyle }
+            return
+        }
+        if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
+        if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
+        guard hide else { return }
+        if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
+        if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+    }
+}
+
+extension ScrollIndicatorVisibility {
+    /// A strip or list that shows no indicator — unless the user chose to
+    /// always see scroll bars (`AOMScrollBars`). In place of `.never`, which
+    /// overrides even that choice.
+    public static var aomQuiet: ScrollIndicatorVisibility { AOMScrollBars.alwaysShown ? .automatic : .never }
+}
+
 /// App-owned scroll views keep their native scrolling behavior without tracks.
 /// Observe AppKit's resets as SwiftUI updates Lists, Forms and text editors.
 /// No global preferences, method swizzling or wheel event interception.
@@ -223,9 +256,8 @@ public final class AOMScrollChromePolicy {
             guard !applying, let scroll else { return }
             applying = true
             defer { applying = false }
-            if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
-            if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
-            // Respect each view’s indicator choice and the user’s scroll-bar preferences.
+            // Each view's own indicator choice stays; "Always" keeps the system's.
+            AOMScrollBars.apply(to: scroll)
         }
     }
 }

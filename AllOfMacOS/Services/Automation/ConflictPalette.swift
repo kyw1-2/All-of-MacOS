@@ -96,7 +96,8 @@ final class ConflictPalette {
     private func close(run chosen: [Trigger], restoreFocus: Bool = true) {
         timeout?.cancel(); timeout = nil
         guard let panel, panel.isVisible || pick != nil else { return }
-        panel.orderOut(nil)
+        // 7.56: it faded in but vanished at once (7.55's notes said both ways).
+        AOMHUDWindow.dismiss(panel)
         let pick = self.pick
         self.pick = nil
         triggers = []

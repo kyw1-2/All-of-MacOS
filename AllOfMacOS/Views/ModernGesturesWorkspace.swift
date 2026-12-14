@@ -996,7 +996,7 @@ struct ModernGesturesWorkspace: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollPosition(id: memory.scrollAnchor)
-                .scrollIndicators(.never)
+                .scrollIndicators(.aomQuiet)
                 .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
             }
             .background(AOMPageTint())

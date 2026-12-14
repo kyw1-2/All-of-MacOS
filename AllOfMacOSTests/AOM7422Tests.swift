@@ -139,8 +139,7 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         XCTAssertTrue(controller.contains("if self.escapeStep?() == true { return nil }"), "N02: one owner")
         let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
         XCTAssertFalse(panel.contains(".onKeyPress(.escape)"), "the field no longer handles Esc beside the window")
-        XCTAssertTrue(panel.contains("AOMStatusPanelController.maxHeight(visible: AOMStatusPanelController.shared.screenVisibleFrame)"),
-                      "N08: the icon's screen")
+        XCTAssertEqual(AOMMenuBarCraftPanel.bodyLimit, AOMStatusPanelController.shared.heightLimit - 140, "N08: the icon's screen")
     }
 
     // MARK: Welcome shortcuts

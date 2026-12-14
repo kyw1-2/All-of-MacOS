@@ -208,7 +208,7 @@ struct CustomSnapZonesEditor: View {
                     ForEach(zones) { zone in zoneRow(zone) }
                 }
                 .padding(AOMSpace.x0_5)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
         }
     }
 
@@ -252,7 +252,7 @@ struct CustomSnapZonesEditor: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ScrollView {
                 SnapZoneDetailEditor(zone: selected).padding(AOMSpace.x0_5)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
             HStack(spacing: AOMSpace.x2) {
                 Spacer()
                 Button("Duplicate") {

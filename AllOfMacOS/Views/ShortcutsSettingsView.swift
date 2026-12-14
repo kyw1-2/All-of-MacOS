@@ -69,7 +69,7 @@ struct ShortcutsSettingsView: View {
                 PaletteShortcutSheetSettings()
             }
             .aomSettingsSheetContent()
-        }.scrollIndicators(.never)
+        }.scrollIndicators(.aomQuiet)
         // Isolated previews only (`--aom-preview-scroll-bottom`); nil otherwise.
         .defaultScrollAnchor(PreviewScrollAnchor.current)
     }

@@ -29,12 +29,12 @@ public enum AOMHUDWindow {
         window.hasShadow = false
     }
 
-    /// 7.55: how a floating window comes and goes — a short fade, the same
-    /// for every one (DeepSeek's 23-app report, 2026-12-13: panels in about
-    /// 0.2 s, out a little faster; twelve windows popped in and vanished).
-    /// Opacity only, so Reduce Motion keeps it, shorter.
+    /// 7.55: how a floating window comes in — a short fade, the same for
+    /// every one (DeepSeek's 23-app report, 2026-12-13: panels in about
+    /// 0.2 s). Opacity only, so Reduce Motion keeps it, shorter.
     public static let fadeIn: TimeInterval = 0.16
-    public static let fadeOut: TimeInterval = 0.12
+    /// About the system's own fade for a utility window going out.
+    public static let fadeOut: TimeInterval = 0.25
 
     public static func fadeDuration(_ base: TimeInterval, reduceMotion: Bool) -> TimeInterval {
         reduceMotion ? min(base, 0.08) : base
@@ -42,9 +42,10 @@ public enum AOMHUDWindow {
 
     private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Orders the window in and fades it up. One already showing, or fading
-    /// out, comes back to full.
+    /// Orders the window in and fades it up; it takes clicks and keys from
+    /// the first frame. The system's fade is off so the two don't stack.
     @MainActor public static func present(_ window: NSWindow, makeKey: Bool = false) {
+        window.animationBehavior = .none
         if !window.isVisible { window.alphaValue = 0 }
         if makeKey { window.makeKeyAndOrderFront(nil) } else { window.orderFrontRegardless() }
         guard window.alphaValue < 1 else { return }
@@ -55,28 +56,28 @@ public enum AOMHUDWindow {
         }
     }
 
-    /// Fades the window out, then orders it out at full opacity again (a
-    /// later plain `orderFront` shows it whole) and calls `done`. Presented
-    /// again during the fade, it stays and `done` is not called.
+    /// 7.56 (audit, 2026-12-14): out at once, faded by the system. 7.55 faded
+    /// the window itself first, and for those 0.12 s it still took the next
+    /// click and the keys typed after Esc, which then never reached the app
+    /// underneath. Now the window leaves the screen list immediately, so focus
+    /// and input go back at once, and the window server fades its last image
+    /// as it does for utility windows. `done` runs after that fade, unless the
+    /// window was shown again; for a window not showing, at once.
     @MainActor public static func dismiss(_ window: NSWindow, then done: (() -> Void)? = nil) {
-        guard window.isVisible, window.alphaValue > 0.01 else {
-            window.orderOut(nil)
+        guard window.isVisible else {
             window.alphaValue = 1
             done?()
             return
         }
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = fadeDuration(fadeOut, reduceMotion: reducesMotion)
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            window.animator().alphaValue = 0
-        }, completionHandler: {
+        window.animationBehavior = .utilityWindow
+        window.orderOut(nil)
+        guard let done else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + fadeOut) { [weak window] in
             MainActor.assumeIsolated {
-                guard window.alphaValue < 0.01 else { return }
-                window.orderOut(nil)
-                window.alphaValue = 1
-                done?()
+                guard let window, !window.isVisible else { return }
+                done()
             }
-        })
+        }
     }
 
     public static func passivePanel(size: NSSize, level: NSWindow.Level, position: NSWindow.CollectionBehavior = .stationary,

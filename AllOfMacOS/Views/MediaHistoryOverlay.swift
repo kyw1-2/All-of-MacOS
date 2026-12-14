@@ -422,7 +422,7 @@ struct MediaHistoryOverlayView: View {
                     AOMDivider(axis: .vertical).frame(height: AOMIcon.row).padding(.horizontal, AOMSpace.x1)
                     ForEach(MediaHistoryFilter.extras) { filter in filterButton(filter) }
                 }
-            }.scrollIndicators(.never).fixedSize(horizontal: false, vertical: true).frame(maxWidth: AOMFeatureSize.historyFilterStrip)
+            }.scrollIndicators(.aomQuiet).fixedSize(horizontal: false, vertical: true).frame(maxWidth: AOMFeatureSize.historyFilterStrip)
             Spacer(minLength: 0)
             Menu {
                 Menu("Keep History") {
@@ -519,7 +519,7 @@ struct MediaHistoryOverlayView: View {
                                     ).frame(width: side).id(entry.id)
                                 }
                             }.padding(.horizontal, AOMSpace.x6).padding(.vertical, AOMSpace.x3 - AOMSpace.x0_5)
-                        }.scrollIndicators(.never)
+                        }.scrollIndicators(.aomQuiet)
                         .onChange(of: keyboardScrollTarget) { _, id in
                             if let id { proxy.scrollTo(id) }
                         }

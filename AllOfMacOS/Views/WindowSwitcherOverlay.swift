@@ -574,7 +574,7 @@ private struct WindowSwitcherView: View {
                     }
                 }
                 .padding(SwitcherMetrics.padding)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
             .aomAnimation(.quick, value: controller.selectedIndex)
             .onChange(of: controller.selectedIndex) { _, newIndex in
                 guard visible.indices.contains(newIndex) else { return }

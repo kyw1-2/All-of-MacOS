@@ -146,7 +146,7 @@ extension AnnotationEditorView {
                     }
                 }
             }
-        }.scrollIndicators(.never).frame(maxHeight: 360)
+        }.scrollIndicators(.aomQuiet).frame(maxHeight: 360)
     }
 
     func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

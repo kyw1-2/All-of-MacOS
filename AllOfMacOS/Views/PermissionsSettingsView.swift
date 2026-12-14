@@ -43,7 +43,7 @@ struct PermissionsSettingsView: View {
                 if !optionalPermissions.isEmpty { optionalSection }
             }
             .aomSettingsSheetContent()
-        }.scrollIndicators(.never)
+        }.scrollIndicators(.aomQuiet)
         .onAppear {
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-access-expanded") {
                 showsOptional = true

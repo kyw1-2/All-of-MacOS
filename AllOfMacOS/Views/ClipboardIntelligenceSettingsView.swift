@@ -116,7 +116,7 @@ private struct ClipboardMCPConnectSheet: View {
                 ScrollView {
                     Text(shown.snippet).font(AOMFont.mono).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(AOMSpace.x3)
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
                 .frame(height: request.client == .claudeCode || request.client == .codex
                        ? AOMFeatureSize.snippetShort : AOMFeatureSize.snippetTall)
                 .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))

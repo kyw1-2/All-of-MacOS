@@ -24,6 +24,9 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     private var overlay = AOMOverlayCoordinator.Slot()
     private var clickMonitor: Any?
     private var keyMonitor: Any?
+    private var screenToken: NSObjectProtocol?
+    /// The icon, shown selected while its panel is open, as a menu does.
+    private weak var button: NSStatusBarButton?
     /// The status item's frame on screen while the panel is open.
     private var anchor: CGRect = .null
     /// 7.11 (spec §4): a press on the icon itself can close the panel before
@@ -38,9 +41,21 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// window closes, so the key has one owner and does one thing.
     var escapeStep: (() -> Bool)?
 
-    /// 7.42.2 (N08): the visible frame of the screen the icon is on, so the
-    /// panel's body scrolls by the same height the window is held to.
-    private(set) var screenVisibleFrame: CGRect = NSScreen.main?.visibleFrame ?? .zero
+    /// 7.42.2 (N08): the height the window is held to on the icon's screen,
+    /// so the panel's body scrolls by the same amount.
+    private(set) var heightLimit: CGFloat = AOMStatusPanelController.maxHeight(visible: NSScreen.main?.visibleFrame ?? .zero)
+
+    /// 7.56 (audit, 2026-12-14): the display the icon is on — its own
+    /// window's, else the one holding the icon, else the pointer's. Never
+    /// `NSScreen.main`, the display with the keyboard focus: with a window
+    /// key on another monitor the panel opened there.
+    static func iconScreen(_ own: NSScreen?, anchor: CGRect, screens: [NSScreen] = NSScreen.screens,
+                           pointer: CGPoint = NSEvent.mouseLocation) -> NSScreen? {
+        if let own { return own }
+        let centre = CGPoint(x: anchor.midX, y: anchor.midY)
+        return screens.first { !anchor.isNull && $0.frame.contains(centre) }
+            ?? screens.first { $0.frame.contains(pointer) } ?? screens.first
+    }
 
     /// Pure: under the status item, centred on it, kept inside the screen.
     static func frame(size: CGSize, under button: CGRect, visible: CGRect) -> CGRect {
@@ -58,9 +73,14 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// the screen (7.24.1 capped it at 560 pt and scrolled inside, which
     /// felt cramped). The space below the menu bar less the gaps above and below.
     static let screenGaps: CGFloat = 6 + 8
-    static func maxHeight(visible: CGRect) -> CGFloat {
+    /// 7.56 (audit): measured from the icon down. With the menu bar hidden
+    /// (full screen, "Automatically hide and show") the visible frame reaches
+    /// the top of the display while the panel still starts under the icon; a
+    /// tall panel capped by the visible frame alone was pushed over the menu bar.
+    static func maxHeight(visible: CGRect, under anchor: CGRect = .null) -> CGFloat {
         guard visible.height > 0 else { return 560 }
-        return (visible.height - screenGaps).rounded(.down)
+        let top = anchor.isNull ? visible.maxY : min(visible.maxY, anchor.minY)
+        return max(0, top - visible.minY - screenGaps).rounded(.down)
     }
 
     func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
@@ -75,14 +95,16 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         AOMOverlayCoordinator.shared.present(.menuBarPanel, dismiss: { [weak self] in self?.close() }) { [weak self] in
             self?.overlay.hold($0)
         }
+        let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        self.anchor = anchor
         // The first SwiftUI layout must use this icon's display, even when
         // the previous panel was on a taller external monitor.
-        let visible = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame ?? .zero
-        screenVisibleFrame = visible
+        let visible = Self.iconScreen(buttonWindow.screen, anchor: anchor)?.visibleFrame ?? .zero
+        heightLimit = Self.maxHeight(visible: visible, under: anchor)
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
         // The window grows to the content; only past the screen's bottom does the content scroll.
-        size.height = min(size.height, Self.maxHeight(visible: visible))
+        size.height = min(size.height, heightLimit)
         let panel = AOMStatusPanelWindow(contentRect: NSRect(origin: .zero, size: size),
                                          styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                                          backing: .buffered, defer: false)
@@ -95,12 +117,24 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         panel.title = "AOM Menu Bar Panel"
         panel.delegate = self
         panel.contentView = hosting
-        let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        self.anchor = anchor
-        let screen = buttonWindow.screen ?? NSScreen.main
-        panel.setFrame(Self.frame(size: size, under: anchor, visible: screen?.visibleFrame ?? anchor), display: true)
+        panel.setFrame(Self.frame(size: size, under: anchor, visible: visible.isEmpty ? anchor : visible), display: true)
         AOMHUDWindow.present(panel, makeKey: true)
         self.panel = panel
+        // The icon reads as pressed while its panel is open. After this
+        // click's own mouse-up, which would clear it again.
+        self.button = button
+        DispatchQueue.main.async { [weak self, weak button] in
+            MainActor.assumeIsolated {
+                guard self?.panel != nil else { return }
+                button?.highlight(true)
+            }
+        }
+        // A display arriving or leaving, or a new resolution, moves the menu
+        // bar; the panel closes like a menu instead of staying where it was.
+        screenToken = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                             object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }
         }
@@ -120,7 +154,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     func fitToContent() {
         guard let panel, let hosting = panel.contentView else { return }
         var size = hosting.fittingSize
-        size.height = min(size.height, Self.maxHeight(visible: (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero))
+        size.height = min(size.height, heightLimit)
         guard abs(size.height - panel.frame.height) > 0.5 else { return }
         var frame = panel.frame
         frame.origin.y += frame.height - size.height
@@ -164,10 +198,14 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         overlay.release()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        if let screenToken { NotificationCenter.default.removeObserver(screenToken); self.screenToken = nil }
+        button?.highlight(false)
+        button = nil
         escapeStep = nil
         guard let panel else { return }
         self.panel = nil
-        // 7.55: it fades out as it faded in (it vanished at once).
+        // 7.56: gone at once for input, faded out by the system (7.55 faded
+        // the window itself and it took clicks and keys meanwhile).
         AOMHUDWindow.dismiss(panel) { panel.contentView = nil }
     }
 

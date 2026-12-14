@@ -49,7 +49,7 @@ struct AnnotationBackgroundPanel: View {
                     alignmentAndRatio
                 }
                 .padding(14)
-            }.scrollIndicators(.never)
+            }.scrollIndicators(.aomQuiet)
         }
         .frame(width: 264)
         .background(.bar)

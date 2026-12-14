@@ -168,7 +168,7 @@ struct AOMMenuBarCraftPanel: View {
     /// search field, the footer, the gaps and the padding take about 140 pt.
     static var bodyLimit: CGFloat {
         // 7.42.2 (N08): the screen the icon is on, as the window uses.
-        AOMStatusPanelController.maxHeight(visible: AOMStatusPanelController.shared.screenVisibleFrame) - 140
+        AOMStatusPanelController.shared.heightLimit - 140
     }
 
     @State private var headerHeight: CGFloat = 36

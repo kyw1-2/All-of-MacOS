@@ -432,7 +432,7 @@ private struct WhatsNewView: View {
                 // scroller drew a black track on the panel's glass, and
                 // `.hidden` still shows it under that setting; `.never` doesn't.
                 ScrollView { list }
-                    .scrollIndicators(.never)
+                    .scrollIndicators(.aomQuiet)
             }
             HStack(spacing: AOMSpace.x2) {
                 Button("Full Release Notes") {

@@ -299,7 +299,7 @@ struct AOMScopeBar<ID: Hashable>: View {
             HStack(spacing: AOMSpace.x1) {
                 ScrollView(.horizontal) {
                     row(compact: true).padding(.trailing, AOMSpace.x4)
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
                 .mask {
                     LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86),
                                            .init(color: .clear, location: 1)],

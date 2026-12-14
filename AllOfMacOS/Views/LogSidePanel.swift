@@ -49,7 +49,7 @@ struct LogSidePanel: View {
                             .id("bottom")
                     }
                     .padding(.vertical, AOMSpace.x1)
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
                 .onChange(of: entries.count) { _, _ in
                     DispatchQueue.main.async {
                         withAnimation(AOMMotion.quick) {

@@ -291,7 +291,7 @@ struct CheatSheetView: View {
                         }
                     }
                     .padding(16)
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

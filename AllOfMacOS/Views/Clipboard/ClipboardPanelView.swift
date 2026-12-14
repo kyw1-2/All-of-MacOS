@@ -277,7 +277,7 @@ struct ClipboardPanelView: View {
                     }
                 }
             }.padding(.horizontal, AOMSpace.x6).padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)
-        }.scrollIndicators(.never).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+        }.scrollIndicators(.aomQuiet).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
     }
     /// The three most-used apps, plus the selected one if it is not among them.
     private var chipSources: [ClipboardStore.AppSource] {
@@ -373,7 +373,7 @@ struct ClipboardPanelView: View {
                                     })
                                 }
                             }
-                        }.scrollIndicators(.never).frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
+                        }.scrollIndicators(.aomQuiet).frame(maxWidth: AOMFeatureSize.shelfTokenStrip)
                     }
                     TextField("Search Clipboard", text: Binding(
                         get: { ClipboardSearchQuery.editableText(in: state.query) },
@@ -494,8 +494,7 @@ struct ClipboardPanelView: View {
                     }
                     .padding(.horizontal, AOMSpace.x1)
                     .background(NativeScrollChrome(.hidden))
-                }.scrollIndicators(.never)
-                .scrollIndicators(.never)
+                }.scrollIndicators(.aomQuiet)
                 .frame(width: pinboardScrollWidth(containerWidth: geometry.size.width))
             }
             Spacer(minLength: 0)
@@ -708,7 +707,7 @@ struct ClipboardPanelView: View {
                     }
                 }
             }.padding(AOMSpace.x4)
-        }.scrollIndicators(.never)
+        }.scrollIndicators(.aomQuiet)
         .frame(width: AOMFeatureSize.shelfFilterPopover.width).frame(maxHeight: AOMFeatureSize.shelfFilterPopover.height)
     }
 
@@ -868,13 +867,11 @@ struct ClipboardPanelView: View {
                             .padding(.bottom, compact ? AOMSpace.x3 : AOMSpace.x6)
                             .frame(minHeight: geometry.size.height, alignment: .center)
                             .background(NativeScrollChrome(.hidden))
-                        }.scrollIndicators(.never)
+                        }.scrollIndicators(.aomQuiet)
                         .coordinateSpace(name: "clipboardViewport")
                         .modifier(ClipboardVisibleRangeTracker(
                             ids: state.displayedIDs, pitch: cardSide + spacing, side: cardSide,
                             inset: Self.shelfInset, viewportWidth: geometry.size.width, state: state))
-                        .scrollIndicators(.never)
-                        .background(NativeScrollChrome(.hidden))
                         .id(state.board?.uuidString ?? "clipboard-history")
                         .onChange(of: state.keyboardScrollTarget) { _, id in
                             guard let id else { return }

@@ -309,8 +309,10 @@ private struct ClipboardAttributedTextView: NSViewRepresentable {
     let model: ClipboardRichTextModel
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = false
-        scroll.scrollerStyle = .overlay
+        // 7.56: a long text shows where it is while scrolling (it had no
+        // scroller at all), and keeps the system's with "Always".
+        scroll.hasVerticalScroller = true
+        AOMScrollBars.apply(to: scroll)
         scroll.borderType = .noBorder
         scroll.drawsBackground = true
         scroll.backgroundColor = .textBackgroundColor
@@ -380,8 +382,10 @@ struct ClipboardReadOnlyTextPreview: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = false
-        scroll.scrollerStyle = .overlay
+        // 7.56: a long text shows where it is while scrolling (it had no
+        // scroller at all), and keeps the system's with "Always".
+        scroll.hasVerticalScroller = true
+        AOMScrollBars.apply(to: scroll)
         scroll.borderType = .noBorder
         scroll.drawsBackground = true
         scroll.backgroundColor = .textBackgroundColor

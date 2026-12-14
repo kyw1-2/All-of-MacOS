@@ -6,8 +6,11 @@ import UniformTypeIdentifiers
 import QuickLookUI
 
 /// Configure only the enclosing scroll surface. Reapply when SwiftUI changes
-/// scroller visibility, so the system's "Always" setting cannot add a gutter to
-/// a timeline or tool strip. Content, wheel events and momentum remain native.
+/// scroller visibility. Content, wheel events and momentum remain native, and
+/// "Show scroll bars: Always" keeps the system's scrollers (`AOMScrollBars`).
+/// 7.56 (audit, 2026-12-14): placed inside the scroll view's content, it
+/// styles that scroll view only. It also searched beside itself for any
+/// scroll view, and outside a scroll view it styled a neighbouring one.
 struct NativeScrollChrome: NSViewRepresentable {
     enum Mode: Equatable { case hidden, overlay }
     var mode: Mode
@@ -40,18 +43,7 @@ struct NativeScrollChrome: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.attachScheduled = false
-                guard self.window != nil else { return }
-                var target = self.enclosingScrollView
-                if target == nil {
-                    var parent = self.superview
-                    for _ in 0..<3 {
-                        guard let current = parent else { break }
-                        target = current.subviews.compactMap { $0 as? NSScrollView }.first
-                        if target != nil { break }
-                        parent = current.superview
-                    }
-                }
-                guard let target else { return }
+                guard self.window != nil, let target = self.enclosingScrollView else { return }
                 if self.scrollView !== target {
                     self.observations.removeAll()
                     self.scrollView = target
@@ -68,13 +60,8 @@ struct NativeScrollChrome: NSViewRepresentable {
             guard !applying, let scrollView else { return }
             applying = true
             defer { applying = false }
-            if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
-            if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }
             if scrollView.borderType != .noBorder { scrollView.borderType = .noBorder }
-            if mode == .hidden {
-                if scrollView.hasHorizontalScroller { scrollView.hasHorizontalScroller = false }
-                if scrollView.hasVerticalScroller { scrollView.hasVerticalScroller = false }
-            }
+            AOMScrollBars.apply(to: scrollView, hide: mode == .hidden)
         }
     }
 }

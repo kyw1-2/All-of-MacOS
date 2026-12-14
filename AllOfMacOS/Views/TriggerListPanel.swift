@@ -142,7 +142,7 @@ struct AddTriggerSheet: View {
                                                    certainty: $drawingCertainty,
                                                    ignoreDirection: $drawingIgnoreDirection)
                                 .padding(AOMSpace.x1)
-                        }.scrollIndicators(.never).frame(height: AOMEditorSize.drawingComposer)
+                        }.scrollIndicators(.aomQuiet).frame(height: AOMEditorSize.drawingComposer)
                     case .otherTriggers:
                         otherTriggerPicker
                     case .all:
