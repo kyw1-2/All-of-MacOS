@@ -229,7 +229,7 @@ final class PaletteShortcutSheet {
     private func showPanel(_ content: PaletteShortcutSheetContent, sticky: Bool) {
         hide()
         self.sticky = sticky
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let host = NSHostingView(rootView: PaletteShortcutSheetView(content: content, maxSize: CGSize(width: visible.width * 0.9,
                                                                                                       height: visible.height * 0.86)))

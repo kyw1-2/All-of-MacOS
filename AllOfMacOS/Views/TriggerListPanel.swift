@@ -912,19 +912,7 @@ struct AddTriggerSheet: View {
     }
 }
 
-struct TriggerEditorCommandActions {
-    var search: () -> Void
-    var newTrigger: () -> Void
-}
-private struct TriggerEditorCommandsKey: FocusedValueKey { typealias Value = TriggerEditorCommandActions }
-extension FocusedValues {
-    var triggerEditorCommands: TriggerEditorCommandActions? {
-        get { self[TriggerEditorCommandsKey.self] }
-        set { self[TriggerEditorCommandsKey.self] = newValue }
-    }
-}
 struct TriggerEditorCommands: Commands {
-    @FocusedValue(\.triggerEditorCommands) private var editor
     var body: some Commands {
         // 7.40.2: New Automation (⌘N) and Find… (⌘F) are the selected page's,
         // in `AOMPageCommands`; Automation and Workspace publish them.

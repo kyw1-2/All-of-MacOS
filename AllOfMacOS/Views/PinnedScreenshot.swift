@@ -153,7 +153,7 @@ private final class PinnedWindow: NSPanel {
         // No screen at all while displays reconfigure (or the lid closes on
         // an external display): `screens[0]` trapped. The pin then keeps
         // its default frame instead.
-        if let screen = NSScreen.main ?? NSScreen.screens.first {
+        if let screen = NSScreen.underPointer {
             let visible = screen.visibleFrame
             setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2 + offset,
                                    y: visible.midY - frame.height / 2 - offset))

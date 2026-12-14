@@ -65,7 +65,7 @@ final class QuickEntryController: ObservableObject {
         if let panel { panel.orderFrontRegardless(); panel.makeKey(); return }
         let panel = SnippetCaretPanel.make(contentRect: CGRect(origin: .zero, size: Self.size))
         panel.contentView = NSHostingView(rootView: QuickEntryView(controller: self))
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1_440, height: 900)
         // Upper third, centred (Things and Spotlight sit there).
         panel.setFrameOrigin(CGPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + visible.height * 0.66))

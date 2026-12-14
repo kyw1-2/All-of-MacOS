@@ -228,11 +228,6 @@ enum ClipboardDestinationReader {
     /// The focused element of `app`, classified from its AX role/subrole and
     /// labels, falling back to the app's category. Accessibility calls are
     /// IPC with a timeout, so this runs off the main thread.
-    static func read(app: NSRunningApplication?) -> ClipboardDestinationContext {
-        read(pid: app?.processIdentifier, bundleID: app?.bundleIdentifier, appName: app?.localizedName,
-             isolated: PresetManager.isUIPreview || PresetManager.isRunningTests)
-    }
-
     static func read(pid: pid_t?, bundleID: String?, appName: String?, isolated: Bool) -> ClipboardDestinationContext {
         var context = ClipboardDestinationContext(bundleID: bundleID, appName: appName)
         guard let pid, !isolated else { return context }

@@ -157,7 +157,7 @@ final class TitleBarWindowSnap {
         defaults.object(forKey: tooltipKey) as? Bool ?? true
     }
 
-    /// The options of the swipe mapping (`SwishSnap.move(from:stroke:modifiers:options:fullscreen:)`).
+    /// The options of the swipe mapping (`SwishSnap.move(at:stroke:modifiers:options:fullscreen:)`).
     static func gestureOptions(_ defaults: UserDefaults = .standard) -> SwishSnap.GestureOptions {
         SwishSnap.GestureOptions(
             downAction: defaults.string(forKey: downActionKey).flatMap(SwishSnap.DownAction.init(rawValue:)) ?? .minimize,

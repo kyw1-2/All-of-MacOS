@@ -439,9 +439,10 @@ struct MenuBarLayoutEditor: View {
                                 if model.isSample {
                                     GeometryReader { proxy in
                                         Color.clear.onChange(of: proxy.frame(in: .named("ConfiguredIconLanes")), initial: true) { _, rect in
-                                            AOMPreviewLayoutReport.note("Menu Bar Lanes", [
-                                                entry.id: [Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)]
-                                            ])
+                                            // Typed: the untyped literal took 4 s to check.
+                                            let lane: [Double] = [rect.minX, rect.minY, rect.width, rect.height].map { Double($0) }
+                                            let fact: [String: Any] = [entry.id: lane]
+                                            AOMPreviewLayoutReport.note("Menu Bar Lanes", fact)
                                         }
                                     }
                                 }

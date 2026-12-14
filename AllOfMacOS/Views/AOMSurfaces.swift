@@ -72,13 +72,8 @@ struct AOMCardSurface: ViewModifier {
     var hovering = false
     var pressed = false
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.aomOpaqueContent) private var opaqueContent
     @Environment(\.aomInSectionCard) private var inCard
     @Environment(\.accessibilityShowBorders) private var showBorders
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
-    @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
 
     /// 7.8 (Codex UI-01): content that can reach the rounded corners (a card
     /// of rows, padding under the radius) is clipped to the card's own

@@ -428,7 +428,7 @@ enum ExtendedActions {
     static func setBrightness(percent: Double) -> Bool {
         guard percent.isFinite, (0...100).contains(percent) else { return false }
         let point = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+        let screen = NSScreen.containing(point)
         guard let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
         let id = CGDirectDisplayID(number.uint32Value)
         return DisplayControlService.setBrightness(id, brightnessValue(percent: percent, hardware: DisplayControlService.supportsHardwareBrightness(id)))

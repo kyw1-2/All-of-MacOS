@@ -149,7 +149,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     }
 
     private func buildPanel() {
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let count = max(1, items.count)
         let maxColumns = max(1, Int((visible.width * 0.85 - SwitcherMetrics.padding * 2 + SwitcherMetrics.gap)

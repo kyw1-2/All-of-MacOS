@@ -695,8 +695,6 @@ enum AOMIcon {
     /// 7.14: a page's hero mark (System Settings 26, Stats, Bartender 7 panes).
     /// 7.22 (report §5.3.4): 28 (was 36) — identity colour as a mark, not a slide title.
     static let heroMark: CGFloat = 28
-    /// 7.14: the sidebar's solid squircles (System Settings, Bartender 7, Ice).
-    static let sidebarMark: CGFloat = 20
     /// 7.14: a Workspace module row's mark.
     static let tileMark: CGFloat = 24
 }

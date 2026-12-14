@@ -1,4 +1,3 @@
-import AOMCore
 import Foundation
 
 enum TriggerCategory: String, CaseIterable, Identifiable, Codable {

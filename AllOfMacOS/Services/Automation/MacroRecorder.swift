@@ -398,7 +398,7 @@ final class MacroRecorder: ObservableObject {
         panel.contentView = host
         let size = host.fittingSize
         panel.setContentSize(size)
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 8))
         }

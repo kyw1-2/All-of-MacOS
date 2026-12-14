@@ -481,7 +481,7 @@ final class MenuBarTriggers {
     /// "Show all menu bar items when active screen is bigger than …".
     func applyWideRule() {
         let mouse = NSEvent.mouseLocation
-        let width = (NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main)?.frame.width ?? 0
+        let width = NSScreen.containing(mouse)?.frame.width ?? 0
         let wide = MenuBarTriggerPolicy.showsAll(screenWidth: width, threshold: MenuBarPrefs.showAllWiderThan)
         guard wide != wideHold else { return }
         wideHold = wide

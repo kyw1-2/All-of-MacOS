@@ -477,7 +477,7 @@ final class AOMMenuShelfController: ObservableObject {
         }
         guard let panel else { return }
         let point = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
+        let screen = NSScreen.containing(point)
         if let screen {
             let visible = screen.visibleFrame
             let originX = max(visible.minX, min(screen.frame.midX - panel.frame.width / 2,

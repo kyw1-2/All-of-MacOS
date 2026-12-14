@@ -262,7 +262,7 @@ enum ContinuousTargetIO {
             return .appVolume(bundleID: id)
         case .displayBrightness:
             let pointer = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+            let screen = NSScreen.containing(pointer)
             guard let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             return .displayBrightness(displayID: CGDirectDisplayID(number.uint32Value))
         }

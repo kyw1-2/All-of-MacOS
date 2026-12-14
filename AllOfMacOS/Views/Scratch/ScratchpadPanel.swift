@@ -27,7 +27,7 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
 
     func show(newNote text: String? = nil) {
         if let text { ScratchpadStore.shared.add(text) }
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1_440, height: 900)
         let height = min(620, visible.height - 40)
         let frame = CGRect(x: visible.maxX - Self.width - 8, y: visible.midY - height / 2, width: Self.width, height: height)

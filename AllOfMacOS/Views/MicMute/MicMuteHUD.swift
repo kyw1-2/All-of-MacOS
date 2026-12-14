@@ -39,7 +39,7 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
         host.frame = NSRect(origin: .zero, size: size)
         panel.setContentSize(size)
         panel.contentView = host
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + frame.height * 0.14 - AOMHUDWindow.margin))
         }

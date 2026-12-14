@@ -295,8 +295,6 @@ public final class FilesShelfStore: ObservableObject {
 
     // MARK: Files
 
-    public static func load(from url: URL) -> [FilesShelfItem] { loadChecked(from: url).value ?? [] }
-
     /// The 7.11 format: one array of items.
     public static func loadChecked(from url: URL) -> AOMCheckedFile.Loaded<[FilesShelfItem]> {
         AOMCheckedFile.load(url, owner: "the Drop Shelf") { data in

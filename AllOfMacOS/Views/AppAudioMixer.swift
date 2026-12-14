@@ -533,7 +533,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: AppAudioMixerView(service: self))
-        if let screen = NSScreen.main {
+        if let screen = NSScreen.underPointer {
             let size = CGSize(width: 640, height: 700)
             let frame = NSRect(origin: screen.visibleFrame.origin, size: size)
                 .offsetBy(dx: screen.visibleFrame.width - size.width - 24,

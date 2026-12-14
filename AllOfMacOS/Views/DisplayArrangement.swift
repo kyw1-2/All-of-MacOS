@@ -126,6 +126,8 @@ struct DisplayArrangementNavigator: View {
     private func tile(_ screen: DisplayWorkspaceScreen, frame: CGRect) -> some View {
         let selected = screen.id == first
         let place = screen.location(relativeTo: screens.first(where: \.isMain))
+        let short: String = screen.number.map { "\($0)" } ?? screen.target.name
+        let weight: Font.Weight = selected ? .semibold : .regular
         return Button {
             choose(screen.id)
         } label: {
@@ -136,9 +138,9 @@ struct DisplayArrangementNavigator: View {
                     Text(screen.title)
                 }
                 .fixedSize()
-                Text(screen.number.map { String($0) } ?? screen.target.name)
+                Text(short)
             }
-            .font(AOMFont.callout.weight(selected ? .semibold : .regular))
+            .font(AOMFont.callout.weight(weight))
             .padding(.horizontal, AOMSpace.x1)
             .frame(width: frame.width, height: frame.height)
             .aomObjectCard(selected: selected, radius: AOMRadius.well)

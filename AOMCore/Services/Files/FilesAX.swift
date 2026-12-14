@@ -25,10 +25,6 @@ public enum FilesAX {
         return (value as! AXUIElement)
     }
 
-    public static func children(_ element: AXUIElement) -> [AXUIElement] {
-        value(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
-    }
-
     /// Role, subrole, identifier, title, role description and children in one
     /// round trip.
     public static func basics(_ element: AXUIElement) -> (role: String?, subrole: String?, identifier: String?,

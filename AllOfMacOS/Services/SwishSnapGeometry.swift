@@ -338,27 +338,6 @@ enum SwishSnap {
         [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds].contains(layout)
     }
 
-    /// Swish-style chaining on the 2 × 2 grid, or with `thirds` on the 3 × 2
-    /// grid (`step(from:stroke:grid:almost:)` has the full rules and the 3 × 3
-    /// grid):
-    /// - Up maximizes from everywhere (N337).
-    /// - From a half, the other axis halves it again: left half + down →
-    ///   bottom-left quarter, top half + right → top-right quarter.
-    /// - From a quarter, a swipe toward the other row or column moves it
-    ///   there (top-left + down → bottom-left, bottom-left + right →
-    ///   bottom-right); sideways toward the edge it already touches it grows
-    ///   to that half (top-left + left → left half).
-    /// - Maximized, or on the bottom edge (a bottom quarter, the bottom half),
-    ///   a swipe down puts the window back; so does the top half swiped down
-    ///   (N337: never the bottom half).
-    /// - Thirds only when `thirds` is on: a longer swipe on a free window, and
-    ///   swipes toward an edge that step half → third → two thirds → half;
-    ///   a third swiped down becomes its lower sixth.
-    /// - An L-shaped swipe picks a quarter outright, from anywhere.
-    static func move(from current: CustomSnapZone.Layout?, stroke: Stroke, thirds: Bool) -> Move {
-        step(from: current.flatMap(Place.init), stroke: stroke, grid: thirds ? .threeByTwo : .twoByTwo)
-    }
-
     // MARK: Swish's other title-bar gestures (3.3.2)
 
     /// A two-finger pinch on a title bar.
@@ -470,13 +449,7 @@ enum SwishSnap {
     ///   another swipe; nothing here produces the top or bottom half (`step`).
     /// A window in native full screen only answers to tap-and-hold and the
     /// modifiers. Nil: the stroke does nothing.
-    static func move(from current: CustomSnapZone.Layout?, stroke: Stroke, modifiers: Modifiers,
-                     options: GestureOptions, fullscreen: Bool = false) -> Move? {
-        move(at: current.flatMap(Place.init), stroke: stroke, modifiers: modifiers, options: options,
-             fullscreen: fullscreen)
-    }
-
-    /// The same mapping for any place (sixths, ninths, almost-maximize).
+    /// For any place: sixths, ninths, almost-maximize.
     static func move(at current: Place?, stroke: Stroke, modifiers: Modifiers,
                      options: GestureOptions, fullscreen: Bool = false) -> Move? {
         let modifiers = options.modifierGestures ? modifiers : []

@@ -30,8 +30,6 @@ enum AOMFeatureSize {
     static let swatchRing: CGFloat = 2
     /// Usage bars in lists (Insights › Most used): 6 pt, readable beside 13 pt text.
     static let meter: CGFloat = 6
-    /// The picture area of a gallery card (Clipboard › Gallery).
-    static let galleryPreview: CGFloat = 144
     /// Finder file icons in previews and cards.
     static let fileIcon: CGFloat = 48
     static let fileIconLarge: CGFloat = 64

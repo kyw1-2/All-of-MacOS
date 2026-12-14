@@ -197,7 +197,7 @@ final class ScreenTextWatcher {
         switch area {
         case .display:
             let point = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+            let screen = NSScreen.containing(point)
             guard let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             return CGDisplayBounds(number.uint32Value)
         case .frontWindow:

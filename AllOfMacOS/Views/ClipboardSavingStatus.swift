@@ -31,14 +31,6 @@ enum ClipboardSavingStatus: Equatable {
         return loading ? .loading : .saving
     }
 
-    @MainActor
-    static func current(engineOn: Bool) -> ClipboardSavingStatus {
-        let store = ClipboardStore.shared
-        return resolve(engineOn: engineOn, enabled: store.settings.enabled, paused: store.paused,
-                       resumesSoon: store.pauseRemainingSeconds > 0,
-                       loading: store.isLoading, storage: store.storageStatus)
-    }
-
     /// Only this state saves what is copied.
     var isSaving: Bool { self == .saving }
 

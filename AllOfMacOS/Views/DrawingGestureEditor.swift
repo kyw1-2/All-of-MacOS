@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// Reusable samples: one-handed paths are shown as native lightweight thumbnails.

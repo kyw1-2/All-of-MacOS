@@ -645,7 +645,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     private static func screenUnderPointer() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
-        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        return NSScreen.containing(mouse)
     }
 
     private var contentHeight: CGFloat?

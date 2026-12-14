@@ -81,7 +81,7 @@ final class SwishGestureTooltip {
     }
 
     private static func screen(containing point: NSPoint) -> NSRect? {
-        (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main)?.visibleFrame
+        NSScreen.containing(point)?.visibleFrame
     }
 
     private func makePanel() -> NSPanel {

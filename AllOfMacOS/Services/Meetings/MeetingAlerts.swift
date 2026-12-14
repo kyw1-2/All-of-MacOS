@@ -258,7 +258,7 @@ final class MeetingAlerts: NSObject {
         dismissAlert()
         shownEvent = event
         shownAt = Date()
-        let main = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let main = NSScreen.underPointer
         for screen in NSScreen.screens {
             let panel = MeetingAlertPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.level = .screenSaver
@@ -339,7 +339,7 @@ final class MeetingRecordOffer {
         let host = NSHostingView(rootView: view)
         panel.contentView = host
         let size = host.fittingSize
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? .zero
         panel.setFrame(CGRect(x: visible.maxX - size.width - 16, y: visible.maxY - size.height - 12,
                               width: size.width, height: size.height), display: true)

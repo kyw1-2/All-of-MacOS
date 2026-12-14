@@ -51,10 +51,6 @@ struct StatisticsView: View {
         var fired: Int
         var distinct: Int
         var entries: [GestureStatEntry]
-        var matchRate: String {
-            guard detected > 0 else { return "—" }
-            return min(1, Double(fired) / Double(detected)).formatted(.percent.precision(.fractionLength(0)))
-        }
         var unmatched: Int { max(0, detected - fired) }
     }
 

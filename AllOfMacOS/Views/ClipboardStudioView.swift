@@ -284,6 +284,21 @@ struct ClipboardStudioView: View {
         }
     }
 
+    private typealias BoardTally = (byBoard: [UUID: Int], pinned: Int, sources: [ClipboardStore.AppSource])
+
+    /// Pinboard counts, pinned copies and source apps, off the main thread.
+    /// A function of its own: inside `body` its closure took the compiler
+    /// most of the 0.67 s the body cost to check.
+    nonisolated private static func tally(_ entries: [ClipboardEntry]) -> BoardTally {
+        var counts: [UUID: Int] = [:]
+        var pinned = 0
+        for entry in entries where !entry.pinboardIDs.isEmpty {
+            pinned += 1
+            for id in entry.pinboardIDs { counts[id, default: 0] += 1 }
+        }
+        return (counts, pinned, ClipboardStore.AppSource.collect(from: entries))
+    }
+
     var body: some View {
         let entries = filteredEntries
         let pending = search.isSearchPending
@@ -318,15 +333,7 @@ struct ClipboardStudioView: View {
             let revision = store.revision
             guard revision != boardCountsRevision else { return }
             let entries = store.entries
-            let counts = await Task.detached(priority: .userInitiated) {
-                var counts: [UUID: Int] = [:]
-                var pinned = 0
-                for entry in entries where !entry.pinboardIDs.isEmpty {
-                    pinned += 1
-                    for id in entry.pinboardIDs { counts[id, default: 0] += 1 }
-                }
-                return (byBoard: counts, pinned: pinned, sources: ClipboardStore.AppSource.collect(from: entries))
-            }.value
+            let counts = await Task.detached(priority: .userInitiated) { Self.tally(entries) }.value
             guard !Task.isCancelled, store.revision == revision else { return }
             boardCounts = counts.byBoard
             pinnedCount = counts.pinned

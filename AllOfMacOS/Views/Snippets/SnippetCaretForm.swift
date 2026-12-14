@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import ApplicationServices
 import SwiftUI
@@ -116,7 +117,7 @@ final class SnippetCaretForm: ObservableObject {
     private func place(size: CGSize, caret: CGRect?) {
         guard let panel else { return }
         let anchor = caret ?? {
-            let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+            let screen = NSScreen.underPointer
             let visible = screen?.visibleFrame ?? .zero
             return CGRect(x: visible.midX - size.width / 2, y: visible.midY + size.height / 2, width: 1, height: 1)
         }()

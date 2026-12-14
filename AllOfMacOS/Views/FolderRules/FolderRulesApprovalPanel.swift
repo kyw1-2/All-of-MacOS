@@ -41,7 +41,7 @@ final class FolderRulesApprovalPanel {
         self.panel = panel
         panel.contentView = hosting
         panel.setContentSize(size)
-        if let screen = NSScreen.main {
+        if let screen = NSScreen.underPointer {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - AOMSpace.x4, y: frame.maxY - size.height - AOMSpace.x4))
         }

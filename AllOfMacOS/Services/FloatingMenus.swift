@@ -144,7 +144,7 @@ final class FloatingMenuController: NSObject, NSWindowDelegate {
         }))
         // Nonactivating panels keep the target application focused for keyboard/window actions.
         let pointer = NSEvent.mouseLocation
-        let frame = NSScreen.screens.first { $0.frame.contains(pointer) }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        let frame = NSScreen.containing(pointer)?.visibleFrame ?? .zero
         let origin: NSPoint
         switch menu.placement {
         case "notch": origin = NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - panel.frame.height - 4)

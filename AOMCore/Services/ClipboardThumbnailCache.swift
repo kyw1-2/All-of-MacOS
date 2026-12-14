@@ -19,10 +19,6 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
         cache.countLimit = 150
     }
 
-    public func preview(id: UUID, revision: UUID? = nil, data: Data) async -> Preview {
-        await cancellablePreview(id: id, revision: revision, data: data) ?? Preview(image: nil, dimensions: "Image")
-    }
-
     /// A cancelled request skips queued work and discards results from an
     /// ImageIO call already underway (ImageIO itself isn't interruptible).
     public func cancellablePreview(id: UUID, revision: UUID? = nil, data: Data) async -> Preview? {

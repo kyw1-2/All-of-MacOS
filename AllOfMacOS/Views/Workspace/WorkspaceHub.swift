@@ -208,12 +208,17 @@ extension WorkspaceHubLayout {
 
     /// Keep space for a live verb, symbol and a multi-modifier shortcut.
     /// Four columns is a ceiling, not a preference to squeeze a fifth in.
+    /// 7.56: typed steps — the closure over mixed Int and CGFloat sums took
+    /// 3 s of the compiler's type checking on every build.
     static func commandColumns(width: CGFloat, count: Int) -> Int {
-        let available = width - 2 * AOMSpace.x1
-        let minimum = AOMSize.toolCardMin + AOMSpace.x5
-        let capacity = (1...4).last { columns in
-            CGFloat(columns) * minimum + CGFloat(columns - 1) * AOMSpace.x2 <= available
-        } ?? 1
+        let available: CGFloat = width - 2 * AOMSpace.x1
+        let minimum: CGFloat = AOMSize.toolCardMin + AOMSpace.x5
+        let gap: CGFloat = AOMSpace.x2
+        var capacity = 1
+        for columns in 2...4 {
+            let n = CGFloat(columns)
+            if n * minimum + (n - 1) * gap <= available { capacity = columns }
+        }
         return max(1, min(capacity, count))
     }
 

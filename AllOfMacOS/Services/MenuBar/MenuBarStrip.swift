@@ -171,13 +171,13 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
     private func place(_ panel: MenuBarStripPanel) {
         let model = MenuBarLayoutModel.shared
         let tiles = entries.map { model.images[$0.imageKey]?.size.width ?? 28 }
-        let anchorScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let anchorScreen = NSScreen.underPointer
         let width = Self.width(tiles: tiles, screen: anchorScreen?.frame.width ?? 1200)
         let height: CGFloat = 34
         // 7.10: "Show Bartender Bar at mouse" centres it under the pointer.
         let chevron = MenuBarHider.shared.isRunning && !MenuBarPrefs.barAtMouse ? MenuBarHider.shared.toggleWindowFrame : nil
         let anchorPoint = chevron.map { CGPoint(x: $0.maxX, y: $0.midY) } ?? NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(anchorPoint) }) ?? NSScreen.main else { return }
+        guard let screen = NSScreen.containing(anchorPoint) else { return }
         let menuBar = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
         var x = (chevron?.maxX ?? anchorPoint.x + width / 2) - width
         x = min(max(screen.frame.minX + 8, x), screen.frame.maxX - width - 8)

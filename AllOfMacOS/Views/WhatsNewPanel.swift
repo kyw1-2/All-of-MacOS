@@ -330,7 +330,7 @@ final class WhatsNewPanelController {
         }()
         panel.contentView = hosting
         self.panel = panel
-        guard let screen = NSScreen.main else { return }
+        guard let screen = NSScreen.underPointer else { return }
         let visible = screen.visibleFrame
         let margin = AOMSpace.x5
         panel.setFrame(NSRect(x: visible.maxX - size.width - margin, y: visible.maxY - size.height - margin,

@@ -56,7 +56,7 @@ final class GestureHUD {
             return
         }
         guard NSApp != nil else { return }
-        let pointerScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let pointerScreen = NSScreen.underPointer
         if Self.atNotch, let screen = pointerScreen, let notch = Self.notchRect(screen) {
             showAtNotch(title: title, detail: detail, icon: icon, screen: screen, notch: notch)
             return
@@ -110,7 +110,7 @@ final class GestureHUD {
         root.addSubview(effectView)
         panel.contentView = root
 
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }
@@ -244,7 +244,7 @@ final class GestureHUD {
         hosting.sizingOptions = []
         panel.contentView = hosting
         panel.setContentSize(size)
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }

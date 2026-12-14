@@ -117,7 +117,7 @@ final class ClipboardPanelController {
             stackPanel = window
         }
         if let panel = stackPanel, !panel.isVisible,
-           let bounds = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame {
+           let bounds = NSScreen.underPointer?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: bounds.maxX - panel.frame.width - 20,
                                          y: bounds.maxY - panel.frame.height - 20))
         }
@@ -351,7 +351,7 @@ final class ClipboardPanelController {
         // A new presentation may interrupt a previous slide-out animation.
         panel.alphaValue = 1
         let wasVisible = panel.isVisible
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        let screen = NSScreen.underPointer
         var target = panel.frame
         if let bounds = screen?.visibleFrame {
             let storedHeight = CGFloat(UserDefaults.standard.double(forKey: "AOMClipboardPanelHeight"))

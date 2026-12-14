@@ -899,8 +899,6 @@ final class ClipboardStore: ObservableObject {
         return matches.first(where: { entries[$0].duplicatedFrom == nil }) ?? matches.first
     }
 
-    func delete(entryID: UUID) { delete(entryIDs: [entryID]) }
-
     func delete(entryIDs: [UUID]) { _ = deleteRecordingReceipt(entryIDs: entryIDs) }
 
     /// The UI keeps this small token, not a second copy of image/file payloads.
