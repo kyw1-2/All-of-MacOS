@@ -46,12 +46,12 @@ struct AOMIdentity: Equatable {
 /// Neutral identity colours. 7.30 (design spec v2): the indigo-to-magenta
 /// brand pair (#544EE3 → #D93F96) is the app icon's only and no longer a token.
 enum AOMBrand {
-    /// System Settings' "General" grey: Settings, neutral rows.
-    static let graphite = Color.aomDynamic(light: NSColor(srgbRed: 0.482, green: 0.494, blue: 0.529, alpha: 1), // #7B7E87
-                                           dark: NSColor(srgbRed: 0.427, green: 0.439, blue: 0.475, alpha: 1))  // #6D7079
-    /// Insights: a slate blue that sits apart from Files' system blue.
-    static let slate = Color.aomDynamic(light: NSColor(srgbRed: 0.333, green: 0.408, blue: 0.565, alpha: 1),   // #556890
-                                        dark: NSColor(srgbRed: 0.408, green: 0.490, blue: 0.659, alpha: 1))    // #687DA8
+    /// System Settings' "General" grey: Workspace, Settings, neutral rows (7.57: lighter in Dark, 5:1 on the sidebar).
+    static let graphite = Color.aomInk(0x7E828C, 0xA6A9B1, 0x646870, 0xC1C4CA)
+    /// Insights: a slate blue, quieter than Files' blue.
+    static let slate = Color.aomInk(0x6983B2, 0x94AAD2, 0x516891, 0xB4C5E3)
+    /// Menu Bar: a muted lavender, system chrome rather than a tool's colour.
+    static let lavender = Color.aomInk(0x8E79AF, 0xB3A2CF, 0x725F8F, 0xCBBEE1)
 }
 
 extension AOMMainTab {
@@ -72,9 +72,7 @@ extension AOMMainTab {
         case .textActions: return AOMIdentity(symbol: "character.cursor.ibeam", color: AOMModule.textActions.hue)
         case .files: return AOMIdentity(symbol: "doc.on.doc.fill", color: AOMModule.files.hue)
         case .focus: return AOMIdentity(symbol: "timer", color: AOMModule.focus.hue)
-        case .menuBar: return AOMIdentity(symbol: "menubar.rectangle", color: Color.aomDynamic(
-            light: NSColor(srgbRed: 0.396, green: 0.329, blue: 0.486, alpha: 1),
-            dark: NSColor(srgbRed: 0.686, green: 0.580, blue: 0.765, alpha: 1)))
+        case .menuBar: return AOMIdentity(symbol: "menubar.rectangle", color: AOMBrand.lavender)
         }
     }
 }

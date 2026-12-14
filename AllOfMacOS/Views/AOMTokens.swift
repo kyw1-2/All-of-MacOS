@@ -511,28 +511,22 @@ enum AOMModule: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Series colours, distinct from each other and from the status colours.
+    /// 7.57: one family. Every hue has the same lightness and chroma (OKLCH) in its appearance, so no mark shouts
+    /// over its neighbours; each keeps 3.5:1 on the sidebar (gold 3.2:1), 5:1 in Dark and 5.6:1 / 8.2:1 with
+    /// Increase Contrast. Neighbours in the sidebar sit at least 40° apart, and none is a status colour: Clipboard was
+    /// the warning orange, Folder Rules the success green, Audio next to the danger red (docs/design-7.57.md).
     var hue: Color {
         switch self {
-        case .automation: return Color(nsColor: .systemIndigo)
-        case .tiling: return Color.aomDynamic(light: NSColor(srgbRed: 0.031, green: 0.569, blue: 0.698, alpha: 1),     // #0891B2
-                                              dark: NSColor(srgbRed: 0.024, green: 0.714, blue: 0.831, alpha: 1))      // #06B6D4
-        case .capture: return Color(nsColor: .systemPurple)
-        case .clipboard: return Color(nsColor: .systemOrange)
-        case .audio: return Color(nsColor: .systemPink)
-        case .systemTools: return Color.aomDynamic(light: NSColor(srgbRed: 0.051, green: 0.580, blue: 0.533, alpha: 1), // #0D9488
-                                                   dark: NSColor(srgbRed: 0.078, green: 0.722, blue: 0.651, alpha: 1))  // #14B8A6
-        // Green, amber, blue and tangerine sit
-        // between the six existing hues; none is the danger red, so a running
-        // Focus session never reads as an error or a recording. White glyphs
-        // keep ≥ 3:1 (computed WCAG ratios in the comments).
-        case .folderRules: return Color.aomDynamic(light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1),    // #1E7B34 5.3:1
-                                                   dark: NSColor(srgbRed: 0.180, green: 0.588, blue: 0.290, alpha: 1))     // #2E964A 3.8:1
-        case .textActions: return Color.aomDynamic(light: NSColor(srgbRed: 0.690, green: 0.471, blue: 0, alpha: 1),        // #B07800 3.8:1
-                                                   dark: NSColor(srgbRed: 0.725, green: 0.522, blue: 0, alpha: 1))         // #B98500 3.3:1
-        case .files: return Color(nsColor: .systemBlue)                                                                       // 4.0 / 3.6:1
-        case .focus: return Color.aomDynamic(light: NSColor(srgbRed: 0.824, green: 0.337, blue: 0.039, alpha: 1),           // #D2560A 4.1:1
-                                             dark: NSColor(srgbRed: 0.910, green: 0.396, blue: 0.059, alpha: 1))            // #E8650F 3.3:1
+        case .automation: return .aomInk(0x7D71F0, 0xA29FFF, 0x6457C9, 0xBEBEFE)    // periwinkle
+        case .tiling: return .aomInk(0x038EAA, 0x02B9DC, 0x067288, 0x62D2F0)        // cyan
+        case .capture: return .aomInk(0xB85CCD, 0xD88EE9, 0x9745AA, 0xE8B1F5)       // orchid
+        case .clipboard: return .aomInk(0xD85D12, 0xF58F5F, 0xAF4804, 0xFEB290)     // coral
+        case .audio: return .aomInk(0xD052A8, 0xEF87CA, 0xAC3B89, 0xFAACDC)         // fuchsia
+        case .systemTools: return .aomInk(0x02928A, 0x0CBDB3, 0x09746E, 0x5CD6CD)   // teal
+        case .folderRules: return .aomInk(0x06955D, 0x36BF7F, 0x05774A, 0x7FD5A5)   // emerald
+        case .textActions: return .aomInk(0xA68703, 0xCCA504, 0x7D6505, 0xDDC26C)   // gold
+        case .files: return .aomInk(0x0484EA, 0x63ADFE, 0x0269BD, 0x98C8FE)         // blue
+        case .focus: return .aomInk(0xE04C78, 0xFD83A1, 0xB9355F, 0xFEAEBE)         // rose
         }
     }
 
@@ -704,6 +698,14 @@ enum AOMIcon {
 extension Color {
     /// A colour with light, dark and optional Increase Contrast variants.
     /// (`Package.swift` excludes the asset catalog, so dynamic colours live in code.)
+    /// 7.57: a dynamic colour from 24-bit sRGB values: light, dark, and both Increase Contrast forms.
+    static func aomInk(_ light: UInt32, _ dark: UInt32, _ contrastLight: UInt32, _ contrastDark: UInt32) -> Color {
+        func ns(_ v: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        }
+        return aomDynamic(light: ns(light), dark: ns(dark), highContrastLight: ns(contrastLight), highContrastDark: ns(contrastDark))
+    }
+
     static func aomDynamic(light: NSColor, dark: NSColor,
                            highContrastLight: NSColor? = nil, highContrastDark: NSColor? = nil) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

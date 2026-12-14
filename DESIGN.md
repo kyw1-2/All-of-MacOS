@@ -57,7 +57,7 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 
 | Role | Token | Use |
 |---|---|---|
-| Identity | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` | the tool's sidebar mark, Workspace's hero, and the tool's own data series — nothing else |
+| Identity | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` (`Color.aomInk`) | the tool's sidebar mark, Workspace's hero, and the tool's own data series — nothing else. Since 7.57 one family: the same OKLCH lightness and chroma in each appearance (orchid, coral, gold, blue, emerald, rose, periwinkle, cyan, fuchsia, teal; Menu Bar lavender and Activity slate quieter), 3:1 or more on the sidebar, neighbours apart, never a status colour |
 | Ground | `AOMColor.canvas` (#FBFBFB light, #1E1E20 dark); groups `AOMColor.group` (black 3.5 % in Light, white 5.5 % in Dark, no edge); objects `AOMColor.object` with a 0.5 pt hairline | pages, grouped content and objects |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
@@ -150,6 +150,7 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+- since 7.57 (`AOM757Tests`, colours resolved as macOS draws them): every sidebar mark keeps 3:1 on the sidebar in Light and Dark; the tools' hues share one lightness (within 0.06 in OKLab); sidebar neighbours sit more than 0.1 apart; no tool's hue is within 0.07 of the success, warning or danger colour (7.56's Clipboard was the warning orange itself).
 - since 7.56 (`AOM756Tests`): a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
   fades it as a utility window, so clicks and keys go back the moment it starts to go (7.55 faded it while it still
   took them); clean-up waits for the fade and skips a window shown again. The menu bar panel opens on its icon's
