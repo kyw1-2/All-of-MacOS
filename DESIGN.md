@@ -82,7 +82,7 @@ Controls and page chrome never take an identity colour.
 
 ## Surfaces
 
-- Groups (`aomCard`, `AOMCardSurface(.paper)`, `AOMSection`, settings rows) are a soft `AOMColor.group` fill with
+- Groups (`aomCard`, `AOMCardSurface`, `AOMSection`, settings rows) are a soft `AOMColor.group` fill with
   no edge; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt hairline appears only with Increase
   Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs, floating panels), never a card.
 - Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object` with a 0.5 pt hairline and a soft

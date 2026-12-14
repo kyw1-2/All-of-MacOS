@@ -51,26 +51,13 @@ extension View {
 
 // MARK: - Surfaces
 
-/// The surfaces AOM uses. There is one content surface (the card); wells sit
-/// inside it; glass is for floating chrome only.
-enum AOMCardStyle: Equatable {
-    /// The opaque card: `surface` fill; an outline only with Increase
-    /// Contrast or Show Borders.
-    case paper
-    /// Inset fill inside a card: no edge, no shadow.
-    case well
-    /// Floating chrome: system glass on macOS 26+, a material before.
-    case glass
-}
-
-/// Applies one surface style. Cards never cast a shadow at rest and never
-/// lift on hover; hover shifts the fill only (c.6).
+/// The one content surface, the card. Cards never cast a shadow at rest and
+/// never lift on hover; hover shifts the fill only (c.6). 7.60: the well and
+/// glass styles and the pressed fill had no caller (line audit W15).
 struct AOMCardSurface: ViewModifier {
-    var style: AOMCardStyle = .paper
     var radius: CGFloat = AOMRadius.card
     var padding: CGFloat? = AOMSpace.cardPadding
     var hovering = false
-    var pressed = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.aomInSectionCard) private var inCard
     @Environment(\.accessibilityShowBorders) private var showBorders
@@ -87,12 +74,11 @@ struct AOMCardSurface: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        switch style {
-        case .paper where inCard, .glass where inCard:
+        if inCard {
             // The outer surface already groups these controls. Keep their
             // spacing without a second fill, rim, clip or shadow.
             content.padding(padding ?? 0)
-        case .paper:
+        } else {
             // 7.46 (DESIGN.md "Calm canvas, real objects"): a group is a soft
             // fill with no edge; glass is chrome only, so cards are opaque.
             // A hairline appears only with Increase Contrast or Show Borders.
@@ -101,10 +87,7 @@ struct AOMCardSurface: ViewModifier {
                 .coordinateSpace(name: AOMSectionCardSpace.space)
                 .padding(padding ?? 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
-                .background {
-                    let fill = pressed ? AOMColor.groupPressed : (hovering ? AOMColor.groupHover : AOMColor.group)
-                    shape.fill(fill)
-                }
+                .background { shape.fill(hovering ? AOMColor.groupHover : AOMColor.group) }
                 .overlay {
                     if contrast == .increased || showBorders {
                         shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
@@ -112,22 +95,6 @@ struct AOMCardSurface: ViewModifier {
                     }
                 }
                 .containerShape(shape)
-        case .well:
-            content
-                .padding(padding ?? 0)
-                .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
-                .background(AOMColor.sunken, in: shape)
-                .overlay {
-                    if contrast == .increased || showBorders {
-                        shape.strokeBorder(AOMColor.strongLine, lineWidth: 1).allowsHitTesting(false)
-                    }
-                }
-        case .glass:
-            content
-                .environment(\.aomInSectionCard, true)
-                .coordinateSpace(name: AOMSectionCardSpace.space)
-                .padding(padding ?? 0)
-                .aomChrome(radius: radius)
         }
     }
 }
@@ -140,18 +107,11 @@ extension View {
         if clips { clipShape(shape) } else { self }
     }
 
-    /// One AOM surface in the given style.
-    func aomCardStyle(_ style: AOMCardStyle = .paper, radius: CGFloat = AOMRadius.card,
-                      padding: CGFloat? = AOMSpace.cardPadding,
-                      hovering: Bool = false) -> some View {
-        modifier(AOMCardSurface(style: style, radius: radius, padding: padding, hovering: hovering))
-    }
-
     /// The content layer's only card style: radius 10, `surface` fill, no
     /// outline (1 pt with Increase Contrast or Show Borders), no shadow, 12 pt
     /// padding for free content (pass 0 when the card holds rows).
-    func aomCard(radius: CGFloat = AOMRadius.card, padding: CGFloat? = AOMSpace.cardPadding) -> some View {
-        modifier(AOMCardSurface(style: .paper, radius: radius, padding: padding))
+    func aomCard(radius: CGFloat = AOMRadius.card, padding: CGFloat? = AOMSpace.cardPadding, hovering: Bool = false) -> some View {
+        modifier(AOMCardSurface(radius: radius, padding: padding, hovering: hovering))
     }
 
 }

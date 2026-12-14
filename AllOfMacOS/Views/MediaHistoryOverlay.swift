@@ -756,7 +756,7 @@ private struct CaptureHistoryCard: View {
         .frame(maxWidth: .infinity)
         // An opaque card on the glass panel; hover shifts the fill, it never
         // lifts (c.6), and selection is the accent ring the shelf uses.
-        .aomCardStyle(.paper, radius: AOMRadius.card, padding: 0, hovering: isHovered && !isSelected)
+        .aomCard(padding: 0, hovering: isHovered && !isSelected)
         .overlay(selectionOutline.allowsHitTesting(false))
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .onHover { hovering in
