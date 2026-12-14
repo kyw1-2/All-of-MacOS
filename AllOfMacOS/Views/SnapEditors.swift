@@ -558,7 +558,9 @@ struct WindowLayoutsEditor: View {
                 AOMEditorNote("Save where the visible windows are, then put them back together. Closed or ambiguous windows and disconnected displays are skipped; saving with an existing name updates that layout.")
                 HStack(spacing: AOMSpace.x2) {
                     TextField("Layout name", text: $name)
-                    Button("Save Current Windows") { _ = manager.saveLayout(name: name) }
+                    // 7.62 (N17): the button says when it replaces a saved layout.
+                    Button(manager.layouts.contains { $0.name == name.trimmingCharacters(in: .whitespacesAndNewlines) }
+                           ? "Replace Saved Layout" : "Save Current Windows") { _ = manager.saveLayout(name: name) }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.layoutBusy)
                 }
                 List(manager.layouts) { layout in

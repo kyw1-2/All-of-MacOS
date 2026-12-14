@@ -163,15 +163,24 @@ final class WindowManager: ObservableObject {
         let windows = visibleWindows().filter { onlyPID == nil || $0.0.pid == onlyPID }.map { $0.1 }
         guard !windows.isEmpty else { lastLayoutResult = "No accessible normal windows to save."; return false }
         let previousLayouts = layouts
-        if let index = layouts.firstIndex(where: { $0.name == name }) { layouts[index].windows = windows }
+        let existing = layouts.firstIndex { $0.name == name }
+        if let existing { layouts[existing].windows = windows }
         else {
             guard layouts.count < 20 else { lastLayoutResult = "Up to 20 layouts can be saved."; return false }
             layouts.append(SavedWindowLayout(name: name, windows: windows))
         }
         guard persistLayouts() else { layouts = previousLayouts; lastLayoutResult = "Could not save the layout; previous layouts kept."; return false }
-        lastLayoutResult = "Saved \(windows.count) windows."; return true
+        // 7.62 (Ghidra report N17): a replaced layout says so.
+        lastLayoutResult = existing == nil ? "Saved \(windows.count) windows." : "Replaced \u{201C}\(name)\u{201D} with \(windows.count) windows."
+        return true
     }
-    func removeLayout(_ id: UUID) { guard !layoutBusy else { return }; layouts.removeAll { $0.id == id }; persistLayouts() }
+    /// 7.62 (N17): a layout whose removal cannot be stored stays in the list.
+    func removeLayout(_ id: UUID) {
+        guard !layoutBusy else { return }
+        let previousLayouts = layouts
+        layouts.removeAll { $0.id == id }
+        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not remove the layout; it is kept." }
+    }
     @discardableResult
     private func persistLayouts() -> Bool {
         guard let data = try? JSONEncoder().encode(layouts) else { return false }
