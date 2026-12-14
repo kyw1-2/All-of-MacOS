@@ -1,7 +1,8 @@
 import SwiftUI
 
-final class TriggerClipboard: ObservableObject {
-    @Published var copied: Trigger?
+/// A trigger's copy: new ids for it and every action (7.60, line audit W16:
+/// nothing read the old `copied` state).
+enum TriggerClipboard {
     static func duplicate(_ source: Trigger) -> Trigger {
         var copy = source
         copy.id = UUID()
