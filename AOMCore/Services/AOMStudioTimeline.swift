@@ -135,8 +135,9 @@ public enum AOMStudioTimeline {
         return clicks[begin..<max(begin, end)]
     }
 
-    /// Independent, editable zoom suggestions from sustained pointer dwell.
-    /// No clicks, keystrokes, window names or proprietary scene model required.
+    /// Independent, editable zoom suggestions from clicks, typing and
+    /// scrolling, else from sustained pointer dwell. No keys, window names or
+    /// proprietary scene model required.
     public static func suggestedZooms(track: AOMCursorTrack, start: Double, end: Double,
                                magnification: Double = 1.8) -> [AOMStudioZoomKeyframe] {
         guard start.isFinite, end.isFinite, start >= 0, end > start,
@@ -144,12 +145,18 @@ public enum AOMStudioTimeline {
         let zoom = min(3, max(1.2, magnification))
         // Clicks carry explicit interaction context; group repeated actions at
         // the same target and leave room for the entrance/exit transitions.
-        let clicks = (track.clicks ?? []).filter { $0.time >= start && $0.time <= end }.sorted { $0.time < $1.time }
+        // 7.63 (Ghidra report §2 #4, CleanShot X 5): typing and scrolling join
+        // them, and a scene of either lasts through 3 s pauses and follows the
+        // caret down a paragraph.
+        struct Mark { let time: Double, x: Double, y: Double, pause: Double, reach: Double }
+        let clicks = ((track.clicks ?? []).map { Mark(time: $0.time, x: $0.x, y: $0.y, pause: 1.4, reach: 0.12) }
+            + (track.activity ?? []).map { Mark(time: $0.time, x: $0.x, y: $0.y, pause: 3, reach: 0.35) })
+            .filter { $0.time >= start && $0.time <= end }.sorted { $0.time < $1.time }
         if !clicks.isEmpty {
-            var groups: [[AOMClickEvent]] = []
+            var groups: [[Mark]] = []
             for click in clicks {
-                if let last = groups.last?.last, click.time - last.time < 1.4,
-                   hypot(click.x - last.x, click.y - last.y) < 0.12 {
+                if let last = groups.last?.last, click.time - last.time < max(click.pause, last.pause),
+                   hypot(click.x - last.x, click.y - last.y) < max(click.reach, last.reach) {
                     groups[groups.count - 1].append(click)
                 } else { groups.append([click]) }
             }

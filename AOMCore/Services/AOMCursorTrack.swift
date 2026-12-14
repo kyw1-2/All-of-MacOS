@@ -21,6 +21,8 @@ public struct AOMCursorTrack: Codable, Sendable {
     // Optional fields preserve compatibility with pre-Studio sidecars.
     public var clicks: [AOMClickEvent]? = nil
     public var keystrokes: [AOMKeystrokeEvent]? = nil
+    /// 7.63: where typing and scrolling happened, for Smart Zoom suggestions.
+    public var activity: [AOMActivityEvent]? = nil
     /// True when the system pointer is already in the video and the
     /// points exist only for the cursor highlight, so no second pointer is
     /// drawn over it. nil in older sidecars, whose points replace the pointer.
@@ -35,6 +37,8 @@ public struct AOMCursorTrack: Codable, Sendable {
         zip(keystrokes ?? [], (keystrokes ?? []).dropFirst()).allSatisfy { $0.0.time <= $0.1.time } &&
         (clicks ?? []).count <= 60_000 && (clicks ?? []).allSatisfy { $0.isValid } &&
         (keystrokes ?? []).count <= 60_000 && (keystrokes ?? []).allSatisfy { $0.isValid } &&
+        zip(activity ?? [], (activity ?? []).dropFirst()).allSatisfy { $0.0.time <= $0.1.time } &&
+        (activity ?? []).count <= 60_000 && (activity ?? []).allSatisfy { $0.isValid } &&
         points.count <= 60_000 && points.allSatisfy {
             $0.time.isFinite && $0.time >= 0 && $0.x.isFinite && $0.y.isFinite &&
             (0...1).contains($0.x) && (0...1).contains($0.y)
@@ -124,8 +128,9 @@ public struct AOMCursorTrack: Codable, Sendable {
     }
 
     public init(points: [AOMCursorPoint], clicks: [AOMClickEvent]? = nil, keystrokes: [AOMKeystrokeEvent]? = nil,
-                pointerInVideo: Bool? = nil) {
-        self.points = points; self.clicks = clicks; self.keystrokes = keystrokes; self.pointerInVideo = pointerInVideo
+                activity: [AOMActivityEvent]? = nil, pointerInVideo: Bool? = nil) {
+        self.points = points; self.clicks = clicks; self.keystrokes = keystrokes; self.activity = activity
+        self.pointerInVideo = pointerInVideo
     }
 }
 
@@ -224,6 +229,20 @@ public struct AOMClickEvent: Codable, Equatable, Sendable {
     public var isValid: Bool { time.isFinite && time >= 0 && x.isFinite && y.isFinite && (0...1).contains(x) && (0...1).contains(y) && (0...2).contains(button) }
 
     public init(time: Double, x: Double, y: Double, button: Int = 0) { self.time = time; self.x = x; self.y = y; self.button = button }
+}
+
+/// 7.63 (Ghidra report §2 #4, CleanShot X 5's Smart Zoom): a moment of
+/// typing (at the text caret, else the pointer) or scrolling (at the pointer).
+/// The time and place only — never a key.
+public struct AOMActivityEvent: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case typing, scrolling }
+    public var time: Double
+    public var x: Double
+    public var y: Double
+    public var kind: Kind
+    public var isValid: Bool { time.isFinite && time >= 0 && x.isFinite && y.isFinite && (0...1).contains(x) && (0...1).contains(y) }
+
+    public init(time: Double, x: Double, y: Double, kind: Kind) { self.time = time; self.x = x; self.y = y; self.kind = kind }
 }
 
 public struct AOMKeystrokeEvent: Codable, Equatable, Identifiable, Sendable {

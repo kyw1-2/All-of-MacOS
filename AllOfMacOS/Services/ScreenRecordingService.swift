@@ -79,6 +79,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var clickEvents: [AOMClickEvent] = []
     private var keyEvents: [AOMKeystrokeEvent] = []
     private var clickMonitor: Any?
+    /// 7.63: typing and scrolling marks for Smart Zoom (time and place only).
+    private var activityEvents: [AOMActivityEvent] = []
+    private var activityMonitor: Any?
+    private var lastActivityAt: [AOMActivityEvent.Kind: Double] = [:]
+    private let activityQueue = DispatchQueue(label: "com.kyw.allofmacos.recording.activity", qos: .userInitiated)
     private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var localKeyMonitor: Any?
@@ -254,6 +259,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         pausedDuration = .zero; pauseStarted = nil; isPaused = false; acceptAudioAfter = .zero
         isSessionStarted = false; elapsedSeconds = 0
         frames.removeAll(); displayRects.removeAll(); cursorSamples.removeAll(); clickEvents.removeAll(); keyEvents.removeAll()
+        activityEvents.removeAll(); lastActivityAt.removeAll()
         inputEventsOverflowed = false; lastSidecarWrite = 0; loggedSidecarFailure = nil; interruption = nil
         do {
             try RecordingRecovery.add(url)
@@ -532,6 +538,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         // caches stayed in the singleton until the next recording.
         firstImage = nil; firstImageRequested = false; rendersInFlight = 0
         clickEvents.removeAll(keepingCapacity: false); keyEvents.removeAll(keepingCapacity: false)
+        activityEvents.removeAll(keepingCapacity: false)
         sidecarWriteInFlight = false
         sessionContext?.clearCaches(); sessionContext = nil
     }
@@ -711,7 +718,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     /// already in the video.
     private func currentTrack(points: [AOMCursorPoint]) -> AOMCursorTrack {
         AOMCursorTrack(points: recordsPointerPath ? points : [], clicks: clickEvents, keystrokes: keyEvents,
-                       pointerInVideo: recordsPointerPath ? capturesSystemPointer : nil)
+                       activity: activityEvents, pointerInVideo: recordsPointerPath ? capturesSystemPointer : nil)
     }
 
     /// ScreenCaptureKit draws the system pointer only when the user wants a
@@ -773,6 +780,36 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             Task { @MainActor in self?.recordClick(event) }
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in self?.recordClick(event); return event }
+        activityMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+            MainActor.assumeIsolated { self?.recordActivity(event) }
+        }
+    }
+
+    /// At most one mark of each kind every half second. Typing is a key
+    /// without ⌘ or ⌃, placed at the caret when the app tells (read off the
+    /// main thread), else at the pointer.
+    private func recordActivity(_ event: NSEvent) {
+        let kind: AOMActivityEvent.Kind = event.type == .scrollWheel ? .scrolling : .typing
+        if kind == .typing, !event.modifierFlags.isDisjoint(with: [.command, .control]) { return }
+        guard let time = recordingTime(), time - (lastActivityAt[kind] ?? -.infinity) >= 0.5 else { return }
+        guard activityEvents.count < 60_000 else { inputEventsOverflowed = true; return }
+        lastActivityAt[kind] = time
+        let mouse = NSEvent.mouseLocation
+        let pointer = CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - mouse.y)
+        let rect = recordingRect
+        activityQueue.async { [weak self] in
+            let caret = kind == .typing ? AOMAX.caretRect() : nil
+            let place = caret.map { CGPoint(x: $0.midX, y: $0.midY) } ?? pointer
+            let x = (place.x - rect.minX) / rect.width, y = (place.y - rect.minY) / rect.height
+            guard (0...1).contains(x), (0...1).contains(y) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // One serial queue keeps the marks in time order.
+                    guard let self, self.isRecording, (self.activityEvents.last?.time ?? 0) <= time else { return }
+                    self.activityEvents.append(AOMActivityEvent(time: time, x: x, y: y, kind: kind))
+                }
+            }
+        }
     }
 
     private func recordClick(_ event: NSEvent) {
@@ -791,6 +828,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         camera?.stop(); camera = nil; cameraImage = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor); self.localClickMonitor = nil }
+        if let activityMonitor { NSEvent.removeMonitor(activityMonitor); self.activityMonitor = nil }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor); self.localKeyMonitor = nil }
     }

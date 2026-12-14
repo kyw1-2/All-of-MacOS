@@ -452,7 +452,7 @@ struct RecordingExportEditor: View {
                         guard let track = editableCursorTrack else { return }
                         let suggested = AOMStudioTimeline.suggestedZooms(track: track, start: start, end: end)
                         guard !suggested.isEmpty else {
-                            report("No recorded clicks or cursor pauses found. Add a keyframe by hand.", tone: .warning)
+                            report("No recorded clicks, typing, scrolling or cursor pauses found. Add a keyframe by hand.", tone: .warning)
                             return
                         }
                         previousZoomKeyframes = zoomKeyframes
