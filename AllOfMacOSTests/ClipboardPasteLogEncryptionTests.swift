@@ -83,45 +83,6 @@ final class ClipboardPasteLogEncryptionTests: XCTestCase {
         XCTAssertEqual(ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0).events, events)
     }
 
-    func testLegacyPlaintextLogIsMigratedWithoutLoss() async throws {
-        let dir = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let legacy = (0..<2).map { event($0) }
-        try JSONEncoder().encode(legacy).write(to: dir.appendingPathComponent("paste-events.json"))
-
-        let log = ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0)
-        XCTAssertEqual(log.events, legacy, "old plaintext data must still be read")
-        await log.flush()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("paste-events.json").path),
-                       "the plaintext log is retired after a successful encrypted write")
-        XCTAssertEqual(ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0).events, legacy)
-    }
-
-    func testUnreadableOrCorruptLegacyIsNeverDeletedByNewEncryptedSaves() async throws {
-        for unreadable in [true, false] {
-            let dir = makeDirectory()
-            defer { try? FileManager.default.removeItem(at: dir) }
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let legacy = dir.appendingPathComponent("paste-events.json")
-            if unreadable {
-                try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-            } else {
-                try Data("unreadable legacy format".utf8).write(to: legacy)
-            }
-            let log = ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0)
-            XCTAssertNotNil(log.lastError)
-            let fresh = event(10)
-            log.record(fresh)
-            await log.flush()
-            XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
-            if !unreadable { XCTAssertEqual(try Data(contentsOf: legacy), Data("unreadable legacy format".utf8)) }
-            let reopened = ClipboardPasteLog(directory: dir, cipher: testCipher)
-            XCTAssertEqual(reopened.events, [fresh])
-            XCTAssertNotNil(reopened.lastError)
-        }
-    }
-
     func testKeychainFailureNeverFallsBackToPlaintext() async {
         let dir = makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -149,48 +110,6 @@ final class ClipboardPasteLogEncryptionTests: XCTestCase {
         let raw = try Data(contentsOf: dir.appendingPathComponent("paste-events-v2.encrypted"))
         XCTAssertNil(try? JSONDecoder().decode([ClipboardPasteEvent].self, from: raw))
         XCTAssertEqual(ClipboardPasteLog(directory: dir, cipher: .keychain, saveDelay: 0).events, [expected])
-    }
-
-    /// Regression for the F-05 compile break: `mergeLegacyIfPresent` builds a
-    /// `Set(events)`, so `ClipboardPasteEvent` must be `Hashable`. Equality and
-    /// hashing must agree with the existing synthesized `Equatable`.
-    func testPasteEventIsHashableAndDeduplicatesByValue() {
-        let id = UUID()
-        let date = Date(timeIntervalSince1970: 42)
-        let a = ClipboardPasteEvent(entryID: id, itemClass: .link, sourceBundleID: "src",
-                                    destinationBundleID: "dst", destinationKind: .search, date: date)
-        let b = ClipboardPasteEvent(entryID: id, itemClass: .link, sourceBundleID: "src",
-                                    destinationBundleID: "dst", destinationKind: .search, date: date)
-        var changed = b
-        changed.destinationKind = .chat
-
-        XCTAssertEqual(a, b, "equal values must stay equal after adding Hashable")
-        XCTAssertEqual(a.hashValue, b.hashValue, "equal values must hash equally")
-        XCTAssertEqual(Set([a, b]).count, 1, "value-equal paste events must collapse in a Set")
-        XCTAssertNotEqual(a, changed)
-        XCTAssertEqual(Set([a, changed]).count, 2)
-    }
-
-    /// Regression for the exact `Set(events)` site: merging a legacy plaintext
-    /// log must not duplicate an event already present in the encrypted log.
-    func testLegacyMergeDoesNotDuplicateKnownEvents() async throws {
-        let dir = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-
-        let known = event(1)
-        let duplicate = known // value-equal to the encrypted-log entry
-        let extra = event(2)
-        let sealed = try testCipher.seal(JSONEncoder().encode([known]))
-        try sealed.write(to: dir.appendingPathComponent("paste-events-v2.encrypted"))
-        try JSONEncoder().encode([duplicate, extra]).write(to: dir.appendingPathComponent("paste-events.json"))
-
-        let log = ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0)
-        XCTAssertEqual(log.events, [known, extra],
-                       "the legacy merge must drop events already known by value")
-        await log.flush()
-        XCTAssertEqual(ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0).events, [known, extra],
-                       "the deduplicated merge must survive a reload")
     }
 
     /// F-05 revision regression: a persist queued by an older snapshot must not

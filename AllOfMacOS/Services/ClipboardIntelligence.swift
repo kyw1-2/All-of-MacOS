@@ -310,8 +310,8 @@ struct PasteLogCipher: @unchecked Sendable {
 
 /// Local, capped log of what was pasted where. Production keeps it encrypted
 /// (`paste-events-v2.encrypted`) beside the clipboard archive; isolated
-/// test/preview runs keep the legacy plaintext `paste-events.json` in their
-/// throwaway directory. A legacy plaintext log is read once and migrated.
+/// test/preview runs keep a plaintext `paste-events.json` in their throwaway
+/// directory.
 ///
 /// Writes are serialised through one debounced task on a single serial queue
 /// with a monotonic revision, so a burst of pastes cannot let an older
@@ -326,7 +326,6 @@ final class ClipboardPasteLog {
 
     let directory: URL
     private let primaryURL: URL
-    private let legacyURL: URL
     private let cipher: PasteLogCipher
     private let saveDelay: UInt64
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-paste-log", qos: .utility)
@@ -341,8 +340,6 @@ final class ClipboardPasteLog {
     /// Blocked when an existing encrypted log could not be opened, so a
     /// Keychain or decode failure cannot overwrite the only copy.
     private var writable = true
-    private var canRetireLegacy = false
-    private var legacyWarning: String?
     private var loadingTask: Task<Void, Never>?
     private var isLoading = false
     private var loadGeneration = UUID()
@@ -356,7 +353,6 @@ final class ClipboardPasteLog {
         let cipher = cipher ?? (isolated ? .plaintext : .keychain)
         self.cipher = cipher
         self.primaryURL = directory.appendingPathComponent(cipher.isEncrypted ? "paste-events-v2.encrypted" : "paste-events.json")
-        self.legacyURL = directory.appendingPathComponent("paste-events.json")
         self.saveDelay = saveDelay
         self.willPersist = willPersist
         self.didPersist = didPersist
@@ -364,16 +360,16 @@ final class ClipboardPasteLog {
             // SecItemCopyMatching may display SecurityAgent and block until the
             // user authenticates. Never block the main run loop/gesture engine.
             isLoading = true
-            let primary = primaryURL, legacy = legacyURL, generation = loadGeneration
+            let primary = primaryURL, generation = loadGeneration
             loadingTask = Task { [weak self] in
                 guard let self else { return }
-                let snapshot = await self.onQueue { Self.readSnapshot(primary: primary, legacy: legacy, cipher: cipher) }
+                let snapshot = await self.onQueue { Self.readSnapshot(primary: primary, cipher: cipher) }
                 guard !Task.isCancelled, self.loadGeneration == generation else { return }
                 self.apply(snapshot)
             }
         } else {
             // Isolated/injected ciphers cannot present a system prompt.
-            apply(Self.readSnapshot(primary: primaryURL, legacy: legacyURL, cipher: cipher))
+            apply(Self.readSnapshot(primary: primaryURL, cipher: cipher))
         }
     }
 
@@ -382,35 +378,19 @@ final class ClipboardPasteLog {
     private struct LoadSnapshot {
         var events: [ClipboardPasteEvent] = []
         var writable = true
-        var retireLegacy = false
         var warning: String?
     }
 
-    nonisolated private static func readSnapshot(primary: URL, legacy: URL, cipher: PasteLogCipher) -> LoadSnapshot {
+    nonisolated private static func readSnapshot(primary: URL, cipher: PasteLogCipher) -> LoadSnapshot {
         var snapshot = LoadSnapshot()
-        func decode(_ data: Data) throws -> [ClipboardPasteEvent] {
-            Array(try JSONDecoder().decode([ClipboardPasteEvent].self, from: data).suffix(2_000))
-        }
-        if FileManager.default.fileExists(atPath: primary.path) {
-            do {
-                let bytes = try Data(contentsOf: primary)
-                snapshot.events = try decode(cipher.open(bytes))
-            } catch {
-                snapshot.writable = false
-                snapshot.warning = (error as? ClipboardArchiveEncryption.Failure)?.localizedDescription
-                    ?? "The paste log could not be read; it was left unchanged."
-                return snapshot
-            }
-        }
-        if cipher.isEncrypted, FileManager.default.fileExists(atPath: legacy.path) {
-            do {
-                let decoded = try decode(Data(contentsOf: legacy))
-                let known = Set(snapshot.events)
-                snapshot.events = Array((snapshot.events + decoded.filter { !known.contains($0) }).suffix(2_000))
-                snapshot.retireLegacy = true
-            } catch {
-                snapshot.warning = "The legacy paste log could not be read; its original file was preserved."
-            }
+        guard FileManager.default.fileExists(atPath: primary.path) else { return snapshot }
+        do {
+            let bytes = try Data(contentsOf: primary)
+            snapshot.events = Array(try JSONDecoder().decode([ClipboardPasteEvent].self, from: cipher.open(bytes)).suffix(2_000))
+        } catch {
+            snapshot.writable = false
+            snapshot.warning = (error as? ClipboardArchiveEncryption.Failure)?.localizedDescription
+                ?? "The paste log could not be read; it was left unchanged."
         }
         return snapshot
     }
@@ -419,13 +399,11 @@ final class ClipboardPasteLog {
         let pending = events
         isLoading = false
         writable = snapshot.writable
-        canRetireLegacy = snapshot.retireLegacy
-        legacyWarning = snapshot.warning
         lastError = snapshot.warning
         // New events can arrive while the Keychain dialog is open. Merge them
         // after the archive and never persist over an archive that failed to load.
         events = Array((snapshot.events + pending).suffix(Self.limit))
-        if writable && (canRetireLegacy || !pending.isEmpty) { scheduleSave() }
+        if writable && !pending.isEmpty { scheduleSave() }
     }
 
     func record(_ event: ClipboardPasteEvent) {
@@ -455,22 +433,16 @@ final class ClipboardPasteLog {
         loadingTask = nil
         isLoading = false
         writable = true
-        canRetireLegacy = false
-        legacyWarning = nil
         lastError = nil
         events.removeAll()
         saveTask?.cancel()
         saveTask = nil
         _ = writeRevision.next()
-        let primary = primaryURL, legacy = legacyURL
+        let primary = primaryURL
         // Synchronous removal makes the erase visible immediately; the queued
         // copy runs after any in-flight write and deletes a stale resurrection.
         try? FileManager.default.removeItem(at: primary)
-        try? FileManager.default.removeItem(at: legacy)
-        queue.async {
-            try? FileManager.default.removeItem(at: primary)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        queue.async { try? FileManager.default.removeItem(at: primary) }
     }
 
     private func scheduleSave() {
@@ -492,10 +464,9 @@ final class ClipboardPasteLog {
     private func persist(_ snapshot: [ClipboardPasteEvent], revision captured: Int) async {
         guard !isLoading, writable else { return }
         await willPersist?()
-        let cipher = cipher, primary = primaryURL, legacy = legacyURL, directory = directory
+        let cipher = cipher, primary = primaryURL, directory = directory
         let revisionCounter = writeRevision
         let encrypted = cipher.isEncrypted
-        let retireLegacy = canRetireLegacy
         let outcome: Result<Void, Error>? = await onQueue { () -> Result<Void, Error>? in
             guard captured == revisionCounter.current else { return nil }
             do {
@@ -507,7 +478,6 @@ final class ClipboardPasteLog {
                 // atomic replacement and owner-only permissions remain in force.
                 try payload.write(to: primary, options: .atomic)
                 try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: primary.path)
-                if encrypted && retireLegacy { try? FileManager.default.removeItem(at: legacy) }
                 return .success(())
             } catch {
                 return .failure(error)
@@ -517,7 +487,7 @@ final class ClipboardPasteLog {
         guard let outcome else { return } // superseded by a newer write or an erase
         switch outcome {
         case .success:
-            lastError = legacyWarning
+            lastError = nil
         case .failure(let error):
             // A Keychain failure must never be "repaired" with a plaintext file.
             lastError = (error as? ClipboardArchiveEncryption.Failure)?.localizedDescription

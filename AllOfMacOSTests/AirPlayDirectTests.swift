@@ -4,8 +4,8 @@ import CoreAudio
 @testable import AllOfMacOS
 
 /// The AirPlay direct path's pure pieces, without audio hardware or taps:
-/// IO-gap detection, the 5 ms fades, the attach/detach policy, the one-time
-/// migration and the diagnostics a direct session writes.
+/// IO-gap detection, the 5 ms fades, the attach/detach policy and the
+/// diagnostics a direct session writes.
 final class AirPlayDirectTests: XCTestCase {
     private let suite = "AirPlayDirectTests"
     private var defaults: UserDefaults!
@@ -166,30 +166,7 @@ final class AirPlayDirectTests: XCTestCase {
         XCTAssertEqual(decide(.queued, direct: false, same: false), .keep, "moveOutput handles local to local")
     }
 
-    // MARK: Migration
-
-    func testMigrationReenablesEffectsTheFuseTurnedOffOnce() {
-        defaults.set(false, forKey: AirPlayDirectMigration.processingKey)
-        defaults.set("Repeated HomePod HAL deadline faults", forKey: AirPlayDirectMigration.safetyReasonKey)
-        XCTAssertTrue(AirPlayDirectMigration.run(defaults: defaults))
-        XCTAssertNil(defaults.object(forKey: AirPlayDirectMigration.safetyReasonKey))
-        XCTAssertEqual(defaults.object(forKey: AirPlayDirectMigration.processingKey) as? Bool, true)
-        XCTAssertTrue(defaults.bool(forKey: AirPlayDirectMigration.doneKey))
-        // Runs once: a later fuse trip is not undone at the next launch.
-        defaults.set(false, forKey: AirPlayDirectMigration.processingKey)
-        defaults.set("again", forKey: AirPlayDirectMigration.safetyReasonKey)
-        XCTAssertFalse(AirPlayDirectMigration.run(defaults: defaults))
-        XCTAssertEqual(defaults.object(forKey: AirPlayDirectMigration.processingKey) as? Bool, false)
-        XCTAssertEqual(defaults.string(forKey: AirPlayDirectMigration.safetyReasonKey), "again")
-    }
-
-    func testMigrationLeavesAUsersOwnChoiceAlone() {
-        defaults.set(false, forKey: AirPlayDirectMigration.processingKey)
-        XCTAssertFalse(AirPlayDirectMigration.run(defaults: defaults))
-        XCTAssertEqual(defaults.object(forKey: AirPlayDirectMigration.processingKey) as? Bool, false)
-        XCTAssertTrue(defaults.bool(forKey: AirPlayDirectMigration.doneKey))
-        XCTAssertFalse(AirPlayDirectMigration.run(defaults: defaults))
-    }
+    // MARK: Switch
 
     func testDirectPathIsOnUnlessExplicitlyDisabled() {
         XCTAssertTrue(AirPlayDirectStream.isEnabled(defaults: defaults))

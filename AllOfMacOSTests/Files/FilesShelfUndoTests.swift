@@ -92,7 +92,7 @@ final class AOM723Tests: XCTestCase {
     @MainActor
     func testShelfMoveThatPartlyFailsKeepsUndoForTheFilesThatMoved() async throws {
         let source = try subfolder("Source"), destination = try subfolder("Destination")
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let controller = FilesShelfPanelController(store: store)
         let a = try touch("a.txt", in: source), b = try touch("b.txt", in: source)
         let items = store.add([a, b])
@@ -117,7 +117,7 @@ final class AOM723Tests: XCTestCase {
     @MainActor
     func testShelfUndoThatCantMoveBackSaysWhereTheFileIs() async throws {
         let source = try subfolder("Source"), destination = try subfolder("Destination")
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let controller = FilesShelfPanelController(store: store)
         let a = try touch("a.txt", in: source, "moved")
         let items = store.add([a])

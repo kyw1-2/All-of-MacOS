@@ -234,11 +234,6 @@ final class AppAudioEngine {
     private var sleepObservers: [NSObjectProtocol] = []
 
     private init() {
-        AppAudioPreferences.migrateToSoundSourceModel()
-        if AirPlayDirectMigration.run() {
-            AudioEventLog.shared.record(.effectChanged, source: "system",
-                detail: "HomePod effects re-enabled on the AirPlay direct path (the safety fuse had turned them off)")
-        }
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in

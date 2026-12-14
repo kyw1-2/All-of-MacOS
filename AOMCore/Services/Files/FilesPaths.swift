@@ -8,7 +8,6 @@ public enum FilesStorage {
         AOMSupportDirectory.resolve("Files", preview: AOMUIPreview.directory)
     }
 
-    static var shelfFile: URL { directory.appendingPathComponent("shelf.json") }
     static var recentFoldersFile: URL { directory.appendingPathComponent("recent-folders.json") }
     /// Files the shelf received from apps that promise files (an image dragged
     /// out of Safari) rather than handing over a file that already exists.

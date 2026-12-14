@@ -12,32 +12,6 @@ final class AOM740Tests: XCTestCase {
         try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/\(path)"), encoding: .utf8)
     }
 
-    func testTimeTrackingMigrationPreservesSiblingsAndConflictingDays() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: root) }
-        let oldRoot = root.appendingPathComponent("All of MacOS")
-        let legacy = oldRoot.appendingPathComponent("TimeTracking")
-        let current = root.appendingPathComponent("AllOfMacOS/TimeTracking")
-        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
-        try fm.createDirectory(at: current, withIntermediateDirectories: true)
-        let sibling = oldRoot.appendingPathComponent("keep.txt")
-        try Data([1]).write(to: sibling)
-        let oldDay = legacy.appendingPathComponent("2026-12-04.json")
-        let newDay = current.appendingPathComponent(oldDay.lastPathComponent)
-        try Data([2]).write(to: oldDay)
-        try Data([3]).write(to: newDay)
-
-        TimeTracker.migrateLegacyFolder(from: legacy, to: current)
-        XCTAssertEqual(try Data(contentsOf: oldDay), Data([2]))
-        XCTAssertEqual(try Data(contentsOf: newDay), Data([3]))
-        try fm.removeItem(at: newDay)
-        TimeTracker.migrateLegacyFolder(from: legacy, to: current)
-        XCTAssertEqual(try Data(contentsOf: newDay), Data([2]))
-        XCTAssertFalse(fm.fileExists(atPath: legacy.path))
-        XCTAssertEqual(try Data(contentsOf: sibling), Data([1]))
-    }
-
     func testEscapeDismissesTheFloatingCheatSheet() throws {
         _ = NSApplication.shared
         let panel = GestureHUD.shared.showCheatSheet(triggers: [], bundleID: "com.apple.Safari")

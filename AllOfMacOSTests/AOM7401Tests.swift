@@ -46,52 +46,7 @@ final class AOM7401Tests: XCTestCase, AOMSourceReading {
                       "an open question is withdrawn when the place changes")
     }
 
-    // MARK: Time Tracking — Erase reaches the old folder
-
-    func testErasedTimeRecordsDontMoveBackOnTheNextLaunch() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: root) }
-        let oldRoot = root.appendingPathComponent("All of MacOS")
-        let legacy = oldRoot.appendingPathComponent("TimeTracking")
-        let current = root.appendingPathComponent("AllOfMacOS/TimeTracking")
-        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
-        try fm.createDirectory(at: current, withIntermediateDirectories: true)
-        let sibling = oldRoot.appendingPathComponent("keep.txt")
-        try Data([1]).write(to: sibling)
-        let day = "2026-12-04.json"
-        try Data([2]).write(to: legacy.appendingPathComponent(day))
-        try Data([3]).write(to: current.appendingPathComponent(day))
-        // The collision stays in the old folder, as 7.40's migration leaves it.
-        TimeTracker.migrateLegacyFolder(from: legacy, to: current)
-        XCTAssertTrue(fm.fileExists(atPath: legacy.appendingPathComponent(day).path))
-
-        XCTAssertNil(TimeTracker.erase(current, legacy: legacy))
-        XCTAssertFalse(fm.fileExists(atPath: current.path))
-        XCTAssertFalse(fm.fileExists(atPath: legacy.path), "an emptied old folder goes")
-        XCTAssertEqual(try Data(contentsOf: sibling), Data([1]), "other things in the old folder stay")
-
-        // The next launch: the migration runs again and finds nothing to bring back.
-        TimeTracker.migrateLegacyFolder(from: legacy, to: current)
-        let days = (try? fm.contentsOfDirectory(atPath: current.path)) ?? []
-        XCTAssertTrue(days.filter(TimeTracker.isDayRecord).isEmpty, "an erased day came back: \(days)")
-    }
-
-    func testEraseKeepsWhatIsntADayRecord() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: root) }
-        let legacy = root.appendingPathComponent("All of MacOS/TimeTracking")
-        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
-        try Data([1]).write(to: legacy.appendingPathComponent("2026-11-30.json"))
-        try Data([2]).write(to: legacy.appendingPathComponent("notes.txt"))
-        XCTAssertNil(TimeTracker.erase(root.appendingPathComponent("missing"), legacy: legacy), "a missing folder is not a failure")
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: legacy.path), ["notes.txt"])
-        XCTAssertTrue(TimeTracker.isDayRecord("2026-12-04.json"))
-        XCTAssertTrue(TimeTracker.isDayRecord("2026-12-04.json.sb-1a2b"), "an atomic writer's leftover")
-        XCTAssertFalse(TimeTracker.isDayRecord("notes.txt"))
-        XCTAssertFalse(TimeTracker.isDayRecord("projects.json"))
-    }
+    // MARK: Time Tracking — pruning
 
     func testPruningRemovesOnlyOldDays() throws {
         let fm = FileManager.default

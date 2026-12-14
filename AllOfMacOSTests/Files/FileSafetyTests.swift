@@ -104,11 +104,11 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testUnreadableShelfAndChatsAreSetAside() throws {
-        let shelfURL = try touch("shelf.json", "{ not json")
-        let store = FilesShelfStore(fileURL: shelfURL)
+        _ = try touch("shelves.json", "{ not json")
+        let store = FilesShelfStore(directory: folder)
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertEqual(store.problem?.blocksSaving, false)
-        XCTAssertTrue(try names().contains { $0.hasPrefix("shelf.unreadable-") }, "the damaged copy is kept")
+        XCTAssertTrue(try names().contains { $0.hasPrefix("shelves.unreadable-") }, "the damaged copy is kept")
         let chatsURL = try touch("chats.json", "[{\"broken\"")
         let history = AOMAIChatHistory(url: chatsURL)
         XCTAssertTrue(history.records.isEmpty)
@@ -439,7 +439,7 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testShelfRelocateSavesOnceAndAddUsesAMap() throws {
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let files = try (0..<5).map { try touch("s\($0).txt") }
         let items = store.add(files)
         XCTAssertEqual(store.add(files).map(\.id), items.map(\.id), "a file already on the shelf stays one item")
@@ -528,7 +528,7 @@ final class AOM73Tests: XCTestCase {
         let received = folder.appendingPathComponent("Received", isDirectory: true)
         let mine = folder.appendingPathComponent("Mine", isDirectory: true)
         let file = try touch("picture.txt", in: received, "received")
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let item = store.add([file], received: true)[0]
         XCTAssertEqual(FilesShelfPanelController.receivedToTrash([item], receivedFolder: received), [file.standardizedFileURL].map { URL(fileURLWithPath: FilesPath.key($0.path)) })
         try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)

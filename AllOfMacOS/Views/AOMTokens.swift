@@ -853,9 +853,9 @@ extension AOMMainTab {
         // as a board of cards (Oracle 1.1.2-paste-cleanshot-uiux, killer §5.3).
         case .home, .insights, .clipboard: .board
         case .capture, .menuBar: .studio
-        case .audio, .focus, .tools: .instrument
+        case .audio, .tools: .instrument
         case .gestures, .folderRules, .textActions: .flow
-        case .snapping, .files: .form
+        case .snapping, .files, .focus: .form
         }
     }
 

@@ -115,7 +115,6 @@ public enum AOMMenuBarIcon {
 /// gave it under this name across launches (Stats' keep_menubar_positions).
 public enum AOMStatusItemName {
     public static let main = "com.kyw.allofmacos.status.main"
-    public static let focus = "com.kyw.allofmacos.status.focus"
     public static let microphone = "com.kyw.allofmacos.status.microphone"
-    public static let all = [main, focus, microphone]
+    public static let all = [main, microphone]
 }

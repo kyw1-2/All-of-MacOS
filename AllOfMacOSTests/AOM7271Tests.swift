@@ -120,26 +120,4 @@ final class AOM7271Tests: XCTestCase {
         XCTAssertEqual(result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines), "hi")
         XCTAssertLessThan(Date().timeIntervalSince(started), 3)
     }
-
-    // MARK: Gesture statistics
-
-    @MainActor
-    func testStatisticsMoveToTheFileOnlyWhenWritten() throws {
-        let suite = "AOM7271.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let old = GestureStatistics(defaults: defaults)
-        old.recordDetection("swipe")
-        old.flushPendingWrites()
-        XCTAssertNotNil(defaults.data(forKey: "AOMGestureStatistics.v2"))
-        // A file that cannot be written: the defaults entry stays.
-        _ = GestureStatistics(defaults: defaults, fileURL: URL(fileURLWithPath: "/dev/null/stats.json"))
-        XCTAssertNotNil(defaults.data(forKey: "AOMGestureStatistics.v2"), "kept when the write failed")
-        // A writable file: written, then dropped from defaults.
-        let file = temporary.appendingPathComponent("gesture-stats-v2.json")
-        let moved = GestureStatistics(defaults: defaults, fileURL: file)
-        XCTAssertEqual(moved.totalGestures, 1)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-        XCTAssertNil(defaults.data(forKey: "AOMGestureStatistics.v2"))
-    }
 }

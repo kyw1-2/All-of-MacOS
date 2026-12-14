@@ -50,21 +50,6 @@ enum AppAudioPreferences {
         return true
     }
 
-    /// 3.0.x stored app volume up to 200 % and boost strengths 1–3. Volume
-    /// above 100 % moves to Volume Overdrive once; Magic Boost is a switch.
-    static func migrateToSoundSourceModel(defaults: UserDefaults = .standard) {
-        guard !defaults.bool(forKey: "AOMAudioSoundSourceModelMigrated") else { return }
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix("AOMAudioGain_") {
-            guard let gain = (value as? NSNumber)?.floatValue, gain.isFinite, gain > 1 else { continue }
-            let bundleID = String(key.dropFirst("AOMAudioGain_".count))
-            defaults.set(1.0, forKey: key)
-            if defaults.object(forKey: "AOMAudioOverdrive_\(bundleID)") == nil {
-                defaults.set(Double(AudioVolumeOverdrive.clamp(gain)), forKey: "AOMAudioOverdrive_\(bundleID)")
-            }
-        }
-        defaults.set(true, forKey: "AOMAudioSoundSourceModelMigrated")
-    }
-
     static func toggleMute(bundleID: String, defaults: UserDefaults = .standard) -> Bool? {
         guard !bundleID.isEmpty else { return nil }
         let key = AOMDefaultsKey.audioMute(bundleID)

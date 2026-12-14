@@ -183,26 +183,6 @@ enum AirPlayDirectPolicy {
     }
 }
 
-/// One-time: the HAL safety fuse (not the user) switched HomePod effects off
-/// because of the bridge path's deadline faults. The direct path has no
-/// bridge, so those effects come back once; a user's own choice is kept.
-enum AirPlayDirectMigration {
-    static let doneKey = "AOMAudioAirPlayDirectMigrated"
-    static let safetyReasonKey = "AOMAudioAirPlaySafetyReason"
-    static let processingKey = "AOMAudioAirPlayProcessingEnabled"
-
-    /// True when it re-enabled HomePod effects.
-    @discardableResult
-    static func run(defaults: UserDefaults = .standard) -> Bool {
-        guard !defaults.bool(forKey: doneKey) else { return false }
-        defaults.set(true, forKey: doneKey)
-        guard defaults.object(forKey: safetyReasonKey) != nil else { return false }
-        defaults.removeObject(forKey: safetyReasonKey)
-        defaults.set(true, forKey: processingKey)
-        return true
-    }
-}
-
 /// A direct stream's counters as read once by the control path, and their
 /// diagnostics JSON (`captures.<pid>` in audio-health.json). Pure.
 /// 7.6 (Codex AUD-01): what a direct output gap looked like from the

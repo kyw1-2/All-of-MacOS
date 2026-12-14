@@ -363,13 +363,7 @@ final class ClipboardStore: ObservableObject {
         self.defaults = defaults ?? (isolated ? UserDefaults(suiteName: "AOMClipboard.\(token)")! : .standard)
         self.now = now
         self.lastChangeCount = self.pasteboard.changeCount
-        if let data = self.defaults.data(forKey: Self.settingsKey), var settings = try? JSONDecoder().decode(Settings.self, from: data) {
-            // 7.27: saved lists from before Passwords was a default get it once.
-            if let migrated = AOMPrivacyDefaults.migrate(settings.ignoredApps, migrationKey: "AOMClipboardPasswordsExcluded.727",
-                                                         defaults: self.defaults) {
-                settings.ignoredApps = migrated
-                if let data = try? JSONEncoder().encode(settings.bounded) { self.defaults.set(data, forKey: Self.settingsKey) }
-            }
+        if let data = self.defaults.data(forKey: Self.settingsKey), let settings = try? JSONDecoder().decode(Settings.self, from: data) {
             self.settings = settings.bounded
         } else { self.settings = Settings() }
         loadingTask = Task { [weak self] in await self?.loadFromDisk() }
@@ -1681,13 +1675,6 @@ final class ClipboardStore: ObservableObject {
             let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
             try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            // Older formats go only after the new index is safely written.
-            for legacyName in ["history-v2.encrypted", "history-v1.json"] {
-                let legacy = directory.appendingPathComponent(legacyName)
-                if FileManager.default.fileExists(atPath: legacy.path), !(try Self.isSymlink(legacy)) {
-                    try FileManager.default.removeItem(at: legacy)
-                }
-            }
             // Payloads no entry refers to any more.
             for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
                 try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
@@ -1766,22 +1753,17 @@ final class ClipboardStore: ObservableObject {
             return
         }
         let directory = directory
-        // 7.27: history-v3 (index + blobs) first, then the v2/v1 single files.
-        let v3URL = directory.appendingPathComponent(isolated ? "history-v3.json" : "history-v3.encrypted")
-        let v3Exists = FileManager.default.fileExists(atPath: v3URL.path)
-        let encryptedURL = directory.appendingPathComponent("history-v2.encrypted")
-        let encryptedExists = !isolated && FileManager.default.fileExists(atPath: encryptedURL.path)
-        let encryptedIndex = !isolated
+        // 7.27: history-v3, an index and its blobs (7.58: the v2/v1 single files are no longer read).
+        let file = directory.appendingPathComponent(isolated ? "history-v3.json" : "history-v3.encrypted")
+        let encrypted = !isolated
         let loaded: Result<(Document, [UUID: String]), Error> = await onQueue {
             do {
-                let file = v3Exists ? v3URL : encryptedExists ? encryptedURL : directory.appendingPathComponent("history-v1.json")
                 guard FileManager.default.fileExists(atPath: file.path) else { return .success((Document(entries: [], boards: []), [:])) }
                 guard !(try Self.isSymlink(directory)), !(try Self.isSymlink(file)) else { throw StoreError.invalidArchive }
                 let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
-                let decrypts = v3Exists ? encryptedIndex : encryptedExists
-                let plain = try decrypts ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
+                let plain = try encrypted ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
                 var document = try JSONDecoder().decode(Document.self, from: plain)
-                if v3Exists { try Self.restoreBlobs(&document, from: directory, encrypted: encryptedIndex) }
+                try Self.restoreBlobs(&document, from: directory, encrypted: encrypted)
                 guard document.version == 1, document.boards.count <= 100,
                       Set(document.entries.map(\.id)).count == document.entries.count,
                       Set(document.boards.map(\.id)).count == document.boards.count,
@@ -1950,7 +1932,7 @@ final class ClipboardStore: ObservableObject {
                 try Self.prepare(directory: directory)
                 let stamp = String(Int(Date().timeIntervalSince1970))
                 var movedAny = false
-                for name in ["history-v3.encrypted", "history-v3.json", "history-v2.encrypted", "history-v1.json"] {
+                for name in ["history-v3.encrypted", "history-v3.json"] {
                     let file = directory.appendingPathComponent(name)
                     guard FileManager.default.fileExists(atPath: file.path),
                           !(try Self.isSymlink(file)) else { continue }

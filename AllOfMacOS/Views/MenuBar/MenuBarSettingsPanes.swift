@@ -630,8 +630,6 @@ struct MenuBarAOMMenuPane: View {
                             AOMPanelCommandKey(title: AOMMenuBarPanel.shortTitle(command), symbol: command.symbol)
                                 .help(AOMMenuBarPanel.actionDescription(command))
                                 .accessibilityLabel(AOMMenuBarPanel.actionDescription(command))
-                        } else if id == AOMPanelPreviewPlan.focus {
-                            AOMPanelCommandKey(title: "Focus", symbol: "timer")
                         } else if id == AOMPanelPreviewPlan.awake {
                             AOMPanelCommandKey(title: "Awake 1 h", symbol: "cup.and.saucer")
                         }

@@ -34,26 +34,8 @@ final class AOM712Tests: XCTestCase {
     // MARK: NEW-1 — named shelves
 
     @MainActor
-    func testOldShelfBecomesOneDefaultShelfWithItsItemsTwice() throws {
-        let file = try touch("a.txt")
-        let legacy = folder.appendingPathComponent("shelf.json")
-        let item = FilesShelfItem(path: FilesPath.key(file.path), added: Date(timeIntervalSince1970: 1_700_000_000), received: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode([item]).write(to: legacy)
-
-        let first = FilesShelfStore(fileURL: legacy)
-        XCTAssertEqual(first.shelves.count, 1)
-        XCTAssertEqual(first.activeShelf.name, FilesShelfLibrary.defaultName)
-        XCTAssertEqual(first.items, [item], "id, order, path and received flag are kept")
-        let second = FilesShelfStore(fileURL: legacy)
-        XCTAssertEqual(second.shelves.count, 1, "opening again never makes a second Default Shelf")
-        XCTAssertEqual(second.items, [item])
-    }
-
-    @MainActor
     func testShelvesShareAFileAndAMoveUpdatesEveryShelf() throws {
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let file = try touch("견적.pdf")
         let a = store.activeID
         let b = store.createShelf(named: "발표 준비").id
@@ -77,7 +59,7 @@ final class AOM712Tests: XCTestCase {
 
     @MainActor
     func testFilesAddedLaterGoToTheShelfTheyWereDroppedOn() throws {
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let a = store.activeID
         _ = store.createShelf(named: "B")
         let file = try touch("late.png")
@@ -116,7 +98,7 @@ final class AOM712Tests: XCTestCase {
 
     @MainActor
     func testCopyCountsTheMissingFile() async throws {
-        let store = FilesShelfStore(fileURL: folder.appendingPathComponent("shelf.json"))
+        let store = FilesShelfStore(directory: folder)
         let controller = FilesShelfPanelController(store: store)
         let destination = folder.appendingPathComponent("Out", isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)

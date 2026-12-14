@@ -310,7 +310,6 @@ class PresetManager {
             "AOMSessionStart": "runtime state",
             "aom.audio.appliedOutputUID": "this Mac's audio devices", "aom.audio.lastLocalOutputUID": "this Mac's audio devices",
             "aom.audio.outputChangedAt": "runtime state", "aom.audio.previousOutputUID": "this Mac's audio devices",
-            "AOMAudioSoundSourceModelMigrated": "one-time migration flag",
             "AOMLastSeenVersion": "one-time hint", "AOMSpaceShortcutHintShown": "one-time hint", "AOMHasSeenTutorial": "one-time hint",
             "AOMGestureEvents": "usage statistics", "AOMGestureStatistics_fired": "usage statistics",
             "AOMGestureStatistics_total": "usage statistics", "AOMGestureStatistics.v2": "usage statistics",

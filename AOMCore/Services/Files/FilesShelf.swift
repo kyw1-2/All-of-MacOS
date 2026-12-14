@@ -69,7 +69,7 @@ public struct FilesShelfLibrary: Codable, Equatable {
 /// the person has switched to B meanwhile.
 @MainActor
 public final class FilesShelfStore: ObservableObject {
-    public static let shared = FilesShelfStore(fileURL: FilesStorage.shelfFile)
+    public static let shared = FilesShelfStore(directory: FilesStorage.directory)
 
     @Published public private(set) var library: FilesShelfLibrary
     /// The active shelf's items, newest first.
@@ -77,23 +77,20 @@ public final class FilesShelfStore: ObservableObject {
     /// 7.3: the shelf file couldn't be read — kept aside (the shelf starts
     /// empty) or, when it couldn't be moved, nothing is saved over it.
     @Published public private(set) var problem: FocusDataProblem?
-    /// The 7.11 file (one array); read once to make the Default Shelf.
-    public let legacyURL: URL
     public let fileURL: URL
     private let now: () -> Date
     private var blocksSaving = false
 
-    /// `fileURL` is the 7.11 shelf.json; shelves.json sits beside it.
-    public init(fileURL: URL, now: @escaping () -> Date = Date.init) {
-        self.legacyURL = fileURL
-        self.fileURL = fileURL.deletingLastPathComponent().appendingPathComponent("shelves.json")
+    /// The shelves live in `directory`/shelves.json (7.58: the 7.11
+    /// shelf.json is no longer read).
+    public init(directory: URL, now: @escaping () -> Date = Date.init) {
+        self.fileURL = directory.appendingPathComponent("shelves.json")
         self.now = now
-        let loaded = Self.loadLibrary(fileURL: self.fileURL, legacyURL: fileURL, now: now())
+        let loaded = Self.loadLibrary(fileURL: fileURL, now: now())
         self.library = loaded.library
         self.items = loaded.library.shelves.first { $0.id == loaded.library.activeID }?.items ?? []
         self.problem = loaded.problem
         self.blocksSaving = loaded.problem?.blocksSaving == true
-        if loaded.migrated { finishMigration() }
     }
 
     public var activeShelf: FilesShelfList { library.shelves.first { $0.id == library.activeID } ?? library.shelves[0] }
@@ -295,22 +292,15 @@ public final class FilesShelfStore: ObservableObject {
 
     // MARK: Files
 
-    /// The 7.11 format: one array of items.
-    public static func loadChecked(from url: URL) -> AOMCheckedFile.Loaded<[FilesShelfItem]> {
-        AOMCheckedFile.load(url, owner: "the Drop Shelf") { data in
-            try decoder.decode([FilesShelfItem].self, from: data)
-        }
-    }
-
     private static var decoder: JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
     }
 
-    /// shelves.json when it is there; else the 7.11 shelf.json becomes the
-    /// Default Shelf with its ids, order, paths and received flags.
-    static func loadLibrary(fileURL: URL, legacyURL: URL, now: Date) -> (library: FilesShelfLibrary, problem: FocusDataProblem?, migrated: Bool) {
+    /// shelves.json, or one empty Default Shelf (with the problem when the
+    /// file was there but couldn't be read).
+    static func loadLibrary(fileURL: URL, now: Date) -> (library: FilesShelfLibrary, problem: FocusDataProblem?) {
         let loaded = AOMCheckedFile.load(fileURL, owner: "the Drop Shelf") { data in
             let library = try decoder.decode(FilesShelfLibrary.self, from: data)
             guard !library.shelves.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
@@ -318,34 +308,10 @@ public final class FilesShelfStore: ObservableObject {
         }
         if var library = loaded.value {
             if !library.shelves.contains(where: { $0.id == library.activeID }) { library.activeID = library.shelves[0].id }
-            return (library, nil, false)
-        }
-        if case .missing = loaded {
-            let legacy = loadChecked(from: legacyURL)
-            let shelf = FilesShelfList(name: FilesShelfLibrary.defaultName, created: now, items: legacy.value ?? [])
-            return (FilesShelfLibrary(activeID: shelf.id, shelves: [shelf]), legacy.problem("Your Drop Shelf"), legacy.value != nil)
+            return (library, nil)
         }
         let shelf = FilesShelfList(name: FilesShelfLibrary.defaultName, created: now)
-        return (FilesShelfLibrary(activeID: shelf.id, shelves: [shelf]), loaded.problem("Your Drop Shelf"), false)
-    }
-
-    /// The new file is written and read back before the 7.11 file is set
-    /// aside, so an interrupted migration starts over and still makes one
-    /// Default Shelf.
-    private func finishMigration() {
-        guard !blocksSaving, let data = encoded() else { return }
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
-            let back = try Self.decoder.decode(FilesShelfLibrary.self, from: Data(contentsOf: fileURL))
-            guard back == library else { throw CocoaError(.fileReadCorruptFile) }
-            let aside = legacyURL.deletingLastPathComponent().appendingPathComponent("shelf.v1-migrated.json")
-            try? FileManager.default.removeItem(at: aside)
-            try FileManager.default.moveItem(at: legacyURL, to: aside)
-        } catch {
-            GestureLog.shared.logFromAnyThread("Files: shelf migration not finished: \(error.localizedDescription)", level: .error)
-            try? FileManager.default.removeItem(at: fileURL)
-        }
+        return (FilesShelfLibrary(activeID: shelf.id, shelves: [shelf]), loaded.problem("Your Drop Shelf"))
     }
 
     private func encoded() -> Data? {

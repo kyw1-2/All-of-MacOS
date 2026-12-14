@@ -167,7 +167,7 @@ enum AOMMenuBarStatus {
     /// posts its own changes).
     static func needsTimer(live: Live?, pinned: Pinned) -> Bool {
         switch live {
-        case .recording, .meeting, .focus: return true
+        case .recording, .meeting: return true
         default: return pinned.isStat || pinned == .volume || pinned == .battery || pinned == .shelf
         }
     }

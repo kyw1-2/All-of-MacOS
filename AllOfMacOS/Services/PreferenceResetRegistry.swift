@@ -80,7 +80,6 @@ enum PreferenceResetRegistry {
             ("AOMCaptureLastArea", "\(runtime) (the last capture area)"),
             ("AOMCaptureLastAreaDisplayID", "\(runtime) (the last capture area)"),
             (AudioDiagnostics.resetRequestKey, "a one-off request, not a preference"),
-            ("AOMAudioSoundSourceModelMigrated", "\(once) (removing it would run a migration again)"),
             ("AOMLastSeenVersion", once), ("AOMSpaceShortcutHintShown", once),
             ("AOMHasSeenTutorial", "\(once) (Settings › Data › Onboarding Tour shows it again)"),
             ("AOMBackupPath", backupStore), ("AOMBackupsEnabled", backupStore), ("AOMMaxBackups", backupStore),

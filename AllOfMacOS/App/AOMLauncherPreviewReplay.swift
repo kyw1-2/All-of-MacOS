@@ -115,7 +115,7 @@ final class AOMLauncherPreviewReplay {
         }
         guard remaining > 0 else { inactive["stage"] = "stayed-active"; return }
         if remaining % 30 == 0, let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first {
-            if #available(macOS 14.0, *) { NSApp.yieldActivation(to: finder) }
+            NSApp.yieldActivation(to: finder)
             finder.activate()
             NSApp.deactivate()
         }

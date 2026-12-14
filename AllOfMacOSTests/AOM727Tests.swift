@@ -45,10 +45,6 @@ final class AOM727Tests: XCTestCase {
     func testPasswordsAppIsExcludedByDefault() {
         XCTAssertTrue(AOMPrivacyDefaults.passwordManagerBundleIDs.contains("com.apple.Passwords"))
         XCTAssertTrue(ClipboardStore.Settings().excludes("com.apple.passwords"))
-        let defaults = UserDefaults(suiteName: "aom727-\(UUID().uuidString)")!
-        let migrated = AOMPrivacyDefaults.migrate(["com.bitwarden.desktop"], migrationKey: "k", defaults: defaults)
-        XCTAssertEqual(migrated?.contains("com.apple.Passwords"), true)
-        XCTAssertNil(AOMPrivacyDefaults.migrate(["x"], migrationKey: "k", defaults: defaults), "once only")
     }
 
     // MARK: Share links

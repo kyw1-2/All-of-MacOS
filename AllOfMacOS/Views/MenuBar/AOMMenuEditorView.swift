@@ -521,8 +521,6 @@ struct AOMMenuEditorView: View {
                             .accessibilityLabel("Select \(command.title)")
                             .accessibilityAddTraits(id == panelSelection ? .isSelected : [])
                             .help(command.title)
-                        } else if id == AOMPanelPreviewPlan.focus {
-                            previewCell("Focus", symbol: "timer")
                         } else if id == AOMPanelPreviewPlan.awake {
                             previewCell("Awake 1 h", symbol: "cup.and.saucer")
                         }
@@ -636,7 +634,6 @@ struct AOMMenuEditorView: View {
 /// as the floating panel. No UI, commands, permission requests or side effects.
 @MainActor
 struct AOMPanelPreviewPlan {
-    static let focus = "start.focus"
     static let awake = "start.awake"
     let columns: Int
     let ids: [String]
@@ -644,7 +641,7 @@ struct AOMPanelPreviewPlan {
 
     init(ids: [String], columns: Int, running: Bool) {
         self.columns = AOMMenuBarCraftPanel.quickColumns(columns)
-        let starts = running ? [] : [Self.focus, Self.awake]
+        let starts = running ? [] : [Self.awake]
         self.ids = starts + ids.filter { $0 != "qa.dropShelf" }
         visibleCount = AOMMenuBarCraftPanel.quickShown(count: self.ids.count, columns: self.columns, expanded: false).shown
     }

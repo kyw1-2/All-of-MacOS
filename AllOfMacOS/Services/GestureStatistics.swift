@@ -268,51 +268,15 @@ class GestureStatistics: ObservableObject {
 
     private func load() {
         guard let defaults else { return }
-        // The file first; an older version's defaults entry once, then removed.
-        let fromFile = fileURL.flatMap { try? Data(contentsOf: $0) }
-        let stored = fromFile ?? defaults.data(forKey: snapshotKey)
-        let migrates = fromFile == nil && fileURL != nil && stored != nil
-        defer {
-            if migrates, let fileURL, let data = try? JSONEncoder().encode(currentSnapshot) {
-                // 7.27.1: written here, at load (nothing is queued yet), and the
-                // defaults entry dropped only once the file is written. 7.27.0
-                // queued the write and removed the entry straight away, so a
-                // failed write lost the statistics.
-                if (try? AOMAtomicFileStore.write(data, to: fileURL)) != nil {
-                    defaults.removeObject(forKey: snapshotKey)
-                }
-            }
-        }
-        if let data = stored,
-           let saved = try? JSONDecoder().decode(Snapshot.self, from: data) {
-            totalGestures = saved.total
-            totalFired = saved.fired
-            sessionStart = saved.start
-            replaceEvents(saved.recentEvents)
-            summary = saved.summary
-            // v2 snapshots counted both the detection and fire events in totalCount.
-            // Keep both raw event types; correct the persisted aggregate exactly once.
-            if saved.detectionOnlyCounts != true {
-                for key in Array(summary.keys) {
-                    guard var entry = summary[key] else { continue }
-                    entry.totalCount = max(0, entry.totalCount - entry.firedCount)
-                    summary[key] = entry
-                }
-                scheduleSave()
-            }
-            return
-        }
-        // Keep the original archive untouched during migration. The new schema
-        // retains all-time aggregates without rewriting an ever-growing log.
-        if let data = defaults.data(forKey: "AOMGestureEvents"),
-           let saved = try? JSONDecoder().decode([GestureEvent].self, from: data) {
-            for event in saved { aggregate(event) }
-            replaceEvents(saved)
-        }
-        totalGestures = defaults.integer(forKey: "AOMGestureStatistics_total")
-        totalFired = defaults.integer(forKey: "AOMGestureStatistics_fired")
-        let ts = defaults.double(forKey: "AOMSessionStart")
-        sessionStart = ts > 0 ? Date(timeIntervalSince1970: ts) : Date()
+        // The app keeps its snapshot in a file; tests without one use defaults.
+        // 7.58: the pre-file and pre-v2 statistics are no longer read.
+        let stored = fileURL.map { try? Data(contentsOf: $0) } ?? defaults.data(forKey: snapshotKey)
+        guard let data = stored, let saved = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        totalGestures = saved.total
+        totalFired = saved.fired
+        sessionStart = saved.start
+        replaceEvents(saved.recentEvents)
+        summary = saved.summary
     }
 }
 
