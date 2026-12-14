@@ -66,10 +66,7 @@ final class ZipExtractModel: ObservableObject {
         if picked.contains(entry.id) { picked.remove(entry.id) } else { picked.insert(entry.id) }
     }
 
-    func pickShown(_ on: Bool) {
-        let ids = shown.filter { $0.unsupported == nil }.map(\.id)
-        if on { picked.formUnion(ids) } else { picked.subtract(ids) }
-    }
+    func pickShown() { picked.formUnion(shown.filter { $0.unsupported == nil }.map(\.id)) }
 
     func chooseFolderAndExtract() {
         let panel = AOMFilePicker.open(files: false, folders: true, directory: archive.deletingLastPathComponent(), createsFolders: true,
@@ -192,10 +189,13 @@ struct ZipExtractView: View {
                         detail: model.loading || model.problem != nil ? nil : summary,
                         help: "Pick the files you need and extract only those. The eye, or Space on a row, looks inside a file first.",
                         showsStatus: model.extracting || model.result != nil) {
+            // 7.65.1 (7.65 review): enabled while the archive is read, so
+            // the cursor the window opens with isn't lost to a disabled field.
             AOMToolbarSearchField(text: $model.query, prompt: "Search names and folders", focusRequest: $focusSearch)
-                .disabled(model.loading || model.problem != nil)
-            Button("Pick Shown") { model.pickShown(true) }.disabled(model.shown.isEmpty)
-            Button("Clear") { model.pickShown(false) }.disabled(model.picked.isEmpty)
+                .disabled(model.problem != nil)
+            Button("Pick Shown") { model.pickShown() }.disabled(model.shown.isEmpty)
+            // Every pick, the ones a search hides too: the count says how many.
+            Button("Clear") { model.picked = [] }.disabled(model.picked.isEmpty)
             Spacer(minLength: AOMSpace.x2)
             Toggle("Keep Folders", isOn: $model.keepFolders)
                 .help("Keep the archive's folders, or put every file in one folder")
@@ -236,6 +236,7 @@ struct ZipExtractView: View {
                 }
             }
         }
+        .focusedSceneValue(\.pageFind, AOMPageFind { focusSearch = true })
         .onDisappear { model.close() }
     }
 
@@ -291,7 +292,10 @@ struct ZipExtractView: View {
     }
 
     private var pickedLine: String {
-        model.picked.isEmpty ? "Pick files to extract"
-            : "\(model.pickedEntries.count) picked · \(model.pickedSize.map(SystemStatus.size) ?? "too large to add up")"
+        guard !model.picked.isEmpty else { return "Pick files to extract" }
+        let shown = Set(model.shown.map(\.id))
+        let hidden = model.pickedEntries.filter { !shown.contains($0.id) }.count
+        return "\(model.pickedEntries.count) picked\(hidden > 0 ? ", \(hidden) hidden by the search" : "") · "
+            + (model.pickedSize.map(SystemStatus.size) ?? "too large to add up")
     }
 }
