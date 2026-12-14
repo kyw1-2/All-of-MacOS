@@ -354,12 +354,18 @@ public enum AOMArchive {
             guard archive_write_set_options(writer, "zip:encryption=aes256") == AOM_ARCHIVE_OK,
                   archive_write_set_passphrase(writer, password) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         }
-        guard archive_write_open_filename(writer, destination.path) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        // 7.59 (line audit W03): written beside the destination and moved over
+        // it only when complete, so a failed or cancelled archive leaves a file
+        // of that name as it was (it used to be truncated, then deleted).
+        let partial = destination.deletingLastPathComponent()
+            .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString.prefix(8)).partial")
+        guard archive_write_open_filename(writer, partial.path) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         // 7.29.2: a protected archive is the owner's alone (ZIP keeps the
         // names readable; umask made it 0644). Set while it's still empty.
-        if password != nil { chmod(destination.path, 0o600) }
+        if password != nil { chmod(partial.path, 0o600) }
         var completed = false
-        defer { if !completed { try? FileManager.default.removeItem(at: destination) } }
+        defer { if !completed { try? FileManager.default.removeItem(at: partial) } }
+        let skipped: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
         for item in items {
             let base = item.deletingLastPathComponent()
             var files: [URL] = [item]
@@ -372,7 +378,7 @@ public enum AOMArchive {
                 let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
                 if values?.isSymbolicLink == true { continue }
                 // An archive saved inside a folder it packs would read itself while it grows.
-                if file.standardizedFileURL.path == destination.standardizedFileURL.path { continue }
+                if skipped.contains(file.standardizedFileURL.path) { continue }
                 guard let relative = relativePath(of: file, under: base) else { continue }
                 guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
                 defer { archive_entry_free(entry) }
@@ -396,6 +402,7 @@ public enum AOMArchive {
             }
         }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        guard rename(partial.path, destination.path) == 0 else { throw Failure.write(String(cString: strerror(errno))) }
         completed = true
     }
 }

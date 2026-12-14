@@ -370,23 +370,37 @@ enum ExtendedActions {
     static func pasteString(_ text: String, pasteboard: NSPasteboard = .general, press: @escaping () -> Bool = { SyntheticInput.key(9, flags: .maskCommand) },
                             restoreDelay: TimeInterval = 0.4, _ completion: @escaping (Bool) -> Void) {
         guard !text.isEmpty, text.utf8.count <= 1_048_576 else { completion(text.isEmpty); return }
-        let snapshot = PasteboardSnapshot.capture(pasteboard)
+        // 7.59 (line audit W06): a paste that starts while another one's
+        // temporary text is still there restores the clipboard from before
+        // the first, not that temporary text.
+        let board = ObjectIdentifier(pasteboard)
+        let snapshot = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
+            ?? PasteboardSnapshot.capture(pasteboard)
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-        guard pasteboard.writeObjects([item]) else { snapshot.restore(to: pasteboard); completion(false); return }
+        guard pasteboard.writeObjects([item]) else {
+            snapshot.restore(to: pasteboard); transientOriginal = nil; completion(false); return
+        }
         let ours = pasteboard.changeCount
+        transientOriginal = (board, ours, snapshot)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             guard pasteboard.changeCount == ours else { completion(false); return }
             let ok = press()
             DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
                 // Leave the clipboard alone if something else wrote to it meanwhile.
-                if pasteboard.changeCount == ours { snapshot.restore(to: pasteboard) }
+                if pasteboard.changeCount == ours {
+                    snapshot.restore(to: pasteboard)
+                    transientOriginal = nil
+                }
                 completion(ok)
             }
         }
     }
+
+    /// The clipboard before the paste whose temporary text is on it now.
+    private static var transientOriginal: (board: ObjectIdentifier, change: Int, snapshot: PasteboardSnapshot)?
 
     // MARK: - System
 

@@ -674,6 +674,9 @@ final class CaptureHistory: ObservableObject {
     /// before the process exits. applicationWillTerminate runs on the main thread, so the wait is short.
     static func drainPendingWritesForQuit() { captureHistoryIOQueue.sync {} }
 
+    /// Runs `work` after every index and image write queued so far.
+    static func afterPendingWrites(_ work: @escaping @Sendable () -> Void) { captureHistoryIOQueue.async(execute: work) }
+
     private func persistIndex() {
         if manifestUnreadable { retryUnreadableIndex(); return }
         guard !manifestWritesBlocked else { return }

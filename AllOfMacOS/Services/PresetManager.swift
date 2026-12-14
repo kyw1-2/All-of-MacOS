@@ -365,12 +365,15 @@ class PresetManager {
         do {
             try data.write(to: backupURL, options: .atomic)
             presetLog.info("Backup saved to \(backupURL.path, privacy: .private)")
-            saved = backupURL
             // Each backup keeps the settings of its own moment, so restoring
             // an older backup restores older settings too. (The single
             // settings_backup.plist below is rewritten by every save.)
-            saveUserDefaultsBackup(from: defaults, toFile: settingsURL(forBackup: backupURL))
-            pruneOldBackups(in: directory, protecting: protecting)
+            // 7.59 (line audit W04/W13): only a complete backup counts and may
+            // push older ones out; a preset without its settings may not.
+            if saveUserDefaultsBackup(from: defaults, toFile: settingsURL(forBackup: backupURL)) {
+                saved = backupURL
+                pruneOldBackups(in: directory, protecting: protecting)
+            }
         } catch {
             presetLog.error("Failed to save backup: \(error.localizedDescription, privacy: .public)")
         }

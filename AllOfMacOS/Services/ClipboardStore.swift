@@ -1637,7 +1637,11 @@ final class ClipboardStore: ObservableObject {
 
     /// Writes the index and its payload blobs. Pure file work, so the debounced save runs it on
     /// `queue` and the quit path runs it at once (see `flushForQuit`).
-    nonisolated private static func writeIndex(_ document: Document, directory: URL, encrypt: Bool) -> Bool {
+    /// `retained`: blobs an Undo Delete can still bring back (7.59, line
+    /// audit W04). Deleted items keep only a reference to their payload, so
+    /// sweeping those blobs made Undo restore an empty marker.
+    nonisolated private static func writeIndex(_ document: Document, directory: URL, encrypt: Bool,
+                                               retaining retained: Set<String> = []) -> Bool {
         do {
             try Self.prepare(directory: directory)
             let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
@@ -1681,7 +1685,8 @@ final class ClipboardStore: ObservableObject {
             let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
             try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            // Payloads no entry refers to any more.
+            // Payloads no entry, and no undoable deletion, refers to any more.
+            referenced.formUnion(retained)
             for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
                 try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
             }
@@ -1695,7 +1700,9 @@ final class ClipboardStore: ObservableObject {
         let document = Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
-        let success = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt) }
+        let retained = Set(deletionHistory.lazy.flatMap(\.entries).flatMap(\.items).flatMap(\.values)
+            .compactMap { ClipboardBlobVault.parse($0)?.name })
+        let success = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained) }
         if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return }
         releaseWrittenPayloads()
     }

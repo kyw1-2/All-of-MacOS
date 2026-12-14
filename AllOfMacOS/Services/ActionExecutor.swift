@@ -372,12 +372,21 @@ class ActionExecutor {
 
         // Destructive actions ask first unless the step explicitly opts out.
         if action.actionType.isDestructive, action.parameters.requiresConfirmation != false {
+            // 7.59 (line audit W05): Force Quit with no app named means the app
+            // in front when it was asked; the question itself can bring AOM
+            // forward, so the answer must not pick whatever is in front then.
+            var asked = action
+            if action.actionType == .forceQuitApplication, asked.parameters.applicationName?.isEmpty != false {
+                guard let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { completion(false); return }
+                asked.parameters.applicationName = front
+            }
+            let pinned = asked
             ActionConfirmation.confirm(action.actionType) { confirmed in
                 guard confirmed else {
                     GestureLog.shared.logFromAnyThread("\(action.actionType.rawValue) cancelled", level: .action)
                     completion(false); return
                 }
-                var approved = action
+                var approved = pinned
                 approved.parameters.requiresConfirmation = false
                 executeAction(approved, windowTarget: windowTarget, fromTrackpad: fromTrackpad, underPointer: underPointer,
                               isCancelled: isCancelled, completion: completion)

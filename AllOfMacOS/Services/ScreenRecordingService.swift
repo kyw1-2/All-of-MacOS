@@ -426,7 +426,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
         let result = CaptureResult(image: thumb, globalRect: rect, scale: scale, kind: .videoRecording, windowTitle: "Screen Recording")
         let entry = CaptureHistory.shared.add(result, url: presentation)
-        RecordingRecovery.remove(url)
+        // 7.59 (line audit W09): the take leaves the recovery list only after
+        // the history index that now lists it has been written.
+        CaptureHistory.afterPendingWrites { Task { @MainActor in RecordingRecovery.remove(url) } }
         CaptureCoordinator.shared.showRecordingOverlay(for: entry)
         let outcome = Self.stopOutcome(interruption: interruption, warnings: warnings, file: presentation.lastPathComponent)
         if wantsGIF {
@@ -886,7 +888,15 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         alert.addButton(withTitle: "Recover"); alert.addButton(withTitle: "Later"); alert.addButton(withTitle: "Discard")
         let response = alert.runModal()
         if response == .alertThirdButtonReturn {
-            for url in recordings { try? FileManager.default.removeItem(at: url); RecordingRecovery.remove(url) }
+            // 7.59 (line audit W09): the list holds paths, not file identities,
+            // so Discard moves what is there now to the Trash, never deletes it.
+            for url in recordings {
+                do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) } catch {
+                    RecordingEventLog.record("discard-failed", file: url, detail: error.localizedDescription)
+                    continue
+                }
+                RecordingRecovery.remove(url)
+            }
         } else if response == .alertFirstButtonReturn {
             Task {
                 for url in recordings {
