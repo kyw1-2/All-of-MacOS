@@ -415,6 +415,31 @@ final class AudioEventLog {
         lock.unlock()
         record(.countersReset, source: "diagnostics")
     }
+
+    /// 7.65.1 (halving report §5 #4, "developer only"): the one read of the
+    /// log left after the audio trouble tools went. The rings are drained now
+    /// (no poller runs), then the last `capacity` events and the counters
+    /// since the last reset go to `Diagnostics/audio-events-<time>.json`
+    /// (0600) in Application Support.
+    func save(to directory: URL = AOMSupportDirectory.resolve("Diagnostics", preview: PresetManager.previewDirectory),
+              now: Date = Date()) throws -> URL {
+        poll()
+        let snapshot = snapshot()
+        let report: [String: Any] = [
+            "saved": Event.timeString(now),
+            "countersSince": Event.timeString(snapshot.resetAt),
+            "counters": snapshot.sinceReset,
+            "lostRecords": snapshot.lost,
+            "events": snapshot.events.map(\.json),
+        ]
+        let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let url = directory.appendingPathComponent("audio-events-\(AOMFormatters.date("yyyyMMdd-HHmmss").string(from: now)).json")
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        return url
+    }
 }
 
 /// 7.1: what the rest of the Mac was doing when an IO cycle missed its

@@ -642,6 +642,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func testHUD() {
         GestureHUD.shared.show(title: "Three Finger Swipe Up", detail: "Mission Control")
     }
+    @objc private func saveAudioEventLog() {
+        do {
+            NSWorkspace.shared.activateFileViewerSelecting([try AudioEventLog.shared.save()])
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
     // MARK: - Menu Bar
 
     private var combinedObserver: NSObjectProtocol?
@@ -833,7 +840,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clipboardTools.submenu = clipboardMenu
         moreMenu.addItem(clipboardTools)
         if #available(macOS 14.2, *) {
-            moreMenu.addItem(entry("App Audio Mixer…", "slider.horizontal.3", #selector(showAudioMixer)))
+            let mixer = entry("App Audio Mixer…", "slider.horizontal.3", #selector(showAudioMixer))
+            mixer.keyEquivalentModifierMask = []
+            moreMenu.addItem(mixer)
+            // 7.65.1 (halving report §5 #4): the audio diagnostics stay for
+            // the developer only, as ⌥'s alternate of the mixer — a snapshot
+            // of the audio event log, shown in Finder.
+            let audioLog = entry("Save Audio Event Log", "waveform", #selector(saveAudioEventLog))
+            audioLog.keyEquivalentModifierMask = [.option]
+            audioLog.isAlternate = true
+            moreMenu.addItem(audioLog)
         }
         let productivityTools = NSMenuItem(title: "Productivity Tools", action: nil, keyEquivalent: "")
         productivityTools.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
