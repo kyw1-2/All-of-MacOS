@@ -28,6 +28,19 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.63.0
+        Item(version: "7.63.0", symbol: "plus.magnifyingglass", title: "Smart Zoom Follows Typing",
+             detail: "Suggest Smart Zooms zooms in where you typed and scrolled, not only where you clicked. A recording keeps when and where, never the keys.",
+             module: .capture, note: "New"),
+        Item(version: "7.63.0", symbol: "phone.down", title: "Meeting Notes Stop With the Call",
+             detail: "A meeting recording stops two minutes after the call app lets go of the microphone. An in-person meeting records until you stop it.",
+             module: .capture, note: "New"),
+        Item(version: "7.63.0", symbol: "arrow.triangle.branch", title: "Link Rules by the App a Link Came From",
+             detail: "A link rule can take only the links opened from one app, so Slack's links can open in your work browser.",
+             note: "New"),
+        Item(version: "7.63.0", symbol: "arrow.uturn.backward", title: "Undo, Numbers and Links Where You Work",
+             detail: "Undo a menu bar icon move, type a snap zone in percent, read text from the last area again, and see a file's links in Files.",
+             note: "Improved"),
         // 7.62.0
         Item(version: "7.62.0", symbol: "wifi.exclamationmark", title: "Connection Errors Say Why",
              detail: "Remote files and share uploads name the cause when a connection fails: offline, server not found, refused, the clock off, a refused key.",
