@@ -830,7 +830,7 @@ struct AOMHomeView: View {
             } menu: {
                 if !needsSetup && !storeStatus.value.recording {
                     AOMFeatureMenus.menuItems(AOMFeatureMenus.capture())
-                    Button("Record Screen") { recording.toggleRecording() }
+                    Button("Record Screen") { recording.promptAndStartRecording() }
                 }
                 tileMenu(.capture)
             }

@@ -108,7 +108,7 @@ enum CaptureMenu {
             let entry = action(command.title(isRecording: recording, desktopIconsVisible: iconsVisible),
                                command.symbol,
                                shortcut: command.shortcutAction.flatMap { shortcuts.shortcut(for: $0) }) {
-                perform(command)
+                perform(command, recording: recording)
             }
             if command == .captureHistory { entry.isEnabled = !CaptureHistory.shared.entries.isEmpty }
             if command == .capturePreviousArea { entry.isEnabled = CaptureSettings.lastArea != nil }
@@ -172,13 +172,14 @@ enum CaptureMenu {
     static func quickItems() -> [NSMenuItem] {
         let shortcuts = CaptureShortcuts.shared
         let recording = ScreenRecordingService.shared
+        let wasRecording = recording.isRecording
         var items: [NSMenuItem] = []
         for command in [CaptureMenuCommand.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordScreen] {
-            items.append(action(command.title(isRecording: recording.isRecording,
+            items.append(action(command.title(isRecording: wasRecording,
                                               desktopIconsVisible: CaptureCoordinator.shared.desktopIconsVisible),
                                 command.symbol,
                                 shortcut: command.shortcutAction.flatMap { shortcuts.shortcut(for: $0) }) {
-                perform(command)
+                perform(command, recording: wasRecording)
             })
         }
         if recording.isRecording {
@@ -188,7 +189,11 @@ enum CaptureMenu {
         return items
     }
 
-    private static func perform(_ command: CaptureMenuCommand) {
+    /// `recording`: whether a recording ran when the menu opened, so the item
+    /// does what it said (7.61, line audit W11): a "Stop Recording" clicked
+    /// after the recording ended starts no new one, and a "Record Screen"
+    /// doesn't stop one begun meanwhile.
+    private static func perform(_ command: CaptureMenuCommand, recording: Bool = false) {
         let coordinator = CaptureCoordinator.shared
         switch command {
         case .allInOne: coordinator.captureAllInOne()
@@ -199,7 +204,9 @@ enum CaptureMenu {
         case .scrollingCapture: coordinator.captureScrolling()
         case .selfTimer: coordinator.captureWithSelfTimer()
         case .captureText: coordinator.captureText()
-        case .recordScreen: ScreenRecordingService.shared.toggleRecording()
+        case .recordScreen:
+            let service = ScreenRecordingService.shared
+            if recording { Task { _ = try? await service.stopRecording() } } else { service.promptAndStartRecording() }
         case .toggleDesktopIcons: coordinator.toggleDesktopIcons()
         case .open: AnnotationEditorController.shared.chooseImageOrProject()
         case .openFromClipboard: AnnotationEditorController.shared.openFromClipboard()
