@@ -1254,15 +1254,22 @@ struct AOMHomeView: View {
         let byInput = Dictionary(grouping: triggers, by: \.input.displayName)
         // 7.36 (Codex Workspace P2): runs of one automation in a row are
         // one line with a count, so read further back than the list shows.
-        for (offset, event) in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed().enumerated() {
+        // 7.62 (Ghidra report N15/U14): a run's line is known by its automation
+        // and time, not its place in the log, so a new run doesn't re-identify
+        // every line below it (the list flickered).
+        var seen: [String: Int] = [:]
+        for event in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed() {
             let attribution = WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
+            let base = "\(attribution.groupKey).\(event.timestamp.timeIntervalSince1970)"
+            let repeats = seen[base, default: 0]
+            seen[base] = repeats + 1
             let trigger = attribution.trigger
             // 7.40.2: an automation deleted since keeps the name it ran under,
             // or says it was deleted, instead of only its input ("Ran ⌘K").
             let title = WorkspaceRunAttribution.title(event, trigger: trigger)
             var menu: [(String, () -> Void)] = []
             if let trigger { menu.append(("Open in Automation", { open(trigger) })) }
-            events.append(WorkspaceActivity(id: "run.\(offset).\(event.timestamp.timeIntervalSince1970)", module: .automation,
+            events.append(WorkspaceActivity(id: repeats == 0 ? base : "\(base).\(repeats)", module: .automation,
                                             title: title, date: event.timestamp,
                                             open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
                                             menu: menu, groupKey: attribution.groupKey))
@@ -1345,8 +1352,11 @@ struct WorkspaceSnapshot {
     let chips: [(AOMPermission, AOMPermissionStatus)]
     let attention: [WorkspaceAttention]
     let suggestions: [WorkspaceAttention]
-    let recent: [WorkspaceActivity]
     let lastRun: Date?
+    private let home: AOMHomeView
+    /// 7.62 (Ghidra report V12): built when a Recent Activity card is drawn,
+    /// not on every redraw of Home (All Tools and most layouts show none).
+    @MainActor var recent: [WorkspaceActivity] { home.recentEvents() }
     private let statuses: [AOMPermission: AOMPermissionStatus]
 
     @MainActor
@@ -1374,7 +1384,7 @@ struct WorkspaceSnapshot {
         let notices = home.attentionItems(hero: state, setup: showsSetup)
         attention = notices.filter { $0.kind == .fixNow }
         suggestions = notices.filter { $0.kind == .suggestion }
-        recent = home.recentEvents()
+        self.home = home
         lastRun = home.lastActionDateForAutomation
     }
 
