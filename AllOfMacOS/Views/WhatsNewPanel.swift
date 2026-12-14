@@ -27,8 +27,19 @@ enum WhatsNew {
 
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
-    /// last ten releases (from 7.55); Full Release Notes has the rest.
+    /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.65.0
+        Item(version: "7.65.0", symbol: "rectangle.split.2x1", title: "One Compare Window",
+             detail: "Files, folders and PDFs compare in one window with a switch at the top. Two PDFs chosen as files turn it to PDFs.",
+             module: .files, note: "Changed"),
+        Item(version: "7.65.0", symbol: "questionmark.circle", title: "One Place to Find Everything",
+             detail: "The Setup Guide is a scope of Workspace's tool list, beside All Tools and the groups. The ? in the sidebar opens it there."),
+        Item(version: "7.65.0", symbol: "photo.stack", title: "Recent Captures Live in the Gallery",
+             detail: "The shelf along the top edge is gone; Capture's gallery holds recent captures. Meeting recording and BetterTouchTool preset import are gone too.",
+             module: .capture, note: "Changed"),
+        Item(version: "7.65.0", symbol: "textformat.size", title: "Calmer, More Consistent Windows",
+             detail: "Every window uses one type scale and one kind of section card, and no words are smaller than 11 pt. Extract from ZIP looks like the other tools."),
         // 7.64.0
         Item(version: "7.64.0", symbol: "plus.magnifyingglass", title: "A Magnifier Lens for Presenting",
              detail: "Magnifier Lens shows the screen under the pointer twice as large, in a circle that follows it. It is as big as the spotlight; Esc ends it.",
