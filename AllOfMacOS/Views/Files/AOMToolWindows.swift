@@ -12,14 +12,17 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
 
     /// Opens `content` in a window keyed by `key` (a file path, or a new id
     /// for one more window of the kind).
+    /// `bridgesToolbar`: the content's `.toolbar` items (a page's search and
+    /// buttons) go into the window's toolbar.
     func show<Content: View>(_ key: String, title: String, size: NSSize, minSize: NSSize, autosave: String,
-                             @ViewBuilder content: () -> Content) {
+                             bridgesToolbar: Bool = false, @ViewBuilder content: () -> Content) {
         if let window = windows[key] {
             AOMOverlayActivation.activateForOverlay()
             window.makeKeyAndOrderFront(nil)
             return
         }
         let hosting = NSHostingController(rootView: content().background(AOMColor.canvas))
+        if bridgesToolbar { hosting.sceneBridgingOptions = [.toolbars] }
         let window = NSWindow(contentViewController: hosting)
         window.title = title
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -50,6 +53,8 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
     }
 
     func close(_ key: String) { windows[key]?.close() }
+
+    func isKey(_ key: String) -> Bool { windows[key]?.isKeyWindow == true }
 
     /// Brings the window forward when it is open.
     func focus(_ key: String) -> Bool {
