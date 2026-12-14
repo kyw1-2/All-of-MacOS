@@ -83,35 +83,38 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
 }
 
 /// 7.56 (audit, 2026-12-14): the user's scroll-bar choice. AOM keeps thin
-/// overlay scrollers that hide when idle — in its windows, panels and strips
-/// — unless System Settings › Appearance › Show scroll bars is "Always":
-/// then every scroll view keeps the system's scrollers, as Apple's apps do.
-/// 7.54 forced the overlay style even then, so that choice did nothing.
+/// overlay scrollers that hide when idle in its windows and panels — unless
+/// System Settings › Appearance › Show scroll bars is "Always": then lists and
+/// canvases keep the system's scrollers, as Apple's apps do. 7.54 forced the
+/// overlay style even then, so that choice did nothing. A horizontal strip
+/// (toolbar, chips, thumbnails) shows none either way: a bar would cover half
+/// a 28 pt row, and the strip fades at its ends instead.
 public enum AOMScrollBars {
     /// `AppleShowScrollBars` in the global domain: "Always", "WhenScrolling",
     /// or "Automatic" (also when unset).
     public static func alwaysShown(_ setting: String?) -> Bool { setting == "Always" }
     public static var alwaysShown: Bool { alwaysShown(UserDefaults.standard.string(forKey: "AppleShowScrollBars")) }
 
-    /// Overlay scrollers, hidden when idle, or none at all (`hide`); with
-    /// "Always", the system's own style, left alone.
+    /// Overlay scrollers, hidden when idle; with "Always", the system's own
+    /// style, left alone. A strip (`hide`) has none at all either way.
     @MainActor public static func apply(to scroll: NSScrollView, hide: Bool = false, alwaysShown: Bool = alwaysShown) {
+        if hide {
+            if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
+            if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+        }
         guard !alwaysShown else {
             if scroll.scrollerStyle != NSScroller.preferredScrollerStyle { scroll.scrollerStyle = NSScroller.preferredScrollerStyle }
             return
         }
         if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
         if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
-        guard hide else { return }
-        if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
-        if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
     }
 }
 
 extension ScrollIndicatorVisibility {
-    /// A strip or list that shows no indicator — unless the user chose to
-    /// always see scroll bars (`AOMScrollBars`). In place of `.never`, which
-    /// overrides even that choice.
+    /// A list that shows no indicator — unless the user chose to always see
+    /// scroll bars (`AOMScrollBars`). In place of `.never`, which overrides
+    /// even that choice; a horizontal strip keeps `.never`.
     public static var aomQuiet: ScrollIndicatorVisibility { AOMScrollBars.alwaysShown ? .automatic : .never }
 }
 

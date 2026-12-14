@@ -156,8 +156,10 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   display, measures its room down from the icon (a hidden menu bar too), closes when displays change, and highlights
   its icon while open. HUDs and panels open on the pointer's display (`NSScreen.underPointer` / `.containing(_:)`),
   never on `NSScreen.main`, which is the key window's. Scroll bars follow System Settings: with "Show scroll bars:
-  Always" every list keeps its bar (`AOMScrollBars`, `.scrollIndicators(.aomQuiet)` instead of `.never`); otherwise
-  thin overlay bars as before. A scroll chrome styles only the scroll view it sits in.
+  Always" lists and canvases keep their bars (`AOMScrollBars`, `.scrollIndicators(.aomQuiet)` instead of `.never`);
+  otherwise thin overlay bars as before. A horizontal strip (toolbar, chips, thumbnails, the Clipboard shelf) keeps
+  `.never` either way: a bar would cover half its row, and it fades at its ends. A scroll chrome styles only the
+  scroll view it sits in.
 - since 7.55 (`AOM755Tests`): a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
   0.16 s fade in, opacity only (0.08 s under Reduce Motion), out as 7.56 says — except where a fade would be
   captured (the recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content

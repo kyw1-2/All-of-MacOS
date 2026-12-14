@@ -105,7 +105,7 @@ struct AOMFeatureDirectory: View {
                     scopeButton("All Tools", value: nil)
                     ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.rawValue, value: item) }
                 }
-            }.scrollIndicators(.aomQuiet)
+            }.scrollIndicators(.never)
             let results = AOMFeatureSearch.results(query: query, group: group)
             let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }

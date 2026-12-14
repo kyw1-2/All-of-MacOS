@@ -49,7 +49,7 @@ extension AnnotationEditorView {
                 .background(AOMColor.track, in: Capsule())
                 .padding(.vertical, AOMSpace.x0_5)
                 .background(NativeScrollChrome(.hidden))
-            }.scrollIndicators(.aomQuiet)
+            }.scrollIndicators(.never)
             // When the window is too narrow for every tool, the strip fades at
             // its ends so the hidden tools read as "scroll for more".
             .mask {
@@ -230,7 +230,7 @@ extension AnnotationEditorView {
             .padding(.horizontal, AOMSpace.x4)
             .frame(height: AOMSize.rowStandard)
             .background(NativeScrollChrome(.hidden))
-        }.scrollIndicators(.aomQuiet)
+        }.scrollIndicators(.never)
         .background(.bar)
     }
 
@@ -788,7 +788,7 @@ extension AnnotationEditorView {
                 .disabled(cropRect == nil || (cropRect?.width ?? 0) < 1 || (cropRect?.height ?? 0) < 1)
         }.font(AOMFont.body).padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(NativeScrollChrome(.hidden))
-        }.scrollIndicators(.aomQuiet)
+        }.scrollIndicators(.never)
         .background(.bar)
     }
 

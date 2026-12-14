@@ -31,7 +31,7 @@ struct MenuBarStripView: View {
                         }
                     }
                     .frame(minWidth: geometry.size.width, maxHeight: .infinity, alignment: .trailing)
-                }.scrollIndicators(.aomQuiet)
+                }.scrollIndicators(.never)
             }
             Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 18)
             barButton(controller.includeAlways ? "eye.fill" : "eye", help: controller.includeAlways ? "Hide Always Hidden icons" : "Show Always Hidden icons too") {

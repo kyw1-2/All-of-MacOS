@@ -129,7 +129,7 @@ struct DrawingPatternComposer: View {
                         }.buttonStyle(.plain)
                     }
                 }.padding(2)
-            }.scrollIndicators(.aomQuiet).frame(height: 106)
+            }.scrollIndicators(.never).frame(height: 106)
             HStack {
                 Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
                     .font(AOMFont.section)

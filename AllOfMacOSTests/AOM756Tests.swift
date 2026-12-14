@@ -77,9 +77,14 @@ final class AOM756Tests: XCTestCase {
         let always = NSScrollView()
         always.hasVerticalScroller = true
         always.scrollerStyle = .overlay
-        AOMScrollBars.apply(to: always, hide: true, alwaysShown: true)
+        AOMScrollBars.apply(to: always, alwaysShown: true)
         XCTAssertEqual(always.scrollerStyle, NSScroller.preferredScrollerStyle, "the system's style, not a forced overlay")
-        XCTAssertTrue(always.hasVerticalScroller, "\"Always\" keeps the scroller, strips included")
+        XCTAssertTrue(always.hasVerticalScroller, "\"Always\" keeps a list's scroller")
+
+        let strip = NSScrollView()
+        strip.hasHorizontalScroller = true
+        AOMScrollBars.apply(to: strip, hide: true, alwaysShown: true)
+        XCTAssertFalse(strip.hasHorizontalScroller, "a strip has no room for a bar, Always or not")
     }
 
     func testTheChromeStylesItsOwnScrollViewOnly() {
@@ -102,7 +107,7 @@ final class AOM756Tests: XCTestCase {
         // Beside the scroll views, inside none: 7.55 styled the first one it found.
         root.addSubview(NativeScrollChrome.ScrollChromeView(mode: .hidden))
         settle(0.1)
-        XCTAssertEqual(inner.hasVerticalScroller, AOMScrollBars.alwaysShown, "its own scroll view")
+        XCTAssertFalse(inner.hasVerticalScroller, "its own scroll view")
         for other in [outer, neighbour] {
             XCTAssertTrue(other.hasVerticalScroller, "not the one around it, nor a neighbour")
             XCTAssertEqual(other.scrollerStyle, .legacy)
