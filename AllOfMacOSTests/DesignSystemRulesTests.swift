@@ -74,15 +74,12 @@ final class DesignSystemRulesTests: XCTestCase {
         // 7.46: the sidebar's mark is the tool's symbol in its hue, with no tile.
         XCTAssertTrue(try read("MainShell.swift").contains("AOMToolGlyph(tab, active:"))
         for (path, text) in try viewSources() {
-            for retired in ["aomLineBand(", "aomLineColumn(", "AOMStation(", "AOMLineRail("] {
+            for retired in ["aomLineBand(", "aomLineColumn(", "AOMStation(", "AOMLineRail(", "AOMDisplayPlate"] {
                 XCTAssertFalse(text.contains(retired), "\(path): \(retired)")
             }
         }
         let components = try read("AOMComponents.swift")
         XCTAssertTrue(components.contains("headline(font: AOMFont.pageTitle)"), "tool pages start at Title 2")
-        let plate = try read("AOMLineWorld.swift").components(separatedBy: "struct AOMDisplayPlate")[1]
-        XCTAssertTrue(plate.contains(".aomCard(padding: 0)"))
-        XCTAssertFalse(plate.contains(".environment(\\.colorScheme, .dark)"))
         XCTAssertTrue(try read("AudioWorkspaceView.swift").contains("AudioMasterLine(service: service, devicesShown: $devicesShown)"))
         XCTAssertTrue(try read("HomeDashboardView.swift").contains("AOMLauncherField()"))
     }

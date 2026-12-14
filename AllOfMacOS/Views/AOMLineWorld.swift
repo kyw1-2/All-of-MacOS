@@ -182,32 +182,5 @@ struct AOMLauncherField: View {
     }
 }
 
-// MARK: - Instrument pages: the display plate
-
-/// 7.34 (Braun's display, Audio Hijack's meters): an instrument page opens
-/// on a dark plate that reads its live state at a glance. The plate keeps
-/// its dark ground in both appearances, like the display of a device.
-struct AOMDisplayPlate<Content: View>: View {
-    /// One line (a master strip) instead of stacked figures.
-    var compact = false
-    let content: Content
-
-    init(compact: Bool = false, @ViewBuilder content: () -> Content) {
-        self.compact = compact
-        self.content = content()
-    }
-
-    var body: some View {
-        // 7.39: a card surface in both appearances (the black plate read as a
-        // foreign object on the light canvas).
-        HStack(alignment: compact ? .center : .bottom, spacing: AOMSpace.x5) { content }
-            .padding(.horizontal, compact ? AOMSpace.x4 : AOMSpace.x5)
-            .padding(.vertical, compact ? AOMSpace.x2 + AOMSpace.x0_5 : AOMSpace.x4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .aomCard(padding: 0)
-            .accessibilityElement(children: .contain)
-    }
-}
-
 // MARK: - Automation: a row as a flow
 

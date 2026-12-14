@@ -1257,13 +1257,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         liveStatusTimer = timer
     }
 
-    /// Pure: the text after AOM's icon — the combined weather. (Expiring
-    /// clipboard items are drawn into the icon itself since 7.33.)
-    nonisolated static func statusTitle(weather: String?) -> String {
-        guard let weather, !weather.isEmpty else { return "" }
-        return " " + weather
-    }
-
     /// Re-reads the count every 5 minutes while any item can expire.
     @MainActor private func scheduleExpiryRefresh(hasExpiring: Bool) {
         guard hasExpiring else { expiryTimer?.invalidate(); expiryTimer = nil; return }

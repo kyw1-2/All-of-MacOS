@@ -24,16 +24,6 @@ struct DisplayWorkspaceScreen: Identifiable {
         }
     }
 
-    /// Only the order of the cards changes. Keep their numbers and SwiftUI
-    /// identities fixed, including an unsaved brightness edit on another card.
-    static func showingFirst(_ id: CGDirectDisplayID?, in screens: [Self]) -> [Self] {
-        guard let id, let index = screens.firstIndex(where: { $0.id == id }), index != 0 else { return screens }
-        var result = screens
-        let first = result.remove(at: index)
-        result.insert(first, at: 0)
-        return result
-    }
-
     private var valid: Bool {
         bounds.width > 0 && bounds.height > 0 && !bounds.isInfinite &&
             [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite)

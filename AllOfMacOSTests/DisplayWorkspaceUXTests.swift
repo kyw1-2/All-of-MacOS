@@ -66,17 +66,6 @@ final class DisplayWorkspaceUXTests: XCTestCase {
         XCTAssertNotNil(DisplayWorkspaceScreen.layout([main, external], in: size))
     }
 
-    func testSelectingOneOfTwoIdenticalNamesDoesNotRenumberOrChangeTheMainDisplay() {
-        let a = display(1, CGRect(x: 0, y: 0, width: 100, height: 100), main: true)
-        let b = display(2, CGRect(x: 100, y: 0, width: 100, height: 100))
-        let shown = DisplayWorkspaceScreen.showingFirst(2, in: [a, b])
-        XCTAssertEqual(DisplayWorkspaceScreen.summary(shown), "2 active, extended desktop")
-        XCTAssertEqual(shown.map(\.id), [2, 1])
-        XCTAssertEqual(shown.map(\.title), ["2. Studio Display", "1. Studio Display"])
-        XCTAssertEqual(shown.filter(\.isMain).map(\.id), [1])
-        XCTAssertEqual(DisplayWorkspaceScreen.showingFirst(99, in: [a, b]).map(\.id), [1, 2])
-    }
-
     func testAnEqualNumberOnANewBrightnessPathIsNotTheSameSetting() throws {
         let a = DisplayBrightnessReading(path: .combined, level: 65)
         let b = DisplayBrightnessReading(path: .software, level: 65)
