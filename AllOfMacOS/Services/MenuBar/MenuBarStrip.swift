@@ -11,34 +11,10 @@ import SwiftUI
 /// front. It reuses the Menu Bar Shelf's inventory and its one-match press,
 /// shows app icons and item names (no Screen Recording), and moves nothing.
 enum MenuBarStripPolicy {
-    struct Placed: Equatable {
-        let item: AOMMenuShelfItem
-        /// Behind the notch, off the screen, or without a position.
-        let hidden: Bool
-    }
-
     /// A display in Accessibility coordinates (top-left origin, y down) and its notch.
     struct Display: Equatable {
         let frame: CGRect
         var notch: CGRect?
-    }
-
-    /// Pure: hidden items first (right to left, as they sit), then the
-    /// rest right to left; items without a position count as hidden.
-    static func arrange(_ items: [AOMMenuShelfItem], displays: [Display]) -> [Placed] {
-        let placed = items.map { item -> Placed in
-            guard let frame = item.frame, frame.width > 0 else { return Placed(item: item, hidden: true) }
-            let center = CGPoint(x: frame.midX, y: frame.midY)
-            guard let display = displays.first(where: { $0.frame.contains(center) }) else { return Placed(item: item, hidden: true) }
-            // A sliver isn't shrunk to nothing before the notch test.
-            let probe = frame.width > 6 ? frame.insetBy(dx: 2, dy: 0) : frame
-            if let notch = display.notch, notch.intersects(probe) { return Placed(item: item, hidden: true) }
-            return Placed(item: item, hidden: !display.frame.contains(frame))
-        }
-        return placed.sorted { a, b in
-            if a.hidden != b.hidden { return a.hidden }
-            return (a.item.frame?.minX ?? -.infinity) > (b.item.frame?.minX ?? -.infinity)
-        }
     }
 
     /// Pure: AOM's own Hider dividers aren't something to open (Gemini 7.6 idea).

@@ -314,17 +314,7 @@ final class AOM76Tests: XCTestCase {
         XCTAssertFalse(MenuBarHider.canUseAlways(alwaysMinX: nil, dividerMinX: 200, toggleMinX: 300))
     }
 
-    func testM08HiddenItemsComeFirstRightToLeft() {
-        let display = MenuBarStripPolicy.Display(frame: CGRect(x: 0, y: 0, width: 1512, height: 982), notch: CGRect(x: 660, y: 0, width: 190, height: 32))
-        func at(_ x: CGFloat?, _ title: String) -> AOMMenuShelfItem {
-            var item = AOMMenuShelfItem(pid: 1, ownerBundleID: title, ownerName: title, title: title, axIdentifier: "", ordinal: 0)
-            item.frame = x.map { CGRect(x: $0, y: 2, width: 24, height: 22) }
-            return item
-        }
-        let placed = MenuBarStripPolicy.arrange([at(1400, "clock"), at(700, "behind notch"), at(1000, "wifi"), at(-5000, "pushed off"), at(nil, "no frame")],
-                                                displays: [display])
-        XCTAssertEqual(placed.filter(\.hidden).map(\.item.title), ["behind notch", "pushed off", "no frame"])
-        XCTAssertEqual(placed.filter { !$0.hidden }.map(\.item.title), ["clock", "wifi"])
+    func testM08AccessibilityRectsAreFlipped() {
         XCTAssertEqual(MenuBarStripPolicy.axRect(CGRect(x: 0, y: 950, width: 100, height: 32), primaryHeight: 982), CGRect(x: 0, y: 0, width: 100, height: 32))
     }
 
