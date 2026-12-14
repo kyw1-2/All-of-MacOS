@@ -174,7 +174,7 @@ struct ModernWindowSnappingView: View {
         .aomToast(toast)
         .aomPageFocusedSceneValue(\.pageSnapUndo, snapUndoCommand)
         .sheet(item: $zoneEdit) { target in
-            CustomSnapZonesEditor(preset: target.preset, profile: target.profile, displayID: target.id)
+            CustomSnapZonesEditor(preset: target.preset, profile: target.profile)
                 .environmentObject(appState)
         }
         .sheet(isPresented: $showingProfiles) { SnapProfilesEditor().environmentObject(appState) }

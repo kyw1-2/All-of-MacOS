@@ -60,13 +60,13 @@ struct CustomSnapZonesEditor: View {
     @State private var showsPreview: Bool
     @State private var lastSet: String = "Custom"
     @State private var previousZones: [CustomSnapZone]?
+    /// 7.61 (line audit W20): Save found another preset active, or the layout gone.
+    @State private var saveRefused = false
     let profileID: UUID?
     let profileName: String
-    private let displayID: Int
     private let presetID: UUID
 
-    init(preset: Preset, profile: SnapLayoutProfile?, displayID: Int) {
-        self.displayID = displayID
+    init(preset: Preset, profile: SnapLayoutProfile?) {
         presetID = preset.id
         let zones = profile?.zones ?? preset.customSnapZones
         _lastSet = State(initialValue: CustomSnapZone.Collection.allCases.first {
@@ -84,9 +84,11 @@ struct CustomSnapZonesEditor: View {
         zones = collection.replacing(zones)
         selectedID = zones.first?.id; lastSet = collection.rawValue
     }
+    /// Read and written by the zone's ID, so a reorder or delete can't send an edit to another zone.
     private var selection: Binding<CustomSnapZone>? {
-        guard let id = selectedID, let index = zones.firstIndex(where: { $0.id == id }) else { return nil }
-        return Binding(get: { zones[index] }, set: { zones[index] = $0 })
+        guard let id = selectedID, let zone = zones.first(where: { $0.id == id }) else { return nil }
+        return Binding(get: { zones.first { $0.id == id } ?? zone },
+                       set: { new in zones.firstIndex { $0.id == id }.map { zones[$0] = new } })
     }
     private func newZone(_ layout: CustomSnapZone.Layout) {
         guard zones.count < SnapEditorMetrics.maximumZones else { return }
@@ -118,9 +120,9 @@ struct CustomSnapZonesEditor: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save Changes") {
-                    appState.updateSnapSettings(zones: zones, enabled: enabled, requiresOption: requiresOption,
-                        showsPreview: showsPreview, profileID: profileID)
-                    dismiss()
+                    saveRefused = !appState.updateSnapSettings(zones: zones, enabled: enabled, requiresOption: requiresOption,
+                        showsPreview: showsPreview, profileID: profileID, presetID: presetID)
+                    if !saveRefused { dismiss() }
                 }
                     .buttonStyle(AOMPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
                     .disabled(!zones.allSatisfy(\.isValid))
@@ -316,7 +318,9 @@ struct CustomSnapZonesEditor: View {
 
     /// The one line that says what Save does (it replaced four captions).
     @ViewBuilder private var footerNote: some View {
-        if enabled {
+        if saveRefused {
+            AOMEditorNote("Not saved: the active preset changed, or this layout was removed. Cancel and open the zones again.", tone: .warning)
+        } else if enabled {
             AOMEditorNote("\(zones.count) zones, \(zones.filter(\.isEnabled).count) on · Changes apply when you save.")
         } else {
             AOMEditorNote("Drag to Snap stays off after you save; the zones are kept.", tone: .warning)
@@ -556,7 +560,9 @@ struct WindowLayoutsEditor: View {
     @State private var name = ""
     /// D22: the layout whose restore plan is shown, and that plan.
     @State private var previewing: String?
-    @State private var plan: SavedWindowRestorePlan?
+    /// 7.61 (line audit W20): with the layout as it was then, so the plan's
+    /// window indexes read the list they were made from.
+    @State private var preview: (layout: SavedWindowLayout, plan: SavedWindowRestorePlan)?
     var body: some View {
         VStack(spacing: 0) {
             // Titled like the "Saved Windows" row that opens it.
@@ -574,13 +580,13 @@ struct WindowLayoutsEditor: View {
                         Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Button("Preview…") {
-                            plan = manager.restorePreview(name: layout.name)
+                            preview = manager.restorePreview(name: layout.name).map { (layout: layout, plan: $0) }
                             previewing = layout.name
                         }
                         .help("What Restore would move now, and what it would skip")
                         .popover(isPresented: Binding(get: { previewing == layout.name },
                                                       set: { if !$0 { previewing = nil } }), arrowEdge: .bottom) {
-                            restorePreview(layout)
+                            restorePreview()
                         }
                         Button("Restore") { manager.restoreLayout(name: layout.name) { _ in } }
                         Button("Remove") { manager.removeLayout(layout.id) }
@@ -603,9 +609,11 @@ struct WindowLayoutsEditor: View {
     /// The plan: each saved window that would move (and to which display),
     /// then each one that would be skipped and why — current state on the
     /// left of the arrow, the saved target on the right.
-    private func restorePreview(_ layout: SavedWindowLayout) -> some View {
+    private func restorePreview() -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if let plan {
+            if let preview {
+                let layout = preview.layout
+                let plan = preview.plan
                 Text("Restore “\(layout.name)”").font(AOMFont.headline)
                 Text("\(plan.moves.count) of \(layout.windows.count) windows move · \(plan.skipped.count) skipped")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)

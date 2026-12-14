@@ -290,10 +290,15 @@ class AppState: ObservableObject {
         currentPreset.snappingEnabled = enabled
         save()
     }
-    func updateSnapSettings(zones: [CustomSnapZone], enabled: Bool, requiresOption: Bool, showsPreview: Bool, profileID: UUID? = nil) {
-        guard zones.count <= 32, Set(zones.map(\.id)).count == zones.count, zones.allSatisfy(\.isValid) else { return }
+    /// False when nothing was saved: the zones are invalid, `presetID` isn't
+    /// the active preset (7.61, line audit W20) or the profile is gone.
+    @discardableResult
+    func updateSnapSettings(zones: [CustomSnapZone], enabled: Bool, requiresOption: Bool, showsPreview: Bool,
+                            profileID: UUID? = nil, presetID: UUID? = nil) -> Bool {
+        guard zones.count <= 32, Set(zones.map(\.id)).count == zones.count, zones.allSatisfy(\.isValid),
+              presetID == nil || presetID == currentPreset.id else { return false }
         if let profileID {
-            guard let index = currentPreset.snapProfiles.firstIndex(where: { $0.id == profileID }) else { return }
+            guard let index = currentPreset.snapProfiles.firstIndex(where: { $0.id == profileID }) else { return false }
             currentPreset.snapProfiles[index].zones = zones
             currentPreset.snapProfiles[index].requiresOption = requiresOption
             currentPreset.snapProfiles[index].showsPreview = showsPreview
@@ -304,6 +309,7 @@ class AppState: ObservableObject {
         }
         currentPreset.snappingEnabled = enabled
         save()
+        return true
     }
 
     @discardableResult
