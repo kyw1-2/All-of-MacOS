@@ -150,15 +150,23 @@ slider; then the pinned actions as round buttons over their names. A tool that n
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+- since 7.56 (`AOM756Tests`): a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
+  fades it as a utility window, so clicks and keys go back the moment it starts to go (7.55 faded it while it still
+  took them); clean-up waits for the fade and skips a window shown again. The menu bar panel opens on its icon's
+  display, measures its room down from the icon (a hidden menu bar too), closes when displays change, and highlights
+  its icon while open. HUDs and panels open on the pointer's display (`NSScreen.underPointer` / `.containing(_:)`),
+  never on `NSScreen.main`, which is the key window's. Scroll bars follow System Settings: with "Show scroll bars:
+  Always" every list keeps its bar (`AOMScrollBars`, `.scrollIndicators(.aomQuiet)` instead of `.never`); otherwise
+  thin overlay bars as before. A scroll chrome styles only the scroll view it sits in.
 - since 7.55 (`AOM755Tests`): a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
-  0.16 s fade in, 0.12 s out, opacity only (0.08 s under Reduce Motion) — except where a fade would be captured (the
-  recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content changes (Reduce
-  Motion jumps).
+  0.16 s fade in, opacity only (0.08 s under Reduce Motion), out as 7.56 says — except where a fade would be
+  captured (the recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content
+  changes (Reduce Motion jumps).
 - since 7.54 (`AOM754Tests`): no borderless window asks for the system shadow (since macOS 26 it is a 1 px line
   round the window's rectangle, square corners outside a rounded panel) — each calls `AOMHUDWindow.configure`, and
   floating surfaces draw their own rim; a
   scroll view that hides its scroller says `.never` (`.hidden` still shows the thick legacy bar with a mouse), and
-  the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`); a list sits in a rounded
+  the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`, unless Always); a list sits in a rounded
   well (`aomListWell`), never the square `.bordered` style.
 - since 7.40 (`AOM740Tests`): a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
   Record Screen is Capture's one filled button; the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and

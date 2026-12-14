@@ -758,9 +758,10 @@ struct AOMCraftKeycap: View {
 }
 
 /// 7.54: a floating panel's scroll view keeps a thin overlay scroller, shown
-/// while scrolling, even with "Show scroll bars: Always" or a mouse attached —
-/// the legacy bar drew a thick gutter beside the launcher's rows. Wraps the
-/// scroll view's content, so the chrome finds its scroll view from inside.
+/// while scrolling, with a mouse attached too (the legacy bar drew a thick
+/// gutter beside the launcher's rows). 7.56: "Show scroll bars: Always" keeps
+/// the bar (`AOMScrollBars`). Wraps the scroll view's content, so the chrome
+/// finds its scroll view from inside.
 struct AOMOverlayScrollers<Content: View>: View {
     @ViewBuilder var content: Content
 

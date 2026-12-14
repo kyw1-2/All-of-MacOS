@@ -28,6 +28,13 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.56.0
+        Item(version: "7.56.0", symbol: "cursorarrow.click", title: "Closing Panels Let Go at Once",
+             detail: "A panel on its way out no longer takes the click or key you meant for the window behind it.", note: "Fixed"),
+        Item(version: "7.56.0", symbol: "scroll", title: "Scroll Bars Follow Your Setting",
+             detail: "With Show scroll bars set to Always in System Settings, AOM's lists keep their scroll bars.", note: "Fixed"),
+        Item(version: "7.56.0", symbol: "menubar.rectangle", title: "The Panel Opens Under Its Icon",
+             detail: "On any display, or with the menu bar hidden, the menu bar panel opens under its icon and fits the screen.", note: "Fixed"),
         // 7.55.0
         Item(version: "7.55.0", symbol: "sparkles", title: "Panels Fade In and Out",
              detail: "The menu bar panel, What's New, the window switcher and other floating windows no longer pop or vanish.", note: "Changed"),
