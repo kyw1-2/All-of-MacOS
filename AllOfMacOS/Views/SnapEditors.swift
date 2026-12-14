@@ -421,6 +421,12 @@ private struct SnapZoneDetailEditor: View {
             if candidate.isValid { zone = candidate }
         })
     }
+    /// 7.63 (Ghidra report §2 #6, Moom's and Rectangle Pro's number fields):
+    /// the same value as a percentage to type, through the same validity check.
+    private func percent(_ key: WritableKeyPath<CustomSnapZone, Double>) -> Binding<Double> {
+        let value = preciseValue(key)
+        return Binding(get: { (value.wrappedValue * 1000).rounded() / 10 }, set: { value.wrappedValue = min(max($0, 0), 100) / 100 })
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
@@ -486,8 +492,10 @@ private struct SnapZoneDetailEditor: View {
                                 }
                             }()
                             Slider(value: preciseValue(key), in: 0...1, step: 0.01)
-                            Text("\(Int(zone[keyPath: key]*100))%")
-                                .monospacedDigit().frame(width: AOMRowControlMetrics.valueWidth)
+                            TextField(title, value: percent(key), format: .number.precision(.fractionLength(0...1)))
+                                .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
+                                .multilineTextAlignment(.trailing).frame(width: AOMRowControlMetrics.valueWidth)
+                            Text("%").foregroundStyle(AOMColor.textSecondary)
                         }
                     }
                 }.padding(.vertical, AOMSpace.x2)
