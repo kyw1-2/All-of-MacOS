@@ -170,36 +170,45 @@ struct PDFCompareView: View {
     @ObservedObject var model: PDFCompareModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: AOMSpace.x3) {
-                Toggle(isOn: $model.sync.linked) { Label("Link Pages", systemImage: "link") }
-                    .toggleStyle(.button)
-                    .keyboardShortcut("l", modifiers: .command)
-                    .help("Turn both sides to the same page number (⌘L)")
-                Button { model.swap() } label: { Label("Swap Sides", systemImage: "arrow.left.arrow.right") }
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
-                if let offset = model.sync.offsetLabel {
-                    Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        .help("Keep the page offset from when Link Pages was turned on")
-                }
-                if let (verdict, linked) = model.textVerdict, verdict != .noText {
-                    let pages = linked ? "the linked pages" : "the two pages on screen"
-                    Label(verdict == .same ? "Same text on \(pages)" : verdict == .differs ? "The text differs on \(pages)" : "No matching page on one side",
-                          systemImage: verdict == .same ? "equal.circle" : verdict == .differs ? "notequal.circle" : "doc.badge.ellipsis")
-                        .font(AOMFont.callout)
-                        .foregroundStyle(verdict == .same ? AOMColor.successText : verdict == .differs ? AOMColor.warningText : AOMColor.textSecondary)
-                }
-                Spacer()
-                Text("Read only: neither PDF is changed").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        AOMToolScaffold(focus: verdict?.title, detail: verdict?.detail,
+                        help: "Read only: neither PDF is changed. Link Pages (⌘L) turns both sides to the same page number.",
+                        helpTopic: "Compare PDFs", showsStatus: false) {
+            AOMSourceWell(role: "Left", url: model.pane(.left).url, symbol: "doc.richtext") { model.choose(.left) }
+                .frame(maxWidth: 280)
+            Button { model.swap() } label: { Image(systemName: "arrow.left.arrow.right") }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .help("Swap the two PDFs (⇧⌘S)")
+                .accessibilityLabel("Swap the two PDFs")
+            AOMSourceWell(role: "Right", url: model.pane(.right).url, symbol: "doc.richtext") { model.choose(.right) }
+                .frame(maxWidth: 280)
+            Spacer(minLength: AOMSpace.x2)
+            if let offset = model.sync.offsetLabel {
+                Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .help("Keep the page offset from when Link Pages was turned on")
             }
-            .padding(.horizontal, AOMSpace.x4)
-            .padding(.vertical, AOMSpace.x2)
-            Divider()
+            Toggle(isOn: $model.sync.linked) { Label("Link Pages", systemImage: "link") }
+                .toggleStyle(.button)
+                .keyboardShortcut("l", modifiers: .command)
+                .help("Turn both sides to the same page number (⌘L)")
+        } content: {
             HStack(spacing: 0) {
                 PDFComparePane(model: model, side: .left)
                 Divider()
                 PDFComparePane(model: model, side: .right)
             }
+            .aomCard(padding: 0)
+        }
+    }
+
+    /// The focal line: whether the two pages' text matches.
+    private var verdict: (title: String, detail: String)? {
+        guard let (verdict, linked) = model.textVerdict else { return nil }
+        let pages = linked ? "on the linked pages" : "on the two pages shown"
+        switch verdict {
+        case .same: return ("Same text", pages)
+        case .differs: return ("The text differs", pages)
+        case .noMatchingPage: return ("No matching page", "on one side")
+        case .noText: return nil
         }
     }
 }
@@ -213,12 +222,9 @@ private struct PDFComparePane: View {
     var body: some View {
         let pane = model.pane(side)
         VStack(spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "doc.richtext").foregroundStyle(AOMColor.textSecondary)
-                Text(pane.url?.lastPathComponent ?? (side == .left ? "Left" : "Right")).font(AOMFont.headline).lineLimit(1)
-                    .help(pane.url?.path ?? "")
-                Spacer()
-                if let count = model.sync.counts[side] {
+            if let count = model.sync.counts[side] {
+                HStack(spacing: AOMSpace.x2) {
+                    Spacer()
                     Button { model.step(side, by: -1) } label: { Image(systemName: "chevron.up") }
                         .buttonStyle(.borderless).disabled((model.sync.pages[side] ?? 0) == 0)
                         .accessibilityLabel("Previous page")
@@ -228,11 +234,10 @@ private struct PDFComparePane: View {
                         .buttonStyle(.borderless).disabled((model.sync.pages[side] ?? 0) >= count - 1)
                         .accessibilityLabel("Next page")
                 }
-                Button("Open…") { model.choose(side) }
+                .padding(.horizontal, AOMSpace.x3)
+                .padding(.vertical, AOMSpace.x2)
+                Divider()
             }
-            .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x2)
-            Divider()
             ZStack(alignment: .top) {
                 if let problem = pane.problem {
                     AOMNotice(.error, "Can't Read This PDF", detail: problem).padding(AOMSpace.x4)

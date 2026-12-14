@@ -269,7 +269,7 @@ struct FileCompareView: View {
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
                         focusLabel: model.content == .text ? model.text?.summary : nil, focusFont: AOMFont.focusNumber,
-                        help: "Text files are compared line by line, images pixel by pixel. Two PDFs open Compare PDFs.",
+                        help: "Text files are compared line by line, images pixel by pixel. Two PDFs compare page by page under PDFs.",
                         helpTopic: "Compare Files", showsStatus: model.busy || model.content != FileCompareModel.Content.none) {
             AOMSourceWell(role: "Left", url: model.left) { pick { model.left = $0 } }
                 .frame(maxWidth: 280)
@@ -309,7 +309,6 @@ struct FileCompareView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(minWidth: 760, minHeight: 480)
     }
 
     /// Before a result: what is missing, or that the comparison is running.
@@ -513,19 +512,5 @@ struct FileCompareView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         })
-    }
-}
-
-extension AOMFileToolsLauncher {
-    /// 7.29: the Compare Files window; with two files given it compares them at once.
-    static func compareFiles(_ urls: [URL] = []) {
-        let model = FileCompareModel()
-        model.left = urls.first
-        model.right = urls.count > 1 ? urls[1] : nil
-        AOMToolWindows.shared.show("filecompare:" + UUID().uuidString, title: "Compare Files", size: NSSize(width: 980, height: 640),
-                                   minSize: NSSize(width: 760, height: 480), autosave: "AOMFileCompareWindow") {
-            FileCompareView(model: model)
-        }
-        model.compareIfReady()
     }
 }

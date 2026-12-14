@@ -145,29 +145,27 @@ struct FolderCompareView: View {
     @ObservedObject var model: FolderCompareModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x2) {
-                Group {
-                    folderButton(model.left, title: "Left", isLeft: true)
-                    Button { model.swapSides() } label: { Image(systemName: "arrow.left.arrow.right") }
-                        .help("Swap the two folders")
-                        .disabled(model.left == nil && model.right == nil)
-                    folderButton(model.right, title: "Right", isLeft: false)
-                }
-                .disabled(model.comparing || model.copying)
-                Button(model.comparison == nil ? "Compare" : "Compare Again") { model.compare() }
-                    .disabled(model.left == nil || model.right == nil || model.comparing || model.copying)
+        AOMToolScaffold(help: "Files of the same size are compared byte by byte. Only what's missing is copied; nothing is replaced.",
+                        helpTopic: "Compare Folders", showsStatus: model.comparing) {
+            Group {
+                AOMSourceWell(role: "Left", url: model.left, symbol: "folder") { model.choose(true) }
+                    .frame(maxWidth: 280)
+                Button { model.swapSides() } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .help("Swap the two folders")
+                    .accessibilityLabel("Swap the two folders")
+                    .disabled(model.left == nil && model.right == nil)
+                AOMSourceWell(role: "Right", url: model.right, symbol: "folder") { model.choose(false) }
+                    .frame(maxWidth: 280)
             }
+            .disabled(model.comparing || model.copying)
+            Spacer(minLength: AOMSpace.x2)
+            Button(model.comparison == nil ? "Compare" : "Compare Again") { model.compare() }
+                .buttonStyle(AOMPrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.left == nil || model.right == nil || model.comparing || model.copying)
+        } content: {
             if let problem = model.problem {
                 AOMNotice(.error, "Can't Compare These", detail: problem)
-            }
-            if model.comparing {
-                HStack(spacing: AOMSpace.x2) {
-                    ProgressView().controlSize(.small)
-                    Text("Comparing \(model.progress)").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Stop") { model.cancel() }
-                }
             }
             if let comparison = model.comparison {
                 HStack(spacing: AOMSpace.x3) {
@@ -236,32 +234,19 @@ struct FolderCompareView: View {
                 }
                 footer(comparison)
             } else if !model.comparing {
-                VStack(spacing: AOMSpace.x3) {
-                    Image(systemName: "folder.badge.questionmark").font(.largeTitle.weight(.light)).foregroundStyle(AOMColor.textSecondary)
-                    Text("Pick two folders, such as a work folder and its copy on an external drive.").foregroundStyle(AOMColor.textSecondary)
-                    AOMFootnote("Only what's missing is copied; nothing is replaced", detail: "Files of the same size are compared byte by byte. Only what's missing is copied; nothing is replaced.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                AOMSectionCard("Differences", fillsHeight: true) {
+                    AOMEmptyState("Choose two folders", systemImage: "folder.badge.questionmark",
+                                  message: "Such as a work folder and its copy on an external drive.")
+                        .frame(maxWidth: .infinity, minHeight: 200)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        } status: {
+            ProgressView().controlSize(.small)
+            Text("Comparing \(model.progress)").lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button("Stop") { model.cancel() }
         }
-        .padding(AOMSpace.x4)
         .onDisappear { model.cancel() }
-    }
-
-    private func folderButton(_ url: URL?, title: String, isLeft: Bool) -> some View {
-        Button { model.choose(isLeft) } label: {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "folder")
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    Text(url.map { FolderRulesSafety.display($0) } ?? "Choose…").lineLimit(1).truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .help(url?.path ?? "Choose the \(title.lowercased()) folder")
     }
 
     private func footer(_ comparison: FolderCompare.Comparison) -> some View {

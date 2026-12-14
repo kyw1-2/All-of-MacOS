@@ -539,7 +539,7 @@ struct FilesToolsMenu: View {
                  (.pdfReorder, "Reorder Pages…"), (.imagesToPDF, "Images to PDF…"), (.pdfToImages, "PDF to Images…"),
                  (.pdfProtect, "Add PDF Password…"), (.pdfUnlock, "Remove PDF Password…"), (.pdfPageNumbers, "Add Page Numbers…"),
                  (.pdfCompare, "Compare Two PDFs…")]),
-        ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.folderCompare, "Compare Folders…"), (.fileCompare, "Compare Two Files…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
+        ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.fileCompare, "Compare…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
         ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.qrCode, "QR Code…")]),
         ("File Info", [(.batchRename, "Batch Rename…"), (.whatsUsing, "What's Using a File…"), (.fileHash, "File SHA-256…")])
     ]

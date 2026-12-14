@@ -3,8 +3,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 7.5: the windows the file tools open (ZIP contents, Compare PDFs,
-/// Compare Folders). Each is an ordinary window, so several can be open
+/// 7.5: the windows the file tools open (ZIP contents, Compare, Archives…). Each is an ordinary window, so several can be open
 /// beside the app; asking for one that is open brings it forward.
 @MainActor
 final class AOMToolWindows: NSObject, NSWindowDelegate {
@@ -103,27 +102,6 @@ enum AOMFileToolsLauncher {
         model.load()
     }
 
-    /// Compare PDFs: two PDFs side by side. With fewer than two given, the rest are asked for.
-    static func comparePDFs(_ urls: [URL] = []) {
-        var files = Array(urls.prefix(2))
-        if files.count < 2 {
-            guard let picked = pick(files.isEmpty ? "Choose two PDFs to read side by side (⌘-click the second)." : "Choose the PDF to compare with \(files[0].lastPathComponent).",
-                                    types: ["pdf"], multiple: files.isEmpty) else { return }
-            files += picked
-        }
-        showPDFComparison(files)
-    }
-
-    private static func showPDFComparison(_ files: [URL]) {
-        let model = PDFCompareModel()
-        if let first = files.first { model.open(first, side: .left) }
-        if files.count > 1 { model.open(files[1], side: .right) }
-        AOMToolWindows.shared.show("pdf:" + UUID().uuidString, title: "Compare PDFs", size: NSSize(width: 1180, height: 780),
-                                   minSize: NSSize(width: 760, height: 480), autosave: "AOMPDFCompareWindow") {
-            PDFCompareView(model: model)
-        }
-    }
-
     /// UI preview only: opens one tool on the files named.
     static func preview(_ value: String) {
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -141,7 +119,7 @@ enum AOMFileToolsLauncher {
                 TwoFactorView(vault: TwoFactorVault.previewSample())
             }
         case "pdfs": comparePDFs(urls)
-        case "pdf-empty": showPDFComparison([])
+        case "pdf-empty": comparePDFs()
         case "cheat-empty": GestureHUD.shared.showCheatSheet(triggers: [], bundleID: "com.apple.Safari")
         case "folders": compareFolders(urls)
         case "storageMap":
@@ -156,7 +134,6 @@ enum AOMFileToolsLauncher {
         }
     }
 
-    /// Compare Folders: what one folder has that the other doesn't.
     /// 7.23: the two-pane browser; one window, brought forward when open.
     static func dualPane() {
         AOMToolWindows.shared.show("dualpane", title: "Two-Pane Browser", size: NSSize(width: 980, height: 620),
@@ -186,16 +163,5 @@ enum AOMFileToolsLauncher {
                                    minSize: NSSize(width: 480, height: 480), autosave: "AOMHotspotSaverWindow") {
             HotspotSaverSheet(model: HotspotSaver.shared)
         }
-    }
-
-    static func compareFolders(_ urls: [URL] = []) {
-        let model = FolderCompareModel()
-        model.left = urls.first
-        model.right = urls.count > 1 ? urls[1] : nil
-        AOMToolWindows.shared.show("folders:" + UUID().uuidString, title: "Compare Folders", size: NSSize(width: 960, height: 640),
-                                   minSize: NSSize(width: 680, height: 420), autosave: "AOMFolderCompareWindow") {
-            FolderCompareView(model: model)
-        }
-        if model.left != nil, model.right != nil { model.compare() }
     }
 }

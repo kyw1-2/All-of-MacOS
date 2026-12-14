@@ -24,8 +24,7 @@ struct FilesToolDirectory: View {
     @ObservedObject var model: FileToolsModel
 
     private static let rows: [(tool: FileToolsModel.Tool, symbol: String, title: String, summary: String)] = [
-        (.folderCompare, "folder.badge.questionmark", "Compare Folders", "Show what differs between two folders"),
-        (.fileCompare, "doc.on.doc", "Compare Two Files", "Show the changes between two files"),
+        (.fileCompare, "rectangle.split.2x1", "Compare", "Two files, folders or PDFs side by side"),
         (.archives, "archivebox", "Archives", "Open and extract 7z, RAR, tar and protected ZIP"),
         (.convertMedia, "photo.on.rectangle", "Convert Media", "Change image and video formats with presets"),
         (.remoteFiles, "network", "Remote and Sync", "Reach files on other machines and keep them in step")
