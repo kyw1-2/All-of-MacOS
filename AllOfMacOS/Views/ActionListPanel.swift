@@ -157,7 +157,7 @@ struct ActionCardView: View {
             }
             return "Then \(p.children?.count ?? 0), Else \(p.elseChildren?.count ?? 0)"
         case .setVariable: return "\(action.parameters.variableName ?? "") = \(action.parameters.variableValue ?? "")"
-        case .customSnapWindow: return "\(Int((action.parameters.snapWidth ?? 0.5) * 100))% × \(Int((action.parameters.snapHeight ?? 1) * 100))%"
+        case .customSnapWindow: return "\(ActionSummary.whole((action.parameters.snapWidth ?? 0.5) * 100))% × \(ActionSummary.whole((action.parameters.snapHeight ?? 1) * 100))%"
         case .wait: return "\(action.parameters.waitMs ?? 250) ms"
         case .typeText: return "\(action.parameters.text?.count ?? 0) characters"
         case .runAppleScript, .runShellScript: return "\(action.parameters.scriptContent?.utf8.count ?? 0) bytes · timeout \(action.parameters.scriptTimeoutSeconds ?? 30) s"

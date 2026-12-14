@@ -78,23 +78,28 @@ enum ActionClipboard {
 
 /// One-line summary under an action's name in the sequence list (new actions).
 enum ActionSummary {
+    /// 7.61 (line audit W14): a stored number as the whole one Int() gave,
+    /// "—" for one past Int's range — Int(Double) stopped AOM on such a value
+    /// in an imported preset.
+    static func whole(_ value: Double) -> String { Int(exactly: value.rounded(.towardZero)).map(String.init) ?? "—" }
+
     static func detail(_ action: TriggerAction) -> String? {
         let p = action.parameters
         func short(_ text: String?) -> String? { text.flatMap { $0.isEmpty ? nil : String($0.prefix(40)) } }
         switch action.actionType {
         case .moveResizeWindow:
             let unit = (p.moveResizeUnit ?? "percent") == "percent" ? "%" : " px"
-            let size = [p.moveResizeWidth, p.moveResizeHeight].compactMap { $0 }.map { String(Int($0)) + unit }.joined(separator: " × ")
+            let size = [p.moveResizeWidth, p.moveResizeHeight].compactMap { $0 }.map { whole($0) + unit }.joined(separator: " × ")
             return "\(ActionParameterForm.anchorTitle(p.moveResizeAnchor ?? "topLeft"))\(size.isEmpty ? "" : " · " + size)"
         case .switchToDesktop, .moveWindowToDesktop: return "Desktop \(p.desktopNumber ?? 1)"
         case .customClick: return "button \((p.clickButton ?? 0) + 1) × \(p.clickCount ?? 1)"
-        case .scrollCustom: return "\(p.scrollDirection ?? "down") \(abs(p.scrollAmount ?? 3)) \(p.scrollUnit ?? "lines")"
-        case .moveMouseRelative: return "Δ \(Int(p.mouseDeltaX ?? 0)), \(Int(p.mouseDeltaY ?? 0))"
+        case .scrollCustom: return "\(p.scrollDirection ?? "down") \((p.scrollAmount ?? 3).magnitude) \(p.scrollUnit ?? "lines")"
+        case .moveMouseRelative: return "Δ \(whole(p.mouseDeltaX ?? 0)), \(whole(p.mouseDeltaY ?? 0))"
         case .pasteString, .copyTextToClipboard, .speakText: return p.text.map { "\($0.count) characters" }
         case .pressFunctionKey: return "F\(p.functionKeyNumber ?? 1)"
         case .modifierKeyDown, .modifierKeyUp: return p.modifierKey ?? "command"
         case .pressArrowKey: return "\(p.arrowDirection ?? "down") × \(p.keyRepeatCount ?? 1)"
-        case .setVolume, .setBrightness: return "\(Int(p.levelPercent ?? 0)) %"
+        case .setVolume, .setBrightness: return "\(whole(p.levelPercent ?? 0)) %"
         case .playSoundFile, .openFileOrFolder, .revealInFinder: return short(p.filePath)
         case .showNotification: return short(p.notificationTitle)
         case .runAppleShortcut: return short(p.shortcutName)
