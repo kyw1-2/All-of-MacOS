@@ -8,7 +8,7 @@ import SwiftUI
 enum PreviewScrollAnchor {
     static var current: UnitPoint? {
         let args = ProcessInfo.processInfo.arguments
-        guard PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-scroll-fraction"),
+        guard AOMUIPreview.isActive, let index = args.firstIndex(of: "--aom-preview-scroll-fraction"),
               args.indices.contains(index + 1), let fraction = Double(args[index + 1]),
               (0...1).contains(fraction) else { return AOMPreviewHooks.scrollAnchor }
         return UnitPoint(x: 0, y: fraction)

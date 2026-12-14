@@ -1571,3 +1571,24 @@ struct SettingsSheetHost: View {
         }
     }
 }
+
+extension SettingsCategory {
+    /// Settings panes borrow the hue of the tool they configure; the rest
+    /// take System Settings' conventions (graphite General, blue Privacy).
+    var identity: AOMIdentity {
+        switch self {
+        case .general: return .neutral("gearshape.fill")
+        case .menuBar: return AOMMainTab.menuBar.identity
+        case .windows: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
+        case .input: return .neutral("keyboard.fill")
+        case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)
+        case .clipboard: return AOMIdentity(symbol: "doc.on.clipboard.fill", color: AOMModule.clipboard.hue)
+        case .automation: return AOMIdentity(symbol: "hand.draw.fill", color: AOMModule.automation.hue)
+        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMColor.accent)
+        case .shortcuts: return AOMIdentity(symbol: "command", color: AOMModule.audio.hue)
+        case .permissions: return AOMIdentity(symbol: "hand.raised.fill", color: AOMModule.files.hue)
+        case .data: return AOMIdentity(symbol: "externaldrive.fill", color: AOMModule.folderRules.hue)
+        case .about: return .neutral("info")
+        }
+    }
+}

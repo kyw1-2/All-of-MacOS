@@ -554,64 +554,6 @@ struct AOMFloatingGlassModifier: ViewModifier {
     }
 }
 
-/// 7.0: the launcher panel. 7.8: drawn in the chosen launcher theme —
-/// a frosted blur of the desktop (or Liquid Glass) under the theme's tint at
-/// the chosen opacity, a 0.5 pt rim and a faint top light. Reduce
-/// Transparency and Increase Contrast get the theme's colour, opaque.
-struct AOMLauncherSurfaceModifier: ViewModifier {
-    let radius: CGFloat
-    var inWindow = false
-    @ObservedObject private var look = AOMLauncherAppearance.shared
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var hostScheme
-
-    init(radius: CGFloat, inWindow: Bool = false) {
-        self.radius = radius
-        self.inWindow = inWindow
-    }
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let solid = reduceTransparency || contrast == .increased
-        let theme = look.shown
-        let based = content
-            .background(theme.base(opacity: solid ? 1 : look.opacity), in: shape)
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(
-                    contrast == .increased ? Color(nsColor: .separatorColor)
-                        : AOMCraftColor.panelRim,
-                    lineWidth: contrast == .increased ? 1 : 0.5)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .top) {
-                // The light catching the top edge.
-                shape.strokeBorder(LinearGradient(colors: [AOMCraftColor.specularEdge, .clear],
-                                                  startPoint: .top, endPoint: .center), lineWidth: 0.75)
-                    .allowsHitTesting(false)
-                    .opacity(solid ? 0 : 1)
-            }
-            .environment(\.aomLauncherSelection, theme.selection)
-            .environment(\.aomLauncherOpaqueBase, theme.base(opacity: 1))
-            // A light or dark theme inside a window of the other appearance.
-            .environment(\.colorScheme, theme.colorScheme ?? hostScheme)
-        Group {
-            if solid {
-                based
-            } else if look.material == .glass, #available(macOS 26, *) {
-                based.glassEffect(.regular, in: shape)
-            } else {
-                // A HUD-strength blur: the wallpaper's colour comes through,
-                // its detail doesn't (Raycast's window).
-                based.background(VisualEffectBackground(material: .hudWindow, blendingMode: inWindow ? .withinWindow : .behindWindow,
-                                                        state: .active, cornerRadius: radius)
-                    .clipShape(shape))
-            }
-        }
-    }
-}
-
 private struct AOMLauncherSelectionKey: EnvironmentKey {
     static let defaultValue: Color = AOMCraftColor.selection
 }
@@ -709,10 +651,6 @@ extension View {
         modifier(AOMContentSurfaceModifier(radius: radius, padding: padding))
     }
 
-    func aomLauncherSurface(radius: CGFloat = AOMCraftRadius.launcherPanel, inWindow: Bool = false) -> some View {
-        modifier(AOMLauncherSurfaceModifier(radius: radius, inWindow: inWindow))
-    }
-
     func aomCalmHover(radius: CGFloat = AOMCraftRadius.row) -> some View {
         modifier(AOMCalmHoverModifier(radius: radius))
     }
@@ -752,6 +690,67 @@ struct AOMCraftKeycap: View {
                 RoundedRectangle(cornerRadius: AOMCraftRadius.keycap, style: .continuous)
                     .strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5)
             )
+    }
+}
+
+/// Configure only the enclosing scroll surface. Reapply when SwiftUI changes
+/// scroller visibility. Content, wheel events and momentum remain native, and
+/// "Show scroll bars: Always" keeps the system's scrollers (`AOMScrollBars`).
+/// 7.56 (audit, 2026-12-14): placed inside the scroll view's content, it
+/// styles that scroll view only. It also searched beside itself for any
+/// scroll view, and outside a scroll view it styled a neighbouring one.
+struct NativeScrollChrome: NSViewRepresentable {
+    enum Mode: Equatable { case hidden, overlay }
+    var mode: Mode
+    init(_ mode: Mode) { self.mode = mode }
+    func makeNSView(context: Context) -> ScrollChromeView { ScrollChromeView(mode: mode) }
+    func updateNSView(_ view: ScrollChromeView, context: Context) {
+        guard view.mode != mode else { return }
+        view.mode = mode
+        view.attach()
+    }
+
+    final class ScrollChromeView: NSView {
+        var mode: Mode
+        private weak var scrollView: NSScrollView?
+        private var observations: [NSKeyValueObservation] = []
+        private var applying = false
+        private var attachScheduled = false
+        init(mode: Mode) { self.mode = mode; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { return nil }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); attach() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
+        // Layout runs on every scroll frame of a lazy stack; only look for the
+        // scroll view until it has been found (it never changes afterwards).
+        override func layout() { super.layout(); if scrollView == nil { attach() } }
+        func attach() {
+            guard window != nil else { observations.removeAll(); scrollView = nil; return }
+            guard !attachScheduled else { return }
+            attachScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.attachScheduled = false
+                guard self.window != nil, let target = self.enclosingScrollView else { return }
+                if self.scrollView !== target {
+                    self.observations.removeAll()
+                    self.scrollView = target
+                    self.observations = [
+                        target.observe(\.hasHorizontalScroller, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } },
+                        target.observe(\.hasVerticalScroller, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } },
+                        target.observe(\.scrollerStyle, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } }
+                    ]
+                }
+                self.apply()
+            }
+        }
+        private func apply() {
+            guard !applying, let scrollView else { return }
+            applying = true
+            defer { applying = false }
+            if scrollView.borderType != .noBorder { scrollView.borderType = .noBorder }
+            AOMScrollBars.apply(to: scrollView, hide: mode == .hidden)
+        }
     }
 }
 

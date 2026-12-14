@@ -203,3 +203,67 @@ final class AOMLauncherAppearance: ObservableObject {
         AOMLauncherController.shared.applyAppearance()
     }
 }
+
+/// 7.0: the launcher panel. 7.8: drawn in the chosen launcher theme —
+/// a frosted blur of the desktop (or Liquid Glass) under the theme's tint at
+/// the chosen opacity, a 0.5 pt rim and a faint top light. Reduce
+/// Transparency and Increase Contrast get the theme's colour, opaque.
+struct AOMLauncherSurfaceModifier: ViewModifier {
+    let radius: CGFloat
+    var inWindow = false
+    @ObservedObject private var look = AOMLauncherAppearance.shared
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var hostScheme
+
+    init(radius: CGFloat, inWindow: Bool = false) {
+        self.radius = radius
+        self.inWindow = inWindow
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let solid = reduceTransparency || contrast == .increased
+        let theme = look.shown
+        let based = content
+            .background(theme.base(opacity: solid ? 1 : look.opacity), in: shape)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    contrast == .increased ? Color(nsColor: .separatorColor)
+                        : AOMCraftColor.panelRim,
+                    lineWidth: contrast == .increased ? 1 : 0.5)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .top) {
+                // The light catching the top edge.
+                shape.strokeBorder(LinearGradient(colors: [AOMCraftColor.specularEdge, .clear],
+                                                  startPoint: .top, endPoint: .center), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+                    .opacity(solid ? 0 : 1)
+            }
+            .environment(\.aomLauncherSelection, theme.selection)
+            .environment(\.aomLauncherOpaqueBase, theme.base(opacity: 1))
+            // A light or dark theme inside a window of the other appearance.
+            .environment(\.colorScheme, theme.colorScheme ?? hostScheme)
+        Group {
+            if solid {
+                based
+            } else if look.material == .glass, #available(macOS 26, *) {
+                based.glassEffect(.regular, in: shape)
+            } else {
+                // A HUD-strength blur: the wallpaper's colour comes through,
+                // its detail doesn't (Raycast's window).
+                based.background(VisualEffectBackground(material: .hudWindow, blendingMode: inWindow ? .withinWindow : .behindWindow,
+                                                        state: .active, cornerRadius: radius)
+                    .clipShape(shape))
+            }
+        }
+    }
+}
+
+extension View {
+    func aomLauncherSurface(radius: CGFloat = AOMCraftRadius.launcherPanel, inWindow: Bool = false) -> some View {
+        modifier(AOMLauncherSurfaceModifier(radius: radius, inWindow: inWindow))
+    }
+}

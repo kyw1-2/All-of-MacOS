@@ -142,7 +142,7 @@ struct AOMToolbarSearchField: NSViewRepresentable {
         /// routes to `focusRequest`; the hidden key monitor that took ⌘F
         /// on four pages while the menu said otherwise is gone.
         private func startListening() {
-            if PresetManager.isUIPreview {
+            if AOMUIPreview.isActive {
                 previewObserver = NotificationCenter.default.addObserver(
                     forName: AOMToolbarSearchField.previewSearch, object: nil, queue: .main) { [weak self] note in
                     guard let text = note.object as? String else { return }

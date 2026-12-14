@@ -5,67 +5,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import QuickLookUI
 
-/// Configure only the enclosing scroll surface. Reapply when SwiftUI changes
-/// scroller visibility. Content, wheel events and momentum remain native, and
-/// "Show scroll bars: Always" keeps the system's scrollers (`AOMScrollBars`).
-/// 7.56 (audit, 2026-12-14): placed inside the scroll view's content, it
-/// styles that scroll view only. It also searched beside itself for any
-/// scroll view, and outside a scroll view it styled a neighbouring one.
-struct NativeScrollChrome: NSViewRepresentable {
-    enum Mode: Equatable { case hidden, overlay }
-    var mode: Mode
-    init(_ mode: Mode) { self.mode = mode }
-    func makeNSView(context: Context) -> ScrollChromeView { ScrollChromeView(mode: mode) }
-    func updateNSView(_ view: ScrollChromeView, context: Context) {
-        guard view.mode != mode else { return }
-        view.mode = mode
-        view.attach()
-    }
-
-    final class ScrollChromeView: NSView {
-        var mode: Mode
-        private weak var scrollView: NSScrollView?
-        private var observations: [NSKeyValueObservation] = []
-        private var applying = false
-        private var attachScheduled = false
-        init(mode: Mode) { self.mode = mode; super.init(frame: .zero) }
-        required init?(coder: NSCoder) { return nil }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); attach() }
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
-        // Layout runs on every scroll frame of a lazy stack; only look for the
-        // scroll view until it has been found (it never changes afterwards).
-        override func layout() { super.layout(); if scrollView == nil { attach() } }
-        func attach() {
-            guard window != nil else { observations.removeAll(); scrollView = nil; return }
-            guard !attachScheduled else { return }
-            attachScheduled = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.attachScheduled = false
-                guard self.window != nil, let target = self.enclosingScrollView else { return }
-                if self.scrollView !== target {
-                    self.observations.removeAll()
-                    self.scrollView = target
-                    self.observations = [
-                        target.observe(\.hasHorizontalScroller, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } },
-                        target.observe(\.hasVerticalScroller, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } },
-                        target.observe(\.scrollerStyle, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } }
-                    ]
-                }
-                self.apply()
-            }
-        }
-        private func apply() {
-            guard !applying, let scrollView else { return }
-            applying = true
-            defer { applying = false }
-            if scrollView.borderType != .noBorder { scrollView.borderType = .noBorder }
-            AOMScrollBars.apply(to: scrollView, hide: mode == .hidden)
-        }
-    }
-}
-
 /// Transparency is visible without making a preview depend on desktop colours.
 struct TransparencyGrid: View {
     var body: some View {
