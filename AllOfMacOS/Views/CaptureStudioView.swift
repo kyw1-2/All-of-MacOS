@@ -464,12 +464,6 @@ struct CaptureStudioView: View {
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
-            Button {
-                CaptureHistoryWindowController.shared.present()
-            } label: {
-                Label("History Overlay", systemImage: "clock.arrow.circlepath")
-            }
-            .help("Open the floating capture history")
             if !history.entries.isEmpty {
                 Button {
                     withAnimation(AOMMotion.panel) { showsInspector.toggle() }

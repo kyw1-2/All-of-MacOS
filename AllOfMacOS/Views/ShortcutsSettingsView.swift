@@ -239,7 +239,7 @@ struct ShortcutsSettingsView: View {
         case .capturePreviousArea: return "Repeat the last selected capture area"
         case .scrollingCapture: return "Capture tall web pages and documents"
         case .ocr: return "Recognize text in a region and copy it"
-        case .history: return "Slide out the capture history overlay"
+        case .history: return "Open the Capture gallery"
         case .toggleDesktopIcons: return "Hide or restore icons on the desktop"
         case .pinLast: return "Float the latest capture above all windows"
         case .choosePinnedWindow: return "Pick a live window from thumbnail previews"

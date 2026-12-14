@@ -185,7 +185,7 @@ enum CaptureMenu {
         case .open: AnnotationEditorController.shared.chooseImageOrProject()
         case .openFromClipboard: AnnotationEditorController.shared.openFromClipboard()
         case .pinToScreen: PinnedScreenshotController.shared.chooseAndPin()
-        case .captureHistory: MediaHistoryOverlayController.shared.present()
+        case .captureHistory: CaptureHistoryWindowController.shared.present()
         case .measureScreen: ScreenRulerModule.measure()
         }
     }

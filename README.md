@@ -84,7 +84,7 @@
 
 ## 4. Screen Capture, Recording Studio & Annotation (`⌘4`)
 
-- **Capture Modes**: Slim adaptive toolbar for **All-In-One**, **Area** (`⇧⌘4`), **Window** (`⇧⌘5`), **Full Screen** (`⇧⌘3`), **Scrolling Capture** (`⌥⇧⌘S`), **Record Screen** (`⌥⇧⌘R`), plus Self-Timer, **OCR Text Capture (`⇧⌘2`)**, QR recognition, **Screen Ruler (`⇧⌘7`)**, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`) with thumbnail/list views and hover Quick Access curtain.
+- **Capture Modes**: Slim adaptive toolbar for **All-In-One**, **Area** (`⇧⌘4`), **Window** (`⇧⌘5`), **Full Screen** (`⇧⌘3`), **Scrolling Capture** (`⌥⇧⌘S`), **Record Screen** (`⌥⇧⌘R`), plus Self-Timer, **OCR Text Capture (`⇧⌘2`)**, QR recognition, **Screen Ruler (`⇧⌘7`)**, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`), which opens the Capture page's gallery.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
 

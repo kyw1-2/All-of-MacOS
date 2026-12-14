@@ -516,11 +516,6 @@ class KeyboardMonitor: ObservableObject {
                     SelectionOverlayController.cancelActive()
                     return true
                 }
-                if MediaHistoryOverlayController.shared.isPresented {
-                    if MediaHistoryOverlayController.shared.isShowingSheet { return false }
-                    MediaHistoryOverlayController.shared.handleEscape()
-                    return true
-                }
                 if ClipboardPanelController.shared.isVisible {
                     return ClipboardPanelController.shared.handleEscape()
                 }

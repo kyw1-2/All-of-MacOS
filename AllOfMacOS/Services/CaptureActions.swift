@@ -153,20 +153,17 @@ enum CaptureActions {
     }
 }
 
-/// A window listing recent captures, so a closed overlay can be recovered.
-///
-/// CleanShot's "Capture History" does the same thing: once the overlay is gone,
-/// the capture is still in this session's memory, and this is how it is reached.
+/// Capture History (⇧⌘6, the Capture menu, the action): the Capture page's
+/// gallery, where a closed overlay's capture is still reached. 7.65: it
+/// replaced the floating shelf along the top of the screen.
 @MainActor
 final class CaptureHistoryWindowController {
     static let shared = CaptureHistoryWindowController()
     private init() {}
 
     func present() {
-        MediaHistoryOverlayController.shared.toggle()
-    }
-
-    func toggle() {
-        MediaHistoryOverlayController.shared.toggle()
+        CaptureHistory.shared.applyRetention()
+        AppState.current?.selectedMainTab = .capture
+        AppDelegate.current?.showMainWindow()
     }
 }
