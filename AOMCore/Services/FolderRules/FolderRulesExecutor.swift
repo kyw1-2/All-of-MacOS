@@ -17,7 +17,7 @@ public struct FolderRuleFailure: Error, Equatable {
 
 /// How to reverse one step. Moves, renames and the Trash keep where the item
 /// went, and undo moves it back (the Trash too: Put Back is a move).
-public enum FolderRuleUndo: Codable, Equatable {
+public enum FolderRuleUndo: Codable, Equatable, Sendable {
     /// The item is now at `current`; undo moves it back to `original`.
     /// `identity` (device and inode, 6.4.0) is the item's when the step
     /// finished: undo leaves a different file at that path alone (Codex
@@ -29,8 +29,8 @@ public enum FolderRuleUndo: Codable, Equatable {
 }
 
 /// One step of one rule run, as the activity log keeps it.
-public struct FolderRuleStepRecord: Codable, Equatable {
-    public enum Result: String, Codable { case done, skipped, failed }
+public struct FolderRuleStepRecord: Codable, Equatable, Sendable {
+    public enum Result: String, Codable, Sendable { case done, skipped, failed }
 
     public var action: FolderRuleActionKind
     public var result: Result

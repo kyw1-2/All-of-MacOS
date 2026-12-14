@@ -8,8 +8,8 @@ import Vision
 /// only the verdict). 7.13 (GPT F10): it is kept in memory only briefly —
 /// at most 64 pages, 4 MB and 10 minutes — so change notices for the same
 /// file read it once.
-public struct FolderRulePDFContent: Equatable {
-    public enum State: String, Equatable {
+public struct FolderRulePDFContent: Equatable, Sendable {
+    public enum State: String, Equatable, Sendable {
         /// The page's text is in `text` (from its text layer, or recognized).
         case read
         /// Password protected: nothing can be read.

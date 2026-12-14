@@ -377,7 +377,6 @@ extension EnvironmentValues {
 struct AOMWorkspaceBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
 

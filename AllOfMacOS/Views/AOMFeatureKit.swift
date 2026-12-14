@@ -22,8 +22,6 @@ enum AOMFeatureSize {
     static let chipDot: CGFloat = 8
     /// App icons inside chips.
     static let chipIcon: CGFloat = 16
-    /// A source-app icon in a list row, a preview header or a menu item.
-    static let appIcon: CGFloat = 20
     /// Colour swatches people pick from (pinboard colours, annotation colours).
     static let swatch: CGFloat = 20
     /// The outline that marks the selected swatch.

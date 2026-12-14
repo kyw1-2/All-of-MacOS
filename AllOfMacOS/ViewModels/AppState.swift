@@ -29,7 +29,6 @@ class AppState: ObservableObject {
     @Published var selectedTriggerCategory: TriggerCategory = .all
     @Published var selectedTrigger: Trigger?
     @Published var selectedAction: TriggerAction?
-    @Published var isRecordingShortcut: Bool = false
     @Published var showingAddTrigger: Bool = false
     @Published var showingAddAction: Bool = false
     /// The command palette over the main window (View ▸ Search…, sidebar search).

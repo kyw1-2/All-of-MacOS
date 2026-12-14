@@ -6,8 +6,9 @@ import UserNotifications
 /// Items one rule wants to change, waiting for the person's OK (grouped per
 /// rule, so a first run over 30 old files asks once, not 30 times).
 // 7.55: handed to the rule queue as before the move to AOMCore, where a
-// public type no longer has Sendable inferred (8 warnings).
-public struct FolderRuleApproval: Identifiable, Equatable, @unchecked Sendable {
+// public type no longer has Sendable inferred. 7.57 (audit F01): checked —
+// every field is a Sendable value.
+public struct FolderRuleApproval: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let ruleID: UUID
     public var ruleName: String

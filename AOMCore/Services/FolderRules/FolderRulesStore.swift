@@ -3,9 +3,10 @@ import Foundation
 /// One line of the activity log: which rule did what to which file, when,
 /// and how it went. Undo works from `steps`.
 // 7.55: handed to the rule queue as before the move to AOMCore, where a
-// public type no longer has Sendable inferred (8 warnings).
-public struct FolderRuleActivity: Codable, Identifiable, Equatable, @unchecked Sendable {
-    public enum Result: String, Codable { case succeeded, skipped, failed, info }
+// public type no longer has Sendable inferred. 7.57 (audit F01): checked —
+// every field is a Sendable value.
+public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
+    public enum Result: String, Codable, Sendable { case succeeded, skipped, failed, info }
 
     public var id: UUID
     public var date: Date

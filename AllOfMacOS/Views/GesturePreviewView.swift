@@ -410,7 +410,6 @@ struct CircleAnimation: View {
     let animating: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // `animating` is already false off screen (GesturePreviewView gates it),
@@ -487,7 +486,6 @@ struct TriangleDrawAnimation: View {
     let animating: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animating || reduceMotion)) { timeline in

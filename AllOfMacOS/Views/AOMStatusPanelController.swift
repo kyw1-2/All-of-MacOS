@@ -57,11 +57,13 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
             ?? screens.first { $0.frame.contains(pointer) } ?? screens.first
     }
 
-    /// Pure: under the status item, centred on it, kept inside the screen.
+    /// Pure: under the status item, centred on it, kept inside the screen — 7.57 (audit F05): never wider than
+    /// the screen less its margins either, so never past its left edge. With no screen it is centred under the icon.
     static func frame(size: CGSize, under button: CGRect, visible: CGRect) -> CGRect {
-        let x = min(max(visible.minX + 8, button.midX - size.width / 2), visible.maxX - size.width - 8)
+        let width = min(size.width, max(visible.width - 16, 0))
+        let x = min(max(visible.minX + 8, button.midX - width / 2), visible.maxX - width - 8)
         let y = max(visible.minY + 8, button.minY - 6 - size.height)
-        return CGRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
+        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: size.height)
     }
 
     /// 7.24.1 (agy §6.1-2): the app in front when the panel opened — where a
@@ -117,7 +119,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         panel.title = "AOM Menu Bar Panel"
         panel.delegate = self
         panel.contentView = hosting
-        panel.setFrame(Self.frame(size: size, under: anchor, visible: visible.isEmpty ? anchor : visible), display: true)
+        panel.setFrame(Self.frame(size: size, under: anchor, visible: visible.isEmpty ? .infinite : visible), display: true)
         AOMHUDWindow.present(panel, makeKey: true)
         self.panel = panel
         // The icon reads as pressed while its panel is open. After this

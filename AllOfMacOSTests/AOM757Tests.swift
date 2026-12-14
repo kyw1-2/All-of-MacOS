@@ -79,4 +79,18 @@ final class AOM757Tests: XCTestCase {
             }
         }
     }
+
+    /// Audit F05: the menu bar panel is never wider than its screen, so it never starts left of it.
+    func testTheMenuBarPanelFitsANarrowScreenAndCentresWithoutOne() {
+        let narrow = CGRect(x: 1440, y: 0, width: 300, height: 875)
+        let icon = CGRect(x: 1600, y: 875, width: 30, height: 24)
+        let frame = AOMStatusPanelController.frame(size: CGSize(width: 382, height: 420), under: icon, visible: narrow)
+        XCTAssertEqual(frame.width, 284)
+        XCTAssertEqual(frame.minX, narrow.minX + 8)
+        XCTAssertEqual(frame.maxX, narrow.maxX - 8)
+        let unknown = AOMStatusPanelController.frame(size: CGSize(width: 382, height: 420), under: icon, visible: .infinite)
+        XCTAssertEqual(unknown.width, 382)
+        XCTAssertEqual(unknown.midX, icon.midX, accuracy: 1, "no screen: centred under the icon")
+        XCTAssertEqual(unknown.maxY, icon.minY - 6, accuracy: 1)
+    }
 }

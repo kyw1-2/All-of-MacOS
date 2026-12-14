@@ -7,9 +7,10 @@ import Foundation
 /// rule that ran on an item leaves it alone afterwards, unless the rule's
 /// conditions change or the item stops matching and later matches again.
 // 7.55: handed to the rule queue as before the move to AOMCore, where a
-// public type no longer has Sendable inferred (8 warnings).
-public struct FolderRuleMemory: Codable, Equatable, @unchecked Sendable {
-    public struct Entry: Codable, Equatable {
+// public type no longer has Sendable inferred. 7.57 (audit F01): checked —
+// every field is a Sendable value.
+public struct FolderRuleMemory: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
         public var signature: String
         /// The rule ran successfully, or the person chose Skip.
         public var handled: Bool
@@ -210,8 +211,9 @@ public enum FolderRuleFolderState: Equatable {
 
 /// An item a rule wants to change, waiting for the person's OK.
 // 7.55: handed to the rule queue as before the move to AOMCore, where a
-// public type no longer has Sendable inferred (8 warnings).
-public struct FolderRuleApprovalRequest: Identifiable, Equatable, @unchecked Sendable {
+// public type no longer has Sendable inferred. 7.57 (audit F01): checked —
+// every field is a Sendable value.
+public struct FolderRuleApprovalRequest: Identifiable, Equatable, Sendable {
     public var id: String { key }
     public let key: String
     public let ruleID: UUID
@@ -425,9 +427,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
 
     private var executor: FolderRuleExecutor { FolderRuleExecutor(environment: environment) }
 
-    // 7.55: handed to the rule queue as before the move to AOMCore, where a
-    // public type no longer has Sendable inferred (8 warnings).
-    public struct PassInput: @unchecked Sendable {
+    // 7.55: handed to the rule queue; 7.57 (audit F01): checked.
+    public struct PassInput: Sendable {
         public var config: FolderRulesConfig
         /// Only these folders; nil for all.
         var folderIDs: Set<UUID>?

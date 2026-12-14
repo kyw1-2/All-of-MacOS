@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// What a rule can see about one item: a plain value, so matching and
 /// planning are pure and unit tested with fixtures.
-public struct FolderRuleFileInfo: Equatable {
+public struct FolderRuleFileInfo: Equatable, Sendable {
     public var url: URL
     /// The full name on disk ("Report.pdf").
     public var name: String
