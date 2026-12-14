@@ -206,13 +206,14 @@ struct WorkspaceActivity: Identifiable {
     static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity] {
         var result: [WorkspaceActivity] = []
         for event in events {
-            if var last = result.last, last.module == event.module,
-               (last.groupKey ?? last.title) == (event.groupKey ?? event.title) {
-                last.dates = (last.dates.isEmpty ? [last.date] : last.dates) + (event.dates.isEmpty ? [event.date] : event.dates)
-                result[result.count - 1] = last
-            } else {
+            guard let i = result.indices.last, result[i].module == event.module,
+                  (result[i].groupKey ?? result[i].title) == (event.groupKey ?? event.title) else {
                 result.append(event)
+                continue
             }
+            if result[i].dates.isEmpty { result[i].dates.append(result[i].date) }
+            if event.dates.isEmpty { result[i].dates.append(event.date) }
+            else { result[i].dates.append(contentsOf: event.dates) }
         }
         return result
     }

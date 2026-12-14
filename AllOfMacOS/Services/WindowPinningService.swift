@@ -328,7 +328,9 @@ final class WindowPinningService: NSObject, ObservableObject {
         guard let frame = WindowManager.shared.frame(of: target) else { return nil }
         let matches = windows.filter { $0.owningApplication?.processID == target.pid && WindowGeometry.close($0.frame, frame) }
         if matches.count == 1 { return matches[0] }
-        let titled = matches.filter { $0.title == title(of: target) }
+        guard !matches.isEmpty else { return nil }
+        let targetTitle = title(of: target)
+        let titled = matches.filter { $0.title == targetTitle }
         return titled.count == 1 ? titled[0] : nil
     }
 
@@ -403,12 +405,15 @@ final class WindowPinningService: NSObject, ObservableObject {
         let byID = snapshot.windows
         let mouse = NSEvent.mouseLocation
         if let active = pins.first(where: { $0.id == activePinID }) {
-            let focused = WindowManager.shared.captureTarget(pid: active.target.pid)
-            let lostFocus = NSWorkspace.shared.frontmostApplication?.processIdentifier != active.target.pid ||
-                (focused.map { !CFEqual($0.window, active.target.window) } ?? true)
-            if !active.frame.contains(mouse) || (ProcessInfo.processInfo.systemUptime > activationDeadline && lostFocus) {
+            let pointerInside = active.frame.contains(mouse)
+            let expired = ProcessInfo.processInfo.systemUptime > activationDeadline
+            let lostFocus = pointerInside && expired && (
+                NSWorkspace.shared.frontmostApplication?.processIdentifier != active.target.pid ||
+                (WindowManager.shared.captureTarget(pid: active.target.pid)
+                    .map { !CFEqual($0.window, active.target.window) } ?? true))
+            if !pointerInside || lostFocus {
                 activePinID = nil
-                if !active.frame.contains(mouse) { returnFocusAfterHover(from: active) }
+                if !pointerInside { returnFocusAfterHover(from: active) }
             }
         }
         let activeFrame = pins.first(where: { $0.id == activePinID })?.frame

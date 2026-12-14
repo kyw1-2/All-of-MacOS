@@ -989,10 +989,17 @@ enum AOMSidebarFavorites {
 
     /// Known pages only, Workspace never, no repeats, at most six.
     static func decode(_ raw: String) -> [AOMMainTab] {
+        normalized(raw.split(separator: ",").lazy.compactMap { AOMMainTab(rawValue: String($0)) })
+    }
+
+    private static func normalized<T: Sequence>(_ tabs: T) -> [AOMMainTab] where T.Element == AOMMainTab {
         var seen = Set<AOMMainTab>()
-        return raw.split(separator: ",").compactMap { AOMMainTab(rawValue: String($0)) }
-            .filter { $0 != .home && seen.insert($0).inserted }
-            .prefix(limit).map { $0 }
+        var result: [AOMMainTab] = []
+        for tab in tabs where tab != .home && seen.insert(tab).inserted {
+            result.append(tab)
+            if result.count == limit { break }
+        }
+        return result
     }
 
     static func updating(_ raw: String, tab: AOMMainTab, pinned: Bool) -> String {
@@ -1004,6 +1011,6 @@ enum AOMSidebarFavorites {
     }
 
     static func encode(_ tabs: [AOMMainTab]) -> String {
-        decode(tabs.map(\.rawValue).joined(separator: ",")).map(\.rawValue).joined(separator: ",")
+        normalized(tabs).map(\.rawValue).joined(separator: ",")
     }
 }

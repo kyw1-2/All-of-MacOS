@@ -109,27 +109,36 @@ final class TwoFactorVault: ObservableObject {
 
     // MARK: Lock
 
+    private var unlockContext: LAContext?
+
     /// Touch ID, a watch or the login password. Tests and previews skip it.
     func unlock() async -> Bool {
         if isUnlocked { return true }
         if PresetManager.isRunningTests || PresetManager.isUIPreview { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock(); return true }
+        guard unlockContext == nil else { return false }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
             message = "This Mac can't confirm it's you: \(error?.localizedDescription ?? "no password or Touch ID")."
             return false
         }
+        unlockContext = context
+        defer { if unlockContext === context { unlockContext = nil } }
         do {
             let ok = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your two-factor codes")
+            guard unlockContext === context, !Task.isCancelled else { return false }
             if ok { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock() }
             return ok
         } catch {
-            message = nil
+            if unlockContext === context { message = nil }
             return false
         }
     }
 
     func lock() {
+        let pending = unlockContext
+        unlockContext = nil
+        pending?.invalidate()
         unlockedUntil = nil
         secrets.removeAll()
         relockTask?.cancel(); relockTask = nil

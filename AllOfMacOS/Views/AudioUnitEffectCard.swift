@@ -71,23 +71,29 @@ struct AudioUnitEffectCard: View {
             let current = SharedOutputRenderer.shared.masterEffect?.key ?? ""
             if current != selection { selection = current }
         }
-        .onChange(of: selection) { _, key in
-            let choice = effects.first { $0.key == key }
-            guard choice?.key != SharedOutputRenderer.shared.masterEffect?.key else { return }
-            if SharedOutputRenderer.shared.setMasterEffect(choice) {
-                message = nil
-                if #available(macOS 14.2, *) { AppAudioEngine.shared.requestSync() }
-            } else {
-                message = "\(choice?.name ?? "The effect") could not be loaded."
-                selection = SharedOutputRenderer.shared.masterEffect?.key ?? ""
-            }
+    }
+
+    /// Synchronizing the picker from the renderer is read-only. Only an
+    /// explicit picker action can change the effect, including choosing None.
+    private func chooseEffect(_ key: String) {
+        let choice = effects.first { $0.key == key }
+        guard key.isEmpty || choice != nil else { return }
+        let renderer = SharedOutputRenderer.shared
+        guard choice?.key != renderer.masterEffect?.key else { return }
+        if renderer.setMasterEffect(choice) {
+            selection = choice?.key ?? ""
+            message = nil
+            if #available(macOS 14.2, *) { AppAudioEngine.shared.requestSync() }
+        } else {
+            message = "\(choice?.name ?? "The effect") could not be loaded."
+            selection = renderer.masterEffect?.key ?? ""
         }
     }
 
     /// The effect picker (capped at a tile's width; effect names can be long) and Edit….
     private var controls: some View {
         HStack(spacing: AOMSpace.x2) {
-            Picker("Effect", selection: $selection) {
+            Picker("Effect", selection: Binding(get: { selection }, set: chooseEffect)) {
                 Text("None").tag("")
                 ForEach(effects, id: \.key) { effect in Text(effect.name).tag(effect.key) }
             }

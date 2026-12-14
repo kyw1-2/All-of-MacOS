@@ -168,7 +168,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         _ = GestureHaptics.shared.feedback(enabled: on)
     }
 
-    private var twoFingerStart: (centroid: CGPoint, spread: CGFloat)?
+    private var twoFingerStart: CGPoint?
     private var lastFireAt: TimeInterval = 0
     /// The trackpad the current gesture started on, and when it last spoke.
     private var gestureDevice: UInt64?
@@ -367,9 +367,8 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
         if gestureDevice == nil { gestureDevice = device; lastDeviceFrameAt = timestamp }
         let centroid = Self.centroid(points)
-        let spread = Self.spread(points)
         if twoFingerStart == nil {
-            twoFingerStart = (centroid, spread)
+            twoFingerStart = centroid
             spaceArmed = nil
             spaceCancelled = false
             topBandOverWindow = nil
@@ -384,7 +383,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         // Dock icon never switches a Space or quits an app. Spent fingers
         // (a third finger came and went) switch nothing either.
         guard !recognizer.isSpent, !recognizer.isWaitingForLift else { spaceArmed = nil; return }
-        armSpaceSwipe(centroid: centroid, start: start.centroid)
+        armSpaceSwipe(centroid: centroid, start: start)
     }
 
     /// The Space the top-band swipe will switch to when the fingers lift
@@ -1486,12 +1485,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     }
 
     private static func centroid(_ points: [TouchPoint]) -> CGPoint {
-        CGPoint(x: CGFloat(points.map(\.x).reduce(0, +) / 2),
-                y: CGFloat(points.map(\.y).reduce(0, +) / 2))
-    }
-
-    private static func spread(_ points: [TouchPoint]) -> CGFloat {
-        guard points.count == 2 else { return 0 }
-        return hypot(CGFloat(points[0].x - points[1].x), CGFloat(points[0].y - points[1].y))
+        CGPoint(x: CGFloat((0 + points[0].x + points[1].x) / 2),
+                y: CGFloat((0 + points[0].y + points[1].y) / 2))
     }
 }

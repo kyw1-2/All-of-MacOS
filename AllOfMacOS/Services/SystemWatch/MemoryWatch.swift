@@ -57,15 +57,16 @@ final class MemoryWatch {
 
     private func check() {
         guard !checking else { return }
+        // Which kinds may post now is decided first. A quiet period needs no hardware reads.
+        let now = Date()
+        let mayPost = (pressure: Self.shouldPost("pressure", now: now, last: lastPosted), swap: Self.shouldPost("swap", now: now, last: lastPosted))
+        guard mayPost.pressure || mayPost.swap else { return }
         checking = true
         let limit = UInt64(Self.swapLimitGB * 1_073_741_824)
         let generation = generation
-        // Which kinds may post now is decided first, so a quiet period reads no app list.
-        let now = Date()
-        let mayPost = (pressure: Self.shouldPost("pressure", now: now, last: lastPosted), swap: Self.shouldPost("swap", now: now, last: lastPosted))
         Task.detached(priority: .utility) {
-            let memory = SystemStatus.memory()
-            let swap = Self.swapUsed()
+            let memory = mayPost.pressure ? SystemStatus.memory() : nil
+            let swap = mayPost.swap ? Self.swapUsed() : nil
             let alerts = Self.alerts(pressureLevel: memory?.pressureLevel, swapUsed: swap, swapLimit: limit).filter {
                 switch $0 { case .pressure: return mayPost.pressure; case .swap: return mayPost.swap }
             }

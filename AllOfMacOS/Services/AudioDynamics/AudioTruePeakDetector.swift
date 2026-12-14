@@ -33,6 +33,7 @@ final class AudioTruePeakDetector {
             repeat { term *= (x / 2 / k) * (x / 2 / k); sum += term; k += 1 } while term > sum * 1e-17
             return sum
         }
+        let windowDenominator = bessel(beta)
         let half = Double(taps) / 2
         var largest = 1.0
         for phase in 1...3 {
@@ -44,7 +45,7 @@ final class AudioTruePeakDetector {
                 let d = Double(m) - at
                 let sinc = d == 0 ? 1 : sin(.pi * d) / (.pi * d)
                 let r = d / half
-                row[m] = sinc * bessel(beta * sqrt(max(0, 1 - r * r))) / bessel(beta)
+                row[m] = sinc * bessel(beta * sqrt(max(0, 1 - r * r))) / windowDenominator
             }
             let sum = row.reduce(0, +)
             for m in 0..<taps { coefficients[(phase - 1) * taps + m] = Float(row[m] / sum) }

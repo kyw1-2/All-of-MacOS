@@ -110,9 +110,9 @@ struct FolderRulesApprovalCard: View {
                     close()
                 }
                 Spacer(minLength: AOMSpace.x2)
-                Button("Skip") { engine.skip(approval.id) }
+                Button("Skip") { engine.skip(approval) }
                     .help("Leaves these items alone; the rule won't ask about them again")
-                Button(approval.verb) { engine.approve(approval.id, alwaysAllow: alwaysAllow) }
+                Button(approval.verb) { engine.approve(approval, alwaysAllow: alwaysAllow) }
                     .aomPrimaryButton()
             }
         }

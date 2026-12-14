@@ -70,7 +70,7 @@ struct FloatingMenuEditor: View {
     @State private var json = ""
     @State private var error = ""
     @State private var pendingSelection: UUID??
-    @State private var confirmingDelete = false
+    @State private var deleteReview: FloatingMenuDefinition?
     @StateObject private var toast = AOMToastModel()
 
     init(store: FloatingMenuStore = .shared) {
@@ -106,7 +106,7 @@ struct FloatingMenuEditor: View {
                             Button("Show Menu") { FloatingMenuController.shared.show(menu.id.uuidString) }
                             Button("Duplicate") { duplicate(menu) }
                             Divider()
-                            Button("Delete…", role: .destructive) { select(menu.id); confirmingDelete = true }
+                            Button("Delete…", role: .destructive) { deleteReview = menu }
                         }
                     }
                 }
@@ -124,7 +124,7 @@ struct FloatingMenuEditor: View {
                 }
             }, footer: {
                 AOMAddRemoveBar(addLabel: "New Menu", add: { select(nil, makingNew: true) },
-                                removeLabel: "Delete Menu", remove: stored == nil ? nil : { confirmingDelete = true }) {
+                                removeLabel: "Delete Menu", remove: stored.map { menu in { deleteReview = menu } }) {
                     if let stored {
                         Button("Duplicate") { duplicate(stored) }
                         Button("Show Menu") { FloatingMenuController.shared.show(stored.id.uuidString) }
@@ -154,15 +154,20 @@ struct FloatingMenuEditor: View {
         } message: {
             Text("This menu has changes that aren't saved yet.")
         }
-        .confirmationDialog("Delete “\(draft.name)”?", isPresented: $confirmingDelete) {
+        .confirmationDialog(deleteReview.map { "Delete “\($0.name)”?" } ?? "Delete Menu?",
+                            isPresented: Binding(get: { deleteReview != nil }, set: { if !$0 { deleteReview = nil } }),
+                            presenting: deleteReview) { reviewed in
             Button("Delete Menu", role: .destructive) {
-                let name = draft.name
-                store.remove(draft.id)
-                load(store.menus.first?.id)
-                toast.show("Deleted “\(name)”")
+                guard store.menus.first(where: { $0.id == reviewed.id }) == reviewed else {
+                    toast.show("The menu changed. Review it before deleting.", tone: .warning)
+                    return
+                }
+                store.remove(reviewed.id)
+                if selectedMenuID == reviewed.id { load(store.menus.first?.id) }
+                toast.show("Deleted “\(reviewed.name)”")
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("The menu and its items are removed. Automations that show it by name stop finding it.")
         }
     }

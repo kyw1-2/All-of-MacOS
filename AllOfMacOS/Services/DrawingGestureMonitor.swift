@@ -4,9 +4,8 @@ import AppKit
 /// Direction-sensitive $1-style recognizer. No ML, network, or idle timers.
 enum DrawingRecognizer {
     static let points = 48
-    static func interpolate(_ source: [DrawingPoint], at fraction: Double) -> DrawingPoint {
-        let distances = zip(source, source.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
-        let total = distances.reduce(0, +)
+    private static func interpolate(_ source: [DrawingPoint], distances: [Double],
+                                    total: Double, at fraction: Double) -> DrawingPoint {
         guard total > 0.00001 else { return source[0] }
         let length = fraction * total
         var accumulated = 0.0
@@ -24,13 +23,18 @@ enum DrawingRecognizer {
         guard raw.count >= 8 && raw.count <= 1024,
               raw.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
         let xs = raw.map(\.x), ys = raw.map(\.y)
-        let width = (xs.max() ?? 0) - (xs.min() ?? 0)
-        let height = (ys.max() ?? 0) - (ys.min() ?? 0)
+        let minX = xs.min() ?? 0, minY = ys.min() ?? 0
+        let width = (xs.max() ?? 0) - minX
+        let height = (ys.max() ?? 0) - minY
         let scale = max(width, height)
         guard scale > 0.00001 else { return nil }
-        let normalized = raw.map { DrawingPoint(x: ($0.x - (xs.min() ?? 0))/scale,
-                                                 y: ($0.y - (ys.min() ?? 0))/scale) }
-        return (0..<points).map { interpolate(normalized, at: Double($0) / Double(points - 1)) }
+        let normalized = raw.map { DrawingPoint(x: ($0.x - minX)/scale,
+                                                 y: ($0.y - minY)/scale) }
+        let distances = zip(normalized, normalized.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
+        let total = distances.reduce(0, +)
+        return (0..<points).map {
+            interpolate(normalized, distances: distances, total: total, at: Double($0) / Double(points - 1))
+        }
     }
     /// 0 = identical, larger values = less similar. Stroke direction is preserved.
     static func distance(_ candidate: [DrawingPoint], _ template: [DrawingPoint]) -> Double? {

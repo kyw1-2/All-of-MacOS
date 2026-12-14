@@ -121,12 +121,7 @@ final class SystemToolsModel: ObservableObject {
     @Published var showStartupDisk = false
     var processTool: SystemToolID = .activity
 
-    /// States read from helper processes (nvram, tmutil, launchctl), filled
-    /// in off the main thread and merged into `states`.
-    var slowStates: [SystemToolID: SystemToolState] = [:]
-    var slowRefreshRunning = false
-    var slowRefreshThrottle = RefreshThrottle(interval: 30)
-    var slowRefreshGeneration = 0
+    private var vpnRefreshThrottle = RefreshThrottle(interval: 30)
     private(set) var isVisible = false
 
     let service = MacMagicSystemToolService.shared
@@ -176,17 +171,17 @@ final class SystemToolsModel: ObservableObject {
         isVisible = true
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastStatesRefresh, now - last < Self.appearRefreshInterval {
-            refreshSlowStates()
+            refreshVPNIfNeeded()
         } else {
             refreshStates()
-            refreshSlowStates(force: true)
+            refreshVPNIfNeeded(force: true)
         }
         stateObserver.start { [weak self] _ in self?.scheduleEventRefresh() }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isVisible else { return }
                 self.refreshStates()
-                self.refreshSlowStates()
+                self.refreshVPNIfNeeded()
             }
         }
         refreshTimer?.tolerance = 3
@@ -205,7 +200,7 @@ final class SystemToolsModel: ObservableObject {
             self.eventRefresh = nil
             guard self.isVisible else { return }
             self.refreshStates()
-            self.refreshSlowStates()
+            self.refreshVPNIfNeeded()
         }
         eventRefresh = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
@@ -216,8 +211,7 @@ final class SystemToolsModel: ObservableObject {
         stateObserver.stop()
         eventRefresh?.cancel(); eventRefresh = nil
         settlingRefreshes.forEach { $0.cancel() }; settlingRefreshes.removeAll()
-        slowRefreshGeneration += 1
-        slowRefreshThrottle.invalidate()
+        vpnRefreshThrottle.invalidate()
         refreshTimer?.invalidate()
         refreshTimer = nil
     }
@@ -284,37 +278,12 @@ final class SystemToolsModel: ObservableObject {
         if let outdated = HomebrewModel.shared.outdated {
             next[.homebrew] = outdated.isEmpty ? .on("Up to date") : .value("\(outdated.count) to upgrade")
         }
-        for (id, state) in slowStates { next[id] = state }
         if next != states { states = next }
     }
 
-    /// States that need a helper process: the startup chime, the Metal HUD
-    /// variable and the Time Machine state. One refresh at a time, off the
-    /// main thread.
-    func refreshSlowStates(force: Bool = false) {
-        guard isVisible, !slowRefreshRunning,
-              slowRefreshThrottle.shouldStart(at: ProcessInfo.processInfo.systemUptime, force: force) else { return }
-        slowRefreshRunning = true
-        let generation = slowRefreshGeneration
-        Task.detached(priority: .utility) {
-            let interval = AOMPerformance.begin("SystemTools.slowRefresh")
-            // 7.2.2: Metal HUD (retired) and Time Machine left with their tiles,
-            // so no helper process runs here any more (Codex audit E09).
-            let slow: [SystemToolID: SystemToolState] = [:]
-            let result = slow
-            AOMPerformance.end("SystemTools.slowRefresh", interval)
-            await MainActor.run {
-                self.slowRefreshRunning = false
-                guard self.isVisible else { return }
-                guard generation == self.slowRefreshGeneration else {
-                    self.refreshSlowStates(force: true)
-                    return
-                }
-                if result != self.slowStates { self.slowStates = result; self.refreshStates() }
-            }
-        }
-        // The VPN tile reads scutil (and, at most every 20 s, Tailscale) off
-        // the main thread and refreshes the tile's value.
+    /// VPN status delegates to a throttled reader; VPNModel owns in-flight deduplication.
+    private func refreshVPNIfNeeded(force: Bool = false) {
+        guard isVisible, vpnRefreshThrottle.shouldStart(at: ProcessInfo.processInfo.systemUptime, force: force) else { return }
         VPNModel.shared.refreshForTiles()
     }
 
@@ -335,11 +304,10 @@ final class SystemToolsModel: ObservableObject {
     /// System changes land a moment after the command returns (Finder
     /// relaunching, System Events applying the appearance).
     func refreshSoon() {
-        slowRefreshGeneration += 1
-        slowRefreshThrottle.invalidate()
+        vpnRefreshThrottle.invalidate()
         settlingRefreshes.forEach { $0.cancel() }; settlingRefreshes.removeAll()
         guard isVisible else { return }
-        refreshSlowStates(force: true)
+        refreshVPNIfNeeded(force: true)
         refreshStates()
         for delay in [0.6, 2.0] {
             let work = DispatchWorkItem { [weak self] in self?.refreshStates() }

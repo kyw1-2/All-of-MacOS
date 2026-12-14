@@ -101,6 +101,7 @@ private struct WindowPickerView: View {
     }
 
     var body: some View {
+        let visible = filtered
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
@@ -114,7 +115,7 @@ private struct WindowPickerView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.tileMin - AOMSpace.x5), spacing: AOMSpace.tileGap)],
                           spacing: AOMSpace.tileGap) {
-                    ForEach(Array(filtered.enumerated()), id: \.offset) { _, window in
+                    ForEach(visible, id: \.windowID) { window in
                         WindowCell(window: window, actionLabel: actionLabel, showsThumbnail: showsThumbnails) { onSelect(window) }
                     }
                 }
@@ -123,7 +124,7 @@ private struct WindowPickerView: View {
 
             AOMDivider()
             HStack {
-                Text("\(filtered.count) window\(filtered.count == 1 ? "" : "s")")
+                Text("\(visible.count) window\(visible.count == 1 ? "" : "s")")
                     .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
@@ -195,6 +196,7 @@ private struct WindowCell: View {
         .onHover { isHovering = $0 }
         .accessibilityLabel("\(actionLabel) window \(title) from \(appName)")
         .task(id: window.windowID) {
+            thumbnail = nil
             guard showsThumbnail else { return }
             // Visible cells refresh at one Hz; cancellation releases each task
             // as the picker closes or the cell leaves the lazy grid.

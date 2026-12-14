@@ -372,9 +372,20 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
+    /// The same group ID can gain requests after it was displayed.
+    private func indexOfReviewedApproval(_ reviewed: FolderRuleApproval) -> Int? {
+        guard let index = approvals.firstIndex(where: { $0.id == reviewed.id }),
+              approvals[index] == reviewed else {
+            message = FolderRulesMessage(text: "The approval changed. Review the current items before deciding.",
+                                         tone: .warning)
+            return nil
+        }
+        return index
+    }
+
     /// Runs the approved items; `alwaysAllow` makes the rule run without asking from now on.
-    public func approve(_ id: UUID, alwaysAllow: Bool = false) {
-        guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
+    public func approve(_ reviewed: FolderRuleApproval, alwaysAllow: Bool = false) {
+        guard let index = indexOfReviewedApproval(reviewed) else { return }
         let approval = approvals.remove(at: index)
         // 7.53.6: only the steps the card showed. A rule edited (or removed)
         // since is asked about again with what it does now.
@@ -461,8 +472,8 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     /// Skip: the rule leaves those items alone from now on.
-    public func skip(_ id: UUID) {
-        guard let index = approvals.firstIndex(where: { $0.id == id }) else { return }
+    public func skip(_ reviewed: FolderRuleApproval) {
+        guard let index = indexOfReviewedApproval(reviewed) else { return }
         let approval = approvals.remove(at: index)
         let config = self.config
         let runner = self.runner

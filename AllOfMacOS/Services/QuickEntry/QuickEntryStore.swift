@@ -47,7 +47,6 @@ final class QuickEntryStore {
     func save(_ text: String, to destination: Destination, now: Date = Date()) async -> Outcome {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failed(title: "Nothing to save", why: "The field is empty.", fix: nil) }
-        let sentence = QuickEntryParser.parse(trimmed, now: now)
         switch destination {
         case .note:
             guard ClipboardStore.shared.createTextItem(trimmed) != nil else {
@@ -56,6 +55,7 @@ final class QuickEntryStore {
             }
             return .saved("Saved to Clipboard history")
         case .reminder:
+            let sentence = QuickEntryParser.parse(trimmed, now: now)
             guard await access(.reminder) else { return Self.denied(.reminder) }
             let reminder = EKReminder(eventStore: store)
             reminder.title = sentence?.title ?? trimmed
@@ -76,7 +76,7 @@ final class QuickEntryStore {
             catch { return .failed(title: "The reminder wasn't added", why: error.localizedDescription, fix: nil) }
             return .saved(sentence.map { "Reminder · \(QuickEntryParser.describe($0, now: now))" } ?? "Added to Reminders")
         case .event:
-            guard let sentence else {
+            guard let sentence = QuickEntryParser.parse(trimmed, now: now) else {
                 return .failed(title: "No time in this sentence", why: "An event needs a day or a time, like “tomorrow 3pm” or “내일 3시”.",
                                fix: "Add a day or time, or save it as a note")
             }

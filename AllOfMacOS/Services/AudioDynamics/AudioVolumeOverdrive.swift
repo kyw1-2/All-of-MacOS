@@ -86,7 +86,10 @@ final class AudioVolumeOverdrive {
         let engaged = target > 1.0001
         guard frames > 0, frames <= chunk else { return }
         if !engaged && engagement == 0 && current == 1 { return }
-        memcpy(dryLeft, left, frames * 4); memcpy(dryRight, right, frames * 4)
+        let needsDry = !(engaged && engagement >= 1)
+        if needsDry {
+            memcpy(dryLeft, left, frames * 4); memcpy(dryRight, right, frames * 4)
+        }
         for frame in 0..<frames {
             // A 5 ms linear ramp of the multiplier itself.
             if current < target { current = min(target, current + (target - 1) * rampStep + 1e-6) }
@@ -94,7 +97,7 @@ final class AudioVolumeOverdrive {
             left[frame] *= current; right[frame] *= current
         }
         limiter.process(left: left, right: right, frames: frames)
-        if engaged && engagement >= 1 { return }
+        if !needsDry { return }
         for frame in 0..<frames {
             engagement = engaged ? min(1, engagement + fadeStep) : max(0, engagement - fadeStep)
             left[frame] = dryLeft[frame] + (left[frame] - dryLeft[frame]) * engagement

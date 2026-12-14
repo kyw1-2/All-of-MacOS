@@ -32,7 +32,6 @@ struct TextActionsPage: View {
     /// 7.36: a sample picked on the stage wins over the one that suits the
     /// selected action, until another item is selected.
     @State private var sampleChosen = false
-    @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var dragScope = UUID()
     @State private var dropTarget: TextActionID?
     @Environment(\.undoManager) private var undoManager
@@ -45,8 +44,7 @@ struct TextActionsPage: View {
         // and its floating bar lead the detail, large and always there; the
         // chosen item's settings open under it. The list keeps the actions,
         // their order and the excluded apps.
-        AOMListDetail(listWidth: $listWidth, showsInspector: .constant(false), narrowInspector: .inDetail,
-                      onArrangementChange: { arrangement = $0 }) {
+        AOMListDetail(listWidth: $listWidth, showsInspector: .constant(false), narrowInspector: .inDetail) {
             AOMListColumn(rows: { list }, footer: { barSettings })
         } detail: {
             // 7.36 (frontend-design: hierarchy): the page's title and band
