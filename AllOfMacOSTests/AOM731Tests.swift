@@ -3,15 +3,6 @@ import XCTest
 
 /// 7.3.1: the code-hygiene audit of 7.3 — what was verified and fixed.
 final class AOM731Tests: XCTestCase {
-    /// The audit's Item 02: the compiler said the loop that builds the
-    /// imported triggers "will never be executed". A one-trigger import
-    /// must come back with its trigger, in a release build too.
-    func testBTTImportBuildsTheTrigger() throws {
-        let json = #"{"BTTTriggerClass":"BTTTriggerTypeKeyboardShortcut","BTTTriggerType":0,"BTTShortcutKeyCode":46,"BTTShortcutModifierKeys":1048576,"BTTPredefinedActionType":5,"BTTEnabled2":1,"BTTUUID":"A"}"#
-        let report = try BTTPresetImport.parse(Data(json.utf8))
-        XCTAssertEqual(report.triggers.count, 1, "\(report.entries.map(\.reasons))")
-        XCTAssertEqual(report.triggers.first?.actions.first?.actionType, .missionControl)
-    }
 }
 
 extension AOM731Tests {

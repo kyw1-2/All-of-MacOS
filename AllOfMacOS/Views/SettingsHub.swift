@@ -568,7 +568,7 @@ enum SettingsCatalog {
         "clipboardLinkCards": "Shelf",
         "clipboardQuickModifier": "Pasting", "clipboardPlainModifier": "Pasting",
         "clipboardStorage": "History",
-        "gestures": "Automations", "bttPreset": "Import", "forceTouchStageHysteresis": "Force Touch",
+        "gestures": "Automations", "forceTouchStageHysteresis": "Force Touch",
         "hyperKey": "Keyboard & Mouse", "keyRemaps": "Keyboard & Mouse", "reverseWheel": "Keyboard & Mouse", "mouseNavigationAssist": "Keyboard & Mouse",
         "launcherShortcut": "From Any App", "quickEntryShortcut": "From Any App",
         "launcherRows": "Launcher", "launcherHotkeys": "Launcher", "shortcutRecorder": "Screen Capture",
@@ -714,9 +714,6 @@ enum SettingsCatalog {
                         ["hotkeys", "command shortcuts", "런치바", "런처", "명령 키", "개별 명령", "바로가기"], "keyboard"),
             // 7.25: Keyboard Maestro's conflict palette.
             item("conflictPalette", .automation, "Ask when a shortcut runs several automations", "Pick one with 1–9, or A for all; off runs them all", ["conflict", "충돌", "palette", "팔레트", "shortcut", "단축키", "duplicate", "중복", "keyboard maestro"], AnyView(HubToggleRow(icon: "list.number", tint: .orange, title: "Ask when a shortcut runs several automations", subtitle: "Pick one with 1–9, or A for all; off runs them all", key: ConflictPaletteSettings.key, fallback: true))),
-            item("bttPreset", .automation, "Import BTT preset", "Import BetterTouchTool presets: .bttpreset files or copied JSON triggers", ["btt", "프리셋", "Import", "bttpreset", "bettertouchtool", "가져오기"], AnyView(HubActionRow(icon: "square.and.arrow.down", tint: .green, title: "Import BTT preset", subtitle: "Import BetterTouchTool .bttpreset files or copied JSON triggers") {
-                Button("Import…") { NotificationCenter.default.post(name: .aomImportBTTPreset, object: nil) }
-            })),
             item("forceTouchStageHysteresis", .automation, "Force Touch stage hysteresis", "How far the pressure must ease off before a Force Touch stage can fire again", ["force touch", "포스 터치", "pressure", "압력", "stage", "단계", "hysteresis", "히스테리시스", "deep press", "강한 클릭"], AnyView(HubSliderRow(icon: "hand.tap", tint: .orange, title: "Force Touch stage hysteresis", subtitle: "How far pressure eases off before a stage fires again", key: PressureStageTracker.hysteresisKey, fallback: PressureStageTracker.defaultHysteresis, range: PressureStageTracker.hysteresisRange, step: 0.01, percent: false, decimals: 2))),
             item("hyperKey", .automation, "Hyper key", "Hold Caps Lock or another key for ⌃⌥⇧⌘", ["hyper", "caps lock", "캡스락", "하이퍼", "modifier"], AnyView(HyperKeyRow())),
             item("keyRemaps", .automation, "Remap keys", "Turn one key into another", ["remap", "리맵", "키 변경", "karabiner", "키보드"], AnyView(KeyRemapRow())),
@@ -772,7 +769,6 @@ enum SettingsCatalog {
 extension Notification.Name {
     static let aomOpenCaptureOptions = Notification.Name("AOMSettingsOpenCaptureOptions")
     static let aomShowSettingsCategory = Notification.Name("AOMSettingsShowCategory")
-    static let aomImportBTTPreset = Notification.Name("AOMSettingsImportBTTPreset")
     static let aomRestartTutorial = Notification.Name("AOMSettingsRestartTutorial")
     static let aomResetPreferences = Notification.Name("AOMSettingsResetPreferences")
     static let aomOpenReleaseNotes = Notification.Name("AOMSettingsOpenReleaseNotes")
@@ -948,7 +944,6 @@ struct SettingsHubView: View {
     var body: some View {
         splitView
             .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in flashSaved() }
-            .onReceive(NotificationCenter.default.publisher(for: .aomImportBTTPreset)) { _ in importBTTPreset() }
             .onReceive(NotificationCenter.default.publisher(for: .aomRestartTutorial)) { _ in startTutorial() }
             .onReceive(NotificationCenter.default.publisher(for: .aomResetPreferences)) { _ in confirmReset() }
             .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }
@@ -1448,12 +1443,6 @@ struct SettingsHubView: View {
             guard !Task.isCancelled else { return }
             await MainActor.run { withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { savedFlash = false } }
         }
-    }
-
-    private func importBTTPreset() {
-        // `.bttpreset` files as well as copied BTT trigger JSON
-        // (BTTPresetImport.openPanelContentTypes), then the reviewed import.
-        appState.presentBTTPresetImportPanel()
     }
 
     private func startTutorial() {

@@ -245,11 +245,9 @@ class AppState: ObservableObject {
         }
     }
     func presentPresetImport() {
-        // AOM presets, copied BTT trigger JSON and plain `.bttpreset` files;
-        // `reviewCompatiblePresetImport` tells them apart.
-        let panel = NSOpenPanel(); panel.allowedContentTypes = BTTPresetImport.openPanelContentTypes
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]
         panel.begin { [weak self] response in
-            if response == .OK, let url = panel.url { self?.reviewCompatiblePresetImport(from: url) }
+            if response == .OK, let url = panel.url { _ = self?.importPreset(from: url) }
         }
     }
 
