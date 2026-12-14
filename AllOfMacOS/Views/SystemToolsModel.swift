@@ -1069,6 +1069,20 @@ final class SystemToolsModel: ObservableObject {
         }
     }
 
+    /// 7.60 (line audit W16): a Free Up Space scan reports to the scan it was
+    /// started from. Once the sidebar has moved to another, its result is not
+    /// put under that one. (Moving to the Trash always reports.)
+    private func scanInBackground<T>(_ work: @escaping () throws -> T, then done: @escaping (T) -> Void) {
+        let scan = cleanupScan
+        runInBackground(.freeUpSpace, work) { result in
+            guard scan == self.cleanupScan else {
+                self.succeed(.freeUpSpace, "\(scan.title) finished after you moved on. Scan again to see what it found.")
+                return
+            }
+            done(result)
+        }
+    }
+
     /// Called by the Free Up Space sheet when the sidebar's choice changes.
     func selectCleanup(_ scan: CleanupScan) {
         guard scan != cleanupScan else { return }
@@ -1164,7 +1178,7 @@ final class SystemToolsModel: ObservableObject {
         panel.message = "Choose a folder to scan. ~/Library and hidden items are skipped."
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         toast = "Scanning \(folder.lastPathComponent)…"
-        runInBackground(.freeUpSpace, { CleanupTools.largeFiles(in: folder, minimumBytes: minimum) }) { items in
+        scanInBackground({ CleanupTools.largeFiles(in: folder, minimumBytes: minimum) }) { items in
             self.review(.freeUpSpace, title: "Files over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)",
                         detail: "Largest first. Check the files you no longer need; they go to the Trash.",
                         items: items, preselect: false, empty: "No files over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)")
@@ -1181,7 +1195,7 @@ final class SystemToolsModel: ObservableObject {
 
     private func oldDownloads(days: Int) {
         guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
-        runInBackground(.freeUpSpace, { CleanupTools.oldDownloads(in: downloads, days: days) }) { items in
+        scanInBackground({ CleanupTools.oldDownloads(in: downloads, days: days) }) { items in
             self.review(.freeUpSpace, title: "Downloads untouched for \(days) days",
                         detail: "Not added, changed or opened for \(days) days. Check what can go; it moves to the Trash.",
                         items: items, preselect: false, empty: "Nothing in Downloads is older than \(days) days")
@@ -1203,7 +1217,7 @@ final class SystemToolsModel: ObservableObject {
 
     private func duplicates(minimum: Int64, in folder: URL) {
         toast = "Looking for duplicates in \(folder.lastPathComponent)…"
-        runInBackground(.freeUpSpace, { () -> (sets: [FileTools.DuplicateSet], items: [CleanupCandidate], preselected: Set<String>, wasted: Int64) in
+        scanInBackground({ () -> (sets: [FileTools.DuplicateSet], items: [CleanupCandidate], preselected: Set<String>, wasted: Int64) in
             let sets = FileTools.duplicateSets(FileTools.sizedFiles(in: folder, minimumBytes: minimum)) { try FileTools.sha256Hex(fileAt: $0) }
             let rows = FileTools.duplicateCandidates(sets)
             let wasted = sets.reduce(Int64(0)) { $0 + ($1.members.first?.fingerprint.size ?? 0) * Int64($1.members.count - 1) }
@@ -1226,7 +1240,7 @@ final class SystemToolsModel: ObservableObject {
     private func scanOrphans() {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         toast = "Looking for data of removed apps…"
-        runInBackground(.freeUpSpace, { () -> (items: [CleanupCandidate], hints: [String: String]) in
+        scanInBackground({ () -> (items: [CleanupCandidate], hints: [String: String]) in
             let items = CleanupTools.orphanedFiles(library: library, installed: CleanupTools.isInstalledOrRunning)
             return (items, Dictionary(uniqueKeysWithValues: items.map { ($0.id, CleanupTools.orphanHint(for: $0.url)) }))
         }) { result in
@@ -1245,7 +1259,7 @@ final class SystemToolsModel: ObservableObject {
 
     private func scanDeveloperJunk() {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
-        runInBackground(.freeUpSpace, { CleanupTools.developerJunk(library: library) }) { items in
+        scanInBackground({ CleanupTools.developerJunk(library: library) }) { items in
             self.review(.freeUpSpace, title: "Xcode Junk", detail: "Xcode rebuilds or downloads these again when needed. Archives are not listed.",
                         items: items, preselect: true, empty: "No Xcode build data or caches found")
         }
@@ -1266,7 +1280,7 @@ final class SystemToolsModel: ObservableObject {
     /// macOS keeps private are named apart from "nothing to clear".
     private func scanCaches() {
         let root = MacMagicSystemToolService.shared.diskCacheSize()
-        runInBackground(.freeUpSpace, { CleanupTools.caches(in: root) }) { scan in
+        scanInBackground({ CleanupTools.caches(in: root) }) { scan in
             guard !scan.candidates.isEmpty else {
                 if scan.rootUnreadable {
                     self.cleanupNotice = CleanupNotice(scan: .cache, text: scan.emptyResult, symbol: "lock")
