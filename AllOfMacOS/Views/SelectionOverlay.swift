@@ -467,41 +467,23 @@ enum IntegratedCaptureMode: String, CaseIterable {
     case text = "Text"
     case recording = "Record"
 
-    var icon: String {
+    var icon: String { aomIconMetadata.icon }
+
+    private var aomIconMetadata: (icon: String, title: String, keyLabel: String) {
         switch self {
-        case .area: return "viewfinder"
-        case .fullscreen: return "display"
-        case .window: return "macwindow"
-        case .scrolling: return "arrow.up.and.down.text.horizontal"
-        case .timer: return "timer"
-        case .text: return "text.viewfinder"
-        case .recording: return "record.circle"
+        case .area: return ("viewfinder", "Capture Area", "A")
+        case .fullscreen: return ("display", "Capture Full Screen", "F")
+        case .window: return ("macwindow", "Capture Window", "Space/W")
+        case .scrolling: return ("arrow.up.and.down.text.horizontal", "Scrolling Capture", "S")
+        case .timer: return ("timer", "Self-Timer", "T")
+        case .text: return ("text.viewfinder", "Capture Text", "O")
+        case .recording: return ("record.circle", "Record Screen", "R")
         }
     }
 
-    var title: String {
-        switch self {
-        case .area: return "Capture Area"
-        case .fullscreen: return "Capture Full Screen"
-        case .window: return "Capture Window"
-        case .scrolling: return "Scrolling Capture"
-        case .timer: return "Self-Timer"
-        case .text: return "Capture Text"
-        case .recording: return "Record Screen"
-        }
-    }
+    var title: String { aomIconMetadata.title }
 
-    var keyLabel: String {
-        switch self {
-        case .area: return "A"
-        case .fullscreen: return "F"
-        case .window: return "Space/W"
-        case .scrolling: return "S"
-        case .timer: return "T"
-        case .text: return "O"
-        case .recording: return "R"
-        }
-    }
+    var keyLabel: String { aomIconMetadata.keyLabel }
 
     /// Tooltip text, e.g. "Capture Window (Space/W)".
     var tooltip: String { "\(title) (\(keyLabel))" }

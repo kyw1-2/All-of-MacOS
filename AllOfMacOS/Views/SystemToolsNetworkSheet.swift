@@ -88,8 +88,7 @@ struct NetworkInfoSheet: View {
 
     private func copy(_ text: String?) {
         guard let text else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        AOMPlainText.write(text)
         model.toasts.show("Copied \(text)", tone: .success)
     }
 }

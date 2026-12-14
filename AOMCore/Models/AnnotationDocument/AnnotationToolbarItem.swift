@@ -28,25 +28,27 @@ public enum AnnotationToolbarItem: String, CaseIterable, Identifiable {
         .redact, .spotlight, .counter, .draw, .highlighter, .marker, .eraser,
     ]
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .move: return "Move"
-        case .rectangle: return "Rectangle"
-        case .filledRectangle: return "Filled Rectangle"
-        case .ellipse: return "Ellipse"
-        case .line: return "Line"
-        case .arrow: return "Arrow"
-        case .text: return "Text"
-        case .redact: return "Redact"
-        case .spotlight: return "Spotlight"
-        case .counter: return "Counter"
-        case .draw: return "Draw"
-        case .highlighter: return "Highlighter"
-        case .marker: return "Marker"
-        case .eraser: return "Eraser"
-        case .crop: return "Crop"
-        case .background: return "Background"
-        case .imageLayer: return "Insert Image Layer"
+        case .move: return ("Move", "cursorarrow")
+        case .rectangle: return ("Rectangle", "rectangle")
+        case .filledRectangle: return ("Filled Rectangle", "rectangle.fill")
+        case .ellipse: return ("Ellipse", "circle")
+        case .line: return ("Line", "line.diagonal")
+        case .arrow: return ("Arrow", "arrow.up.right")
+        case .text: return ("Text", "textformat")
+        case .redact: return ("Redact", "eye.slash")
+        case .spotlight: return ("Spotlight", "flashlight.on.fill")
+        case .counter: return ("Counter", "1.circle.fill")
+        case .draw: return ("Draw", "pencil.tip")
+        case .highlighter: return ("Highlighter", "highlighter")
+        case .marker: return ("Marker", "rectangle.inset.filled")
+        case .eraser: return ("Eraser", "eraser")
+        case .crop: return ("Crop", "crop")
+        case .background: return ("Background", "photo.artframe")
+        case .imageLayer: return ("Insert Image Layer", "photo.on.rectangle")
         }
     }
 
@@ -77,27 +79,7 @@ public enum AnnotationToolbarItem: String, CaseIterable, Identifiable {
         return "\(title) (\(String(shortcut).uppercased()))"
     }
 
-    public var symbol: String {
-        switch self {
-        case .move: return "cursorarrow"
-        case .rectangle: return "rectangle"
-        case .filledRectangle: return "rectangle.fill"
-        case .ellipse: return "circle"
-        case .line: return "line.diagonal"
-        case .arrow: return "arrow.up.right"
-        case .text: return "textformat"
-        case .redact: return "eye.slash"
-        case .spotlight: return "flashlight.on.fill"
-        case .counter: return "1.circle.fill"
-        case .draw: return "pencil.tip"
-        case .highlighter: return "highlighter"
-        case .marker: return "rectangle.inset.filled"
-        case .eraser: return "eraser"
-        case .crop: return "crop"
-        case .background: return "photo.artframe"
-        case .imageLayer: return "photo.on.rectangle"
-        }
-    }
+    public var symbol: String { aomTitleMetadata.symbol }
 
     /// Document kinds this item draws; the first is its default.
     public var kinds: [AnnotationKind] {

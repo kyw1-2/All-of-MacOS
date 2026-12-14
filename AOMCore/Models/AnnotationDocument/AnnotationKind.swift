@@ -36,55 +36,34 @@ public enum AnnotationKind: String, CaseIterable, Identifiable, Codable {
 
     public var id: String { rawValue }
 
-    public var displayName: String {
+    public var displayName: String { aomDisplayNameMetadata.displayName }
+
+    private var aomDisplayNameMetadata: (displayName: String, iconName: String) {
         switch self {
-        case .move: return "Move"
-        case .crop: return "Crop & Resize"
-        case .arrow: return "Arrow"
-        case .line: return "Line"
-        case .rectangle: return "Rectangle"
-        case .filledRectangle: return "Filled Rectangle"
-        case .ellipse: return "Ellipse"
-        case .text: return "Text"
-        case .highlighter: return "Highlighter"
-        case .draw: return "Draw"
-        case .drawHighlight: return "Highlight Draw"
-        case .pixelate: return "Pixelate"
-        case .blur: return "Blur"
-        case .secureBlur: return "Secure Blur"
-        case .redact: return "Redact (Solid)"
-        case .spotlight: return "Spotlight"
-        case .counter: return "Counter"
-        case .cursor: return "Cursor"
-        case .eraser: return "Eraser"
-        case .image: return "Image"
+        case .move: return ("Move", "hand.point.up.left")
+        case .crop: return ("Crop & Resize", "crop")
+        case .arrow: return ("Arrow", "arrow.up.right")
+        case .line: return ("Line", "line.diagonal")
+        case .rectangle: return ("Rectangle", "rectangle")
+        case .filledRectangle: return ("Filled Rectangle", "rectangle.fill")
+        case .ellipse: return ("Ellipse", "circle")
+        case .text: return ("Text", "textformat")
+        case .highlighter: return ("Highlighter", "highlighter")
+        case .draw: return ("Draw", "scribble")
+        case .drawHighlight: return ("Highlight Draw", "scribble.variable")
+        case .pixelate: return ("Pixelate", "squareshape.dotted.split.2x2")
+        case .blur: return ("Blur", "drop.halffull")
+        case .secureBlur: return ("Secure Blur", "lock.rectangle")
+        case .redact: return ("Redact (Solid)", "rectangle.fill")
+        case .spotlight: return ("Spotlight", "flashlight.on.fill")
+        case .counter: return ("Counter", "1.circle")
+        case .cursor: return ("Cursor", "cursorarrow")
+        case .eraser: return ("Eraser", "eraser")
+        case .image: return ("Image", "photo")
         }
     }
 
-    public var iconName: String {
-        switch self {
-        case .move: return "hand.point.up.left"
-        case .crop: return "crop"
-        case .arrow: return "arrow.up.right"
-        case .line: return "line.diagonal"
-        case .rectangle: return "rectangle"
-        case .filledRectangle: return "rectangle.fill"
-        case .ellipse: return "circle"
-        case .text: return "textformat"
-        case .highlighter: return "highlighter"
-        case .draw: return "scribble"
-        case .drawHighlight: return "scribble.variable"
-        case .pixelate: return "squareshape.dotted.split.2x2"
-        case .blur: return "drop.halffull"
-        case .secureBlur: return "lock.rectangle"
-        case .redact: return "rectangle.fill"
-        case .spotlight: return "flashlight.on.fill"
-        case .counter: return "1.circle"
-        case .cursor: return "cursorarrow"
-        case .eraser: return "eraser"
-        case .image: return "photo"
-        }
-    }
+    public var iconName: String { aomDisplayNameMetadata.iconName }
 
     /// Whether the tool is drawn by dragging a rectangle.
     public var isShape: Bool {

@@ -461,8 +461,7 @@ struct FolderRulesListColumn: View {
             Button("New Rule") { model.newRule(in: folder.id) }.disabled(FolderRulesPageSamples.enabled)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
             Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(folder.path, forType: .string)
+                AOMPlainText.write(folder.path)
             }
             Divider()
             Button("Stop Watching Folder", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }

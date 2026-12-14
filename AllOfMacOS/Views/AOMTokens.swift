@@ -481,35 +481,24 @@ enum AOMModule: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .automation: return "Automation"
-        case .tiling: return "Window Tiling"
-        case .capture: return "Capture"
-        case .clipboard: return "Clipboard"
-        case .audio: return "Audio"
-        case .systemTools: return "System Tools"
-        case .folderRules: return "Folder Rules"
-        case .textActions: return "Text Actions"
-        case .files: return "Files"
-        case .focus: return "Focus"
+        case .automation: return ("Automation", "bolt.fill")
+        case .tiling: return ("Window Tiling", "rectangle.split.2x2.fill")
+        case .capture: return ("Capture", "camera.viewfinder")
+        case .clipboard: return ("Clipboard", "doc.on.clipboard.fill")
+        case .audio: return ("Audio", "waveform")
+        case .systemTools: return ("System Tools", "wrench.and.screwdriver.fill")
+        case .folderRules: return ("Folder Rules", "folder.badge.gearshape")
+        case .textActions: return ("Text Actions", "character.cursor.ibeam")
+        case .files: return ("Files", "folder.fill")
+        case .focus: return ("Focus", "timer")
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .automation: return "bolt.fill"
-        case .tiling: return "rectangle.split.2x2.fill"
-        case .capture: return "camera.viewfinder"
-        case .clipboard: return "doc.on.clipboard.fill"
-        case .audio: return "waveform"
-        case .systemTools: return "wrench.and.screwdriver.fill"
-        case .folderRules: return "folder.badge.gearshape"
-        case .textActions: return "character.cursor.ibeam"
-        case .files: return "folder.fill"
-        case .focus: return "timer"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
     /// 7.57: one family. Every hue has the same lightness and chroma (OKLCH) in its appearance, so no mark shouts
     /// over its neighbours; each keeps 3.5:1 on the sidebar (gold 3.2:1), 5:1 in Dark and 5.6:1 / 8.2:1 with

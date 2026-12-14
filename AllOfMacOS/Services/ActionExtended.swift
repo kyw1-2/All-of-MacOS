@@ -224,8 +224,7 @@ enum ExtendedActions {
             let text = p.text ?? ""
             guard text.utf8.count <= 1_048_576 else { completion(false); return }
             onMain {
-                NSPasteboard.general.clearContents()
-                completion(NSPasteboard.general.setString(text, forType: .string))
+                completion(AOMPlainText.write(text))
             }
         case .openFileOrFolder:
             guard let url = fileURL(p.filePath) else { log("File or folder not found"); completion(false); return }

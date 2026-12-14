@@ -29,31 +29,31 @@ final class AudioOutputService {
     static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
         AOMCoreAudio.string(object, selector)
     }
+    private enum Direction: Hashable { case input, output }
     private static let deviceCacheLock = NSLock()
-    private nonisolated(unsafe) static var deviceSnapshot: [AudioOutputDevice] = []
-    private nonisolated(unsafe) static var deviceSnapshotAt: TimeInterval = -.infinity
+    private nonisolated(unsafe) static var snapshots: [Direction: (at: TimeInterval, devices: [AudioOutputDevice])] = [:]
+    private nonisolated(unsafe) static var generation: UInt64 = 0
 
     static func invalidateDeviceCache() {
-        deviceCacheLock.lock(); defer { deviceCacheLock.unlock() }
-        deviceSnapshotAt = -.infinity
-        inputSnapshotAt = -.infinity
+        deviceCacheLock.withLock {
+            generation &+= 1
+            snapshots.removeAll()
+        }
     }
 
-    static func devices() -> [AudioOutputDevice] {
+    private static func cached(_ direction: Direction, read: () -> [AudioOutputDevice]) -> [AudioOutputDevice] {
         let now = ProcessInfo.processInfo.systemUptime
-        deviceCacheLock.lock()
-        if now - deviceSnapshotAt < 0.5 {
-            let result = deviceSnapshot
-            deviceCacheLock.unlock()
-            return result
+        let (hit, version) = deviceCacheLock.withLock { (snapshots[direction], generation) }
+        if let hit, now - hit.at < 0.5 { return hit.devices }
+        let result = read()
+        deviceCacheLock.withLock {
+            guard generation == version, (snapshots[direction]?.at ?? -.infinity) <= now else { return }
+            snapshots[direction] = (now, result)
         }
-        deviceCacheLock.unlock()
-        let result = readDevices()
-        deviceCacheLock.lock()
-        deviceSnapshot = result; deviceSnapshotAt = now
-        deviceCacheLock.unlock()
         return result
     }
+
+    static func devices() -> [AudioOutputDevice] { cached(.output, read: readDevices) }
 
     private static func readDevices() -> [AudioOutputDevice] {
         var property = address(kAudioHardwarePropertyDevices); var size: UInt32 = 0
@@ -517,24 +517,7 @@ extension AudioOutputService {
 
     /// 7.27: cached like `devices()` (and cleared with it on a HAL device
     /// change); each call enumerated every device's streams.
-    private nonisolated(unsafe) static var inputSnapshot: [AudioOutputDevice] = []
-    private nonisolated(unsafe) static var inputSnapshotAt: TimeInterval = -.infinity
-
-    static func inputDevices() -> [AudioOutputDevice] {
-        let now = ProcessInfo.processInfo.systemUptime
-        deviceCacheLock.lock()
-        if now - inputSnapshotAt < 0.5 {
-            let result = inputSnapshot
-            deviceCacheLock.unlock()
-            return result
-        }
-        deviceCacheLock.unlock()
-        let result = readInputDevices()
-        deviceCacheLock.lock()
-        inputSnapshot = result; inputSnapshotAt = now
-        deviceCacheLock.unlock()
-        return result
-    }
+    static func inputDevices() -> [AudioOutputDevice] { cached(.input, read: readInputDevices) }
 
     private static func readInputDevices() -> [AudioOutputDevice] {
         let devs: [AudioDeviceID] = AOMCoreAudio.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices)

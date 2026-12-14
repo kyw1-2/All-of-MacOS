@@ -189,7 +189,7 @@ public enum PaletteMenuReader {
     public static func read(pid: pid_t, budget: TimeInterval = 1.5, maximumItems: Int = 2000) -> [PaletteMenuNode]? {
         let application = AXUIElementCreateApplication(pid)
         let limit = AXDeadline(perRequest: 0.3, budget: budget)
-        guard limit.allow(application), let menuBar = element(application, kAXMenuBarAttribute),
+        guard limit.allow(application), let menuBar = AOMAX.element(application, kAXMenuBarAttribute),
               limit.allow(menuBar), let barItems = children(menuBar) else { return nil }
         var count = 0
         var menus: [PaletteMenuNode] = []
@@ -229,13 +229,6 @@ public enum PaletteMenuReader {
             node.children = entries.compactMap { readItem($0, limit: limit, depth: depth + 1, count: &count, maximum: maximum) }
         }
         return node
-    }
-
-    private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success, let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
     }
 
     private static func children(_ parent: AXUIElement) -> [AXUIElement]? {

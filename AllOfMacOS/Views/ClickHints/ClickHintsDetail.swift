@@ -477,8 +477,7 @@ struct ClickHintsAppRow: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button("Copy Identifier") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(bundleID, forType: .string)
+                AOMPlainText.write(bundleID)
             }
         }
         .accessibilityElement(children: .contain)

@@ -34,4 +34,17 @@ public enum AOMAX {
         let read = withUnsafeMutablePointer(to: &out) { AXValueGetValue(unsafeBitCast(ref, to: AXValue.self), type, $0) }
         return read ? out : nil
     }
+
+    public static func frame(position: CFTypeRef?, size: CFTypeRef?) -> CGRect? {
+        guard let origin = value(position, .cgPoint, CGPoint.zero),
+              let extent = value(size, .cgSize, CGSize.zero) else { return nil }
+        return CGRect(origin: origin, size: extent)
+    }
+
+    public static func frame(of element: AXUIElement) -> CGRect? {
+        var position: CFTypeRef?, size: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
+              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success else { return nil }
+        return frame(position: position, size: size)
+    }
 }

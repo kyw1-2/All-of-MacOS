@@ -540,8 +540,7 @@ final class FileToolsModel: ObservableObject {
                 if expected == hash { self.succeed("SHA-256 matches the clipboard") }
                 else { self.fail("SHA-256 Doesn't Match", "\(url.lastPathComponent) is \(hash), not the \(expected) on the clipboard.") }
             } else {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(hash, forType: .string)
+                AOMPlainText.write(hash)
                 self.succeed("SHA-256 copied: \(hash.prefix(16))…")
             }
         }

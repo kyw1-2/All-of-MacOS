@@ -283,8 +283,7 @@ struct VPNSheet: View {
                     }
                     .contextMenu {
                         Button("Copy Service ID") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(service.id, forType: .string)
+                            AOMPlainText.write(service.id)
                         }
                     }
                 }
@@ -312,8 +311,7 @@ struct VPNSheet: View {
                 AOMSettingRow("This Mac", detail: status.addresses.isEmpty ? "No Tailscale address yet" : status.addresses.joined(separator: "  ")) {
                     if let ip = status.ipv4 {
                         Button("Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(ip, forType: .string)
+                            AOMPlainText.write(ip)
                             model.toasts.show("Copied \(ip)", tone: .success)
                         }
                     }

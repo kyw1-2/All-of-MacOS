@@ -20,17 +20,19 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     }
 
     var id: String { rawValue }
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .general: return "General"
-        case .layout: return "Menu Bar Items"
-        case .items: return "Item Settings"
-        case .bar: return "Bar"
-        case .hotkeys: return "Hotkeys"
-        case .advanced: return "Advanced"
-        case .weather: return "Weather"
-        case .aomMenu: return "AOM Menu"
-        case .stats: return "System Stats"
+        case .general: return ("General", "gearshape")
+        case .layout: return ("Menu Bar Items", "menubar.rectangle")
+        case .items: return ("Item Settings", "list.bullet.rectangle")
+        case .bar: return ("Bar", "menubar.dock.rectangle")
+        case .hotkeys: return ("Hotkeys", "keyboard")
+        case .advanced: return ("Advanced", "slider.horizontal.3")
+        case .weather: return ("Weather", "cloud.sun")
+        case .aomMenu: return ("AOM Menu", "slider.horizontal.below.rectangle")
+        case .stats: return ("System Stats", "cpu")
         }
     }
     var instructions: String {
@@ -45,19 +47,7 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .general: return "gearshape"
-        case .layout: return "menubar.rectangle"
-        case .items: return "list.bullet.rectangle"
-        case .bar: return "menubar.dock.rectangle"
-        case .hotkeys: return "keyboard"
-        case .advanced: return "slider.horizontal.3"
-        case .weather: return "cloud.sun"
-        case .aomMenu: return "slider.horizontal.below.rectangle"
-        case .stats: return "cpu"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 }
 
 /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §13, Bartender, Ice): the Menu Bar

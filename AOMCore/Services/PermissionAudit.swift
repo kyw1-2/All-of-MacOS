@@ -182,22 +182,17 @@ public enum AOMPermission: String, CaseIterable, Identifiable {
 
 public enum AOMPermissionStatus: Equatable {
     case granted, denied, notDetermined, manualReview
-    public var label: String {
+    public var label: String { aomLabelMetadata.label }
+
+    private var aomLabelMetadata: (label: String, symbol: String) {
         switch self {
-        case .granted: "Available"
-        case .denied: "Needs Setup"
-        case .notDetermined: "Not Requested"
-        case .manualReview: "Check Manually"
+        case .granted: return ("Available", "checkmark.circle.fill")
+        case .denied: return ("Needs Setup", "exclamationmark.circle.fill")
+        case .notDetermined: return ("Not Requested", "questionmark.circle")
+        case .manualReview: return ("Check Manually", "info.circle")
         }
     }
-    public var symbol: String {
-        switch self {
-        case .granted: "checkmark.circle.fill"
-        case .denied: "exclamationmark.circle.fill"
-        case .notDetermined: "questionmark.circle"
-        case .manualReview: "info.circle"
-        }
-    }
+    public var symbol: String { aomLabelMetadata.symbol }
     public var tint: Color {
         switch self {
         case .granted: .green

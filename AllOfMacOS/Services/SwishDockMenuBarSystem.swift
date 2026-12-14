@@ -192,15 +192,8 @@ enum ScrollToTop {
         var position: CFTypeRef?
         var size: CFTypeRef?
         guard limit.allow(element), AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
-              limit.allow(element), AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
-              let position, let size, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
-        else { return nil }
-        var origin = CGPoint.zero
-        var extent = CGSize.zero
-        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent) else {
-            return nil
-        }
-        return CGRect(origin: origin, size: extent)
+              limit.allow(element), AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success else { return nil }
+        return AOMAX.frame(position: position, size: size)
     }
 }
 

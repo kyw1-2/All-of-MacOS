@@ -73,25 +73,19 @@ public enum AnnotationTextBackground: String, CaseIterable, Identifiable, Codabl
 
     public var id: String { rawValue }
 
-    public var displayName: String {
+    public var displayName: String { aomDisplayNameMetadata.displayName }
+
+    private var aomDisplayNameMetadata: (displayName: String, symbol: String) {
         switch self {
-        case .none: return "No Background"
-        case .rectangle: return "Box"
-        case .rounded: return "Rounded Box"
-        case .pill: return "Pill"
-        case .bubble: return "Speech Bubble"
+        case .none: return ("No Background", "textformat")
+        case .rectangle: return ("Box", "square")
+        case .rounded: return ("Rounded Box", "app")
+        case .pill: return ("Pill", "capsule")
+        case .bubble: return ("Speech Bubble", "bubble.left")
         }
     }
 
-    public var symbol: String {
-        switch self {
-        case .none: return "textformat"
-        case .rectangle: return "square"
-        case .rounded: return "app"
-        case .pill: return "capsule"
-        case .bubble: return "bubble.left"
-        }
-    }
+    public var symbol: String { aomDisplayNameMetadata.symbol }
 }
 
 /// Built-in text looks, in the spirit of CleanShot's predefined text styles.
@@ -104,31 +98,22 @@ public enum AnnotationTextStylePreset: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var displayName: String {
+    public var displayName: String { aomDisplayNameMetadata.displayName }
+
+    private var aomDisplayNameMetadata: (displayName: String, help: String) {
         switch self {
-        case .classic: return "Classic"
-        case .plain: return "Plain"
-        case .outline: return "Outline"
-        case .shadow: return "Shadow"
-        case .label: return "Label"
-        case .lightLabel: return "Light Label"
-        case .pill: return "Pill"
-        case .bubble: return "Speech Bubble"
+        case .classic: return ("Classic", "Semibold text with a thin dark edge (the AOM 3.3.2 look)")
+        case .plain: return ("Plain", "Text in the chosen color, nothing else")
+        case .outline: return ("Outline", "Bold text with a thick white outline")
+        case .shadow: return ("Shadow", "Bold text with a soft drop shadow")
+        case .label: return ("Label", "Contrasting text on a rounded box in the chosen color")
+        case .lightLabel: return ("Light Label", "Text in the chosen color on a white rounded box")
+        case .pill: return ("Pill", "Contrasting text on a capsule in the chosen color")
+        case .bubble: return ("Speech Bubble", "Contrasting text in a speech bubble in the chosen color")
         }
     }
 
-    public var help: String {
-        switch self {
-        case .classic: return "Semibold text with a thin dark edge (the AOM 3.3.2 look)"
-        case .plain: return "Text in the chosen color, nothing else"
-        case .outline: return "Bold text with a thick white outline"
-        case .shadow: return "Bold text with a soft drop shadow"
-        case .label: return "Contrasting text on a rounded box in the chosen color"
-        case .lightLabel: return "Text in the chosen color on a white rounded box"
-        case .pill: return "Contrasting text on a capsule in the chosen color"
-        case .bubble: return "Contrasting text in a speech bubble in the chosen color"
-        }
-    }
+    public var help: String { aomDisplayNameMetadata.help }
 
     public func applied(to style: AnnotationStyle) -> AnnotationStyle {
         var result = style

@@ -223,7 +223,7 @@ public enum ClickHintsScanner {
         }
 
         let everywhere = request.screens.reduce(CGRect.null) { $0.union($1) }
-        if request.includesMenuBar, !everywhere.isNull, let menuBar = element(app, kAXMenuBarAttribute) {
+        if request.includesMenuBar, !everywhere.isNull, let menuBar = AOMAX.element(app, kAXMenuBarAttribute) {
             appAnswered = true
             let reader = ClickHintsLiveReader(budget: request.extrasBudget)
             let collection = ClickHintsCollector.collect(root: menuBar, reader: reader, window: everywhere,
@@ -261,8 +261,8 @@ public enum ClickHintsScanner {
     /// The window hints cover: the focused window, else the main window,
     /// else the first window.
     public static func focusedWindow(of app: AXUIElement) -> AXUIElement? {
-        if let window = element(app, kAXFocusedWindowAttribute) { return window }
-        if let window = element(app, kAXMainWindowAttribute) { return window }
+        if let window = AOMAX.element(app, kAXFocusedWindowAttribute) { return window }
+        if let window = AOMAX.element(app, kAXMainWindowAttribute) { return window }
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
               let windows = value as? [AnyObject], let first = windows.first,
@@ -274,13 +274,6 @@ public enum ClickHintsScanner {
     public static func answers(_ app: AXUIElement) -> Bool {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value) == .success
-    }
-
-    private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
     }
 
     /// Electron apps build their tree when AXManualAccessibility is set

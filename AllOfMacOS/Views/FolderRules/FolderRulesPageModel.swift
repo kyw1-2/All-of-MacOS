@@ -508,21 +508,17 @@ enum FolderRulesPreviewFreshness {
 enum FolderRulesVerdict: Equatable {
     case match, noMatch, unknown
 
-    var symbol: String {
+    var symbol: String { aomSymbolMetadata.symbol }
+
+    private var aomSymbolMetadata: (symbol: String, spoken: String) {
         switch self {
-        case .match: return "checkmark.circle.fill"
-        case .noMatch: return "xmark.circle.fill"
-        case .unknown: return "questionmark.circle.fill"
+        case .match: return ("checkmark.circle.fill", "matches")
+        case .noMatch: return ("xmark.circle.fill", "doesn't match")
+        case .unknown: return ("questionmark.circle.fill", "can't tell")
         }
     }
 
-    var spoken: String {
-        switch self {
-        case .match: return "matches"
-        case .noMatch: return "doesn't match"
-        case .unknown: return "can't tell"
-        }
-    }
+    var spoken: String { aomSymbolMetadata.spoken }
 
     /// One verdict per condition. A condition with no result, or one that
     /// reads a PDF's text while the item needs review, is unknown.

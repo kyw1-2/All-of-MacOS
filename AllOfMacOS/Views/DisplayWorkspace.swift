@@ -23,23 +23,19 @@ enum DisplayBrightnessPath: Equatable {
 
     var minimum: Float { self == .software ? 0.1 : 0 }
 
-    var label: String {
+    var label: String { aomLabelMetadata.label }
+
+    private var aomLabelMetadata: (label: String, detail: String) {
         switch self {
-        case .backlight: return "Backlight"
-        case .combined: return "DDC + dimming"
-        case .software: return "Software dimming"
+        case .backlight: return ("Backlight", "Adjusts the display’s backlight.")
+        case .combined: return ("DDC + dimming", "Below 10%, software dimming extends the monitor’s range.")
+        case .software: return ("Software dimming", "Dims the image down to 10%, not the backlight.")
         }
     }
 
     var rangeLabel: String { self == .software ? "10–100%" : "0–100%" }
 
-    var detail: String {
-        switch self {
-        case .backlight: return "Adjusts the display’s backlight."
-        case .combined: return "Below 10%, software dimming extends the monitor’s range."
-        case .software: return "Dims the image down to 10%, not the backlight."
-        }
-    }
+    var detail: String { aomLabelMetadata.detail }
 
     func percent(_ level: Float?) -> Int? {
         guard let level else { return self == .software ? 100 : nil }

@@ -17,14 +17,13 @@ public struct AnnotationDocument {
     /// Background settings, applied behind the image when the canvas is expanded.
     public var background: AnnotationBackground = AnnotationBackground()
 
-    private var undoStack: [[AnnotationObject]] = []
-    private var redoStack: [[AnnotationObject]] = []
-    private var undoCrops: [CGRect?] = []
-    private var redoCrops: [CGRect?] = []
-    private var undoImages: [CGImage] = []
-    private var redoImages: [CGImage] = []
-    private var undoBackgrounds: [AnnotationBackground] = []
-    private var redoBackgrounds: [AnnotationBackground] = []
+    private typealias EditSnapshot = ([AnnotationObject], CGRect?, CGImage, AnnotationBackground)
+    private var undoStack: [EditSnapshot] = []
+    private var redoStack: [EditSnapshot] = []
+    private var snapshot: EditSnapshot {
+        get { (objects, cropRect, baseImage, background) }
+        set { (objects, cropRect, baseImage, background) = newValue }
+    }
     private let undoLimit = 50
 
     public init(baseImage: CGImage) {
@@ -67,21 +66,10 @@ public struct AnnotationDocument {
     // MARK: - Mutation
 
     public mutating func beginChange() {
-        undoStack.append(objects)
-        undoCrops.append(cropRect)
-        undoImages.append(baseImage)
-        undoBackgrounds.append(background)
-        if undoStack.count > undoLimit {
-            undoStack.removeFirst()
-            undoCrops.removeFirst()
-            undoImages.removeFirst()
-            undoBackgrounds.removeFirst()
-        }
-        // A new edit invalidates the redo branch, which is what every editor does.
+        undoStack.append(snapshot)
+        if undoStack.count > undoLimit { undoStack.removeFirst() }
+        // A new edit invalidates the redo branch.
         redoStack.removeAll()
-        redoCrops.removeAll()
-        redoImages.removeAll()
-        redoBackgrounds.removeAll()
     }
 
     public mutating func add(_ object: AnnotationObject) {
@@ -255,39 +243,15 @@ public struct AnnotationDocument {
     public var canRedo: Bool { !redoStack.isEmpty }
 
     public mutating func undo() {
-        guard let previous = undoStack.last, let previousCrop = undoCrops.last,
-              let previousImage = undoImages.last,
-              let previousBackground = undoBackgrounds.last else { return }
-        undoStack.removeLast()
-        undoCrops.removeLast()
-        undoImages.removeLast()
-        undoBackgrounds.removeLast()
-        redoStack.append(objects)
-        redoCrops.append(cropRect)
-        redoImages.append(baseImage)
-        redoBackgrounds.append(background)
-        objects = previous
-        cropRect = previousCrop
-        baseImage = previousImage
-        background = previousBackground
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(snapshot)
+        snapshot = previous
     }
 
     public mutating func redo() {
-        guard let next = redoStack.last, let nextCrop = redoCrops.last,
-              let nextImage = redoImages.last,
-              let nextBackground = redoBackgrounds.last else { return }
-        redoStack.removeLast()
-        redoCrops.removeLast()
-        redoImages.removeLast()
-        redoBackgrounds.removeLast()
-        undoStack.append(objects)
-        undoCrops.append(cropRect)
-        undoImages.append(baseImage)
-        undoBackgrounds.append(background)
-        objects = next
-        cropRect = nextCrop
-        baseImage = nextImage
-        background = nextBackground
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(snapshot)
+        snapshot = next
     }
 
     // MARK: - Rendering
@@ -932,8 +896,8 @@ extension AnnotationDocument {
         // 7.27: the undo history and the analysis caches held the unredacted
         // screenshot; flattening is meant to remove it, so they go too (this
         // step cannot be undone).
-        undoStack.removeAll(); undoCrops.removeAll(); undoImages.removeAll(); undoBackgrounds.removeAll()
-        redoStack.removeAll(); redoCrops.removeAll(); redoImages.removeAll(); redoBackgrounds.removeAll()
+        undoStack.removeAll()
+        redoStack.removeAll()
         AnnotationContentBounds.clearCache()
         AnnotationSecureRedaction.clearCaches()
         baseImage = image

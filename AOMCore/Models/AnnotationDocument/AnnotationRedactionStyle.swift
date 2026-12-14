@@ -10,33 +10,26 @@ public enum AnnotationRedactionStyle: CaseIterable, Identifiable {
     case pixelate, blur, secureBlur, blackOut
     public var id: Self { self }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String, help: String) {
         switch self {
-        case .pixelate: return "Pixelate"
-        case .blur: return "Blur"
-        case .secureBlur: return "Secure Blur"
-        case .blackOut: return "Black Out"
+        case .pixelate: return ("Pixelate", "squareshape.split.3x3", "Pixelate — visual only; large blocks can still hint at the content")
+        case .blur: return ("Blur", "drop.halffull", "Blur — visual only; not safe for passwords or IDs")
+        case .secureBlur:
+            return (
+                "Secure Blur",
+                "lock.rectangle",
+                "Secure Blur — pixelated, blurred and noised so the original cannot be recovered"
+            )
+        case .blackOut: return ("Black Out", "rectangle.fill", "Black Out — opaque fill that replaces the pixels")
         }
     }
 
-    public var symbol: String {
-        switch self {
-        case .pixelate: return "squareshape.split.3x3"
-        case .blur: return "drop.halffull"
-        case .secureBlur: return "lock.rectangle"
-        case .blackOut: return "rectangle.fill"
-        }
-    }
+    public var symbol: String { aomTitleMetadata.symbol }
 
     /// Tooltip text that is honest about what can be recovered.
-    public var help: String {
-        switch self {
-        case .pixelate: return "Pixelate — visual only; large blocks can still hint at the content"
-        case .blur: return "Blur — visual only; not safe for passwords or IDs"
-        case .secureBlur: return "Secure Blur — pixelated, blurred and noised so the original cannot be recovered"
-        case .blackOut: return "Black Out — opaque fill that replaces the pixels"
-        }
-    }
+    public var help: String { aomTitleMetadata.help }
 
     public var kind: AnnotationKind {
         switch self {

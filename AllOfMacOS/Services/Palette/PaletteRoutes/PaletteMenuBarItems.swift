@@ -37,7 +37,7 @@ enum PaletteMenuBarItems {
                 for entry in flat where !entry.node.identifier.isEmpty { counts[entry.node.identifier, default: 0] += 1 }
                 for (index, entry) in flat.enumerated() {
                     let child = entry.element
-                    let raw = [entry.node.title, entry.node.description, string(child, kAXHelpAttribute) ?? ""].first { !$0.isEmpty }
+                    let raw = [entry.node.title, entry.node.description, AOMAX.string(child, kAXHelpAttribute) ?? ""].first { !$0.isEmpty }
                     var position: CFTypeRef?
                     var point = CGPoint.zero
                     if AXUIElementCopyAttributeValue(child, kAXPositionAttribute as CFString, &position) == .success,
@@ -59,12 +59,6 @@ enum PaletteMenuBarItems {
             // Right to left, as they sit in the menu bar.
             return items.sorted { $0.x > $1.x }
         }.value
-    }
-
-    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
     }
 
     /// Opens the item's menu, found again by app and position in its list

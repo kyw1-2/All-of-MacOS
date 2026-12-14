@@ -253,12 +253,8 @@ final class WindowManager: ObservableObject {
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(window, keys, [], &values) == .success,
               let fields = values as? [AnyObject], fields.count == 5,
-              fields[2] as? Bool == false, fields[3] as? Bool == false, fields[4] as? String == kAXStandardWindowSubrole,
-              let position = Self.axValue(fields[0]), let size = Self.axValue(fields[1]) else { return nil }
-        var origin = CGPoint.zero
-        var extent = CGSize.zero
-        guard AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(size, .cgSize, &extent) else { return nil }
-        return CGRect(origin: origin, size: extent)
+              fields[2] as? Bool == false, fields[3] as? Bool == false, fields[4] as? String == kAXStandardWindowSubrole else { return nil }
+        return AOMAX.frame(position: fields[0], size: fields[1])
     }
 
     private func applyBatch(_ changes: [Saved], recordUndo: Bool, completion: @escaping (Int, Int) -> Void) {
@@ -456,11 +452,8 @@ final class WindowManager: ObservableObject {
             guard limit.allow(window) else { return nil }
             var values: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(window, attributes, [], &values) == .success,
-                  let pair = values as? [AnyObject], pair.count == 2,
-                  let position = Self.axValue(pair[0]), let size = Self.axValue(pair[1]) else { return nil }
-            var origin = CGPoint.zero; var extent = CGSize.zero
-            guard AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(size, .cgSize, &extent) else { return nil }
-            return CGRect(origin: origin, size: extent)
+                  let pair = values as? [AnyObject], pair.count == 2 else { return nil }
+            return AOMAX.frame(position: pair[0], size: pair[1])
         }
         for window in windows.prefix(64) {
             guard !limit.isSpent else { return nil }
@@ -472,10 +465,6 @@ final class WindowManager: ObservableObject {
             return (Target(window: window, pid: owner), candidate)
         }
         return nil
-    }
-
-    private static func axValue(_ value: AnyObject) -> AXValue? {
-        CFGetTypeID(value) == AXValueGetTypeID() ? (value as! AXValue) : nil
     }
 
     /// Continuous gesture path (window drag layer): writes position and
@@ -490,13 +479,7 @@ final class WindowManager: ObservableObject {
         return setResult == .success && sizeResult == .success
     }
     func frame(of target: Target) -> CGRect? {
-        var p: CFTypeRef?; var s: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(target.window, kAXPositionAttribute as CFString, &p) == .success,
-              AXUIElementCopyAttributeValue(target.window, kAXSizeAttribute as CFString, &s) == .success,
-              let p, let s, CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
-        var origin = CGPoint.zero; var size = CGSize.zero
-        guard AXValueGetValue(p as! AXValue, .cgPoint, &origin), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
-        return CGRect(origin: origin, size: size)
+        AOMAX.frame(of: target.window)
     }
     func screens() -> [(frame: CGRect, visible: CGRect)] {
         screens(from: NSScreen.screens)

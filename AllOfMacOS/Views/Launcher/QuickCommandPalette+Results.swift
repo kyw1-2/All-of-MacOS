@@ -569,8 +569,7 @@ extension QuickCommandPalette {
                                     }
                                 },
                                 secondaries: [PaletteAction(title: "Copy Address", symbol: "link") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(tab.url, forType: .string)
+                                    AOMPlainText.write(tab.url)
                                 }],
                                 image: session.icon(forBundleID: tab.browser.bundleID))
             row.keywords = tab.url

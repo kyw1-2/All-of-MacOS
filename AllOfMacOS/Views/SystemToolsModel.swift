@@ -1444,8 +1444,7 @@ final class SystemToolsModel: ObservableObject {
     // MARK: - Clipboard
 
     func copy(_ id: SystemToolID, _ text: String, message: String) {
-        NSPasteboard.general.clearContents()
-        guard NSPasteboard.general.setString(text, forType: .string) else {
+        guard AOMPlainText.write(text) else {
             fail(id, "Clipboard Not Changed", "macOS didn't accept the new clipboard text."); return
         }
         succeed(id, message)

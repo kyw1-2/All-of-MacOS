@@ -143,27 +143,15 @@ enum InputRemapSettings {
         }
         set { d.set(try? JSONEncoder().encode(Array(newValue.prefix(32))), forKey: "AOMKeyRemaps") }
     }
-    static var hyperEnabled: Bool {
-        get { d.bool(forKey: "AOMHyperKeyEnabled") }
-        set { d.set(newValue, forKey: "AOMHyperKeyEnabled") }
-    }
+    @StoredFlag("AOMHyperKeyEnabled") static var hyperEnabled: Bool
     static var hyperSource: UInt32 {
         get { (d.object(forKey: "AOMHyperKeySource") as? NSNumber)?.uint32Value ?? 0x39 }
         set { d.set(NSNumber(value: newValue), forKey: "AOMHyperKeySource") }
     }
     /// Tapping the Hyper key alone sends Escape.
-    static var hyperTapEscape: Bool {
-        get { d.object(forKey: "AOMHyperKeyTapEscape") as? Bool ?? true }
-        set { d.set(newValue, forKey: "AOMHyperKeyTapEscape") }
-    }
-    static var reverseMouseWheel: Bool {
-        get { d.bool(forKey: "AOMReverseMouseWheel") }
-        set { d.set(newValue, forKey: "AOMReverseMouseWheel") }
-    }
-    static var reverseTouchScroll: Bool {
-        get { d.bool(forKey: "AOMReverseTouchScroll") }
-        set { d.set(newValue, forKey: "AOMReverseTouchScroll") }
-    }
+    @StoredFlag("AOMHyperKeyTapEscape", fallback: true) static var hyperTapEscape: Bool
+    @StoredFlag("AOMReverseMouseWheel") static var reverseMouseWheel: Bool
+    @StoredFlag("AOMReverseTouchScroll") static var reverseTouchScroll: Bool
 
     static var scrollExceptions: [String] {
         get { d.stringArray(forKey: "AOMScrollExceptions") ?? [] }
@@ -172,29 +160,14 @@ enum InputRemapSettings {
 
     /// Restore the known UGREEN 2B89:0912 relative AC Pan thumb wheel.
     /// Enabled by default only on that exact receiver; other mice are ignored.
-    static var ugreenThumbWheel: Bool {
-        get { d.object(forKey: "AOMUGREENThumbWheel") as? Bool ?? true }
-        set { d.set(newValue, forKey: "AOMUGREENThumbWheel") }
-    }
+    @StoredFlag("AOMUGREENThumbWheel", fallback: true) static var ugreenThumbWheel: Bool
     /// Prefer actual UGREEN thumb-wheel volume on this known receiver.
     /// Disable to restore the previous horizontal-scroll fallback.
-    static var ugreenThumbWheelVolume: Bool {
-        get { d.object(forKey: "AOMUGREENThumbWheelVolume") as? Bool ?? true }
-        set { d.set(newValue, forKey: "AOMUGREENThumbWheelVolume") }
-    }
+    @StoredFlag("AOMUGREENThumbWheelVolume", fallback: true) static var ugreenThumbWheelVolume: Bool
     /// Default inverted for the 2B89:0912 side wheel; user can switch it back.
-    static var ugreenThumbWheelReversed: Bool {
-        get { d.object(forKey: "AOMUGREENThumbWheelReversed") as? Bool ?? true }
-        set { d.set(newValue, forKey: "AOMUGREENThumbWheelReversed") }
-    }
-    static var smoothMouseWheel: Bool {
-        get { d.bool(forKey: "AOMSmoothMouseWheel") }
-        set { d.set(newValue, forKey: "AOMSmoothMouseWheel") }
-    }
-    static var linearMouse: Bool {
-        get { d.bool(forKey: "AOMLinearMouse") }
-        set { d.set(newValue, forKey: "AOMLinearMouse") }
-    }
+    @StoredFlag("AOMUGREENThumbWheelReversed", fallback: true) static var ugreenThumbWheelReversed: Bool
+    @StoredFlag("AOMSmoothMouseWheel") static var smoothMouseWheel: Bool
+    @StoredFlag("AOMLinearMouse") static var linearMouse: Bool
     /// Exactly what AOM last applied, so it can take only its own pairs back.
     static var ownedPairs: [HIDMappingPair] {
         get {

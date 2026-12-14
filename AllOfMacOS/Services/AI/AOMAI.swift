@@ -32,33 +32,23 @@ enum AOMAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .apple: return "Apple Intelligence"
-        case .anthropic: return "Anthropic"
-        case .localProxy: return "Local Proxy"
-        case .openAI: return "OpenAI"
-        case .deepSeek: return "DeepSeek"
-        case .ollama: return "Ollama"
-        case .claudeCode: return "Claude Code"
-        case .codex: return "Codex"
-        case .deepSeekHarness: return "DeepSeek Harness"
+        case .apple: return ("Apple Intelligence", "apple.intelligence")
+        case .anthropic: return ("Anthropic", "sparkle")
+        case .localProxy: return ("Local Proxy", "server.rack")
+        case .openAI: return ("OpenAI", "circle.hexagongrid")
+        case .deepSeek: return ("DeepSeek", "water.waves")
+        case .ollama: return ("Ollama", "desktopcomputer")
+        case .claudeCode: return ("Claude Code", "terminal")
+        case .codex: return ("Codex", "chevron.left.forwardslash.chevron.right")
+        case .deepSeekHarness: return ("DeepSeek Harness", "water.waves.and.arrow.up")
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .apple: return "apple.intelligence"
-        case .anthropic: return "sparkle"
-        case .localProxy: return "server.rack"
-        case .openAI: return "circle.hexagongrid"
-        case .deepSeek: return "water.waves"
-        case .ollama: return "desktopcomputer"
-        case .claudeCode: return "terminal"
-        case .codex: return "chevron.left.forwardslash.chevron.right"
-        case .deepSeekHarness: return "water.waves.and.arrow.up"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
     /// A fallback for `symbol` on systems without the newer glyph.
     var fallbackSymbol: String { self == .apple ? "sparkles" : self == .deepSeekHarness ? "water.waves" : symbol }

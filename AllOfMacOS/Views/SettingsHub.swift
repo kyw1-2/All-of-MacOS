@@ -15,20 +15,22 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     case general, menuBar, windows, input, capture, clipboard, automation, ai, shortcuts, permissions, data, about
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .general: "General"
-        case .menuBar: "Menu Bar"
-        case .windows: "Windows & Gestures"
-        case .input: "Typing & Input"
-        case .capture: "Capture"
-        case .clipboard: "Clipboard"
-        case .automation: "Automation"
-        case .ai: "AI"
-        case .shortcuts: "Shortcuts"
-        case .permissions: "Permissions"
-        case .data: "Data"
-        case .about: "About"
+        case .general: return ("General", "slider.horizontal.3")
+        case .menuBar: return ("Menu Bar", "menubar.rectangle")
+        case .windows: return ("Windows & Gestures", "rectangle.split.2x2")
+        case .input: return ("Typing & Input", "keyboard")
+        case .capture: return ("Capture", "camera.viewfinder")
+        case .clipboard: return ("Clipboard", "doc.on.clipboard")
+        case .automation: return ("Automation", "hand.draw")
+        case .ai: return ("AI", "sparkles")
+        case .shortcuts: return ("Shortcuts", "command")
+        case .permissions: return ("Permissions", "checkmark.shield")
+        case .data: return ("Data", "externaldrive")
+        case .about: return ("About", "info.circle")
         }
     }
 
@@ -44,22 +46,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .general: "slider.horizontal.3"
-        case .menuBar: "menubar.rectangle"
-        case .windows: "rectangle.split.2x2"
-        case .input: "keyboard"
-        case .capture: "camera.viewfinder"
-        case .clipboard: "doc.on.clipboard"
-        case .automation: "hand.draw"
-        case .ai: "sparkles"
-        case .shortcuts: "command"
-        case .permissions: "checkmark.shield"
-        case .data: "externaldrive"
-        case .about: "info.circle"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
 
     /// Panes that are a complete view of their own (live status, recorders)

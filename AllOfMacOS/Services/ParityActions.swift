@@ -289,9 +289,7 @@ enum AX {
         return value as? [AXUIElement] ?? []
     }
     static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
+        AOMAX.string(element, attribute)
     }
     static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
         var value: CFTypeRef?
@@ -299,10 +297,7 @@ enum AX {
         return value as? Bool
     }
     static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
+        AOMAX.element(element, attribute)
     }
     static func actions(_ element: AXUIElement) -> [String] {
         var names: CFArray?
@@ -501,14 +496,12 @@ enum DisplayMirroring {
         var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
         guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return false }
         let mirrored = displays.contains { CGDisplayIsInMirrorSet($0) != 0 }
-        var config: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
-        for (display, master) in plan(displays: displays, main: CGMainDisplayID(), anyMirrored: mirrored) {
-            guard CGConfigureDisplayMirrorOfDisplay(config, display, master) == .success else {
-                CGCancelDisplayConfiguration(config); return false
+        return DisplayControlService.configureDisplays { config in
+            for (display, master) in plan(displays: displays, main: CGMainDisplayID(), anyMirrored: mirrored) {
+                guard CGConfigureDisplayMirrorOfDisplay(config, display, master) == .success else { return false }
             }
+            return true
         }
-        return CGCompleteDisplayConfiguration(config, .permanently) == .success
     }
 }
 
@@ -751,15 +744,9 @@ enum DisplayInputTargeting {
               let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
         let element = window as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.15)
-        var pos: CFTypeRef?, size: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &pos) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
-              let pos, let size, CFGetTypeID(pos) == AXValueGetTypeID(),
-              CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
-        var origin = CGPoint.zero, extent = CGSize.zero
-        guard AXValueGetValue(pos as! AXValue, .cgPoint, &origin),
-              AXValueGetValue(size as! AXValue, .cgSize, &extent),
-              extent.width > 0, extent.height > 0 else { return nil }
+        guard let frame = AOMAX.frame(of: element),
+              frame.size.width > 0, frame.size.height > 0 else { return nil }
+        let origin = frame.origin, extent = frame.size
         let centre = CGPoint(x: origin.x + extent.width / 2,
                              y: primaryHeight - origin.y - extent.height / 2)
         return screens.first(where: { $0.frame.contains(centre) })?.id
@@ -1055,8 +1042,7 @@ enum ParityActions {
                         sampler = nil
                         guard let color else { completion(false); return }
                         let hex = ColorHex.string(color)
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(hex, forType: .string)
+                        AOMPlainText.write(hex)
                         if let name = nonEmpty(p.variableName) { WorkflowVariables.set(name, value: hex) }
                         GestureHUD.shared.show(title: "Color Copied", detail: hex, icon: "eyedropper")
                         completion(true)

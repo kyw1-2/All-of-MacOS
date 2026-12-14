@@ -298,26 +298,13 @@ public enum PaletteLinkResolver {
     public static func documentLink(pid: pid_t) -> PaletteLink? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, 0.4)
-        guard let window = element(application, kAXFocusedWindowAttribute) ?? element(application, kAXMainWindowAttribute) else {
+        guard let window = AOMAX.element(application, kAXFocusedWindowAttribute) ?? AOMAX.element(application, kAXMainWindowAttribute) else {
             return nil
         }
         AXUIElementSetMessagingTimeout(window, 0.4)
-        guard let raw = string(window, kAXDocumentAttribute), let url = URL(string: raw), url.scheme != nil else { return nil }
-        let title = string(window, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : $0 }
+        guard let raw = AOMAX.string(window, kAXDocumentAttribute), let url = URL(string: raw), url.scheme != nil else { return nil }
+        let title = AOMAX.string(window, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : $0 }
             ?? (url.isFileURL ? url.lastPathComponent : url.absoluteString)
         return PaletteLink(title: title, url: url)
-    }
-
-    private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success, let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
     }
 }

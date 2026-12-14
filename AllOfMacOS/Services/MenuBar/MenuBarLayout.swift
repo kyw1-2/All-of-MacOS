@@ -20,29 +20,19 @@ enum MenuBarSection: String, CaseIterable, Identifiable, Codable {
     case shown, hidden, alwaysHidden
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, caption: String, symbol: String) {
         switch self {
-        case .shown: return "Shown"
-        case .hidden: return "Hidden"
-        case .alwaysHidden: return "Always Hidden"
+        case .shown: return ("Shown", "Always in the menu bar", "eye")
+        case .hidden: return ("Hidden", "Shown when you click ❮ or open the Bar", "eye.slash")
+        case .alwaysHidden: return ("Always Hidden", "Only with ⌥-click or Show All", "lock")
         }
     }
 
-    var caption: String {
-        switch self {
-        case .shown: return "Always in the menu bar"
-        case .hidden: return "Shown when you click ❮ or open the Bar"
-        case .alwaysHidden: return "Only with ⌥-click or Show All"
-        }
-    }
+    var caption: String { aomTitleMetadata.caption }
 
-    var symbol: String {
-        switch self {
-        case .shown: return "eye"
-        case .hidden: return "eye.slash"
-        case .alwaysHidden: return "lock"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 }
 
 struct MenuBarLayoutItem: Identifiable, Equatable {

@@ -334,17 +334,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     /// Filled, coloured symbols for the card (the menu bar keeps the outline ones).
     nonisolated static func colorSymbol(code: Int, isDay: Bool) -> String {
-        switch code {
-        case 0: return isDay ? "sun.max.fill" : "moon.stars.fill"
-        case 1, 2: return isDay ? "cloud.sun.fill" : "cloud.moon.fill"
-        case 3: return "cloud.fill"
-        case 45, 48: return "cloud.fog.fill"
-        case 51...57: return "cloud.drizzle.fill"
-        case 61...67, 80...82: return "cloud.rain.fill"
-        case 71...77, 85, 86: return "cloud.snow.fill"
-        case 95...99: return "cloud.bolt.rain.fill"
-        default: return "thermometer.medium"
-        }
+        let name = symbol(code: code, isDay: isDay)
+        return name == "thermometer.medium" ? name : name + ".fill"
     }
 
     /// 7.11: the text beside the icon — "20°C · 습도 64% · 강수 30%" — and the

@@ -649,22 +649,18 @@ struct MenuBarLayoutEditor: View {
 
 extension MenuBarSection {
     /// Bartender's strip titles, in title style as every section title (7.36).
-    var stripTitle: String {
+    var stripTitle: String { aomStripTitleMetadata.stripTitle }
+
+    private var aomStripTitleMetadata: (stripTitle: String, shouldTitle: String) {
         switch self {
-        case .shown: return "Shown Menu Bar Items"
-        case .hidden: return "Hidden Menu Bar Items"
-        case .alwaysHidden: return "Always Hidden Menu Bar Items"
+        case .shown: return ("Shown Menu Bar Items", "Show")
+        case .hidden: return ("Hidden Menu Bar Items", "Hide")
+        case .alwaysHidden: return ("Always Hidden Menu Bar Items", "Always Hide")
         }
     }
 
     /// Bartender's "Menu bar item should:" choices.
-    var shouldTitle: String {
-        switch self {
-        case .shown: return "Show"
-        case .hidden: return "Hide"
-        case .alwaysHidden: return "Always Hide"
-        }
-    }
+    var shouldTitle: String { aomStripTitleMetadata.shouldTitle }
 }
 
 extension MenuBarLayoutModel {

@@ -122,59 +122,36 @@ public enum QuickAccessMenuCommand: String, CaseIterable {
     // AOM extras, kept at the end so the CleanShot block stays familiar.
     case copyQRCode, copyFile, fileInfo, editVideo
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .share: return "Share"
-        case .closeAll: return "Close All…"
-        case .saveAll: return "Save All…"
-        case .temporarilyHide: return "Temporarily Hide"
-        case .quickLook: return "Quick Look"
-        case .openInFinder: return "Open in Finder"
-        case .print: return "Print…"
-        case .saveAs: return "Save As…"
-        case .moveToTrash: return "Move to Trash"
-        case .openWith: return "Open With"
-        case .annotate: return "Open Annotation Tool…"
-        case .pin: return "Pin to the Screen"
-        case .rotateLeft: return "Rotate Left"
-        case .flipHorizontal: return "Flip Horizontal"
-        case .scaleRetina: return "Scale Retina to 1x"
-        case .resize: return "Resize…"
-        case .extractText: return "Extract Text"
-        case .removeBackground: return "Remove Background"
-        case .copyQRCode: return "Copy QR Code"
-        case .copyFile: return "Copy File"
-        case .fileInfo: return "File Information"
-        case .editVideo: return "Open Video Editor…"
+        case .share: return ("Share", "square.and.arrow.up")
+        case .closeAll: return ("Close All…", "xmark.rectangle")
+        case .saveAll: return ("Save All…", "square.and.arrow.down.on.square")
+        case .temporarilyHide: return ("Temporarily Hide", "eye.slash")
+        case .quickLook: return ("Quick Look", "eye")
+        case .openInFinder: return ("Open in Finder", "folder")
+        case .print: return ("Print…", "printer")
+        case .saveAs: return ("Save As…", "square.and.arrow.down")
+        case .moveToTrash: return ("Move to Trash", "trash")
+        case .openWith: return ("Open With", "arrow.up.forward.app")
+        case .annotate: return ("Open Annotation Tool…", "pencil.tip.crop.circle")
+        case .pin: return ("Pin to the Screen", "pin")
+        case .rotateLeft: return ("Rotate Left", "rotate.left")
+        case .flipHorizontal: return ("Flip Horizontal", "arrow.left.and.right.righttriangle.left.righttriangle.right")
+        case .scaleRetina: return ("Scale Retina to 1x", "arrow.down.right.and.arrow.up.left")
+        case .resize: return ("Resize…", "arrow.up.left.and.arrow.down.right")
+        case .extractText: return ("Extract Text", "text.viewfinder")
+        case .removeBackground: return ("Remove Background", "person.crop.rectangle.badge.plus")
+        case .copyQRCode: return ("Copy QR Code", "qrcode.viewfinder")
+        case .copyFile: return ("Copy File", "doc.on.doc")
+        case .fileInfo: return ("File Information", "info.circle")
+        case .editVideo: return ("Open Video Editor…", "film")
         }
     }
 
-    public var symbol: String {
-        switch self {
-        case .share: return "square.and.arrow.up"
-        case .closeAll: return "xmark.rectangle"
-        case .saveAll: return "square.and.arrow.down.on.square"
-        case .temporarilyHide: return "eye.slash"
-        case .quickLook: return "eye"
-        case .openInFinder: return "folder"
-        case .print: return "printer"
-        case .saveAs: return "square.and.arrow.down"
-        case .moveToTrash: return "trash"
-        case .openWith: return "arrow.up.forward.app"
-        case .annotate: return "pencil.tip.crop.circle"
-        case .pin: return "pin"
-        case .rotateLeft: return "rotate.left"
-        case .flipHorizontal: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
-        case .scaleRetina: return "arrow.down.right.and.arrow.up.left"
-        case .resize: return "arrow.up.left.and.arrow.down.right"
-        case .extractText: return "text.viewfinder"
-        case .removeBackground: return "person.crop.rectangle.badge.plus"
-        case .copyQRCode: return "qrcode.viewfinder"
-        case .copyFile: return "doc.on.doc"
-        case .fileInfo: return "info.circle"
-        case .editVideo: return "film"
-        }
-    }
+    public var symbol: String { aomTitleMetadata.symbol }
 
     public static func layout(isVideo: Bool, canScaleRetina: Bool) -> [QuickAccessMenuCommand?] {
         var items: [QuickAccessMenuCommand?] = [

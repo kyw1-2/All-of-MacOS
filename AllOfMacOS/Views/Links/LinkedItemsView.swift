@@ -79,8 +79,7 @@ struct LinkedItemsView: View {
         .contextMenu {
             Button("Open") { links.open(item) }
             Button("Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(ItemLinks.deepLink(for: item.id), forType: .string)
+                AOMPlainText.write(ItemLinks.deepLink(for: item.id))
             }
         }
     }

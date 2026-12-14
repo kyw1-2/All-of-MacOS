@@ -131,8 +131,7 @@ struct FilesInfoInspector: View {
                         .disabled(!canOpen)
                     Button("Copy Path") {
                         guard sampleInfo == nil else { return }
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(url.path, forType: .string)
+                        AOMPlainText.write(url.path)
                     }
                 }
             }

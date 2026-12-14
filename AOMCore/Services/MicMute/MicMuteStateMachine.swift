@@ -97,25 +97,19 @@ public enum MicPushToTalkKey: String, CaseIterable, Codable, Identifiable, Senda
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, shortTitle: String) {
         switch self {
-        case .rightOption: return "Right Option (⌥)"
-        case .rightCommand: return "Right Command (⌘)"
-        case .rightControl: return "Right Control (⌃)"
-        case .rightShift: return "Right Shift (⇧)"
-        case .fn: return "Fn (Globe)"
+        case .rightOption: return ("Right Option (⌥)", "Right Option")
+        case .rightCommand: return ("Right Command (⌘)", "Right Command")
+        case .rightControl: return ("Right Control (⌃)", "Right Control")
+        case .rightShift: return ("Right Shift (⇧)", "Right Shift")
+        case .fn: return ("Fn (Globe)", "Fn")
         }
     }
 
-    public var shortTitle: String {
-        switch self {
-        case .rightOption: return "Right Option"
-        case .rightCommand: return "Right Command"
-        case .rightControl: return "Right Control"
-        case .rightShift: return "Right Shift"
-        case .fn: return "Fn"
-        }
-    }
+    public var shortTitle: String { aomTitleMetadata.shortTitle }
 
     /// The physical key's virtual key code (kVK_RightOption …, kVK_Function).
     public var keyCode: UInt16 {

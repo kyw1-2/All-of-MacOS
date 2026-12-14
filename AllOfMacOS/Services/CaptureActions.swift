@@ -17,8 +17,7 @@ enum CaptureActions {
         var writeImage: (CaptureResult) async throws -> URL = { try await ScreenCaptureService.shared.writeToDiskAsync($0) }
         var recognize: (CGImage, Bool) async throws -> String = { try await TextRecognitionService.recognize($0, keepsLineBreaks: $1) }
         var copyText: (String) -> Bool = {
-            NSPasteboard.general.clearContents()
-            return NSPasteboard.general.setString($0, forType: .string)
+            return AOMPlainText.write($0)
         }
         var notify: (String, String?) -> Void = { GestureHUD.shared.show(title: $0, detail: $1) }
     }

@@ -173,8 +173,7 @@ struct StorageMapView: View {
                 if node.canOpen { Button("Open") { model.open(node) } }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
                 Button("Copy Path") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(node.url.path, forType: .string)
+                    AOMPlainText.write(node.url.path)
                 }
             }
         } primaryAction: { ids in

@@ -246,9 +246,8 @@ struct FolderRulesActivityRow: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
             }
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString([activity.fileName, activity.ruleName, activity.detail].filter { !$0.isEmpty }
-                    .joined(separator: " — "), forType: .string)
+                AOMPlainText.write([activity.fileName, activity.ruleName, activity.detail].filter { !$0.isEmpty }
+                    .joined(separator: " — "))
             }
         }
         .accessibilityElement(children: .combine)

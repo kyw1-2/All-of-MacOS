@@ -90,47 +90,38 @@ public enum DisplayControlService {
         return CGDisplayIsBuiltin(id) != 0 ? "Built-in Display" : "Display \(id)"
     }
 
+    package static func configureDisplays(_ change: (CGDisplayConfigRef) -> Bool) -> Bool {
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
+        guard change(config) else {
+            CGCancelDisplayConfiguration(config)
+            return false
+        }
+        return CGCompleteDisplayConfiguration(config, .permanently) == .success
+    }
+
     // MARK: - Main Display
 
     /// Sets the specified display as the macOS Main Display by translating
     /// all active display origins so that the target display is positioned at (0, 0).
     public static func setMainDisplay(_ targetID: CGDirectDisplayID) -> Bool {
         guard CGDisplayIsMain(targetID) == 0 else { return true }
-        var configRef: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&configRef) == .success, let config = configRef else { return false }
-
-        let targetBounds = CGDisplayBounds(targetID)
-        let deltaX = -targetBounds.origin.x
-        let deltaY = -targetBounds.origin.y
-
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
-            CGCancelDisplayConfiguration(config)
-            return false
-        }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else {
-            CGCancelDisplayConfiguration(config)
-            return false
-        }
-
-        let active = ids.prefix(Int(count))
-        guard active.contains(targetID) else {
-            CGCancelDisplayConfiguration(config)
-            return false
-        }
-        for id in active {
-            let bounds = CGDisplayBounds(id)
-            let newX = Int32(bounds.origin.x + deltaX)
-            let newY = Int32(bounds.origin.y + deltaY)
-            guard CGConfigureDisplayOrigin(config, id, newX, newY) == .success else {
-                CGCancelDisplayConfiguration(config)
-                return false
+        return configureDisplays { config in
+            let origin = CGDisplayBounds(targetID).origin
+            var count: UInt32 = 0
+            guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+            var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+            guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return false }
+            let active = ids.prefix(Int(count))
+            guard active.contains(targetID) else { return false }
+            for id in active {
+                let point = CGDisplayBounds(id).origin
+                let x = Int32(point.x - origin.x)
+                let y = Int32(point.y - origin.y)
+                guard CGConfigureDisplayOrigin(config, id, x, y) == .success else { return false }
             }
+            return true
         }
-
-        let result = CGCompleteDisplayConfiguration(config, .permanently)
-        return result == .success
     }
 
     // MARK: - Brightness
@@ -531,12 +522,8 @@ public enum DisplayControlService {
                 && $0.pixelWidth == option.pixelWidth && $0.pixelHeight == option.pixelHeight
                 && abs($0.refreshRate - option.refreshRate) < 0.005
         }) else { return false }
-        var config: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
-        guard CGConfigureDisplayWithDisplayMode(config, id, target, nil) == .success else {
-            CGCancelDisplayConfiguration(config)
-            return false
+        return configureDisplays { config in
+            CGConfigureDisplayWithDisplayMode(config, id, target, nil) == .success
         }
-        return CGCompleteDisplayConfiguration(config, .permanently) == .success
     }
 }

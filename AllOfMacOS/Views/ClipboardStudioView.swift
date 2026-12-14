@@ -30,23 +30,18 @@ enum ClipboardEmptyContent: Equatable {
     static let lockReason = "Saved history waits for the login Keychain"
     static let lockRetryTimes = "AOM asks again on unlock, wake or when you open it"
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, systemImage: String) {
         switch self {
-        case .loading: return "Unlocking Clipboard History"
-        case .keychainUnavailable: return "Clipboard History Is Locked"
-        case .unreadableArchive: return "Clipboard History Can't Be Read"
-        case .empty: return "Your Clipboard Is Empty"
+        case .loading: return ("Unlocking Clipboard History", "lock")
+        case .keychainUnavailable: return ("Clipboard History Is Locked", "lock.trianglebadge.exclamationmark")
+        case .unreadableArchive: return ("Clipboard History Can't Be Read", "exclamationmark.triangle")
+        case .empty: return ("Your Clipboard Is Empty", "doc.on.clipboard")
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .loading: return "lock"
-        case .keychainUnavailable: return "lock.trianglebadge.exclamationmark"
-        case .unreadableArchive: return "exclamationmark.triangle"
-        case .empty: return "doc.on.clipboard"
-        }
-    }
+    var systemImage: String { aomTitleMetadata.systemImage }
 
     var message: String {
         switch self {

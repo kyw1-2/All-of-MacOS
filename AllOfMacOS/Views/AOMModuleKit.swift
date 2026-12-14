@@ -672,8 +672,7 @@ struct AOMTokenPill: View {
         .fixedSize()
         .contextMenu {
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                AOMPlainText.write(text)
             }
             if let onRemove { Button("Remove", role: .destructive, action: onRemove) }
         }
@@ -968,9 +967,8 @@ struct AOMLogRow<Trailing: View>: View {
         .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) } }
         .contextMenu {
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString([entry.message, entry.detail, entry.source].compactMap { $0 }
-                    .joined(separator: " — "), forType: .string)
+                AOMPlainText.write([entry.message, entry.detail, entry.source].compactMap { $0 }
+                    .joined(separator: " — "))
             }
         }
         .accessibilityElement(children: .combine)

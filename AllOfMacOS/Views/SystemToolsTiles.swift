@@ -408,8 +408,7 @@ struct CleanupReviewContent: View {
         .contextMenu {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
             Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(item.url.path, forType: .string)
+                AOMPlainText.write(item.url.path)
             }
         }
     }

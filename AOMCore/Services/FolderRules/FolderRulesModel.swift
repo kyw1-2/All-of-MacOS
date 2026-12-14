@@ -294,38 +294,26 @@ public enum FolderRuleKind: String, Codable, CaseIterable, Identifiable, Sendabl
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, folderName: String) {
         switch self {
-        case .image: return "Image"
-        case .screenshot: return "Screenshot"
-        case .movie: return "Movie"
-        case .audio: return "Audio"
-        case .pdf: return "PDF"
-        case .archive: return "Archive"
-        case .diskImage: return "Disk Image"
-        case .installerPackage: return "Installer Package"
-        case .document: return "Document"
-        case .folder: return "Folder"
-        case .application: return "Application"
+        case .image: return ("Image", "Images")
+        case .screenshot: return ("Screenshot", "Screenshots")
+        case .movie: return ("Movie", "Movies")
+        case .audio: return ("Audio", "Audio")
+        case .pdf: return ("PDF", "PDFs")
+        case .archive: return ("Archive", "Archives")
+        case .diskImage: return ("Disk Image", "Disk Images")
+        case .installerPackage: return ("Installer Package", "Installers")
+        case .document: return ("Document", "Documents")
+        case .folder: return ("Folder", "Folders")
+        case .application: return ("Application", "Applications")
         }
     }
 
     /// What `{kind}` expands to in folder patterns ("Images", "PDFs").
-    public var folderName: String {
-        switch self {
-        case .image: return "Images"
-        case .screenshot: return "Screenshots"
-        case .movie: return "Movies"
-        case .audio: return "Audio"
-        case .pdf: return "PDFs"
-        case .archive: return "Archives"
-        case .diskImage: return "Disk Images"
-        case .installerPackage: return "Installers"
-        case .document: return "Documents"
-        case .folder: return "Folders"
-        case .application: return "Applications"
-        }
-    }
+    public var folderName: String { aomTitleMetadata.folderName }
 }
 
 public enum FolderRuleTimeUnit: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -456,43 +444,28 @@ public enum FolderRuleActionKind: String, Codable, CaseIterable, Identifiable, S
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
-        case .move: return "Move to Folder"
-        case .copy: return "Copy to Folder"
-        case .rename: return "Rename"
-        case .addTags: return "Add Tags"
-        case .setColorLabel: return "Set Color Label"
-        case .moveToTrash: return "Move to Trash"
-        case .compress: return "Compress to ZIP"
-        case .extract: return "Extract ZIP"
-        case .optimizeImage: return "Optimize Image"
-        case .installApp: return "Install App"
-        case .openWith: return "Open"
-        case .notify: return "Show Notification"
-        case .runAutomation: return "Run Automation"
-        case .runShortcut: return "Run Shortcut"
+        case .move: return ("Move to Folder", "folder")
+        case .copy: return ("Copy to Folder", "doc.on.doc")
+        case .rename: return ("Rename", "character.cursor.ibeam")
+        case .addTags: return ("Add Tags", "tag")
+        case .setColorLabel: return ("Set Color Label", "circle.fill")
+        case .moveToTrash: return ("Move to Trash", "trash")
+        case .compress: return ("Compress to ZIP", "doc.zipper")
+        case .extract: return ("Extract ZIP", "arrow.up.bin")
+        case .optimizeImage: return ("Optimize Image", "photo.badge.checkmark")
+        case .installApp: return ("Install App", "externaldrive.badge.plus")
+        case .openWith: return ("Open", "arrow.up.forward.app")
+        case .notify: return ("Show Notification", "bell")
+        case .runAutomation: return ("Run Automation", "bolt")
+        case .runShortcut: return ("Run Shortcut", "square.2.layers.3d")
         }
     }
 
-    public var symbol: String {
-        switch self {
-        case .move: return "folder"
-        case .copy: return "doc.on.doc"
-        case .rename: return "character.cursor.ibeam"
-        case .addTags: return "tag"
-        case .setColorLabel: return "circle.fill"
-        case .moveToTrash: return "trash"
-        case .compress: return "doc.zipper"
-        case .extract: return "arrow.up.bin"
-        case .optimizeImage: return "photo.badge.checkmark"
-        case .installApp: return "externaldrive.badge.plus"
-        case .openWith: return "arrow.up.forward.app"
-        case .notify: return "bell"
-        case .runAutomation: return "bolt"
-        case .runShortcut: return "square.2.layers.3d"
-        }
-    }
+    public var symbol: String { aomTitleMetadata.symbol }
 
     /// After this action the item is no longer there to act on.
     public var endsChain: Bool { self == .moveToTrash }

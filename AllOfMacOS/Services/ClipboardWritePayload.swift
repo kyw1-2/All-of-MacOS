@@ -91,3 +91,11 @@ enum ClipboardWritePayload {
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
+
+enum AOMPlainText {
+    @discardableResult
+    static func write(_ text: @autoclosure () -> String) -> Bool {
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.setString(text(), forType: .string)
+    }
+}

@@ -18,8 +18,7 @@ struct LogSidePanel: View {
                     .foregroundStyle(AOMColor.text)
                 Spacer()
                 AOMIconButton("doc.on.doc", label: "Copy Console") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(entries.map(LogEntryRow.line).joined(separator: "\n"), forType: .string)
+                    AOMPlainText.write(entries.map(LogEntryRow.line).joined(separator: "\n"))
                 }
                 .disabled(entries.isEmpty)
                 AOMIconButton("trash", label: "Clear Console") { GestureLog.shared.entries.removeAll() }
@@ -112,8 +111,7 @@ private struct LogEntryRow: View {
         )
         .contextMenu {
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(Self.line(entry), forType: .string)
+                AOMPlainText.write(Self.line(entry))
             }
         }
         .onAppear {

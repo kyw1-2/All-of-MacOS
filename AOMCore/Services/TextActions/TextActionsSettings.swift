@@ -13,79 +13,37 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String, detail: String) {
         switch self {
-        case .copy: return "Copy"
-        case .cut: return "Cut"
-        case .paste: return "Paste"
-        case .search: return "Search"
-        case .githubSearch: return "Search GitHub"
-        case .openLink: return "Open Link"
-        case .newEmail: return "New Email"
-        case .lookUp: return "Look Up"
-        case .translate: return "Translate"
-        case .calculate: return "Calculate"
-        case .count: return "Count"
-        case .speak: return "Speak"
-        case .pinToClipboard: return "Pin to Clipboard"
-        case .askChatGPT: return "Ask ChatGPT"
-        case .changeCase: return "Change Case"
-        case .formatJSON: return "Format JSON"
-        case .urlCoding: return "URL Encode or Decode"
-        case .base64: return "Base64 Encode or Decode"
-        case .markdown: return "Markdown"
+        case .copy: return ("Copy", "doc.on.doc", "Copies the selection")
+        case .cut: return ("Cut", "scissors", "In text you can edit")
+        case .paste: return ("Paste", "doc.on.clipboard", "Replaces the selection with the clipboard, in text you can edit")
+        case .search: return ("Search", "magnifyingglass", "Searches the web with the engine chosen below")
+        case .githubSearch: return ("Search GitHub", "chevron.left.forwardslash.chevron.right", "Searches GitHub for the selection")
+        case .openLink: return ("Open Link", "safari", "When the selection is a web address")
+        case .newEmail: return ("New Email", "envelope", "When the selection is an email address")
+        case .lookUp: return ("Look Up", "character.book.closed", "Opens the word in Dictionary")
+        case .translate: return ("Translate", "translate", "Opens the translator chosen below")
+        case .calculate: return ("Calculate", "equal.circle", "Shows the result of a sum or a unit conversion")
+        case .count: return ("Count", "number", "Shows how many characters and words are selected")
+        case .speak: return ("Speak", "speaker.wave.2", "Reads the selection aloud in its language")
+        case .pinToClipboard: return ("Pin to Clipboard", "pin", "Keeps the selection on a pinboard in Clipboard")
+        case .askChatGPT: return ("Ask ChatGPT", "bubble.left.and.text.bubble.right", "Copies the selection and opens ChatGPT")
+        case .changeCase: return ("Change Case", "textformat", "UPPER, lower, Title, camelCase, snake_case, kebab-case")
+        case .formatJSON: return ("Format JSON", "curlybraces", "Indents JSON, when the selection is JSON")
+        case .urlCoding: return ("URL Encode or Decode", "percent", "Percent-encodes the selection, or decodes it")
+        case .base64: return ("Base64 Encode or Decode", "arrow.left.arrow.right.square", "Encodes the selection as Base64, or decodes it")
+        case .markdown: return ("Markdown", "bold.italic.underline", "Wraps the selection as bold, italic, code or a link")
         }
     }
 
     /// SF Symbols available on macOS 14.
-    public var symbol: String {
-        switch self {
-        case .copy: return "doc.on.doc"
-        case .cut: return "scissors"
-        case .paste: return "doc.on.clipboard"
-        case .search: return "magnifyingglass"
-        case .githubSearch: return "chevron.left.forwardslash.chevron.right"
-        case .openLink: return "safari"
-        case .newEmail: return "envelope"
-        case .lookUp: return "character.book.closed"
-        case .translate: return "translate"
-        case .calculate: return "equal.circle"
-        case .count: return "number"
-        case .speak: return "speaker.wave.2"
-        case .pinToClipboard: return "pin"
-        case .askChatGPT: return "bubble.left.and.text.bubble.right"
-        case .changeCase: return "textformat"
-        case .formatJSON: return "curlybraces"
-        case .urlCoding: return "percent"
-        case .base64: return "arrow.left.arrow.right.square"
-        case .markdown: return "bold.italic.underline"
-        }
-    }
+    public var symbol: String { aomTitleMetadata.symbol }
 
     /// One line for the action list on the Text Actions page.
-    public var detail: String {
-        switch self {
-        case .copy: return "Copies the selection"
-        case .cut: return "In text you can edit"
-        case .paste: return "Replaces the selection with the clipboard, in text you can edit"
-        case .search: return "Searches the web with the engine chosen below"
-        case .githubSearch: return "Searches GitHub for the selection"
-        case .openLink: return "When the selection is a web address"
-        case .newEmail: return "When the selection is an email address"
-        case .lookUp: return "Opens the word in Dictionary"
-        case .translate: return "Opens the translator chosen below"
-        case .calculate: return "Shows the result of a sum or a unit conversion"
-        case .count: return "Shows how many characters and words are selected"
-        case .speak: return "Reads the selection aloud in its language"
-        case .pinToClipboard: return "Keeps the selection on a pinboard in Clipboard"
-        case .askChatGPT: return "Copies the selection and opens ChatGPT"
-        case .changeCase: return "UPPER, lower, Title, camelCase, snake_case, kebab-case"
-        case .formatJSON: return "Indents JSON, when the selection is JSON"
-        case .urlCoding: return "Percent-encodes the selection, or decodes it"
-        case .base64: return "Encodes the selection as Base64, or decodes it"
-        case .markdown: return "Wraps the selection as bold, italic, code or a link"
-        }
-    }
+    public var detail: String { aomTitleMetadata.detail }
 
     /// Transforms change the selected text (or copy the result).
     public var isTransform: Bool {

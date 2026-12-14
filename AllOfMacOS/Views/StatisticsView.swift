@@ -637,8 +637,7 @@ struct StatisticsView: View {
             Button("Show in Automation") { show(trigger) }
         }
         Button("Copy Input Name") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(entry.gesture, forType: .string)
+            AOMPlainText.write(entry.gesture)
             toast.show("Copied “\(entry.gesture)”")
         }
     }

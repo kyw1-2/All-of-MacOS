@@ -16,33 +16,23 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var layoutID: String { "qa." + rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, symbol: String, help: String) {
         switch self {
-        case .captureArea: return "Capture Area"
-        case .captureWindow: return "Capture Window"
-        case .recordScreen: return "Record Screen"
-        case .copyText: return "Copy Text"
-        case .clipboardHistory: return "Clipboard History"
-        case .measureScreen: return "Measure Screen"
-        case .dropShelf: return "Drop Shelf"
-        case .muteMicrophone: return "Mute Microphone"
-        case .windowSwitcher: return "Window Switcher"
+        case .captureArea: return ("Capture Area", "viewfinder", "Captures a part of the screen you select")
+        case .captureWindow: return ("Capture Window", "macwindow", "Captures the window you click")
+        case .recordScreen: return ("Record Screen", "record.circle", "Starts or stops a screen recording")
+        case .copyText: return ("Copy Text", "text.viewfinder", "Copies the text in a part of the screen you select")
+        case .clipboardHistory: return ("Clipboard History", "doc.on.clipboard", "Opens the clipboard shelf")
+        case .measureScreen: return ("Measure Screen", "ruler", "Measures distances on the screen under the pointer")
+        case .dropShelf: return ("Drop Shelf", "tray.and.arrow.down", "Opens a shelf to collect files while you drag")
+        case .muteMicrophone: return ("Mute Microphone", "mic.slash", "Mutes or unmutes the microphone")
+        case .windowSwitcher: return ("Window Switcher", "rectangle.stack", "Shows every open window to switch to")
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .captureArea: return "viewfinder"
-        case .captureWindow: return "macwindow"
-        case .recordScreen: return "record.circle"
-        case .copyText: return "text.viewfinder"
-        case .clipboardHistory: return "doc.on.clipboard"
-        case .measureScreen: return "ruler"
-        case .dropShelf: return "tray.and.arrow.down"
-        case .muteMicrophone: return "mic.slash"
-        case .windowSwitcher: return "rectangle.stack"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
     /// The module whose hue the tile wears and whose page explains it.
     var module: AOMModule {
@@ -57,19 +47,7 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
 
     /// What the tooltip says the tile does (HIG Offering help: the action,
     /// not the control's name).
-    var help: String {
-        switch self {
-        case .captureArea: return "Captures a part of the screen you select"
-        case .captureWindow: return "Captures the window you click"
-        case .recordScreen: return "Starts or stops a screen recording"
-        case .copyText: return "Copies the text in a part of the screen you select"
-        case .clipboardHistory: return "Opens the clipboard shelf"
-        case .measureScreen: return "Measures distances on the screen under the pointer"
-        case .dropShelf: return "Opens a shelf to collect files while you drag"
-        case .muteMicrophone: return "Mutes or unmutes the microphone"
-        case .windowSwitcher: return "Shows every open window to switch to"
-        }
-    }
+    var help: String { aomTitleMetadata.help }
 
     /// The global shortcut shown under the name.
     @MainActor var shortcut: String? {

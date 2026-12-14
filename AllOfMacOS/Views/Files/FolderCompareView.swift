@@ -221,8 +221,7 @@ struct FolderCompareView: View {
                         }
                         Button(urls.count == 2 ? "Show Both in Finder" : "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                         Button("Copy Path") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
+                            AOMPlainText.write(urls.map(\.path).joined(separator: "\n"))
                         }
                     }
                 } primaryAction: { ids in

@@ -40,42 +40,28 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
         }
     }
 
-    public var subtitle: String {
+    public var subtitle: String { aomSubtitleMetadata.subtitle }
+
+    private var aomSubtitleMetadata: (subtitle: String, sidebarSymbol: String) {
         switch self {
-        case .home: return "Everything at a glance"
-        case .gestures: return "Trackpad, keyboard, mouse and workflow automation"
-        case .snapping: return "Tiling, trackpad snap, zones and display layouts"
-        case .capture: return "Screenshots, recording, annotation and OCR"
-        case .clipboard: return "Encrypted clipboard history, pinboards and search"
-        case .audio: return "Per-app volume, the equalizer and output devices"
-        case .tools: return "Finder, network, PDF, media and cleanup utilities"
-        case .insights: return "Which gestures and shortcuts you used, and what they ran"
-        case .folderRules: return "Rules that tidy Downloads, Desktop and other folders"
-        case .textActions: return "A bar of actions over the text you select"
-        case .files: return "Open and Save dialog shortcuts, a drop shelf and recent files"
-        case .focus: return "Quitting idle apps, a memory saver and break reminders"
-        case .menuBar: return "Weather, hidden icons, search, layout and menu bar extras"
+        case .home: return ("Everything at a glance", "house")
+        case .gestures: return ("Trackpad, keyboard, mouse and workflow automation", "bolt")
+        case .snapping: return ("Tiling, trackpad snap, zones and display layouts", "rectangle.split.2x2")
+        case .capture: return ("Screenshots, recording, annotation and OCR", "camera.viewfinder")
+        case .clipboard: return ("Encrypted clipboard history, pinboards and search", "doc.on.clipboard")
+        case .audio: return ("Per-app volume, the equalizer and output devices", "waveform")
+        case .tools: return ("Finder, network, PDF, media and cleanup utilities", "wrench.and.screwdriver")
+        case .insights: return ("Which gestures and shortcuts you used, and what they ran", "chart.bar.xaxis")
+        case .folderRules: return ("Rules that tidy Downloads, Desktop and other folders", "folder.badge.gearshape")
+        case .textActions: return ("A bar of actions over the text you select", "character.cursor.ibeam")
+        case .files: return ("Open and Save dialog shortcuts, a drop shelf and recent files", "folder")
+        case .focus: return ("Quitting idle apps, a memory saver and break reminders", "timer")
+        case .menuBar: return ("Weather, hidden icons, search, layout and menu bar extras", "menubar.rectangle")
         }
     }
 
     /// Outline symbol for the sidebar (the system tints it with the accent).
-    public var sidebarSymbol: String {
-        switch self {
-        case .home: return "house"
-        case .gestures: return "bolt"
-        case .snapping: return "rectangle.split.2x2"
-        case .capture: return "camera.viewfinder"
-        case .clipboard: return "doc.on.clipboard"
-        case .audio: return "waveform"
-        case .tools: return "wrench.and.screwdriver"
-        case .insights: return "chart.bar.xaxis"
-        case .folderRules: return "folder.badge.gearshape"
-        case .textActions: return "character.cursor.ibeam"
-        case .files: return "folder"
-        case .focus: return "timer"
-        case .menuBar: return "menubar.rectangle"
-        }
-    }
+    public var sidebarSymbol: String { aomSubtitleMetadata.sidebarSymbol }
 
     // 7.42 (U-01): `shortcutKey` (⌘1…⌘9 by declaration order) is gone.
     // Page shortcuts follow the sidebar since 7.40.2; use `pageShortcut` /

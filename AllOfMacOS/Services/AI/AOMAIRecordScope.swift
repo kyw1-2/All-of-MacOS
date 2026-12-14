@@ -85,56 +85,33 @@ enum AOMAIRecordSource: String, CaseIterable, Codable, Identifiable, Comparable 
 
     var mention: String { "@" + rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, detail: String, symbol: String) {
         switch self {
-        case .wiki: return "LLM Wiki"
-        case .memories: return "Claude memories"
-        case .claude: return "Claude Code logs"
-        case .codex: return "Codex logs"
-        case .chats: return "AOM AI chats"
-        case .shell: return "Shell history"
-        case .docs: return "Agent instructions"
-        case .files: return "A folder"
-        case .ssh: return "SSH config"
-        case .clip: return "Clipboard text"
-        case .screen: return "Screen text"
-        case .window: return "Front window text"
+        case .wiki: return ("LLM Wiki", "~/.agents/llm-wiki — runbooks, architecture, decisions", "books.vertical")
+        case .memories: return ("Claude memories", "~/.claude/projects/*/memory", "brain")
+        case .claude: return ("Claude Code logs", "Claude Code conversation logs (other AI chats)", "terminal")
+        case .codex: return ("Codex logs", "Codex conversation logs (other AI chats)", "chevron.left.forwardslash.chevron.right")
+        case .chats: return ("AOM AI chats", "Earlier Ask AI conversations", "bubble.left.and.text.bubble.right")
+        case .shell: return ("Shell history", "~/.zsh_history and ~/.bash_history", "clock.arrow.circlepath")
+        case .docs: return ("Agent instructions", "AGENTS.md, CLAUDE.md, Codex config", "doc.text")
+        case .files: return ("A folder", "Only the folder you choose, read-only", "folder")
+        case .ssh: return ("SSH config", "~/.ssh/config and known_hosts — never keys", "network")
+        case .clip: return ("Clipboard text", "The text on the clipboard now, attached once", "doc.on.clipboard")
+        case .screen:
+            return (
+                "Screen text",
+                "Text read on this Mac from the display under the pointer (AOM's windows left out), attached once",
+                "display"
+            )
+        case .window: return ("Front window text", "On-device OCR of the window you were in, once", "macwindow")
         }
     }
 
-    var detail: String {
-        switch self {
-        case .wiki: return "~/.agents/llm-wiki — runbooks, architecture, decisions"
-        case .memories: return "~/.claude/projects/*/memory"
-        case .claude: return "Claude Code conversation logs (other AI chats)"
-        case .codex: return "Codex conversation logs (other AI chats)"
-        case .chats: return "Earlier Ask AI conversations"
-        case .shell: return "~/.zsh_history and ~/.bash_history"
-        case .docs: return "AGENTS.md, CLAUDE.md, Codex config"
-        case .files: return "Only the folder you choose, read-only"
-        case .ssh: return "~/.ssh/config and known_hosts — never keys"
-        case .clip: return "The text on the clipboard now, attached once"
-        case .screen: return "Text read on this Mac from the display under the pointer (AOM's windows left out), attached once"
-        case .window: return "On-device OCR of the window you were in, once"
-        }
-    }
+    var detail: String { aomTitleMetadata.detail }
 
-    var symbol: String {
-        switch self {
-        case .wiki: return "books.vertical"
-        case .memories: return "brain"
-        case .claude: return "terminal"
-        case .codex: return "chevron.left.forwardslash.chevron.right"
-        case .chats: return "bubble.left.and.text.bubble.right"
-        case .shell: return "clock.arrow.circlepath"
-        case .docs: return "doc.text"
-        case .files: return "folder"
-        case .ssh: return "network"
-        case .clip: return "doc.on.clipboard"
-        case .screen: return "display"
-        case .window: return "macwindow"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
     /// Needs a choice of its own beyond @mac: other AI chats, shell
     /// history, SSH and folders.

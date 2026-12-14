@@ -18,19 +18,16 @@ public enum AnnotationEraserMode: String, CaseIterable, Identifiable, Codable {
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, help: String) {
         switch self {
-        case .object: return "Object Eraser"
-        case .stroke: return "Stroke Eraser"
+        case .object: return ("Object Eraser", "Deletes every annotation the eraser touches")
+        case .stroke: return ("Stroke Eraser", "Erases only the touched parts of pen and highlighter strokes")
         }
     }
 
-    public var help: String {
-        switch self {
-        case .object: return "Deletes every annotation the eraser touches"
-        case .stroke: return "Erases only the touched parts of pen and highlighter strokes"
-        }
-    }
+    public var help: String { aomTitleMetadata.help }
 }
 
 extension AnnotationObject {

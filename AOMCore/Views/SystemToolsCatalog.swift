@@ -7,34 +7,24 @@ public enum SystemToolGroup: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var name: String {
+    public var name: String { aomNameMetadata.name }
+
+    private var aomNameMetadata: (name: String, symbol: String) {
         switch self {
-        case .toggles: return "Quick Toggles"
-        case .display: return "Display"
-        case .power: return "Battery & Power"
-        case .apps: return "Apps"
-        case .storage: return "Storage"
-        case .network: return "Network"
-        case .homebrew: return "Homebrew"
-        case .fixIt: return "Fix It"
-        case .tweaks: return "Tweaks"
+        case .toggles: return ("Quick Toggles", "switch.2")
+        case .display: return ("Display", "display")
+        case .power: return ("Battery & Power", "battery.75percent")
+        case .apps: return ("Apps", "app.badge")
+        case .storage: return ("Storage", "internaldrive")
+        case .network: return ("Network", "network")
+        case .homebrew: return ("Homebrew", "mug")
+        case .fixIt: return ("Fix It", "wrench.and.screwdriver")
+        case .tweaks: return ("Tweaks", "slider.horizontal.3")
         }
     }
 
     /// The section's SF Symbol, for section headers.
-    public var symbol: String {
-        switch self {
-        case .toggles: return "switch.2"
-        case .display: return "display"
-        case .power: return "battery.75percent"
-        case .apps: return "app.badge"
-        case .storage: return "internaldrive"
-        case .network: return "network"
-        case .homebrew: return "mug"
-        case .fixIt: return "wrench.and.screwdriver"
-        case .tweaks: return "slider.horizontal.3"
-        }
-    }
+    public var symbol: String { aomNameMetadata.symbol }
 }
 
 /// How a tool is drawn: a live switch, a one-shot command, or a control that

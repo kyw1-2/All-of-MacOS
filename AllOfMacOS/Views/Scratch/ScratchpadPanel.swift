@@ -203,8 +203,7 @@ struct ScratchpadView: View {
                             }
                         }
                         Button("Copy Text") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(note.text, forType: .string)
+                            AOMPlainText.write(note.text)
                         }
                         Divider()
                         Button("Delete", role: .destructive) { store.remove(note.id) }

@@ -26,56 +26,38 @@ enum AOMModuleSwitch: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, detail: String, symbol: String) {
         switch self {
-        case .files: return "Files"
-        case .folderRules: return "Folder Rules"
-        case .textActions: return "Text Actions"
-        case .focus: return "Focus"
-        case .micMute: return "Mic Mute"
-        case .inputSources: return "Input Sources"
-        case .screenRuler: return "Screen Ruler"
-        case .clickHints: return "Click Hints"
-        case .menuBarHider: return "Menu Bar Hider"
-        case .memoryWatch: return "Memory Watch"
-        case .meetingAlerts: return "Meeting Alerts"
-        case .weather: return "Menu Bar Weather"
+        case .files: return ("Files", "Open and Save dialog helper, Drop Shelf, shake to open", "tray.and.arrow.down")
+        case .folderRules: return ("Folder Rules", "Watches folders and runs their rules", "folder.badge.gearshape")
+        case .textActions: return ("Text Actions", "The bar over selected text", "text.cursor")
+        case .focus: return ("Focus", "Idle-app rules, memory saver, break reminders", "timer")
+        case .micMute: return ("Mic Mute", "Mute hotkey, push-to-talk, auto-mute, menu bar dot", "mic.slash")
+        case .inputSources: return ("Input Sources", "Per-app input sources and the 한/A badge", "keyboard.badge.ellipsis")
+        case .screenRuler: return ("Screen Ruler", "Measure on screen", "ruler")
+        case .clickHints: return ("Click Hints", "Click by typing letters over buttons", "cursorarrow.click.badge.clock")
+        case .menuBarHider: return ("Menu Bar Hider", "Hides the menu bar icons you put in Hidden; ❮ shows them", "chevron.left.2")
+        case .memoryWatch: return ("Memory Watch", "Alerts on memory pressure or heavy swap, with the apps using most", "memorychip")
+        case .meetingAlerts:
+            return (
+                "Meeting Alerts",
+                "Countdown in the menu bar and a full-screen alert as a meeting starts",
+                "calendar.badge.clock"
+            )
+        case .weather:
+            return (
+                "Menu Bar Weather",
+                "A city's temperature in the menu bar, details a click away; no location permission",
+                "cloud.sun"
+            )
         }
     }
 
-    var detail: String {
-        switch self {
-        case .files: return "Open and Save dialog helper, Drop Shelf, shake to open"
-        case .folderRules: return "Watches folders and runs their rules"
-        case .textActions: return "The bar over selected text"
-        case .focus: return "Idle-app rules, memory saver, break reminders"
-        case .micMute: return "Mute hotkey, push-to-talk, auto-mute, menu bar dot"
-        case .inputSources: return "Per-app input sources and the 한/A badge"
-        case .screenRuler: return "Measure on screen"
-        case .clickHints: return "Click by typing letters over buttons"
-        case .menuBarHider: return "Hides the menu bar icons you put in Hidden; ❮ shows them"
-        case .memoryWatch: return "Alerts on memory pressure or heavy swap, with the apps using most"
-        case .meetingAlerts: return "Countdown in the menu bar and a full-screen alert as a meeting starts"
-        case .weather: return "A city's temperature in the menu bar, details a click away; no location permission"
-        }
-    }
+    var detail: String { aomTitleMetadata.detail }
 
-    var symbol: String {
-        switch self {
-        case .files: return "tray.and.arrow.down"
-        case .folderRules: return "folder.badge.gearshape"
-        case .textActions: return "text.cursor"
-        case .focus: return "timer"
-        case .micMute: return "mic.slash"
-        case .inputSources: return "keyboard.badge.ellipsis"
-        case .screenRuler: return "ruler"
-        case .clickHints: return "cursorarrow.click.badge.clock"
-        case .menuBarHider: return "chevron.left.2"
-        case .memoryWatch: return "memorychip"
-        case .meetingAlerts: return "calendar.badge.clock"
-        case .weather: return "cloud.sun"
-        }
-    }
+    var symbol: String { aomTitleMetadata.symbol }
 
     /// Holds background work (observers, timers, event monitors) while on.
     var runsInBackground: Bool { self != .screenRuler && self != .clickHints }

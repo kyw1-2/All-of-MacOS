@@ -26,13 +26,15 @@ public enum CaptureFormat: String, CaseIterable, Identifiable, Codable, Sendable
 
     public var id: String { rawValue }
 
-    public var displayName: String {
+    public var displayName: String { aomDisplayNameMetadata.displayName }
+
+    private var aomDisplayNameMetadata: (displayName: String, fileExtension: String) {
         switch self {
-        case .png: return "PNG"
-        case .jpeg: return "JPEG"
-        case .heic: return "HEIC"
-        case .tiff: return "TIFF"
-        case .webp: return "WebP"
+        case .png: return ("PNG", "png")
+        case .jpeg: return ("JPEG", "jpg")
+        case .heic: return ("HEIC", "heic")
+        case .tiff: return ("TIFF", "tiff")
+        case .webp: return ("WebP", "webp")
         }
     }
 
@@ -46,15 +48,7 @@ public enum CaptureFormat: String, CaseIterable, Identifiable, Codable, Sendable
         }
     }
 
-    public var fileExtension: String {
-        switch self {
-        case .png: return "png"
-        case .jpeg: return "jpg"
-        case .heic: return "heic"
-        case .tiff: return "tiff"
-        case .webp: return "webp"
-        }
-    }
+    public var fileExtension: String { aomDisplayNameMetadata.fileExtension }
 
     /// JPEG and HEIC are lossy, so they need an explicit quality.
     public var isLossy: Bool { self == .jpeg || self == .heic || self == .webp }
@@ -176,6 +170,26 @@ public enum AfterCaptureAction: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+@propertyWrapper
+package struct StoredFlag {
+    private let key: String
+    private let fallback: Bool?
+
+    package init(_ key: String, fallback: Bool? = nil) {
+        self.key = key
+        self.fallback = fallback
+    }
+
+    package var wrappedValue: Bool {
+        get {
+            let defaults = UserDefaults.standard
+            guard let fallback else { return defaults.bool(forKey: key) }
+            return defaults.object(forKey: key) as? Bool ?? fallback
+        }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+}
+
 /// The capture preferences store.
 ///
 /// These live in `UserDefaults` rather than the preset JSON on purpose: they
@@ -265,25 +279,13 @@ public enum CaptureSettings {
         set { d.set(min(1, max(0.1, newValue)), forKey: Key.jpegQuality) }
     }
 
-    public static var showsCursor: Bool {
-        get { d.object(forKey: Key.showsCursor) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.showsCursor) }
-    }
+    @StoredFlag(Key.showsCursor, fallback: false) public static var showsCursor: Bool
 
-    public static var windowShadow: Bool {
-        get { d.object(forKey: Key.windowShadow) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.windowShadow) }
-    }
+    @StoredFlag(Key.windowShadow, fallback: true) public static var windowShadow: Bool
 
-    public static var hidesDesktopIcons: Bool {
-        get { d.object(forKey: Key.hidesDesktopIcons) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.hidesDesktopIcons) }
-    }
+    @StoredFlag(Key.hidesDesktopIcons, fallback: false) public static var hidesDesktopIcons: Bool
 
-    public static var playsSound: Bool {
-        get { d.object(forKey: Key.playsSound) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.playsSound) }
-    }
+    @StoredFlag(Key.playsSound, fallback: true) public static var playsSound: Bool
 
     /// Zero means no self-timer.
     public static var selfTimerSeconds: Int {
@@ -291,24 +293,15 @@ public enum CaptureSettings {
         set { d.set(min(60, max(0, newValue)), forKey: Key.selfTimerSeconds) }
     }
 
-    public static var pixelSnap: Bool {
-        get { d.object(forKey: Key.pixelSnap) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.pixelSnap) }
-    }
+    @StoredFlag(Key.pixelSnap, fallback: true) public static var pixelSnap: Bool
 
     /// CleanShot-style smart snapping: an area selection's edges stick to
     /// nearby window and display edges. Hold ⌃ while dragging to place freely.
-    public static var snapsSelection: Bool {
-        get { d.object(forKey: Key.snapsSelection) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.snapsSelection) }
-    }
+    @StoredFlag(Key.snapsSelection, fallback: true) public static var snapsSelection: Bool
 
     /// Dims and freezes the desktop behind the selection overlay, so windows that
     /// are animating do not move out from under the rectangle you are drawing.
-    public static var freezeScreen: Bool {
-        get { d.object(forKey: Key.freezeScreen) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.freezeScreen) }
-    }
+    @StoredFlag(Key.freezeScreen, fallback: false) public static var freezeScreen: Bool
 
     public static var saveDirectory: URL {
         get {
@@ -326,10 +319,7 @@ public enum CaptureSettings {
         set { d.set(newValue.rawValue, forKey: Key.afterCapture) }
     }
 
-    public static var overlayEnabled: Bool {
-        get { d.object(forKey: Key.overlayEnabled) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.overlayEnabled) }
-    }
+    @StoredFlag(Key.overlayEnabled, fallback: true) public static var overlayEnabled: Bool
 
     public static var overlayCorner: OverlayCorner {
         get { OverlayCorner(rawValue: d.string(forKey: Key.overlayCorner) ?? "") ?? .bottomLeft }
@@ -354,18 +344,12 @@ public enum CaptureSettings {
 
     /// When After Capture copies or saves, also show the Quick Access card.
     /// Off by default: the copy/save is the feedback (no double overlay).
-    public static var overlayAfterCopyOrSave: Bool {
-        get { d.object(forKey: Key.overlayAfterCopyOrSave) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.overlayAfterCopyOrSave) }
-    }
+    @StoredFlag(Key.overlayAfterCopyOrSave, fallback: false) public static var overlayAfterCopyOrSave: Bool
 
     /// If true, auto-close saves previously unsaved captures first. On a
     /// write failure the overlay remains open for manual recovery.
     /// CleanShot's auto-close "Action" defaults to "Save and Close".
-    public static var overlayAutoCloseSave: Bool {
-        get { d.object(forKey: Key.overlayAutoCloseSave) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.overlayAutoCloseSave) }
-    }
+    @StoredFlag(Key.overlayAutoCloseSave, fallback: true) public static var overlayAutoCloseSave: Bool
 
     public static var overlayIntervalSeconds: Int {
         get { d.object(forKey: Key.overlayInterval) as? Int ?? defaultOverlayIntervalSeconds }
@@ -373,20 +357,11 @@ public enum CaptureSettings {
     }
 
     /// Independent of the auto-close timer; only after a successful drop.
-    public static var overlayCloseAfterDrag: Bool {
-        get { d.object(forKey: Key.overlayCloseAfterDrag) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.overlayCloseAfterDrag) }
-    }
+    @StoredFlag(Key.overlayCloseAfterDrag, fallback: true) public static var overlayCloseAfterDrag: Bool
 
-    public static var overlayFollowsActiveDisplay: Bool {
-        get { d.object(forKey: Key.overlayOnActiveDisplay) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.overlayOnActiveDisplay) }
-    }
+    @StoredFlag(Key.overlayOnActiveDisplay, fallback: true) public static var overlayFollowsActiveDisplay: Bool
 
-    public static var asksForNameAfterCapture: Bool {
-        get { d.object(forKey: Key.overlayAsksForName) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.overlayAsksForName) }
-    }
+    @StoredFlag(Key.overlayAsksForName, fallback: false) public static var asksForNameAfterCapture: Bool
 
     /// How many recent captures to keep. Zero disables history entirely.
     public static var historyCapacity: Int {
@@ -447,10 +422,7 @@ public enum CaptureSettings {
         set { d.set(newValue, forKey: PreferenceKey.recordingCameraOverlay) }
     }
     /// CleanShot's live webcam bubble while recording (with Camera Overlay on).
-    public static var recordingCameraBubble: Bool {
-        get { d.object(forKey: PreferenceKey.recordingCameraBubble) as? Bool ?? true }
-        set { d.set(newValue, forKey: PreferenceKey.recordingCameraBubble) }
-    }
+    @StoredFlag(PreferenceKey.recordingCameraBubble, fallback: true) public static var recordingCameraBubble: Bool
     /// CleanShot's keystroke-overlay options for recordings.
     public static var recordingKeystrokePosition: KeystrokeOverlayPosition {
         get { KeystrokeOverlayPosition(rawValue: d.string(forKey: PreferenceKey.recordingKeystrokePosition) ?? "") ?? .bottom }
@@ -520,27 +492,15 @@ public enum CaptureSettings {
         set { d.set(newValue, forKey: Key.recordingClickIndicators) }
     }
 
-    public static var pinnedShadow: Bool {
-        get { d.object(forKey: Key.pinnedShadow) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.pinnedShadow) }
-    }
+    @StoredFlag(Key.pinnedShadow, fallback: true) public static var pinnedShadow: Bool
 
-    public static var pinnedRoundedCorners: Bool {
-        get { d.object(forKey: Key.pinnedCorners) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.pinnedCorners) }
-    }
+    @StoredFlag(Key.pinnedCorners, fallback: true) public static var pinnedRoundedCorners: Bool
 
-    public static var pinnedBorder: Bool {
-        get { d.object(forKey: Key.pinnedBorder) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.pinnedBorder) }
-    }
+    @StoredFlag(Key.pinnedBorder, fallback: false) public static var pinnedBorder: Bool
 
     /// CleanShot offers both; the split matters for pasting into a spreadsheet
     /// versus into prose.
-    public static var ocrKeepsLineBreaks: Bool {
-        get { d.object(forKey: Key.recognizeKeepsLineBreaks) as? Bool ?? true }
-        set { d.set(newValue, forKey: Key.recognizeKeepsLineBreaks) }
-    }
+    @StoredFlag(Key.recognizeKeepsLineBreaks, fallback: true) public static var ocrKeepsLineBreaks: Bool
 
     /// Crosshair guides on the area-selection overlay (CleanShot "Crosshair mode").
     public static var crosshairMode: CrosshairMode {
@@ -550,10 +510,7 @@ public enum CaptureSettings {
 
     /// Pixel loupe next to the pointer while selecting. Holding Shift still
     /// shows it on demand when this is off (AOM behaviour).
-    public static var showsMagnifier: Bool {
-        get { d.object(forKey: Key.showsMagnifier) as? Bool ?? false }
-        set { d.set(newValue, forKey: Key.showsMagnifier) }
-    }
+    @StoredFlag(Key.showsMagnifier, fallback: false) public static var showsMagnifier: Bool
 
     /// Countdown used by the dedicated Self-Timer mode (2/5/10/15 s, default 2).
     /// Independent of `selfTimerSeconds`, which delays *every* capture.
@@ -709,10 +666,7 @@ extension CaptureSettings {
     }
 
     /// GIFs loop forever (default) or play once.
-    public static var recordingGIFLoops: Bool {
-        get { d.object(forKey: RecordingKey.gifLoops) as? Bool ?? true }
-        set { d.set(newValue, forKey: RecordingKey.gifLoops) }
-    }
+    @StoredFlag(RecordingKey.gifLoops, fallback: true) public static var recordingGIFLoops: Bool
 
     /// CleanShot's "Scale Retina videos to 1x": record Retina displays at
     /// standard resolution for files about a quarter of the size.

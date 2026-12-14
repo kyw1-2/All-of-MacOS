@@ -496,8 +496,7 @@ struct AOMAITranscriptView: View {
                     if !message.text.isEmpty, !isStreaming(message) {
                         Button {
                             if let onCopy { onCopy(message.text) } else {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(message.text, forType: .string)
+                                AOMPlainText.write(message.text)
                             }
                         } label: {
                             Image(systemName: "doc.on.doc").font(.subheadline.weight(.medium))

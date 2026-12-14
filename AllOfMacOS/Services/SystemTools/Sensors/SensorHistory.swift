@@ -4,22 +4,17 @@ import AppKit
 enum SensorMenuMetric: String, CaseIterable, Identifiable {
     case off, temperature, fan, charging
     var id: Self { self }
-    var title: String {
+    var title: String { aomTitleMetadata.title }
+
+    private var aomTitleMetadata: (title: String, channel: String) {
         switch self {
-        case .off: "Off"
-        case .temperature: "CPU temperature"
-        case .fan: "Fan speed"
-        case .charging: "Adapter input"
+        case .off: return ("Off", "")
+        case .temperature: return ("CPU temperature", "Tp09")
+        case .fan: return ("Fan speed", "fan0")
+        case .charging: return ("Adapter input", "adapter")
         }
     }
-    var channel: String {
-        switch self {
-        case .off: ""
-        case .temperature: "Tp09"
-        case .fan: "fan0"
-        case .charging: "adapter"
-        }
-    }
+    var channel: String { aomTitleMetadata.channel }
 }
 
 struct SensorThreshold {

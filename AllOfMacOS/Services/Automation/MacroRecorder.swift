@@ -423,7 +423,7 @@ enum MacroGeometry {
         AXUIElementSetMessagingTimeout(app, 0.1)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, let hit else { return target }
-        if let window = element(hit, kAXWindowAttribute), let frame = frame(of: window), frame.width > 0, frame.height > 0,
+        if let window = AOMAX.element(hit, kAXWindowAttribute), let frame = frame(of: window), frame.width > 0, frame.height > 0,
            frame.contains(point) {
             target.windowPoint = CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
         }
@@ -459,7 +459,7 @@ enum MacroGeometry {
         guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.2)
-        return element(app, kAXFocusedWindowAttribute).flatMap(frame(of:))
+        return AOMAX.element(app, kAXFocusedWindowAttribute).flatMap(frame(of:))
     }
 
     /// A display's visible frame, from the screens AOM already tracks.
@@ -477,13 +477,6 @@ enum MacroGeometry {
         var origin = CGPoint.zero, extent = CGSize.zero
         guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
         return CGRect(origin: origin, size: extent)
-    }
-
-    private static func element(_ element: AXUIElement, _ key: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success, let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
     }
 
     private static func string(_ element: AXUIElement, _ key: String) -> String {

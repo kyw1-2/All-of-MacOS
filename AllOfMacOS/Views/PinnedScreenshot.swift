@@ -451,8 +451,7 @@ private final class PinnedWindow: NSPanel {
                     GestureHUD.shared.show(title: "No Text Found", detail: nil)
                     return
                 }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                AOMPlainText.write(text)
                 GestureHUD.shared.show(title: "Text Copied", detail: "\(text.count) characters")
             } catch {
                 GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription)
