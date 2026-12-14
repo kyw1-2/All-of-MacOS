@@ -1,3 +1,20 @@
+## [7.59.0] - 2026-12-14 — A failed archive keeps your file, Undo Delete brings back images, two outside audits applied
+
+- Files: Archive writes the new archive beside the destination and moves it into place only when it is complete. A failed or cancelled archive used to empty, then delete, a file of the same name.
+- Capture: Discard in the interrupted-recording prompt moves the takes to the Trash (it deleted whatever was at those paths then), and the prompt says so. A finished take leaves the recovery list only after Capture History has written the index that lists it.
+- Clipboard: Undo Delete brings back images, files and other large items after the history was saved; saving had removed their stored data, so Undo restored an empty item.
+- Automation: Paste Text run while another paste's text is still on the clipboard restores the clipboard from before the first one. Force Quit with no app named quits the app that was in front when it asked, not whatever was in front when you answered.
+- Settings: a preset backup counts, and may push older ones out, only when its settings were saved with it.
+- Line audit (Dot, Waves 01–14 of a line-by-line reading of 7.58, 159,966 of 263,448 lines): 54 fixes.
+  - Late work can't act on a newer state: Clipboard's follow-up polls and Studio copies, link card previews, Free Times, the sleep timer, Media Convert's progress and results.
+  - Conversions write into a private staging folder and finish with an exclusive rename, never over an existing file. Capture History's orphan sweep runs only after its index was read. Cleanup moves to the Trash only the item you reviewed (same device, inode, type and creation time). The Drop Shelf no longer treats a vanished selection as every item. A capture keeps the display you picked.
+  - An exact volume asked for while the output is muted stays exact after it unmutes; fn taps always send their key-up; Esc in App Audio's mixer only closes the mixer; Stop Recording in the menu only stops.
+  - Pinboard drag-move is one Undo step, a recipe's loop card shows its real count, Reveal in Finder follows the latest export, Compare reads files with a size limit, OCR debug output is DEBUG-only and leaves out the text, and the Ulanzi raw message log is gone.
+- Code (Oracle function review of 7.57, GPT): 30 groups of parallel switches over the same cases are one table each (every label and symbol unchanged); 29 stored on/off settings share one property wrapper with the same keys and defaults; annotation Undo keeps one stack of snapshots instead of four; the audio device caches are one, with a generation so a read that raced a change can't refill it; display configuration is one helper; the private Accessibility copies call AOMAX; 26 plain-text copies call one function.
+- Design kit, step 1 toward a separate UI module: window layout drawing, the launcher's surface, shortcut key caps and the settings categories left the kit's files. No change in behaviour.
+- CI: AOMMain counts as product code, renames are checked on both sides, the DMG step doesn't sleep after its last try, snapshot runs need every PNG with its JSON and the menu bar samples, and timing or publish failures fail the run.
+- Lines: product 233,591 → 233,114 physical lines (SLOC 188,549 → 188,007): −588 from the function review, +92 from the audit fixes, +19 from the design kit move and What's New. Tests 20,284 → 20,272: one empty test class; the audit's two new regression tests were left out. 1,244 tests run in 15.6 s (run 49235879832); the UI snapshots pass in both appearances (run 49235884310, the light job on its second attempt after one runner left the six tool windows undrawn).
+
 ## [7.58.0] - 2026-12-14 — Focus without the session timer, one-time migrations gone, a shorter test run
 
 - Focus: the Pomodoro session timer is gone — its countdown in the menu bar, its menu bar item, the session log, the Shortcuts it ran at the start and end, and the session controls on the Focus page. Focus keeps quitting apps you left idle, saving memory, eye and stand breaks, the HUD and dimming.
