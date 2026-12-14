@@ -487,25 +487,12 @@ enum SnippetInserter {
         }
     }
 
-    private static func focusedElement() -> AXUIElement? {
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.1)
-        return element
-    }
+    private static func focusedElement() -> AXUIElement? { AOMAX.focusedElement(timeout: 0.1) }
 
     /// Where the insertion point is (UTF-16), if the app says.
     static func focusedSelectionLocation() -> Int? {
         guard let element = focusedElement() else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
-        return range.location
+        return AOMAX.range(element, kAXSelectedTextRangeAttribute)?.location
     }
 
     /// Puts the insertion point at `location`; false when the app refuses.

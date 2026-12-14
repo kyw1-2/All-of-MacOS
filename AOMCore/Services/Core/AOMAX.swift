@@ -15,6 +15,17 @@ public enum AOMAX {
 
     public static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? { cast(attribute(element, name)) }
 
+    /// A point or range attribute (position, selected text range), checked.
+    public static func point(_ element: AXUIElement, _ name: String) -> CGPoint? { value(attribute(element, name), .cgPoint, CGPoint.zero) }
+    public static func range(_ element: AXUIElement, _ name: String) -> CFRange? { value(attribute(element, name), .cfRange, CFRange()) }
+
+    /// The system-wide focused element, with a short answer limit.
+    public static func focusedElement(timeout: Float) -> AXUIElement? {
+        guard let element = element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return nil }
+        AXUIElementSetMessagingTimeout(element, timeout)
+        return element
+    }
+
     /// The app's focused window, asked with a short answer limit.
     public static func focusedWindow(pid: pid_t, timeout: Float = 0.1) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)

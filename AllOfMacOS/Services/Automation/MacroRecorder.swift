@@ -459,7 +459,7 @@ enum MacroGeometry {
         guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.2)
-        return AOMAX.element(app, kAXFocusedWindowAttribute).flatMap(frame(of:))
+        return AOMAX.element(app, kAXFocusedWindowAttribute).flatMap(AOMAX.frame(of:))
     }
 
     /// A display's visible frame, from the screens AOM already tracks.

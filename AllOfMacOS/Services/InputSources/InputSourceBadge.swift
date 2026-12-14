@@ -238,17 +238,8 @@ final class InputSourceBadge {
     /// The focused text caret in Cocoa screen coordinates, if the app tells.
     static func caretRect() -> CGRect? {
         guard AXIsProcessTrusted() else { return nil }
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.08)
-        var rangeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-              let rangeRef, CFGetTypeID(rangeRef) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(rangeRef as! AXValue, .cfRange, &range) else { return nil }
+        guard let element = AOMAX.focusedElement(timeout: 0.08),
+              let range = AOMAX.range(element, kAXSelectedTextRangeAttribute) else { return nil }
         // The caret: a zero-length range at the insertion point (some apps
         // need one character to give bounds).
         var caretRange = CFRange(location: range.location + range.length, length: 0)

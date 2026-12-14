@@ -36,12 +36,7 @@ enum PaletteMenuBarItems {
                 for (index, entry) in flat.enumerated() {
                     let child = entry.element
                     let raw = [entry.node.title, entry.node.description, AOMAX.string(child, kAXHelpAttribute) ?? ""].first { !$0.isEmpty }
-                    var position: CFTypeRef?
-                    var point = CGPoint.zero
-                    if AXUIElementCopyAttributeValue(child, kAXPositionAttribute as CFString, &position) == .success,
-                       let value = position, CFGetTypeID(value) == AXValueGetTypeID() {
-                        AXValueGetValue(value as! AXValue, .cgPoint, &point)
-                    }
+                    let point = AOMAX.point(child, kAXPositionAttribute) ?? .zero
                     let name = app.localizedName ?? app.bundleIdentifier ?? "App"
                     let shelf = AOMMenuShelfItem(pid: app.processIdentifier, ownerBundleID: app.bundleIdentifier ?? "pid:\(app.processIdentifier)",
                                                  ownerName: name, title: raw ?? name, axIdentifier: entry.node.identifier,
