@@ -21,7 +21,8 @@ enum ConflictPaletteSettings {
     static func choice(for characters: String, keyCode: UInt16, count: Int) -> Choice? {
         if keyCode == 53 { return .cancel }
         if characters.lowercased() == "a" { return .all }
-        if let digit = Int(characters), (1...min(count, 9)).contains(digit) { return .one(digit - 1) }
+        // 7.61 (line audit W13): 1...min(count, 9) trapped on an empty list (a key during the fade-out).
+        if let digit = Int(characters), (1...9).contains(digit), digit <= count { return .one(digit - 1) }
         return nil
     }
 }
@@ -64,7 +65,7 @@ final class ConflictPalette {
         }()
         self.panel = panel
         panel.onKey = { [weak self] event in
-            guard let self else { return false }
+            guard let self, self.pick != nil else { return false }
             switch ConflictPaletteSettings.choice(for: event.charactersIgnoringModifiers ?? "", keyCode: event.keyCode,
                                                   count: self.triggers.count) {
             case .one(let index): self.close(run: [self.triggers[index]])
@@ -74,10 +75,12 @@ final class ConflictPalette {
             }
             return true
         }
+        // 7.61 (line audit W17): a click lands only on the list it was shown
+        // for — not one that closed (it read an empty list) or replaced it.
         let view = ConflictPaletteView(shortcut: shortcut, names: triggers.map(Self.name),
                                        choose: { [weak self] index in
-                                           guard let self else { return }
-                                           self.close(run: index.map { [self.triggers[$0]] } ?? self.triggers)
+                                           guard let self, self.pick != nil, self.triggers.map(\.id) == triggers.map(\.id) else { return }
+                                           self.close(run: index.map { [triggers[$0]] } ?? triggers)
                                        })
         let host = NSHostingView(rootView: view)
         panel.contentView = host
@@ -104,8 +107,17 @@ final class ConflictPalette {
         let target = previousApp
         previousApp = nil
         guard restoreFocus else { return }
-        guard let target, !target.isTerminated, target.bundleIdentifier != Bundle.main.bundleIdentifier else {
+        // No app to bring back: the shortcut was pressed in AOM itself.
+        guard let target else {
             if !chosen.isEmpty { pick?(chosen) }
+            return
+        }
+        // 7.61 (line audit W17): the app quit while you chose; its steps would land in another one.
+        guard !target.isTerminated else {
+            if !chosen.isEmpty {
+                GestureHUD.shared.show(title: "Nothing ran", detail: "\(target.localizedName ?? "The app") quit while you chose.",
+                                       icon: "exclamationmark.triangle.fill")
+            }
             return
         }
         // The palette held key focus. activate() is asynchronous, so the
@@ -126,15 +138,14 @@ final class ConflictPalette {
     }
 
     /// Calls back once `app` is frontmost and no AOM window holds key focus
-    /// (polled every 20 ms, about 1 s at most), after one short settle.
-    static func whenFront(_ app: NSRunningApplication, attemptsLeft: Int, then done: @escaping (Bool) -> Void) {
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier, NSApp.keyWindow == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { done(true) }
-            return
-        }
+    /// (polled every 20 ms, about 1 s at most), and still is after one short
+    /// settle (7.61, line audit W17: it was checked only before the settle).
+    static func whenFront(_ app: NSRunningApplication, attemptsLeft: Int, settled: Bool = false, then done: @escaping (Bool) -> Void) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier && NSApp.keyWindow == nil
+        if front, settled { done(true); return }
         guard attemptsLeft > 0 else { done(false); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            MainActor.assumeIsolated { whenFront(app, attemptsLeft: attemptsLeft - 1, then: done) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (front ? 0.05 : 0.02)) {
+            MainActor.assumeIsolated { whenFront(app, attemptsLeft: attemptsLeft - 1, settled: front, then: done) }
         }
     }
 
