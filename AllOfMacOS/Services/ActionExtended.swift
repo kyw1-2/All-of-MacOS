@@ -553,17 +553,10 @@ enum MenuBarExtras {
     static func press(_ item: Item) -> Bool {
         for bundleID in hosts {
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { continue }
-            let root = AXUIElementCreateApplication(app.processIdentifier)
-            var bar: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(root, "AXExtrasMenuBar" as CFString, &bar) == .success, let bar,
-                  CFGetTypeID(bar) == AXUIElementGetTypeID() else { continue }
-            var children: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-                  let list = children as? [AXUIElement] else { continue }
+            guard let bar = AOMAX.element(AXUIElementCreateApplication(app.processIdentifier), "AXExtrasMenuBar"),
+                  let list = AOMAX.attribute(bar, kAXChildrenAttribute) as? [AXUIElement] else { continue }
             for child in list {
-                var identifier: CFTypeRef?
-                if AXUIElementCopyAttributeValue(child, kAXIdentifierAttribute as CFString, &identifier) == .success,
-                   let id = identifier as? String, item.identifiers.contains(id) {
+                if let id = AOMAX.string(child, kAXIdentifierAttribute), item.identifiers.contains(id) {
                     return AXUIElementPerformAction(child, kAXPressAction as CFString) == .success
                 }
             }
@@ -580,10 +573,8 @@ enum MenuBarExtras {
         func title(_ node: AXUIElement) -> String {
             AOMAX.string(node, kAXTitleAttribute) ?? ""
         }
-        var bar: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXMenuBarAttribute as CFString, &bar) == .success,
-              let bar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return false }
-        for top in children(bar as! AXUIElement) {
+        guard let bar = AOMAX.element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute) else { return false }
+        for top in children(bar) {
             for menu in children(top) {
                 for item in children(menu) where title(item).hasPrefix(prefix) {
                     return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success

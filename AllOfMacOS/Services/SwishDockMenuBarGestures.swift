@@ -670,10 +670,7 @@ final class SystemGestureDesktop: GestureDesktop {
             && !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) {
             guard !limit.isSpent else { logBudgetSpent("minimized windows"); break }
             let element = AXUIElementCreateApplication(app.processIdentifier)
-            var value: CFTypeRef?
-            guard limit.allow(element),
-                  AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-                  let list = value as? [AXUIElement] else { continue }
+            guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             for window in list {
                 guard limit.allow(window), AX.bool(window, kAXMinimizedAttribute) == true,
                       limit.allow(window), AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole as String,
@@ -740,10 +737,7 @@ final class SystemGestureDesktop: GestureDesktop {
         // Bounded per request and in all (3.3.2 review), like `visibleWindows`.
         let limit = AXDeadline(perRequest: timeout, budget: enumerationBudget)
         let element = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        guard limit.allow(element),
-              AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-              let list = value as? [AXUIElement] else { return [] }
+        guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return [] }
         var result: [GestureWindow] = []
         for window in list {
             guard limit.allow(window) else { logBudgetSpent("an app's windows"); break }
@@ -778,10 +772,7 @@ final class SystemGestureDesktop: GestureDesktop {
             && !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) {
             guard !limit.isSpent else { logBudgetSpent("visible windows"); break }
             let element = AXUIElementCreateApplication(app.processIdentifier)
-            var value: CFTypeRef?
-            guard limit.allow(element),
-                  AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-                  let list = value as? [AXUIElement] else { continue }
+            guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             for window in list {
                 guard limit.allow(window), AX.bool(window, kAXMinimizedAttribute) != true,
                       limit.allow(window), AX.bool(window, "AXFullScreen") != true,

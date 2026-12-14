@@ -102,11 +102,7 @@ final class WindowManager: ObservableObject {
     }()
     @Published private(set) var layoutBusy = false
     @Published private(set) var lastLayoutResult = ""
-    private func text(_ target: Target, _ attribute: String) -> String {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(target.window, attribute as CFString, &value) == .success else { return "" }
-        return value as? String ?? ""
-    }
+    private func text(_ target: Target, _ attribute: String) -> String { AOMAX.string(target.window, attribute) ?? "" }
     /// Processes owning a layer-0 window on any Space; nil if the window
     /// server can't be read (then every app is asked, as before).
     static func windowOwnerPIDs() -> Set<pid_t>? {
@@ -128,9 +124,8 @@ final class WindowManager: ObservableObject {
         let owners = Self.windowOwnerPIDs()
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !AOMApp.isOwn(app.bundleIdentifier) && !app.isHidden {
             guard let bundle = app.bundleIdentifier, owners?.contains(app.processIdentifier) ?? true else { continue }
-            var list: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &list) == .success,
-                  let windows = list as? [AXUIElement] else { continue }
+            guard let windows = AOMAX.attribute(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute) as? [AXUIElement]
+            else { continue }
             for window in windows {
                 let target = Target(window: window, pid: app.processIdentifier)
                 // Minimized, full screen and subrole in one round trip (was three).
@@ -285,11 +280,8 @@ final class WindowManager: ObservableObject {
 
     func captureTarget(pid: pid_t? = nil) -> Target? {
         guard let pid = pid ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
-        let ref = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(ref, kAXFocusedWindowAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return Target(window: value as! AXUIElement, pid: pid)
+        guard let window = AOMAX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) else { return nil }
+        return Target(window: window, pid: pid)
     }
     /// Capture the window actually under the mouse, including a background
     /// app's window clicked before it becomes frontmost. macOS AX coordinates
@@ -368,10 +360,8 @@ final class WindowManager: ObservableObject {
             guard AXUIElementCopyMultipleAttributeValues(element, attributes, [], &values) == .success,
                   let list = values as? [AnyObject], list.count == 2 else {
                 // Fall back to the role alone.
-                var value: CFTypeRef?
-                guard limit.allow(element),
-                      AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .success else { return (nil, nil) }
-                return (value as? String, nil)
+                guard limit.allow(element) else { return (nil, nil) }
+                return (AOMAX.string(element, kAXRoleAttribute), nil)
             }
             func text(_ value: AnyObject) -> String? {
                 CFGetTypeID(value) == CFStringGetTypeID() ? value as? String : nil
@@ -380,10 +370,7 @@ final class WindowManager: ObservableObject {
         }
         func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
             guard limit.allow(element) else { return nil }
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-                  let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-            return (value as! AXUIElement)
+            return AOMAX.element(element, attribute)
         }
         let buttonSubroles: Set<String> = [kAXCloseButtonSubrole as String, kAXMinimizeButtonSubrole as String,
                                            kAXZoomButtonSubrole as String, kAXFullScreenButtonSubrole as String]
@@ -444,9 +431,7 @@ final class WindowManager: ObservableObject {
         let limit = AXDeadline(perRequest: 0.25, budget: budget)
         let app = AXUIElementCreateApplication(owner)
         guard limit.allow(app) else { return nil }
-        var list: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &list) == .success,
-              let windows = list as? [AXUIElement] else { return nil }
+        guard let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
         let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
         func axFrame(_ window: AXUIElement) -> CGRect? {
             guard limit.allow(window) else { return nil }
@@ -518,17 +503,14 @@ final class WindowManager: ObservableObject {
         }
         if type == .zoomWindow || type == .closeWindow {
             let attribute = type == .zoomWindow ? kAXZoomButtonAttribute : kAXCloseButtonAttribute
-            var button: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(target.window, attribute as CFString, &button) == .success,
-                  let button, CFGetTypeID(button) == AXUIElementGetTypeID() else {
+            guard let button = AOMAX.element(target.window, attribute) else {
                 fail("The window has no \(type == .zoomWindow ? "zoom" : "close") button", completion); return
             }
-            completion(AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success)
+            completion(AXUIElementPerformAction(button, kAXPressAction as CFString) == .success)
             return
         }
         if type == .toggleFullscreenWindow {
-            var state: CFTypeRef?
-            let fullscreen = AXUIElementCopyAttributeValue(target.window, "AXFullScreen" as CFString, &state) == .success ? (state as? Bool ?? false) : false
+            let fullscreen = AOMAX.attribute(target.window, "AXFullScreen") as? Bool ?? false
             completion(AXUIElementSetAttributeValue(target.window, "AXFullScreen" as CFString, fullscreen ? kCFBooleanFalse : kCFBooleanTrue) == .success)
             return
         }
@@ -638,12 +620,10 @@ final class WindowManager: ObservableObject {
                 fail("No window under the cursor", completion); return
             }
             if type == .closeWindowUnderCursor {
-                var closeButton: CFTypeRef?
-                let copied = AXUIElementCopyAttributeValue(under.window, kAXCloseButtonAttribute as CFString, &closeButton)
-                guard copied == .success, let button = closeButton else {
+                guard let button = AOMAX.element(under.window, kAXCloseButtonAttribute) else {
                     fail("No close button on the window under the cursor", completion); return
                 }
-                completion(AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success)
+                completion(AXUIElementPerformAction(button, kAXPressAction as CFString) == .success)
                 return
             }
             if type == .minimizeWindowUnderCursor {

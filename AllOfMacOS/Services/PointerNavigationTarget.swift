@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import ApplicationServices
 
@@ -80,23 +81,12 @@ struct PointerNavigationTarget {
               var current = hit else { return nil }
         for _ in 0..<24 {
             AXUIElementSetMessagingTimeout(current, 0.1)
-            var role: CFTypeRef?
-            if AXUIElementCopyAttributeValue(current, kAXRoleAttribute as CFString, &role) == .success,
-               role as? String == (kAXWindowRole as String) { return current }
-            var window: CFTypeRef?
-            if AXUIElementCopyAttributeValue(current, kAXWindowAttribute as CFString, &window) == .success,
-               let element = axElement(window) { return element }
-            var parent: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
-                  let next = axElement(parent) else { return nil }
+            if AOMAX.string(current, kAXRoleAttribute) == kAXWindowRole { return current }
+            if let element = AOMAX.element(current, kAXWindowAttribute) { return element }
+            guard let next = AOMAX.element(current, kAXParentAttribute) else { return nil }
             current = next
         }
         return nil
-    }
-
-    private static func axElement(_ value: CFTypeRef?) -> AXUIElement? {
-        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement) // swiftlint:disable:this force_cast
     }
 
     /// Check the front process on both sides of the potentially blocking AX
@@ -110,9 +100,7 @@ struct PointerNavigationTarget {
         Self.focusMatches(pid: pid, frontPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier }) {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.08)
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
-                  let focused = Self.axElement(value) else { return false }
+            guard let focused = AOMAX.element(app, kAXFocusedWindowAttribute) else { return false }
             return CFEqual(window, focused)
         }
     }

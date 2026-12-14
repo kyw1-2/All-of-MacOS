@@ -244,9 +244,7 @@ enum SwitcherWindowReader {
         var app = SwitcherApp(pid: pid, name: name, bundleID: bundleID, isHidden: isHidden, axWindows: [], windowMenu: [])
         let element = AXUIElementCreateApplication(pid)
         guard limit.allow(element) else { return app }
-        var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-           let windows = value as? [AXUIElement] {
+        if let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] {
             for window in windows.prefix(40) {
                 guard limit.allow(window) else { break }
                 let role = AX.string(window, kAXSubroleAttribute)
@@ -263,11 +261,7 @@ enum SwitcherWindowReader {
     /// window list is the items below the last separator group. Found by its
     /// ⌘M item, so it works in any language.
     static func windowMenu(_ application: AXUIElement, limit: AXDeadline) -> [(title: String, element: AXUIElement?)] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &value) == .success, let bar = value,
-              CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
-        let menuBar = bar as! AXUIElement
-        guard limit.allow(menuBar) else { return [] }
+        guard let menuBar = AOMAX.element(application, kAXMenuBarAttribute), limit.allow(menuBar) else { return [] }
         for barItem in AX.children(menuBar).reversed() {
             guard limit.allow(barItem), let menu = AX.children(barItem).first, limit.allow(menu) else { continue }
             let items = AX.children(menu)
@@ -284,11 +278,7 @@ enum SwitcherWindowReader {
         return []
     }
 
-    static func number(_ element: AXUIElement, _ attribute: String) -> Int? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return (value as? NSNumber)?.intValue
-    }
+    static func number(_ element: AXUIElement, _ attribute: String) -> Int? { (AOMAX.attribute(element, attribute) as? NSNumber)?.intValue }
 
     static func frame(_ element: AXUIElement) -> CGRect? {
         AOMAX.frame(of: element)
@@ -344,12 +334,8 @@ enum SwitcherWindowActions {
     static func close(_ window: AXUIElement, completion: @escaping @MainActor (Bool) -> Void) {
         queue.async {
             AXUIElementSetMessagingTimeout(window, 0.5)
-            var value: CFTypeRef?
-            var closed = false
-            if AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &value) == .success, let value,
-               CFGetTypeID(value) == AXUIElementGetTypeID() {
-                closed = AXUIElementPerformAction(value as! AXUIElement, kAXPressAction as CFString) == .success
-            }
+            let closed = AOMAX.element(window, kAXCloseButtonAttribute)
+                .map { AXUIElementPerformAction($0, kAXPressAction as CFString) == .success } ?? false
             DispatchQueue.main.async { MainActor.assumeIsolated { completion(closed) } }
         }
     }

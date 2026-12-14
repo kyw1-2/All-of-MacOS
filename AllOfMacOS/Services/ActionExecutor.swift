@@ -244,11 +244,8 @@ class ActionExecutor {
             let bundleID = app?.bundleIdentifier ?? ""
             var title = ""
             if (!(p.windowTitleContains ?? "").isEmpty || !(p.windowTitleRegex ?? "").isEmpty), let pid = app?.processIdentifier {
-                let root = AXUIElementCreateApplication(pid); var window: CFTypeRef?; var value: CFTypeRef?
-                if AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &window) == .success,
-                   let window, CFGetTypeID(window) == AXUIElementGetTypeID() {
-                    AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &value)
-                    title = value as? String ?? ""
+                if let window = AOMAX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) {
+                    title = AOMAX.string(window, kAXTitleAttribute) ?? ""
                 }
             }
             let needsSystem = p.minimumBatteryPercent != nil || p.maximumBatteryPercent != nil || p.powerSource != nil || p.minimumDisplayCount != nil || p.maximumDisplayCount != nil
@@ -259,12 +256,8 @@ class ActionExecutor {
             let kind = p.conditionKind ?? "variable"
             var title = ""
             if kind == "window", let pid = app?.processIdentifier {
-                let root = AXUIElementCreateApplication(pid)
-                var window: CFTypeRef?; var value: CFTypeRef?
-                if AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &window) == .success,
-                   let window, CFGetTypeID(window) == AXUIElementGetTypeID() {
-                    AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &value)
-                    title = value as? String ?? ""
+                if let window = AOMAX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) {
+                    title = AOMAX.string(window, kAXTitleAttribute) ?? ""
                 }
             }
             let location = WorkflowBranchCondition.cursorFraction()

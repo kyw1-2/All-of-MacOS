@@ -279,10 +279,8 @@ final class WindowPinningService: NSObject, ObservableObject {
         guard pin.restoreSource(defaults: defaults) else { report("The source window could not be restored."); return }
         _ = NSRunningApplication(processIdentifier: pin.target.pid)?.activate(options: [])
         _ = AXUIElementPerformAction(pin.target.window, kAXRaiseAction as CFString)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(pin.target.window, kAXCloseButtonAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID(),
-              AXUIElementPerformAction(value as! AXUIElement, kAXPressAction as CFString) == .success else {
+        guard let close = AOMAX.element(pin.target.window, kAXCloseButtonAttribute),
+              AXUIElementPerformAction(close, kAXPressAction as CFString) == .success else {
             report("The source window could not be closed."); return
         }
         unpin(pin.id)
@@ -305,11 +303,9 @@ final class WindowPinningService: NSObject, ObservableObject {
     /// title match; identical overlapping windows are rejected rather than guessed.
     func accessibilityTarget(for window: SCWindow) -> WindowManager.Target? {
         guard let pid = window.owningApplication?.processID else { return nil }
-        var value: CFTypeRef?
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return nil }
+        guard let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
         let targets = windows.map { WindowManager.Target(window: $0, pid: pid) }
         let matches = targets.filter {
             AXUIElementSetMessagingTimeout($0.window, 0.25)
@@ -579,11 +575,8 @@ private struct WindowPinSnapshot: @unchecked Sendable {
             var window = Window(pid: pid, frame: frame, onScreen: item[kCGWindowIsOnscreen as String] as? Bool == true)
             if let element = elements[id] {
                 AXUIElementSetMessagingTimeout(element, 0.05)
-                var minimized: CFTypeRef?, fullscreen: CFTypeRef?
-                _ = AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &minimized)
-                _ = AXUIElementCopyAttributeValue(element, "AXFullScreen" as CFString, &fullscreen)
-                window.minimized = minimized as? Bool == true
-                window.fullscreen = fullscreen as? Bool == true
+                window.minimized = AOMAX.attribute(element, kAXMinimizedAttribute) as? Bool == true
+                window.fullscreen = AOMAX.attribute(element, "AXFullScreen") as? Bool == true
             }
             windows[id] = window
         }
