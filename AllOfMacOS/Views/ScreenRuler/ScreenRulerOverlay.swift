@@ -102,7 +102,7 @@ final class ScreenRulerOverlayController {
 
         // Activation only routes the keys here; anything of AOM's that it
         // brings back on screen (a closed main window) is put away again.
-        capturePreviousFrontmost()
+        previousFrontmost = SelectionOverlayFocusPolicy.frontmostOtherApp()
         let visibleBefore = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
         AOMOverlayActivation.activateForOverlay()
         let pointer = currentPointer()
@@ -418,29 +418,12 @@ final class ScreenRulerOverlayController {
 
     // MARK: - Focus
 
-    private func capturePreviousFrontmost() {
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
-            previousFrontmost = nil
-            return
-        }
-        previousFrontmost = SelectionOverlayFocusPolicy.Snapshot(processIdentifier: front.processIdentifier,
-                                                                 bundleIdentifier: front.bundleIdentifier)
-    }
-
     /// Gives the keyboard back to the app the session took it from, unless
     /// the user has moved on to another app since.
     private func restorePreviousFrontmostIfNeeded() {
-        guard let previous = previousFrontmost else { return }
+        let previous = previousFrontmost
         previousFrontmost = nil
-        let current = NSWorkspace.shared.frontmostApplication.map {
-            SelectionOverlayFocusPolicy.Snapshot(processIdentifier: $0.processIdentifier, bundleIdentifier: $0.bundleIdentifier)
-        }
-        guard SelectionOverlayFocusPolicy.shouldRestore(previous: previous, current: current,
-                                                        ownProcessIdentifier: ProcessInfo.processInfo.processIdentifier),
-              let app = NSRunningApplication(processIdentifier: previous.processIdentifier),
-              !app.isTerminated else { return }
-        _ = app.activate(options: [])
+        SelectionOverlayFocusPolicy.restore(previous)
     }
 }
 

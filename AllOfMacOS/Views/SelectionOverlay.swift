@@ -103,7 +103,7 @@ final class SelectionOverlayController {
         }
         // Remember who owned the keyboard before the overlay takes it, so a
         // cancelled selection can hand it back. Captured before `activate`.
-        capturePreviousFrontmost()
+        previousFrontmost = SelectionOverlayFocusPolicy.frontmostOtherApp()
         // 7.43.1: the panel is key before AOM activates, so the activation
         // has a key window of its own and doesn't make the main window key.
         windows.first?.makeKey()
@@ -270,49 +270,12 @@ final class SelectionOverlayController {
     /// AOM window (other than the main window) is key.
     static func returnsFocusAfterCapture(keyWindowIsAOMs: Bool) -> Bool { !keyWindowIsAOMs }
 
-    /// Snapshots the frontmost app before `NSApp.activate` takes over.
-    ///
-    /// If AOM is already frontmost there is nothing to restore, so the snapshot
-    /// stays `nil` and no duplicate activation is attempted later.
-    private func capturePreviousFrontmost() {
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
-            previousFrontmost = nil
-            return
-        }
-        previousFrontmost = SelectionOverlayFocusPolicy.Snapshot(
-            processIdentifier: front.processIdentifier,
-            bundleIdentifier: front.bundleIdentifier)
-    }
-
     /// Reactivates the app the overlay took activation from, if it is still the
     /// right thing to do. Consumes the snapshot so it runs at most once.
     private func restorePreviousFrontmostIfNeeded() {
         let previous = previousFrontmost
         previousFrontmost = nil
-        Self.restore(previous)
-    }
-
-    private static func restore(_ previous: SelectionOverlayFocusPolicy.Snapshot?) {
-        guard let previous else { return }
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let current = NSWorkspace.shared.frontmostApplication.map {
-            SelectionOverlayFocusPolicy.Snapshot(processIdentifier: $0.processIdentifier,
-                                                 bundleIdentifier: $0.bundleIdentifier)
-        }
-        guard SelectionOverlayFocusPolicy.shouldRestore(previous: previous, current: current,
-                                                        ownProcessIdentifier: ownPID) else { return }
-        // Prefer the exact process; fall back to another instance of the same
-        // bundle only if the original has quit. A terminated process is never
-        // activated: `NSRunningApplication(processIdentifier:)` already returns
-        // nil for a dead pid, and `isTerminated` covers an app that is exiting.
-        let app = NSRunningApplication(processIdentifier: previous.processIdentifier)
-            ?? previous.bundleIdentifier.flatMap {
-                NSRunningApplication.runningApplications(withBundleIdentifier: $0)
-                    .first { !$0.isTerminated }
-            }
-        guard let app, !app.isTerminated else { return }
-        _ = app.activate(options: [])
+        SelectionOverlayFocusPolicy.restore(previous)
     }
 
     /// A still image of each display, used as the overlay's backdrop.
@@ -327,6 +290,35 @@ final class SelectionOverlayController {
             result[screen.displayID] = image
         }
         return result
+    }
+}
+
+/// The live side, shared by the selection overlay and the screen ruler
+/// (7.60, Oracle function review E049).
+extension SelectionOverlayFocusPolicy {
+    /// The app in front now; nil when it is AOM, so nothing is handed back.
+    static func frontmostOtherApp() -> Snapshot? {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return Snapshot(processIdentifier: front.processIdentifier, bundleIdentifier: front.bundleIdentifier)
+    }
+
+    /// Reactivates the app an overlay took the keyboard from, if that is still
+    /// right. The exact process first; another instance of the same bundle only
+    /// if it has quit; never a terminated one.
+    static func restore(_ previous: Snapshot?) {
+        guard let previous else { return }
+        let current = NSWorkspace.shared.frontmostApplication.map {
+            Snapshot(processIdentifier: $0.processIdentifier, bundleIdentifier: $0.bundleIdentifier)
+        }
+        guard shouldRestore(previous: previous, current: current,
+                            ownProcessIdentifier: ProcessInfo.processInfo.processIdentifier) else { return }
+        let app = NSRunningApplication(processIdentifier: previous.processIdentifier)
+            ?? previous.bundleIdentifier.flatMap {
+                NSRunningApplication.runningApplications(withBundleIdentifier: $0).first { !$0.isTerminated }
+            }
+        guard let app, !app.isTerminated else { return }
+        _ = app.activate(options: [])
     }
 }
 
