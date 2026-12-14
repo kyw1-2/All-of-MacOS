@@ -171,16 +171,16 @@ public enum AfterCaptureAction: String, CaseIterable, Identifiable, Codable {
 }
 
 @propertyWrapper
-package struct StoredFlag {
+public struct StoredFlag {
     private let key: String
     private let fallback: Bool?
 
-    package init(_ key: String, fallback: Bool? = nil) {
+    public init(_ key: String, fallback: Bool? = nil) {
         self.key = key
         self.fallback = fallback
     }
 
-    package var wrappedValue: Bool {
+    public var wrappedValue: Bool {
         get {
             let defaults = UserDefaults.standard
             guard let fallback else { return defaults.bool(forKey: key) }
