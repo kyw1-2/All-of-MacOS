@@ -28,6 +28,16 @@ enum WhatsNew {
     /// Highlights by version, from CHANGELOG.md's Screens and Safety
     /// sections, bundled so the panel works offline. Newest first.
     static let items: [Item] = [
+        // 7.59.0
+        Item(version: "7.59.0", symbol: "archivebox", title: "A Failed Archive Keeps Your File",
+             detail: "A new archive replaces a file of the same name only once it is complete. Cancelling leaves the old file as it was.",
+             module: .files, note: "Safer"),
+        Item(version: "7.59.0", symbol: "trash", title: "Discarded Recordings Go to the Trash",
+             detail: "Discard in the interrupted-recording prompt moves the takes to the Trash instead of deleting them.",
+             module: .capture, note: "Safer"),
+        Item(version: "7.59.0", symbol: "arrow.uturn.backward", title: "Undo Delete Brings Back Images",
+             detail: "Undoing a delete in Clipboard restores images, files and other large items, even after the history was saved.",
+             module: .clipboard, note: "Fixed"),
         // 7.58.0
         Item(version: "7.58.0", symbol: "eye", title: "Focus Without the Session Timer",
              detail: "Focus quits apps you left idle, saves memory and reminds you to rest. The Pomodoro timer, its countdown and its shortcut are gone.",
