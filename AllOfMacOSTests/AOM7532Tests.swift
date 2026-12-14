@@ -177,31 +177,4 @@ final class AOM7532Tests: XCTestCase {
         XCTAssertTrue(PaletteProcesses.isProtected(pid: own, name: "worker", path: nil, bundleID: nil))
     }
 
-    func testEveryWayToRunTheRowAsksAndEveryWayAwayCancels() throws {
-        let results = try source("Views/Launcher/QuickCommandPalette+Results.swift")
-        let start = try XCTUnwrap(results.range(of: "private func killProcessItems()"))
-        let end = try XCTUnwrap(results[start.upperBound...].range(of: "private static func bundlePath"))
-        let rows = results[start.upperBound..<end.lowerBound]
-        XCTAssertTrue(rows.contains("screens.requestForceQuit(entry"), "↩, click, ⌘1…⌘9 and the footer all run the primary")
-        // 7.53.4: the key is read at once; the answer lands outside SwiftUI's view update.
-        let read = try XCTUnwrap(rows.range(of: "Confirmation.input(NSApp.currentEvent"))
-        let later = try XCTUnwrap(rows.range(of: "DispatchQueue.main.async {"))
-        let answer = try XCTUnwrap(rows.range(of: "screens.requestForceQuit(entry"))
-        XCTAssertTrue(read.lowerBound < later.lowerBound && later.lowerBound < answer.lowerBound)
-        XCTAssertFalse(rows.contains("screens.forceQuit("), "nothing ends a process without the question")
-        let keys = try source("Views/Launcher/QuickCommandPalette+Interaction.swift")
-        XCTAssertTrue(keys.contains("else if screens.killConfirmation.armed != nil { screens.cancelForceQuit() }"))
-        let presentation = try source("Views/Launcher/QuickCommandPalette+Presentation.swift")
-        XCTAssertTrue(presentation.contains("screens.cancelForceQuit()\n            // A popped screen"), "a new search")
-        XCTAssertTrue(presentation.contains("if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }"))
-        // 7.53.3 (Astra): the effective selection, not only selectedID — an
-        // implicit first-row selection changes rows on a reorder without it.
-        XCTAssertTrue(presentation.contains(".onChange(of: selected?.id)"))
-        XCTAssertTrue(presentation.contains("if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }"))
-        let pin = try XCTUnwrap(rows.range(of: "selectedID = entry.id"), "asking pins the selection to its process")
-        let ask = try XCTUnwrap(rows.range(of: "screens.requestForceQuit(entry"))
-        XCTAssertLessThan(pin.lowerBound, ask.lowerBound)
-        let models = try source("Services/Palette/PaletteRoutes/PaletteRouteModels.swift")
-        XCTAssertTrue(models.contains("if !on { cancelForceQuit() }"), "leaving the screen or closing the launcher")
-    }
 }

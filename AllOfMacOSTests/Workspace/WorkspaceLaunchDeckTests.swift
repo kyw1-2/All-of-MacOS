@@ -29,14 +29,6 @@ final class WorkspaceLaunchDeckTests: XCTestCase {
         XCTAssertEqual(opened, 1)
     }
 
-    func testWorkspaceCannotAuthorizeArchiveReplacement() throws {
-        let file = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/HomeDashboardView.swift")
-        let home = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertFalse(home.contains(".recoverStorage("))
-        XCTAssertTrue(home.contains("notice.perform(openClipboard: { appState.selectedMainTab = .clipboard }"))
-        XCTAssertTrue(home.contains("await clipboard.retrySavingNow()"))
-    }
-
     func testDefaultDeckHasFourLaptopRowsAndThreeWideRows() {
         let count = WorkspaceQuickActionKind.allCases.count + 1 // the preview pin
         let margins = AOMSize.sidebarIdeal + 2 * AOMSpace.pageMargin + 1

@@ -120,33 +120,4 @@ final class AOM721AIToolTests: XCTestCase {
         XCTAssertEqual(AOMLocalProxy.unreachableHint(host: "api.deepseek.com", port: nil), "")
     }
 
-    /// A stand-in router: a Python health server on a free port, started the
-    /// way AOM starts claude-code-proxy.
-    @MainActor
-    func testEnsureRunningStartsTheRouterOnce() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: "/usr/bin/python3"), "no python3")
-        let folder = home.appendingPathComponent("router", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let port = 18_000 + Int.random(in: 0..<2_000)
-        try """
-        import http.server
-        class H(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                # 7.3: answers like claude-code-proxy (AOM checks the body, Codex audit B23).
-                self.send_response(200 if self.path == "/health" else 404); self.end_headers(); self.wfile.write(b'{"status":"healthy"}')
-            def log_message(self, *a): pass
-        http.server.HTTPServer(("127.0.0.1", \(port)), H).serve_forever()
-        """.write(to: folder.appendingPathComponent(AOMLocalProxy.script), atomically: true, encoding: .utf8)
-        defer { AOMLocalProxy.stopStarted() }
-        let base = "http://127.0.0.1:\(port)"
-        let healthyBefore = await AOMLocalProxy.isHealthy(base: base)
-        XCTAssertFalse(healthyBefore)
-        let started = await AOMLocalProxy.ensureRunning(base: base, folder: folder, wait: 10)
-        XCTAssertTrue(started)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("proxy.log").path))
-        let again = await AOMLocalProxy.ensureRunning(base: base, folder: folder, wait: 1)
-        XCTAssertTrue(again, "already up: answers without starting another")
-        let remote = await AOMLocalProxy.ensureRunning(base: "http://example.invalid:9", folder: folder, wait: 1)
-        XCTAssertFalse(remote, "never starts anything for a remote address")
-    }
 }

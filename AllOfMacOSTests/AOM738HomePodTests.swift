@@ -327,22 +327,4 @@ final class AOM738HomePodTests: XCTestCase, AOMSourceReading {
         XCTAssertTrue(AudioIncidents.routeKinds.contains(.pathChange))
     }
 
-    func testTheIOThreadOnlyFillsNumbersAndNothingIsSwitched() throws {
-        let stream = try source("AllOfMacOS/Services/AirPlayDirectStream.swift")
-        let io = stream.components(separatedBy: "private func render(input:")[1].components(separatedBy: "// MARK: Control side")[0]
-        XCTAssertEqual(io.components(separatedBy: "events.push(.gapContext").count, 2, "one record per gap, when its cycle ends")
-        XCTAssertFalse(io.contains("AudioEventLog.shared"), "the IO thread never takes the log's lock")
-        XCTAssertFalse(io.contains("\\("), "no string formatting on the IO thread")
-        let incidents = try source("AllOfMacOS/Services/AudioHomePod/AudioIncidents.swift")
-        for switchOver in ["setAirPlayProcessingEnabled", "fallBackToNativeAirPlay", "stop(pid:", "AudioDeviceStop"] {
-            XCTAssertFalse(incidents.contains(switchOver), "a proposal switches nothing: \(switchOver)")
-        }
-        let marker = try source("AllOfMacOS/Services/AudioGlitchMarker.swift")
-        for key in ["\"incidents\"", "\"likelyHeard\"", "\"stableModeProposals\"", "\"receiverLatencySeconds\""] {
-            XCTAssertTrue(marker.contains(key), key)
-        }
-        let engine = try source("AllOfMacOS/Services/AppAudioEngine.swift")
-        XCTAssertTrue(engine.contains("AudioEventLog.shared.setRouteFacts(facts)"), "the advisor checks against the chains in effect")
-        XCTAssertTrue(engine.contains("route[\"chain\"] = routeFacts(session).json"), "a mark keeps the chain in effect")
-    }
 }

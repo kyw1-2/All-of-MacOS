@@ -191,16 +191,6 @@ final class CodexAuditMiscTests: XCTestCase {
         XCTAssertEqual(pipe.fileHandleForReading.drainWithoutWaiting(), Data("abc".utf8))
     }
 
-    /// F05: nothing reaches AppState through NSApp.delegate any more.
-    func testNoCodeCastsNSAppDelegate() throws {
-        let files = AOMSourceTree.swiftFiles()
-        XCTAssertFalse(files.isEmpty)
-        for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertFalse(text.contains("delegate as? AppDelegate"), file.lastPathComponent)
-        }
-    }
-
     /// F13: a repeated ID or an absurd size in the capture manifest is safe.
     func testCaptureSizeValidation() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString).png")

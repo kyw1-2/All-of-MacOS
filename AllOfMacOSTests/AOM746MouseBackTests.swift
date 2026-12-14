@@ -9,15 +9,6 @@ import XCTest
 /// the pointer.
 @MainActor
 final class AOM746MouseBackTests: XCTestCase, AOMSourceReading {
-    func testBackIsNotRefusedWhileAnotherAppHoldsSecureInput() throws {
-        let executor = try source("AllOfMacOS/Services/ActionExecutor.swift")
-        let navigation = executor.components(separatedBy: "private static func sendNavigationShortcut(")[1]
-            .components(separatedBy: "@discardableResult")[0]
-        XCTAssertFalse(navigation.contains("IsSecureEventInputEnabled"),
-                       "Secure Input is global: a password field anywhere silenced the side button")
-        XCTAssertTrue(navigation.contains("PointerNavigationTarget.resolve(at: point, expected: owner)"))
-        XCTAssertTrue(navigation.contains("PointerNavigationTarget.bringForward(target)"))
-    }
 
     func testAPointerDeviceIsTheReceiverOrAMouseThatIsNotAKeyboard() {
         XCTAssertTrue(PointerKeyOrigin.isPointerDevice(vendor: 0x2b89, product: 0x0912, hasMouse: false, hasKeyboard: true),
@@ -52,15 +43,4 @@ final class AOM746MouseBackTests: XCTestCase, AOMSourceReading {
         XCTAssertNil(PointerNavigationTarget.decide(layer: 1000, isOwn: true))
     }
 
-    func testMouseRunsCarryTheirOrigin() throws {
-        let keyboard = try source("AllOfMacOS/Services/KeyboardMonitor.swift")
-        XCTAssertTrue(keyboard.contains("PointerKeyOrigin.shared.pressed(keyCode: keyCode, near: $0)"))
-        XCTAssertTrue(keyboard.contains("for trigger in singles { self.fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }"),
-                      "the single press held for a double press keeps its origin")
-        XCTAssertTrue(keyboard.contains("PointerKeyOrigin.shared.setActive("))
-        let mouse = try source("AllOfMacOS/Services/MouseButtonMonitor.swift")
-        XCTAssertTrue(mouse.contains("isHeld: held, pointerOrigin: true)"))
-        let assist = try source("AllOfMacOS/Services/MouseNavigationAssist.swift")
-        XCTAssertFalse(assist.contains("IsSecureEventInputEnabled"))
-    }
 }

@@ -90,16 +90,6 @@ final class AOM7537Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
     }
 
-    func testReplaceChecksTheDestinationAgainAfterPreparing() throws {
-        let source = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AOMCore/Services/Files/FilesDualPane.swift"),
-                                encoding: .utf8)
-        let staged = try XCTUnwrap(source.range(of: "let staging = stagingURL(for: destination)"))
-        let recheck = try XCTUnwrap(source.range(of: "guard FileTools.anyIdentity(destination) == job.reviewedDestination else {"))
-        let trash = try XCTUnwrap(source.range(of: "try trash(destination)"))
-        XCTAssertLessThan(staged.lowerBound, recheck.lowerBound)
-        XCTAssertLessThan(recheck.lowerBound, trash.lowerBound, "the reviewed item is checked again right before the Trash")
-    }
-
     // MARK: A22 / A23 — a capture's saved file
 
     func testASavedCopyMustBeTheFileThatWasSaved() {

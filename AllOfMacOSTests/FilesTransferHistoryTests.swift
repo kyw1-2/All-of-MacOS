@@ -97,11 +97,4 @@ final class FilesTransferHistoryTests: XCTestCase {
         XCTAssertEqual(job.id, id)
     }
 
-    func testTheQueueUsesTheBatchAndHistoryPolicies() throws {
-        let file = AOMSourceTree.repository.appendingPathComponent("AOMCore/Services/Files/FilesDualPane.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertTrue(source.contains("jobs.append(contentsOf: planned)"))
-        XCTAssertTrue(source.contains("Self.record(state, for: job.id, in: &self.jobs)"))
-        XCTAssertFalse(source.contains("jobs.removeFirst("))
-    }
 }

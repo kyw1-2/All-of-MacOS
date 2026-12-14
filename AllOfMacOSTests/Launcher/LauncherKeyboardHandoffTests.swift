@@ -152,25 +152,6 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
         XCTAssertTrue(panel.heldKeys.isEmpty, "focus moved away: dropped")
     }
 
-    func testTheControllerTakesTheKeyBeforeBuildingAndNeverHidesOnTime() throws {
-        let launcher = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/AOMLauncherController.swift"),
-                                  encoding: .utf8)
-        let early = try XCTUnwrap(launcher.range(of: "panel.holdsTyping = true\n            panel.makeKeyAndOrderFront(nil)"))
-        let build = try XCTUnwrap(launcher.range(of: "let hosting = NSHostingView(rootView: root)"))
-        XCTAssertLessThan(early.lowerBound, build.lowerBound, "the key is taken before the content is built")
-        XCTAssertTrue(launcher.contains("if entry.requestsTyping && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {"),
-                      "activation only by policy (and in previews, except the inactive-app probe)")
-        let tools = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/Launcher/LauncherTools.swift"),
-                               encoding: .utf8)
-        XCTAssertTrue(tools.contains("if (window as? AOMLauncherPanel)?.holdsTyping == true { return event }"),
-                      "the palette's key monitor leaves early Return and Tab to the panel, which drops them")
-        XCTAssertTrue(launcher.contains("panel.finishHolding()"))
-        XCTAssertTrue(launcher.contains("panel?.discardHeldKeys()"), "focus moving away drops held keys")
-        XCTAssertTrue(launcher.contains("endKeyboardHandoff(dropsHeldKeys: false)"))
-        XCTAssertFalse(launcher.contains("NSApp.keyWindow === panel"),
-                       "an inactive app's keyWindow can be nil while its nonactivating panel is key")
-    }
-
     func testFocusLeavesActionsRecordingSheetAndCompositionAlone() {
         XCTAssertTrue(Handoff.canFocusQuery(searchable: true, actions: false, editing: false, hasSheet: false))
         XCTAssertFalse(Handoff.canFocusQuery(searchable: true, actions: true, editing: false, hasSheet: false))

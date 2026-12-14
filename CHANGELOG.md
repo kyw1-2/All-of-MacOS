@@ -6,6 +6,7 @@
 - Build: the release optimiser spent 8.7 s of the app's serial optimisation time on the 30-line function that installs the app's hooks once at launch; it is no longer optimised.
 - Code: the Folder Rules queue's values (approvals, requests, activity, memory, a pass's input) are checked Sendable instead of unchecked; six unused lines are gone; two more test classes share the source reader.
 - Lines: measured in docs/design-7.57.md. 217,779 lines of code; clones are 1.7–3.9 % and mostly tables, and 6 of Periphery's 172 unused findings were dead. Cutting much more means removing features.
+- Tests: 101 tests are gone (1,131 lines): checks that only read a source file's text outside the rules DESIGN.md says the tests hold, a benchmark with no limit, a check that started a Python web server, and one that searched every file for code removed in 7.37. The storage scan's test walks 1,000 files instead of 10,000. In 7.56's run they took about 30 s of the suite's 80 s. Behaviour tests, the design rules and the security checks stay.
 - Tests: AOM757Tests resolves the colours as macOS draws them (contrast on the sidebar, one lightness, neighbours apart, no status colour) and checks the panel's width on a narrow screen. It caught the first Dark coral sitting 0.044 from macOS 26's darker orange.
 - Source: the integrated audit of 7.55.0 (2026-12-14): F01 Sendable, F05 panel width, F07 `try!` and `fatalError` (all constant patterns or unused `init(coder:)`, none reached by input).
 

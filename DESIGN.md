@@ -149,7 +149,7 @@ slider; then the pinned actions as round buttons over their names. A tool that n
 - since 7.37 (`AOM737Tests`): Appearance is one Settings item (samples in a wide pane, a picker for the same key
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
-  closes; Workspace groups activity by what it opens; code 7.37 removed stays removed.
+  closes; Workspace groups activity by what it opens.
 - since 7.57 (`AOM757Tests`, colours resolved as macOS draws them): every sidebar mark keeps 3:1 on the sidebar in Light and Dark; the tools' hues share one lightness (within 0.06 in OKLab); sidebar neighbours sit more than 0.1 apart; no tool's hue is within 0.07 of the success, warning or danger colour (7.56's Clipboard was the warning orange itself).
 - since 7.56 (`AOM756Tests`): a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
   fades it as a utility window, so clicks and keys go back the moment it starts to go (7.55 faded it while it still

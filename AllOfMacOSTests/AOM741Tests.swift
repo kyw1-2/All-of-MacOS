@@ -25,24 +25,6 @@ final class AOM741Tests: XCTestCase, AOMSourceReading {
                           CaptureHistoryEntry.spokenName(name: "Area", kind: "Area", capturedAt: later, width: 816, height: 1170))
     }
 
-    func testStageFilmstripAndInspectorShowOneCapture() throws {
-        let capture = try source("AllOfMacOS/Views/CaptureStudioView.swift")
-        XCTAssertTrue(capture.contains("studioView && !history.entries.isEmpty ? stageEntry : selectedEntry"))
-        let inspector = capture.components(separatedBy: "private var captureInspector: some View {")[1]
-            .components(separatedBy: "// MARK: - Library")[0]
-        XCTAssertTrue(inspector.contains("if let entry = currentEntry {"), "the inspector reads what the stage shows")
-        XCTAssertFalse(inspector.contains("if let entry = selectedEntry {"))
-        XCTAssertTrue(capture.contains(".task(id: currentEntry?.fileURL)"))
-        XCTAssertTrue(capture.contains("let currentID = currentEntry?.id"), "the keys act on the shown capture")
-        XCTAssertTrue(capture.contains("guard modifiers.isEmpty, !studioView, selectedEntryID != nil else { return .ignored }"))
-        let strip = capture.components(separatedBy: "private struct CaptureFilmstrip")[1]
-            .components(separatedBy: "private struct CaptureStageCanvas")[0]
-        XCTAssertTrue(strip.contains(".accessibilityLabel(entry.filmstripName)") &&
-                      strip.contains(#".accessibilityValue("\(position) of \(entries.count)")"#),
-                      "the frame’s name includes seconds; position distinguishes even same-second captures")
-        XCTAssertFalse(strip.contains(".accessibilityLabel(entry.displayName)"), "13 frames were 13 “Area” buttons")
-    }
-
     // MARK: Launcher (L1)
 
     func testNoMatchLeavesReturnOnThisMacAndTheAILast() {
@@ -68,26 +50,7 @@ final class AOM741Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(none.first?.id, "files.search", "Return searches this Mac; it never asks the AI")
     }
 
-    func testTheAIRowNamesWhereTheTextGoes() throws {
-        let search = try source("AllOfMacOS/Views/Launcher/QuickCommandPalette+Search.swift")
-        XCTAssertTrue(search.contains("PaletteAction(title: \"Ask \\(ai.model.title)\""))
-        XCTAssertTrue(search.contains("return Self.fallbackOrder(items)"))
-    }
-
     // MARK: Guide text and hit areas
-
-    func testStateSentencesAndRowDetailsUseGuideInk() throws {
-        let components = try source("AllOfMacOS/Views/AOMComponents.swift")
-        let header = components.components(separatedBy: "struct AOMPageHeader")[1].components(separatedBy: "// MARK: - Section")[0]
-        // 7.46: the tool variant has no subtitle line (it sits behind ⓘ), so the
-        // Workspace header and the compact sub-header keep the two.
-        XCTAssertEqual(header.components(separatedBy: "Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)").count - 1, 2)
-        XCTAssertFalse(header.contains("Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)"))
-        let row = components.components(separatedBy: "struct AOMSettingRow")[1].components(separatedBy: "enum AOMSettingRowText")[0]
-        XCTAssertTrue(row.contains(".foregroundStyle(AOMColor.textGuide)\n                        .lineLimit(AOMSettingRowText.detailLines)"))
-        let stage = try source("AllOfMacOS/Views/Focus/FocusStage.swift")
-        XCTAssertTrue(stage.contains("Text(FocusSessionHeader.idleDetail(plan: plan))\n                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)"))
-    }
 
     func testHelpAndPanelButtonsClickAcrossTheirFrame() throws {
         let components = try source("AllOfMacOS/Views/AOMComponents.swift")
@@ -140,12 +103,6 @@ final class AOM741Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(FilesShelfSection.openingSummary(shake: false, shift: false, edge: true, shortcut: nil), "screen edge")
         XCTAssertEqual(FilesShelfSection.openingSummary(shake: false, shift: false, edge: false, shortcut: ""),
                        "Only from Show Drop Shelf")
-    }
-
-    func testAudioDevicesOpenUnderTheApps() throws {
-        let audio = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
-        XCTAssertTrue(audio.contains(".id(Self.devicesAnchor)"))
-        XCTAssertTrue(audio.contains("scroller.scrollTo(Self.devicesAnchor, anchor: .top)"), "Devices goes to what it opened")
     }
 
     // MARK: HomePod history

@@ -59,39 +59,6 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
 
     // MARK: Decision 1 — the panel's order
 
-    func testThePanelsOptionsOpenInPlaceAtTheBodysHeight() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains("optionsDetail(tile, commands).frame(height: bodyHeight, alignment: .top)"))
-        XCTAssertFalse(panel.contains("tileMenu(tile, commands)"), "the choices no longer slide in under the rows")
-        XCTAssertTrue(panel.contains("Text(\"↑ ↓ Select    ↩ Run    ← Back\")"))
-    }
-
-    func testTheFooterNamesTwoThings() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        let footer = panel.components(separatedBy: "private var footer: some View {")[1]
-            .components(separatedBy: "// MARK: Tiles")[0]
-        XCTAssertTrue(footer.contains("Label(\"Open All of MacOS\""))
-        XCTAssertTrue(footer.contains("Text(\"All Commands\")"))
-        XCTAssertFalse(footer.contains("Menu(\"More\")"), "the pinned actions past the row open from the row")
-        XCTAssertFalse(footer.contains("Customize This Panel"), "in the header's …")
-        XCTAssertTrue(panel.contains("Button(\"Customize This Panel…\", action: onEditMenu)"))
-        XCTAssertTrue(panel.contains(".accessibilityLabel(quickExpanded ? \"Show fewer actions\" : \"More actions\")"))
-    }
-
-    func testRecordingLeadsWithStopAndSave() throws {
-        let host = try source("AllOfMacOS/Views/AOMMenuBarPanel.swift")
-        let sessions = host.components(separatedBy: "private var liveSessions")[1].components(separatedBy: "private var tiles")[0]
-        let rec = try XCTUnwrap(sessions.range(of: "id: \"rec\""))
-        let mic = try XCTUnwrap(sessions.range(of: "id: \"mic\""))
-        let focus = try XCTUnwrap(sessions.range(of: "id: \"focus\""))
-        XCTAssertLessThan(rec.lowerBound, mic.lowerBound)
-        XCTAssertLessThan(mic.lowerBound, focus.lowerBound, "the menu bar's order")
-        XCTAssertTrue(sessions.contains("stopLabel: \"Stop and Save\""))
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        let squashed = panel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        XCTAssertTrue(squashed.contains("if index == 0 { Button(session.stopLabel, action: session.onStop) .buttonStyle(.borderedProminent)"))
-    }
-
     func testTheHeaderSaysWhenGesturesArePaused() {
         XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: false), "Running")
         XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: true), "Running · gestures paused")
@@ -160,10 +127,4 @@ final class AOM7422Tests: XCTestCase, AOMSourceReading {
         XCTAssertNil(WelcomeShortcutTarget.owner(of: key, except: capture))
     }
 
-    func testASetShortcutChangesInTheWelcome() throws {
-        let tutorial = try source("AllOfMacOS/Views/TutorialView.swift")
-        XCTAssertTrue(tutorial.contains("Button { startRecording(title, record) } label: { AOMKeycap(text: keys) }"), "N04")
-        XCTAssertTrue(tutorial.contains("primaryButton: .default(Text(\"Move\"))"))
-        XCTAssertTrue(tutorial.contains("record: recorder(.capture(.captureArea))"))
-    }
 }

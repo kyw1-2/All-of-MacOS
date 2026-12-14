@@ -78,19 +78,6 @@ final class MouseNavigationSettingsTests: XCTestCase {
         }
     }
 
-    func testTargetEligibilityIsCheckedBeforeAcceptanceRaiseAndDispatch() throws {
-        let url = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/MouseNavigationAssist.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        var remaining = source[...]
-        for checkpoint in ["static func handle(", "eligibleKeys(for: bundleID)",
-                           "PointerNavigationTarget.resolve(at: point, expected: owner)", "eligibleKeys(for: bundleID)",
-                           "PointerNavigationTarget.bringForward(target)", "eligibleKeys(for: bundleID)",
-                           "guard ready, target.isFocused()", "send(key: stroke.key"] {
-            let match = try XCTUnwrap(remaining.range(of: checkpoint), "Missing or out of order: \(checkpoint)")
-            remaining = remaining[match.upperBound...]
-        }
-    }
-
     func testClickSummaryRespectsBothMouseFormatsAndTheMonitorsGlobalReservationRule() {
         let back = Trigger(name: "Scoped", input: .mouseButton(.button4), appBundleID: "other.app")
         var forward = Trigger(name: "Modified", input: .mouse(.init(button: 4, kind: .longPress)))

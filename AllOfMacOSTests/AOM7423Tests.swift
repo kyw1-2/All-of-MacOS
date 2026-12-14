@@ -16,11 +16,6 @@ final class AOM7423Tests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(WindowPinningService.overlayHoldsKeys)
     }
 
-    func testHoverDoesNotActivateAPinUnderAnOverlay() throws {
-        let service = try source("AllOfMacOS/Services/WindowPinningService.swift")
-        XCTAssertTrue(service.contains("let shouldActivate = visible && !overlayHoldsKeys && !pin.isPaused"))
-    }
-
     func testTheLauncherSitsAbovePinsAndActivatesOverAPinnedApp() throws {
         XCTAssertGreaterThan(AOMLauncherController.panelLevel.rawValue, NSWindow.Level.floating.rawValue,
                              "pinned windows float at .floating")
@@ -48,9 +43,4 @@ final class AOM7423HoverTests: XCTestCase {
                        "typed into it: it stays in front")
     }
 
-    func testOnlyAHoverRecordsTheWayBack() throws {
-        let service = try String(contentsOf: AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Services/WindowPinningService.swift"), encoding: .utf8)
-        XCTAssertTrue(service.contains("if shouldActivate { activate(pin, byHover: true); return }"))
-        XCTAssertTrue(service.contains("if !active.frame.contains(mouse) { returnFocusAfterHover(from: active) }"))
-    }
 }

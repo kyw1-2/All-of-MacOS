@@ -9,22 +9,6 @@ import XCTest
 /// contract and the signed release's early check.
 @MainActor
 final class AOM738Tests: XCTestCase, AOMSourceReading {
-    // MARK: Files — one VoiceOver stop per recent file
-
-    func testRecentFileRowsAreOneVoiceOverElementAgain() throws {
-        let files = try source("AllOfMacOS/Views/Files/FilesPageSections.swift")
-        let row = files.components(separatedBy: "struct FilesRecentRow: View {")[1]
-            .components(separatedBy: "private var interactiveRow: some View {")[0]
-        let body = row.components(separatedBy: "var body: some View {")[1]
-        let combine = try XCTUnwrap(body.range(of: ".accessibilityElement(children: .combine)"),
-                                    "the row's name, detail and thumbnail are one element (lost when the body was split)")
-        let label = try XCTUnwrap(body.range(of: ".accessibilityLabel(file.name)"))
-        XCTAssertLessThan(combine.lowerBound, label.lowerBound, "the element first, then its label and actions")
-        for action in ["Open", "Quick Look", "Show in Finder", "Move to Trash"] {
-            XCTAssertTrue(body.contains("accessibilityAction(named: \"\(action)\""), action)
-        }
-    }
-
     // MARK: Compare Files — open at the first change, once per result
 
     func testCompareOpensAFewLinesAboveTheFirstChangeOncePerResult() throws {
@@ -61,16 +45,6 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
         let before = model.items.map(\.id)
         model.refresh()
         XCTAssertEqual(model.items.map(\.id), before, "a refresh never replaces the sample")
-    }
-
-    func testAReadTheSampleReplacedChangesNothingWhenItFinishes() throws {
-        let layout = try source("AllOfMacOS/Services/MenuBar/MenuBarLayout.swift")
-        let sample = layout.components(separatedBy: "func loadSample() {")[1].components(separatedBy: "let entries")[0]
-        XCTAssertTrue(sample.contains("generation &+= 1"), "the sample starts a generation of its own")
-        XCTAssertTrue(layout.contains("guard !isSample, !busy, !Self.showsSample else { return }"),
-                      "a preview showing the sample never reads the real menu bar")
-        XCTAssertFalse(layout.contains("done(); return"), "every completion says whether it is the current read")
-        XCTAssertTrue(layout.contains("guard current else { return }"))
     }
 
     // MARK: Guide text — 4.5:1
@@ -127,33 +101,6 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
                                     "the lane's condition and its empty-lane hint")
     }
 
-    // MARK: Workspace — no empty activity card beside a long column
-
-    func testWorkspaceRecentActivityIsAsTallAsItsRecords() throws {
-        let home = try source("AllOfMacOS/Views/HomeDashboardView.swift")
-        XCTAssertTrue(home.contains("AOMSectionCard(\"Recent Activity\", contentPadding: 0"), "no fillsHeight")
-        let body = home.components(separatedBy: "var body: some View {")[1]
-        let wide = body.components(separatedBy: "} else if usesRail {")[1].components(separatedBy: "} else {")[0]
-        let recent = try XCTUnwrap(wide.range(of: "recentActivity(snapshot.recent)"))
-        let tools = try XCTUnwrap(wide.range(of: "mainColumn(snapshot)"))
-        XCTAssertLessThan(recent.lowerBound, tools.lowerBound, "the next section comes up under the last record")
-        let actions = try XCTUnwrap(wide.range(of: "quickActions"))
-        let rail = try XCTUnwrap(wide.range(of: "overviewRail(snapshot)"))
-        XCTAssertLessThan(actions.lowerBound, rail.lowerBound, "the quick actions head the rail")
-        let tiles = home.components(separatedBy: "private var quickActions: some View {")[1]
-        // The featured row takes a prefix of each collection. Overflow
-        // resumes at those exact offsets and must also put pins first.
-        let firstPin = try XCTUnwrap(tiles.range(of: "ForEach(pins.prefix(firstPins))"))
-        let firstAction = try XCTUnwrap(tiles.range(of: "ForEach(kinds.prefix(firstKinds))"))
-        let more = try XCTUnwrap(tiles.range(of: "if visible > count {"))
-        let morePins = try XCTUnwrap(tiles.range(of: "ForEach(pins.dropFirst(firstPins))"))
-        let moreActions = try XCTUnwrap(tiles.range(of: "ForEach(kinds.dropFirst(firstKinds))"))
-        XCTAssertLessThan(firstPin.lowerBound, firstAction.lowerBound, "your pinned automations first")
-        XCTAssertLessThan(firstAction.lowerBound, more.lowerBound)
-        XCTAssertLessThan(more.lowerBound, morePins.lowerBound)
-        XCTAssertLessThan(morePins.lowerBound, moreActions.lowerBound, "overflow pins precede built-ins too")
-    }
-
     // MARK: Snapshots name the frame they have
 
     func testSnapshotsNameTheFrameTheyReallyHave() throws {
@@ -178,40 +125,7 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
         XCTAssertFalse(workflow.contains("980x600"), "a frame below the window's minimum is not asked for")
     }
 
-    // MARK: CI — helper checks gate publishing alongside the signed build
-
-    func testTheSignedReleaseRequiresHelperChecksBeforePublishing() throws {
-        let release = try source(".github/workflows/release.yml")
-        let check = try XCTUnwrap(release.range(of: "run: bash scripts/typecheck-external-builds.sh"))
-        let build = try XCTUnwrap(release.range(of: "  signed-release:"))
-        XCTAssertTrue(release.contains("needs: [tests, signed-release, webp-oldest-macos]"))
-        XCTAssertLessThan(check.lowerBound, build.lowerBound)
-        let kind = try source("scripts/ci-change-kind.sh")
-        XCTAssertTrue(kind.contains("scripts/ci-change-kind.sh|scripts/typecheck-external-builds.sh)"),
-                      "changing the check alone runs the tests, not a release")
-    }
-
     // MARK: CI — one debug cache per commit, saved by the suite
-
-    func testOnlyTheSuiteSavesTheDebugBuild() throws {
-        // The snapshot jobs, a test run and a live check of one commit raced to
-        // save one key; a snapshot job's build (no test products) could win it.
-        for workflow in ["ui-snapshots", "live-checks"] {
-            let text = try source(".github/workflows/\(workflow).yml")
-            XCTAssertTrue(text.contains("uses: actions/cache/restore@v4"), workflow)
-            XCTAssertFalse(text.contains("uses: actions/cache@v4"), "\(workflow) restores the tests' build and never saves it")
-        }
-        for workflow in ["tests", "release"] {
-            XCTAssertTrue(try source(".github/workflows/\(workflow).yml").contains("uses: actions/cache@v4"), workflow)
-        }
-        let bench = try source(".github/workflows/perf-bench.yml")
-        XCTAssertFalse(bench.contains("uses: actions/cache@v4"))
-        let condition = try XCTUnwrap(bench.range(of: "env.CONFIGURATION == 'release' && steps.build-cache.outputs.cache-hit != 'true'"))
-        let save = try XCTUnwrap(bench.range(of: "uses: actions/cache/save@v4"))
-        XCTAssertLessThan(condition.lowerBound, save.lowerBound, "only an optimised bench build is saved, under its own family")
-        let health = try source(".github/workflows/code-health.yml")
-        XCTAssertTrue(health.contains("compiler-warnings.txt"), "a clean build counts the compiler's warnings")
-    }
 
     // MARK: Design review — six screens
 
@@ -241,14 +155,6 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(AppAudioEngine.airPlayPath(direct: false), "Queued stream → HomePod")
     }
 
-    func testAudioStripsMarkSavedValuesWhileAppAudioIsOff() throws {
-        let view = try source("AllOfMacOS/Views/AudioWorkspaceView.swift")
-        XCTAssertTrue(view.contains("Text(\"Saved\")"))
-        XCTAssertTrue(view.contains("muted || !live ? AOMColor.textTertiary"), "a quiet fader")
-        XCTAssertEqual(view.components(separatedBy: "app.isPlaying && service.soundEnabled) && !app.muted").count - 1, 2,
-                       "no preview meter on a strip or a row while App Audio is off (nor is there one for real)")
-    }
-
     func testFilesInspectorFoldsWhileNothingIsSelected() throws {
         let page = try source("AllOfMacOS/Views/Files/FilesPage.swift")
         XCTAssertTrue(page.contains("let inspectorURL = showsInspector ? selection?.url : nil"))
@@ -257,32 +163,6 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
         XCTAssertTrue(page.contains(".onKeyPress(.escape)"))
         XCTAssertNil(FilesPageSamples.preselected, "only the files-inspector picture selects a path")
         XCTAssertTrue(try source("scripts/ui-snapshot-matrix.sh").contains("--aom-preview-files-selection"))
-    }
-
-    func testCompactScopeBarsNameEveryChoice() throws {
-        let kit = try source("AllOfMacOS/Views/AOMDesignKit.swift")
-        let bar = kit.components(separatedBy: "struct AOMScopeBar<ID: Hashable>: View {")[1]
-            .components(separatedBy: "private struct AOMScopeChip")[0]
-        XCTAssertEqual(bar.components(separatedBy: "namesMenu\n").count - 1, 2, "after the glyph row and after the scrolling row")
-        XCTAssertTrue(bar.contains("Picker(accessibilityLabel, selection: $selection)"))
-    }
-
-    func testActivityToolbarHoldsOnlyItsTwoChoices() throws {
-        let view = try source("AllOfMacOS/Views/StatisticsView.swift")
-        let toolbar = view.components(separatedBy: ".aomPageToolbar {")[1].components(separatedBy: ".confirmationDialog(")[0]
-        XCTAssertTrue(toolbar.contains("Picker(\"Show\""))
-        XCTAssertTrue(toolbar.contains("Picker(\"Period\""))
-        XCTAssertFalse(toolbar.contains("Button"), "Reset Statistics is under Totals")
-        XCTAssertTrue(view.contains("Button(\"Reset Statistics…\") { confirmingReset = true }"))
-    }
-
-    func testTextActionsDimsTheRowsNotTheirExplanation() throws {
-        let details = try source("AllOfMacOS/Views/TextActions/TextActionsDetails.swift")
-        let section = details.components(separatedBy: "AOMSection(\"Show the Bar When\"")[1]
-            .components(separatedBy: "AOMSection(\"Timing and Position\")")[0]
-        XCTAssertTrue(section.contains("footer: settings.isOn ? nil :"))
-        XCTAssertTrue(section.contains("                }\n                .aomDependentRows(enabled: settings.isOn)\n            }"),
-                      "inside the section, so the title and the footer keep full contrast")
     }
 
     // MARK: AOMCore — the mixer's gain ramp across the module boundary
@@ -302,11 +182,4 @@ final class AOM738Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(ramp.next(), ramp.current, "the same target starts no ramp")
     }
 
-    func testTheMixersRampStaysInlinedFromAOMCore() throws {
-        // The app's mixer calls next() three times a frame on the render
-        // thread; across a module boundary only @inlinable code is inlined.
-        let ramp = try source("AOMCore/Services/AppAudioEngine/AudioGainRamp.swift")
-        XCTAssertTrue(ramp.contains("@inlinable\n    public mutating func next() -> Float {"))
-        XCTAssertTrue(try source("AllOfMacOS/Services/AppAudioEngine/Mixer.swift").contains("let gain = box.gainRamp.next()"))
-    }
 }

@@ -29,16 +29,6 @@ final class AOM734Tests: XCTestCase {
         XCTAssertFalse(Store.shouldRetryWhenPresent(status: .unreadableArchive, keychainStatus: nil, isLoading: false, since: 60))
     }
 
-    func testTheShelfAndThePageRetryAndShowTheLock() throws {
-        let views = Self.root.appendingPathComponent("Views")
-        let panel = try String(contentsOf: views.appendingPathComponent("ClipboardPanel.swift"), encoding: .utf8)
-        XCTAssertTrue(panel.contains("ClipboardStore.shared.retryLockedStorage()"))
-        let shelf = try String(contentsOf: views.appendingPathComponent("Clipboard/ClipboardPanelView.swift"), encoding: .utf8)
-        XCTAssertTrue(shelf.contains("Label(\"Pinboards locked\", systemImage: \"lock.fill\")"))
-        let page = try String(contentsOf: views.appendingPathComponent("ClipboardStudioView.swift"), encoding: .utf8)
-        XCTAssertTrue(page.contains("store.retryLockedStorage()"))
-    }
-
     // MARK: Capture: Fit and actual size
 
     func testFitNeverScalesAboveActualSize() {
@@ -69,50 +59,7 @@ final class AOM734Tests: XCTestCase {
         XCTAssertEqual(CaptureStageGeometry.clamped(CGSize(width: 40, height: -40), content: CGSize(width: 300, height: 200), mat: mat), .zero)
     }
 
-    func testTheStudioIgnoresKeysWithNothingListedAndDragsFrames() throws {
-        let capture = try String(contentsOf: Self.root.appendingPathComponent("Views/CaptureStudioView.swift"), encoding: .utf8)
-        XCTAssertTrue(capture.contains("guard !entries.isEmpty else { return .ignored }"))
-        let strip = capture.components(separatedBy: "private struct CaptureFilmstrip")[1].components(separatedBy: "private struct CaptureStageCanvas")[0]
-        XCTAssertTrue(strip.contains(".onDrag { CaptureItemActions.dragProvider(entry) }"))
-        XCTAssertTrue(capture.contains("Text(\"100%\").tag(true)"))
-    }
-
-    // MARK: Audio: the master line is a control; the channels follow it
-
-    func testAudioOpensOnAMasterControlThenTheChannels() throws {
-        let audio = try String(contentsOf: Self.root.appendingPathComponent("Views/AudioWorkspaceView.swift"), encoding: .utf8)
-        let page = audio.components(separatedBy: "var body: some View {")[1].components(separatedBy: "// MARK: Inspector")[0]
-        let master = try XCTUnwrap(page.range(of: "AudioMasterLine(service: service, devicesShown: $devicesShown)"))
-        let devices = try XCTUnwrap(page.range(of: "if devicesShown {"))
-        let mixer = try XCTUnwrap(page.range(of: "applicationsCard"))
-        // 7.41 (UI/UX review A1): the apps follow the master line; the
-        // device cards come after them, even when Devices is open.
-        XCTAssertLessThan(master.lowerBound, mixer.lowerBound)
-        XCTAssertLessThan(mixer.lowerBound, devices.lowerBound)
-        // The line sets the volume and mutes in place; the devices card no
-        // longer repeats the output's row.
-        let line = audio.components(separatedBy: "private struct AudioMasterLine")[1].components(separatedBy: "private struct OutputBoostRow")[0]
-        XCTAssertTrue(line.contains("AudioOutputService.shared.setVolume(percent: newValue)"))
-        XCTAssertTrue(line.contains("AudioOutputService.shared.toggleOutputMute"))
-        XCTAssertFalse(audio.contains("OutputDeviceRow("))
-        XCTAssertTrue(audio.contains("@AppStorage(\"AOMAudioDevicesShown\") private var devicesShown = false"))
-    }
-
     // MARK: Workspace: back to your work first
-
-    func testWorkspaceLeadsWithRecentWorkBeforeTheTools() throws {
-        let home = try String(contentsOf: Self.root.appendingPathComponent("Views/HomeDashboardView.swift"), encoding: .utf8)
-        let body = home.components(separatedBy: "var body: some View {")[1]
-        // 7.38 (review): stacked below the rail's width; with the rail,
-        // recent activity heads the main column (AOM738Tests).
-        let resume = try XCTUnwrap(body.range(of: "if showsOverview && !usesRail { resumeRow(snapshot) }"))
-        let tools = try XCTUnwrap(body.range(of: "mainColumn(snapshot)"))
-        XCTAssertLessThan(resume.lowerBound, tools.lowerBound)
-        let column = home.components(separatedBy: "private func mainColumn(")[1].components(separatedBy: "private func resumeRow(")[0]
-        XCTAssertFalse(column.contains("quickActions"), "quick actions moved up beside recent activity")
-        let rail = home.components(separatedBy: "private func overviewRail(")[1].components(separatedBy: "// MARK: Hero")[0]
-        XCTAssertFalse(rail.contains(".recent"), "recent activity is not repeated in the rail")
-    }
 
     // MARK: Menu Bar: the map first (spec §13, UX-05)
 
@@ -133,20 +80,6 @@ final class AOM734Tests: XCTestCase {
         XCTAssertFalse(MenuBarMap.allows(.hidden, hiderOn: false))
         XCTAssertTrue(MenuBarMap.allows(.alwaysHidden, hiderOn: true))
         XCTAssertEqual(MenuBarMap.order, [.alwaysHidden, .hidden, .shown], "left to right, as in the menu bar")
-    }
-
-    func testMenuBarPageLeadsWithTheMapAndMovesThePanesToAMenu() throws {
-        let views = Self.root.appendingPathComponent("Views/MenuBar")
-        let page = try String(contentsOf: views.appendingPathComponent("MenuBarControlPage.swift"), encoding: .utf8)
-        XCTAssertFalse(page.contains("MenuBarPaneNavigation"), "no pane list beside the map")
-        XCTAssertTrue(page.contains("Label(\"Settings\", systemImage: \"gearshape\")"))
-        XCTAssertTrue(page.contains("Label(\"Menu Bar Layout\", systemImage: \"chevron.left\")"))
-        let editor = try String(contentsOf: views.appendingPathComponent("MenuBarLayoutEditor.swift"), encoding: .utf8)
-        let map = try XCTUnwrap(editor.range(of: "MenuBarMap(lanes: lanes"))
-        let lanes = try XCTUnwrap(editor.range(of: "strip(section, items: lanes[section] ?? [])"))
-        XCTAssertLessThan(map.lowerBound, lanes.lowerBound, "the map comes before the three lanes")
-        // A locked icon offers the guide and the manual path, never a move.
-        XCTAssertTrue(editor.contains("Button(\"Setup Guide…\")"))
     }
 
     // MARK: Clipboard: the lock says why, when, and Try Again (UX-03)

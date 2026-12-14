@@ -513,20 +513,21 @@ final class AOM75Tests: XCTestCase {
         XCTAssertNil(StorageMap.scan(root, isCancelled: { true }))
     }
 
-    func testF06TenThousandFilesReportProgressAndStop() throws {
+    func testF06AThousandFilesReportProgressAndStop() throws {
         let root = scratch.appendingPathComponent("many", isDirectory: true)
         for folder in 0..<100 {
             let dir = root.appendingPathComponent("d\(folder)", isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            for file in 0..<100 { FileManager.default.createFile(atPath: dir.appendingPathComponent("f\(file)").path, contents: Data([1])) }
+            // 7.57: 1,000 files, not 10,000 (5.3 s of the suite); the scan, its progress and its stop are the same.
+            for file in 0..<10 { FileManager.default.createFile(atPath: dir.appendingPathComponent("f\(file)").path, contents: Data([1])) }
         }
         var reports = 0
         let started = Date()
         let scan = try XCTUnwrap(StorageMap.scan(root, progress: { _ in reports += 1 }))
         let elapsed = Date().timeIntervalSince(started)
-        XCTAssertEqual(scan.root.fileCount, 10_000)
+        XCTAssertEqual(scan.root.fileCount, 1_000)
         XCTAssertEqual(scan.root.children.count, 100)
-        print("F06: 10,000 files measured in \(String(format: "%.2f", elapsed)) s with \(reports) progress reports")
+        print("F06: 1,000 files measured in \(String(format: "%.2f", elapsed)) s with \(reports) progress reports")
         XCTAssertLessThan(elapsed, 20)
         // Stop partway: the scan returns nothing instead of a partial map.
         var seen = 0

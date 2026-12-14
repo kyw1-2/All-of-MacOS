@@ -36,35 +36,6 @@ final class AOM7538Tests: XCTestCase, AOMSourceReading {
         XCTAssertTrue(note.contains("USB Audio (2)") && note.contains("Still on MacBook Speakers"), note)
     }
 
-    // MARK: A49 / A50 — System Tools
-
-    func testBatteryCardsFollowTheirGroupAndBlankSearchIsNoSearch() throws {
-        let view = try source("AllOfMacOS/Views/SystemToolsView.swift")
-        XCTAssertTrue(view.contains("return group == .power && showsDeviceCare ? (group, []) : nil"),
-                      "pinning every power tool keeps the battery cards")
-        XCTAssertTrue(view.contains("if entry.group == .power && showsDeviceCare {"))
-        XCTAssertTrue(view.contains("if selectedGroup != nil || searching {"), "spaces alone don't offer Reset Filters")
-        XCTAssertFalse(view.contains("query.isEmpty {"), "every check reads the normalized query")
-    }
-
     // MARK: A39 — Convert Media
 
-    func testASuccessIsNeverAlsoAFailure() throws {
-        let view = try source("AllOfMacOS/Views/Files/MediaConvertView.swift")
-        let success = try XCTUnwrap(view.range(of: "$0.failed = false\n                        $0.output = output"))
-        XCTAssertFalse(success.isEmpty)
-    }
-
-    // MARK: A60 — the update script
-
-    func testAnUpdateIsReportedOnlyOnceTheNewVersionRuns() throws {
-        let script = try source("scripts/auto-update-mac.sh")
-        XCTAssertFalse(script.contains("open -a \"$APP\" || true"), "a failed launch is not ignored")
-        let installed = try XCTUnwrap(script.range(of: "echo \"INSTALLED "))
-        let launchFailed = try XCTUnwrap(script.range(of: "LAUNCH-FAILED"))
-        let updated = try XCTUnwrap(script.range(of: "echo \"UPDATED "))
-        XCTAssertLessThan(installed.lowerBound, launchFailed.lowerBound)
-        XCTAssertLessThan(launchFailed.lowerBound, updated.lowerBound)
-        XCTAssertTrue(script.contains("LAUNCH-UNCONFIRMED"))
-    }
 }

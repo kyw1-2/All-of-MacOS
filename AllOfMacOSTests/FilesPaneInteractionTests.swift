@@ -85,23 +85,4 @@ final class FilesPaneInteractionTests: XCTestCase {
         XCTAssertTrue(model.dragURLs(for: [a.id]).isEmpty)
     }
 
-    func testTheVisibleControlsUseTheGuardedPaths() throws {
-        let file = AOMSourceTree.repository.appendingPathComponent("AllOfMacOS/Views/Files/FilesDualPaneView.swift")
-        let view = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertTrue(view.contains("switch model.content"))
-        XCTAssertTrue(view.contains("AOMEmptyState(\"No visible items\""))
-        XCTAssertTrue(view.contains("Button(\"Retry\") { model.reload() }"))
-        XCTAssertTrue(view.contains("FilesDualPanePlan.firstObstacle(sources, into: folder)"))
-        XCTAssertTrue(view.contains("FolderRulesSafety.display(destination)"))
-        XCTAssertTrue(view.contains(".disabled(issue != nil)"))
-        XCTAssertTrue(view.contains("let item = model.singleSelection"))
-        XCTAssertTrue(view.contains("hasMarkedText() != true"))
-        XCTAssertTrue(view.contains("LazyVStack(alignment: .leading"))
-        XCTAssertTrue(view.contains("draggable(containerItemID: item.id, containerNamespace: scope)"))
-        XCTAssertTrue(view.contains("dragContainerSelection(Array(model.selection), containerNamespace: dragScope)"))
-        XCTAssertTrue(view.contains("model.dragURLs(for: ids)"))
-        XCTAssertFalse(view.contains(".onDrag { NSItemProvider(object: item.url"))
-        XCTAssertTrue(view.contains("move: NSEvent.modifierFlags.contains(.command)"))
-        XCTAssertTrue(view.contains("FilesDualPanePlan.conflicts(sources, in: folder)"))
-    }
 }

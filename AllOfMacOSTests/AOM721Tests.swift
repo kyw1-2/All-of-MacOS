@@ -38,14 +38,4 @@ final class AOM721Tests: XCTestCase {
         XCTAssertThrowsError(try pipe.fileHandleForWriting.write(contentsOf: Data("hello\n".utf8)))
     }
 
-    /// Every segmented picker goes through the neutral-selection helper.
-    func testSegmentedPickersUseTheNeutralHelper() throws {
-        let files = AOMSourceTree.swiftFiles()
-        var offenders: [String] = []
-        for file in files where file.lastPathComponent != "AOMDesignKit.swift" {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            if source.contains(".pickerStyle(.segmented)") { offenders.append(file.lastPathComponent) }
-        }
-        XCTAssertEqual(offenders, [], "use .aomSegmented()")
-    }
 }

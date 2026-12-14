@@ -271,14 +271,6 @@ final class AOM737Tests: XCTestCase {
         XCTAssertNotNil(stats.lastFired("first run"), "the all-time summary keeps it")
     }
 
-    func testBurstMeasurement() {
-        let stats = GestureStatistics(defaults: nil)
-        for _ in 0..<GestureStatistics.recentEventLimit { stats.recordDetection("warm") }
-        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]) {
-            for index in 0..<10_000 { stats.recordDetection("burst \(index % 7)") }
-        }
-    }
-
     // MARK: D1 — a run belongs to its automation
 
     func testRunsAreAttributedByTriggerAndSharedOldRecordsShowTheInput() {
@@ -368,29 +360,6 @@ final class AOM737Tests: XCTestCase {
             XCTAssertTrue(source.contains("overlay.hold($0)"), "\(path) holds the showing it is handed")
             XCTAssertTrue(source.contains("overlay.release()"), "\(path) releases it when the panel closes")
         }
-    }
-
-    // MARK: C1, C2 — orphans stay deleted
-
-    func testDeletedOrphansStayDeleted() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let declarations = ["struct SystemInstrumentHeader", "struct AOMRingGauge", "static let gaugeValue",
-                            "struct WorkspaceGridWidthKey", "func loadMemory()", "var saveMessage",
-                            "previewRequested", "archive_read_has_encrypted_entries",
-                            // Test-only contracts: moved onto the app's path or into the tests.
-                            "func restoreSettings(", "func actionTarget<", "func passThrough(",
-                            // Capture settings storage nothing on that page reads.
-                            "private var ocrKeepsLineBreaks = true"]
-        var found: [String] = []
-        for folder in ["AllOfMacOS", "AOMCore", "AOMMenuBarNative"] {
-            let base = root.appendingPathComponent(folder)
-            guard let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { continue }
-            for case let file as URL in files where ["swift", "h", "m"].contains(file.pathExtension) {
-                let source = try String(contentsOf: file, encoding: .utf8)
-                for name in declarations where source.contains(name) { found.append("\(file.lastPathComponent): \(name)") }
-            }
-        }
-        XCTAssertEqual(found, [], "deleted in 7.37 (C1, C2 and the test-only contracts): nothing in the app calls them")
     }
 
     // MARK: D3 — one appearance item

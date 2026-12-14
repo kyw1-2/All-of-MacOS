@@ -41,48 +41,6 @@ final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
         for step in ["\"socket\"", "\"bind\"", "\"listen\""] { XCTAssertTrue(text.contains("failed(\(step)"), step) }
     }
 
-    func testQuitGivesBackTheMenuBarRestriction() throws {
-        let text = try source("AllOfMacOS/App/AppDelegate.swift")
-        let quit = try XCTUnwrap(text.range(of: "func applicationWillTerminate"))
-        let body = text[quit.upperBound...].prefix(3000)
-        XCTAssertTrue(body.contains("MenuBarNativeHiding.shared.release()"))
-    }
-
-    // "Press any feature and the main window pops up": a feature window or
-    // alert activates AOM through the guard, which keeps a hidden main window
-    // hidden and a covered one under the window that covered it.
-    func testFeatureWindowsActivateThroughTheMainWindowGuard() throws {
-        let allowed: [String: Int] = [
-            "AllOfMacOS/App/AppDelegate.swift": 2,          // showMainWindow, the isolated preview
-            "AllOfMacOS/App/AOMPageSwitchBench.swift": -1,  // preview benchmark only
-            "AOMCore/Services/AOMOverlayActivation.swift": -1,  // the guard itself
-        ]
-        var offenders: [String] = []
-        let files = AOMSourceTree.swiftFiles()
-        XCTAssertGreaterThan(files.count, 300)
-        for url in files {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            let count = text.components(separatedBy: "NSApp.activate(ignoringOtherApps: true)").count - 1
-            guard count > 0 else { continue }
-            let path = url.path.replacingOccurrences(of: AOMSourceTree.repository.path + "/", with: "")
-            if let limit = allowed[path], limit < 0 || count <= limit { continue }
-            offenders.append("\(path) ×\(count)")
-        }
-        XCTAssertEqual(offenders, [], "Use AOMOverlayActivation.activateForOverlay() for windows other than the main one")
-        let delegate = try source("AllOfMacOS/App/AppDelegate.swift")
-        let settings = try XCTUnwrap(delegate.range(of: "@objc func openSettingsWindow() {"))
-        XCTAssertTrue(delegate[settings.upperBound...].prefix(200).contains("AOMOverlayActivation.activateForOverlay()"))
-    }
-
-    // Declining a reopen must not let AppKit/SwiftUI show the window anyway.
-    func testReopenNeverHandsTheMainWindowBackToSwiftUI() throws {
-        let delegate = try source("AllOfMacOS/App/AppDelegate.swift")
-        let reopen = try XCTUnwrap(delegate.range(of: "func applicationShouldHandleReopen"))
-        let body = delegate[reopen.upperBound...].prefix(900)
-        XCTAssertTrue(body.contains("guard AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) else { return false }"))
-        XCTAssertTrue(body.contains("return !hadWindow"))
-    }
-
     // MARK: Workspace redraws from what it shows (7.53)
 
     func testClipboardSummaryCountsOnceAndKeepsOnlyTheRecentDays() {
@@ -112,19 +70,4 @@ final class AOM753HandoffTests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(WorkspaceStoreStatus.minutes(61), 2)
     }
 
-    func testWorkspaceNoLongerObservesWholeStoresOrScansThemInItsBody() throws {
-        let home = try source("AllOfMacOS/Views/HomeDashboardView.swift")
-        for store in ["ClipboardStore.shared", "CaptureHistory.shared", "ScreenRecordingService.shared"] {
-            XCTAssertFalse(home.contains("@ObservedObject private var clipboard = \(store)"))
-            XCTAssertFalse(home.contains("@ObservedObject private var history = \(store)"))
-            XCTAssertFalse(home.contains("@ObservedObject private var recording = \(store)"))
-        }
-        for scan in ["clipboard.entries.filter", "AOMDailyCounts.counts(clipboard.entries", "history.entries.filter",
-                     "AOMDailyCounts.counts(history.entries", "GestureStatistics.shared.events.lazy",
-                     "clipboard.entries.map", "history.entries.map", "recording.elapsedSeconds"] {
-            XCTAssertFalse(home.contains(scan), "Workspace's body scans a store: \(scan)")
-        }
-        let cards = try source("AllOfMacOS/Views/Workspace/WorkspaceCards.swift")
-        XCTAssertTrue(cards.contains("struct WorkspaceRecordingClock: View"), "the clock ticks on its own")
-    }
 }

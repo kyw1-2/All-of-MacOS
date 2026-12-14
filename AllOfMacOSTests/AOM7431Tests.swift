@@ -18,14 +18,6 @@ final class AOM7431Tests: XCTestCase, AOMSourceReading {
                       "with AOM already in front its window stays where the person put it")
     }
 
-    func testTheSelectionIsKeyBeforeAOMActivates() throws {
-        let overlay = try source("AllOfMacOS/Views/SelectionOverlay.swift")
-        let present = overlay.components(separatedBy: "func present() {")[1].components(separatedBy: "\n    }\n")[0]
-        let key = try XCTUnwrap(present.range(of: "windows.first?.makeKey()"))
-        let activate = try XCTUnwrap(present.range(of: "AOMOverlayActivation.activateForOverlay()"))
-        XCTAssertLessThan(key.lowerBound, activate.lowerBound)
-    }
-
     func testAfterACaptureTheAppItWasTakenOverGetsTheKeyboardBack() {
         XCTAssertTrue(SelectionOverlayController.returnsFocusAfterCapture(keyWindowIsAOMs: false))
         XCTAssertFalse(SelectionOverlayController.returnsFocusAfterCapture(keyWindowIsAOMs: true),
@@ -52,15 +44,6 @@ final class AOM7431Tests: XCTestCase, AOMSourceReading {
         XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 4), [[0, 1], [2, 3]])
         XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 5), [[0, 1], [2, 3], [4]], "a lone last tile takes the row")
         XCTAssertEqual(AOMMenuBarCraftPanel.tileRows(count: 0), [])
-    }
-
-
-    func testEveryRowHasTheSameMark() throws {
-        let panel = try source("AllOfMacOS/Views/MenuBar/AOMMenuBarCraftPanel.swift")
-        XCTAssertTrue(panel.contains("struct AOMMenuBarPanelMark: View"))
-        XCTAssertFalse(panel.contains("tile.tint"), "no identity colour on a control (DESIGN.md)")
-        let host = try source("AllOfMacOS/Views/AOMMenuBarPanel.swift")
-        XCTAssertTrue(host.contains("AOMMenuBarPanelMark(symbol: power?.isCharging"), "the battery row too")
     }
 
     /// 7.46 (Ice, Bartender): a row names its state in words, switch or not.
