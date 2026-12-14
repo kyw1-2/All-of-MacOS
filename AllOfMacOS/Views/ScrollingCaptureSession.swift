@@ -207,11 +207,11 @@ private struct ScrollSessionView: View {
                             Text("These can break a scrolling capture").font(AOMFont.section)
                             ForEach(Self.limits, id: \.self) { line in
                                 Label(line, systemImage: "exclamationmark.triangle")
-                                    .font(.callout)
+                                    .font(AOMFont.callout)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Text("Select only the part that scrolls, and scroll slowly in one direction.")
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(AOMFont.callout).foregroundStyle(.secondary)
                         }
                         .padding(14)
                         .frame(width: 320)
@@ -222,7 +222,7 @@ private struct ScrollSessionView: View {
                 Button("Cancel", action: session.cancel)
                 Spacer()
                 Button(session.paused ? "Resume" : "Pause") { session.paused.toggle() }
-                Button("Finish", action: session.finish).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Finish", action: session.finish).aomPrimaryButton()
             }.controlSize(.regular)
         }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.bar)
     }

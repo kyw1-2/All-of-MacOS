@@ -42,7 +42,7 @@ struct TwoFactorView: View {
             Text("\(vault.accounts.count) account\(vault.accounts.count == 1 ? "" : "s") · secrets stay in your keychain")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             Button("Unlock") { Task { _ = await vault.unlock() } }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .help("Touch ID, an Apple Watch or your login password")
             if let message = vault.message {
@@ -82,7 +82,7 @@ struct TwoFactorView: View {
                 Button("Lock") { vault.lock() }
                 if let top {
                     Button("Copy") { vault.copy(top) }
-                        .buttonStyle(AOMPrimaryButtonStyle())
+                        .aomPrimaryButton()
                         .keyboardShortcut(.defaultAction)
                 }
             } content: {
@@ -102,7 +102,7 @@ struct TwoFactorView: View {
                             }
                         }
                     }
-                    AOMSectionCard("Add an Account") {
+                    AOMSection("Add an Account", padding: AOMSpace.cardPadding) {
                         HStack(spacing: AOMSpace.x2) {
                             TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
                             TextField("Name", text: $name).textFieldStyle(.roundedBorder).frame(width: 110)

@@ -278,7 +278,7 @@ struct AudioWorkspaceView: View {
     /// card keeps what tunes it (Magic Boost, equalizer, balance, HomePod
     /// effects), then the input and the system's sound effects.
     private var devicesCard: some View {
-        AOMSectionCard("Devices", symbol: "speaker.wave.2", contentPadding: 0) {
+        AOMSection("Devices") {
             VStack(spacing: 0) {
                 OutputBoostRow(service: service)
                 OutputEffectsPanel(service: service)

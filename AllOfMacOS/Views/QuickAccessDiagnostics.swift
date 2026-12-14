@@ -152,9 +152,9 @@ private struct QuickAccessDiagnosticsView: View {
                             .foregroundStyle(AOMColor.textSecondary)
                         VStack {
                             Image(systemName: receivedURL == nil ? "square.and.arrow.down" : "checkmark.circle.fill")
-                                .font(.title2)
+                                .font(AOMFont.pageTitle.weight(.regular))
                             Text(receivedURL == nil ? "Drop here" : "Received valid file")
-                                .font(.callout)
+                                .font(AOMFont.callout)
                         }
                         .foregroundStyle(receivedURL == nil ? AOMColor.textSecondary : AOMColor.successText)
                     }
@@ -181,7 +181,7 @@ private struct QuickAccessDiagnosticsView: View {
                 .aomText(.system(.caption, design: .monospaced), receivedBytesMatch ? .green : .secondary)
 
             Divider()
-            Text("Live permission checks").font(.subheadline.weight(.semibold))
+            Text("Live permission checks").font(AOMFont.caption.weight(.semibold))
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                       alignment: .leading, spacing: 6) {
                 ForEach([AOMPermission.accessibility, .inputMonitoring,

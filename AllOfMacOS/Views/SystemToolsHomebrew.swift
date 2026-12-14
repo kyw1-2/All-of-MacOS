@@ -464,7 +464,7 @@ struct HomebrewSheet: View {
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x3)
             maintenance.disabled(model.isBusy || model.brew == nil)
-            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
         }
     }
 

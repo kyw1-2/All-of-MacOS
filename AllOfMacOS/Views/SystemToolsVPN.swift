@@ -223,7 +223,7 @@ struct VPNSheet: View {
                 }
                 Spacer()
                 Button("VPN Settings…") { model.openVPNSettings() }
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {

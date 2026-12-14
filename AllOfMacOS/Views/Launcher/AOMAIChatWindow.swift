@@ -83,7 +83,7 @@ struct AOMAIChatWindowView: View {
                 if chat.messages.isEmpty {
                     VStack(spacing: 10) {
                         AOMAIProviderGlyph(provider: chat.model.provider, size: 44)
-                        Text("Ask \(chat.model.title)").font(.title2.weight(.semibold))
+                        Text("Ask \(chat.model.title)").font(AOMFont.pageTitle)
                             .foregroundStyle(AOMCraftColor.ink)
                         Text("⌘↩ sends · ⌘N new chat · ⌘R asks again")
                             .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
@@ -113,20 +113,20 @@ struct AOMAIChatWindowView: View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Ask a follow-up…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain).focusEffectDisabled()
-                .font(.title3)
+                .font(AOMFont.entry)
                 .lineLimit(1...8)
                 .focused($composerFocused)
                 .onSubmit(send)
             if chat.isRunning {
                 Button { chat.cancel() } label: {
-                    Image(systemName: "stop.circle.fill").font(.title)
+                    Image(systemName: "stop.circle.fill").font(AOMFont.hero.weight(.regular))
                 }
                 .buttonStyle(.plain)
                 .help("Stop (⌘.)")
                 .keyboardShortcut(".", modifiers: .command)
             } else {
                 Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill").font(.title)
+                    Image(systemName: "arrow.up.circle.fill").font(AOMFont.hero.weight(.regular))
                         .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AOMCraftColor.inkTertiary : Color.accentColor)
                 }
                 .buttonStyle(.plain)

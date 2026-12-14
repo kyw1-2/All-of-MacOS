@@ -535,10 +535,10 @@ struct AOMHomeView: View {
             Button(action: resumeAOM) {
                 Label("Resume", systemImage: "play.fill")
             }
-            .buttonStyle(AOMPrimaryButtonStyle())
+            .aomPrimaryButton()
         case .blocked(let permission, _):
             Button("Allow \(permission.shortTitle)…") { _ = permission.openSettings() }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
         }
     }
 
@@ -562,7 +562,7 @@ struct AOMHomeView: View {
             } label: {
                 Label("Stop", systemImage: "stop.fill")
             }
-            .buttonStyle(AOMPrimaryButtonStyle())
+            .aomPrimaryButton()
             .tint(AOMColor.recording)
         }
         .padding(.horizontal, AOMSpace.x2)
@@ -1193,7 +1193,7 @@ struct AOMHomeView: View {
     }
 
     private func recentActivity(_ events: [WorkspaceActivity]) -> some View {
-        AOMSectionCard("Recent Activity", contentPadding: 0, accessory: {
+        AOMSection("Recent Activity", accessory: {
             AOMCardLink("View All") { appState.selectedMainTab = .insights }
         }) {
             if events.isEmpty {
@@ -1230,7 +1230,7 @@ struct AOMHomeView: View {
         let days = week()
         let today = days.last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
         let total = days.reduce(0) { $0 + $1.total }
-        return AOMSectionCard(usesRail ? "Activity" : "Today", fillsHeight: true, contentPadding: AOMSpace.cardPadding, accessory: {
+        return AOMSection(usesRail ? "Activity" : "Today", padding: AOMSpace.cardPadding, fillsHeight: true, accessory: {
             AOMCardLink("Insights") { appState.selectedMainTab = .insights }
         }) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {

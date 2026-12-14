@@ -181,7 +181,7 @@ struct ScratchpadView: View {
                 ForEach(store.ordered) { note in
                     HStack(spacing: 6) {
                         Circle().fill(Self.color(note.color)).frame(width: 8, height: 8)
-                        Text(note.title).lineLimit(1).font(.callout)
+                        Text(note.title).lineLimit(1).font(AOMFont.callout)
                         Spacer()
                         if note.pinned { Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("Pinned") }
                     }
@@ -234,9 +234,9 @@ struct ScratchpadView: View {
                         HStack {
                             Text(answer.expression).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
                             Spacer()
-                            Text("= " + answer.answer).font(.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
+                            Text("= " + answer.answer).font(AOMFont.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
                         }
-                        .font(.callout)
+                        .font(AOMFont.callout)
                     }
                 }
                 .padding(10)

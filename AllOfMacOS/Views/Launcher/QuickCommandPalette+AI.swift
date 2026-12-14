@@ -123,10 +123,10 @@ extension QuickCommandPalette {
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .accessibilityHidden(true)
             Text("Next question: \(reads)")
-                .aomText(.callout.weight(.medium), AOMCraftColor.ink)
+                .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.ink)
                 .lineLimit(1).truncationMode(.middle)
             Text(ai.egress.leavesMac ? "· leaves this Mac" : "· stays on this Mac")
-                .aomText(.subheadline, AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
             if ai.heldTurns > 0 {

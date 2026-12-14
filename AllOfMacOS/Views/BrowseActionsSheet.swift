@@ -192,7 +192,7 @@ struct BrowseActionsSheet: View {
             Button(commitTitle) {
                 if let selection { commit(selection) }
             }
-            .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+            .keyboardShortcut(.defaultAction).aomPrimaryButton()
             .disabled(selection == nil)
         }
         .padding(.horizontal, AOMSpace.x5)

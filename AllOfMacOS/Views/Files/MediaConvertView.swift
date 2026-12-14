@@ -137,7 +137,7 @@ struct MediaConvertView: View {
                         .help("Converts the files that failed again")
                 }
                 Button("Convert") { model.start() }
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.presets.isEmpty || pending == 0)
             }

@@ -123,7 +123,7 @@ private struct DisplayModeConfirmationView: View {
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
             Image(systemName: "display")
-                .font(.title2)
+                .font(AOMFont.pageTitle.weight(.regular))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(AOMColor.textSecondary)
                 .accessibilityHidden(true)

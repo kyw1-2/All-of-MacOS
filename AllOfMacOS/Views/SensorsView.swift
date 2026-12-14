@@ -8,7 +8,7 @@ struct SensorsView: View {
     @State private var showsCurve = false
 
     var body: some View {
-        AOMSectionCard("Sensors", symbol: "waveform.path") {
+        AOMSection("Sensors", padding: AOMSpace.cardPadding) {
             if let latest = history.entries.last, !latest.readings.isEmpty {
                 let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 12) {
@@ -104,7 +104,7 @@ private struct FanCurveEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Fan Curve").font(AOMFont.title)
             Text("Enter five increasing temperatures and nondecreasing speeds. The helper bounds each target to that fan’s verified range and restores Auto during high thermal load.")
-                .font(.callout).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             ForEach(curve.points.indices, id: \.self) { index in
                 HStack {
                     TextField("°C", value: $curve.points[index].temperature, format: .number)

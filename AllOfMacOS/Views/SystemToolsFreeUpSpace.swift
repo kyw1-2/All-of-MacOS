@@ -17,7 +17,7 @@ struct FreeUpSpaceSheet: View {
                         .foregroundStyle(AOMColor.textSecondary)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             HStack(alignment: .top, spacing: AOMSpace.x3) {
                 List(selection: Binding(get: { model.cleanupScan }, set: { model.selectCleanup($0 ?? model.cleanupScan) })) {
@@ -37,7 +37,7 @@ struct FreeUpSpaceSheet: View {
                     } else {
                         VStack(spacing: AOMSpace.x3) {
                             Image(systemName: model.cleanupScan.symbol)
-                                .aomText(.largeTitle.weight(.light), AOMColor.textSecondary)
+                                .aomText(AOMFont.pageDisplay.weight(.light), AOMColor.textSecondary)
                             Text(model.cleanupScan.title).font(AOMFont.section)
                             Text(model.cleanupScan.help).font(AOMFont.callout)
                                 .foregroundStyle(AOMColor.textSecondary)
@@ -82,7 +82,7 @@ struct StartupDiskSheet: View {
                 AOMModuleBadge(symbol: "internaldrive", size: AOMIcon.headerBadge)
                 Text("Startup Disk").font(AOMFont.pageStatus)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             AOMSection {
                 if let disk = monitor.disk {

@@ -367,18 +367,19 @@ struct StatisticsView: View {
                     .aomPrimaryButton()
                     .help("Filter the log to the busiest \(unit)")
             }
-            HStack(spacing: AOMSpace.x1) {
+            // One back/forward pair, as Finder and Safari draw theirs.
+            ControlGroup {
                 Button { browse(from: focus, by: -1, in: series) } label: {
-                    Image(systemName: "chevron.left").frame(minWidth: AOMIcon.row)
+                    Label("Previous \(unit)", systemImage: "chevron.left")
                 }
-                .accessibilityLabel("Previous \(unit)")
                 .disabled(focus.id == series.buckets.first?.id)
                 Button { browse(from: focus, by: 1, in: series) } label: {
-                    Image(systemName: "chevron.right").frame(minWidth: AOMIcon.row)
+                    Label("Next \(unit)", systemImage: "chevron.right")
                 }
-                .accessibilityLabel("Next \(unit)")
                 .disabled(focus.id == series.buckets.last?.id)
             }
+            .labelStyle(.iconOnly)
+            .fixedSize()
             .help("Use ← and → on the chart to browse, Esc to clear")
         }
         .frame(width: wideChart ? 166 : nil, alignment: .leading)

@@ -177,7 +177,7 @@ struct CheatSheetView: View {
             HStack {
                 HStack(spacing: 10) {
                     Image(systemName: "command.square.fill")
-                        .aomText(.title2, AOMColor.accent)
+                        .aomText(AOMFont.pageTitle.weight(.regular), AOMColor.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AOM Cheat Sheet")
                             .font(AOMFont.section)
@@ -189,7 +189,7 @@ struct CheatSheetView: View {
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark.circle.fill")
-                        .aomText(.title3, AOMColor.textSecondary)
+                        .aomText(AOMFont.title.weight(.regular), AOMColor.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -221,7 +221,7 @@ struct CheatSheetView: View {
                                 // Trigger icon & name
                                 HStack(spacing: 8) {
                                     Image(systemName: triggerIcon(for: trigger))
-                                        .aomText(.title3, AOMColor.accent)
+                                        .aomText(AOMFont.title.weight(.regular), AOMColor.accent)
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(trigger.input.displayName)
@@ -303,11 +303,11 @@ struct NotchHUDView: View {
             Color.clear.frame(height: notchHeight)
             HStack(spacing: 8) {
                 if let icon {
-                    Image(systemName: icon).font(.body.weight(.semibold)).accessibilityHidden(true)
+                    Image(systemName: icon).font(AOMFont.body.weight(.semibold)).accessibilityHidden(true)
                 }
-                Text(title).font(.body.weight(.semibold)).lineLimit(1)
+                Text(title).font(AOMFont.body.weight(.semibold)).lineLimit(1)
                 if let detail {
-                    Text(detail).font(.callout).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Text(detail).font(AOMFont.callout).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
             }
             .foregroundStyle(.white)

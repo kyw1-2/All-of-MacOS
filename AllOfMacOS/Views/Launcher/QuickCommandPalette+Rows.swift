@@ -424,7 +424,7 @@ extension QuickCommandPalette {
         return HStack(spacing: AOMSpace.x2 + 2) {
             if let checked = item.checked {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .aomText(.title3.weight(.medium), checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.title, checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .frame(width: 18)
                     .accessibilityHidden(true)
             }
@@ -451,12 +451,12 @@ extension QuickCommandPalette {
             if let accessory = item.accessory {
                 // State such as Off or Protected is more important than a category.
                 Text(accessory)
-                    .aomText(.subheadline, AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             } else if item.section == .recent, quickRun == nil {
                 Text(item.subtitle)
-                    .aomText(.subheadline.monospacedDigit(), AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMCraftColor.inkSecondary)
                     .lineLimit(1)
             } else if isSearching, navigation.isRoot, !showsDetailPane,
                       item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
@@ -478,7 +478,7 @@ extension QuickCommandPalette {
             if item.pushes, quickRun == nil, item.shortcut == nil, item.accessory == nil {
                 // Raycast: a command that opens a screen.
                 Image(systemName: "chevron.right")
-                    .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkTertiary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkTertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -553,7 +553,7 @@ extension QuickCommandPalette {
         let listHeight = CGFloat(actions.count) * (AOMSpace.x8 + AOMSpace.x0_5)
         return VStack(alignment: .leading, spacing: 0) {
             Text(item.title)
-                .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x3)
                 .padding(.top, AOMSpace.x2 + 2)
@@ -600,11 +600,11 @@ extension QuickCommandPalette {
         } label: {
             HStack(spacing: AOMSpace.x2 + 2) {
                 Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
-                    .aomText(.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(action.title)
-                    .aomText(.body, action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .aomText(AOMFont.body, action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x3)
                 if index == 0 { AOMCraftKeycap(text: "↩") }

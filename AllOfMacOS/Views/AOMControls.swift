@@ -12,7 +12,8 @@ import UniformTypeIdentifiers
 //   one step above the surface, no outline, no shadow; it deepens under the
 //   pointer and when pressed.
 // - `AOMPrimaryButtonStyle` — a page's one main action: the accent fill
-//   with white text.
+//   with white text. Call sites write `.aomPrimaryButton()` (7.65: one
+//   spelling; 63 wrote the style out).
 //
 // Both read the control size (mini … large), keep the system focus ring for
 // keyboard users, dim when disabled and draw a destructive role in red.

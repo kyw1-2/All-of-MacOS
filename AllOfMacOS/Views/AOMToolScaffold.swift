@@ -115,7 +115,7 @@ struct AOMToolListCard<Content: View, Empty: View>: View {
     }
 
     var body: some View {
-        AOMSectionCard(title, fillsHeight: true, detail: detail, contentPadding: 0) {
+        AOMSection(title, detail: detail, fillsHeight: true) {
             if isEmpty {
                 empty.frame(maxWidth: .infinity, minHeight: 160)
             } else {

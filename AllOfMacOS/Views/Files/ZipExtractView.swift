@@ -182,81 +182,103 @@ final class ZipExtractModel: ObservableObject {
 
 struct ZipExtractView: View {
     @ObservedObject var model: ZipExtractModel
-    @FocusState private var searchFocused: Bool
+    /// ⌘F and the window opening put the cursor in the search field.
+    @State private var focusSearch = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x3) {
-                AOMModuleBadge(symbol: "doc.zipper", size: AOMIcon.headerBadge)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(model.archive.lastPathComponent).font(AOMFont.pageStatus).lineLimit(1)
-                    Text(summary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                }
-                Spacer()
-            }
+        // 7.65: the tool window layout (bar, focal line, the work in a card,
+        // a status line) instead of a form of its own.
+        AOMToolScaffold(focus: model.archive.lastPathComponent,
+                        detail: model.loading || model.problem != nil ? nil : summary,
+                        help: "Pick the files you need and extract only those. The eye, or Space on a row, looks inside a file first.",
+                        showsStatus: model.extracting || model.result != nil) {
+            AOMToolbarSearchField(text: $model.query, prompt: "Search names and folders", focusRequest: $focusSearch)
+                .disabled(model.loading || model.problem != nil)
+            Button("Pick Shown") { model.pickShown(true) }.disabled(model.shown.isEmpty)
+            Button("Clear") { model.pickShown(false) }.disabled(model.picked.isEmpty)
+            Spacer(minLength: AOMSpace.x2)
+            Toggle("Keep Folders", isOn: $model.keepFolders)
+                .help("Keep the archive's folders, or put every file in one folder")
+            Button("Extract To…") { model.chooseFolderAndExtract() }
+                .aomPrimaryButton()
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.pickedEntries.isEmpty || model.extracting)
+        } content: {
             if let problem = model.problem {
                 AOMNotice(.error, "Can't Read This Archive", detail: problem)
-                Spacer()
             } else if model.loading {
                 ProgressView("Reading the archive…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                HStack(spacing: AOMSpace.x2) {
-                    TextField("Search names and folders inside the archive", text: $model.query)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($searchFocused)
-                    Button("Pick Shown") { model.pickShown(true) }
-                    Button("Clear") { model.pickShown(false) }.disabled(model.picked.isEmpty)
-                }
-                Table(model.shown) {
-                    TableColumn("") { entry in
-                        Toggle("", isOn: Binding(get: { model.picked.contains(entry.id) }, set: { _ in model.toggle(entry) }))
-                            .labelsHidden()
-                            .disabled(entry.unsupported != nil)
-                            .accessibilityLabel("Pick \(entry.name)")
-                    }
-                    .width(24)
-                    TableColumn("Name") { entry in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.name).lineLimit(1)
-                                .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textTertiary)
-                            if let why = entry.unsupported {
-                                Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
-                            }
-                        }
-                        .aomTapTarget(isSelected: model.picked.contains(entry.id)) { model.toggle(entry) }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
-                    }
-                    TableColumn("Folder in the Archive") { entry in
-                        Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textSecondary)
-                            .help(entry.path)
-                    }
-                    TableColumn("Size") { entry in
-                        Text(SystemStatus.size(entry.size)).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
-                    }
-                    .width(80)
-                    TableColumn("") { entry in
-                        Button { model.quickLook(entry) } label: { Image(systemName: "eye") }
-                            .buttonStyle(.borderless)
-                            .disabled(entry.unsupported != nil)
-                            .help("Quick Look this file before extracting it")
-                            .accessibilityLabel("Quick Look \(entry.name)")
-                    }
-                    .width(28)
-                }
-                .quickLookPreview($model.previewURL, in: model.previewURLs)
-                .overlay {
-                    if model.shown.isEmpty {
-                        Text(model.files.isEmpty ? "The archive has no files" : "No file matches “\(model.query)”")
-                            .foregroundStyle(AOMColor.textSecondary)
+                AOMToolListCard("Files", detail: pickedLine, isEmpty: model.shown.isEmpty) {
+                    table
+                } empty: {
+                    if model.files.isEmpty {
+                        AOMEmptyState("No Files", systemImage: "doc.zipper", message: "This archive holds only folders.")
+                    } else {
+                        ContentUnavailableView.search(text: model.query)
                     }
                 }
-                footer
+            }
+        } status: {
+            if model.extracting {
+                ProgressView(value: Double(model.written), total: Double(max(1, model.pickedSize ?? 1)))
+                    .frame(width: 140)
+                Text("Extracting…")
+                Spacer()
+                Button("Stop") { model.cancel() }
+            } else if let result = model.result {
+                Image(systemName: result.failed ? "exclamationmark.triangle" : "checkmark.circle")
+                    .foregroundStyle(result.failed ? AOMColor.warningText : AOMColor.successText)
+                Text(result.message).textSelection(.enabled)
+                Spacer()
+                if !result.files.isEmpty {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(result.files) }
+                }
             }
         }
-        .padding(AOMSpace.x4)
-        .onAppear { searchFocused = true }
         .onDisappear { model.close() }
+    }
+
+    private var table: some View {
+        Table(model.shown) {
+            TableColumn("") { entry in
+                Toggle("", isOn: Binding(get: { model.picked.contains(entry.id) }, set: { _ in model.toggle(entry) }))
+                    .labelsHidden()
+                    .disabled(entry.unsupported != nil)
+                    .accessibilityLabel("Pick \(entry.name)")
+            }
+            .width(24)
+            TableColumn("Name") { entry in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.name).lineLimit(1)
+                        .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textTertiary)
+                    if let why = entry.unsupported {
+                        Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
+                    }
+                }
+                .aomTapTarget(isSelected: model.picked.contains(entry.id)) { model.toggle(entry) }
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
+            }
+            TableColumn("Folder in the Archive") { entry in
+                Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textSecondary)
+                    .help(entry.path)
+            }
+            TableColumn("Size") { entry in
+                Text(SystemStatus.size(entry.size)).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+            }
+            .width(80)
+            TableColumn("") { entry in
+                Button { model.quickLook(entry) } label: { Image(systemName: "eye") }
+                    .buttonStyle(.borderless)
+                    .disabled(entry.unsupported != nil)
+                    .help("Quick Look this file before extracting it")
+                    .accessibilityLabel("Quick Look \(entry.name)")
+            }
+            .width(28)
+        }
+        .quickLookPreview($model.previewURL, in: model.previewURLs)
+        .frame(minHeight: 220)
     }
 
     private var summary: String {
@@ -268,36 +290,8 @@ struct ZipExtractView: View {
         return text
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if let result = model.result {
-                HStack {
-                    Image(systemName: result.failed ? "exclamationmark.triangle" : "checkmark.circle")
-                        .foregroundStyle(result.failed ? AOMColor.warningText : AOMColor.successText)
-                    Text(result.message).font(AOMFont.callout).lineLimit(2).textSelection(.enabled)
-                    Spacer()
-                    if !result.files.isEmpty {
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(result.files) }
-                    }
-                }
-            }
-            HStack(spacing: AOMSpace.x3) {
-                Toggle("Keep the archive's folders", isOn: $model.keepFolders)
-                    .help("Keep the archive's folders, or put every file in one folder")
-                Spacer()
-                if model.extracting {
-                    ProgressView(value: Double(model.written), total: Double(max(1, model.pickedSize ?? 1)))
-                        .frame(width: 140)
-                    Button("Stop") { model.cancel() }
-                } else {
-                    Text(model.picked.isEmpty ? "Pick files to extract" : "\(model.pickedEntries.count) picked · \(model.pickedSize.map(SystemStatus.size) ?? "too large to add up")")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                    Button("Extract To…") { model.chooseFolderAndExtract() }
-                        .buttonStyle(AOMPrimaryButtonStyle())
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(model.pickedEntries.isEmpty)
-                }
-            }
-        }
+    private var pickedLine: String {
+        model.picked.isEmpty ? "Pick files to extract"
+            : "\(model.pickedEntries.count) picked · \(model.pickedSize.map(SystemStatus.size) ?? "too large to add up")"
     }
 }

@@ -205,7 +205,7 @@ struct ClipboardCardView: View, Equatable {
             TimelineView(.everyMinute) { context in
                 Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
                      + Self.lifetimeSuffix(entry, now: context.date))
-                    .font(compact ? Font.caption : AOMFont.callout).lineLimit(1)
+                    .font(compact ? AOMFont.caption : AOMFont.callout).lineLimit(1)
             }
         }
     }

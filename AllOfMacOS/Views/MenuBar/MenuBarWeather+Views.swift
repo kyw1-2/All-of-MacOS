@@ -95,7 +95,7 @@ struct WeatherMenuCard: View {
                 if let days = reading.days, days.count > 1 { weekly(days, now: reading) }
             } else {
                 Text(city == nil ? "Choose a city below to see the weather." : "No reading yet — Refresh when you're online.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(AOMFont.callout).foregroundStyle(.secondary)
                     .padding(.vertical, 6)
             }
             footer
@@ -109,14 +109,14 @@ struct WeatherMenuCard: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(city?.name ?? "Weather").font(.title3.weight(.semibold)).lineLimit(1)
+            Text(city?.name ?? "Weather").font(AOMFont.section).lineLimit(1)
             if let admin = city?.country, !admin.isEmpty {
-                Text(admin).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(admin).font(AOMFont.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if let reading {
                 Text(reading.fetchedAt.formatted(date: .omitted, time: .shortened))
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .help("Updated")
             }
         }
@@ -130,13 +130,13 @@ struct WeatherMenuCard: View {
                 .font(.system(size: AOMDisplaySize.number, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(MenuBarWeather.describe(code: reading.code)).font(.body.weight(.semibold))
+                Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.body.weight(.semibold))
                 HStack(spacing: 8) {
                     if let high = reading.high { Text("↑ \(Int(high.rounded()))°") }
                     if let low = reading.low { Text("↓ \(Int(low.rounded()))°") }
                     if let feels = reading.feelsLike { Text("Feels \(Int(feels.rounded()))°").foregroundStyle(.secondary) }
                 }
-                .font(.subheadline.weight(.medium).monospacedDigit())
+                .font(AOMFont.caption.weight(.medium).monospacedDigit())
             }
             Spacer(minLength: 0)
         }
@@ -170,14 +170,14 @@ struct WeatherMenuCard: View {
                     if let sunset { Label { Text("Sunset \(sunset)") } icon: { Image(systemName: "sunset.fill").symbolRenderingMode(.multicolor) } }
                     Spacer(minLength: 0)
                 }
-                .font(.subheadline.weight(.medium).monospacedDigit())
+                .font(AOMFont.caption.weight(.medium).monospacedDigit())
                 .padding(.horizontal, 2)
             }
             // 7.37: the next hours come with every reading; 7.36 drew them
             // nowhere (only a test read `trend`).
             if let trend = MenuBarWeather.trend(reading) {
                 Label(trend, systemImage: "clock.arrow.circlepath")
-                    .aomText(.subheadline.weight(.medium).monospacedDigit(), .secondary)
+                    .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), .secondary)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)
@@ -187,10 +187,10 @@ struct WeatherMenuCard: View {
 
     private func chipView(_ chip: (String, String, String)) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: chip.0).symbolRenderingMode(.multicolor).font(.body).frame(width: 18)
+            Image(systemName: chip.0).symbolRenderingMode(.multicolor).font(AOMFont.body).frame(width: 18)
             VStack(alignment: .leading, spacing: 0) {
-                Text(chip.1).font(.callout.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
-                Text(chip.2).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(chip.1).font(AOMFont.callout.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
+                Text(chip.2).font(AOMFont.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -206,12 +206,12 @@ struct WeatherMenuCard: View {
                 VStack(spacing: 3) {
                     // Now is the reading itself, so it matches the big number (Gemini 7.9).
                     let now = index == 0 ? reading : nil
-                    Text(index == 0 ? "Now" : hourLabel(hour.time)).font(.caption.weight(index == 0 ? .semibold : .regular))
+                    Text(index == 0 ? "Now" : hourLabel(hour.time)).font(AOMFont.badge.weight(index == 0 ? .semibold : .regular))
                         .foregroundStyle(index == 0 ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
                     WeatherGlyph(code: now?.code ?? hour.code, isDay: now?.isDay ?? hour.isDay, size: 13).frame(height: 16)
-                    Text("\(Int((now?.temperature ?? hour.temperature).rounded()))°").font(.subheadline.weight(.semibold).monospacedDigit())
+                    Text("\(Int((now?.temperature ?? hour.temperature).rounded()))°").font(AOMFont.caption.weight(.semibold).monospacedDigit())
                     Text(hour.rain.map { $0 >= 20 ? "\($0)%" : " " } ?? " ")
-                        .font(.caption2.weight(.medium).monospacedDigit()).foregroundStyle(AOMColor.blueText)
+                        .font(AOMFont.badge.monospacedDigit()).foregroundStyle(AOMColor.blueText)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -226,18 +226,18 @@ struct WeatherMenuCard: View {
         return VStack(spacing: 2) {
             ForEach(Array(days.prefix(7).enumerated()), id: \.offset) { index, day in
                 HStack(spacing: 6) {
-                    Text(index == 0 ? "Today" : dayLabel(day.date)).font(.subheadline.weight(index == 0 ? .semibold : .regular))
+                    Text(index == 0 ? "Today" : dayLabel(day.date)).font(AOMFont.caption.weight(index == 0 ? .semibold : .regular))
                         .frame(width: 46, alignment: .leading).lineLimit(1)
                     WeatherGlyph(code: day.code, isDay: true, size: 12).frame(width: 20)
                     Text(day.rain.map { $0 >= 20 ? "\($0)%" : "" } ?? "")
-                        .font(.caption2.weight(.medium).monospacedDigit()).foregroundStyle(AOMColor.blueText)
+                        .font(AOMFont.badge.monospacedDigit()).foregroundStyle(AOMColor.blueText)
                         .frame(width: 28, alignment: .leading)
-                    Text("\(Int(day.low.rounded()))°").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(Int(day.low.rounded()))°").font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
                         .frame(width: 30, alignment: .trailing)
                     WeatherRangeBar(low: day.low, high: day.high, lowest: lowest, highest: highest,
                                     current: index == 0 ? now.temperature : nil, fahrenheit: now.unit == .fahrenheit)
                         .frame(height: 5)
-                    Text("\(Int(day.high.rounded()))°").font(.subheadline.weight(.medium).monospacedDigit())
+                    Text("\(Int(day.high.rounded()))°").font(AOMFont.caption.weight(.medium).monospacedDigit())
                         .frame(width: 30, alignment: .trailing)
                 }
                 .frame(height: 20)
@@ -258,7 +258,7 @@ struct WeatherMenuCard: View {
             Spacer(minLength: 4)
             Text("Open-Meteo · CC BY 4.0").foregroundStyle(.tertiary)
         }
-        .font(.subheadline)
+        .font(AOMFont.caption)
     }
 
     // MARK: Times in the city's own zone

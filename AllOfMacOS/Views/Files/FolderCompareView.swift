@@ -160,7 +160,7 @@ struct FolderCompareView: View {
             .disabled(model.comparing || model.copying)
             Spacer(minLength: AOMSpace.x2)
             Button(model.comparison == nil ? "Compare" : "Compare Again") { model.compare() }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.left == nil || model.right == nil || model.comparing || model.copying)
         } content: {
@@ -234,7 +234,7 @@ struct FolderCompareView: View {
                 }
                 footer(comparison)
             } else if !model.comparing {
-                AOMSectionCard("Differences", fillsHeight: true) {
+                AOMSection("Differences", padding: AOMSpace.cardPadding, fillsHeight: true) {
                     AOMEmptyState("Choose two folders", systemImage: "folder.badge.questionmark",
                                   message: "Such as a work folder and its copy on an external drive.")
                         .frame(maxWidth: .infinity, minHeight: 200)
@@ -269,7 +269,7 @@ struct FolderCompareView: View {
                     Text("\(model.pickedItems.count) of \(model.copyable.count) missing picked")
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                     Button("Copy Missing") { model.copy() }
-                        .buttonStyle(AOMPrimaryButtonStyle())
+                        .aomPrimaryButton()
                         .disabled(model.pickedItems.isEmpty || model.comparing)
                 }
             }

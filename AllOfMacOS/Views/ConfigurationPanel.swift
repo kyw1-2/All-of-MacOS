@@ -905,7 +905,7 @@ struct ActionConfigView: View {
             Label("Test Action", systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(AOMPrimaryButtonStyle())
+        .aomPrimaryButton()
         .padding(AOMSpace.x3)
         .overlay(alignment: .top) { AOMRowDivider(inset: 0, trailingInset: 0) }
     }

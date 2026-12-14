@@ -172,7 +172,7 @@ struct AnnotationBackgroundPanel: View {
                     store.save()
                     namingPreset = nil
                 }
-                .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction).aomPrimaryButton()
                 .disabled(AnnotationBackgroundPresetStore.sanitizedName(presetName) == nil)
             }
         }
@@ -400,7 +400,7 @@ struct AnnotationBackgroundPanel: View {
             HStack {
                 Text(title).font(AOMFont.caption)
                 Spacer()
-                Text("\(Int(value.wrappedValue.rounded())) \(unit)").font(.caption.monospacedDigit())
+                Text("\(Int(value.wrappedValue.rounded())) \(unit)").font(AOMFont.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Slider(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = CGFloat($0) }),

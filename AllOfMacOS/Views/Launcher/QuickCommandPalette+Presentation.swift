@@ -575,13 +575,13 @@ extension QuickCommandPalette {
                 if let image = header.image {
                     Image(nsImage: image).resizable().interpolation(.high).frame(width: 40, height: 40)
                     Image(systemName: header.symbol)
-                        .aomText(.caption.weight(.bold), .white)
+                        .aomText(AOMFont.badge.weight(.bold), .white)
                         .frame(width: 18, height: 18)
                         .background(header.tint, in: Circle())
                         .offset(x: 4, y: 4)
                 } else {
                     Image(systemName: header.symbol)
-                        .aomText(.title2.weight(.semibold), header.tint)
+                        .aomText(AOMFont.pageTitle, header.tint)
                         .frame(width: 40, height: 40, alignment: .topLeading)
                 }
             }

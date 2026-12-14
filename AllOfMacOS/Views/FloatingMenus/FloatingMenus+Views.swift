@@ -182,7 +182,7 @@ struct FloatingMenuEditor: View {
                     Button("Show") { if save() { FloatingMenuController.shared.show(draft.id.uuidString) } }
                         .help("Save and show this menu over the current app")
                     Button("Save") { if save() { toast.show("Saved “\(draft.name)”") } }
-                        .buttonStyle(AOMPrimaryButtonStyle())
+                        .aomPrimaryButton()
                         .keyboardShortcut("s", modifiers: .command)
                         .disabled(!isEdited)
                         .help("Save (⌘S)")

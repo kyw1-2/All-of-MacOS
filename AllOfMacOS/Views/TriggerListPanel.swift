@@ -170,7 +170,7 @@ struct AddTriggerSheet: View {
                 Button("Cancel") { keyboardMonitor.stopRecording(); dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Add Automation") { addTrigger() }
-                    .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     .disabled(!canAdd)
             }
             .padding(.horizontal, AOMSpace.x5)
@@ -1026,7 +1026,7 @@ struct EditMouseInputSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .disabled(learning || changed || problem != nil || unchanged)
             }
         }

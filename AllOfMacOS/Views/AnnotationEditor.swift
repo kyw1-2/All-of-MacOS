@@ -433,7 +433,7 @@ struct AnnotationEditorView: View {
                         .keyboardShortcut(.cancelAction)
                         .disabled(smartHighlightBusy)
                     Button("Highlight") { highlightMatchingText() }
-                        .buttonStyle(AOMPrimaryButtonStyle())
+                        .aomPrimaryButton()
                         .keyboardShortcut(.defaultAction)
                         .disabled(smartHighlightBusy ||
                             smartHighlightQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

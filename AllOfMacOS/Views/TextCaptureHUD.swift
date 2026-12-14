@@ -246,7 +246,7 @@ struct TextCaptureHUDView: View {
                 }
             }
 
-            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            AOMGlassRow(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 hudButton("Copy", "doc.on.doc", action: onCopy)
                 hudButton("Edit", "square.and.pencil", action: onEdit)
                 hudButton(speech.isSpeaking ? "Stop" : "Speak",
@@ -348,7 +348,7 @@ struct TextCaptureEditorView: View {
                 }
                 ShareLink(item: model.text) { Label("Share", systemImage: "square.and.arrow.up") }
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Copy") { onCopy(model.text) }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Copy") { onCopy(model.text) }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
         }
         .padding(AOMSpace.x4)

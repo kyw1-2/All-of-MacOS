@@ -87,7 +87,7 @@ struct FilesPage: View {
                 } label: {
                     Label("Show Drop Shelf", systemImage: "tray.and.arrow.down")
                 }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .help(shortcutHelp)
                 .disabled(!moduleOn)
                 FilesTwoPaneShortcut(model: tools)

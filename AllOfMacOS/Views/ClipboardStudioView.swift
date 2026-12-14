@@ -499,11 +499,11 @@ struct ClipboardStudioView: View {
         switch state {
         case .keychainUnavailable:
             Button("Try Again") { Task { await store.retrySavingNow() } }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
         case .unreadableArchive:
             HStack(spacing: AOMSpace.x2) {
                 Button("Recover Storage…") { showingRecoverConfirmation = true }
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                 Button("Clipboard Settings…") { showingSettings = true }
             }
         case .loading, .empty:
@@ -694,13 +694,13 @@ struct ClipboardStudioView: View {
             // to do, and the way to start (Paste's first run).
             ClipboardEmptyBoard(state.title, message: state.message) {
                 if paused {
-                    Button("Resume History") { store.resume() }.buttonStyle(AOMPrimaryButtonStyle())
+                    Button("Resume History") { store.resume() }.aomPrimaryButton()
                 } else {
                     Button("New Text Item…") {
                         newText = ""
                         showingNewTextSheet = true
                     }
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                     Button("Open Shelf") { ClipboardPanelController.shared.show() }
                         .buttonStyle(AOMSoftButtonStyle())
                 }
@@ -976,7 +976,7 @@ struct ClipboardStudioView: View {
             // choice of that item, so it works on an auto-highlighted preview too
             // (it still resolves the live, visible row by id).
             Button { copy(addressedTo: entry.id) } label: { Label("Copy", systemImage: "doc.on.doc") }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .disabled(liveEntry(addressedTo: entry.id) == nil)
                 .aomShortcut("c", modifiers: [.command, .shift])
                 .help("Copy this item (⇧⌘C, or press Return in the list)")
@@ -1254,7 +1254,7 @@ struct ClipboardStudioView: View {
                         toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
                     }
                 }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -1301,7 +1301,7 @@ struct ClipboardStudioView: View {
                     }
                     toast.show("Created pinboard “\(board.name)”")
                 }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .keyboardShortcut(.defaultAction)
             }

@@ -72,7 +72,7 @@ struct ActivationGroupsEditor: View {
             AOMDivider()
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .padding(AOMSpace.x3)
         }

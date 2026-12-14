@@ -35,7 +35,7 @@ struct SnapSheetHeader: View {
                     .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: done).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done", action: done).keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .padding(.horizontal, AOMSpace.x4)
             .padding(.vertical, AOMSpace.x3)
@@ -123,7 +123,7 @@ struct CustomSnapZonesEditor: View {
                         showsPreview: showsPreview, profileID: profileID, presetID: presetID)
                     if !saveRefused { dismiss() }
                 }
-                    .buttonStyle(AOMPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+                    .aomPrimaryButton().keyboardShortcut(.defaultAction)
                     .disabled(!zones.allSatisfy(\.isValid))
             }
         }

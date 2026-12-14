@@ -233,7 +233,7 @@ private struct AOMCodeBlock: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .aomText(.subheadline.weight(.medium), copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
+                        .aomText(AOMFont.caption.weight(.medium), copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
                 }
                 .buttonStyle(.plain)
                 .help("Copy the code")
@@ -361,10 +361,10 @@ struct AOMAIModelMenu: View {
             HStack(spacing: 6) {
                 AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
                 Text(chat.model.title)
-                    .aomText(.callout.weight(.medium), AOMCraftColor.ink)
+                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.ink)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .aomText(.caption2.weight(.semibold), AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
             }
             .padding(.horizontal, 8)
             .frame(height: 26)
@@ -447,7 +447,7 @@ struct AOMAITranscriptView: View {
         case .user:
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "person.crop.circle.fill")
-                    .aomText(.title2, AOMCraftColor.inkTertiary)
+                    .aomText(AOMFont.pageTitle.weight(.regular), AOMCraftColor.inkTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(message.text)
@@ -458,7 +458,7 @@ struct AOMAITranscriptView: View {
                     // 7.3: what this question was allowed to read.
                     if let scope = message.scopeSummary {
                         Label(scope, systemImage: "tray.full")
-                            .aomText(.subheadline, AOMCraftColor.inkSecondary)
+                            .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
                 }
@@ -474,7 +474,7 @@ struct AOMAITranscriptView: View {
                 HStack(spacing: 6) {
                     AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
                     Text(message.model ?? chat.model.title)
-                        .aomText(.subheadline.weight(.semibold), AOMCraftColor.inkSecondary)
+                        .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
                     if isStreaming(message) {
                         ProgressView().controlSize(.mini)
                     }
@@ -485,7 +485,7 @@ struct AOMAITranscriptView: View {
                                 AOMPlainText.write(message.text)
                             }
                         } label: {
-                            Image(systemName: "doc.on.doc").font(.subheadline.weight(.medium))
+                            Image(systemName: "doc.on.doc").font(AOMFont.caption.weight(.medium))
                                 .foregroundStyle(AOMCraftColor.inkTertiary)
                                 .frame(width: 22, height: 20)
                         }
@@ -501,7 +501,7 @@ struct AOMAITranscriptView: View {
                 }
                 if let notice = message.notice {
                     Label(notice, systemImage: "info.circle")
-                        .aomText(.subheadline, AOMCraftColor.inkSecondary)
+                        .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                 }
                 if let receipt = message.receipt, !isStreaming(message) || !receipt.used.isEmpty {
                     AOMAIReceiptLine(receipt: receipt)
@@ -514,7 +514,7 @@ struct AOMAITranscriptView: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
-            .aomText(.callout, AOMColor.dangerText)
+            .aomText(AOMFont.callout, AOMColor.dangerText)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous))
@@ -546,7 +546,7 @@ struct AOMThinkingDots: View {
                 }
             }
             Text(label)
-                .aomText(.callout, AOMCraftColor.inkTertiary)
+                .aomText(AOMFont.callout, AOMCraftColor.inkTertiary)
         }
         .accessibilityLabel(label)
     }
@@ -565,9 +565,9 @@ struct AOMAIHomeHeader: View {
             AOMAIProviderGlyph(provider: provider, size: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Ask \(chat.model.title)")
-                    .aomText(.title3.weight(.semibold), AOMCraftColor.ink)
+                    .aomText(AOMFont.section, AOMCraftColor.ink)
                 Text(ready ? detail(provider) : needs(provider))
-                    .aomText(.callout, ready ? AOMCraftColor.inkSecondary : AOMColor.warningText)
+                    .aomText(AOMFont.callout, ready ? AOMCraftColor.inkSecondary : AOMColor.warningText)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -626,7 +626,7 @@ struct AOMAIReceiptLine: View {
                     .fixedSize(horizontal: false, vertical: expanded)
                     .multilineTextAlignment(.leading)
             }
-            .aomText(.subheadline, AOMCraftColor.inkTertiary)
+            .aomText(AOMFont.caption, AOMCraftColor.inkTertiary)
         }
         .buttonStyle(.plain)
         .help(receipt.line)

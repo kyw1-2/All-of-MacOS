@@ -1512,7 +1512,7 @@ struct SettingsSheetHost: View {
                 Text(sheet.title).font(AOMFont.headline)
                 Spacer()
                 Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .padding(.horizontal, AOMSpace.x4)
             .padding(.vertical, AOMSpace.x3)

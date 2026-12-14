@@ -197,7 +197,7 @@ struct MenuBarBarPane: View {
                                            startPoint: .top, endPoint: .bottom),
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 Text("Click an icon in the Bar to open its menu: AOM brings that icon back into the menu bar for a moment, clicks it, and hides it again when you're done. ← → choose, ↩ opens, 1–9 open the first nine.")
-                    .font(.subheadline).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Open the Bar") { MenuBarStripController.shared.show() }.controlSize(.small)
                     Button("Search Icons…") { shelf.show() }.controlSize(.small)
@@ -264,7 +264,7 @@ struct MenuBarHotkeysPane: View {
                 Text("Activation").frame(width: 210, alignment: .leading)
                 Color.clear.frame(width: 24)
             }
-            .font(.subheadline.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            .font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
             .padding(.horizontal, 12).padding(.vertical, 7)
             ForEach(itemBindings) { binding in
                 if let parsed = MenuBarHotkeys.parseItem(binding.itemID) { row(binding, parsed) }
@@ -302,7 +302,7 @@ struct MenuBarHotkeysPane: View {
                 }
                 .frame(width: 34, height: 22)
             }
-            Text(entry(for: key)?.item.displayName ?? fallback).font(.callout).lineLimit(1)
+            Text(entry(for: key)?.item.displayName ?? fallback).font(AOMFont.callout).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -474,7 +474,7 @@ struct MenuBarWeatherPane: View {
                         .help("Shows the weather beside AOM's icon instead of as an icon of its own")
                     HStack(spacing: 8) {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(AOMColor.textSecondary)
-                        Text(weather.city?.name ?? "No city").font(.body.weight(.semibold)).lineLimit(1)
+                        Text(weather.city?.name ?? "No city").font(AOMFont.body.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 4)
                         Button(weather.city == nil ? "Choose…" : "Change…") { MenuBarWeather.openCityPicker() }.controlSize(.small)
                     }
@@ -508,7 +508,7 @@ struct MenuBarWeatherPane: View {
                         Image(systemName: weather.current.map { MenuBarWeather.symbol(code: $0.code, isDay: $0.isDay) } ?? "cloud.sun")
                         Text(previewLine.isEmpty ? "(icon only)" : previewLine).monospacedDigit()
                     }
-                    .font(.body.weight(.semibold))
+                    .font(AOMFont.body.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     .help(MenuBarWeather.line(previewReading, fields: weather.fields).full)
@@ -537,7 +537,7 @@ struct MenuBarWeatherPane: View {
                     }
                 }
                 Text("Untick everything for the icon alone. A long line drops its last items first; the tooltip and the weather menu show all of it.")
-                    .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
             }
         }
     }

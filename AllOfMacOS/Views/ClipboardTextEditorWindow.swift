@@ -246,7 +246,7 @@ private struct ClipboardRichTextEditor: View {
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Button(saveTitle) { save() }
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                     .controlSize(.small)
                     .disabled(!model.canSave).keyboardShortcut("s", modifiers: .command)
                     .help("\(saveTitle) (⌘S)")

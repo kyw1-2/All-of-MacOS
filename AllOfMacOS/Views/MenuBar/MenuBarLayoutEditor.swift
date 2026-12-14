@@ -365,14 +365,14 @@ struct MenuBarLayoutEditor: View {
     private func presetRow(_ name: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text("Preset:").font(.body.weight(.semibold))
+                Text("Preset:").font(AOMFont.body.weight(.semibold))
                 Image(systemName: "square.stack.3d.up.fill").foregroundStyle(AOMColor.accent)
-                Text(name).font(.body)
+                Text(name).font(AOMFont.body)
                 Spacer()
                 Button("Remove Applied Preset") { MenuBarPresets.removeApplied(); reloadPresets() }.controlSize(.small)
             }
             Text("Changes made here while a preset is applied are not saved to the default menu bar layout or to the preset.")
-                .font(.subheadline).foregroundStyle(AOMColor.textTertiary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
         }
         .padding(10)
         .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
@@ -490,7 +490,7 @@ struct MenuBarLayoutEditor: View {
             .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
             .background(AOMColor.sunken, in: Capsule())
             .draggable(LayoutDrag.pill) {
-                Label("New Menu Bar Items", systemImage: "tray.and.arrow.down").font(.subheadline.weight(.semibold))
+                Label("New Menu Bar Items", systemImage: "tray.and.arrow.down").font(AOMFont.caption.weight(.semibold))
                     .padding(6).background(Capsule().fill(AOMColor.accent)).foregroundStyle(.white)
             }
             .disabled(!hiderOn || model.busy || model.mirrorReadOnly)
@@ -847,7 +847,7 @@ struct MenuBarItemSettingsList: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { toggle(app.bundle) } label: {
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    Image(systemName: "chevron.right").font(AOMFont.badge.weight(.semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
@@ -856,16 +856,16 @@ struct MenuBarItemSettingsList: View {
                 .accessibilityLabel(expanded ? "Collapse \(app.name)" : "Expand \(app.name)")
                 AppIconView(bundle: app.bundle)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(.body.weight(.medium)).lineLimit(1)
+                    Text(app.name).font(AOMFont.headline).lineLimit(1)
                     Text(app.items.count == 1 ? "1 menu bar item" : "\(app.items.count) menu bar items")
-                        .font(.subheadline).foregroundStyle(AOMColor.textGuide)
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .aomTapTarget { toggle(app.bundle) }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if let locked = lead.lockedReason {
-                    Text(locked).font(.subheadline).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                    Text(locked).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 } else {
                     Picker("Visibility for \(app.name)", selection: Binding(get: { lead.section }, set: { section in
                         guard !model.busy, !model.mirrorReadOnly, model.items.contains(lead),
@@ -894,9 +894,9 @@ struct MenuBarItemSettingsList: View {
             }
             .frame(width: 40, height: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.item.displayName).font(.callout).lineLimit(1)
+                Text(entry.item.displayName).font(AOMFont.callout).lineLimit(1)
                 Text("Text search name: " + (AOMMenuBarAliasStore.shared.alias(for: entry.item.stableKey)?.name ?? "—"))
-                    .font(.subheadline).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Rename…") { renaming = entry.id }
@@ -954,11 +954,11 @@ struct MenuBarBarPreview: View {
                 MenuBarItemPicture(entry: entry, height: 18, ink: model.ink).help(entry.item.displayName)
             }
             if entries.count > 12 {
-                Text("+\(entries.count - 12)").font(.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                Text("+\(entries.count - 12)").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
             }
             Rectangle().fill(model.ink.opacity(0.25)).frame(width: 1, height: 16)
             ForEach(["eye", "magnifyingglass", "gearshape"], id: \.self) { symbol in
-                Image(systemName: symbol).font(.subheadline).foregroundStyle(model.ink.opacity(0.85))
+                Image(systemName: symbol).font(AOMFont.caption).foregroundStyle(model.ink.opacity(0.85))
             }
         }
         .padding(.horizontal, 10)

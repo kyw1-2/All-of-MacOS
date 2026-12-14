@@ -50,7 +50,7 @@ struct AOMMenuShelfView: View {
                                                 .foregroundStyle(.secondary).lineLimit(1)
                                         }
                                         Spacer()
-                                        Image(systemName: "chevron.right").font(.caption2)
+                                        Image(systemName: "chevron.right").font(AOMFont.badge)
                                             .foregroundStyle(.tertiary)
                                     }
                                 }.buttonStyle(.plain)

@@ -129,7 +129,7 @@ private struct ClipboardMCPConnectSheet: View {
                         copied = true
                     }
                     Spacer()
-                    Button("Done") { done() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    Button("Done") { done() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
                 }
             } else {
                 TextField("Name (e.g. My AI Tool)", text: $request.name).textFieldStyle(.roundedBorder)
@@ -146,7 +146,7 @@ private struct ClipboardMCPConnectSheet: View {
                         } catch {
                             connectError = error.localizedDescription
                         }
-                    }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    }.keyboardShortcut(.defaultAction).aomPrimaryButton()
                 }
             }
         }

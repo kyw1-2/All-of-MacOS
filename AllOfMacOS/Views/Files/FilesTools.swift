@@ -658,7 +658,7 @@ struct BatchRenameSheet: View {
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 Button("Rename") { onRename(rows) }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                     .disabled(problems > 0 || changing == 0)
             }
         }
@@ -712,7 +712,7 @@ struct PDFComparisonSheet: View {
                 let saving = PDFComparison.saving(original: comparison.originalSize, compressed: option.size)
                 HStack(alignment: .top, spacing: AOMSpace.x3) {
                     Image(systemName: option.mode == .keepText ? "doc.text" : "photo.on.rectangle")
-                        .font(.title2).foregroundStyle(AOMColor.textSecondary).frame(width: 24)
+                        .font(AOMFont.pageTitle.weight(.regular)).foregroundStyle(AOMColor.textSecondary).frame(width: 24)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         HStack(spacing: AOMSpace.x1) {
@@ -725,7 +725,7 @@ struct PDFComparisonSheet: View {
                     }
                     Spacer(minLength: AOMSpace.x2)
                     Button("Save") { onSave(option) }
-                        .buttonStyle(AOMPrimaryButtonStyle())
+                        .aomPrimaryButton()
                         .disabled(saving == nil)
                 }
                 .padding(AOMSpace.x3)

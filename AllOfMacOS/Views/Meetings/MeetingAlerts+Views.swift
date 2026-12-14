@@ -18,10 +18,10 @@ struct MeetingAlertView: View {
                 Text(event.title).font(.system(size: AOMDisplaySize.alertTitle, weight: .semibold)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).lineLimit(3)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(Self.when(event, now: context.date)).font(.title2).foregroundStyle(.white.opacity(0.8))
+                    Text(Self.when(event, now: context.date)).font(AOMFont.pageTitle.weight(.regular)).foregroundStyle(.white.opacity(0.8))
                 }
                 if let location = event.location {
-                    Text(location).font(.title3).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                    Text(location).font(AOMFont.title.weight(.regular)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 }
                 HStack(spacing: 12) {
                     if let join {

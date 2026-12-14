@@ -94,7 +94,7 @@ struct AOMStatusStrip: View {
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: tone.symbol)
-                .aomText(.callout.weight(.semibold), tone.color)
+                .aomText(AOMFont.callout.weight(.semibold), tone.color)
             Text(text)
                 .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                 .lineLimit(1)

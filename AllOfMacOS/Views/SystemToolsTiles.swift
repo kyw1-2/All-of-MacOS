@@ -450,17 +450,17 @@ struct CleanupReviewContent: View {
                         Button("Move \(selected.count) to Trash", role: .destructive) { trash() }
                             .disabled(selected.isEmpty)
                         Button("Cancel", role: .cancel, action: onCancel)
-                            .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                            .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     } else {
                         Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
                         Button("Move \(selected.count) to Trash") { trash() }
-                            .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                            .keyboardShortcut(.defaultAction).aomPrimaryButton()
                             .disabled(selected.isEmpty)
                     }
                 } else {
                     Text("\(review.candidates.count) items").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                     Spacer()
-                    Button("Done", action: onCancel).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    Button("Done", action: onCancel).keyboardShortcut(.defaultAction).aomPrimaryButton()
                 }
             }
             .controlSize(.regular)
@@ -517,7 +517,7 @@ struct ProcessReviewSheet: View {
                 AOMFootnote("Quit sends SIGTERM; other users' processes stay", detail: "Quit asks the process to stop (SIGTERM). Processes of other users can't be stopped from here.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
-                Button("Done", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done", action: onClose).keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .controlSize(.regular)
         }

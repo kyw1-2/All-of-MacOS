@@ -86,7 +86,7 @@ struct PanelCalendarCard: View {
             let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(PanelCalendar.weekdaySymbols().enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption2).foregroundStyle(AOMCraftColor.inkSecondary)
+                    Text(symbol).font(AOMFont.badge).foregroundStyle(AOMCraftColor.inkSecondary)
                 }
                 ForEach(Array(PanelCalendar.cells(for: month).enumerated()), id: \.offset) { _, day in
                     dayCell(day)
@@ -106,7 +106,7 @@ struct PanelCalendarCard: View {
             Button(action: onOpenSchedule) {
                 VStack(spacing: 1) {
                     Text("\(calendar.component(.day, from: day))")
-                        .aomText(.caption.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : Color.primary)
+                        .aomText(AOMFont.badge.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : Color.primary)
                         .frame(width: 22, height: 20)
                         .background(isToday ? Color.accentColor : Color.clear, in: Circle())
                     Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)
@@ -127,8 +127,8 @@ struct PanelCalendarCard: View {
                     ForEach(zones, id: \.self) { identifier in
                         if let zone = TimeZone(identifier: identifier) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(PanelCalendar.city(identifier)).font(.caption2).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
-                                Text(Self.time(context.date, zone)).font(.caption.monospacedDigit().weight(.semibold))
+                                Text(PanelCalendar.city(identifier)).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
+                                Text(Self.time(context.date, zone)).font(AOMFont.badge.monospacedDigit().weight(.semibold))
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }

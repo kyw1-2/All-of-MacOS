@@ -75,7 +75,7 @@ struct WorkspaceSetupCard: View {
             Spacer(minLength: AOMSpace.x2)
             if let next, !expanded {
                 if prominentNext {
-                    Button(next.actionTitle, action: next.action).buttonStyle(AOMPrimaryButtonStyle()).help(next.detail)
+                    Button(next.actionTitle, action: next.action).aomPrimaryButton().help(next.detail)
                 } else {
                     Button(next.actionTitle, action: next.action).buttonStyle(AOMSoftButtonStyle()).help(next.detail)
                 }
@@ -132,7 +132,7 @@ private struct WorkspaceSetupStep: View {
                     .aomText(AOMFont.body, AOMColor.successText)
                     .frame(minHeight: AOMIcon.hitArea - AOMSpace.x0_5)
             } else if isNext && prominent {
-                Button(item.actionTitle, action: item.action).buttonStyle(AOMPrimaryButtonStyle())
+                Button(item.actionTitle, action: item.action).aomPrimaryButton()
             } else {
                 Button(item.actionTitle, action: item.action).buttonStyle(AOMSoftButtonStyle())
             }
@@ -464,7 +464,7 @@ struct WorkspaceSystemCard: View {
     let openTools: () -> Void
     @StateObject private var system = SystemStatusMonitor()
     var body: some View {
-        AOMSectionCard("This Mac", fillsHeight: true, contentPadding: 0, accessory: {
+        AOMSection("This Mac", fillsHeight: true, accessory: {
             AOMCardLink("System Tools", action: openTools)
         }) {
             VStack(spacing: 0) {

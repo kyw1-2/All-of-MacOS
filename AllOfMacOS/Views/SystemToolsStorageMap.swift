@@ -233,7 +233,7 @@ private struct StorageRow: View {
                     Text("\(node.fileCount.formatted()) files").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
-            if node.canOpen { Image(systemName: "chevron.right").font(.caption).foregroundStyle(AOMColor.textTertiary) }
+            if node.canOpen { Image(systemName: "chevron.right").font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint(node.canOpen ? "Press Return to open the folder" : "")

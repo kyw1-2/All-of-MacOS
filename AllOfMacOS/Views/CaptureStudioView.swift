@@ -887,7 +887,7 @@ struct CaptureStudioView: View {
             } label: {
                 Label("Stop", systemImage: "stop.fill")
             }
-            .buttonStyle(AOMPrimaryButtonStyle())
+            .aomPrimaryButton()
             .tint(AOMColor.recording)
         }
         .aomCard()
@@ -995,7 +995,7 @@ struct CaptureStudioView: View {
             AOMEmptyState("Capture an Area to Start", systemImage: "camera.viewfinder",
                           message: emptyInvitation) {
                 Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
-                    .buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
                     .focusable()
                     .focusEffectDisabled()
                     .focused($emptyActionFocused)
@@ -1983,7 +1983,7 @@ struct ModuleSettingsSheet<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 Button("Done", action: done)
-                    .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .padding(.horizontal, AOMSpace.x4)
             .padding(.vertical, AOMSpace.x3)
@@ -2050,7 +2050,7 @@ private struct CaptureStage: View {
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 if entry.kind == .videoRecording {
                     Image(systemName: "play.circle.fill")
-                        .aomText(.largeTitle, Color.white.opacity(0.9))
+                        .aomText(AOMFont.pageDisplay.weight(.regular), Color.white.opacity(0.9))
                         .shadow(color: .black.opacity(0.4), radius: 4)
                         .accessibilityHidden(true)
                 }
@@ -2130,7 +2130,7 @@ private struct CaptureStage: View {
             Button(action: onCopy) { Label("Copy", systemImage: "doc.on.doc") }
                 .help("Copy the capture (⌘C)")
             Button(entry.kind == .videoRecording ? "Edit Recording" : "Annotate", action: onEdit)
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .help("Open it in the editor (Return)")
             Menu { menu } label: {
                 Image(systemName: "ellipsis")

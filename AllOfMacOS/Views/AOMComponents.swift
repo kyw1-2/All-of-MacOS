@@ -339,12 +339,15 @@ struct AOMSection<Content: View, Accessory: View>: View {
     var help: String?
     var footer: String?
     var padding: CGFloat
+    /// Grow to the height offered, content at the top (cards sharing a grid
+    /// row line up; a tool's results fill its window).
+    var fillsHeight: Bool
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
     @Environment(\.aomInSectionCard) private var inCard
 
     init(_ title: String? = nil, detail: String? = nil, help: String? = nil, footer: String? = nil,
-         padding: CGFloat = 0,
+         padding: CGFloat = 0, fillsHeight: Bool = false,
          @ViewBuilder accessory: () -> Accessory = { EmptyView() },
          @ViewBuilder content: () -> Content) {
         self.title = title
@@ -352,6 +355,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
         self.help = help
         self.footer = footer
         self.padding = padding
+        self.fillsHeight = fillsHeight
         self.accessory = accessory()
         self.content = content()
     }
@@ -361,9 +365,12 @@ struct AOMSection<Content: View, Accessory: View>: View {
             if let title {
                 AOMSectionTitle(title, detail: detail, help: help) { accessory }
             }
-            VStack(alignment: .leading, spacing: 0) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .aomCard(padding: padding)
+            VStack(alignment: .leading, spacing: 0) {
+                content
+                if fillsHeight { Spacer(minLength: 0) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
+            .aomCard(padding: padding)
             if let footer, !footer.isEmpty {
                 Text(footer)
                     .aomText(AOMFont.caption, AOMColor.textSecondary)
@@ -372,6 +379,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
                     .padding(.horizontal, AOMSpace.rowInset)
             }
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .padding(.top, inCard && title != nil ? AOMSpace.x2 : 0)
         .overlay(alignment: .top) {
             if inCard && title != nil { AOMRowDivider().allowsHitTesting(false) }

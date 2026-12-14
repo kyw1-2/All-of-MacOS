@@ -287,13 +287,13 @@ struct FileCompareView: View {
                 .frame(maxWidth: 280)
             Spacer(minLength: AOMSpace.x2)
             Button("Compare") { model.compare() }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.left == nil || model.right == nil || model.busy)
         } content: {
             switch model.content {
             case .none:
-                AOMSectionCard("Differences", fillsHeight: true) {
+                AOMSection("Differences", padding: AOMSpace.cardPadding, fillsHeight: true) {
                     emptyState
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
@@ -382,7 +382,7 @@ struct FileCompareView: View {
 
     private var textCard: some View {
         let rows = model.text?.rows ?? []
-        return AOMSectionCard("Lines", fillsHeight: true, contentPadding: 0) {
+        return AOMSection("Lines", fillsHeight: true) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     columnTitle(model.compared?.left.lastPathComponent ?? "Left")
@@ -482,7 +482,7 @@ struct FileCompareView: View {
     // MARK: Images
 
     private var imageCard: some View {
-        AOMSectionCard("Pictures", fillsHeight: true, accessory: {
+        AOMSection("Pictures", padding: AOMSpace.cardPadding, fillsHeight: true, accessory: {
             Picker("View", selection: $showDifference) {
                 Text("Blend").tag(false)
                 Text("Difference").tag(true)

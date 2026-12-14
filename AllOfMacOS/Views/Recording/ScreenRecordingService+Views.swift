@@ -65,7 +65,7 @@ struct ScreenRecordingBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "stop.fill")
-                        .aomText(.caption, .white)
+                        .aomText(AOMFont.badge, .white)
                     Text("Stop")
                         .aomText(AOMFont.caption.weight(.bold), .white)
                 }
@@ -101,7 +101,7 @@ struct ScreenRecordingBarView: View {
                         .background(AOMColor.danger, in: Capsule())
                 } else {
                     Image(systemName: "xmark")
-                        .aomText(.caption.weight(.bold), .secondary)
+                        .aomText(AOMFont.badge.weight(.bold), .secondary)
                         .frame(width: 20, height: 20)
                         .background(Color.primary.opacity(0.06), in: Circle())
                 }

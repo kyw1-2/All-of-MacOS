@@ -42,7 +42,7 @@ struct AOMLauncherClipDetail: View {
             Spacer(minLength: 12)
             Text(value).foregroundStyle(AOMCraftColor.ink).lineLimit(1).truncationMode(.middle)
         }
-        .font(.callout)
+        .font(AOMFont.callout)
         .frame(height: 26)
         .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
     }
@@ -111,7 +111,7 @@ struct AOMLauncherWindowDetail: View {
             VStack(spacing: 10) {
                 Image(systemName: layoutID.contains("pin") || layoutID.contains("Pin") ? "pin.circle" : "rectangle.stack")
                     .aomText(.system(size: AOMDisplaySize.glyph, weight: .light), AOMCraftColor.inkTertiary)
-                Text(title).font(.title3.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
+                Text(title).font(AOMFont.section).foregroundStyle(AOMCraftColor.ink)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -321,14 +321,14 @@ struct AOMLauncherInfoDetail: View {
             .padding(.top, 18)
             .accessibilityHidden(true)
             Text(info.title)
-                .aomText(.title3.weight(.semibold), AOMCraftColor.ink)
+                .aomText(AOMFont.section, AOMCraftColor.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .padding(.horizontal, 18)
             if let body = info.body, !body.isEmpty {
                 ScrollView { AOMOverlayScrollers {
                     Text(body)
-                        .aomText(.callout, AOMCraftColor.inkSecondary)
+                        .aomText(AOMFont.callout, AOMCraftColor.inkSecondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }}
@@ -344,7 +344,7 @@ struct AOMLauncherInfoDetail: View {
                         Spacer(minLength: 12)
                         Text(field.1).foregroundStyle(AOMCraftColor.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     }
-                    .font(.callout)
+                    .font(AOMFont.callout)
                     .frame(minHeight: 26)
                     .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
                 }

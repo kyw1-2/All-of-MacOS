@@ -42,10 +42,10 @@ struct AOMPasteCraftCard: View {
                     Color(nsColor: header)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.headerTitle)
-                            .aomText(.body.weight(.semibold), ink)
+                            .aomText(AOMFont.body.weight(.semibold), ink)
                             .lineLimit(1)
                         Text(model.relativeTime)
-                            .aomText(.subheadline.weight(.medium), ink)
+                            .aomText(AOMFont.caption.weight(.medium), ink)
                     }
                     .padding(.leading, 14)
                     .padding(.trailing, 62)
@@ -98,13 +98,13 @@ struct AOMPasteCraftCard: View {
         case .text(let text, let count):
             VStack(alignment: .leading) {
                 Text(text)
-                    .aomText(.callout, .primary)
+                    .aomText(AOMFont.callout, .primary)
                     .lineSpacing(2)
                     .lineLimit(7)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text("\(count) characters")
-                    .aomText(.subheadline, .tertiary)
+                    .aomText(AOMFont.caption, .tertiary)
                     .monospacedDigit()
             }
             .padding(12)
@@ -113,17 +113,17 @@ struct AOMPasteCraftCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
-                        .aomText(.callout.weight(.semibold), model.sourceColor)
+                        .aomText(AOMFont.callout.weight(.semibold), model.sourceColor)
                     Text(host)
-                        .aomText(.subheadline.weight(.semibold), .secondary)
+                        .aomText(AOMFont.caption.weight(.semibold), .secondary)
                         .lineLimit(1)
                 }
                 Text(title)
-                    .font(.body.weight(.semibold))
+                    .font(AOMFont.body.weight(.semibold))
                     .lineLimit(3)
                 Spacer()
                 Text(urlString)
-                    .aomText(.subheadline, .tertiary)
+                    .aomText(AOMFont.caption, .tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -140,14 +140,14 @@ struct AOMPasteCraftCard: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     if let ocr, !ocr.isEmpty {
                         Text(ocr)
-                            .aomText(.subheadline.weight(.medium), .black)
+                            .aomText(AOMFont.caption.weight(.medium), .black)
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
                     }
                     Text("\(width) × \(height) · \(format)")
-                        .font(.caption.weight(.semibold))
+                        .font(AOMFont.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
@@ -180,7 +180,7 @@ struct AOMPasteCraftCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text(language)
-                    .aomText(.caption.weight(.semibold), .secondary)
+                    .aomText(AOMFont.badge.weight(.semibold), .secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Color.primary.opacity(0.08), in: Capsule())
@@ -196,11 +196,11 @@ struct AOMPasteCraftCard: View {
                         .frame(width: 52, height: 52)
                 }
                 Text(names.count == 1 ? names[0] : "\(names.count) files")
-                    .font(.callout.weight(.semibold))
+                    .font(AOMFont.callout.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(folderPath)
-                    .aomText(.subheadline, .secondary)
+                    .aomText(AOMFont.caption, .secondary)
                     .lineLimit(1)
                     .truncationMode(.head)
                 Spacer()

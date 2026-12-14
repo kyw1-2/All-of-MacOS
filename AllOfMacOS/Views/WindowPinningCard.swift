@@ -95,7 +95,7 @@ private struct WindowPinningOptionsView: View {
                     .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
             .padding(.horizontal, AOMSpace.x4)
             .padding(.vertical, AOMSpace.x3)

@@ -1186,7 +1186,7 @@ struct AOMMenuBarCraftPanel: View {
             HStack(spacing: 6) {
                 Button { closeMenuToModule() } label: {
                     HStack(spacing: 3) {
-                        Image(systemName: "chevron.left").font(Font.caption2.weight(.bold))
+                        Image(systemName: "chevron.left").font(AOMFont.badge.weight(.bold))
                         Text("Tools").font(AOMFont.caption)
                     }
                     .foregroundStyle(AOMCraftColor.inkSecondary)

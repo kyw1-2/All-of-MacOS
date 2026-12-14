@@ -223,16 +223,20 @@ private struct PDFComparePane: View {
         let pane = model.pane(side)
         VStack(spacing: 0) {
             if let count = model.sync.counts[side] {
+                let page = model.sync.pages[side] ?? 0
                 HStack(spacing: AOMSpace.x2) {
                     Spacer()
-                    Button { model.step(side, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .buttonStyle(.borderless).disabled((model.sync.pages[side] ?? 0) == 0)
-                        .accessibilityLabel("Previous page")
-                    Text("Page \((model.sync.pages[side] ?? 0) + 1) of \(count)").font(AOMFont.callout).monospacedDigit()
+                    Text("Page \(page + 1) of \(count)").font(AOMFont.callout).monospacedDigit()
                         .foregroundStyle(AOMColor.textSecondary)
-                    Button { model.step(side, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .buttonStyle(.borderless).disabled((model.sync.pages[side] ?? 0) >= count - 1)
-                        .accessibilityLabel("Next page")
+                    ControlGroup {
+                        Button { model.step(side, by: -1) } label: { Label("Previous Page", systemImage: "chevron.up") }
+                            .disabled(page == 0)
+                        Button { model.step(side, by: 1) } label: { Label("Next Page", systemImage: "chevron.down") }
+                            .disabled(page >= count - 1)
+                    }
+                    .labelStyle(.iconOnly)
+                    .controlSize(.small)
+                    .fixedSize()
                 }
                 .padding(.horizontal, AOMSpace.x3)
                 .padding(.vertical, AOMSpace.x2)
@@ -243,7 +247,7 @@ private struct PDFComparePane: View {
                     AOMNotice(.error, "Can't Read This PDF", detail: problem).padding(AOMSpace.x4)
                 } else if pane.locked {
                     VStack(spacing: AOMSpace.x3) {
-                        Image(systemName: "lock.doc").font(.largeTitle.weight(.light)).foregroundStyle(AOMColor.textSecondary)
+                        Image(systemName: "lock.doc").font(AOMFont.pageDisplay.weight(.light)).foregroundStyle(AOMColor.textSecondary)
                         Text("This PDF needs its password").font(AOMFont.section)
                         HStack {
                             SecureField("Password", text: $password).frame(width: 200)

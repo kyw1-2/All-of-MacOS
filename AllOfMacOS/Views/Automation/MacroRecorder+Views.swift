@@ -17,10 +17,12 @@ struct MacroRecordingBar: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).monospacedDigit()
             }
             Spacer(minLength: AOMSpace.x2)
-            Button("Stop") { recorder.stop() }.aomGlassButton(prominent: true).controlSize(.small)
-            Button { recorder.cancel() } label: { Image(systemName: "xmark") }
-                .aomGlassButton().controlSize(.small).help("Discard the recording")
-                .accessibilityLabel("Discard recording")
+            AOMGlassRow {
+                Button("Stop") { recorder.stop() }.aomGlassButton(prominent: true).controlSize(.small)
+                Button { recorder.cancel() } label: { Image(systemName: "xmark") }
+                    .aomGlassButton().controlSize(.small).help("Discard the recording")
+                    .accessibilityLabel("Discard recording")
+            }
         }
         .padding(.horizontal, AOMSpace.x4)
         .padding(.vertical, AOMSpace.x3)

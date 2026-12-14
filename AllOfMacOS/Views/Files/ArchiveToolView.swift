@@ -196,7 +196,7 @@ struct ArchiveToolView: View {
             Button("Extract Selected…") { model.extract(selectedOnly: true) }
                 .disabled(model.selection.isEmpty || model.busy)
             Button("Extract All…") { model.extract(selectedOnly: false) }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .disabled(model.archive == nil || model.busy)
         }
     }
@@ -250,7 +250,7 @@ struct ArchiveToolView: View {
             .labelsHidden()
             .fixedSize()
             Button("Create…") { model.create() }
-                .buttonStyle(AOMPrimaryButtonStyle())
+                .aomPrimaryButton()
                 .disabled(model.sources.isEmpty || model.busy)
         }
     }

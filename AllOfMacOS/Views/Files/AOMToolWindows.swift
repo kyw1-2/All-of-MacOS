@@ -96,7 +96,7 @@ enum AOMFileToolsLauncher {
         ZipExtractModel.sweepOldPreviews()
         let model = ZipExtractModel(archive: archive)
         AOMToolWindows.shared.show("zip:" + archive.path, title: archive.lastPathComponent, size: NSSize(width: 760, height: 560),
-                                   minSize: NSSize(width: 560, height: 380), autosave: "AOMZipWindow") {
+                                   minSize: NSSize(width: 640, height: 420), autosave: "AOMZipWindow") {
             ZipExtractView(model: model)
         }
         model.load()

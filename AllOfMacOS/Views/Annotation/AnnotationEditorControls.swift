@@ -296,8 +296,8 @@ struct AnnotationResizeDialog: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Resize") { onResize(width, height, flattenAnnotations) }
-                    .buttonStyle(AOMPrimaryButtonStyle())
-                    .keyboardShortcut(.defaultAction).buttonStyle(AOMPrimaryButtonStyle())
+                    .aomPrimaryButton()
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     .disabled(!dimensionsValid)
             }
         }

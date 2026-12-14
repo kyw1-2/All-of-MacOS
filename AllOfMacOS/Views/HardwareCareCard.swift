@@ -7,7 +7,7 @@ struct HardwareCareCard: View {
     @Environment(\.aomPageActivity) private var pageActivity
 
     var body: some View {
-        AOMSectionCard("Battery & Hardware", symbol: "battery.75percent") {
+        AOMSection("Battery & Hardware", padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 20) {
                     ForEach(model.sample.sensors) { sensor in
@@ -92,7 +92,7 @@ struct BatteryCareSection: View {
             HStack(alignment: .center, spacing: AOMSpace.x3) {
                 Image(systemName: model.power?.isCharging == true ? "battery.100percent.bolt"
                       : model.dischargeTarget != nil ? "battery.50percent" : "battery.75percent")
-                    .aomText(.largeTitle.weight(.regular), model.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
+                    .aomText(AOMFont.pageDisplay.weight(.regular), model.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(percent.map { "\($0)%" } ?? "—").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()

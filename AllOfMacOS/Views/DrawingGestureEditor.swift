@@ -225,7 +225,7 @@ struct DrawingSamplesConfiguration: View {
             Button { showingEditor = true } label: {
                 Label("Configure Drawing…", systemImage: "pencil.and.scribble")
                     .frame(maxWidth: .infinity)
-            }.buttonStyle(AOMPrimaryButtonStyle())
+            }.aomPrimaryButton()
         }
         .sheet(isPresented: $showingEditor) {
             DrawingEditorSheet(trigger: trigger, save: save)
@@ -263,7 +263,7 @@ private struct DrawingEditorSheet: View {
                 Button("Save Drawing") {
                     save(name, samples, certainty, ignoreDirection)
                     dismiss()
-                }.buttonStyle(AOMPrimaryButtonStyle())
+                }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || samples.isEmpty)
             }

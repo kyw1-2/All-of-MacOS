@@ -157,58 +157,32 @@ private struct AOMPageChrome: ViewModifier {
     }
 }
 
-// MARK: - Content cards
-
-/// A titled card (3.x API). Renders the one section pattern: the title sits
-/// above the card (Section style, sentence case), with an optional detail and a
-/// trailing accessory such as `AOMCardLink("View All")`; the content sits in an
-/// opaque card; the optional footer is a strip inside the card's bottom edge.
-/// New code uses `AOMSection` directly.
-struct AOMSectionCard<Accessory: View, Content: View, Footer: View>: View {
-    let title: String
-    var symbol: String?
-    var tint: Color = AOMColor.textSecondary
-    var detail: String?
-    var contentPadding: CGFloat = AOMSpace.cardPadding
-    /// Grow to the height offered (cards sharing a grid row line up).
-    var fillsHeight = false
-    @ViewBuilder var accessory: Accessory
+/// Glass buttons side by side on floating chrome (a HUD's actions). macOS 26
+/// draws them in one `GlassEffectContainer`, so they sample what is behind
+/// them once and stay apart at rest (spacing 0); earlier systems lay them out
+/// in a plain row.
+struct AOMGlassRow<Content: View>: View {
+    var spacing: CGFloat
     @ViewBuilder var content: Content
-    @ViewBuilder var footer: Footer
 
-    init(_ title: String, fillsHeight: Bool = false, symbol: String? = nil, tint: Color = AOMColor.textSecondary,
-         detail: String? = nil, contentPadding: CGFloat = AOMSpace.cardPadding,
-         @ViewBuilder accessory: () -> Accessory = { EmptyView() },
-         @ViewBuilder content: () -> Content,
-         @ViewBuilder footer: () -> Footer = { EmptyView() }) {
-        self.title = title
-        self.symbol = symbol
-        self.tint = tint
-        self.detail = detail
-        self.contentPadding = contentPadding
-        self.fillsHeight = fillsHeight
-        self.accessory = accessory()
+    init(spacing: CGFloat = AOMSpace.x2, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
         self.content = content()
-        self.footer = footer()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle(title, detail: detail) { accessory }
-            VStack(alignment: .leading, spacing: 0) {
-                content
-                    .padding(contentPadding)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                if fillsHeight { Spacer(minLength: 0) }
-                footer
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) {
+                HStack(spacing: spacing) { content }
             }
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-            .aomCard(padding: 0)
+        } else {
+            HStack(spacing: spacing) { content }
         }
-        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
     }
 }
+
+// MARK: - Content cards
+
 struct AOMCardLink: View {
     let title: String
     /// `chevron.right` for links that open a page (the default),

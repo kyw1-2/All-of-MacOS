@@ -477,10 +477,10 @@ struct AOMMenuEditorView: View {
 
     private func previewLine(_ title: String, symbol: String, trailing: String?) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.subheadline).frame(width: 16)
-            Text(title).font(.callout).lineLimit(1)
+            Image(systemName: symbol).font(AOMFont.caption).frame(width: 16)
+            Text(title).font(AOMFont.callout).lineLimit(1)
             Spacer(minLength: 0)
-            if let trailing { Image(systemName: trailing).font(.caption2.weight(.semibold)).foregroundStyle(AOMColor.textTertiary) }
+            if let trailing { Image(systemName: trailing).font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textTertiary) }
         }
         .padding(.vertical, 3).padding(.horizontal, 4)
         .contentShape(Rectangle())
