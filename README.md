@@ -255,7 +255,7 @@ All of MacOS can expose a local stdio MCP server (`AllOfMacOS --mcp`) over an au
 - **Requirements**: macOS 14+, Xcode / Swift toolchain, `webp` (`brew install webp` for packaging).
 - **Runs on**: Apple silicon. Release builds are arm64 only; each release's notes list the architecture and minimum macOS read from every binary in it. Intel isn't tested.
 - **Development entry**: the Swift package (`Package.swift`; open it in Xcode to edit). It builds the app with the native menu bar module; `build-and-sign.sh` adds the XPC helper, the hardware helper, WebP and the extensions. The XcodeGen spec (`project.yml`) was retired in 7.36: it built neither the native module nor the extensions.
-- **CI**: `tests.yml` (the suite, run for test-only changes and on request), `release.yml` (suite and signed release for product changes), `ui-snapshots.yml` (`[snapshots]`), `perf-bench.yml` (`[perf]`), `code-health.yml` (`[health]`), `design-board.yml`, `live-checks.yml` (on request, real-Mac readers).
+- **CI**: `tests.yml` (the suite, run for test-only changes and on request), `release.yml` (suite and signed release for product changes), `ui-snapshots.yml` (`[snapshots]`), `code-health.yml` (`[health]`), `design-board.yml`, `live-checks.yml` (on request, real-Mac readers).
 - **App Identifier**: `com.kyw.allofmacos` · **XPC Helper**: `com.kyw.allofmacos.ScriptRunner`
 - **Build & Self-Sign**:
   ```bash

@@ -371,7 +371,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 mainWindow?.makeKeyAndOrderFront(nil)
             }
-            if let appState { AOMPageSwitchBench.runIfRequested(appState) }
             // 7.10: `--aom-menubar-selftest <folder>` (real launches only).
             if !PresetManager.isUIPreview { MainActor.assumeIsolated { MenuBarSelfTest.runIfRequested() } }
             // 7.9: `--aom-preview-menubar-sample` fills the Menu Bar page with

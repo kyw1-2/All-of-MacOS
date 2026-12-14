@@ -27,10 +27,6 @@ final class AOMNavigation: ObservableObject {
         }
     }
 
-    /// Pages the main window has built at least once (the page host adds
-    /// them); `AOMPageSwitchBench` reports whether a switch built its page.
-    var createdPages: Set<AOMMainTab> = []
-
     private var activities: [AOMMainTab: AOMPageActivity] = [:]
 
     /// The page's activity flag, created on the first request (the page host

@@ -91,12 +91,8 @@ struct AOMPageHost<Page: View>: View {
             order.append(tab)
             recent = order
             let next = Self.live(selecting: tab, after: visited, recent: order)
-            for page in visited where !next.contains(page) {
-                navigation.createdPages.remove(page)
-                memory.sizes[page] = nil
-            }
+            for page in visited where !next.contains(page) { memory.sizes[page] = nil }
             if next != visited { visited = next }
-            navigation.createdPages.insert(tab)
             memory.sizes[tab] = memory.live
             memory.resignHiddenFocus()
         }
