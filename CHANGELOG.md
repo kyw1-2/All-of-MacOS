@@ -1,3 +1,12 @@
+## [7.65.1] - 2026-12-15 — The 7.65 review's five problems
+
+- Displays: changing two displays within 15 seconds no longer keeps the first one's change without asking. One card asks for both ("Keep These Display Settings?"), and Revert or the countdown takes each back to where it was before its first change. A mode that can't be read back after a change still has its way back.
+- Capture History (⇧⌘6, the Capture menu, the action) opens the capture gallery in a window of its own. The main window keeps its page, and stays closed if it was closed. Pressed again while that window is in front, ⇧⌘6 closes it and returns to the app that was in front.
+- Extract from ZIP: Clear clears every pick, including the ones a search hides, and the count says how many a search hides. The search field stays enabled while the archive is read, so it keeps the cursor the window opens with, and ⌘F (Edit › Find…) puts the cursor there.
+- Presets: the committed preset store, the copy used when the preset file can't be read, now loads an action whose feature was removed (Start / Stop Meeting Recording, Mark Audio Glitch) as a notice naming it, as the preset file already did. Before, one such action failed the whole store. An import says how many actions became such notices.
+- Audio diagnostics stay for the developer (halving report #4): ⌥ turns App Audio Mixer… in the status menu's More into Save Audio Event Log. It writes the last 200 audio events and the counters to `Application Support/AllOfMacOS/Diagnostics/audio-events-<time>.json` (0600) and shows the file in Finder. Nothing new is recorded.
+- Lines: product 226,732 → 226,852 physical lines (SLOC 182,639 → 182,724), 840 files: +113 for the five fixes, +7 for the version. Tests unchanged at 19,721 lines.
+
 ## [7.65.0] - 2026-12-15 — One Compare window, one catalog, one design kit, 6,109 fewer lines
 
 - Compare: files, folders and PDFs compare in one window, chosen at the top; two PDFs chosen as files turn the same window to PDFs. Folder and PDF comparison use the tool window layout — the sources and the primary action in the bar, the verdict as the focal line (halving report §5 #10).

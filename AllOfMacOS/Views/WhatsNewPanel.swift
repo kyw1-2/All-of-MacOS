@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.65.1
+        Item(version: "7.65.1", symbol: "clock.arrow.circlepath", title: "Capture History in Its Own Window",
+             detail: "⇧⌘6 opens recent captures in a window of their own and leaves the main window as it was. Press it again to close it.",
+             module: .capture, note: "Changed"),
+        Item(version: "7.65.1", symbol: "display.2", title: "Two Displays Changed, Both Kept or Both Reverted",
+             detail: "Change two displays within 15 seconds and one card asks for both; Revert or the countdown takes both back.",
+             note: "Fixed"),
         // 7.65.0
         Item(version: "7.65.0", symbol: "rectangle.split.2x1", title: "One Compare Window",
              detail: "Files, folders and PDFs compare in one window with a switch at the top. Two PDFs chosen as files turn it to PDFs.",
