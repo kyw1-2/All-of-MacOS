@@ -743,11 +743,7 @@ struct FolderRulesChooseButton: View {
     }
 
     private func openPanel() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = !choosesApps
-        panel.canChooseFiles = choosesApps
-        panel.canCreateDirectories = !choosesApps
-        panel.allowsMultipleSelection = false
+        let panel = AOMFilePicker.open(files: choosesApps, folders: !choosesApps, multiple: false, createsFolders: !choosesApps)
         if choosesApps {
             panel.allowedContentTypes = [.application]
             panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)

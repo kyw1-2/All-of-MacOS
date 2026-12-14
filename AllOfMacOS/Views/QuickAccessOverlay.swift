@@ -502,9 +502,7 @@ final class QuickAccessOverlayController {
 
     private func saveAs() {
         let type: UTType = isVideo ? .mpeg4Movie : CaptureSettings.format.contentType
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [type]
-        panel.directoryURL = CaptureSettings.saveDirectory
+        let panel = AOMFilePicker.save(types: [type], directory: CaptureSettings.saveDirectory)
         panel.nameFieldStringValue = entry.fileURL?.lastPathComponent
             ?? "Screenshot-\(entry.id.uuidString.prefix(8)).\(isVideo ? "mp4" : CaptureSettings.format.fileExtension)"
         pauseAutoClose()

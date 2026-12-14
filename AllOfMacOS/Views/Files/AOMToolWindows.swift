@@ -83,11 +83,7 @@ enum AOMFileToolsLauncher {
     /// Files built their own.
     static func pick(_ message: String, contentTypes: [UTType], multiple: Bool = false,
                      files: Bool = true, folders: Bool = false) -> [URL]? {
-        let panel = NSOpenPanel()
-        panel.message = message
-        panel.allowsMultipleSelection = multiple
-        panel.canChooseDirectories = folders
-        panel.canChooseFiles = files
+        let panel = AOMFilePicker.open(files: files, folders: folders, multiple: multiple, message: message)
         if !contentTypes.isEmpty { panel.allowedContentTypes = contentTypes }
         AOMOverlayActivation.activateForOverlay()
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }

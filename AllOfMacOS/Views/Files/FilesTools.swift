@@ -32,34 +32,23 @@ final class FileToolsModel: ObservableObject {
     // MARK: - Panels
 
     private func pickFiles(types: [UTType], multiple: Bool, directories: Bool = false, message: String?) -> [URL]? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = types
-        panel.allowsMultipleSelection = multiple
-        panel.canChooseDirectories = directories
+        let panel = AOMFilePicker.open(folders: directories, multiple: multiple, types: types)
         if let message { panel.message = message }
         guard panel.runModal() == .OK else { return nil }
         return panel.urls
     }
 
     private func pickFolder(near source: URL, message: String) -> URL? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = source.deletingLastPathComponent()
-        panel.prompt = "Save Here"
-        panel.message = message
+        let panel = AOMFilePicker.open(files: false, folders: true, directory: source.deletingLastPathComponent(), createsFolders: true,
+                                       message: message, prompt: "Save Here")
         guard panel.runModal() == .OK else { return nil }
         return panel.url
     }
 
     /// A save panel next to the source, never offering to overwrite it.
     private func saveURL(for source: URL, suffix: String, type: UTType = .pdf) -> URL? {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [type]
-        panel.directoryURL = source.deletingLastPathComponent()
-        panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + " (\(suffix))." + (type.preferredFilenameExtension ?? "pdf")
-        panel.canCreateDirectories = true
+        let panel = AOMFilePicker.save(name: source.deletingPathExtension().lastPathComponent + " (\(suffix))." + (type.preferredFilenameExtension ?? "pdf"),
+                                       types: [type], directory: source.deletingLastPathComponent(), createsFolders: true)
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard url.standardizedFileURL != source.standardizedFileURL else {
             fail("Original Not Replaced", "Choose another name; the PDF tools never overwrite the original.")
@@ -158,9 +147,7 @@ final class FileToolsModel: ObservableObject {
     private func mergePDFs() {
         guard let urls = pickFiles(types: [UTType.pdf], multiple: true, message: "Choose two or more PDFs; they're merged in name order."),
               urls.count >= 2 else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType.pdf]
-        panel.nameFieldStringValue = "Merged.pdf"
+        let panel = AOMFilePicker.save(name: "Merged.pdf", types: [UTType.pdf])
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         run(.pdfMerge, {
             let skipped = try self.service.combinePDFs(urls: urls, to: destination)
@@ -306,10 +293,8 @@ final class FileToolsModel: ObservableObject {
         menu.addItem(header("\(sorted.count) image\(sorted.count == 1 ? "" : "s")"))
         for size in PDFTools.PageSize.allCases {
             menu.addItem(SystemToolMenuItem(title: size.title + "…") {
-                let panel = NSSavePanel()
-                panel.allowedContentTypes = [.pdf]
-                panel.directoryURL = sorted[0].deletingLastPathComponent()
-                panel.nameFieldStringValue = sorted.count == 1 ? sorted[0].deletingPathExtension().lastPathComponent + ".pdf" : "Images.pdf"
+                let panel = AOMFilePicker.save(name: sorted.count == 1 ? sorted[0].deletingPathExtension().lastPathComponent + ".pdf" : "Images.pdf",
+                                               types: [.pdf], directory: sorted[0].deletingLastPathComponent())
                 guard panel.runModal() == .OK, let output = panel.url else { return }
                 self.run(.imagesToPDF, {
                     let pages = try PDFTools.imagesToPDF(sorted, pageSize: size, to: output)
@@ -429,9 +414,7 @@ final class FileToolsModel: ObservableObject {
 
     private func convertVideo() {
         guard let url = pickFiles(types: [UTType.movie, UTType.mpeg4Movie], multiple: false, message: nil)?.first else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.mpeg4Movie]
-        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + "-converted.mp4"
+        let panel = AOMFilePicker.save(name: url.deletingPathExtension().lastPathComponent + "-converted.mp4", types: [.mpeg4Movie])
         guard panel.runModal() == .OK, let destination = panel.url,
               destination.standardizedFileURL != url.standardizedFileURL else { return }
         guard !running.contains(.convertVideo) else { return }
@@ -448,9 +431,7 @@ final class FileToolsModel: ObservableObject {
     private func makeQR() {
         guard let text = promptText("QR Code", "Text or link to encode:", placeholder: "https://…", action: "Make QR Code"), !text.isEmpty else { return }
         guard let image = service.generateQRCode(text: text) else { fail("QR Code Not Made", "The text is too long for a QR code."); return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType.png]
-        panel.nameFieldStringValue = "QR.png"
+        let panel = AOMFilePicker.save(name: "QR.png", types: [UTType.png])
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
               let png = bitmap.representation(using: .png, properties: [:]) else {

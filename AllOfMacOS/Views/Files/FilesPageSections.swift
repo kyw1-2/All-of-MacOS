@@ -297,11 +297,7 @@ struct FilesShelfSection: View {
 
     private func chooseFiles() {
         guard !PresetManager.isUIPreview else { return }
-        let open = NSOpenPanel()
-        open.canChooseFiles = true
-        open.canChooseDirectories = true
-        open.allowsMultipleSelection = true
-        open.prompt = "Add to Shelf"
+        let open = AOMFilePicker.open(files: true, folders: true, multiple: true, prompt: "Add to Shelf")
         let destination = shelf.activeID
         open.begin { response in
             guard response == .OK, !open.urls.isEmpty else { return }

@@ -160,10 +160,7 @@ struct InputSourcesRulesRows: View {
     }
 
     private func chooseApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.allowsMultipleSelection = false
+        let panel = AOMFilePicker.open(multiple: false, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
         guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
               let bundleID = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")

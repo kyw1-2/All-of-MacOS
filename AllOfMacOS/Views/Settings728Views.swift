@@ -30,9 +30,7 @@ struct WindowDimSettingsView: View {
                 }
             }
             Button("Never Dim For App…") {
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = [.application]
-                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                let panel = AOMFilePicker.open(types: [.application], directory: URL(fileURLWithPath: "/Applications"))
                 guard panel.runModal() == .OK, let id = panel.url.flatMap({ Bundle(url: $0)?.bundleIdentifier }), !excluded.contains(id) else { return }
                 excluded.append(id)
                 WindowDimmer.shared.excluded = excluded

@@ -178,9 +178,7 @@ struct TimeReportView: View {
     }
 
     private func export(_ segments: [TimeSegment]) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "AOM Time \(TimeTracker.dayKey(Date())).csv"
+        let panel = AOMFilePicker.save(name: "AOM Time \(TimeTracker.dayKey(Date())).csv", types: [.commaSeparatedText])
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? TimeReport.csv(segments, projects: tracker.projects).write(to: url, atomically: true, encoding: .utf8)
     }

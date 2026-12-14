@@ -348,10 +348,7 @@ final class FilesPaneModel: ObservableObject {
     }
 
     func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.directoryURL = folder
+        let panel = AOMFilePicker.open(files: false, folders: true, directory: folder)
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 

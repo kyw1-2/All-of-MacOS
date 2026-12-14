@@ -28,10 +28,7 @@ final class PinnedScreenshotController {
 
     /// CleanShot "Pin to the Screen…": choose image files to pin.
     func chooseAndPin() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp]
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Pin"
+        let panel = AOMFilePicker.open(multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp], prompt: "Pin")
         AOMOverlayActivation.activateForOverlay()
         panel.begin { [weak self] response in
             guard response == .OK else { return }
@@ -427,9 +424,7 @@ private final class PinnedWindow: NSPanel {
 
     private func saveAs() {
         let format = CaptureSettings.format
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [format.contentType]
-        panel.directoryURL = CaptureSettings.saveDirectory
+        let panel = AOMFilePicker.save(types: [format.contentType], directory: CaptureSettings.saveDirectory)
         panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent
             ?? CaptureNaming.defaultName(for: result)) + "." + format.fileExtension
         AOMOverlayActivation.activateForOverlay()

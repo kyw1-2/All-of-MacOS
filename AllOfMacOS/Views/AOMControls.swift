@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // AOM 6.0 buttons. The 5.x pages used the system's bordered push button
 // everywhere: a white bezel with a drop shadow, which reads as a dialog from
@@ -244,5 +245,40 @@ struct AOMHexColorWell: View {
                     supportsOpacity: supportsOpacity)
             .labelsHidden()
             .accessibilityLabel(title)
+    }
+}
+
+/// 7.64 (halving report V4): an open or save panel set up in one call.
+/// Only what a caller passes is set; the rest keeps AppKit's defaults. The
+/// caller runs the panel as before — modal, as a sheet or with `begin`.
+@MainActor
+enum AOMFilePicker {
+    static func open(files: Bool? = nil, folders: Bool? = nil, multiple: Bool? = nil, types: [UTType]? = nil,
+                     directory: URL? = nil, createsFolders: Bool? = nil, title: String? = nil,
+                     message: String? = nil, prompt: String? = nil) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        if let files { panel.canChooseFiles = files }
+        if let folders { panel.canChooseDirectories = folders }
+        if let multiple { panel.allowsMultipleSelection = multiple }
+        set(panel, types, directory, createsFolders, title, message, prompt)
+        return panel
+    }
+
+    static func save(name: String? = nil, types: [UTType]? = nil, directory: URL? = nil, createsFolders: Bool? = nil,
+                     title: String? = nil, message: String? = nil, prompt: String? = nil) -> NSSavePanel {
+        let panel = NSSavePanel()
+        if let name { panel.nameFieldStringValue = name }
+        set(panel, types, directory, createsFolders, title, message, prompt)
+        return panel
+    }
+
+    private static func set(_ panel: NSSavePanel, _ types: [UTType]?, _ directory: URL?, _ createsFolders: Bool?,
+                            _ title: String?, _ message: String?, _ prompt: String?) {
+        if let types { panel.allowedContentTypes = types }
+        if let directory { panel.directoryURL = directory }
+        if let createsFolders { panel.canCreateDirectories = createsFolders }
+        if let title { panel.title = title }
+        if let message { panel.message = message }
+        if let prompt { panel.prompt = prompt }
     }
 }

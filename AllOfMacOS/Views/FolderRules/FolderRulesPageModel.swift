@@ -333,12 +333,7 @@ final class FolderRulesPageModel: ObservableObject {
     }
 
     func chooseTestFile() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Test"
-        panel.directoryURL = selectedFolder?.url
+        let panel = AOMFilePicker.open(files: true, folders: true, multiple: false, directory: selectedFolder?.url, prompt: "Test")
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { self?.test(url) }
@@ -362,13 +357,8 @@ final class FolderRulesPageModel: ObservableObject {
     }
 
     func addFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Watch Folder"
-        panel.message = "Choose a folder for Folder Rules to watch."
+        let panel = AOMFilePicker.open(files: false, folders: true, multiple: false, createsFolders: true,
+                                       message: "Choose a folder for Folder Rules to watch.", prompt: "Watch Folder")
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { self?.addFolder(url) }

@@ -1169,12 +1169,8 @@ final class SystemToolsModel: ObservableObject {
     }
 
     private func largeFiles(minimum: Int64) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
-        panel.prompt = "Scan"
-        panel.message = "Choose a folder to scan. ~/Library and hidden items are skipped."
+        let panel = AOMFilePicker.open(files: false, folders: true, directory: FileManager.default.homeDirectoryForCurrentUser,
+                                       message: "Choose a folder to scan. ~/Library and hidden items are skipped.", prompt: "Scan")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         toast = "Scanning \(folder.lastPathComponent)…"
         scanInBackground({ CleanupTools.largeFiles(in: folder, minimumBytes: minimum) }) { items in
@@ -1457,10 +1453,7 @@ final class SystemToolsModel: ObservableObject {
     }
 
     func pickFolder(message: String) -> URL? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = message
+        let panel = AOMFilePicker.open(files: false, folders: true, message: message)
         guard panel.runModal() == .OK else { return nil }
         return panel.url
     }

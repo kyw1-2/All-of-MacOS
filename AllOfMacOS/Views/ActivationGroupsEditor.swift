@@ -259,10 +259,7 @@ private struct AppListEditor: View {
     }
 
     private func addApps() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"))
         guard panel.runModal() == .OK else { return }
         let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         bundleIDs = Array(NSOrderedSet(array: bundleIDs + added)) as? [String] ?? bundleIDs

@@ -208,9 +208,7 @@ enum ExtendedActions {
             Task { @MainActor in completion(DictationController.shared.finish()) }
         case .compressFiles:
             Task { @MainActor in
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = CompressionEngine.packageTypes
-                panel.allowsMultipleSelection = true
+                let panel = AOMFilePicker.open(multiple: true, types: CompressionEngine.packageTypes)
                 guard panel.runModal() == .OK, !isCancelled() else { completion(false); return }
                 let results = await ShareUpload.compressFiles(panel.urls)
                 completion(!results.isEmpty)

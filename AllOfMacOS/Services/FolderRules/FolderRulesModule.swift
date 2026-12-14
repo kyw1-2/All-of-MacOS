@@ -59,14 +59,9 @@ enum FolderRulesModule {
     static func installDiskImage() {
         // 7.3 (review): the menu, System Tools tile and page button ask the module switch too.
         guard AOMModuleSwitches.shared.allows(.folderRules) else { return }
-        let panel = NSOpenPanel()
-        panel.title = "Install Disk Image"
-        panel.message = "Choose a disk image. Its app is copied to Applications."
-        panel.prompt = "Install"
-        panel.allowedContentTypes = [.diskImage]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.directoryURL = FolderRulesLocations.downloads
+        let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.diskImage], directory: FolderRulesLocations.downloads,
+                                       title: "Install Disk Image", message: "Choose a disk image. Its app is copied to Applications.",
+                                       prompt: "Install")
         let trashBox = NSButton(checkboxWithTitle: "Move the disk image to the Trash after installing", target: nil, action: nil)
         trashBox.state = .on
         trashBox.setAccessibilityLabel("Move the disk image to the Trash after installing")

@@ -175,11 +175,8 @@ final class CaptureCoordinator {
     }
 
     func chooseQuickAccessFiles() {
-        let picker = NSOpenPanel()
-        picker.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .webP, .mpeg4Movie]
-        picker.allowsMultipleSelection = true
-        picker.canChooseDirectories = false
-        picker.prompt = "Add to Quick Access"
+        let picker = AOMFilePicker.open(folders: false, multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .mpeg4Movie],
+                                        prompt: "Add to Quick Access")
         picker.begin { [weak self] result in
             guard result == .OK else { return }
             Task { @MainActor [weak self] in

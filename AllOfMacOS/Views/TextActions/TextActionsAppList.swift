@@ -60,11 +60,7 @@ struct TextActionsAppList: View {
 
     private func chooseApps() {
         guard !PresetManager.isUIPreview else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Add"
+        let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"), prompt: "Add")
         guard panel.runModal() == .OK else { return }
         add(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
     }

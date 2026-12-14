@@ -840,11 +840,8 @@ private struct AppAudioMixerView: View {
     }
 
     private func addApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Add"
-        panel.message = "Choose an app to set up its volume, boost and output before it plays."
+        let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
+                                       message: "Choose an app to set up its volume, boost and output before it plays.", prompt: "Add")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         service.addCustomApp(url: url)
     }

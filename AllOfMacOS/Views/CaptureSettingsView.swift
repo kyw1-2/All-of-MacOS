@@ -704,12 +704,7 @@ struct CaptureSettingsView: View {
     }
 
     private func chooseDirectory() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = CaptureSettings.saveDirectory
-        panel.prompt = "Choose"
+        let panel = AOMFilePicker.open(files: false, folders: true, multiple: false, directory: CaptureSettings.saveDirectory, prompt: "Choose")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         CaptureSettings.saveDirectory = url
         saveDirectory = url.path

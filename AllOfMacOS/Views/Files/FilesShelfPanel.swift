@@ -440,13 +440,9 @@ final class FilesShelfPanelController: NSObject {
             return
         }
         guard !PresetManager.isUIPreview else { return }
-        let open = NSOpenPanel()
-        open.canChooseFiles = false
-        open.canChooseDirectories = true
-        open.canCreateDirectories = true
-        open.allowsMultipleSelection = false
-        open.prompt = move ? "Move" : "Copy"
-        open.message = move ? "Move \(Self.count(items.count)) to:" : "Copy \(Self.count(items.count)) to:"
+        let open = AOMFilePicker.open(files: false, folders: true, multiple: false, createsFolders: true,
+                                      message: move ? "Move \(Self.count(items.count)) to:" : "Copy \(Self.count(items.count)) to:",
+                                      prompt: move ? "Move" : "Copy")
         AOMOverlayActivation.activateForOverlay()
         open.begin { [weak self] response in
             guard response == .OK, let folder = open.url else { return }

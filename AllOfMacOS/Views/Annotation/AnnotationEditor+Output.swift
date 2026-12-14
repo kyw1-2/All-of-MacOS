@@ -63,12 +63,8 @@ extension AnnotationEditorView {
 
     /// "Add Screenshot From File…" (⌘I): pick an image, then a side.
     func addScreenshot() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.prompt = "Add Screenshot"
-        panel.message = "Choose an image, then where to place it."
+        let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image], message: "Choose an image, then where to place it.",
+                                       prompt: "Add Screenshot")
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                   let entry = AnnotationEditorController.entry(fromImageAt: url) else {
@@ -316,10 +312,8 @@ extension AnnotationEditorView {
             } catch { status = "Project save failed: \(error.localizedDescription)" }
         }
         if !saveAs, let projectURL { write(projectURL); return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [AnnotationProject.contentType]
-        panel.nameFieldStringValue = capture.displayName + ".aomannotation"
-        panel.message = "Editable projects include the original image under all annotations. Export a flattened image to share redactions."
+        let panel = AOMFilePicker.save(name: capture.displayName + ".aomannotation", types: [AnnotationProject.contentType],
+                                       message: "Editable projects include the original image under all annotations. Export a flattened image to share redactions.")
         panel.begin { response in
             if response == .OK, let url = panel.url { write(url) }
         }
@@ -331,8 +325,7 @@ extension AnnotationEditorView {
         // The write below is asynchronous, so a later edit must not be stamped as
         // saved just because the old snapshot finished encoding.
         let exportedState = AnnotationSavedState(document)
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [format.contentType]
+        let panel = AOMFilePicker.save(types: [format.contentType])
         panel.nameFieldStringValue = CaptureNaming.defaultName(
             for: CaptureResult(image: image, globalRect: .zero, scale: scale, kind: capture.kind,
                                windowTitle: capture.windowTitle, capturedAt: capture.capturedAt))

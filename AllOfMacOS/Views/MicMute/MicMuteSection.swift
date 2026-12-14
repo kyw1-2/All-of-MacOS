@@ -119,12 +119,8 @@ struct MicMuteSection: View {
     // MARK: Actions
 
     private func chooseApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Add"
-        panel.message = "Choose the apps you join calls with, such as Zoom or Microsoft Teams."
+        let panel = AOMFilePicker.open(multiple: true, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
+                                       message: "Choose the apps you join calls with, such as Zoom or Microsoft Teams.", prompt: "Add")
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { _ = mic.addAutoMuteApp(url: url) }
     }

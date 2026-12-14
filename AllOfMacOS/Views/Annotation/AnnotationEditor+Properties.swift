@@ -300,12 +300,8 @@ extension AnnotationEditorView {
     }
 
     func insertImageLayerFromFile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.prompt = "Insert"
-        panel.message = "Choose an image to add as a layer you can move, resize and rotate."
+        let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image],
+                                       message: "Choose an image to add as a layer you can move, resize and rotate.", prompt: "Insert")
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             guard let entry = AnnotationEditorController.entry(fromImageAt: url) else {

@@ -279,10 +279,7 @@ struct FilesPage: View {
                    help: "Right-click a .dmg in Finder, choose Open With, then All of MacOS. AOM mounts the image in the background, finds the app and copies it into Applications. Existing apps ask before replacement.") {
             AOMSettingRow("Install a Mac app", detail: "Use Open With in Finder or choose a disk image here") {
                 Button("Choose DMG…") {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [UTType(filenameExtension: "dmg") ?? .data]
-                    panel.canChooseDirectories = false
-                    panel.allowsMultipleSelection = false
+                    let panel = AOMFilePicker.open(folders: false, multiple: false, types: [UTType(filenameExtension: "dmg") ?? .data])
                     if panel.runModal() == .OK, let url = panel.url {
                         DMGQuickInstaller.open(url)
                     }
@@ -355,12 +352,9 @@ struct FilesPage: View {
     /// slot (so its ⌘⌥ number stays).
     private func relinkFavorite(at index: Int) {
         guard !FilesPageSamples.enabled, settings.favorites.indices.contains(index) else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Relink"
-        panel.message = "Choose where “\((settings.favorites[index] as NSString).lastPathComponent)” is now."
+        let panel = AOMFilePicker.open(files: false, folders: true, multiple: false,
+                                       message: "Choose where “\((settings.favorites[index] as NSString).lastPathComponent)” is now.",
+                                       prompt: "Relink")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let old = settings.favorites[index]
         guard !settings.favorites.contains(url.path) else { toast.show("That folder is already a favorite"); return }
@@ -427,13 +421,8 @@ struct FilesPage: View {
 
     private func addFavorite() {
         guard !PresetManager.isUIPreview else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.canCreateDirectories = true
-        panel.prompt = "Add"
-        panel.message = "Choose folders for the dialog panel's favorites."
+        let panel = AOMFilePicker.open(files: false, folders: true, multiple: true, createsFolders: true,
+                                       message: "Choose folders for the dialog panel's favorites.", prompt: "Add")
         let handler: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK else { return }
             MainActor.assumeIsolated { for url in panel.urls { settings.addFavorite(url) } }
@@ -491,11 +480,7 @@ struct FilesPage: View {
 
     private func addExcludedApp() {
         guard !PresetManager.isUIPreview else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Exclude"
+        let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"), prompt: "Exclude")
         let handler: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK else { return }
             MainActor.assumeIsolated {

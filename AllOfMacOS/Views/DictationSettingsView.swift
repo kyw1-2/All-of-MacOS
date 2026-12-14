@@ -35,9 +35,7 @@ struct DictationSettingsView: View {
                     }
                 }
                 Button("Set Style for App…") {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.applicationBundle]
-                    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                    let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
                     guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
                     if styles[id] == nil { styles[id] = "natural" }
                 }

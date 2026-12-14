@@ -244,12 +244,8 @@ extension QuickCommandPalette {
 
     private func chooseAIFolder() {
         guard !PresetManager.isUIPreview else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Allow"
-        panel.message = "Ask AI may read this folder (read-only) for the next question."
+        let panel = AOMFilePicker.open(files: false, folders: true, multiple: false,
+                                       message: "Ask AI may read this folder (read-only) for the next question.", prompt: "Allow")
         AOMOverlayActivation.activateForOverlay()
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }

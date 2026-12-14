@@ -184,8 +184,7 @@ final class RemoteFilesModel: ObservableObject {
         // 7.40.1: the server and folder are the ones on screen when Upload…
         // was clicked, not whichever is selected when the panel closes.
         guard let location else { return }
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
+        let panel = AOMFilePicker.open(multiple: true)
         guard panel.runModal() == .OK else { return }
         guard self.location == location else { error = Self.movedMessage; return }
         let urls = panel.urls.filter { !$0.hasDirectoryPath }
@@ -202,8 +201,7 @@ final class RemoteFilesModel: ObservableObject {
     /// server was selected when the save panel closed).
     func download(_ item: RemoteItem) {
         guard let pinned = pin(item) else { error = Self.movedMessage; return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = item.name
+        let panel = AOMFilePicker.save(name: item.name)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         work("Downloading…") {
             let client = try RemoteClients.make(pinned.location.connection)
@@ -443,9 +441,7 @@ struct RemoteFilesView: View {
                 Button("Upload…") { model.upload() }
                 Menu("Share") {
                     Button("Compress and Copy Link…") {
-                        let panel = NSOpenPanel()
-                        panel.allowedContentTypes = CompressionEngine.packageTypes
-                        panel.allowsMultipleSelection = true
+                        let panel = AOMFilePicker.open(multiple: true, types: CompressionEngine.packageTypes)
                         guard panel.runModal() == .OK else { return }
                         model.compressAndShare(panel.urls)
                     }

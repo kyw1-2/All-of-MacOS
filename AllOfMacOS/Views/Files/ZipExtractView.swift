@@ -72,12 +72,8 @@ final class ZipExtractModel: ObservableObject {
     }
 
     func chooseFolderAndExtract() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = archive.deletingLastPathComponent()
-        panel.prompt = "Extract Here"
+        let panel = AOMFilePicker.open(files: false, folders: true, directory: archive.deletingLastPathComponent(), createsFolders: true,
+                                       prompt: "Extract Here")
         panel.message = "Choose where the \(pickedEntries.count) file\(pickedEntries.count == 1 ? "" : "s") go. Files already there are kept; a taken name gets a number."
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         extract(into: folder)

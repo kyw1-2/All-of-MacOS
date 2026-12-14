@@ -1371,9 +1371,8 @@ extension AppState {
     /// Open panel for BTT files. Settings › Import BTT Preset should call this
     /// so `.bttpreset` files can be chosen; it accepts plain JSON too.
     func presentBTTPresetImportPanel() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = BTTPresetImport.openPanelContentTypes
-        panel.message = "Choose a BetterTouchTool preset (.bttpreset) or copied BTT trigger JSON"
+        let panel = AOMFilePicker.open(types: BTTPresetImport.openPanelContentTypes,
+                                       message: "Choose a BetterTouchTool preset (.bttpreset) or copied BTT trigger JSON")
         panel.begin { [weak self] response in
             if response == .OK, let url = panel.url { self?.reviewCompatiblePresetImport(from: url) }
         }

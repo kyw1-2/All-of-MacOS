@@ -259,10 +259,7 @@ struct HeadphoneEQCard: View {
     }
 
     private func importFile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose an AutoEQ ParametricEQ.txt file"
+        let panel = AOMFilePicker.open(multiple: false, types: [.plainText], message: "Choose an AutoEQ ParametricEQ.txt file")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let result = try AutoEQImport.importFile(at: url)

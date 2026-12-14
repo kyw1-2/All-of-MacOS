@@ -137,10 +137,7 @@ private struct BackupSetEditor: View {
             Text(path.wrappedValue.isEmpty ? "Not chosen" : (path.wrappedValue as NSString).abbreviatingWithTildeInPath)
                 .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
             Button("Choose…") {
-                let panel = NSOpenPanel()
-                panel.canChooseDirectories = true
-                panel.canChooseFiles = false
-                panel.canCreateDirectories = true
+                let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
                 if panel.runModal() == .OK, let url = panel.url { path.wrappedValue = url.path }
             }
         }

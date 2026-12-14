@@ -778,11 +778,7 @@ struct RecordingExportEditor: View {
     }
 
     private func chooseBackgroundImage() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = "Choose a picture to place behind the recording"
+        let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image], message: "Choose a picture to place behind the recording")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         AOMStudioBackgroundImages.invalidate(url.path)
         background.imagePath = url.path

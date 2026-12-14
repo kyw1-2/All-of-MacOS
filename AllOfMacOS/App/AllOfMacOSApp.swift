@@ -251,10 +251,7 @@ struct BackupSettingsView: View {
                                   symbol: "folder") {
                         HStack(spacing: AOMSpace.x2) {
                             Button("Choose…") {
-                                let panel = NSOpenPanel()
-                                panel.canChooseDirectories = true
-                                panel.canChooseFiles = false
-                                panel.canCreateDirectories = true
+                                let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
                                 if panel.runModal() == .OK, let url = panel.url {
                                     customPath = url.path
                                     UserDefaults.standard.set(url.path, forKey: "AOMBackupPath")

@@ -45,9 +45,7 @@ final class AnnotationEditorController {
     }
 
     func chooseProject() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [AnnotationProject.contentType]
-        panel.allowsMultipleSelection = false
+        let panel = AOMFilePicker.open(multiple: false, types: [AnnotationProject.contentType])
         panel.begin { response in
             if response == .OK, let url = panel.url { self.openProject(at: url) }
         }
@@ -64,10 +62,8 @@ final class AnnotationEditorController {
 
     /// CleanShot "Open…": an image (or an AOM annotation project) from disk.
     func chooseImageOrProject() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp, AnnotationProject.contentType]
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Open"
+        let panel = AOMFilePicker.open(multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp, AnnotationProject.contentType],
+                                       prompt: "Open")
         AOMOverlayActivation.activateForOverlay()
         panel.begin { [weak self] response in
             guard response == .OK else { return }

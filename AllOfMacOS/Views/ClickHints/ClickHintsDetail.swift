@@ -410,13 +410,10 @@ struct ClickHintsAppList: View {
     }
 
     private func chooseApps() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.prompt = "Add"
-        panel.message = noun == "Excluded" ? "Choose the apps where hints never appear." : "Choose the apps to ask for their accessibility tree."
+        let panel = AOMFilePicker.open(folders: false, multiple: true, types: [.application],
+                                       directory: URL(fileURLWithPath: "/Applications", isDirectory: true),
+                                       message: noun == "Excluded" ? "Choose the apps where hints never appear." : "Choose the apps to ask for their accessibility tree.",
+                                       prompt: "Add")
         guard panel.runModal() == .OK else { return }
         let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         if !ids.isEmpty { add(ids) }

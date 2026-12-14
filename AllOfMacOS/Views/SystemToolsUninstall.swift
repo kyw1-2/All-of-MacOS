@@ -29,11 +29,9 @@ extension SystemToolsModel {
         if let dropped {
             app = dropped
         } else {
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.applicationBundle]
-            panel.directoryURL = URL(fileURLWithPath: "/Applications")
-            panel.prompt = "Review"
-            panel.message = "Choose an app. You'll see it with its leftovers before anything moves to the Trash."
+            let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
+                                           message: "Choose an app. You'll see it with its leftovers before anything moves to the Trash.",
+                                           prompt: "Review")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             app = url
         }

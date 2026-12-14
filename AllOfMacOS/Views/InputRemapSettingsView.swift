@@ -93,9 +93,7 @@ struct ReverseWheelRow: View {
                           normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
                 .accessibilityLabel("Scroll exceptions")
             Button("Add App Exception…") {
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = [.applicationBundle]
-                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
                 guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
                       !exceptions.contains(id) else { return }
                 exceptions.append(id)
