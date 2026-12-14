@@ -5,7 +5,7 @@
 - Extract from ZIP: Clear clears every pick, including the ones a search hides, and the count says how many a search hides. The search field stays enabled while the archive is read, so it keeps the cursor the window opens with, and ⌘F (Edit › Find…) puts the cursor there.
 - Presets: the committed preset store, the copy used when the preset file can't be read, now loads an action whose feature was removed (Start / Stop Meeting Recording, Mark Audio Glitch) as a notice naming it, as the preset file already did. Before, one such action failed the whole store. An import says how many actions became such notices.
 - Audio diagnostics stay for the developer (halving report #4): ⌥ turns App Audio Mixer… in the status menu's More into Save Audio Event Log. It writes the last 200 audio events and the counters to `Application Support/AllOfMacOS/Diagnostics/audio-events-<time>.json` (0600) and shows the file in Finder. Nothing new is recorded.
-- Lines: product 226,732 → 226,852 physical lines (SLOC 182,639 → 182,724), 840 files: +113 for the five fixes, +7 for the version. Tests unchanged at 19,721 lines.
+- Lines: product 226,732 → 226,853 physical lines (SLOC 182,639 → 182,725), 840 files: +114 for the five fixes, +7 for the version. Tests unchanged at 19,721 lines.
 
 ## [7.65.0] - 2026-12-15 — One Compare window, one catalog, one design kit, 6,109 fewer lines
 
