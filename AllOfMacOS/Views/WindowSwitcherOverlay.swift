@@ -130,10 +130,10 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         }
         // Apps by recency first, so a short budget is spent where it matters.
         let order = Dictionary(recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let offScreenTitled = Set(candidates.lazy.filter { !$0.isOnScreen && !$0.title.isEmpty }.map(\.pid))
         for app in running.sorted(by: { (order[$0.pid] ?? Int.max) < (order[$1.pid] ?? Int.max) }) {
-            let offScreenTitled = candidates.contains { $0.pid == app.pid && !$0.isOnScreen && !$0.title.isEmpty }
             apps[app.pid] = SwitcherWindowReader.app(pid: app.pid, name: app.name, bundleID: app.bundleID,
-                                                     isHidden: app.hidden, readWindowMenu: offScreenTitled && !app.hidden,
+                                                     isHidden: app.hidden, readWindowMenu: offScreenTitled.contains(app.pid) && !app.hidden,
                                                      limit: limit)
         }
         return SwitcherWindowList.build(server: candidates, apps: apps, recentApps: recent)
@@ -146,7 +146,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         items = entries.prefix(60).map { entry in
             Item(id: entry.windowID, title: entry.title, appName: entry.appName, icon: icons[entry.pid] ?? nil,
                  axWindow: entry.axWindow, pid: entry.pid,
-                 thumbnail: SwitcherThumbnailCache.shared.image(for: entry.windowID),
+                 // 7.60 (line audit W16): no picture kept from before Screen Recording was turned off.
+                 thumbnail: screenRecordingAllowed ? SwitcherThumbnailCache.shared.image(for: entry.windowID) : nil,
                  state: entry.state, bundleID: entry.bundleID, windowMenuItem: entry.windowMenuItem)
         }
         selectedIndex = SwitcherFilter.initialSelection(count: visibleItems.count,
@@ -201,9 +202,9 @@ final class WindowSwitcherController: NSObject, ObservableObject {
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
             for id in wanted {
                 guard !Task.isCancelled, let window = byID[id] else { continue }
-                guard let image = try? await SwitcherThumbnailCache.capture(window) else { continue }
+                guard let image = try? await SwitcherThumbnailCache.capture(window), !Task.isCancelled else { continue }
                 SwitcherThumbnailCache.shared.store(image, for: id)
-                guard let self, !Task.isCancelled, let index = self.items.firstIndex(where: { $0.id == id }) else { continue }
+                guard let self, let index = self.items.firstIndex(where: { $0.id == id }) else { continue }
                 self.items[index].thumbnail = image
             }
         }
