@@ -171,6 +171,9 @@ final class PaletteAIChat: ObservableObject {
         // After the model: its didSet holds earlier turns back on a change of
         // provider, but a chat opened to continue it sends its own turns.
         historyStart = 0
+        // 7.60 (line audit W15): records chosen in the chat that was open go
+        // with that chat's next question, not this one's.
+        pendingScope = .none
     }
 
     func cancel() {
@@ -268,7 +271,17 @@ final class PaletteAIChat: ObservableObject {
         while let last = messages.last, last.role != .user { messages.removeLast() }
         // An agent remembers the turn it answered; it gets the question as new.
         if agent != nil { agentSession.stop(); sessions = [:] }
-        answer(scope: messages.last(where: { $0.role == .user })?.scope ?? .none, note: nil)
+        // 7.60 (line audit W20): a question asked before a switch to another
+        // provider goes to the new one as its words only; its attachments and
+        // records were allowed for where it went first.
+        let question = messages.count - 1
+        guard question < historyStart, !messages[question].attachments.isEmpty || messages[question].scope?.isEmpty == false else {
+            answer(scope: messages[question].scope ?? .none, note: nil); return
+        }
+        messages[question].attachments = []
+        messages[question].scope = nil
+        messages[question].scopeSummary = nil
+        answer(scope: .none, note: "Asked again without its attachments and records, which were for another provider")
     }
 
     /// The turns that may go with the question: from `historyStart` on.

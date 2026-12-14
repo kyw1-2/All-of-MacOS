@@ -265,8 +265,13 @@ final class AudioIncidentHistory: @unchecked Sendable {
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        records = (try? Self.decoder.decode([AudioHistoryRecord].self, from: data)) ?? []
+        if let data = try? Data(contentsOf: fileURL), let saved = try? Self.decoder.decode([AudioHistoryRecord].self, from: data) {
+            records = saved
+        } else if FileManager.default.fileExists(atPath: fileURL.path) {
+            // 7.60 (line audit W16): history that can't be read is set aside,
+            // not replaced by the next save.
+            try? FileManager.default.moveItem(at: fileURL, to: fileURL.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))"))
+        }
     }
 
     /// On the queue.

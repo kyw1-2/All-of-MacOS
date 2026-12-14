@@ -166,8 +166,10 @@ enum BackupPlanner {
     }
 
     /// 7.35 (P0-01): expiring old SafetyNet copies waits for a clean run.
+    /// 7.60 (line audit W21): a copy or move that failed makes a run unclean
+    /// too; the older copy may be the only good one left.
     static func mayPruneSafetyNet(after result: BackupResult) -> Bool {
-        !result.cancelled && result.verifyFailures.isEmpty && result.unreadable.isEmpty
+        !result.cancelled && !result.failed && result.unreadable.isEmpty
     }
 
     /// Room for the copy with 20 % to spare.
@@ -365,10 +367,9 @@ enum BackupEngine {
         try fm.copyItem(at: from, to: temporary)
         do {
             if (try? fm.destinationOfSymbolicLink(atPath: to.path)) != nil {
-                // A link can't be replaced in place; the copy is complete
-                // before the old link goes.
-                try fm.removeItem(at: to)
-                try fm.moveItem(at: temporary, to: to)
+                // 7.60 (line audit W21): rename(2) replaces the link itself in
+                // one step; removing it first lost it when the move failed.
+                guard rename(temporary.path, to.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             } else if (try? to.checkResourceIsReachable()) == true {
                 do {
                     // Atomic swap: if it fails, the old copy is still there.

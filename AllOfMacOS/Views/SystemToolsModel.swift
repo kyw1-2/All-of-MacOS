@@ -69,7 +69,11 @@ struct ProcessReview: Identifiable {
     /// Activity's CPU or Memory sort; nil for every other list.
     var sort: ProcessTools.Order?
     var rows: [Row]
-    struct Row: Identifiable, Hashable { let id: String; let pid: pid_t; let command: String; let detail: String }
+    struct Row: Identifiable, Hashable {
+        let id: String; let pid: pid_t; let command: String; let detail: String
+        /// When the listed process started, so Quit reaches that one only.
+        var started: UInt64? = nil
+    }
 }
 
 /// Everything the System Tools page does: runs a tool by id, keeps toggle
@@ -915,7 +919,8 @@ final class SystemToolsModel: ObservableObject {
             self.processTool = .awakeReasons
             self.processReview = ProcessReview(title: "Keeping the Mac Awake", rows: assertions.map {
                 .init(id: $0.id, pid: $0.pid, command: $0.process,
-                      detail: "\(PowerTools.assertionKind($0.type)) · \($0.name.isEmpty ? $0.type : $0.name) · PID \($0.pid)")
+                      detail: "\(PowerTools.assertionKind($0.type)) · \($0.name.isEmpty ? $0.type : $0.name) · PID \($0.pid)",
+                      started: PaletteProcesses.bsd($0.pid)?.started)
             })
         }
     }
@@ -929,7 +934,8 @@ final class SystemToolsModel: ObservableObject {
             guard !top.isEmpty else { self.fail(.activity, "No Processes", "ps returned no processes."); return }
             self.processTool = .activity
             self.processReview = ProcessReview(title: order == .cpu ? "Activity · CPU" : "Activity · Memory", sort: order, rows: top.map {
-                .init(id: "\($0.pid)", pid: $0.pid, command: $0.name, detail: ProcessTools.detail($0))
+                .init(id: "\($0.pid)", pid: $0.pid, command: $0.name, detail: ProcessTools.detail($0),
+                      started: PaletteProcesses.bsd($0.pid)?.started)
             })
         }
     }
@@ -1343,6 +1349,13 @@ final class SystemToolsModel: ObservableObject {
     func quitProcess(_ row: ProcessReview.Row) {
         let id = processTool
         guard confirm("Quit \(row.command)?", "Process \(row.pid) is asked to quit. Unsaved work may be lost. This can’t be undone.", button: "Quit") else { return }
+        // 7.60 (line audit W20): the process that was listed, not another
+        // that has taken its number since the list was made.
+        guard row.started == nil || PaletteProcesses.bsd(row.pid)?.started == row.started else {
+            processReview?.rows.removeAll { $0.pid == row.pid }
+            fail(id, "Not Quit", "\(row.command) has already quit; process \(row.pid) is another program now.")
+            return
+        }
         do {
             try NetworkTools.quit(pid: row.pid)
             processReview?.rows.removeAll { $0.pid == row.pid }

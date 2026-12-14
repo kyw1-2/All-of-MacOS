@@ -44,8 +44,16 @@ final class RemoteFilesModel: ObservableObject {
         var localFolder: URL
         var direction: FileSyncPlanner.Direction
         var policy: FileSyncPlanner.ConflictPolicy
-        /// The two-way baseline's key, as before 7.35.
-        var baselineKey: String { "\(connection.id.uuidString)|\(localFolder.path)|\(remoteFolder)" }
+        /// The two-way baseline's key. 7.60 (line audit W17): it names the
+        /// server too, so a connection edited to point at another server,
+        /// account or bucket starts without a baseline (its first sync copies
+        /// what one side lacks and deletes nothing) instead of reading files
+        /// the new server never had as deletions to repeat locally.
+        var baselineKey: String {
+            let c = connection
+            let server = Data("\(c.kind.rawValue)|\(c.address)|\(c.user)|\(c.bucket)|\(c.region)|\(c.port)|\(c.rootPath)".utf8)
+            return "\(c.id.uuidString)|\(localFolder.path)|\(remoteFolder)|\(server.sha256Hex.prefix(16))"
+        }
     }
 
     /// 7.40.1: a server, with the settings it had, and a folder on it.

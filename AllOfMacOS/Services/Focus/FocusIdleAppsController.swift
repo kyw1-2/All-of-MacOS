@@ -294,7 +294,10 @@ final class FocusIdleAppsController: ObservableObject {
             let now = self.clock()
             var context = self.context(now: now)
             context.waitingToQuit.remove(pid)
+            // 7.60 (line audit W16): the same launch of the same app, not
+            // whatever holds that process number after the measurement.
             guard let current = self.system.runningApps().first(where: { $0.pid == pid }),
+                  current.bundleID == decision.app.bundleID, current.launchDate == decision.app.launchDate,
                   FocusIdlePolicy.exclusion(for: current, rule: decision.rule, context: context,
                                             ignoresGlobalPause: manual) == nil else {
                 self.pendingQuits[pid] = nil

@@ -263,7 +263,7 @@ final class TimeTracker: ObservableObject {
     private func loadDay(_ day: String) {
         guard day != ledgerDay else { return }
         ledgerDay = day
-        ledger = TimeLedger(segments: Self.load(day: day))
+        ledger = TimeLedger(segments: Self.load(day: day, settingAsideUnreadable: true))
         today = ledger.kept
     }
 
@@ -288,10 +288,20 @@ final class TimeTracker: ObservableObject {
         if synchronously { Self.ioQueue.sync(execute: work) } else { Self.ioQueue.async(execute: work) }
     }
 
-    nonisolated static func load(day: String) -> [TimeSegment] {
+    nonisolated static func load(day: String, settingAsideUnreadable: Bool = false) -> [TimeSegment] {
         let url = directory.appendingPathComponent("\(day).json")
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([TimeSegment].self, from: data)) ?? []
+        if let data = try? Data(contentsOf: url),
+           let segments = try? JSONDecoder().decode([TimeSegment].self, from: data) { return segments }
+        // 7.60 (line audit W18): a record of today that exists but can't be
+        // read is set aside, not replaced by today's next save. The name still
+        // reads as that day's record, so pruning and Erase All reach it.
+        if settingAsideUnreadable, FileManager.default.fileExists(atPath: url.path) {
+            let aside = directory.appendingPathComponent("\(day).json.unreadable-\(Int(Date().timeIntervalSince1970)).json")
+            do { try FileManager.default.moveItem(at: url, to: aside) } catch {
+                GestureLog.shared.logFromAnyThread("Time tracking: could not set aside \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+            }
+        }
+        return []
     }
 
     /// The last `days` days, today included (today from memory).
