@@ -37,11 +37,11 @@
 
 ## 1. Workspace, Launcher (`⌥Space`), Menu Bar Panel & Quick Entry
 
-- **Workspace (`⌘1`) & App-Wide Appearance**: Shows active module health, permission attention banners, customizable Quick Actions, and favorite sidebar pinning. Supports System, Light, and Dark appearance across the main window and all floating panels, with configurable Translucent Window glass levels (`Subtle`, `Balanced`, `Clear`).
-- **Menu Bar Pocket Panel (`396 pt`)**:
+- **Workspace (`⌘1`) & App-Wide Appearance**: Opens on the launcher field and a status menu (Pause, All Tools, Insights), permission attention banners, three customizable Quick Actions in your order, recent work beside today's counts, and favorite sidebar pinning. Supports System, Light, and Dark appearance across the main window and all floating panels, with configurable Translucent Window glass levels (`Subtle`, `Balanced`, `Clear`).
+- **Menu Bar Pocket Panel (`360 pt`)**:
   - Immediate live search across AOM commands, hidden menu bar icons (`↩` reveals & opens its menu), and non-secret clipboard entries.
   - One-tap `Focus` and `Keep Awake 1 h` chips (switching cleanly to live session rows with timers/Stop controls when running).
-  - Embedded Sound strip (output device picker, Mute toggle, volume slider, App Audio switch), Battery Care row (Limit / Hold Here / Discharge / Top Up), 4 unified feature tiles (`Capture`, `Drag to Snap`, `Clipboard`, `Gesture HUD`) with sliding inline command menus, Recent Copies with destination-aware pasting (`⌥`-click copies), and 4 quick-action buttons.
+  - Embedded Sound strip (output device picker, Mute toggle, volume slider, App Audio switch), Battery Care row (Limit / Hold Here / Discharge / Top Up), tool rows with switches (`Clipboard`, `Drag to Snap`, `Gesture HUD`, Drop Shelf) whose choices slide in, Recent Copies with destination-aware pasting (`⌥`-click copies), and one row of quick-action keys.
 - **Command Launcher (`⌥Space` / `⌘K`) & Ask AI (`⇥`)**:
   - **Search & Utilities**: Launch apps, Spotlight file search (`in:`, `kind:`, `modified:`), saved searches, folder browsing, browser tabs (Safari, Chrome, Arc, Edge, Brave, Vivaldi), arithmetic/unit/hex/currency calculator (`12 * 11`, `20% of 150`, `10 km in mi`), Emoji & Symbol pickers (`:fire`, `arrow`, `won`), Dynamic Snippets, **Kill Apps / Kill Process**, App Uninstaller, Shortcut Conflict Finder, Calendar availability (**Copy Free Times**), and **13 Launcher Themes** with adjustable opacity and Frosted/Glass material.
   - **Ask AI (`⇥`)**: Streams responses from **Apple Intelligence**, **Anthropic**, **OpenAI**, **DeepSeek**, **Ollama**, **Local Proxy**, **Claude Code CLI**, **Codex CLI**, or **DeepSeek Harness**, with explicit opt-in context attachments (`@window`, `@screen`, `@clip`, `@wiki`, `@chats`, `@shell`, `@ssh`, `@files` / `@~/path`).
@@ -133,7 +133,7 @@
 ## 8. Menu Bar Management, Weather & Per-App Audio (`⌘6`)
 
 - **Menu Bar Manager (`⌘13`)**:
-  - **3-Lane Layout Editor**: Drag real status items between **Shown**, **Hidden**, and **Always Hidden** lanes rendered with your calmed menu bar tint (`MenuBarLaneColor`) and **Presets**; lock indicators mark macOS-pinned items (Clock, Control Center).
+  - **3-Lane Layout Editor**: Drag real status items between three short **Shown**, **Hidden**, and **Always Hidden** lanes rendered with your calmed menu bar tint (`MenuBarLaneColor`), or move them from the keyboard (`⌥←` / `⌥→` on the map), with **Presets**; lock indicators mark macOS-pinned items (Clock, Control Center).
   - **Secondary Bar Strip & Behavior**: Reveal hidden items in-place or inside a collapsible secondary **Bar** strip under the menu bar, trigger on empty-space click/hover/scroll or per-item hotkeys, customize icon names/symbols, adjust menu bar spacing, and edit AOM's own right-click menu & panel layout.
   - **Menu Bar Weather**: Open-Meteo weather in `°C` / `°F` with multi-city switching, 8-hour & 7-day forecast card, figure-space width stabilization, and optional **Inside AOM's icon** combined view.
 - **Per-App Audio (`⌘6`, macOS 14.2+)**:

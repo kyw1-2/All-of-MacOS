@@ -29,6 +29,22 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.67.0
+        Item(version: "7.67.0", symbol: "square.grid.2x2", title: "A Quieter Workspace",
+             detail: "Three quick actions of one width in your order, today's counts beside your recent work, and Pause in the status menu with All Tools and Insights. View › Show Tool Groups brings the tool grids back.",
+             note: "Changed"),
+        Item(version: "7.67.0", symbol: "magnifyingglass", title: "Launcher and Panel, Less in the Way",
+             detail: "The launcher's search scope is a menu at the end of the search line, so results start right under it. The menu bar panel shows one row of quick actions and its tools as switch rows.",
+             note: "Changed"),
+        Item(version: "7.67.0", symbol: "arrow.triangle.branch", title: "Steps as One List",
+             detail: "An automation's steps are one list: a step inside an If sits further in, with Then and Else in words, and the step inspector shows its path. The input is a filter menu beside the scope.",
+             module: .automation, note: "Changed"),
+        Item(version: "7.67.0", symbol: "folder.badge.gearshape", title: "Rules Read First",
+             detail: "A folder rule shows its If and Then lines with the files they match right under them. Run Selected… ends in a last look with the counts and any names that clash.",
+             module: .folderRules, note: "Safer"),
+        Item(version: "7.67.0", symbol: "menubar.rectangle", title: "Shorter Menu Bar Lanes",
+             detail: "Shown, Hidden and Always Hidden are short lanes that fit together, the selected icon's moves open under them, and ⌥← or ⌥→ on the map moves an icon one section.",
+             note: "Changed"),
         // 7.66.0
         Item(version: "7.66.0", symbol: "list.bullet.rectangle", title: "Clipboard Opens as a List",
              detail: "Each item shows its app's icon, its title and when you copied it, with the item beside the list. Gallery still shows cards, without the coloured header.",
