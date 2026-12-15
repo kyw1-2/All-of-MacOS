@@ -103,6 +103,10 @@ struct AudioControlSnapshot: Sendable {
 
     func device(uid: String) -> AudioOutputDevice? { devices.first { $0.uid == uid } }
 
+    func isDefaultOutput(_ device: AudioOutputDevice) -> Bool {
+        defaultOutputID == device.id && defaultOutputUID == device.uid
+    }
+
     /// An AirPlay device a direct session may attach to now.
     func isReadyAirPlay(_ device: AudioOutputDevice) -> Bool { !unreadyAirPlay.contains(device.id) }
 

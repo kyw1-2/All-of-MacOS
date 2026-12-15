@@ -116,6 +116,8 @@ enum AirPlayDirectPolicy {
         /// Release a direct session that has been idle too long, or a
         /// mute-only tap the user unmuted while the app is silent.
         case detach
+        /// No effect or distinct route remains; hand playback back to macOS.
+        case releaseNeutral
         /// The session's kind or device no longer matches its destination.
         case recreate
         /// Mute-only → direct on the same tap (unmuted while playing).
@@ -137,7 +139,8 @@ enum AirPlayDirectPolicy {
     /// `wantsDirect`: the destination is AirPlay and the direct path is on.
     /// `sameDevice`: a direct session still targets that device's UID and ID.
     static func decide(session: Kind?, wantsDirect: Bool, sameDevice: Bool, playing: Bool, muted: Bool,
-                       hasProcessObjects: Bool, idleSeconds: TimeInterval, receiverReady: Bool = true) -> Decision {
+                       hasProcessObjects: Bool, idleSeconds: TimeInterval, receiverReady: Bool = true,
+                       needsProcessing: Bool = true, neutralReleaseReady: Bool = false) -> Decision {
         if let session {
             switch session {
             case .queued:
@@ -147,11 +150,13 @@ enum AirPlayDirectPolicy {
                 // or being unmuted changes it.
                 guard wantsDirect else { return .recreate }
                 if muted { return .keep }
+                if !needsProcessing, neutralReleaseReady { return .releaseNeutral }
                 guard playing && hasProcessObjects else { return .detach }
                 return receiverReady ? .upgrade : .releaseAndWait
             case .direct:
                 guard wantsDirect, sameDevice else { return .recreate }
                 if muted { return .downgrade }
+                if !needsProcessing, neutralReleaseReady { return .releaseNeutral }
                 if playing { return .keep }
                 return idleSeconds >= idleDetachSeconds ? .detach : .keep
             }
@@ -159,7 +164,7 @@ enum AirPlayDirectPolicy {
         guard wantsDirect else { return .attach }
         guard hasProcessObjects else { return .wait }
         if muted { return .attachMuteOnly }
-        return playing ? .attach : .wait
+        return playing && needsProcessing ? .attach : .wait
     }
 
     /// 7.38 (HomePod report, phase 1): why a session's path changes, for the
@@ -180,11 +185,41 @@ enum AirPlayDirectPolicy {
         case .detach:
             if session == .muteOnly { return "unmuted while silent: the tap is released" }
             return String(format: "released after %.0f s without playing", max(0, idleSeconds))
+        case .releaseNeutral: return "no effects or distinct output: native playback handles this app"
         case .downgrade: return "muted: the stream is released, the tap kept"
         case .upgrade: return "unmuted while playing: the stream is built on the tap"
         case .releaseAndWait: return "unmuted while reconnecting: release the tap for native playback"
         case .attach, .attachMuteOnly, .wait, .keep: return nil
         }
+    }
+}
+
+/// A fader can pass through 100% without the user choosing to leave it there.
+/// Confirm the same neutral route in two observations and let the existing
+/// tap keep playing in between. Only the exact pending check can fire.
+struct AirPlayDirectNeutralRelease {
+    static let settle: TimeInterval = 1
+    struct Check: Equatable {
+        let ticket = UUID()
+        let route: AudioOutputTarget
+        let generation: UInt64
+        let since: TimeInterval
+    }
+    enum Decision: Equatable { case keep, recheck(Check), release }
+    private(set) var pending: Check?
+
+    mutating func cancel() { pending = nil }
+
+    mutating func observe(route: AudioOutputTarget?, generation: UInt64?, now: TimeInterval) -> Decision {
+        guard let route, let generation else { cancel(); return .keep }
+        if let pending, pending.route == route, pending.generation == generation {
+            guard now - pending.since >= Self.settle else { return .keep }
+            cancel()
+            return .release
+        }
+        let check = Check(route: route, generation: generation, since: now)
+        pending = check
+        return .recheck(check)
     }
 }
 

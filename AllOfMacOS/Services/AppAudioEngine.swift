@@ -39,6 +39,7 @@ final class AppAudioEngine {
         /// (`AirPlayDirectStream`): no transport, no shared-renderer source.
         var isDirect: Bool { stream != nil }
         var stream: AirPlayDirectStream?
+        var neutralRelease = AirPlayDirectNeutralRelease()
         /// 7.38 (HomePod report): the receiver as incidents name it (a hash
         /// of its UID; no name or UID kept).
         var receiverKey: String { stream?.receiverKey ?? AudioReceiverKey.make(uid: outputUID) }
@@ -537,6 +538,8 @@ final class AppAudioEngine {
         let devices = snapshot.devices
         // The direct path has no shared AirPlay sender: none is kept for it.
         let direct = AirPlayDirectStream.isEnabled()
+        let directMasterEQ = direct && Self.masterEQ().isEnabled
+        var directDeviceEQ: [String: Bool] = [:]
         defer {
             let requested = Self.airPlayProcessingEnabled && !direct
                 ? Set(apps.compactMap { snapshot.targetOutputUID(for: $0.bundleID) })
@@ -629,15 +632,28 @@ final class AppAudioEngine {
             let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
             let appPlaying = snapshot.playingOwners.contains(app.pid)
             if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
+            var directNeedsProcessing = false
+            if wantsDirect, let route {
+                let deviceEQ = directDeviceEQ[route.uid] ?? AudioDeviceEQ.hasEQ(uid: route.uid)
+                directDeviceEQ[route.uid] = deviceEQ
+                directNeedsProcessing = needsDirectProcessing(app.bundleID, device: route, in: snapshot,
+                                                              masterEQ: directMasterEQ, deviceEQ: deviceEQ)
+            }
             func directDecision() -> AirPlayDirectPolicy.Decision {
                 let session = sessions[app.pid]
                 let sameDevice = session.map { $0.outputUID == route?.uid && $0.stream?.deviceID == route?.id &&
                     $0.stream?.needsRebuild == false } ?? false
+                let neutralReady = session.map {
+                    let neutral = wantsDirect && (sameDevice || $0.muteOnly) && !directNeedsProcessing && !muted
+                    return readyForNativeBypass($0, route: neutral ? route : nil,
+                                         generation: snapshot.verifiedDeviceGeneration)
+                } ?? false
                 return AirPlayDirectPolicy.decide(
                     session: session.map { $0.isDirect ? .direct : ($0.muteOnly ? .muteOnly : .queued) }, wantsDirect: wantsDirect,
                     sameDevice: sameDevice, playing: appPlaying, muted: muted, hasProcessObjects: !ids.isEmpty,
                     idleSeconds: session.map { snapshot.takenAt - $0.lastPlayingAt } ?? 0,
-                    receiverReady: route.map(snapshot.isReadyAirPlay) == true)
+                    receiverReady: route.map(snapshot.isReadyAirPlay) == true,
+                    needsProcessing: directNeedsProcessing, neutralReleaseReady: neutralReady)
             }
             var decision = directDecision()
             if decision == .recreate {
@@ -645,7 +661,7 @@ final class AppAudioEngine {
                 stop(pid: app.pid)
                 decision = directDecision()
             }
-            if decision == .detach || decision == .releaseAndWait {
+            if decision == .detach || decision == .releaseAndWait || decision == .releaseNeutral {
                 notePathChange(decision, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 stop(pid: app.pid)
                 if decision == .releaseAndWait { pendingAirPlayPIDs.insert(app.pid) }
@@ -771,7 +787,8 @@ final class AppAudioEngine {
                 mixer.deviceGain = deviceGain
                 continue
             }
-            guard needsProcessing(app.bundleID, in: snapshot) else {
+            let needsSession = wantsDirect ? directNeedsProcessing : needsProcessing(app.bundleID, in: snapshot)
+            guard needsSession else {
                 errors.removeValue(forKey: app.pid)
                 retryAfter.removeValue(forKey: app.pid)
                 failedProcessIDs.removeValue(forKey: app.pid)
@@ -976,9 +993,12 @@ final class AppAudioEngine {
     /// balance, its own EQ): its tap stays while the app is silent, so a
     /// muted or quieter app never plays a first moment at its native level.
     private func needsAppSpecificProcessing(_ bundleID: String) -> Bool {
+        needsAppMix(bundleID) || UserDefaults.standard.string(forKey: AOMDefaultsKey.audioRoute(bundleID)) != nil
+    }
+
+    private func needsAppMix(_ bundleID: String) -> Bool {
         let d = UserDefaults.standard
         return Self.storedGain(bundleID: bundleID) != 1 || d.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) ||
-            d.string(forKey: AOMDefaultsKey.audioRoute(bundleID)) != nil ||
             d.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)) ||
             AppAudioPreferences.overdrive(bundleID: bundleID) > 1 ||
             AppAudioPreferences.balance(bundleID: bundleID) != 0 ||
@@ -992,6 +1012,38 @@ final class AppAudioEngine {
         appSpecific || masterEQ || deviceEQ
     }
 
+    private func needsDirectProcessing(_ bundleID: String, device: AudioOutputDevice, in snapshot: AudioControlSnapshot,
+                                       masterEQ: Bool, deviceEQ: Bool) -> Bool {
+        // The resolved route matters, not a saved-but-disconnected device or
+        // an explicit route that is already the system's output.
+        Self.directChainChanges(appSpecific: needsAppMix(bundleID) || !snapshot.isDefaultOutput(device),
+                                masterEQ: masterEQ, deviceEQ: deviceEQ)
+    }
+
+    private func readyForNativeBypass(_ session: Session, route: AudioOutputDevice?, generation: UInt64?) -> Bool {
+        let target = route.flatMap { AudioOutputTarget(id: $0.id, uid: $0.uid) }
+        func matchesCurrentOutput() -> Bool {
+            target?.isCurrent == true && generation == AudioOutputService.deviceCacheGeneration
+        }
+        // An explicit unmute of a tap that has no renderer should restore
+        // audio immediately if an unchanged native output can carry it.
+        if session.muteOnly { return matchesCurrentOutput() }
+        switch session.neutralRelease.observe(route: target, generation: generation, now: ProcessInfo.processInfo.systemUptime) {
+        case .keep:
+            return false
+        case .recheck(let check):
+            DispatchQueue.main.asyncAfter(deadline: .now() + AirPlayDirectNeutralRelease.settle) { [weak self, weak session] in
+                guard let self, let session, self.sessions[session.pid] === session, session.neutralRelease.pending == check else { return }
+                self.scheduleGather(announce: false)
+            }
+            return false
+        case .release:
+            // Never tear down an active route because the hardware changed
+            // again after the verified gather. The listener will resync.
+            return matchesCurrentOutput()
+        }
+    }
+
     private func needsProcessing(_ bundleID: String, in snapshot: AudioControlSnapshot) -> Bool {
         guard isEnabled else { return false }
         let target = snapshot.targetOutputUID(for: bundleID)
@@ -1003,9 +1055,8 @@ final class AppAudioEngine {
             // Only what the direct chain applies counts (the master boost
             // and Audio Unit run on the shared renderer, not here).
             if AirPlayDirectStream.isEnabled() {
-                return Self.directChainChanges(appSpecific: needsAppSpecificProcessing(bundleID),
-                                               masterEQ: Self.masterEQ().isEnabled,
-                                               deviceEQ: target.map { AudioDeviceEQ.hasEQ(uid: $0) } == true)
+                return needsDirectProcessing(bundleID, device: destination, in: snapshot,
+                                             masterEQ: Self.masterEQ().isEnabled, deviceEQ: AudioDeviceEQ.hasEQ(uid: destination.uid))
             }
             // The bridge: all apps on this route share the buffered clock,
             // including unity gain apps, so changing an effect never
@@ -1087,6 +1138,7 @@ final class AppAudioEngine {
             SharedOutputRenderer.shared.setMasterBoostPreset(masterPreset)
         }
         for session in sessions.values {
+            session.neutralRelease.cancel()
             let mixer = session.box.takeUnretainedValue()
             mixer.setEffects(
                 app: Self.appEQ(bundleID: session.bundleID, sampleRate: mixer.sampleRate),
