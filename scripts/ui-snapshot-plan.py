@@ -219,6 +219,8 @@ FIXTURES = {
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3, channelStrips=5),
         "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
+    "workspace-tools": page(1, "Workspace", SIZES[0], "workspace.status",
+        dict(state="running", overview=False), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
     "workspace-paused": page(1, "Workspace", SIZES[0], "workspace.status",
         dict(state="paused", overview=True), "--aom-preview-workspace-paused"),
     # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
@@ -313,10 +315,15 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
-    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
+    if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
                "capture-list", "selection-actions", "files-recent", "automation-filtered") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
+    if key == "workspace-tools":
+        grid = info.get("sections", {}).get("workspace.tools", {})
+        if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("appearance") != mode
+                or not full_marker(grid)):
+            raise ValueError(f"{prefix}: incomplete or clipped All Tools grid")
     if key == "audio-channels":
         strip = info.get("sections", {}).get("audio.lastChannel", {})
         if (strip.get("isLast") is not True or strip.get("total") != 5 or strip.get("appearance") != mode

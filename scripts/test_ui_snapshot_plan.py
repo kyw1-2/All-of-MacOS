@@ -241,6 +241,18 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, audio, "light")
 
+            key = "workspace-tools"
+            def tools(height=302, filtered=False, overview=False):
+                head = dict(state="running", overview=overview, appearance="light", size=[700, 38], visible=[700, 38])
+                grid = dict(count=12, filtered=filtered, appearance="light", size=[700, 302], visible=[700, height])
+                sample(key, "Workspace", [980, 652], sections={"workspace.status": head, "workspace.tools": grid})
+            tools()
+            PLAN.check_fixture(out, key, "light")
+            for changed in (dict(height=230), dict(filtered=True), dict(overview=True)):
+                tools(**changed)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
             key = "workspace-customize"
             def sheet(title="Workspace", height=22, recent=True):
                 marker = dict(size=[180, 22], visible=[180, height], appearance="light", toolGroups=False, recent=recent)
