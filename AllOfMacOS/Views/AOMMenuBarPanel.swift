@@ -363,6 +363,8 @@ struct AOMMenuBarPanel: View {
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
     /// 7.24: the recent copies strip.
     @ObservedObject private var clipboard = ClipboardStore.shared
+    // Re-evaluate the lock label and search results immediately when privacy changes.
+    @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
     @AppStorage(AOMMenuBarStatus.pinnedKey) private var statsPin = AOMMenuBarStatus.Pinned.none.rawValue
     @AppStorage(MenuBarWeather.combinedKey) private var weatherPinned = false
@@ -533,16 +535,17 @@ struct AOMMenuBarPanel: View {
     /// front, ⌥-click only copies. Secrets show as a lock.
     private var recentClips: [AOMMenuBarCraftPanel.ClipSlot] {
         guard !clipboard.paused, clipboard.settings.enabled else { return [] }
-        return clipboard.entries.prefix(3).map { entry in
-            let concealed = ClipboardSecretDisplay.conceals(entry)
+        let rows = AOMMenuBarPanelClips.rows(clipboard.entries, in: .recent) { ClipboardSecretDisplay.conceals($0) }
+        return rows.map { entry, clip in
+            let concealed = clip.concealed
             let ago = Self.ago(entry.lastCopiedAt)
             return .init(id: entry.id, title: concealed ? ClipboardSecretDisplay.rowLabel : entry.title.replacingOccurrences(of: "\n", with: " "),
                          detail: ago, symbol: Self.symbol(entry.kind), concealed: concealed,
                          onPaste: {
                              let copyOnly = NSEvent.modifierFlags.contains(.option)
-                             AOMMenuBarPanelClips.paste(entry.id, copyOnly: copyOnly, closingPanel: true)
+                             AOMMenuBarPanelClips.paste(clip, copyOnly: copyOnly, closingPanel: true)
                          },
-                         onCopy: { AOMMenuBarPanelClips.paste(entry.id, copyOnly: true) })
+                         onCopy: { AOMMenuBarPanelClips.paste(clip, copyOnly: true) })
         }
     }
 

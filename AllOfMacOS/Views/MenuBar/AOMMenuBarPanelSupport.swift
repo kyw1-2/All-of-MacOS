@@ -77,15 +77,31 @@ enum AOMMenuBarPanelSearch {
                 else { MenuBarNavigation.open(tab: .layout) }
             })))
         }
-        // 7.40.1: hidden secrets are left out before the four are taken.
-        for entry in ClipboardStore.shared.filtered(query: trimmed).lazy.filter({ !ClipboardSecretDisplay.conceals($0) }).prefix(4) {
-            let id = entry.id
-            scored.append((3, .init(id: "p." + id.uuidString, title: entry.title.replacingOccurrences(of: "\n", with: " "),
+        let copies = ClipboardStore.shared.filtered(query: trimmed)
+        for (entry, clip) in AOMMenuBarPanelClips.rows(copies, in: .search, conceals: { ClipboardSecretDisplay.conceals($0) }) {
+            scored.append((3, .init(id: clip.searchID, title: entry.title.replacingOccurrences(of: "\n", with: " "),
                                     subtitle: "Copied \(AOMMenuBarPanel.ago(entry.lastCopiedAt)) ago · pastes it",
                                     symbol: AOMMenuBarPanel.symbol(entry.kind),
-                                    run: { AOMMenuBarPanelClips.paste(id, copyOnly: false, closingPanel: true) })))
+                                    run: { AOMMenuBarPanelClips.paste(clip, copyOnly: false, closingPanel: true) })))
         }
         return scored.sorted { $0.0 < $1.0 }.prefix(limit).map(\.1)
+    }
+}
+
+/// An actionable row binds to the revision and privacy state the user saw.
+/// Keep neither the payload nor a plaintext title in closures / Return selection.
+struct AOMPanelClipTarget {
+    let intent: ClipboardLibraryIntent
+    let concealed: Bool
+
+    var searchID: String {
+        let expiry = intent.expires.map { String($0.timeIntervalSinceReferenceDate.bitPattern, radix: 16) } ?? "-"
+        return "p.\(intent.id).\(intent.version).\(expiry).\(intent.pastesOnce)"
+    }
+
+    func resolve(_ entry: ClipboardEntry?, now: Date = Date(), conceals: (ClipboardEntry) -> Bool) -> ClipboardEntry? {
+        guard let live = intent.resolve(entry, now: now), conceals(live) == concealed else { return nil }
+        return live
     }
 }
 
@@ -95,6 +111,21 @@ enum AOMMenuBarPanelSearch {
 /// inherit an asynchronous delivery.
 @MainActor
 enum AOMMenuBarPanelClips {
+    enum Surface { case recent, search }
+
+    static func rows(_ entries: [ClipboardEntry], in surface: Surface, now: Date = Date(),
+                     conceals: (ClipboardEntry) -> Bool) -> [(ClipboardEntry, AOMPanelClipTarget)] {
+        let limit = surface == .recent ? 3 : 4
+        var result: [(ClipboardEntry, AOMPanelClipTarget)] = []
+        for entry in entries where !entry.hasExpired(at: now) {
+            let hidden = conceals(entry)
+            guard surface == .recent || !hidden else { continue }
+            result.append((entry, AOMPanelClipTarget(intent: ClipboardLibraryIntent(entry), concealed: hidden)))
+            if result.count == limit { break }
+        }
+        return result
+    }
+
     static func mayOfferManualPaste(_ outcome: ClipboardPasteDelivery.Outcome,
                                     sameVersion: Bool) -> Bool {
         switch outcome {
@@ -103,28 +134,33 @@ enum AOMMenuBarPanelClips {
         }
     }
 
-    static func paste(_ id: UUID, copyOnly: Bool, closingPanel: Bool = false) {
+    static func paste(_ clip: AOMPanelClipTarget, copyOnly: Bool, closingPanel: Bool = false) {
         let panel = AOMStatusPanelController.shared
         let store = ClipboardStore.shared
         let foreground = NSWorkspace.shared.frontmostApplication
-        guard let entry = store.entries.first(where: { $0.id == id }),
+        let liveEntry = {
+            clip.resolve(store.entries.first(where: { $0.id == clip.intent.id })) { ClipboardSecretDisplay.conceals($0) }
+        }
+        guard liveEntry() != nil,
               let request = panel.beginClipboardRequest(closingPanel: closingPanel) else { return }
         let target = request.target
-        let requestStillCurrent = {
-            guard panel.isCurrentClipboardRequest(request.generation, closedForRequest: closingPanel),
-                  store.entries.first(where: { $0.id == id })?.contentVersion == entry.contentVersion else { return false }
-            if let foreground { return ClipboardStackPasteMonitor.isFrontmost(foreground) }
-            return NSWorkspace.shared.frontmostApplication == nil
+        let current = { () -> ClipboardEntry? in
+            guard panel.isCurrentClipboardRequest(request.generation, closedForRequest: closingPanel) else { return nil }
+            if let foreground {
+                guard ClipboardStackPasteMonitor.isFrontmost(foreground) else { return nil }
+            } else if NSWorkspace.shared.frontmostApplication != nil { return nil }
+            return liveEntry()
         }
+        let requestStillCurrent = { current() != nil }
         Task { @MainActor in
             guard requestStillCurrent() else { return }
             let canPaste = closingPanel && !copyOnly && store.settings.pasteDirectly && AXIsProcessTrusted()
                 && target.map { ClipboardStackPasteMonitor.isFrontmost($0) } == true
             let version: Int
             do {
-                version = try await store.writeAsync(entryIDs: [id],
+                version = try await clip.intent.writeVersion(to: store,
                     plainText: canPaste && store.settings.pastesPlainText(into: target?.bundleIdentifier),
-                    playSound: false, shouldCommit: requestStillCurrent)
+                    playSound: false, current: current)
             } catch is CancellationError {
                 return
             } catch {
