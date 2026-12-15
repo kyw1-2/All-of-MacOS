@@ -47,6 +47,31 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertNil(StatisticsView.uniqueOwner(of: name, among: []))
     }
 
+    func testAxisTicksStayInsideTheirOwnSampledBinsAndSeparateRepeatedHours() throws {
+        var local = utc
+        local.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let start = try XCTUnwrap(local.date(from: DateComponents(year: 2026, month: 11, day: 1)))
+        let now = start.addingTimeInterval(20 * 3_600)
+        let history = [GestureEvent(gesture: "Tap", timestamp: now, fired: true)]
+        let day = StatisticsView.activitySeries(events: history, period: .day, now: now, calendar: local)
+        let before = start.addingTimeInterval(3_600)
+        let after = start.addingTimeInterval(7_200)
+        XCTAssertEqual(day.repeatedHourSuffix(before, calendar: local), " GMT−7")
+        XCTAssertEqual(day.repeatedHourSuffix(after, calendar: local), " GMT−8")
+        XCTAssertEqual(day.repeatedHourSuffix(start, calendar: local), "")
+        for period in [StatisticsView.Period.day, .week] {
+            let series = StatisticsView.activitySeries(events: history, period: period, now: now, calendar: local)
+            let starts = series.axisDates(limit: 6)
+            let ticks = series.axisTicks(limit: 6, calendar: local)
+            XCTAssertEqual(starts.count, ticks.count)
+            for (start, tick) in zip(starts, ticks) {
+                let interval = try XCTUnwrap(local.dateInterval(of: series.unit, for: tick))
+                XCTAssertEqual(start, interval.start)
+                XCTAssertEqual(tick.timeIntervalSince(start), interval.duration / 2)
+            }
+        }
+    }
+
     func testAxisIncludesLatestDayForAnyNumberOfBars() {
         let now = Date(timeIntervalSince1970: 1_800_001_800)
         let events = [GestureEvent(gesture: "Key", timestamp: now, fired: true)]

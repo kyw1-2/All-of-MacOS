@@ -316,8 +316,37 @@ struct StatisticsView: View {
             return (0..<count).map { buckets[Int((Double($0) * stride).rounded())].start }
         }
 
+        /// BarMark uses calendar bins. Swift Charts' centered axis labels
+        /// sit *between successive ticks*, so a final tick with no successor
+        /// loses its label and sparse labels drift between bars. Put a real
+        /// tick at each sampled bin's midpoint instead, including short days.
+        func axisTicks(limit: Int, calendar: Calendar = .current) -> [Date] {
+            axisDates(limit: limit).map { date in
+                guard let bin = calendar.dateInterval(of: unit, for: date) else { return date }
+                return bin.start.addingTimeInterval(bin.duration / 2)
+            }
+        }
+
+        /// A fallback hour can have two identically named bars. Distinguish
+        /// their readouts and VoiceOver names without adding noise otherwise.
+        func repeatedHourSuffix(_ date: Date, calendar: Calendar = .current) -> String {
+            let zone = calendar.timeZone
+            guard unit == .hour, let first = buckets.first, let last = buckets.last,
+                  zone.secondsFromGMT(for: first.start) > zone.secondsFromGMT(for: last.start) else { return "" }
+            let offset = zone.secondsFromGMT(for: date)
+            let wall = date.addingTimeInterval(Double(offset))
+            guard buckets.contains(where: {
+                $0.start != date && $0.start.addingTimeInterval(Double(zone.secondsFromGMT(for: $0.start))) == wall
+            }) else { return "" }
+            let minute = abs(offset) / 60 % 60
+            let fraction = minute == 0 ? "" : String(format: ":%02d", minute)
+            return " GMT\(offset < 0 ? "−" : "+")\(abs(offset) / 3600)\(fraction)"
+        }
+
         func detailLabel(for date: Date) -> String {
-            if unit == .hour { return date.formatted(date: .abbreviated, time: .shortened) }
+            if unit == .hour {
+                return date.formatted(date: .abbreviated, time: .shortened) + repeatedHourSuffix(date)
+            }
             return label(for: date)
         }
 
@@ -644,7 +673,7 @@ struct StatisticsView: View {
         let tickStep = max(1, Int(ceil(Double(peak) / 3)))
         let top = max(1, (peak + tickStep - 1) / tickStep) * tickStep
         let ticks = Array(stride(from: 0, through: top, by: tickStep))
-        let dates = series.axisDates(limit: series.unit == .day ? 8 : 6)
+        let dates = series.axisTicks(limit: series.unit == .day ? 8 : 6)
         return Chart {
             ForEach(series.buckets) { bucket in
                 // 7.36: Activity's own series wears its line colour; a chosen
@@ -694,9 +723,13 @@ struct StatisticsView: View {
         }
         .chartXAxis {
             AxisMarks(values: dates) { value in
-                AxisValueLabel(centered: true) {
-                    if let date = value.as(Date.self) {
-                        Text(series.label(for: date)).font(AOMFont.caption.monospacedDigit())
+                let alignEdges = series.buckets.count > 10
+                let anchor: UnitPoint = !alignEdges ? .top
+                    : value.index == 0 ? .topLeading : value.index == dates.count - 1 ? .topTrailing : .top
+                AxisValueLabel(centered: false, anchor: anchor) {
+                    if let tick = value.as(Date.self),
+                       let bin = Calendar.current.dateInterval(of: series.unit, for: tick) {
+                        Text(series.label(for: bin.start)).font(AOMFont.caption.monospacedDigit())
                     }
                 }
             }
