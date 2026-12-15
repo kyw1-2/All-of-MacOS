@@ -26,6 +26,31 @@ final class ClipboardDigestIdentityTests: XCTestCase {
         }
     }
 
+    func testBatchKeepsFirstLiveRevisionAndLastMatchingDigestAfterReordering() {
+        let a = ClipboardEntry(title: "First", items: [])
+        var replacement = a
+        replacement.contentRevision = UUID()
+        let b = ClipboardEntry(title: "Second", items: [])
+        let other = ClipboardEntry(title: "Other", items: [])
+        let batch = [
+            (id: a.id, version: a.contentVersion, digest: "a1"),
+            (id: b.id, version: b.contentVersion, digest: "b"),
+            (id: a.id, version: a.contentVersion, digest: "a2"),
+            (id: a.id, version: replacement.contentVersion, digest: "new")
+        ]
+        let cases: [([ClipboardEntry], [UUID: String])] = [
+            ([other, b, a, replacement], [other.id: "unrelated", b.id: "b", a.id: "a2"]),
+            ([other, replacement, b, a], [other.id: "unrelated", b.id: "b", a.id: "new"]),
+            ([other, b], [other.id: "unrelated", b.id: "b"]),
+            ([], [other.id: "unrelated"])
+        ]
+        for (live, expected) in cases {
+            var cache = [other.id: "unrelated"]
+            ClipboardStore.mergeDigests(batch, live: live, into: &cache)
+            XCTAssertEqual(cache, expected)
+        }
+    }
+
     func testUndoRestoresOrderPinAndLazyPayloadThenDeduplicatesTheEditedVersion() async throws {
         let board = NSPasteboard(name: .init("AOMUndoIdentity.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
