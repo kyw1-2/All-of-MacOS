@@ -81,8 +81,11 @@ jobs:
           set -euo pipefail
           python3 -I scripts/ui-snapshot-plan.py | tee "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
           {
-            echo '### UI preview plan (count = app launches)'
+            echo '### UI preview plan (count = planned launches)'
             sed 's/^/- /' "$RUNNER_TEMP/plan"
+            if [ -n "$SNAPSHOT_COMPARE" ]; then
+              echo '- A simulated standard case adds 26 native comparison launches.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   snapshots:

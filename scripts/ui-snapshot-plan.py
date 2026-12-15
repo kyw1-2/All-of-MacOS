@@ -27,6 +27,7 @@ ACCESSIBILITY = {
     "combined": (True, True, True),
 }
 AX_KEYS = ("reduceTransparency", "increaseContrast", "reduceMotion")
+RUNNER_NATIVE = "runner-native"
 EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
           "folderrules-inspector", "files-inspector", "tool-archives", "tool-convert",
           "tool-compare", "tool-pdf-empty", "tool-cheat-empty", "tool-twofactor")
@@ -349,18 +350,22 @@ def main_capture(folder, prefix):
 
 
 def check_accessibility(info, case, mode):
-    requested = dict(zip(AX_KEYS, ACCESSIBILITY[case]))
     report = info.get("accessibility", {})
     source, system = report.get("source"), report.get("system", {})
     section = info.get("sections", {}).get("accessibility", {})
     if (report.get("requested") != case or source not in ("system", "app-fixture")
             or any(type(system.get(key)) is not bool for key in AX_KEYS) or section.get("appearance") != mode):
         raise ValueError(f"missing accessibility evidence: {report}, {section}")
+    effective = {key: section.get(key) for key in AX_KEYS}
+    if case == RUNNER_NATIVE:
+        if source != "system" or any(effective[key] is not system[key] for key in AX_KEYS):
+            raise ValueError(f"native comparison requires real runner flags, not a fixture: {report}, {section}")
+        return source, system, effective
+    requested = dict(zip(AX_KEYS, ACCESSIBILITY[case]))
     native_expected = (dict(requested, reduceTransparency=True)
                        if requested["increaseContrast"] and system["reduceTransparency"] else requested)
     native_matches = system == native_expected
     expected = native_expected if source == "system" else requested
-    effective = {key: section.get(key) for key in AX_KEYS}
     if (any(effective.get(key) is not value for key, value in expected.items())
             or native_matches != (source == "system")):
         raise ValueError(f"requested {requested}, received {effective}; {source} system={system}")
@@ -385,25 +390,45 @@ def check_design(folder, case):
     return count
 
 
+def comparison_case(standard_folder):
+    """If even one standard frame was simulated, compare fresh native frames."""
+    native = True
+    for mode in ("light", "dark"):
+        for tab in TABS:
+            info, _ = main_capture(standard_folder, f"tab{int(tab):02d}-{SIZES[0]}-{mode}")
+            exact_minimum(info)
+            source, _, _ = check_accessibility(info, "standard", mode)
+            native = native and source == "system"
+    return "standard" if native else RUNNER_NATIVE
+
+
 def compare_design(folder, baseline, candidate):
     if not all(re.fullmatch(r"[0-9a-fA-F]{40}", sha) for sha in (baseline, candidate)):
         raise ValueError("Comparison requires exact commit SHAs")
-    pairs = []
+    case = comparison_case(folder / "standard")
+    pairs, observed, baseline_receipts = [], None, 0
     for mode in ("light", "dark"):
         for tab in TABS:
             tag = f"tab{int(tab):02d}-{SIZES[0]}-{mode}"
             old, old_image = main_capture(folder / "baseline", tag)
-            new, new_image = main_capture(folder / "standard", tag)
+            new, new_image = main_capture(folder / case, tag)
             exact_minimum(old)
             exact_minimum(new)
             if any(old.get(key) != new.get(key) for key in ("title", "frame", "png", "backingScaleFactor")):
                 raise ValueError(f"{tag}: incomparable baseline/candidate")
-            source, _, _ = check_accessibility(new, "standard", mode)
-            if source != "system":
-                raise ValueError(f"{tag}: the baseline cannot be compared to an app-only accessibility fixture")
+            source, system, _ = check_accessibility(new, case, mode)
+            if source != "system" or (observed is not None and observed != system):
+                raise ValueError(f"{tag}: the runner's native flags changed during the comparison")
+            observed = system
+            if (old_receipt := old.get("accessibility")) is not None:
+                if old_receipt.get("source") != "system" or old_receipt.get("system") != system:
+                    raise ValueError(f"{tag}: baseline/candidate native accessibility flags differ")
+                baseline_receipts += 1
             pairs.append(dict(page=new["title"], tab=int(tab), appearance=mode, frame=new["frame"], png=new["png"],
-                              baseline="baseline/" + old_image, candidate="standard/" + new_image))
-    (folder / "comparison.json").write_text(json.dumps(dict(baseline=baseline, candidate=candidate, pairs=pairs), indent=2) + "\n")
+                              baseline="baseline/" + old_image, candidate=f"{case}/" + new_image))
+    comparison = dict(baseline=baseline, candidate=candidate, comparisonCase=case, candidateOS=observed,
+                      baselineOSReceipts=baseline_receipts, pairs=pairs)
+    (folder / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
     pictures = []
     for pair in pairs:
         heading = f"{pair['page']} · {pair['appearance'].title()}"
@@ -421,8 +446,10 @@ def compare_design(folder, baseline, candidate):
         "img{width:100%;height:auto}figure{margin:0}</style>"
         "<h1>AOM minimum window comparison</h1>"
         f"<p>980 × 652 pt · <code>{baseline[:12]}</code> → <code>{candidate[:12]}</code></p>"
+        f"<p>Same runner, native settings ({html.escape(case)}): {html.escape(str(observed))}."
+        f" Baseline OS receipts: {baseline_receipts}/{len(pairs)}.</p>"
         + "".join(pictures), encoding="utf-8")
-    print(f"{baseline} → {candidate}: {len(pairs)} matched before/after screenshots")
+    print(f"{baseline} → {candidate}: {len(pairs)} matched before/after screenshots, native OS={observed}")
 
 
 def plan(env, diff=changed_paths):
@@ -488,12 +515,14 @@ if __name__ == "__main__":
             check_fixture(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         elif len(sys.argv) == 4 and sys.argv[1] == "--check-design":
             check_design(Path(sys.argv[2]), sys.argv[3])
+        elif len(sys.argv) == 3 and sys.argv[1] == "--comparison-case":
+            print(comparison_case(Path(sys.argv[2])))
         elif len(sys.argv) == 5 and sys.argv[1] == "--compare-design":
             compare_design(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         elif len(sys.argv) == 1:
             for key, value in plan(os.environ).items():
                 print(f"{key}={value}")
         else:
-            sys.exit("Expected a plan, --fixture-args, --check-fixture, --check-design or --compare-design")
+            sys.exit("Expected a plan, --fixture-args, --check-fixture, --check-design, --comparison-case or --compare-design")
     except ValueError as error:
         sys.exit(str(error))
