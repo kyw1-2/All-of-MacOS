@@ -10,10 +10,12 @@ extension QuickCommandPalette {
     @ViewBuilder
     private func hiddenKeyButtons(_ selected: PaletteItem?) -> some View {
         // ⌘K inside the palette opens the Actions panel (Raycast).
-        Button("Actions") { toggleActions(selected) }
-            .keyboardShortcut("k", modifiers: .command)
-            .opacity(0)
-            .accessibilityHidden(true)
+        if inlineActionEditor == nil {
+            Button("Actions") { toggleActions(selected) }
+                .keyboardShortcut("k", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
         // 6.9/7.0: Raycast's Quick AI keys on Ask AI.
         if navigation.current == .ai {
             Button("Continue") { continueChat() }
@@ -308,8 +310,21 @@ extension QuickCommandPalette {
             && Self.supportsRootPreview(width: width, first: items.first?.section)
         let details = showsDetails(width: width, previewAvailable: preview)
         let inspector = Inspector.resolve(actions: !actions.isEmpty, details: details)
+        let listing = LauncherActionPanel.Listing(actions, query: actionQuery)
         return VStack(spacing: 0) {
+            // The original field (including its secure variant and AppKit
+            // marker) keeps its identity. Never show two competing editors
+            // or leave a hidden scope, AI or clear button interactive.
             searchField(count: items.count, width: width, previewAvailable: preview)
+                .opacity(showsActions ? 0 : 1)
+                .disabled(showsActions)
+                .allowsHitTesting(!showsActions)
+                .accessibilityHidden(showsActions)
+                .overlay {
+                    if inspector == .actions, let selected {
+                        actionHeading(selected, width: width, matches: listing.rows.count)
+                    }
+                }
             AOMDivider()
             if navigation.current == .ai {
                 if ai.messages.isEmpty {
@@ -337,18 +352,18 @@ extension QuickCommandPalette {
                 }
             }
             if !items.isEmpty || navigation.current == .ai {
-                workbench(items: items, selected: selected, inspector: inspector, width: width, actions: actions)
+                workbench(items: items, selected: selected, inspector: inspector, width: width, listing: listing)
             } else if header == nil {
                 emptyState
             }
-            actionBar(selected, actions: actions)
+            actionBar(selected, listing: listing, width: width)
         }
     }
 
     /// A single uninterrupted left column keeps its identity and scroll
     /// position as the inspector opens. Actions borrow the preview's place.
     private func workbench(items: [PaletteItem], selected: PaletteItem?, inspector: Inspector,
-                           width: CGFloat, actions: [PaletteAction]) -> some View {
+                           width: CGFloat, listing: LauncherActionPanel.Listing) -> some View {
         let side = inspector.width(in: width)
         return HStack(spacing: 0) {
             if side < width {
@@ -358,12 +373,13 @@ extension QuickCommandPalette {
                 } else {
                     resultList(items, selected: selected, companion: side > 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .disabled(inlineActionEditor != nil)
                 }
             }
             if side > 0 {
                 if side < width { Divider() }
                 if inspector == .actions, let selected {
-                    actionPanel(selected, actions: actions)
+                    actionPanel(selected, listing: listing)
                         .frame(width: side)
                 } else {
                     detailPane(selected)

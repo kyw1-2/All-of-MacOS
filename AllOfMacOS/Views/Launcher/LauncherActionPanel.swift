@@ -14,6 +14,28 @@ enum LauncherActionPanel {
         var id: Int { index }
     }
 
+    /// One rendering of the footer, the inspector and its field shares one
+    /// filter pass. It is never stored between renders. Execution re-checks
+    /// the stamped target against the current source, not this presentation.
+    struct Listing {
+        let actions: [QuickCommandPalette.PaletteAction]
+        let rows: [Row]
+
+        init(_ actions: [QuickCommandPalette.PaletteAction], query: String) {
+            self.actions = actions
+            rows = actions.isEmpty ? [] : LauncherActionPanel.rows(actions, query: query)
+        }
+
+        func contains(_ index: Int) -> Bool { rows.contains { $0.index == index } }
+    }
+
+    /// Compact panels replace the list but still need both a visible subject
+    /// and a field. Wider panels align that field exactly with its column.
+    static func fieldWidth(in width: CGFloat) -> CGFloat {
+        let column = QuickCommandPalette.Inspector.actions.width(in: width)
+        return column < width ? column : (width * 0.55).rounded()
+    }
+
     static func rows(_ actions: [QuickCommandPalette.PaletteAction], query: String) -> [Row] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
@@ -61,6 +83,14 @@ enum LauncherActionPanel {
         if index == 2, item.shiftReturnAction != nil { keys.append("⇧↩") }
         if action.panelGroup == .share && item.sendText?.isEmpty == false { keys.append("⌥↩") }
         return keys
+    }
+
+    enum Escape: Equatable { case finishEditor, clearFilter, returnToResults }
+
+    static func escape(editor: Editor?, query: String, composing: Bool) -> Escape? {
+        guard !composing else { return nil }
+        if editor != nil { return .finishEditor }
+        return query.isEmpty ? .returnToResults : .clearFilter
     }
 
     static func ownsRecorderShortcut(_ shortcut: KeyboardShortcut) -> Bool {
@@ -180,9 +210,13 @@ extension QuickCommandPalette {
     }
 
     func actionEscape() {
-        if inlineActionEditor != nil { finishInlineActionEditor(); return }
-        if !actionQuery.isEmpty { actionQuery = ""; return }
-        actionTarget = nil
+        let composing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
+        switch LauncherActionPanel.escape(editor: inlineActionEditor?.kind, query: actionQuery, composing: composing) {
+        case .finishEditor: finishInlineActionEditor()
+        case .clearFilter: actionQuery = ""; isActionSearchFocused = true
+        case .returnToResults: actionTarget = nil
+        case nil: break
+        }
     }
 
     func handleInlineHotkey(_ event: NSEvent) -> Bool {

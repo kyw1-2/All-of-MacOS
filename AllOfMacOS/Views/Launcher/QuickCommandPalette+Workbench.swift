@@ -65,6 +65,34 @@ extension QuickCommandPalette {
         }
     }
 
+    /// Only the actual ⌘↩ action can be shown here. Save its identity, not
+    /// its callback. A changed query, route, source generation or selection
+    /// invalidates an old click, even for rows with fixed IDs such as Latest Download.
+    struct QuickChoice: Equatable {
+        let source: PaletteResultsCache.Key
+        let id: String
+        let subject: String
+        let verb: String
+        let role: PaletteAction.QuickRole
+
+        init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?) {
+            guard let source, source.route.isEmpty, let item, !item.isDimmed,
+                  !item.primary.isDestructive, let action = item.secondaries.first,
+                  let role = action.quickRole, !action.isDestructive, action.effect == .close,
+                  action.inlineEditor == nil else { return nil }
+            self.source = source
+            id = item.id
+            subject = item.title
+            verb = action.title
+            self.role = role
+        }
+
+        func resolve(_ current: PaletteItem, source: PaletteResultsCache.Key?) -> PaletteAction? {
+            guard Self(current, source: source) == self else { return nil }
+            return current.secondaries.first
+        }
+    }
+
     func selection(in items: [PaletteItem]) -> PaletteItem? {
         // The common implicit selection is already the first result.
         guard let selectedID else { return items.first }

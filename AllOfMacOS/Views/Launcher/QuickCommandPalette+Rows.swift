@@ -64,8 +64,6 @@ extension QuickCommandPalette {
                 }
             }
                 .textFieldStyle(.plain).focusEffectDisabled()
-                .allowsHitTesting(!showsActions)
-                .accessibilityHidden(showsActions)
                 .foregroundStyle(AOMCraftColor.ink)
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? (compact ? AOMFont.command : PaletteMetrics.launcherQueryFont) : AOMFont.body)
@@ -85,17 +83,17 @@ extension QuickCommandPalette {
                 // buttons. Mouse clicks stay quiet; Tab makes focus visible.
                 .padding(.vertical, AOMSpace.x1)
                 .aomFocusRing(isFieldFocused && !showsActions, radius: AOMRadius.control)
-            if navigation.isRoot, searchScope == .all || searchScope == .files, recentFiles.isLoading {
+            if !showsActions, navigation.isRoot, searchScope == .all || searchScope == .files, recentFiles.isLoading {
                 // Spotlight is still answering (report 04 §5.5).
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Searching files")
             }
-            if navigation.current == .ai {
+            if !showsActions, navigation.current == .ai {
                 // Raycast's model dropdown at the end of the field.
                 AOMAIModelMenu(chat: ai)
-            } else if navigation.isRoot {
+            } else if !showsActions, navigation.isRoot {
                 rootSearchControls(compact: compact, previewAvailable: previewAvailable)
-            } else if isSearching {
+            } else if !showsActions, isSearching {
                 Text("\(count) result\(count == 1 ? "" : "s")")
                     .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             }
@@ -118,7 +116,7 @@ extension QuickCommandPalette {
             .help("Clear search (esc)")
         }
         if previewAvailable {
-            let showing = rootPreviewVisible && !showsActions
+            let showing = rootPreviewVisible
             Button {
                 rootPreviewVisible = !showing
                 actionTarget = nil
@@ -316,7 +314,7 @@ extension QuickCommandPalette {
         // selected in red.
         let subtitle = item.visibleSubtitle(for: query)
         return PaletteRowButton(selected: selected,
-                         tint: item.isDimmed ? AOMCraftColor.inkSecondary
+                         tint: item.isDimmed || showsActions ? AOMCraftColor.inkSecondary
                              : item.primary.isDestructive && navigation.current == .confirm ? AOMColor.danger : nil,
                          plain: item.section == .calculator) {
             if showsActions { actionTarget = nil; return }
@@ -352,7 +350,7 @@ extension QuickCommandPalette {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(item, subtitle: subtitle))
         .accessibilityValue(item.checked.map { $0 ? "ticked" : "not ticked" } ?? "")
-        .accessibilityHint(item.isDimmed ? item.disabledLabel : item.primary.title)
+        .accessibilityHint(showsActions ? "Close actions" : item.isDimmed ? item.disabledLabel : item.primary.title)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
@@ -413,7 +411,7 @@ extension QuickCommandPalette {
                     .frame(width: 18)
                     .accessibilityHidden(true)
             }
-            badge(item, selected: selected)
+            badge(item, selected: selected && !showsActions)
             layout {
                 Text(item.title)
                     .aomText(AOMFont.body.weight(selected ? .semibold : .regular), ink)
@@ -485,7 +483,7 @@ extension QuickCommandPalette {
 
     /// Exactly the action Return will perform, also while browsing the
     /// inspector. An invalidated inspector must not expose the row default.
-    func actionBar(_ item: PaletteItem?, actions: [PaletteAction]) -> some View {
+    func actionBar(_ item: PaletteItem?, listing: LauncherActionPanel.Listing, width: CGFloat) -> some View {
         if navigation.current == .ai, isSearching, !showsActions {
             return AOMLauncherFooterBar(
                 breadcrumbSymbol: "sparkles", breadcrumbPath: "Ask AI",
@@ -496,14 +494,15 @@ extension QuickCommandPalette {
         }
         if inlineActionEditor != nil {
             return AOMLauncherFooterBar(
-                breadcrumbSymbol: "list.bullet", breadcrumbPath: item?.title ?? "Actions",
-                primaryTitle: nil, offersActions: true, actionsOpen: true,
-                onPrimary: {}, onActionsPanel: { toggleActions(item) })
+                breadcrumbSymbol: "list.bullet", breadcrumbPath: item.map { sectionTitle($0.section) } ?? "Actions",
+                primaryTitle: nil, offersActions: true, actionsOpen: true, editing: true,
+                onPrimary: {}, onActionsPanel: { finishInlineActionEditor() })
         }
         let target = actionTarget
         let index = actionIndex
-        let isVisible = target == nil || LauncherActionPanel.rows(actions, query: actionQuery).contains { $0.index == index }
-        let action = isVisible ? Self.footerAction(for: item, presented: target, index: index, actions: actions) : nil
+        let source = resultsCache.key
+        let isVisible = target == nil || listing.contains(index)
+        let action = isVisible ? Self.footerAction(for: item, presented: target, index: index, actions: listing.actions) : nil
         let subject = action.flatMap { command in
             item.map { Self.footerSubject(verb: command.title, target: $0.title) }
         }
@@ -520,14 +519,30 @@ extension QuickCommandPalette {
             status: status,
             offersActions: target != nil || hasAdditionalActions(item),
             actionsOpen: target != nil,
+            quick: quickChoice(item, width: width),
             onPrimary: {
                 if let target {
                     chooseAction(at: index, target: target)
-                } else if let item, !showsActions {
-                    perform(item.primary, of: item)
+                } else if isPresented, !showsActions, let item, let current = selection(in: results),
+                          source == resultsCache.key, current.id == item.id, current.title == item.title,
+                          current.primary.title == item.primary.title,
+                          current.primary.isDestructive == item.primary.isDestructive,
+                          current.primary.effect == item.primary.effect {
+                    perform(current.primary, of: current)
                 }
             },
             onActionsPanel: { toggleActions(item) })
+    }
+
+    private func quickChoice(_ item: PaletteItem?, width: CGFloat) -> AOMLauncherFooterBar.QuickButton? {
+        guard width >= 600, navigation.isRoot, !showsActions,
+              let choice = QuickChoice(item, source: resultsCache.key) else { return nil }
+        return .init(choice: choice) {
+            guard isPresented, !showsActions, navigation.isRoot, !editingQuicklinks, !editingLinkRouter,
+                  NSApp.modalWindow == nil, let live = selection(in: results),
+                  let action = choice.resolve(live, source: resultsCache.key) else { return }
+            perform(action, of: live)
+        }
     }
 
     static func footerAction(for item: PaletteItem?, presented: ActionTarget?, index: Int,
@@ -551,40 +566,64 @@ extension QuickCommandPalette {
         return (action, object)
     }
 
-    /// Actions use the inspector slot without replacing the search query or
-    /// the selected result. Only the matching action list becomes flat.
-    func actionPanel(_ item: PaletteItem, actions: [PaletteAction]) -> some View {
-        let rows = LauncherActionPanel.rows(actions, query: actionQuery)
-        return VStack(alignment: .leading, spacing: 0) {
+    /// One heading names the exact target and lines the action field up
+    /// with its list. Nothing here mirrors the original (possibly secure)
+    /// query. The original selection, search text and scroll state survive.
+    func actionHeading(_ item: PaletteItem, width: CGFloat, matches: Int) -> some View {
+        let fieldWidth = LauncherActionPanel.fieldWidth(in: width)
+        return HStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                if inlineActionEditor != nil {
-                    Button { finishInlineActionEditor() } label: {
-                        Image(systemName: "chevron.left")
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back to actions")
-                    .help("Back to actions (Esc)")
+                if width >= 600 { badge(item, selected: false) }
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("Actions for").aomText(AOMFont.caption, AOMColor.textGuide)
+                    Text(item.title)
+                        .aomText(AOMFont.headline, AOMCraftColor.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
-                Text(item.title)
-                    .aomText(AOMFont.body.weight(.semibold), AOMCraftColor.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowDetail)
-            AOMDivider()
+            .padding(.horizontal, AOMSpace.x4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(item.title)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Divider()
+            Group {
+                if let editor = inlineActionEditor {
+                    Label(editor.kind == .hotkey ? "Keyboard Shortcut" : "Search Alias",
+                          systemImage: editor.kind == .hotkey ? "keyboard" : "textformat")
+                        .aomText(AOMFont.headline, AOMCraftColor.ink)
+                        .padding(.horizontal, AOMSpace.x3)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    actionFilter(matches: matches)
+                }
+            }
+            .frame(width: fieldWidth, alignment: .leading)
+            .frame(maxHeight: .infinity)
+            .background(AOMCraftColor.well)
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("launcher.action.header", [
+            "resultFocused": isFieldFocused, "filterFocused": isActionSearchFocused,
+            "aliasFocused": isAliasFieldFocused, "mode": inlineActionEditor?.kind.rawValue ?? "filter",
+            "matches": matches
+        ])
+#endif
+    }
+
+    func actionPanel(_ item: PaletteItem, listing: LauncherActionPanel.Listing) -> some View {
+        let rows = listing.rows
+        let actions = listing.actions
+        return VStack(alignment: .leading, spacing: 0) {
             if let editor = inlineActionEditor {
                 inlineActionForm(editor, item: item)
             } else {
-                actionFilter
-                AOMDivider()
                 if rows.isEmpty {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text("No matching actions").aomText(AOMFont.headline, AOMColor.text)
-                        Text("Try a different action name.").aomText(AOMFont.callout, AOMColor.textGuide)
+                        Button("Clear Filter") { actionQuery = ""; isActionSearchFocused = true }
+                            .buttonStyle(.link)
                     }
                     .padding(AOMSpace.x3)
                     Spacer(minLength: 0)
@@ -626,14 +665,14 @@ extension QuickCommandPalette {
     }
 #endif
 
-    private var actionFilter: some View {
+    private func actionFilter(matches: Int) -> some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(AOMColor.textGuide)
                 .accessibilityHidden(true)
-            TextField("Search actions…", text: $actionQuery)
+            TextField("", text: $actionQuery, prompt: Text("Search actions…").foregroundStyle(AOMColor.textGuide))
                 .textFieldStyle(.plain)
-                .font(AOMFont.callout)
+                .font(AOMFont.body)
                 .focused($isActionSearchFocused)
                 .accessibilityLabel("Search actions")
                 .padding(AOMSpace.x1)
@@ -641,9 +680,17 @@ extension QuickCommandPalette {
             if !actionQuery.isEmpty {
                 Button { actionQuery = ""; isActionSearchFocused = true } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textGuide)
+                        .frame(width: AOMSize.tokenHeight, height: AOMSize.tokenHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear action search")
+                .help("Clear action search (Esc)")
+            } else {
+                Text("\(matches)")
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    .fixedSize()
+                    .accessibilityLabel(matches == 1 ? "1 action" : "\(matches) actions")
             }
         }
         .padding(.horizontal, AOMSpace.x3)
@@ -681,9 +728,6 @@ extension QuickCommandPalette {
         let configured = editor.kind == .hotkey ? hotkeys.binding(for: item.id)?.display : aliasStore.aliases[item.id]
         return ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Text(editor.kind == .hotkey ? "Keyboard Shortcut" : "Search Alias")
-                    .aomText(AOMFont.headline, AOMColor.text)
-                    .accessibilityAddTraits(.isHeader)
                 Text(editor.kind == .hotkey ? "Works in every app. Press the keys, then Save."
                      : "Type this exact word in a launcher scope that contains this result.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
@@ -743,7 +787,8 @@ extension QuickCommandPalette {
         } label: {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
-                    .aomText(AOMFont.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
+                    .aomText(AOMFont.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText
+                             : isCurrent ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(action.title)
@@ -761,6 +806,7 @@ extension QuickCommandPalette {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .aomCalmHover(radius: AOMRadius.control)
         .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
     }
 }

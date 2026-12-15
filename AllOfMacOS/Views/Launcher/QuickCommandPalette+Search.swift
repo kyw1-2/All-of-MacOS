@@ -240,7 +240,7 @@ extension QuickCommandPalette {
             primary: PaletteAction(title: "Copy Answer", symbol: "doc.on.doc") {
                 close(); copyToClipboard(result.display, announce: result.display)
             },
-            secondaries: [PaletteAction(title: "Copy Equation", symbol: "equal") {
+            secondaries: [PaletteAction(title: "Copy Equation", symbol: "equal", quickRole: .copy) {
                 close(); copyToClipboard("\(question) = \(result.display)", announce: "\(question) = \(result.display)")
             }],
             placement: .pinned, accessory: kind)].map { item in
@@ -335,7 +335,7 @@ extension QuickCommandPalette {
                                 primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
                                     close(); NSWorkspace.shared.open(url)
                                 },
-                                secondaries: [PaletteAction(title: "Copy URL", symbol: "doc.on.doc") {
+                                secondaries: [PaletteAction(title: "Copy URL", symbol: "doc.on.doc", quickRole: .copy) {
                                     close(); copyToClipboard(url.absoluteString, announce: url.absoluteString)
                                 }],
                                 placement: .pinned, accessory: link.keyword)]
@@ -666,7 +666,7 @@ extension QuickCommandPalette {
                     close(); copyEntry(entry.id, plainText: false)
                 },
                 secondaries: entry.kind == .text || entry.kind == .link
-                    ? [PaletteAction(title: "Copy as Plain Text", symbol: "textformat") {
+                    ? [PaletteAction(title: "Copy as Plain Text", symbol: "textformat", quickRole: .copy) {
                         close(); copyEntry(entry.id, plainText: true)
                     }]
                     : [])
@@ -694,12 +694,12 @@ extension QuickCommandPalette {
                 subtitle: "\(Int(capture.pixelSize.width))×\(Int(capture.pixelSize.height)) · \(AOMRelativeTime.string(capture.capturedAt))",
                 icon: capture.kind == .videoRecording ? "film" : "photo", section: .captures,
                 primary: PaletteAction(title: "Edit") { close(); CaptureItemActions.edit(capture) },
-                secondaries: [PaletteAction(title: "Copy", symbol: "doc.on.doc") { close(); CaptureItemActions.copy(capture) }])
+                secondaries: [PaletteAction(title: "Copy", symbol: "doc.on.doc", quickRole: .copy) { close(); CaptureItemActions.copy(capture) }])
         }
     }
 
     func fileActions(_ file: PaletteFile) -> [PaletteAction] {
-        [PaletteAction(title: "Show in Finder", symbol: "folder") {
+        [PaletteAction(title: "Show in Finder", symbol: "folder", quickRole: .reveal) {
             close(); NSWorkspace.shared.activateFileViewerSelecting([file.url])
         },
          PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
@@ -844,7 +844,8 @@ extension QuickCommandPalette {
                 confirmForceQuit(PaletteAppControl.instances(of: app.url), name: app.name, path: PaletteAppControl.installedKey(app.url))
             }
         default:
-            return PaletteAction(title: command.title, symbol: command.symbol) { runAppCommand(command, app: app) }
+            return PaletteAction(title: command.title, symbol: command.symbol,
+                                 quickRole: command == .showInFinder ? .reveal : nil) { runAppCommand(command, app: app) }
         }
     }
 
@@ -923,7 +924,7 @@ extension QuickCommandPalette {
                                    close(); PaletteBookmarkOpener.open(bookmark)
                                },
                                secondaries: [
-                                   PaletteAction(title: "Copy URL", symbol: "doc.on.doc") {
+                                   PaletteAction(title: "Copy URL", symbol: "doc.on.doc", quickRole: .copy) {
                                        close(); copyToClipboard(bookmark.url.absoluteString, announce: bookmark.url.absoluteString)
                                    },
                                    PaletteAction(title: "Copy as Markdown", symbol: "text.badge.checkmark") {
