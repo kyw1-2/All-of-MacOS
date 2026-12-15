@@ -649,7 +649,8 @@ struct ModernGesturesWorkspace: View {
                     }
                 }
                 AOMInspectorSection("Options") {
-                    ActionConfigView(keyboardMonitor: appState.keyboardMonitor, trigger: trigger, action: action)
+                    ActionConfigView(keyboardMonitor: appState.keyboardMonitor, trigger: trigger, action: action,
+                                     runStep: stepCommand(trigger, action))
                         // Its fields are seeded from the step: a new step, new state.
                         .id(action.id)
                         .padding(.horizontal, -AOMSpace.x3)
@@ -1541,6 +1542,7 @@ struct ModernGesturesWorkspace: View {
             action: row.action, index: index + 1, depth: row.depth, isElse: row.isElse,
             isExpanded: !showsStepInspector && memory.expandedSteps.wrappedValue.contains(row.id),
             trigger: trigger, keyboardMonitor: appState.keyboardMonitor,
+            onRunStep: stepCommand(trigger, row.action),
             onToggleExpand: {
                 step { _, _ in
                     if showsStepInspector {
@@ -1665,6 +1667,29 @@ struct ModernGesturesWorkspace: View {
         if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"), selection.wrappedValue == nil,
            let first = appState.currentPreset.triggers.first { selection.wrappedValue = first.id }
 #endif
+    }
+
+    static func runnableStep(_ displayed: TriggerAction, for owner: Trigger, current: Trigger?) -> TriggerAction? {
+        guard let current, current == owner, current.canRunEditorSteps,
+              displayed.isEnabled, let step = ActionTree.rows(current.actions).first(where: { $0.id == displayed.id }),
+              step.action == displayed, ActionTree.problem([step.action]) == nil else { return nil }
+        return step.action
+    }
+
+    /// Both the expanded row and the step inspector use this command. Check
+    /// the preset, current selection, full action tree and rendered step again;
+    /// a passive preview remains ineligible for keyboard Run and Delete.
+    private func stepCommand(_ trigger: Trigger, _ step: TriggerAction) -> () -> Void {
+        let id = identity(trigger)
+        return {
+            guard !PresetManager.isUIPreview, pageActivity.isActive, runStates[id] != .running else { return }
+            guard let live = beginEditing(id),
+                  let action = Self.runnableStep(step, for: trigger, current: live) else {
+                toast.show("This step changed. Review it before running.")
+                return
+            }
+            ActionExecutor.executeActions([action], fromTrackpad: live.input.category == .trackpad, triggerID: live.id)
+        }
     }
 
     /// All Run entry points validate the current preset and the latest saved

@@ -29,6 +29,22 @@ final class AutomationPresentationTests: XCTestCase {
         XCTAssertEqual(cache.read(source, matches: everything, day: day), 0)
     }
 
+    func testInspectorAndExpandedStepRequireCurrentEnabledStepWithoutExecutingAnything() {
+        let action = TriggerAction(actionType: .showHUD)
+        var owner = Trigger(name: "Demo", input: input)
+        owner.actions = [action]
+        XCTAssertEqual(ModernGesturesWorkspace.runnableStep(action, for: owner, current: owner), action)
+        XCTAssertNil(ModernGesturesWorkspace.runnableStep(action, for: owner, current: nil))
+        var edited = owner
+        edited.actions[0].parameters.text = "Edit"
+        XCTAssertNil(ModernGesturesWorkspace.runnableStep(action, for: owner, current: edited))
+        edited.actions[0].isEnabled = false
+        XCTAssertNil(ModernGesturesWorkspace.runnableStep(edited.actions[0], for: edited, current: edited))
+        var other = Trigger(name: owner.name, input: input)
+        other.actions = [action]
+        XCTAssertNil(ModernGesturesWorkspace.runnableStep(action, for: owner, current: other))
+    }
+
     func testSameLengthAndLastTimestampDoNotReuseDifferentOwnersOrStaleData() {
         let tap = GestureEvent(gesture: input.displayName, timestamp: start, fired: true)
         let miss = GestureEvent(gesture: input.displayName, timestamp: start, fired: false)

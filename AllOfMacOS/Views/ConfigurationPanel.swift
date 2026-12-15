@@ -450,6 +450,7 @@ struct ActionConfigView: View {
     @ObservedObject var keyboardMonitor: KeyboardMonitor
     let trigger: Trigger
     let action: TriggerAction
+    let runStep: () -> Void
 
     @State private var text: String
     @State private var scriptContent: String
@@ -458,7 +459,8 @@ struct ActionConfigView: View {
     @State private var recordedShortcut: KeyboardShortcut?
     @State private var showsLabel: Bool
 
-    init(keyboardMonitor: KeyboardMonitor, trigger: Trigger, action: TriggerAction) {
+    init(keyboardMonitor: KeyboardMonitor, trigger: Trigger, action: TriggerAction, runStep: @escaping () -> Void) {
+        self.runStep = runStep
         self.keyboardMonitor = keyboardMonitor
         self.trigger = trigger
         self.action = action
@@ -486,7 +488,7 @@ struct ActionConfigView: View {
             safetyGroup
             sequenceGroup
             conditionsGroup
-            testButton
+            runButton
             Spacer(minLength: 0)
         }
     }
@@ -896,16 +898,16 @@ struct ActionConfigView: View {
         }
     }
 
-    // Test button: the step's one primary action.
-    @ViewBuilder
-    private var testButton: some View {
-        Button(action: {
-            ActionExecutor.executeActions([action], fromTrackpad: trigger.input.category == .trackpad, triggerID: trigger.id)
-        }) {
-            Label("Test Action", systemImage: "play.fill")
+    // This is not a dry run: name the scope and effect before invocation.
+    private var runButton: some View {
+        Button(action: runStep) {
+            Label("Run This Step", systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
         }
-        .aomPrimaryButton()
+        .buttonStyle(.bordered)
+        .disabled(!action.isEnabled || !trigger.canRunEditorSteps)
+        .help(action.isEnabled ? "Run this step and its enabled children now. Changes are real." : "Turn on the step to run it.")
+        .accessibilityHint("Applies real changes, including enabled child steps.")
         .padding(AOMSpace.x3)
         .overlay(alignment: .top) { AOMRowDivider(inset: 0, trailingInset: 0) }
     }
