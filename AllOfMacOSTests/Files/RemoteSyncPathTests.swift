@@ -249,6 +249,60 @@ final class RemoteSyncPathTests: XCTestCase {
         XCTAssertEqual(wireRows.items.map(\.name), ["Reports", "reports"])
     }
 
+    func testTwoWayHoldsUnknownDatesOnEitherSideAndKeepsTheReviewedBaseline() {
+        let known = FileSyncPlanner.Entry(size: 9, modified: Date(timeIntervalSince1970: 1_600_000_000))
+        let unknown = FileSyncPlanner.Entry(size: 9)
+        XCTAssertTrue(FileSyncPlanner.changed(unknown, since: known))
+        XCTAssertTrue(FileSyncPlanner.changed(known, since: unknown))
+        let before = FileSyncPlanner.Baseline(local: known, remote: known)
+        let old: [String: FileSyncPlanner.Baseline] = [
+            "local": before, "remote": before,
+            "priorLocal": .init(local: unknown, remote: known),
+            "priorRemote": .init(local: known, remote: unknown),
+            "both": before
+        ]
+        let local = ["local": unknown, "priorLocal": known, "both": known]
+        let remote = ["remote": unknown, "priorRemote": known, "both": unknown]
+        for policy in FileSyncPlanner.ConflictPolicy.allCases {
+            let plan = FileSyncPlanner.plan(local: local, remote: remote, baseline: old, direction: .twoWay, policy: policy)
+            XCTAssertEqual(Set(plan.held), Set(old.keys))
+            XCTAssertEqual(plan.unverifiedVersionCount, 5)
+            XCTAssertEqual(plan.unchanged, 0)
+            XCTAssertTrue(plan.operations.isEmpty)
+            XCTAssertEqual(FileSyncPlanner.nextBaseline(old: old, local: local, remote: remote,
+                                                         failed: Set(plan.held), complete: true), old)
+        }
+    }
+
+    func testTwoWayDoesNotInferAnOverwriteFromSizeOnlyOrDeleteAfterASubsecondEdit() {
+        let t = Date(timeIntervalSince1970: 1_600_000_000)
+        let known = FileSyncPlanner.Entry(size: 9, modified: t)
+        let edited = FileSyncPlanner.Entry(size: 9, modified: t.addingTimeInterval(0.25))
+        let unknown = FileSyncPlanner.Entry(size: 9)
+        let previous = FileSyncPlanner.Baseline(local: known, remote: known)
+        let plan = FileSyncPlanner.plan(
+            local: ["localEdit": edited, "changed": .init(size: 12, modified: t), "first": known],
+            remote: ["remoteEdit": edited, "changed": unknown, "first": unknown],
+            baseline: ["localEdit": previous, "remoteEdit": previous, "changed": previous],
+            direction: .twoWay, policy: .newer)
+        XCTAssertEqual(plan.held, ["changed", "first"])
+        XCTAssertEqual(plan.operations, [.upload("localEdit"), .download("remoteEdit")])
+        XCTAssertEqual(plan.deletions, 0)
+    }
+
+    func testUnknownDatesDoNotPreventNewCopiesOrAnExplicitOneWayMirror() {
+        let unknown = FileSyncPlanner.Entry(size: 9)
+        let local = ["local": unknown]
+        let remote = ["remote": unknown]
+        let fresh = FileSyncPlanner.plan(local: local, remote: remote, direction: .twoWay, policy: .newer)
+        XCTAssertEqual(fresh.operations, [.upload("local"), .download("remote")])
+        XCTAssertTrue(fresh.held.isEmpty)
+        let upload = FileSyncPlanner.plan(local: local, remote: remote, direction: .upload, policy: .newer)
+        XCTAssertEqual(upload.operations, [.upload("local"), .deleteRemote("remote")])
+        let download = FileSyncPlanner.plan(local: local, remote: remote, direction: .download, policy: .newer)
+        XCTAssertEqual(download.operations, [.deleteLocal("local"), .download("remote")])
+    }
+
     func testBaselineDoesNotRememberLocallyAliasedNamesAsSynced() {
         let entry = FileSyncPlanner.Entry(size: 1)
         let old = ["prior": FileSyncPlanner.Baseline(local: entry, remote: entry)]

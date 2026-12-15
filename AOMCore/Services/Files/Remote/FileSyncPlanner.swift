@@ -30,6 +30,10 @@ public enum FileSyncPlanner {
         public var modified: Date?
 
         public init(size: Int64, modified: Date? = nil) { self.size = size; self.modified = modified }
+
+        fileprivate var hasVersion: Bool {
+            size >= 0 && modified?.timeIntervalSinceReferenceDate.isFinite == true
+        }
     }
 
     /// What both sides looked like after the last sync, for two-way: tells a
@@ -52,9 +56,10 @@ public enum FileSyncPlanner {
         public var operations: [Operation] = []
         public var conflicts: [String] = []
         public var unchanged = 0
-        /// Paths left alone because their local names could alias or one
-        /// side wasn't read in full (missing there may only mean unlisted).
+        /// Paths left alone because of name aliases, incomplete reads, or
+        /// insufficient version metadata for an inferred two-way change.
         public var held: [String] = []
+        public var unverifiedVersionCount = 0
         /// Distinct valid wire spellings which could address the same item
         /// on the chosen local volume. Included in skippedUnsafeCount.
         public var nameAliasCount = 0
@@ -80,10 +85,10 @@ public enum FileSyncPlanner {
     }
 
     public static func changed(_ now: Entry, since then: Entry?) -> Bool {
-        guard let then else { return true }
-        guard now.size == then.size else { return true }
-        guard let a = now.modified, let b = then.modified else { return false }
-        return abs(a.timeIntervalSince(b)) > 1
+        // Compare one side with its own previous reading, not the other
+        // server's clock. Even a subsecond edit must block inferred deletion.
+        guard let then, now.hasVersion, then.hasVersion else { return true }
+        return now != then
     }
 
     /// 7.35 (P0-01): `localComplete` / `remoteComplete` say whether each side
@@ -142,6 +147,16 @@ public enum FileSyncPlanner {
                     if let l, same(l, r) { plan.unchanged += 1 } else { plan.operations.append(.download(path)) }
                 } else { plan.operations.append(.deleteLocal(path)) }
             case .twoWay:
+                // A new file on an otherwise empty side only needs copying.
+                // All other guesses can remove or overwrite data. Missing
+                // dates cannot demonstrate that a same-size file is unchanged.
+                if (base != nil || (l != nil && r != nil)),
+                   l?.hasVersion == false || r?.hasVersion == false ||
+                   base?.local.hasVersion == false || base?.remote.hasVersion == false {
+                    plan.held.append(path)
+                    plan.unverifiedVersionCount += 1
+                    continue
+                }
                 switch (l, r) {
                 case let (l?, r?):
                     if same(l, r) { plan.unchanged += 1; continue }
