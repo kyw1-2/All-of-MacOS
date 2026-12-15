@@ -64,6 +64,9 @@ enum FilesPageSamples {
     /// its whole width and the inspector stays folded.
     static var preselected: FilesLocationSelection? {
         guard enabled else { return nil }
+        if CommandLine.arguments.contains("--aom-preview-files-recent") {
+            return downloads.first.map { FilesLocationSelection.download($0.url) }
+        }
         if CommandLine.arguments.contains("--aom-preview-files-missing") {
             return favorites.last.map(FilesLocationSelection.favorite)
         }

@@ -375,19 +375,39 @@ struct FilesPage: View {
 
     // MARK: Favorites
 
-    /// 7.36: points a missing favorite at the folder's new place, in the same
-    /// slot (so its ⌘⌥ number stays).
-    private func relinkFavorite(at index: Int) {
-        guard !FilesPageSamples.enabled, settings.favorites.indices.contains(index) else { return }
+    /// The picker runs a nested event loop: a removed or reordered favorite
+    /// must never become a different Relink (or Undo) target.
+    static func relinked(_ paths: [String], at index: Int, from expected: String, to replacement: String) -> [String]? {
+        guard paths.indices.contains(index), paths[index].utf8.elementsEqual(expected.utf8),
+              !paths.contains(replacement) else { return nil }
+        var result = paths
+        result[index] = replacement
+        return result
+    }
+
+    private func relinkFavorite(at index: Int, path: String) {
+        guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive,
+              settings.favorites.indices.contains(index), settings.favorites[index] == path else { return }
         let panel = AOMFilePicker.open(files: false, folders: true, multiple: false,
-                                       message: "Choose where “\((settings.favorites[index] as NSString).lastPathComponent)” is now.",
+                                       message: "Choose where “\((path as NSString).lastPathComponent)” is now.",
                                        prompt: "Relink")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let old = settings.favorites[index]
-        guard !settings.favorites.contains(url.path) else { toast.show("That folder is already a favorite"); return }
-        settings.favorites[index] = url.path
-        toast.show("Relinked to \((url.path as NSString).abbreviatingWithTildeInPath)", action: {
-            if let current = settings.favorites.firstIndex(of: url.path) { settings.favorites[current] = old }
+        guard panel.runModal() == .OK, let url = panel.url, pageActivity.isActive else { return }
+        let next = FilesPath.key(url.path)
+        guard !settings.isFavorite(next) else { toast.show("That folder is already a favorite"); return }
+        guard let changed = Self.relinked(settings.favorites, at: index, from: path, to: next) else {
+            toast.show("Favorites changed. Choose the missing folder again.")
+            return
+        }
+        settings.favorites = changed
+        if selection == .favorite(path) { selection = .favorite(next) }
+        toast.show("Relinked to \(FilesPath.abbreviated(next))", action: {
+            guard !settings.isFavorite(path),
+                  let original = Self.relinked(settings.favorites, at: index, from: next, to: path) else {
+                toast.show("Favorites changed. The folder wasn’t replaced.")
+                return
+            }
+            settings.favorites = original
+            if selection == .favorite(next) { selection = .favorite(path) }
         })
     }
 
@@ -403,10 +423,15 @@ struct FilesPage: View {
                                  index: index, count: favorites.count,
                                  shortcut: settings.favoriteShortcuts && index < 9 ? "⌘⌥\(index + 1)" : nil,
                                  selected: selection == .favorite(path), select: { selection = .favorite(path) },
-                                 move: { if !FilesPageSamples.enabled { settings.moveFavorite(from: index, to: $0) } },
+                                 move: {
+                                     guard !FilesPageSamples.enabled, pageActivity.isActive,
+                                           settings.favorites.indices.contains(index),
+                                           settings.favorites[index] == path else { return }
+                                     settings.moveFavorite(from: index, to: $0)
+                                 },
                                  insert: { folders in insertFavorites(folders, at: index) },
                                  remove: { removeFavorite(path) },
-                                 relink: { relinkFavorite(at: index) })
+                                 relink: { relinkFavorite(at: index, path: path) })
             }
             HStack(spacing: AOMSpace.x2) {
                 Button("Add Folder…") { addFavorite() }
