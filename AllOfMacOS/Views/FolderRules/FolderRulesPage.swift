@@ -105,7 +105,8 @@ struct FolderRulesPage: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 if FolderRulesPageSamples.enabled {
-                    AOMPageHeader("3 Sample Rules", subtitle: "Sample data, so no files are watched", identity: false)
+                    AOMPageHeader("\(model.config.rules.count) Sample Rules",
+                                  subtitle: "Read-only examples. No folders are watched.", identity: false)
                 } else {
                     FolderRulesHeader(engine: engine)
                     FolderRulesNotices(model: model, engine: engine)
@@ -222,21 +223,32 @@ struct FolderRulesHeader: View {
         // 7.40.2: the module switch (Settings › Modules) stops the engine too.
         let moduleOn = modules.isOn(.folderRules)
         let on = engine.config.isEnabled && moduleOn
-        AOMPageHeader("Folder Rules", subtitle: engine.statusDetail,
-                      status: status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral),
+        let canRun = engine.isActive
+        let runHelp = runInstruction(moduleOn: moduleOn, available: canRun)
+        AOMPageHeader("Folder Rules", subtitle: moduleOn ? engine.statusDetail : "Folder watching is off",
+                      status: moduleOn ? (status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral))
+                                       : AOMStatus("Module Off", tone: .neutral),
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.",
                       active: on) {
             Button("Run All", systemImage: "play") { engine.runNow() }
-                .disabled(!engine.isActive)
-                .help("Checks the watched folders now")
+                .disabled(!canRun)
+                .help(runHelp)
+                .accessibilityHint(runHelp)
             Toggle("Folder Rules", isOn: Binding(get: { engine.config.isEnabled }, set: { engine.setMasterEnabled($0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .help(on ? "Turns Folder Rules off" : "Turns Folder Rules on")
+                .help(moduleOn ? (on ? "Turns Folder Rules off" : "Turns Folder Rules on") : runHelp)
                 .accessibilityLabel("Folder Rules")
                 .disabled(!moduleOn)
         }
         AOMModuleOffNotice(.folderRules)
+    }
+
+    private func runInstruction(moduleOn: Bool, available: Bool) -> String {
+        if !moduleOn || !engine.moduleOn { return "Enable Folder Rules in Settings › Modules first" }
+        if !engine.config.isEnabled { return "Turn on Folder Rules first" }
+        if !engine.gateIsOpen() { return "Resume AOM to run folder rules" }
+        return available ? "Check watched folders now" : "Turn on a complete rule first"
     }
 
     private var status: AOMStatus? {
@@ -498,6 +510,7 @@ struct FolderRulesListColumn: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .disabled(FolderRulesPageSamples.enabled)
+            .accessibilityLabel("Rule: " + name)
             .help(rule.isEnabled ? "Turn off " + name : "Review matching items before turning on " + name)
         }
         .padding(.leading, AOMSpace.x2)
@@ -572,13 +585,18 @@ struct FolderRulesDetail: View {
 /// allocate several full result arrays just to display the counts.
 struct FolderPreviewTally {
     let ready: Int
+    /// Display only: equivalent to preview.willRun.filter(picked).count
+    /// without materializing either array as a side effect of a redraw.
+    let pickedReady: Int
     let summary: String
 
-    init(_ preview: FolderRulePreview) {
-        var runnable = 0, waiting = 0, handled = 0, earlier = 0, review = 0, cloud = 0
+    init(_ preview: FolderRulePreview, picked: Set<String> = []) {
+        var runnable = 0, checked = 0, waiting = 0, handled = 0, earlier = 0, review = 0, cloud = 0
         for item in preview.items {
             switch item.state {
-            case .willRun: runnable += 1
+            case .willRun:
+                runnable += 1
+                if !picked.isEmpty && picked.contains(item.id) { checked += 1 }
             case .waiting: waiting += 1
             case .handled: handled += 1
             case .earlierRule: earlier += 1
@@ -588,6 +606,7 @@ struct FolderPreviewTally {
             }
         }
         ready = runnable
+        pickedReady = checked
         var parts: [String] = []
         if ready > 0 {
             parts.append("Would act on \(ready) of \(preview.scanned) \(preview.scanned == 1 ? "item" : "items")")
