@@ -1278,20 +1278,24 @@ struct SettingsHubView: View {
         .toolbar(removing: .sidebarToggle)
     }
 
+    private var searchContext: SettingsSearchNavigation.Context {
+        .init(query: query, scope: searchScope, generation: catalog?.generation)
+    }
+
     private var detailPane: some View {
         let results = (catalog ?? makeCatalog()).results(query: query, category: category, scope: searchScope)
-        let displayedQuery = query
+        let displayed = searchContext
         return VStack(spacing: 0) {
             if isSearching {
                 SettingsSearchStrip(results: results) { scope in
-                    guard displayedQuery == query, sheet == nil, searchScope != scope else { return }
+                    guard displayed == searchContext, sheet == nil, searchScope != scope else { return }
                     searchSelection = nil
                     searchScope = scope
                 }
             } else {
                 paneControls(results.sections)
             }
-            content(results)
+            content(results, from: displayed)
         }
             .aomButtonDefaults()
             // The Settings window is not under MainShell, so it sets the
@@ -1380,7 +1384,7 @@ struct SettingsHubView: View {
     }
 
     @ViewBuilder
-    private func content(_ results: SettingsSearch.Results) -> some View {
+    private func content(_ results: SettingsSearch.Results, from displayed: SettingsSearchNavigation.Context) -> some View {
         let sections = results.sections
         if !isSearching && category.isDashboard {
             // The panes bring their own 16 pt margins and column, like the rest.
@@ -1401,6 +1405,7 @@ struct SettingsHubView: View {
                 Text(results.total > 0 ? "Other panes have matching settings." : "Try a different search.")
             } actions: {
                 Button(results.total > 0 ? "Show All Results" : "Clear Filter") {
+                    guard displayed == searchContext, sheet == nil else { return }
                     searchSelection = nil
                     searchScope = nil
                 }
@@ -1412,16 +1417,15 @@ struct SettingsHubView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Menu("Try Another Search") {
                     ForEach(SettingsSearch.suggestions, id: \.self) { term in
-                        Button(term) { query = term }
+                        Button(term) { if displayed == searchContext, sheet == nil { query = term } }
                     }
                 }
                 .fixedSize()
-                Button("Clear Search") { query = "" }
+                Button("Clear Search") { if displayed == searchContext, sheet == nil { query = "" } }
                     .buttonStyle(.link)
             }
             .frame(maxHeight: .infinity)
         } else {
-            let displayedQuery = query
             let hits = isSearching ? sections.flatMap(\.items) : []
             let selected = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID)
             ScrollViewReader { proxy in
@@ -1431,7 +1435,7 @@ struct SettingsHubView: View {
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
                             groupView(SettingsSearchPath.title(section.category, group: section.items.first?.group),
-                                      rows: section.items, revealCategory: section.category, selectedID: selected?.id)
+                                      rows: section.items, from: displayed, selectedID: selected?.id)
                         } else {
                             ForEach(Array(groups(section.items).enumerated()), id: \.offset) { _, group in
                                 groupView(group.title, rows: group.rows)
@@ -1460,8 +1464,7 @@ struct SettingsHubView: View {
                     // The existing local bridge is scoped to this window,
                     // excludes sheets and lets marked text keep its keys.
                     PaletteNavigationKeys(handle: { event in
-                        guard displayedQuery == query, results.scope == searchScope else { return false }
-                        return navigateSearch(event, hits: hits, proxy: proxy)
+                        navigateSearch(event, hits: hits, from: displayed, proxy: proxy)
                     })
                 }
             }
@@ -1499,8 +1502,9 @@ struct SettingsHubView: View {
         }
     }
 
-    private func navigateSearch(_ event: NSEvent, hits: [SettingItem], proxy: ScrollViewProxy) -> Bool {
-        guard sheet == nil, isSearching,
+    private func navigateSearch(_ event: NSEvent, hits: [SettingItem],
+                                from displayed: SettingsSearchNavigation.Context, proxy: ScrollViewProxy) -> Bool {
+        guard displayed == searchContext, sheet == nil, isSearching,
               let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
               let action = SettingsSearchNavigation.action(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                                           isRepeat: event.isARepeat, composing: editor.hasMarkedText()),
@@ -1513,16 +1517,15 @@ struct SettingsHubView: View {
             proxy.scrollTo(next.id, anchor: .center)
         case .reveal:
             guard let row = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID) else { return false }
-            reveal(row, in: row.category)
+            reveal(row, from: displayed)
         }
         return true
     }
 
     /// D31: from a search result to its place — the category in the sidebar,
     /// the row scrolled into view and marked for a moment.
-    private func reveal(_ row: SettingItem, in rowCategory: SettingsCategory) {
-        guard isSearching, searchScope == nil || searchScope == rowCategory,
-              let target = SettingsSearchReveal.target(category: rowCategory, rowID: row.id, sheetOpen: sheet != nil) else { return }
+    private func reveal(_ row: SettingItem, from displayed: SettingsSearchNavigation.Context?) {
+        guard let target = displayed?.target(for: row, current: searchContext, sheetOpen: sheet != nil) else { return }
         revealTask?.cancel()
         revealedRowID = target.rowID
         revealFocusToken &+= 1
@@ -1555,13 +1558,14 @@ struct SettingsHubView: View {
 
     /// e.2: the title above the card in the Section style every main-window
     /// page uses, the rows inside with dividers inset to the title text.
-    private func groupView(_ title: String?, rows: [SettingItem], revealCategory: SettingsCategory? = nil,
+    private func groupView(_ title: String?, rows: [SettingItem], from displayed: SettingsSearchNavigation.Context? = nil,
                            selectedID: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+        let revealCategory = displayed == nil ? nil : rows.first?.category
+        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let title {
                 if let revealCategory, !revealCategory.isDashboard, let first = rows.first {
                     // One path is also the link; don't repeat the pane name at the other edge.
-                    Button { reveal(first, in: revealCategory) } label: {
+                    Button { reveal(first, from: displayed) } label: {
                         HStack(spacing: AOMSpace.x1) {
                             Text(title).aomText(AOMFont.section, AOMColor.text)
                             Image(systemName: "chevron.forward")
@@ -1585,7 +1589,7 @@ struct SettingsHubView: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     Group {
                         if let revealCategory, row.navigationOnly {
-                            Button { reveal(row, in: revealCategory) } label: {
+                            Button { reveal(row, from: displayed) } label: {
                                 row.content.contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1598,14 +1602,14 @@ struct SettingsHubView: View {
                             .accessibilityAddTraits(.aomSelected(row.id == selectedID))
                             .background { if row.id == selectedID { searchHighlight } }
                             .contextMenu {
-                                Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
+                                Button("Show in \(revealCategory.title)") { reveal(row, from: displayed) }
                                     .disabled(sheet != nil)
                             }
                         } else if let revealCategory {
                             // 7.19 (R08): every result has its own way to its place.
                             HStack(spacing: 0) {
                                 row.content
-                                Button { reveal(row, in: revealCategory) } label: {
+                                Button { reveal(row, from: displayed) } label: {
                                     Image(systemName: row.id == selectedID ? "return" : "chevron.forward")
                                         .foregroundStyle(row.id == selectedID ? AOMColor.text : AOMColor.textSecondary)
                                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
@@ -1620,7 +1624,7 @@ struct SettingsHubView: View {
                             }
                             .background { if row.id == selectedID { searchHighlight } }
                             .contextMenu {
-                                Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
+                                Button("Show in \(revealCategory.title)") { reveal(row, from: displayed) }
                                     .disabled(sheet != nil)
                             }
                         } else {

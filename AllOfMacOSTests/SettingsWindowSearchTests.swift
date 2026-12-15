@@ -56,6 +56,23 @@ final class SettingsWindowSearchTests: XCTestCase {
         XCTAssertEqual(window.rankingPasses, 2)
     }
 
+    func testDelayedMenuAndSectionRevealRequireTheRenderedQueryScopeAndCatalog() {
+        let control = row("launcherShortcut", .shortcuts, "Launcher shortcut")
+        let catalog = Window([control])
+        let fresh = Window([control])
+        let display = Navigation.Context(query: "런처", scope: .shortcuts, generation: catalog.generation)
+        XCTAssertEqual(display.target(for: control, current: display, sheetOpen: false)?.rowID, control.id)
+        XCTAssertNil(display.target(for: control, current: display, sheetOpen: true))
+        XCTAssertNil(display.target(for: row("size", .general, "Size"), current: display, sheetOpen: false))
+        for stale in [
+            Navigation.Context(query: "런처 크기", scope: .shortcuts, generation: catalog.generation),
+            Navigation.Context(query: "런처", scope: nil, generation: catalog.generation),
+            Navigation.Context(query: "런처", scope: .shortcuts, generation: fresh.generation)
+        ] {
+            XCTAssertNil(display.target(for: control, current: stale, sheetOpen: false))
+        }
+    }
+
     func testQueryClearAndCatalogReplacementCannotReuseOldOffsetsOrLabels() {
         let first = Window([row("one", .general, "Theme"), row("two", .input, "Layout", aliases: ["키보드"])])
         let second = Window([row("two", .input, "Changed"), row("one", .general, "색", aliases: ["키보드"])])

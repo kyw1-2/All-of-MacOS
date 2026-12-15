@@ -612,7 +612,7 @@ struct LauncherOptionsSettings: View {
         AOMSection("Launcher Hotkeys", detail: hotkeys.bindings.isEmpty ? nil : "\(hotkeys.bindings.count)") {
             if hotkeys.bindings.isEmpty {
                 HubRowShell(icon: "keyboard", tint: .indigo, title: "No hotkeys yet",
-                            subtitle: "In the launcher, select a command, app, quicklink, script or snippet and choose ⌘K › Set Hotkey….") { EmptyView() }
+                            subtitle: "In the launcher, select a command, app, quicklink, script or snippet and choose ⌘K › Set Hotkey…") { EmptyView() }
             } else {
                 ForEach(hotkeys.bindings.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { binding in
                     HubRowShell(icon: "keyboard", tint: .indigo, title: binding.title, subtitle: "Works from any app") {

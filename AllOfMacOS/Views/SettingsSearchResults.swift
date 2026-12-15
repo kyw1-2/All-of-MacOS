@@ -140,6 +140,7 @@ extension SettingsSearch {
             let counts: [SettingsCategory: Int]
         }
 
+        let generation = UUID()
         private let index: Index
         private var plan: Plan?
         /// Number of actual scans; independent of SwiftUI redraw frequency.
@@ -194,6 +195,20 @@ private extension SettingsCategory {
 /// A keyboard reveal only navigates to a setting. It must never run the
 /// selected row's action, flip a switch or send a command to another app.
 enum SettingsSearchNavigation {
+    /// The menu, section header, row and Return must all navigate within
+    /// the same visible results. Don't keep a closure or a catalog alive.
+    struct Context: Equatable {
+        let query: String
+        let scope: SettingsCategory?
+        let generation: UUID?
+
+        func target(for row: SettingItem, current: Self, sheetOpen: Bool) -> SettingsSearchReveal.Target? {
+            guard self == current, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  scope == nil || scope == row.category else { return nil }
+            return SettingsSearchReveal.target(category: row.category, rowID: row.id, sheetOpen: sheetOpen)
+        }
+    }
+
     struct Selection {
         let query: String
         let id: String
