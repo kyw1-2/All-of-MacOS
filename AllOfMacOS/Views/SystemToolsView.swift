@@ -178,22 +178,24 @@ struct SystemToolsView: View {
         }
         let pinned = visibleFavorites
         let shown = visibleGroups(excluding: pinned)
+        // The figures follow the toggles, or the favorites when every
+        // toggle is pinned there.
+        let togglesShown = shown.contains { $0.group == .toggles }
         if !pinned.isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                 AOMSectionTitle("Favorites", detail: displayScope(for: pinned))
                 grid(pinned)
             }
         }
+        if showsStrip && !togglesShown { figures }
         if shown.isEmpty && pinned.isEmpty {
             AOMInlineEmpty(symbol: "magnifyingglass", message: searching ? "No matching tools." : "No tools in this category.",
                            actionTitle: "Show All Tools") { query = ""; selectedGroup = nil }
-            if showsStrip { figures }
         } else {
             ForEach(shown, id: \.group) { entry in
                 section(entry)
                 if entry.group == .toggles && showsStrip { figures }
             }
-            if showsStrip && !shown.contains(where: { $0.group == .toggles }) { figures }
         }
     }
 
@@ -218,7 +220,7 @@ struct SystemToolsView: View {
     /// (the 7.36 instrument) opens under it on request.
     private var figures: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("This Mac") {
+            AOMSectionTitle("Status") {
                 Button(showsChart ? "Hide Chart" : "Show Chart") {
                     withAnimation(AOMMotion.standard) { showsChart.toggle() }
                 }
