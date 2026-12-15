@@ -107,8 +107,12 @@ final class RemoteFilesModel: ObservableObject {
         plan = nil
         planContext = nil
         planRoot = nil
+        previewSkipped = []
+        lastSyncSkipped = []
     }
     @Published private(set) var failures: [String] = []
+    @Published private(set) var previewSkipped: [String] = []
+    @Published private(set) var lastSyncSkipped: [String] = []
     @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
 
     private var localSnapshot: [String: FileSyncPlanner.Entry] = [:]
@@ -128,6 +132,8 @@ final class RemoteFilesModel: ObservableObject {
         plan = nil
         planContext = nil
         planRoot = nil
+        previewSkipped = []
+        lastSyncSkipped = []
         // 7.40.1: the old server's rows go at once (they stayed until the new
         // listing arrived, and a Delete… on one ran against the new server).
         items = []
@@ -277,21 +283,25 @@ final class RemoteFilesModel: ObservableObject {
         plan = nil
         planContext = nil
         planRoot = nil
+        previewSkipped = []
+        lastSyncSkipped = []
         let revision = syncRevision
         work("Comparing…") {
             let root = try RemoteSyncLocalRoot(context.localFolder)
             let local = await Task.detached { Self.scanLocal(root.folder) }.value
             let listing = try await RemoteClients.make(context.connection).listRecursively(context.remoteFolder)
             // 7.35 (P0-02): an answer for folders or options left since is dropped.
+            let comparable = await Task.detached { Self.comparable(local, listing, root: root) }.value
             guard self.syncRevision == revision, self.currentContext == context else { return }
             try root.checkSelection()
-            let remote = listing.items.mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
-            self.localSnapshot = local.entries
+            self.localSnapshot = comparable.local
+            self.previewSkipped = comparable.reasons
             self.failures = []
-            self.plan = FileSyncPlanner.plan(local: local.entries, remote: remote, baseline: self.baselines(context.baselineKey(for: root)),
+            self.plan = FileSyncPlanner.plan(local: comparable.local, remote: comparable.remote,
+                                             baseline: self.baselines(context.baselineKey(for: root)),
                                              direction: context.direction, policy: context.policy,
-                                             localComplete: local.complete, remoteComplete: listing.complete,
-                                             skippedUnsafeCount: listing.skippedUnsafeCount + local.skippedUnsafeCount)
+                                             localComplete: comparable.localComplete, remoteComplete: comparable.remoteComplete,
+                                             skippedUnsafeCount: comparable.unsafeCount)
             self.planContext = context
             self.planRoot = root
         }
@@ -309,6 +319,8 @@ final class RemoteFilesModel: ObservableObject {
             return
         }
         let reviewedLocal = localSnapshot
+        let reviewedSkipped = previewSkipped
+        lastSyncSkipped = []
         let revision = syncRevision
         // Never rerun a preview whose operations partially ran or whose root changed.
         self.plan = nil
@@ -320,6 +332,7 @@ final class RemoteFilesModel: ObservableObject {
             let client = try RemoteClients.make(context.connection)
             var failures: [String] = []
             var failed = Set<String>()
+            var pathRejections: [String: Int] = [:]
             for (index, operation) in plan.operations.enumerated() {
                 guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
                 do {
@@ -353,6 +366,9 @@ final class RemoteFilesModel: ObservableObject {
                     throw RemoteSyncLocalRoot.Failure.contextChanged
                 } catch is CancellationError {
                     throw CancellationError()
+                } catch let reason as RemoteSyncLocalRoot.Failure {
+                    pathRejections[reason.localizedDescription, default: 0] += 1
+                    failed.insert(operation.path)
                 } catch {
                     failures.append("\(operation.path): \(ConnectFailureReason.describe(error))")
                     failed.insert(operation.path)
@@ -360,38 +376,82 @@ final class RemoteFilesModel: ObservableObject {
                 self.progress = (index + 1, plan.operations.count)
             }
             self.failures = failures
+            self.lastSyncSkipped = reviewedSkipped + pathRejections.sorted(by: { $0.key < $1.key }).map {
+                "\($0.value) · \($0.key)"
+            }
             // The new baseline: what both sides hold now, for the paths that
             // synced (a failed one keeps its old entry, so the next preview
             // offers it again), and nothing new when a side was read in part.
             try root.checkSelection()
             let local = await Task.detached { Self.scanLocal(root.folder) }.value
             let listing = try await client.listRecursively(context.remoteFolder)
+            let comparable = await Task.detached { Self.comparable(local, listing, root: root) }.value
             guard self.syncRevision == revision, self.currentContext == context else { return }
             try root.checkSelection()
-            let remote = listing.items.mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
-            let baseline = FileSyncPlanner.nextBaseline(old: self.baselines(context.baselineKey(for: root)), local: local.entries, remote: remote,
+            let baseline = FileSyncPlanner.nextBaseline(old: self.baselines(context.baselineKey(for: root)),
+                                                        local: comparable.local, remote: comparable.remote,
                                                         failed: failed.union(plan.conflicts).union(plan.held),
-                                                        complete: local.complete && listing.complete)
+                                                        complete: comparable.localComplete && comparable.remoteComplete)
             self.saveBaselines(baseline, key: context.baselineKey(for: root))
-            self.localSnapshot = local.entries
-            self.plan = FileSyncPlanner.plan(local: local.entries, remote: remote, baseline: baseline,
+            self.localSnapshot = comparable.local
+            self.previewSkipped = comparable.reasons
+            self.plan = FileSyncPlanner.plan(local: comparable.local, remote: comparable.remote, baseline: baseline,
                                              direction: context.direction, policy: context.policy,
-                                             localComplete: local.complete, remoteComplete: listing.complete,
-                                             skippedUnsafeCount: listing.skippedUnsafeCount + local.skippedUnsafeCount)
+                                             localComplete: comparable.localComplete, remoteComplete: comparable.remoteComplete,
+                                             skippedUnsafeCount: comparable.unsafeCount)
             self.planContext = context
             self.planRoot = root
         }
     }
 
-    /// The local side of a sync (hidden files left out) and whether all of it
-    /// was read (7.35, P0-01).
-    nonisolated static func scanLocal(_ root: URL) -> (entries: [String: FileSyncPlanner.Entry], complete: Bool, skippedUnsafeCount: Int) {
+    private struct LocalScan: Sendable {
+        let entries: [String: FileSyncPlanner.Entry]
+        let complete: Bool
+        let invalid: Int
+        let symlinks: Int
+    }
+
+    private struct ComparableEntries: Sendable {
+        let local: [String: FileSyncPlanner.Entry]
+        let remote: [String: FileSyncPlanner.Entry]
+        let localComplete: Bool
+        let remoteComplete: Bool
+        let unsafeCount: Int
+        let reasons: [String]
+    }
+
+    /// Hidden files stay out of both sides. Paths of unsupported shape or
+    /// ambiguous spelling are not silently converted into inferred deletions.
+    private nonisolated static func scanLocal(_ root: URL) -> LocalScan {
         let scan = BackupEngine.scanReport(root, rejectingSymlinks: true)
-        let visible = scan.entries.filter { !$0.key.hasPrefix(".") && !$0.key.contains("/.") && !$0.key.hasSuffix(".DS_Store") }
+        let visible = scan.entries.filter { RemoteSyncLocalRoot.includesInPreview($0.key) }
         let entries = visible.filter { RemotePath.syncRelativePath($0.key) != nil }
             .mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
-        let skipped = scan.skippedSymlinks + visible.count - entries.count
-        return (entries, scan.complete && skipped == 0, skipped)
+        let invalid = visible.count - entries.count
+        return LocalScan(entries: entries, complete: scan.complete && invalid == 0 && scan.skippedSymlinks == 0,
+                         invalid: invalid, symlinks: scan.skippedSymlinks)
+    }
+
+    private nonisolated static func comparable(_ local: LocalScan, _ remote: RemoteListing,
+                                               root: RemoteSyncLocalRoot) -> ComparableEntries {
+        let visible = remote.items.filter { RemoteSyncLocalRoot.includesInPreview($0.key) }
+        let hidden = remote.items.count - visible.count
+        let localNames = Array(local.entries.keys), remoteNames = Array(visible.keys)
+        let aliases = RemoteSyncLocalRoot.ambiguousNames(localNames + remoteNames, caseSensitive: root.caseSensitiveNames)
+        let rejectedLocal = local.entries.filter { aliases.contains($0.key) }.count
+        let rejectedRemote = visible.filter { aliases.contains($0.key) }.count
+        let aliasCount = rejectedLocal + rejectedRemote
+        var reasons: [String] = []
+        if remote.skippedUnsafeCount > 0 { reasons.append("\(remote.skippedUnsafeCount) · unsafe or ambiguous server entries") }
+        if local.invalid > 0 { reasons.append("\(local.invalid) · unsupported local paths") }
+        if local.symlinks > 0 { reasons.append("\(local.symlinks) · local symbolic links") }
+        if aliasCount > 0 { reasons.append("\(aliasCount) · names would collide on this volume") }
+        if hidden > 0 { reasons.append("\(hidden) · hidden server entries outside the sync scope") }
+        return ComparableEntries(
+            local: local.entries.filter { !aliases.contains($0.key) },
+            remote: visible.filter { !aliases.contains($0.key) }.mapValues { .init(size: $0.size, modified: $0.modified) },
+            localComplete: local.complete && aliasCount == 0, remoteComplete: remote.complete && aliasCount == 0,
+            unsafeCount: local.invalid + local.symlinks + remote.skippedUnsafeCount + aliasCount, reasons: reasons)
     }
 
     /// Three tries with 1 s and 2 s between them.
@@ -584,8 +644,12 @@ struct RemoteFilesView: View {
             if model.busy == "Syncing…" {
                 ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
             }
-            if let plan = model.plan, plan.skippedUnsafeCount > 0 {
-                Text("Skipped unsafe paths: \(plan.skippedUnsafeCount). Missing or unsafe entries won't be used to infer deletions.")
+            if !model.previewSkipped.isEmpty, model.lastSyncSkipped != model.previewSkipped {
+                Text("Skipped in preview: " + model.previewSkipped.joined(separator: "; "))
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+            }
+            if !model.lastSyncSkipped.isEmpty {
+                Text("Skipped in last sync: " + model.lastSyncSkipped.joined(separator: "; "))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
             if let plan = model.plan, !plan.conflicts.isEmpty {

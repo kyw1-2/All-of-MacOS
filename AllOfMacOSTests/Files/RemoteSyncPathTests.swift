@@ -52,15 +52,17 @@ final class RemoteSyncPathTests: XCTestCase {
           <d:response><d:href>https://sync.example.invalid:443/dav/chosen/100%2520notes.txt</d:href></d:response>
           <d:response><d:href>/dav/chosen/report%20draft.txt</d:href></d:response>
           <d:response><d:href>/dav/chosen/notes/../draft.txt</d:href></d:response>
-          <d:response><d:href>/dav/chosen/a%2Fb</d:href></d:response>
+          <d:response><d:href>/dav/chosen/notes/%2e%2e/draft.txt</d:href></d:response>
+          <d:response><d:href>/dav/chosen/a%2fb</d:href></d:response>
           <d:response><d:href>/dav-sibling/chosen/a</d:href></d:response>
+          <d:response><d:href>/DAV/chosen/a</d:href></d:response>
           <d:response><d:href>https://unrelated.example.invalid/dav/chosen/a</d:href></d:response>
           <d:response><d:href>/dav/chosen/raw space</d:href></d:response>
         </d:multistatus>
         """
         let listing = WebDAVParser.listing(Data(xml.utf8), base: base).checked(in: "/chosen")
         XCTAssertEqual(listing.items.map(\.path), ["/chosen/100%20notes.txt", "/chosen/report draft.txt"])
-        XCTAssertEqual(listing.skippedUnsafeCount, 5)
+        XCTAssertEqual(listing.skippedUnsafeCount, 7)
         XCTAssertFalse(listing.complete)
         let client = WebDAVClient(base: base, user: "", password: "")
         XCTAssertTrue(client.url(listing.items[0].path).absoluteString.hasSuffix("/chosen/100%2520notes.txt"))
@@ -84,15 +86,103 @@ final class RemoteSyncPathTests: XCTestCase {
           <EncodingType>url</EncodingType>
           <IsTruncated>true</IsTruncated><NextContinuationToken>ab+%2F=</NextContinuationToken>
           <Contents><Key>chosen%2Fpercent%2520notes</Key><Size>1</Size></Contents>
+          <Contents><Key>chosen%2Ffolder%2F%2e%2e%2Fdraft.txt</Key><Size>1</Size></Contents>
           <Contents><Key>chosen%2F</Key><Size>0</Size></Contents>
           <CommonPrefixes><Prefix>chosen%2Ffolder%2F</Prefix></CommonPrefixes>
         </ListBucketResult>
         """
         let page = S3ListParser.listing(Data(encoded.utf8))
-        XCTAssertTrue(page.listing.complete)
+        XCTAssertFalse(page.listing.complete)
+        XCTAssertEqual(page.listing.skippedUnsafeCount, 1)
         XCTAssertEqual(page.next, "ab+%2F=")
         XCTAssertEqual(page.listing.items.map(\.path), ["/chosen/folder", "/chosen/percent%20notes"])
         XCTAssertTrue(page.listing.items[0].isFolder)
+    }
+
+    func testRemoteRootComparisonPreservesUnicodeWireSpellingAndCase() throws {
+        let base = try XCTUnwrap(URL(string: "https://sync.example.invalid/caf%C3%A9"))
+        let xml = """
+        <d:multistatus xmlns:d="DAV:">
+          <d:response><d:href>/caf%C3%A9/notes.txt</d:href></d:response>
+          <d:response><d:href>/cafe%CC%81/notes.txt</d:href></d:response>
+          <d:response><d:href>/Caf%C3%A9/notes.txt</d:href></d:response>
+        </d:multistatus>
+        """
+        let dav = WebDAVParser.listing(Data(xml.utf8), base: base)
+        XCTAssertEqual(dav.items.map(\.path), ["/notes.txt"])
+        XCTAssertEqual(dav.skippedUnsafeCount, 2)
+        let s3 = RemoteDirectoryListing(items: [
+            item("/café/notes.txt"), item("/cafe\u{301}/notes.txt"), item("/Café/notes.txt")
+        ]).checked(in: "/café")
+        XCTAssertEqual(s3.items.map(\.path), ["/café/notes.txt"])
+        XCTAssertEqual(s3.skippedUnsafeCount, 2)
+    }
+
+    func testDAVNeedsItsOwnSuccessfulCollectionBeforeInferringAbsence() throws {
+        let base = try XCTUnwrap(URL(string: "https://sync.example.invalid/dav"))
+        let folder = """
+        <d:response><d:href>/dav/chosen/</d:href>
+          <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+        </d:response>
+        """
+        let child = """
+        <d:response><d:href>/dav/chosen/notes.txt</d:href>
+          <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>12</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+          <d:propstat><d:prop><d:getlastmodified/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+        </d:response>
+        """
+        func read(_ responses: String) -> RemoteDirectoryListing {
+            let xml = "<d:multistatus xmlns:d=\"DAV:\">" + responses + "</d:multistatus>"
+            return WebDAVParser.directory(Data(xml.utf8), base: base, folder: "/chosen")
+        }
+        XCTAssertTrue(read(folder).complete)
+        XCTAssertTrue(read(folder).items.isEmpty)
+        XCTAssertFalse(read(child).complete, "A valid child is not a confirmation of a complete directory")
+        XCTAssertEqual(read(child).items.map(\.name), ["notes.txt"])
+        XCTAssertTrue(read(folder + child).complete, "A failed optional property doesn't invalidate a successful resource")
+        XCTAssertEqual(read(folder + child).items.first?.size, 12)
+        XCTAssertFalse(read(folder.replacingOccurrences(of: "200 OK", with: "403 Forbidden") + child).complete)
+        XCTAssertFalse(read(folder.replacingOccurrences(of: "/dav/chosen/", with: "/dav/")).complete)
+    }
+
+    func testDAVRejectsFailedResourcesEvenWithAnObservedParent() throws {
+        let base = try XCTUnwrap(URL(string: "https://sync.example.invalid"))
+        let xml = """
+        <d:multistatus xmlns:d="DAV:">
+          <d:response><d:href>/chosen/</d:href>
+            <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+          </d:response>
+          <d:response><d:href>/chosen/no-resource.txt</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>
+          <d:response><d:href>/chosen/no-properties.txt</d:href>
+            <d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 403 Forbidden</d:status></d:propstat>
+          </d:response>
+          <d:response><d:href>/chosen/no-access.txt</d:href><d:status>HTTP/1.1 403 Forbidden</d:status>
+            <d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+          </d:response>
+        </d:multistatus>
+        """
+        let page = WebDAVParser.directory(Data(xml.utf8), base: base, folder: "/chosen")
+        XCTAssertTrue(page.items.isEmpty)
+        XCTAssertFalse(page.complete)
+        XCTAssertEqual(page.skippedUnsafeCount, 3)
+    }
+
+    func testSFTPSyncDiscardsLinksMalformedRowsAndFullPathsFromOtherFolders() {
+        let output = """
+        sftp> ls -la "/chosen"
+        drwxr-xr-x    3 me  staff     96 Nov 20 09:15 .
+        drwxr-xr-x    5 me  staff    160 Nov 20 09:15 ..
+        -rw-r--r--    1 me  staff   1234 Nov 20 09:15 /chosen/report final.pdf
+        lrwxr-xr-x    1 me  staff     10 Nov 19 08:00 link -> elsewhere
+        -rw-r--r--    1 me  staff    500 Nov 19 08:00 /unrelated/another.pdf
+        -rw-r--r--    1 me  staff    500 bad row
+        """
+        let page = SFTPListParser.syncListing(output, in: "/chosen")
+        XCTAssertEqual(page.items.map(\.path), ["/chosen/report final.pdf"])
+        XCTAssertEqual(page.skippedUnsafeCount, 3)
+        XCTAssertFalse(page.complete)
+        XCTAssertTrue(SFTPListParser.items(output, in: "/chosen").contains { $0.name == "link" },
+                      "Browser semantics are unchanged")
     }
 
     func testUnsupportedOrTruncatedListingIsNotProofOfAbsence() async throws {
