@@ -40,21 +40,19 @@ enum TextRecognitionService {
         return try await recognize(image, options: options).text
     }
 
-    /// Full result (text, fused line geometry, detected language, engine info).
-    ///
-    /// 8.0.2: the same pixels with the same options are recognised once. A
-    /// second request while the first runs waits for it (Copy Text From Last
-    /// Capture pressed twice, the clipboard index and Quick Access reading the
-    /// same capture), and a recent result is reused.
+    /// Detailed OCR requests share work only for the same immutable CGImage
+    /// instance and exact options, while that request is in flight. Distinct
+    /// crops may share a backing data provider, which is not image identity.
+    /// No completed text or images are retained by this gate.
     static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
-        guard let key = OCRCacheKey(image: image, options: options) else { return try await recognizeUncached(image, options: options) }
-        return try await resultCache.value(for: key) { try await recognizeUncached(image, options: options) }
+        try Task.checkCancellation()
+        let key = OCRRequestKey(image: image, options: options)
+        let result = try await requests.value(for: key) { try await recognizeUncached(image, options: options) }
+        try Task.checkCancellation()
+        return result
     }
 
-    /// Forget cached results, for example after the recognition settings change.
-    static func clearCache() async { await resultCache.removeAll() }
-
-    private static let resultCache = CoalescingResultCache<OCRCacheKey, TextRecognitionResult>(countLimit: 12)
+    private static let requests = CoalescingRequests<OCRRequestKey, TextRecognitionResult>(maximumInFlight: 12)
 
     private static func recognizeUncached(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
         do {
@@ -109,41 +107,23 @@ enum TextRecognitionService {
 
 }
 
-/// What makes two OCR requests the same: the image's pixels and the options.
-struct OCRCacheKey: Hashable {
-    let width: Int
-    let height: Int
-    let bytesPerRow: Int
-    let pixelHash: Int
-    let byteCount: Int
-    let options: String
+/// The table key retains CGImage until completion removes it, covering
+/// even the actor turn between task completion and slot cleanup.
+struct OCRRequestKey: Hashable {
+    private let image: CGImage
+    let options: TextRecognitionOptions
 
-    /// Nil when the pixels can't be read; the caller then skips the cache.
-    init?(image: CGImage, options: TextRecognitionOptions) {
-        guard let data = image.dataProvider?.data else { return nil }
-        width = image.width
-        height = image.height
-        bytesPerRow = image.bytesPerRow
-        byteCount = CFDataGetLength(data)
-        pixelHash = Self.hash(data)
-        self.options = String(reflecting: options)
-    }
-
-    init(width: Int, height: Int, bytesPerRow: Int, pixels: Data, options: String) {
-        self.width = width
-        self.height = height
-        self.bytesPerRow = bytesPerRow
-        byteCount = pixels.count
-        pixelHash = Self.hash(pixels as CFData)
+    init(image: CGImage, options: TextRecognitionOptions) {
+        self.image = image
         self.options = options
     }
 
-    private static func hash(_ data: CFData) -> Int {
-        var hasher = Hasher()
-        let length = CFDataGetLength(data)
-        if let bytes = CFDataGetBytePtr(data) {
-            hasher.combine(bytes: UnsafeRawBufferPointer(start: bytes, count: length))
-        }
-        return hasher.finalize()
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.image === rhs.image && lhs.options == rhs.options
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(image))
+        hasher.combine(options)
     }
 }

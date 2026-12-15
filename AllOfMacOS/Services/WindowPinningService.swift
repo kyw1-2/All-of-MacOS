@@ -119,16 +119,20 @@ final class WindowPinningService: NSObject, ObservableObject {
         let requestEpoch = epoch
         let overlay = SelectionOverlayController(startInWindowMode: true) { [weak self] rect in
             guard let self else { completion(false); return }
-            let id = self.selection?.selectedMode == .window ? self.selection?.selectedWindowID : nil
+            let selected = self.selection?.selectedMode == .window ? self.selection?.selectedWindow : nil
             self.selection = nil
             self.isChoosingWindow = false
-            guard rect != nil, let id, self.epoch == requestEpoch, !isCancelled() else { completion(false); return }
-            if self.pins.contains(where: { $0.id == id }) { self.unpin(id); completion(true); return }
+            guard rect != nil, let selected, self.epoch == requestEpoch, !isCancelled() else { completion(false); return }
+            if self.pins.contains(where: { selected.matches(windowID: $0.id, ownerPID: $0.target.pid) }) {
+                self.unpin(selected.windowID); completion(true); return
+            }
             Task {
                 do {
                     let windows = try await self.availableWindows()
                     guard self.epoch == requestEpoch, !isCancelled() else { completion(false); return }
-                    guard let window = windows.first(where: { $0.windowID == id }) else {
+                    guard let window = windows.first(where: {
+                        selected.matches(windowID: $0.windowID, ownerPID: $0.owningApplication?.processID)
+                    }) else {
                         throw PinError.message("That window is unavailable or excluded.")
                     }
                     completion(try await self.pin(window, isCancelled: isCancelled))
