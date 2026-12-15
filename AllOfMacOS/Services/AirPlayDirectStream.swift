@@ -150,7 +150,6 @@ enum AirPlayDirectPolicy {
                 // or being unmuted changes it.
                 guard wantsDirect else { return .recreate }
                 if muted { return .keep }
-                if !needsProcessing, neutralReleaseReady { return .releaseNeutral }
                 guard playing && hasProcessObjects else { return .detach }
                 return receiverReady ? .upgrade : .releaseAndWait
             case .direct:
@@ -220,6 +219,41 @@ struct AirPlayDirectNeutralRelease {
         let check = Check(route: route, generation: generation, since: now)
         pending = check
         return .recheck(check)
+    }
+}
+
+/// Only neutral-release handoffs own these tickets. A later control sweep
+/// may want a new tap before the teardown queue has finished with the old one.
+struct AirPlayNeutralTeardowns {
+    struct Ticket: Equatable {
+        let nonce = UUID()
+        let pid: pid_t
+        let bundleID: String
+    }
+    enum State: Equatable { case pending, failed(OSStatus) }
+    private var tickets: [pid_t: (Ticket, State)] = [:]
+
+    mutating func begin(pid: pid_t, bundleID: String) -> Ticket {
+        let ticket = Ticket(pid: pid, bundleID: bundleID)
+        tickets[pid] = (ticket, .pending)
+        return ticket
+    }
+
+    func state(pid: pid_t, bundleID: String) -> State? {
+        guard let (ticket, state) = tickets[pid], ticket.bundleID == bundleID else { return nil }
+        return state
+    }
+
+    @discardableResult
+    mutating func finish(_ ticket: Ticket, status: OSStatus) -> Bool {
+        guard let (current, state) = tickets[ticket.pid], current == ticket, state == .pending else { return false }
+        if status == noErr || status == kAudioHardwareBadObjectError {
+            tickets[ticket.pid] = nil
+        } else {
+            // An unverified release must not get a second muting tap.
+            tickets[ticket.pid] = (ticket, .failed(status))
+        }
+        return true
     }
 }
 

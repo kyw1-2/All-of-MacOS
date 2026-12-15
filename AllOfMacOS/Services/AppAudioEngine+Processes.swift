@@ -405,12 +405,12 @@ extension AppAudioEngine {
         return errors[pid] == nil
     }
 
-    func stop(pid: pid_t) {
+    func stop(pid: pid_t, afterTapDestroy: ((OSStatus) -> Void)? = nil) {
         guard let session = sessions.removeValue(forKey: pid) else { return }
         // Audit checklist 1: make teardown→attach loops visible instead of
         // guessing. Frequent lines here mean the sync loop is still churning.
         GestureLog.shared.logFromAnyThread("Audio session stopped: pid \(pid) (\(session.bundleID))", level: .noMatch)
-        Self.destroy(session)
+        Self.destroy(session, afterTapDestroy: afterTapDestroy)
     }
 
     /// Bounded recovery of just the affected AirPlay receiver. Never flip the

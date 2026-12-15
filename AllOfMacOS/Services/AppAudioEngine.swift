@@ -65,6 +65,7 @@ final class AppAudioEngine {
     }
 
     var sessions: [pid_t: Session] = [:]
+    private var neutralTeardowns = AirPlayNeutralTeardowns()
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
 
@@ -613,6 +614,7 @@ final class AppAudioEngine {
         var deviceGains: [String: Float] = [:]
         for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
+            guard neutralTeardowns.state(pid: app.pid, bundleID: app.bundleID) == nil else { continue }
             let ids = objectsByOwner[app.pid] ?? []
             if let failed = failedProcessIDs[app.pid], failed != ids {
                 retryAfter.removeValue(forKey: app.pid)
@@ -644,7 +646,7 @@ final class AppAudioEngine {
                 let sameDevice = session.map { $0.outputUID == route?.uid && $0.stream?.deviceID == route?.id &&
                     $0.stream?.needsRebuild == false } ?? false
                 let neutralReady = session.map {
-                    let neutral = wantsDirect && (sameDevice || $0.muteOnly) && !directNeedsProcessing && !muted
+                    let neutral = wantsDirect && sameDevice && !directNeedsProcessing && !muted
                     return readyForNativeBypass($0, route: neutral ? route : nil,
                                          generation: snapshot.verifiedDeviceGeneration)
                 } ?? false
@@ -663,7 +665,11 @@ final class AppAudioEngine {
             }
             if decision == .detach || decision == .releaseAndWait || decision == .releaseNeutral {
                 notePathChange(decision, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
-                stop(pid: app.pid)
+                if decision == .releaseNeutral, let session = sessions[app.pid] {
+                    releaseNeutralSession(session)
+                } else {
+                    stop(pid: app.pid)
+                }
                 if decision == .releaseAndWait { pendingAirPlayPIDs.insert(app.pid) }
                 continue
             }
@@ -891,6 +897,12 @@ final class AppAudioEngine {
 
     func status(pid: pid_t, bundleID: String?) -> (phase: AppState.Processing, detail: String) {
         if !isEnabled { return (.off, "Audio processing off — settings saved") }
+        if let bundleID, let release = neutralTeardowns.state(pid: pid, bundleID: bundleID) {
+            switch release {
+            case .pending: return (.connecting, "Releasing audio processing…")
+            case .failed(let status): return (.error, "Could not release the app’s audio tap (\(status)). Reopen All of MacOS to retry.")
+            }
+        }
         if bypassedPIDs.contains(pid) || (airPlayBypassed && sessions[pid] == nil &&
             controlSnapshot.targetOutputUID(for: bundleID ?? "") == controlSnapshot.defaultOutputUID) {
             // 7.38 (review): macOS's own AirPlay, not AOM's direct stream.
@@ -1014,9 +1026,9 @@ final class AppAudioEngine {
 
     private func needsDirectProcessing(_ bundleID: String, device: AudioOutputDevice, in snapshot: AudioControlSnapshot,
                                        masterEQ: Bool, deviceEQ: Bool) -> Bool {
-        // The resolved route matters, not a saved-but-disconnected device or
-        // an explicit route that is already the system's output.
-        Self.directChainChanges(appSpecific: needsAppMix(bundleID) || !snapshot.isDefaultOutput(device),
+        // Preserve every explicit pin, even on the current default or while
+        // disconnected. The user may switch system outputs during teardown.
+        Self.directChainChanges(appSpecific: needsAppMix(bundleID) || !snapshot.usesUnpinnedDefaultOutput(device, bundleID: bundleID),
                                 masterEQ: masterEQ, deviceEQ: deviceEQ)
     }
 
@@ -1025,9 +1037,6 @@ final class AppAudioEngine {
         func matchesCurrentOutput() -> Bool {
             target?.isCurrent == true && generation == AudioOutputService.deviceCacheGeneration
         }
-        // An explicit unmute of a tap that has no renderer should restore
-        // audio immediately if an unchanged native output can carry it.
-        if session.muteOnly { return matchesCurrentOutput() }
         switch session.neutralRelease.observe(route: target, generation: generation, now: ProcessInfo.processInfo.systemUptime) {
         case .keep:
             return false
@@ -1041,6 +1050,20 @@ final class AppAudioEngine {
             // Never tear down an active route because the hardware changed
             // again after the verified gather. The listener will resync.
             return matchesCurrentOutput()
+        }
+    }
+
+    private func releaseNeutralSession(_ session: Session) {
+        let ticket = neutralTeardowns.begin(pid: session.pid, bundleID: session.bundleID)
+        stop(pid: session.pid) { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self, self.neutralTeardowns.finish(ticket, status: status) else { return }
+                // A tap destroy result ends the in-app handoff, not proof of
+                // the receiver's sample timing. Re-gather after the call,
+                // never attach from an observation taken during teardown.
+                self.syncGate.invalidate()
+                self.scheduleSync()
+            }
         }
     }
 
@@ -1657,11 +1680,12 @@ final class AppAudioEngine {
         GestureLog.shared.logFromAnyThread(message, level: .error)
     }
 
-    static func destroy(_ session: Session) {
+    static func destroy(_ session: Session, afterTapDestroy: ((OSStatus) -> Void)? = nil) {
         if session.muteOnly {
             session.box.release()
-            AudioHardwareDestroyProcessTap(session.tapID)
+            let status = AudioHardwareDestroyProcessTap(session.tapID)
             AudioEventLog.shared.record(.tapDetached, source: "app:" + session.bundleID, detail: "pid \(session.pid), mute-only tap")
+            afterTapDestroy?(status)
             return
         }
         if let stream = session.stream {
@@ -1676,9 +1700,10 @@ final class AppAudioEngine {
             directTeardown.async {
                 stream.stop()
                 AudioHardwareDestroyAggregateDevice(aggregateID)
-                AudioHardwareDestroyProcessTap(tapID)
+                let status = AudioHardwareDestroyProcessTap(tapID)
                 // The IOProc that used the mixer is gone.
                 box.release()
+                afterTapDestroy?(status)
             }
             return
         }
@@ -1700,7 +1725,8 @@ final class AppAudioEngine {
         session.transport = nil
         session.box.release()
         AudioHardwareDestroyAggregateDevice(session.aggregateID)
-        AudioHardwareDestroyProcessTap(session.tapID)
+        let status = AudioHardwareDestroyProcessTap(session.tapID)
+        afterTapDestroy?(status)
     }
 }
 

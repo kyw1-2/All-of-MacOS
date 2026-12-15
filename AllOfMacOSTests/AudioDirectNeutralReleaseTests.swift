@@ -45,14 +45,13 @@ final class AudioDirectNeutralReleaseTests: XCTestCase {
         XCTAssertEqual(decide(nil, needsProcessing: false, muted: true), .attachMuteOnly)
         XCTAssertEqual(decide(.direct, needsProcessing: true, settled: true), .keep)
         XCTAssertEqual(decide(.direct, needsProcessing: true, settled: true, playing: false), .keep)
-        XCTAssertEqual(decide(.muteOnly, needsProcessing: false, settled: true), .releaseNeutral,
-                       "unmute does not need a renderer when native output is independently confirmed")
-        XCTAssertEqual(decide(.muteOnly, needsProcessing: false), .upgrade, "otherwise retain the normal route transition")
+        XCTAssertEqual(decide(.muteOnly, needsProcessing: false, settled: true), .upgrade,
+                       "the mute-only session may still share a tap with a retiring stream")
         XCTAssertEqual(decide(.queued, needsProcessing: false, settled: true, direct: false), .keep)
         XCTAssertEqual(decide(nil, needsProcessing: false, direct: false), .attach, "the caller retains queued-path policy")
     }
 
-    func testOnlyTheSameDeviceAndUIDAsTheDefaultCanUseNativePlayback() throws {
+    func testOnlyAnUnpinnedDeviceAndUIDMatchingDefaultCanUseNativePlayback() throws {
         var snapshot = AudioControlSnapshot()
         let homePod = AudioOutputDevice(id: 70, uid: "homepod", name: "HomePod")
         let other = AudioOutputDevice(id: 71, uid: "other", name: "HomePod")
@@ -64,18 +63,22 @@ final class AudioDirectNeutralReleaseTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let bundleID = "com.example.player"
         let key = AOMDefaultsKey.audioRoute(bundleID)
-        let resolvedIsDefault = {
-            snapshot.targetOutputUID(for: bundleID, defaults: defaults).flatMap(snapshot.device(uid:)).map(snapshot.isDefaultOutput) == true
+        let mayPlayNatively = {
+            snapshot.targetOutputUID(for: bundleID, defaults: defaults).flatMap(snapshot.device(uid:)).map {
+                snapshot.usesUnpinnedDefaultOutput($0, bundleID: bundleID, defaults: defaults)
+            } == true
         }
-        XCTAssertTrue(resolvedIsDefault())
+        XCTAssertTrue(mayPlayNatively())
         defaults.set(homePod.uid, forKey: key)
-        XCTAssertTrue(resolvedIsDefault())
+        XCTAssertFalse(mayPlayNatively(), "an explicit pin stays effective when the system output changes later")
         defaults.set(other.uid, forKey: key)
-        XCTAssertFalse(resolvedIsDefault())
+        XCTAssertFalse(mayPlayNatively())
         defaults.set("temporarily-unplugged", forKey: key)
-        XCTAssertTrue(resolvedIsDefault())
+        XCTAssertFalse(mayPlayNatively())
         XCTAssertEqual(defaults.string(forKey: key), "temporarily-unplugged")
-        XCTAssertFalse(snapshot.isDefaultOutput(AudioOutputDevice(id: 73, uid: homePod.uid, name: homePod.name)))
+        defaults.removeObject(forKey: key)
+        XCTAssertFalse(snapshot.usesUnpinnedDefaultOutput(AudioOutputDevice(id: 73, uid: homePod.uid, name: homePod.name),
+                                                          bundleID: bundleID, defaults: defaults))
     }
 
     func testEffectOrTopologyChangeRejectsOldCheckAndRestartsTheHold() throws {
@@ -101,5 +104,33 @@ final class AudioDirectNeutralReleaseTests: XCTestCase {
         XCTAssertEqual(gate.observe(route: homePod, generation: nil, now: 2), .keep)
         XCTAssertNil(gate.pending)
         XCTAssertEqual(gate.observe(route: nil, generation: 1, now: 3), .keep)
+    }
+
+    func testRetouchDuringTeardownWaitsForTheExactAppAndTicket() {
+        var handoffs = AirPlayNeutralTeardowns()
+        let first = handoffs.begin(pid: 12, bundleID: "player")
+        XCTAssertEqual(handoffs.state(pid: 12, bundleID: "player"), .pending)
+        XCTAssertNil(handoffs.state(pid: 13, bundleID: "player"))
+        XCTAssertNil(handoffs.state(pid: 12, bundleID: "different-app"))
+        XCTAssertTrue(handoffs.finish(first, status: noErr))
+        XCTAssertNil(handoffs.state(pid: 12, bundleID: "player"))
+
+        let second = handoffs.begin(pid: 12, bundleID: "player")
+        XCTAssertFalse(handoffs.finish(first, status: noErr), "a late callback cannot clear a later release")
+        XCTAssertEqual(handoffs.state(pid: 12, bundleID: "player"), .pending)
+        XCTAssertTrue(handoffs.finish(second, status: noErr))
+        XCTAssertNil(handoffs.state(pid: 12, bundleID: "player"))
+    }
+
+    func testUnconfirmedTeardownDoesNotPermitAnotherTap() {
+        var handoffs = AirPlayNeutralTeardowns()
+        let ticket = handoffs.begin(pid: 12, bundleID: "player")
+        let denied = kAudioHardwareUnspecifiedError
+        XCTAssertTrue(handoffs.finish(ticket, status: denied))
+        XCTAssertEqual(handoffs.state(pid: 12, bundleID: "player"), .failed(denied))
+        XCTAssertFalse(handoffs.finish(ticket, status: noErr), "a duplicate callback cannot change the outcome")
+        let gone = handoffs.begin(pid: 13, bundleID: "other")
+        XCTAssertTrue(handoffs.finish(gone, status: kAudioHardwareBadObjectError))
+        XCTAssertNil(handoffs.state(pid: 13, bundleID: "other"))
     }
 }

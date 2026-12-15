@@ -103,8 +103,9 @@ struct AudioControlSnapshot: Sendable {
 
     func device(uid: String) -> AudioOutputDevice? { devices.first { $0.uid == uid } }
 
-    func isDefaultOutput(_ device: AudioOutputDevice) -> Bool {
-        defaultOutputID == device.id && defaultOutputUID == device.uid
+    func usesUnpinnedDefaultOutput(_ device: AudioOutputDevice, bundleID: String, defaults: UserDefaults = .standard) -> Bool {
+        defaults.string(forKey: AOMDefaultsKey.audioRoute(bundleID)) == nil &&
+            defaultOutputID == device.id && defaultOutputUID == device.uid
     }
 
     /// An AirPlay device a direct session may attach to now.
