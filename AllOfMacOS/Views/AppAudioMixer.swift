@@ -158,6 +158,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @Published var soundEnabled: Bool {
         didSet {
             guard soundEnabled != oldValue, !PresetManager.isUIPreview else { return }
+            if !soundEnabled { meters.silence() }
             // Engine notifications also mirror this property. Do not echo
             // them into a second teardown/sync or post a second notification.
             if #available(macOS 14.2, *), AppAudioEngine.shared.isEnabled != soundEnabled {
@@ -302,7 +303,10 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         let engine = AppAudioEngine.shared
         let updated = engine.runningAudioApps()
-        if apps != updated { apps = updated }
+        if apps != updated {
+            meters.reconcile(updated)
+            apps = updated
+        }
         let error = updated.compactMap(\.error).first
         if lastError != error { lastError = error }
         if airPlayBypassed != engine.airPlayBypassed { airPlayBypassed = engine.airPlayBypassed }
@@ -513,12 +517,13 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     func refreshMeters() {
         guard soundEnabled, !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
-        var levels: [pid_t: Float] = [:]
-        for app in apps where app.tapped && !app.muted {
-            let level = AppAudioEngine.shared.level(pid: app.pid)
-            levels[app.pid] = (max(0, min(1, level)) * 100).rounded() / 100
+        let engine = AppAudioEngine.shared
+        meters.sample { source in
+            // The engine may already have changed paths ahead of the UI snapshot.
+            guard let session = engine.sessions[source.pid], !session.muted,
+                  source.matches(bundle: session.bundleID, output: session.outputUID) else { return 0 }
+            return engine.level(pid: source.pid)
         }
-        if meters.levels != levels { meters.levels = levels }
     }
 
     /// The panel can be destroyed by a window delegate before SwiftUI emits
@@ -544,7 +549,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         meterClients = max(0, meterClients - 1)
         guard meterClients == 0 else { return }
         refreshTimer?.invalidate(); refreshTimer = nil
-        if !meters.levels.isEmpty { meters.levels = [:] }
+        meters.silence()
     }
 
     func reconnect(pid: pid_t) {
@@ -774,9 +779,65 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 }
 
+/// The page and floating mixer share a reading, not a publisher for the
+/// entire desk. Reconcile when an app changes; a 10 Hz tick neither builds
+/// a dictionary nor invalidates a quiet neighbour. No work in audio callbacks.
 @MainActor
-final class AppAudioMeters: ObservableObject {
-    @Published var levels: [pid_t: Float] = [:]
+final class AppAudioMeters {
+    struct Source: Hashable {
+        let pid: pid_t
+        let bundle: String
+        let output: String
+
+        init?(_ app: AppAudioState) {
+            guard app.pid > 0, app.isPlaying, app.tapped, !app.muted, app.error == nil,
+                  case .applied(let uid) = app.processing, !uid.isEmpty,
+                  app.outputDeviceUID?.isEmpty != false || app.outputDeviceUID == uid else { return nil }
+            pid = app.pid
+            bundle = app.bundleID
+            output = uid
+        }
+
+        func matches(bundle: String, output: String) -> Bool {
+            self.bundle == bundle && self.output == output
+        }
+    }
+
+    @MainActor
+    final class Reading: ObservableObject {
+        @Published private(set) var level: Float = 0
+
+        fileprivate func accept(_ raw: Float) {
+            let next = raw.isFinite ? (max(0, min(1, raw)) * 100).rounded() / 100 : 0
+            if level != next { level = next }
+        }
+    }
+
+    private var readings: [Source: Reading] = [:]
+    private let silent = Reading()
+
+    func reconcile(_ apps: [AppAudioState]) {
+        var next: [Source: Reading] = [:]
+        for app in apps {
+            guard let source = Source(app) else { continue }
+            next[source] = readings[source] ?? Reading()
+        }
+        for (source, reading) in readings where next[source] == nil { reading.accept(0) }
+        readings = next
+    }
+
+    func reading(for app: AppAudioState) -> Reading {
+        guard let source = Source(app) else { return silent }
+        return readings[source] ?? silent
+    }
+
+    func sample(_ value: (Source) -> Float) {
+        for (source, reading) in readings { reading.accept(value(source)) }
+    }
+
+    func silence() {
+        for reading in readings.values { reading.accept(0) }
+    }
 }
 
 private struct AppAudioMixerView: View {
@@ -804,7 +865,7 @@ private struct AppAudioMixerView: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "slider.horizontal.3").foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
-                Text("App Audio").font(AOMFont.headline)
+                Text("Floating Mixer").font(AOMFont.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 if service.isSupported {

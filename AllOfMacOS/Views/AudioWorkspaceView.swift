@@ -798,7 +798,7 @@ struct AudioMixPresentation: Equatable {
         canInspect = !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-")
         canEdit = enabled && status != .off && canInspect
         showsPlayback = status == .applied && app.isPlaying && !app.muted
-        showsMeter = status == .applied && !app.muted && (app.tapped || (simulatedSignal && app.isPlaying))
+        showsMeter = showsPlayback && (app.tapped || simulatedSignal)
     }
 
     func volumeValue(_ percent: String) -> String {
@@ -1824,7 +1824,7 @@ struct ApplicationAudioRow: View {
         // app's live level runs inside its own volume track.
         .overlay {
             if display.showsMeter {
-                AppAudioOnFaceMeter(pid: app.pid, volume: volume,
+                AppAudioOnFaceMeter(reading: service.meters.reading(for: app), volume: volume,
                                     previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
             }
         }
@@ -1943,15 +1943,14 @@ struct ApplicationAudioRow: View {
 /// meters; SoundSource 6). Accent for signal, warning near clipping; the only
 /// bright colour in the row. Only this view follows the 10 Hz meter updates.
 struct AppAudioOnFaceMeter: View {
-    let pid: pid_t
+    @ObservedObject var reading: AppAudioMeters.Reading
     /// 0…4, as the slider shows it.
     let volume: Double
     /// UI previews: a fixed level for a playing sample app.
     var previewLevel: Double?
-    @ObservedObject private var meters = AppAudioMixerService.shared.meters
 
     var body: some View {
-        let level = previewLevel ?? Double(meters.levels[pid] ?? 0)
+        let level = previewLevel ?? Double(reading.level)
         GeometryReader { geometry in
             let filled = geometry.size.width * AOMVolumeScale.position(for: volume)
             let width = AppAudioOnFaceMeter.barWidth(filled: filled, level: level)
@@ -1963,7 +1962,7 @@ struct AppAudioOnFaceMeter: View {
                         .opacity(0.9)
                 }
                 AudioPeakMarker(level: level, length: filled, vertical: false)
-                    .id(pid)
+                    .id(ObjectIdentifier(reading))
             }
             .frame(maxHeight: .infinity, alignment: .center)
         }
@@ -2448,8 +2447,8 @@ struct AudioChannelStrip: View {
                                   volume = AOMVolumeScale.stored(newValue)
                                   _ = service.setVolume(newValue, bundleID: app.bundleID)
                               }),
-                              muted: app.muted, presentation: presentation, pid: app.pid,
-                              metered: presentation.showsMeter,
+                              muted: app.muted, presentation: presentation,
+                              reading: presentation.showsMeter ? service.meters.reading(for: app) : nil,
                               previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil,
                               name: app.name)
                 .frame(height: Self.faderHeight)
@@ -2518,8 +2517,7 @@ private struct AudioChannelFader: View {
     @Binding var volume: Double
     let muted: Bool
     let presentation: AudioMixPresentation
-    let pid: pid_t
-    let metered: Bool
+    let reading: AppAudioMeters.Reading?
     let previewLevel: Double?
     let name: String
     @Environment(\.isEnabled) private var isEnabled
@@ -2557,8 +2555,8 @@ private struct AudioChannelFader: View {
                     .fill(AOMColor.textSecondary.opacity(0.6))
                     .frame(width: 24, height: 1)
                     .offset(y: height * 0.4)
-                if metered {
-                    AudioChannelMeter(pid: pid, previewLevel: previewLevel, height: height)
+                if let reading {
+                    AudioChannelMeter(reading: reading, previewLevel: previewLevel, height: height)
                         .offset(x: 24)
                 }
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -2609,15 +2607,14 @@ private struct AudioChannelFader: View {
 }
 
 /// A channel's live peak as a thin bar beside its fader track: the signal,
-/// not the volume setting; green, red near clipping.
+/// not the volume setting; accent for signal and warning near clipping.
 private struct AudioChannelMeter: View {
-    let pid: pid_t
+    @ObservedObject var reading: AppAudioMeters.Reading
     let previewLevel: Double?
     let height: CGFloat
-    @ObservedObject private var meters = AppAudioMixerService.shared.meters
 
     var body: some View {
-        let level = CGFloat(min(max(previewLevel ?? Double(meters.levels[pid] ?? 0), 0), 1))
+        let level = CGFloat(min(max(previewLevel ?? Double(reading.level), 0), 1))
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             Capsule()
@@ -2628,7 +2625,7 @@ private struct AudioChannelMeter: View {
         .background(AOMColor.track, in: Capsule())
         .overlay(alignment: .bottom) {
             AudioPeakMarker(level: Double(level), length: height, vertical: true)
-                .id(pid)
+                .id(ObjectIdentifier(reading))
         }
         .opacity(0.9)
         .allowsHitTesting(false)
