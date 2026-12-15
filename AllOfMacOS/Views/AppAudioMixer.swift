@@ -48,6 +48,81 @@ struct AudioMixerListing {
     }
 }
 
+enum AudioMixerScope: String, CaseIterable, Identifiable, Hashable {
+    case mix, recent, all
+    static let recentSeconds: TimeInterval = 60
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .mix: "Mix"
+        case .recent: "Recent"
+        case .all: "All Apps"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .mix: "Recent apps and saved mixes"
+        case .recent: "The last 60 seconds, plus favorites and apps that need attention"
+        case .all: "All running apps, including hidden apps"
+        }
+    }
+
+    static func stored(_ defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: "AOMAudioMixerScope").flatMap(Self.init(rawValue:)) ??
+            (defaults.bool(forKey: "AOMAudioShowAllApps") ? .all : .mix)
+    }
+
+    static func isRecent(last: TimeInterval, now: TimeInterval) -> Bool {
+        let age = now - last
+        return age >= 0 && age < recentSeconds
+    }
+
+    /// Listing scope never changes the engine, route or mute state.
+    func keeps(_ app: AppAudioState, recent: Bool, configured: @autoclosure () -> Bool, selected: Bool) -> Bool {
+        if app.isPlaying || recent || selected || app.muted || app.error != nil { return true }
+        switch app.processing {
+        case .error, .reconnecting, .connecting, .overloaded: return true
+        default: return self != .recent && configured()
+        }
+    }
+}
+
+struct AudioMixerScopePicker: View {
+    @Binding var scope: AudioMixerScope
+    var body: some View {
+        Picker("Applications to show", selection: $scope) {
+            ForEach(AudioMixerScope.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .controlSize(.small)
+        .fixedSize()
+        .help(scope.detail)
+        .accessibilityLabel("Applications to show")
+        .accessibilityValue(scope.title)
+    }
+}
+
+/// A one-shot UI invalidation while visible, not another Core Audio poll.
+struct AudioRecentExpiry: ViewModifier {
+    let deadline: TimeInterval?
+    let onExpire: @MainActor (TimeInterval) -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: deadline) {
+            guard let deadline else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, deadline - ProcessInfo.processInfo.systemUptime)))
+                guard !Task.isCancelled else { return }
+                await onExpire(deadline)
+            } catch {
+                // A hidden panel or a newer notice no longer needs this wake.
+            }
+        }
+    }
+}
+
 /// Per-app audio mixer (SoundSource-lite): a floating panel listing every app
 /// producing audio, with gain and mute per app. Backed by AppAudioEngine's
 /// process taps on macOS 14.2+; older systems see an explanatory empty state.
@@ -105,13 +180,17 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     /// (a chat app's notification sounds). Search still finds them, and
     /// Show All lists them under "Hidden". Their audio is untouched.
     @Published private(set) var hiddenApps: [String] = UserDefaults.standard.stringArray(forKey: "AOMAudioHiddenApps") ?? []
-    /// Also list running apps that have not played audio recently.
-    @Published var showAllApps: Bool = UserDefaults.standard.bool(forKey: "AOMAudioShowAllApps") {
-        didSet { UserDefaults.standard.set(showAllApps, forKey: "AOMAudioShowAllApps") }
+    @Published var appScope = AudioMixerScope.stored() {
+        didSet {
+            guard !PresetManager.isUIPreview, appScope != oldValue else { return }
+            UserDefaults.standard.set(appScope.rawValue, forKey: "AOMAudioMixerScope")
+            UserDefaults.standard.set(appScope == .all, forKey: "AOMAudioShowAllApps")
+        }
     }
+    var showAllApps: Bool { appScope == .all }
     @Published private(set) var airPlayRecovering = false
     /// Apps that played within the last minute stay listed (SoundSource).
-    private var lastActive: [String: Date] = [:]
+    private var lastActive: [String: TimeInterval] = [:]
     private var timedMutes: [String: DispatchWorkItem] = [:]
     private var muteOwners: [String: UUID] = [:]
     @Published private(set) var timedMuteEnds: [String: Date] = [:]
@@ -230,8 +309,9 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         if airPlayProcessingActive != engine.airPlayProcessingActive { airPlayProcessingActive = engine.airPlayProcessingActive }
         if airPlayPreparing != engine.airPlayPreparing { airPlayPreparing = engine.airPlayPreparing }
         if airPlayRecovering != engine.airPlayRecovering { airPlayRecovering = engine.airPlayRecovering }
-        let now = Date()
-        for app in updated where app.isPlaying { lastActive[app.bundleID] = now }
+        let now = ProcessInfo.processInfo.systemUptime
+        lastActive = lastActive.filter { AudioMixerScope.isRecent(last: $0.value, now: now) }
+        for app in updated where app.isPlaying { lastActive[Self.activityKey(app)] = now }
     }
 
     /// Process existence changes on workspace events, not on every playback
@@ -293,11 +373,20 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         return (shown, hiddenRows)
     }
 
-    /// Recently played within 60 s, still playing, or carrying settings.
-    func isActive(_ app: AppAudioState, now: Date = Date()) -> Bool {
+    private static func activityKey(_ app: AppAudioState) -> String { app.bundleID.isEmpty ? app.id : app.bundleID }
+
+    /// The existing playback observations are the sole source of recency.
+    func isActive(_ app: AppAudioState, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         if app.isPlaying || app.tapped && app.peakLevel > 0 { return true }
-        if let last = lastActive[app.bundleID], now.timeIntervalSince(last) < 60 { return true }
+        if let last = lastActive[Self.activityKey(app)], AudioMixerScope.isRecent(last: last, now: now) { return true }
         return false
+    }
+
+    func nextRecentExpiry(at now: TimeInterval) -> TimeInterval? {
+        guard !showAllApps, !lastActive.isEmpty else { return nil }
+        let playing = Set(apps.lazy.filter(\.isPlaying).map(Self.activityKey))
+        return lastActive.lazy.filter { !playing.contains($0.key) }
+            .map { $0.value + AudioMixerScope.recentSeconds }.filter { $0 > now }.min()
     }
 
     func hasCustomSettings(_ app: AppAudioState) -> Bool {
@@ -325,12 +414,22 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         ]
     }
 
-    func listedApps(matching query: String = "") -> AudioMixerListing {
-        let now = Date()
+    func listedApps(matching query: String = "", keeping selected: String? = nil,
+                    at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> AudioMixerListing {
         return AudioMixerListing(apps: apps, favorites: favorites, hidden: Set(hiddenApps),
                                  showAll: showAllApps, query: query) {
-            isActive($0, now: now) || hasCustomSettings($0)
+            appScope.keeps($0, recent: isActive($0, now: now),
+                           configured: hasCustomSettings($0),
+                           selected: !$0.bundleID.isEmpty && selected == $0.bundleID)
         }
+    }
+
+    func matches(_ reviewed: AppAudioState) -> Bool {
+        Self.matches(reviewed, in: apps)
+    }
+
+    nonisolated static func matches(_ reviewed: AppAudioState, in apps: [AppAudioState]) -> Bool {
+        apps.contains { $0.id == reviewed.id && $0.bundleID == reviewed.bundleID }
     }
 
     // MARK: Volume Overdrive and Timed Mute
@@ -665,18 +764,6 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         refresh()
     }
 
-    /// Back to SoundSource's defaults for one app: volume 100 %, no Volume
-    /// Overdrive, balance centred, Magic Boost and the app's equalizer off.
-    /// The output route stays (it's where, not how, the app plays).
-    func resetEffects(bundleID: String, magicBoost: Bool) {
-        guard !bundleID.isEmpty else { return }
-        setGain(1, bundleID: bundleID)
-        setOverdrive(1, bundleID: bundleID)
-        setBalance(0, bundleID: bundleID)
-        if magicBoost { toggleMagicBoost(bundleID: bundleID) }
-        setAppEQEnabled(false, bundleID: bundleID)
-    }
-
     func addCustomApp(url: URL) {
         guard !PresetManager.isUIPreview else { return }
         guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier else { return }
@@ -692,40 +779,27 @@ final class AppAudioMeters: ObservableObject {
     @Published var levels: [pid_t: Float] = [:]
 }
 
-struct AppAudioLevelMeter: View {
-    /// The meter's longest length under an app's name (no design token covers it).
-    static let maxWidth: CGFloat = 100
-
-    let pid: pid_t
-    @ObservedObject private var meters = AppAudioMixerService.shared.meters
-    var body: some View {
-        // One accent, with a warning for peaks in the final two cells.
-        let level = meters.levels[pid] ?? 0
-        AOMPeakMeterView(level: Double(level))
-            .frame(width: 60, height: 8)
-            .frame(maxWidth: Self.maxWidth, alignment: .leading)
-            .accessibilityElement()
-            .accessibilityLabel("Application audio level")
-            .accessibilityValue("\(Int((level * 100).rounded())) percent")
-    }
-}
-
 private struct AppAudioMixerView: View {
     @ObservedObject var service: AppAudioMixerService
     @StateObject private var outputs = AudioWorkspaceOutputs()
     @StateObject private var toast = AOMToastModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Natural height of the output and effect controls. They keep the top of
     /// the panel and scroll only when the panel is too short for them and the
     /// app list's minimum together.
     @State private var controlsHeight: CGFloat = 0
     @AppStorage("AOMAudioMixerShowsOutputEffects") private var showsOutputEffects = false
     @State private var filter = ""
+    @State private var selectedBundleID: String?
+    @State private var expiry: TimeInterval = 0
     /// The filter takes focus only when clicked (HIG Focus: don't move focus
     /// without people's interaction), not when the panel opens.
     @FocusState private var filterFocused: Bool
     private static let appListMinimum = AOMSize.rowStandard * 5
 
     var body: some View {
+        let now = max(expiry, ProcessInfo.processInfo.systemUptime)
+        let listing = service.listedApps(matching: filter, keeping: selectedBundleID, at: now)
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "slider.horizontal.3").foregroundStyle(AOMColor.textSecondary)
@@ -756,18 +830,20 @@ private struct AppAudioMixerView: View {
             .layoutPriority(1)
             .onPreferenceChange(MixerControlsHeightKey.self) { controlsHeight = $0 }
             Divider()
-            appList.frame(minHeight: Self.appListMinimum)
+            appList(listing).frame(minHeight: Self.appListMinimum)
         }
         .environmentObject(outputs)
         .environmentObject(toast)
         .aomToast(toast)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: needsMetering, initial: true) { _, needed in service.setPanelMetering(needed) }
+        .onChange(of: needsMetering(listing.all), initial: true) { _, needed in service.setPanelMetering(needed) }
+        .modifier(AudioRecentExpiry(deadline: service.isShowing && filter.isEmpty
+                                    ? service.nextRecentExpiry(at: now) : nil) { expiry = $0 })
     }
 
-    private var needsMetering: Bool {
-        service.isShowing && service.soundEnabled && service.apps.contains {
-            $0.tapped && outputs.presentation(for: $0, enabled: true).showsMeter
+    private func needsMetering(_ visible: [AppAudioState]) -> Bool {
+        service.isShowing && service.soundEnabled && visible.contains {
+            $0.tapped && outputs.presentation(for: $0, enabled: true, airPlayEffects: service.airPlayProcessingEnabled).showsMeter
         }
     }
 
@@ -798,12 +874,11 @@ private struct AppAudioMixerView: View {
         // SoundSource keeps the output's effects folded under the output
         // so the applications get the room; 3.4 does the same.
         Button {
-            withAnimation(AOMMotion.standard) { showsOutputEffects.toggle() }
+            withAnimation(AOMCraftMotion.resolve(AOMCraftMotion.inlineFold, reduceMotion: reduceMotion)) { showsOutputEffects.toggle() }
         } label: {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "chevron.right")
+                Image(systemName: showsOutputEffects ? "chevron.down" : "chevron.right")
                     .imageScale(.small)
-                    .rotationEffect(.degrees(showsOutputEffects ? 90 : 0))
                     .foregroundStyle(AOMColor.textSecondary)
                 Text("Output effects").font(AOMFont.headline)
                 Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
@@ -850,8 +925,7 @@ private struct AppAudioMixerView: View {
 
     // MARK: Applications (SoundSource: favourites, then what played recently)
 
-    @ViewBuilder private var appList: some View {
-        let lists = service.listedApps(matching: filter)
+    @ViewBuilder private func appList(_ lists: AudioMixerListing) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 Text("Applications").font(AOMFont.headline).accessibilityAddTraits(.isHeader)
@@ -863,10 +937,7 @@ private struct AppAudioMixerView: View {
                     .focused($filterFocused)
                     .onAppear { DispatchQueue.main.async { filterFocused = false } }
                     .accessibilityLabel("Filter applications")
-                Toggle("Show All", isOn: $service.showAllApps)
-                    .toggleStyle(.checkbox)
-                    .controlSize(.small)
-                    .help("Also list open apps that haven't played audio in the last minute")
+                AudioMixerScopePicker(scope: $service.appScope)
                 Button { addApp() } label: { Image(systemName: "plus") }
                     .buttonStyle(.borderless)
                     .help("Add an app that isn't open, to set it up before it plays")
@@ -879,7 +950,7 @@ private struct AppAudioMixerView: View {
                                 : filter.isEmpty ? "No app is playing audio" : "No app matches “\(filter)”",
                               systemImage: "waveform",
                               message: !service.isSupported ? "Per-app audio needs macOS 14.2 or newer."
-                                : "Apps appear here while they play and for a minute after. Show All lists every open app.")
+                                : "Apps appear here while they play and for a minute after. All Apps lists every open app.")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -905,7 +976,8 @@ private struct AppAudioMixerView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             ForEach(apps) { app in
-                MixerAppRow(service: service, app: app)
+                ApplicationAudioRow(app: app, isSelected: selectedBundleID == app.bundleID,
+                                    inspectorShown: false, compact: true, onSelect: { selectedBundleID = app.bundleID })
                     .id(app.id + ":" + app.bundleID)
                 if app.id != apps.last?.id { AOMRowDivider(inset: AOMSpace.rowSymbolInset, trailingInset: 0) }
             }
@@ -985,261 +1057,6 @@ struct EQSection: View {
             }
         }
         .padding(AOMSpace.x3)
-    }
-}
-
-/// One application in the mixer panel, SoundSource-style: icon and name with
-/// its live level, mute, volume (up to 100 %, Volume Overdrive beyond in the
-/// effects), Magic Boost, the output it plays to, and its effects (Volume
-/// Overdrive, balance, equalizer, Magic Boost preset, timed mute) folded
-/// under the chevron. Every control calls what the Audio page calls, so
-/// the two always agree.
-struct MixerAppRow: View {
-    @ObservedObject var service: AppAudioMixerService
-    @EnvironmentObject private var outputs: AudioWorkspaceOutputs
-    let app: AppAudioState
-    @State private var volume: Double
-    @State private var balance: Float
-    @State private var expanded = false
-
-    init(service: AppAudioMixerService, app: AppAudioState) {
-        self.service = service
-        self.app = app
-        _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
-        _balance = State(initialValue: AudioBalance.clamp(app.balance))
-    }
-
-    private var presentation: AudioMixPresentation { outputs.presentation(for: app, enabled: service.soundEnabled) }
-    private var combined: Double { Double(min(max(app.gain, 0), 1)) * Double(app.overdrive) }
-    private var volumeLabel: String { "\(Int((volume * 100).rounded()))%" }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                icon
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    HStack(spacing: AOMSpace.x1) {
-                        Text(app.name).font(AOMFont.callout.weight(.medium)).lineLimit(1)
-                        if service.isFavorite(app.bundleID) {
-                            Image(systemName: "star.fill").imageScale(.small).foregroundStyle(AOMColor.warning)
-                                .accessibilityLabel("Favorite")
-                        }
-                        if service.soundEnabled, let ends = service.timedMuteEnds[app.bundleID] {
-                            Text("muted until \(ends.formatted(date: .omitted, time: .shortened))")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
-                        }
-                    }
-                    activityLine
-                }
-                .frame(minWidth: 110, alignment: .leading)
-                .layoutPriority(1)
-                Spacer(minLength: AOMSpace.x1)
-                Button { service.toggleMute(bundleID: app.bundleID) } label: {
-                    Image(systemName: app.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(app.muted ? AOMColor.danger : AOMColor.textSecondary)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!presentation.canEdit)
-                .help(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
-                .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
-                AOMOverdriveSlider(value: Binding(get: { volume }, set: setCombinedVolume), isMuted: app.muted)
-                    .frame(width: 150, height: 18)
-                    .disabled(!presentation.canEdit)
-                    .accessibilityLabel("Volume for \(app.name)")
-                    .accessibilityValue(presentation.volumeValue(volumeLabel))
-                AudioVolumeValue(label: volumeLabel, boosted: volume > 1.0001)
-                MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
-                    service.toggleMagicBoost(bundleID: app.bundleID)
-                }
-                .disabled(!presentation.canEdit)
-                AudioAppRouteMenu(app: app, compact: true, iconOnly: true)
-                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                Button { withAnimation(AOMCraftMotion.resolve(AOMCraftMotion.inlineFold, reduceMotion: AOMMotion.systemReduceMotion)) { expanded.toggle() } } label: {
-                    Image(systemName: "chevron.right")
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!presentation.canEdit)
-                .help(expanded ? "Hide effects" : "Effects: Volume Overdrive, balance, equalizer, timed mute")
-                .accessibilityLabel("Effects for \(app.name)")
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-            }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x1)
-            .frame(minHeight: AOMSize.rowDetail)
-            .contentShape(Rectangle())
-            // 7.0: the row's fill answers the pointer in 80 ms; nothing moves.
-            .aomCalmHover(radius: AOMCraftRadius.row)
-            .contextMenu { contextMenu }
-            if expanded && presentation.canEdit { effects }
-        }
-        .saturation(service.soundEnabled ? 1 : 0)
-        .onChange(of: app.gain) { _, _ in volume = combined }
-        .onChange(of: app.overdrive) { _, _ in volume = combined }
-        .onChange(of: service.soundEnabled) { _, enabled in
-            volume = combined
-            if !enabled { expanded = false }
-        }
-        .onChange(of: app.balance) { _, value in balance = AudioBalance.clamp(value) }
-    }
-
-    /// 0…4: up to 1 is the app's volume, above it Volume Overdrive (as the
-    /// "Set App Volume" action splits it), in 5 % steps for the effect.
-    private func setCombinedVolume(_ value: Double) {
-        guard service.soundEnabled, presentation.canEdit else { return }
-        volume = AOMVolumeScale.stored(value)
-        _ = service.setVolume(value, bundleID: app.bundleID)
-    }
-
-    @ViewBuilder private var icon: some View {
-        if let image = app.icon {
-            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
-                .opacity(app.isPlaying || app.tapped ? 1 : 0.6)
-                .accessibilityHidden(true)
-        } else {
-            Image(systemName: "app.dashed").frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow).accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder private var activityLine: some View {
-        if presentation.showsMeter {
-            AppAudioLevelMeter(pid: app.pid)
-        } else if presentation.status == .error, let error = app.error {
-            Text(error).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true).help(error)
-        } else if presentation.status == .idle && app.pid <= 0 {
-            Text("Not open, settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-        } else {
-            AudioAppStatusLabel(app: app, enabled: service.soundEnabled)
-        }
-    }
-
-    // MARK: Effects
-
-    private var effects: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            effectRow("Volume Overdrive") {
-                Slider(value: Binding(get: { Double(app.overdrive) },
-                                      set: { service.setOverdrive(Float($0), bundleID: app.bundleID) }),
-                       in: 1...Double(AudioVolumeOverdrive.maximum), step: 0.05)
-                    .controlSize(.small)
-                    .frame(width: AOMRowControlMetrics.sliderWidth)
-                    .accessibilityLabel("Volume Overdrive for \(app.name)")
-                    .accessibilityValue("\(Int((app.overdrive * 100).rounded())) percent")
-                    .help("Up to 400%, limited so loud audio never clips")
-                Text("\(Int((app.overdrive * 100).rounded()))%")
-                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
-            }
-            effectRow("Balance") {
-                Text("L").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
-                Slider(value: Binding(get: { Double(balance) }, set: { newValue in
-                    balance = AudioBalance.stepped(Float(newValue))
-                    service.setBalance(balance, bundleID: app.bundleID)
-                }), in: -1...1, step: 0.01)
-                    .controlSize(.small)
-                    .frame(width: AOMRowControlMetrics.sliderWidth)
-                    .accessibilityLabel("Balance for \(app.name)")
-                    .accessibilityValue(AudioBalance.spokenValue(balance))
-                Text("R").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
-                Button("Center") { balance = 0; service.setBalance(0, bundleID: app.bundleID) }
-                    .controlSize(.small)
-                    .disabled(balance == 0)
-            }
-            effectRow("Magic Boost") {
-                Toggle("Magic Boost for \(app.name)", isOn: Binding(get: { app.magicBoost },
-                                                                   set: { _ in service.toggleMagicBoost(bundleID: app.bundleID) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                AudioBoostPresetPicker(bundleID: app.bundleID, style: .menu)
-                    .disabled(!app.magicBoost)
-            }
-            effectRow("Equalizer") {
-                Toggle("Equalizer for \(app.name)", isOn: Binding(get: { service.appEQEnabled(app.bundleID) },
-                                                                  set: { service.setAppEQEnabled($0, bundleID: app.bundleID) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                Picker("Equalizer preset for \(app.name)", selection: Binding(
-                    get: { service.appEQPreset(app.bundleID) },
-                    set: { service.setAppEQPreset($0, bundleID: app.bundleID) })) {
-                    ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
-                    if service.appEQPreset(app.bundleID) == "Custom" { Text("Custom").tag("Custom") }
-                }
-                .labelsHidden().controlSize(.small).fixedSize()
-                .disabled(!service.appEQEnabled(app.bundleID))
-            }
-            HStack(spacing: AOMSpace.x2) {
-                Menu("Timed Mute") { timedMuteItems }
-                    .controlSize(.small).fixedSize()
-                Button(service.isFavorite(app.bundleID) ? "Unfavorite" : "Favorite",
-                       systemImage: service.isFavorite(app.bundleID) ? "star.fill" : "star") {
-                    service.toggleFavorite(app.bundleID)
-                }
-                .controlSize(.small)
-                Spacer(minLength: AOMSpace.x2)
-                Button("Reset") { resetEffects() }
-                    .controlSize(.small)
-                    .help("Volume 100%, no overdrive, balance centered, Magic Boost and equalizer off")
-            }
-            if let error = app.error {
-                HStack(spacing: AOMSpace.x2) {
-                    Label(error, systemImage: "exclamationmark.triangle").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-                    Spacer(minLength: AOMSpace.x2)
-                    Button("Reconnect") { service.reconnect(pid: app.pid) }.controlSize(.small)
-                        .disabled(app.pid <= 0 || !service.soundEnabled)
-                }
-            }
-        }
-        .padding(.leading, AOMSpace.rowSymbolInset)
-        .padding(.trailing, AOMSpace.rowInset)
-        .padding(.bottom, AOMSpace.x3)
-    }
-
-    private func effectRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            Text(title)
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
-                .frame(width: 112, alignment: .leading)
-                .accessibilityHidden(true)
-            content()
-            Spacer(minLength: 0)
-        }
-    }
-
-    @ViewBuilder private var timedMuteItems: some View {
-        Button("30 Seconds") { service.timedMute(bundleID: app.bundleID, seconds: 30) }
-        Button("1 Minute") { service.timedMute(bundleID: app.bundleID, seconds: 60) }
-        Button("2 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 120) }
-        Button("5 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 300) }
-        if service.timedMuteEnds[app.bundleID] != nil {
-            Divider()
-            Button("End Timed Mute") { service.cancelTimedMute(bundleID: app.bundleID) }
-        }
-    }
-
-    @ViewBuilder private var contextMenu: some View {
-        Button(app.muted ? "Unmute" : "Mute") { service.toggleMute(bundleID: app.bundleID) }
-            .disabled(!presentation.canEdit)
-        Menu("Timed Mute") { timedMuteItems }
-            .disabled(!presentation.canEdit)
-        Button(service.isFavorite(app.bundleID) ? "Remove from Favorites" : "Add to Favorites") {
-            service.toggleFavorite(app.bundleID)
-        }
-        Button(service.isHidden(app.bundleID) ? "Show in List" : "Hide from List") {
-            service.toggleHidden(app.bundleID)
-        }
-        Divider()
-        Button("Reset Effects") { resetEffects() }.disabled(!presentation.canEdit)
-        Button("Reconnect") { service.reconnect(pid: app.pid) }.disabled(app.pid <= 0 || !service.soundEnabled)
-    }
-
-    private func resetEffects() {
-        volume = 1
-        balance = 0
-        service.resetEffects(bundleID: app.bundleID, magicBoost: app.magicBoost)
     }
 }
 

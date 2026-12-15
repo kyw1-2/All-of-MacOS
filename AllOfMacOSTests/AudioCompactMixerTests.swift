@@ -1,0 +1,85 @@
+import Darwin
+import Foundation
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+final class AudioCompactMixerTests: XCTestCase {
+    private func app(_ pid: pid_t, _ bundle: String, playing: Bool = false, muted: Bool = false,
+                     processing: AppAudioState.Processing = .idle, output: String? = nil) -> AppAudioState {
+        AppAudioState(pid: pid, name: bundle, bundleID: bundle, gain: 1,
+                      muted: muted, tapped: playing, outputDeviceUID: output,
+                      isPlaying: playing, processing: processing)
+    }
+
+    func testRecentKeepsCurrentFavoritesSelectionMuteAndDiagnostics() {
+        let apps = [app(1, "favorite"), app(2, "playing", playing: true),
+                    app(3, "recent"), app(4, "inspected"), app(5, "muted", muted: true),
+                    app(6, "failed", processing: .error),
+                    app(7, "recovering", processing: .reconnecting("receiver")),
+                    app(8, "old", output: "receiver")]
+        let listing = AudioMixerListing(apps: apps, favorites: ["favorite"], hidden: [], showAll: false, query: "") {
+            AudioMixerScope.recent.keeps($0, recent: $0.pid == 3, configured: $0.outputDeviceUID != nil, selected: $0.pid == 4)
+        }
+        XCTAssertEqual(listing.favorites.map(\.pid), [1])
+        XCTAssertEqual(listing.active.first?.pid, 2)
+        XCTAssertEqual(Set(listing.all.map(\.pid)), Set<pid_t>(1...7))
+        XCTAssertTrue(AudioMixerScope.mix.keeps(apps[7], recent: false, configured: true, selected: false))
+    }
+
+    func testRecentEndsAtSixtySecondsWithoutAcceptingFutureObservations() {
+        XCTAssertTrue(AudioMixerScope.isRecent(last: 100, now: 100))
+        XCTAssertTrue(AudioMixerScope.isRecent(last: 100, now: 159.99))
+        XCTAssertFalse(AudioMixerScope.isRecent(last: 100, now: 160))
+        XCTAssertFalse(AudioMixerScope.isRecent(last: 100, now: 99))
+        XCTAssertFalse(AudioMixerScope.isRecent(last: .nan, now: 160))
+    }
+
+    func testScopeRespectsExistingShowAllPreferenceUntilExplicitChoice() throws {
+        let suite = "AudioCompactMixerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(AudioMixerScope.stored(defaults), .mix)
+        defaults.set(true, forKey: "AOMAudioShowAllApps")
+        XCTAssertEqual(AudioMixerScope.stored(defaults), .all)
+        defaults.set("recent", forKey: "AOMAudioMixerScope")
+        XCTAssertEqual(AudioMixerScope.stored(defaults), .recent)
+    }
+
+    func testSavedBypassedAndAppliedAreDistinctAndUseTheRightUID() {
+        let directory = AudioWorkspaceDirectory()
+        let route = directory.route(for: nil)
+        let applied = app(10, "music", playing: true, processing: .applied("local"))
+        let native = app(10, "music", playing: true, processing: .native)
+        let off = AudioMixPresentation(app: applied, enabled: false, route: route, currentUID: "local", airPlayBypass: true)
+        XCTAssertEqual(off.effectMode, .saved)
+        XCTAssertTrue(off.canInspect)
+        XCTAssertFalse(off.canEdit)
+        XCTAssertFalse(off.showsMeter)
+        XCTAssertEqual(off.rowStatus(muted: true), "Saved")
+
+        let bypassed = AudioMixPresentation(app: native, enabled: true, route: route, currentUID: "local", airPlayBypass: true)
+        XCTAssertEqual(bypassed.effectMode, .bypassed)
+        XCTAssertTrue(bypassed.canEdit, "A bypass can still store a mix for later")
+        XCTAssertFalse(bypassed.showsMeter)
+        XCTAssertTrue(bypassed.volumeValue("50%").contains("saved"))
+        XCTAssertEqual(bypassed.rowStatus(muted: true), "Bypassed")
+
+        let replaced = AudioMixPresentation(app: applied, enabled: true, route: route, currentUID: "new")
+        XCTAssertEqual(replaced.status, .connecting)
+        XCTAssertEqual(replaced.effectMode, .saved)
+        XCTAssertFalse(replaced.showsMeter)
+
+        let verified = AudioMixPresentation(app: applied, enabled: true, route: route, currentUID: "local")
+        XCTAssertEqual(verified.effectMode, .applied)
+        XCTAssertTrue(verified.showsMeter)
+        XCTAssertEqual(verified.rowStatus(muted: true, timed: true), "Timed Mute")
+    }
+
+    func testReconnectTargetsCannotFollowReusedPIDOrDifferentProcessOfSameApp() {
+        let reviewed = app(12, "player")
+        XCTAssertFalse(AppAudioMixerService.matches(reviewed, in: [app(12, "different")]))
+        XCTAssertFalse(AppAudioMixerService.matches(reviewed, in: [app(13, "player")]))
+        XCTAssertTrue(AppAudioMixerService.matches(reviewed, in: [app(12, "player", playing: true)]))
+    }
+}
