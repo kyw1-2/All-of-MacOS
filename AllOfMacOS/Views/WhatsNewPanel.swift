@@ -29,6 +29,29 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.1.0
+        Item(version: "8.1.0", symbol: "magnifyingglass", title: "Open Search, Not the Main Window",
+             detail: "View › Search opens the launcher on its own. Awake While App Runs keeps the app choices together in one menu.",
+             note: "Fixed"),
+        Item(version: "8.1.0", symbol: "viewfinder", title: "Timed Capture Keeps Your Window",
+             detail: "The timer and barcode reader stay with the window you picked. The gallery keeps records for files it can't currently read.",
+             module: .capture, note: "Fixed"),
+        Item(version: "8.1.0", symbol: "pencil.tip", title: "Confirmed Clipboard Image Edits",
+             detail: "The editor closes only after it confirms the history update. Drawing a long annotation no longer rechecks every earlier point with each new one.",
+             module: .clipboard, note: "Improved"),
+        Item(version: "8.1.0", symbol: "checkmark.shield", title: "File Changes Stay With Your Review",
+             detail: "Sync explains skipped names and holds changed files for review. Preset restore uses the contents you approved, not a later copy.",
+             module: .files, note: "Safer"),
+        // 8.0.2
+        Item(version: "8.0.2", symbol: "scroll", title: "Separate Scroll Settings",
+             detail: "Choose a horizontal direction and tell AOM which apps should not use smooth scrolling.",
+             note: "New"),
+        Item(version: "8.0.2", symbol: "textformat", title: "Plain Text for Selected Apps",
+             detail: "Choose which apps receive plain text when pasting. Copy keeps the original formatting.",
+             module: .clipboard, note: "New"),
+        Item(version: "8.0.2", symbol: "arrow.uturn.backward", title: "Undo After Cleanup",
+             detail: "Put files back when the original location is free and the item in the Trash still matches.",
+             module: .systemTools, note: "New"),
         // 8.0.1
         Item(version: "8.0.1", symbol: "speaker.wave.2", title: "Safer Audio Recovery",
              detail: "On wake or reconnect, App Audio waits for the output to settle. A delayed change no longer follows you to a different device.",

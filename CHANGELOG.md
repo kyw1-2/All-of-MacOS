@@ -1,3 +1,12 @@
+## [8.1.0] - 2026-12-15 — Safer file operations and more reliable everyday controls
+
+- Launcher and System Tools: View › Search opens the launcher without raising the main window. Awake While App Runs keeps its choices in one menu. The detached touch diagnostics view no longer depends on an open main window.
+- Capture and Studio: timed capture and barcode reads stay with the window you selected. The capture gallery keeps records whose files are temporarily unavailable. Studio preserves unreadable projects and checks that the source still matches before export.
+- Annotation and Clipboard: protect marked areas before rendering export effects. Updating a clipboard image in history confirms the save before closing the editor. Clipboard keeps OCR with the matching image and withdraws suggestions after sensitive content is detected.
+- Files and backups: remote sync explains why it skips ambiguous paths and pauses replacements when the file no longer matches the preview. Preset restoration uses the same contents shown for review. Automatic preset backup cleanup only manages completed backups it can verify as its own, and mirror backups hold removals after a failed copy.
+- Automation and Audio: unreadable value bindings remain visible but disabled. List-run approvals check both branches of nested conditions. System alert volume and mute controls distinguish a confirmed setting from an unavailable one.
+- Less repeated work when drawing long annotation strokes, undoing Files Shelf changes, restoring clipboard history, and evaluating a batch of folder rules.
+
 ## [8.0.2] - 2026-12-15 — Input, Clipboard, Capture and Menu Bar
 
 - Scroll: choose a separate horizontal direction and exclude selected apps from smoothing. The smoothing timer uses the event display's reported refresh rate as a ceiling and discards old motion when the foreground app changes.
