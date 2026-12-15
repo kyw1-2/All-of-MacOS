@@ -25,6 +25,16 @@ final class WorkbenchDock8Tests: XCTestCase {
         XCTAssertNil(store.contexts[.files])
     }
 
+    func testReturnNeverChoosesBetweenTwoCommandsWithTheSameIdentity() {
+        let commands = ["run", "open", "run"]
+        XCTAssertNil(AOMActionPanelSelection.resolve(nil, in: commands))
+        XCTAssertNil(AOMActionPanelSelection.resolve("run", in: commands))
+        XCTAssertEqual(AOMActionPanelSelection.resolve("open", in: commands), "open")
+        XCTAssertNil(AOMActionPanelSelection.resolve("missing", in: commands))
+        XCTAssertEqual(AOMActionPanelSelection.step("run", by: 1, in: commands), "open")
+        XCTAssertNil(AOMActionPanelSelection.step("run", by: -1, in: ["run", "run"]))
+    }
+
     @MainActor
     func testNarrowDockKeepsPrimaryAndMakesOtherCommandsReachable() {
         let ids = ["copy", "stack", "inspect", "clip.delete", "reveal"]

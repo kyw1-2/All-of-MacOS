@@ -356,7 +356,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
                 if let count = item.count {
                     Text("\(count)")
                         .monospacedDigit()
-                        .foregroundStyle(AOMColor.textTertiary)
+                        .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
                 }
             }
             .aomText(AOMFont.caption.weight(selected ? .semibold : .medium), selected || hovering ? AOMColor.text : AOMColor.textGuide)
@@ -378,7 +378,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(compact ? item.title : "")
+        .help(item.count.map { "\(item.title), \($0)" } ?? item.title)
         .onHover { hovering = $0 }
         .aomAnimation(.hover, value: hovering)
         .aomAnimation(.hover, value: selected)
