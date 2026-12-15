@@ -9,7 +9,6 @@ struct MacroRecordingBar: View {
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
             Image(systemName: "record.circle.fill").foregroundStyle(AOMColor.dangerText)
-                .symbolEffect(.pulse, options: .repeating)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Recording").font(AOMFont.headline)

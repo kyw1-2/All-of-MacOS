@@ -859,7 +859,6 @@ struct CaptureStudioView: View {
                 .font(AOMFont.section)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(recordingService.isPaused ? AOMColor.paused : AOMColor.recording)
-                .symbolEffect(.pulse, options: .repeating, isActive: !recordingService.isPaused)
                 .accessibilityHidden(true)
             Text(recordingService.isPaused ? "Paused" : "Recording")
                 .aomText(AOMFont.headline, AOMColor.text)
