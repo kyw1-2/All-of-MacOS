@@ -58,7 +58,7 @@ struct TextActionsPage: View {
         .aomPageToolbar {
             ToolbarItem(placement: .automatic) {
                 Menu {
-                    Toggle("Live Preview", isOn: $showsPreview).disabled(!previewAvailable)
+                    Toggle("Show Sample Preview", isOn: $showsPreview).disabled(!previewAvailable)
                     Divider()
                     Button("Turn On Every Action") { setAll(on: true) }
                     Button("Restore the Default Actions") { restoreDefaults() }
@@ -73,8 +73,7 @@ struct TextActionsPage: View {
     }
 
     private var previewPane: some View {
-        var previewSettings = settings
-        if let id = selectedAction { previewSettings.setAction(id, isOn: true) }
+        let previewSettings = TextActionsStage.preview(settings, editing: selectedAction)
         let effective = sampleChosen ? sample : (selectedAction.map(TextActionsPreviewSample.best(for:)) ?? sample)
         return TextActionsPreviewPane(settings: previewSettings, selectedAction: selectedAction,
                                       actionIsOn: selectedAction.map { settings.isOn($0) } ?? true,
@@ -120,7 +119,10 @@ struct TextActionsPage: View {
                             .labelsHidden()
                             .toggleStyle(.switch)
                             .controlSize(.mini)
-                            .help(action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
+                            .accessibilityLabel("Include \(action.id.title) on the Selection Bar")
+                            .help(settings.isOn
+                                  ? (action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
+                                  : "Turn on the Selection Bar to change which actions it shows.")
                         Image(systemName: "line.3.horizontal")
                             .foregroundStyle(AOMColor.textTertiary)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
@@ -131,6 +133,14 @@ struct TextActionsPage: View {
                     }
                     .help(Self.rowDetail(action) ?? action.id.detail)
                     .accessibilityHint(action.id.detail)
+                    .accessibilityActions {
+                        if canMove(action.id, by: -1) {
+                            Button("Move \(action.id.title) up") { move(action.id, by: -1) }
+                        }
+                        if canMove(action.id, by: 1) {
+                            Button("Move \(action.id.title) down") { move(action.id, by: 1) }
+                        }
+                    }
                     .aomDropTarget(dropTarget == action.id, radius: AOMRadius.well)
                     .dropDestination(for: String.self) { values, location in
                         guard values.count == 1, let payload = values.first else { return false }
@@ -150,14 +160,22 @@ struct TextActionsPage: View {
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-            guard press.modifiers == .option else { return .ignored }
-            let offset = press.key == .upArrow ? -1 : 1
-            guard canMoveSelected(by: offset) else { return .ignored }
+            guard let offset = Self.reorderStep(press.key, modifiers: press.modifiers),
+                  canMoveSelected(by: offset) else { return .ignored }
             moveSelected(by: offset)
             return .handled
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
         .accessibilityLabel("Text Actions")
+    }
+
+    /// Arrow keys can carry keypad flags. Don't swallow regular list
+    /// navigation or modified shortcuts such as VoiceOver's Control-Option.
+    static func reorderStep(_ key: KeyEquivalent, modifiers: EventModifiers) -> Int? {
+        guard modifiers.intersection([.command, .option, .control, .shift]) == .option else { return nil }
+        if key == .upArrow { return -1 }
+        if key == .downArrow { return 1 }
+        return nil
     }
 
     /// Keep the bar controls in reach even with all actions enabled.
@@ -167,7 +185,7 @@ struct TextActionsPage: View {
             AOMDivider()
             List(selection: listSelection(actions: false)) {
                 Section("Bar and Apps") {
-                    AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off", dimmed: !settings.isOn) {
+                    AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off") {
                         Image(systemName: "character.cursor.ibeam")
                     }
                     .tag(TextActionsPageItem.bar)
@@ -199,7 +217,10 @@ struct TextActionsPage: View {
                     Text("Reorder  ⌥↑  ⌥↓")
                         .help("Move the selected action up or down")
                 } else {
-                    Text("\(settings.enabledActions.count) of \(settings.actions.count) enabled")
+                    let count = "\(settings.enabledActions.count) of \(settings.actions.count)"
+                    Text(settings.isOn ? "\(count) enabled" : "\(count) saved")
+                        .help(settings.isOn ? "Enabled actions appear when they apply to the selected text."
+                              : "The Selection Bar is off. This is the saved configuration.")
                 }
             }
             .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)

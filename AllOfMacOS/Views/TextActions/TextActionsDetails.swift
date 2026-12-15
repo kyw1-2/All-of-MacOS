@@ -73,9 +73,7 @@ struct TextActionsBarDetail: View {
             if let stage { stage }
             presentationControls
             if !settings.isOn {
-                // 7.67 (redesign P1): off, the stage is an example (its title
-                // says so) and a change is only saved.
-                Text("The bar is off; changes here are saved for when you turn it on.")
+                Text("Your layout is saved. Turn on the bar to use it in other apps.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.rowInset)

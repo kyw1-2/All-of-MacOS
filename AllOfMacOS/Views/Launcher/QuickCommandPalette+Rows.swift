@@ -469,7 +469,7 @@ extension QuickCommandPalette {
     /// Raycast's calculator: the question and the answer side by side, large.
     private func calculatorRow(_ item: PaletteItem, selected: Bool) -> some View {
         AOMCalculatorSplitCard(expression: item.subtitle, expressionLabel: item.accessory ?? "Question",
-                               answer: item.title, answerLabel: selected ? "↩ Copy Answer" : "Answer")
+                               answer: item.title, answerLabel: "Answer")
             .overlay {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                     // 7.46: the selection is neutral, like every other row (no blue edge).

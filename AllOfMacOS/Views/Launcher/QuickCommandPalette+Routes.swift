@@ -85,6 +85,8 @@ extension QuickCommandPalette {
             screens.watchProcesses(false)
         case .uninstallReview:
             screens.endUninstall()
+        case .sendTo:
+            sendingClip = nil
         case .soundDevices:
             screens.clearSound()
         case .confirm:

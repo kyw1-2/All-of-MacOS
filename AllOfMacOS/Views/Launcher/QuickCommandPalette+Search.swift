@@ -671,8 +671,7 @@ extension QuickCommandPalette {
                         close(); copyEntry(intent, plainText: true)
                     }]
                     : [])
-            item.sourceIntent = .clipboard(intent)
-            item.sendText = clipText(entry)
+            item.sourceIntent = .clipboard(intent, shareable: clipText(entry)?.isEmpty == false)
             return item
         }
     }
@@ -742,20 +741,20 @@ extension QuickCommandPalette {
     /// Validate after any panel fade, not on each key press and not before
     /// a delayed dismissal. Copy Path and Send To carry text; they do not
     /// open the file. A deliberate Finder selection is the manual fallback.
-    private func activateFile(_ file: PaletteFile, revealing: Bool) {
+    private func activateFile(_ file: PaletteFile, owner: PaletteRecentFiles?, revealing: Bool) {
         func run() {
-            close()
+            if host == .window { close() }
             if revealing { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
             else { NSWorkspace.shared.open(file.url) }
         }
         guard let target = file.latest else { run(); return }
-        guard !PresetManager.isUIPreview, recentFiles.contains(target) else { return }
+        guard !PresetManager.isUIPreview, let owner, owner.contains(target) else { return }
         let presentation = AOMLauncherController.shared.presentation
-        let source = resultsCache.key
-        let selection = selectedID
+        let source = host == .window ? resultsCache.key : nil
+        let selection = host == .window ? selectedID : nil
         Task { @MainActor in
             let check = await target.check()
-            guard !Task.isCancelled, recentFiles.contains(target),
+            guard !Task.isCancelled, owner.contains(target),
                   AOMLauncherController.shared.presentation == presentation else { return }
             if host == .launcher {
                 guard !AOMLauncherController.shared.isVisible else { return }
@@ -776,15 +775,18 @@ extension QuickCommandPalette {
 
     private func fileItem(_ file: PaletteFile, id: String, title: String? = nil) -> PaletteItem {
         let folder = (file.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        // The launcher has already removed its hosting view by the time the
+        // action runs. Hold the original lookup, not an unmounted StateObject.
+        let owner = file.latest == nil ? nil : recentFiles
         let reveal = PaletteAction(title: "Show in Finder", symbol: "folder", quickRole: .reveal) {
-            activateFile(file, revealing: true)
+            activateFile(file, owner: owner, revealing: true)
         }
         let copy = PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
             close(); copyToClipboard(file.url.path, announce: "File path")
         }
         let reviewOnly = file.latest?.needsReview == true
         let primary = reviewOnly ? reveal : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
-            activateFile(file, revealing: false)
+            activateFile(file, owner: owner, revealing: false)
         }
         var item = PaletteItem(id: id, title: title ?? file.name,
                            subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
@@ -1114,6 +1116,19 @@ extension QuickCommandPalette {
             screens.show("The latest file changed. Select it again.")
             return
         }
+        let handoff: LauncherClipboardSend?
+        if case .sending(let ticket)? = item.sourceIntent {
+            guard ticket == sendingClip, navigation.current == .sendTo(ticket.route),
+                  ticket.resolve(in: clipboardStore) != nil else {
+                actionTarget = nil
+                screens.show(LauncherClipboardSend.unavailable)
+                sourcesChanged()
+                return
+            }
+            handoff = ticket
+        } else {
+            handoff = nil
+        }
         if let editor = action.inlineEditor {
             beginInlineActionEditor(editor, item: item)
             return
@@ -1128,6 +1143,9 @@ extension QuickCommandPalette {
             PaletteRecentQueryStore.shared.record(trimmed)
         }
         switch action.effect {
+        case .push(.sendTo(let payload)):
+            openSendTo(payload, from: item)
+            return
         case .push(let route):
             push(route)
             return
@@ -1141,7 +1159,13 @@ extension QuickCommandPalette {
         guard host == .launcher, !PaletteLauncherRouting.keepsPanel(item.id) else { action.run(); return }
         AOMLauncherController.shared.dismiss(restoringFocus: PaletteLauncherRouting.restoresFocus(id: item.id,
                                                                                                  section: item.section,
-                                                                                                 action: action.title)) {
+                                                                                                 action: action.title)) { [clipboardStore] in
+            // The view may be gone. Check the ticket captured while mounted,
+            // not a replacement row or an unmounted State property.
+            if let handoff, handoff.resolve(in: clipboardStore) == nil {
+                GestureHUD.shared.show(title: "Clip Unavailable", detail: LauncherClipboardSend.unavailable, kind: .failure)
+                return
+            }
             action.run()
         }
     }

@@ -42,6 +42,7 @@ struct QuickCommandPalette: View {
     @State var searchScope: SearchScope = .all
     @State var selectedID: String?
     @State var actionTarget: ActionTarget?
+    @State var sendingClip: LauncherClipboardSend?
     var showsActions: Bool { actionTarget != nil }
     @State var rootPreviewVisible = false
     @State var actionIndex = 0
@@ -127,7 +128,8 @@ struct QuickCommandPalette: View {
     /// cases are boxed only on library rows, never on every search result.
     enum SourceIntent: Equatable {
         case latest(PaletteLatestFile)
-        indirect case clipboard(ClipboardLibraryIntent)
+        indirect case clipboard(ClipboardLibraryIntent, shareable: Bool = false)
+        indirect case sending(LauncherClipboardSend)
         indirect case capture(CaptureReadingKey)
     }
 
@@ -186,8 +188,13 @@ struct QuickCommandPalette: View {
         var checked: Bool?
         /// 7.2: an emoji drawn as the row's badge.
         var glyph: String?
-        /// 7.2: the text Send To (⌥↩) hands on.
+        /// Text for non-library rows only. A clip hands off its identity
+        /// instead of putting the payload in the cached action or route.
         var sendText: String?
+        var canSend: Bool {
+            if case .clipboard(_, let shareable)? = sourceIntent { return shareable }
+            return sendText?.isEmpty == false
+        }
         /// 7.2: the row can get a launcher hotkey of its own (⌘K › Set Hotkey…).
         var hotkeyable = false
 

@@ -615,7 +615,11 @@ extension QuickCommandPalette {
 
     // MARK: Send To (report 05 §3-G)
 
-    func sendToItems(_ payload: PaletteSendPayload) -> [PaletteItem] {
+    func sendToItems(_ route: PaletteSendPayload) -> [PaletteItem] {
+        guard let payload = visibleSendPayload(route) else {
+            return [screenRow("send.unavailable", "Clip Unavailable", LauncherClipboardSend.unavailable,
+                              icon: "lock", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
+        }
         let text = payload.text
         let front = frontAppForAI?.localizedName ?? "App"
         var items: [PaletteItem] = [
@@ -664,6 +668,10 @@ extension QuickCommandPalette {
         // Codex audit R08: kept for presenting, last in the list.
         items.append(screenRow("send.largeType", "Show in Large Type", "Across the screen; any key closes it", icon: "textformat.size",
                                group: "More", primary: PaletteAction(title: "Show") { AOMLargeType.show(text) }))
+        if route.clipboardEntry != nil, let sendingClip {
+            let intent = SourceIntent.sending(sendingClip)
+            for index in items.indices { items[index].sourceIntent = intent }
+        }
         return items
     }
 
