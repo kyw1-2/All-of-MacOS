@@ -493,7 +493,7 @@ final class AppAudioEngine {
                 NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
             }
         }
-        airPlayBypassed = Self.shouldBypassAirPlayCapture(defaultTransport: snapshot.defaultOutputTransport,
+        airPlayBypassed = Self.shouldBypassAirPlayCapture(defaultTransport: snapshot.knownDefaultTransport,
                                                           routeTransport: nil) && !Self.airPlayProcessingEnabled
         pendingAirPlayPIDs.removeAll(keepingCapacity: true)
         bypassedPIDs.removeAll(keepingCapacity: true)
@@ -616,6 +616,16 @@ final class AppAudioEngine {
                 failedProcessIDs.removeValue(forKey: app.pid)
             }
             let route = snapshot.targetOutputUID(for: app.bundleID).flatMap { uid in snapshot.device(uid: uid) }
+            let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
+            let appPlaying = snapshot.playingOwners.contains(app.pid)
+            if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
+            if let route, snapshot.knownTransport(of: route) == nil {
+                // Other destinations can use the sweep. Do not treat an
+                // unknown transport as local or rebuild a live graph for it.
+                // Release a tap whose only job was holding a lifted mute.
+                if sessions[app.pid]?.muteOnly == true, !muted { stop(pid: app.pid) }
+                continue
+            }
             if let device = route, snapshot.isAirPlay(device), !Self.airPlayProcessingEnabled {
                 bypassedPIDs.insert(app.pid)
                 stop(pid: app.pid)
@@ -626,9 +636,6 @@ final class AppAudioEngine {
             // while the app plays or is muted; a session whose kind or device
             // no longer matches its destination is rebuilt in this pass.
             let wantsDirect = direct && route.map { snapshot.isAirPlay($0) } == true
-            let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
-            let appPlaying = snapshot.playingOwners.contains(app.pid)
-            if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
             func directDecision() -> AirPlayDirectPolicy.Decision {
                 let session = sessions[app.pid]
                 let sameDevice = session.map { $0.outputUID == route?.uid && $0.stream?.deviceID == route?.id &&
@@ -781,7 +788,7 @@ final class AppAudioEngine {
             // Master effects must not instantiate an aggregate for every
             // non-audio app. Process-list notifications attach new producers.
             // No default output during handover is not a capture failure.
-            guard let route, snapshot.transport[route.id] != nil, !ids.isEmpty, decision == .attach,
+            guard let route, !ids.isEmpty, decision == .attach,
                   AudioEffectsIdlePolicy.mayAttach(effectsOnly: effectsOnly, playing: appPlaying) else { continue }
             // 6.5: a HomePod still reconnecting (after wake, or a receiver that
             // dropped) is not attached to: the tap would mute the app into a

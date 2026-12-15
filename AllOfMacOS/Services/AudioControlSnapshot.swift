@@ -97,8 +97,23 @@ struct AudioControlSnapshot: Sendable {
 
     static let empty = AudioControlSnapshot()
 
+    private static func knownTransport(_ type: UInt32?) -> UInt32? {
+        guard let type, type != kAudioDeviceTransportTypeUnknown else { return nil }
+        return type
+    }
+
+    func knownTransport(of device: AudioOutputDevice) -> UInt32? {
+        Self.knownTransport(transport[device.id])
+    }
+
+    /// Used only after verifying route identity and transport compatibility.
+    /// Do not backfill per-route start evidence when its own read failed.
+    var knownDefaultTransport: UInt32? {
+        Self.knownTransport(defaultOutputTransport) ?? defaultOutputID.flatMap { Self.knownTransport(transport[$0]) }
+    }
+
     func isAirPlay(_ device: AudioOutputDevice) -> Bool {
-        transport[device.id] == kAudioDeviceTransportTypeAirPlay
+        knownTransport(of: device) == kAudioDeviceTransportTypeAirPlay
     }
 
     func device(uid: String) -> AudioOutputDevice? { devices.first { $0.uid == uid } }
@@ -109,13 +124,27 @@ struct AudioControlSnapshot: Sendable {
     func softwareGain(uid: String) -> Float { softwareGains[uid] ?? 1 }
 
     /// A HAL object ID can be reused. Require the same UID as well as ID
-    /// both in the list used for routing and at the end of the sweep.
+    /// both in the list used for routing and at the end of the sweep. Missing
+    /// transport isn't contradictory evidence about that device's identity.
     func matchesDefaultOutput(id: AudioDeviceID?, uid: String?) -> Bool {
         guard id == defaultOutputID, uid == defaultOutputUID else { return false }
         guard let id else { return uid == nil }
-        guard let uid, !uid.isEmpty, let type = defaultOutputTransport, type != 0,
-              transport[id] == type else { return false }
-        return devices.contains { $0.id == id && $0.uid == uid }
+        guard id != kAudioObjectUnknown, let uid, !uid.isEmpty,
+              devices.contains(where: { $0.id == id && $0.uid == uid }) else { return false }
+        if let start = Self.knownTransport(defaultOutputTransport), let listed = Self.knownTransport(transport[id]) {
+            return start == listed
+        }
+        return true
+    }
+
+    /// A successful zero-ID read means no default; a failed read cannot
+    /// stand in for disconnection. No previous verification is reusable.
+    mutating func verifyDefaultOutput(start: AudioOutputOrigin?, end: AudioOutputOrigin?,
+                                      generation: UInt64, currentGeneration: UInt64) {
+        verifiedDeviceGeneration = nil
+        guard swept, generation == currentGeneration, let start, let end, start == end,
+              matchesDefaultOutput(id: end.device?.id, uid: end.device?.uid) else { return }
+        verifiedDeviceGeneration = generation
     }
 
     func isCurrent(identity: UInt64, devices: UInt64) -> Bool {
@@ -206,11 +235,10 @@ struct AudioControlSnapshot: Sendable {
             }
         }
         if includeIdentities { snapshot.apps = appIdentities() }
-        // Only a successful zero-ID read means no default; a failed read
-        // cannot stand in for a disconnection at either end of this sweep.
-        if request.sweep, origin != nil, let end = AudioOutputOrigin.current,
-           snapshot.matchesDefaultOutput(id: end.device?.id, uid: end.device?.uid) {
-            snapshot.verifiedDeviceGeneration = deviceGeneration
+        if request.sweep {
+            let end = AudioOutputOrigin.current
+            snapshot.verifyDefaultOutput(start: origin, end: end, generation: deviceGeneration,
+                                         currentGeneration: AudioOutputService.deviceCacheGeneration)
         }
         return snapshot
     }

@@ -55,7 +55,7 @@ final class AudioEngineLifecycleTests: XCTestCase {
         snapshot.defaultOutputUID = "headphones"
         snapshot.devices = [AudioOutputDevice(id: 70, uid: "headphones", name: "A")]
         snapshot.defaultOutputTransport = kAudioDeviceTransportTypeBuiltIn
-        XCTAssertFalse(snapshot.matchesDefaultOutput(id: 70, uid: "headphones"))
+        XCTAssertTrue(snapshot.matchesDefaultOutput(id: 70, uid: "headphones"), "missing transport is not a mismatch")
         snapshot.transport[70] = kAudioDeviceTransportTypeAirPlay
         XCTAssertFalse(snapshot.matchesDefaultOutput(id: 70, uid: "headphones"))
         snapshot.transport[70] = kAudioDeviceTransportTypeBuiltIn
@@ -66,6 +66,92 @@ final class AudioEngineLifecycleTests: XCTestCase {
         XCTAssertFalse(snapshot.matchesDefaultOutput(id: 70, uid: "headphones"))
         snapshot.defaultOutputUID = nil
         XCTAssertFalse(snapshot.matchesDefaultOutput(id: 70, uid: nil))
+    }
+
+    func testUnknownVirtualDefaultKeepsVerifiedSweepAndIndependentRoute() throws {
+        let virtual = AudioOutputDevice(id: 70, uid: "virtual", name: "Virtual device")
+        let speakers = AudioOutputDevice(id: 71, uid: "local", name: "Speakers")
+        let origin = AudioOutputOrigin.selected(try XCTUnwrap(AudioOutputTarget(id: virtual.id, uid: virtual.uid)))
+        var snapshot = AudioControlSnapshot()
+        snapshot.swept = true
+        snapshot.identityGeneration = 4
+        snapshot.processObjects = []
+        snapshot.defaultOutputID = virtual.id
+        snapshot.defaultOutputUID = virtual.uid
+        snapshot.defaultOutputTransport = kAudioDeviceTransportTypeUnknown
+        snapshot.devices = [virtual, speakers]
+        snapshot.transport = [virtual.id: kAudioDeviceTransportTypeUnknown, speakers.id: kAudioDeviceTransportTypeBuiltIn]
+
+        snapshot.verifyDefaultOutput(start: origin, end: origin, generation: 9, currentGeneration: 9)
+        XCTAssertTrue(snapshot.isCurrent(identity: 4, devices: 9))
+        XCTAssertNil(snapshot.knownDefaultTransport)
+        XCTAssertNil(snapshot.knownTransport(of: virtual))
+        XCTAssertFalse(virtual.canStart(isAirPlay: false, lookup: { _ in virtual.uid },
+                                       transport: { _ in kAudioDeviceTransportTypeUnknown }))
+        let explicit = try XCTUnwrap(snapshot.device(uid: speakers.uid))
+        XCTAssertEqual(snapshot.knownTransport(of: explicit), kAudioDeviceTransportTypeBuiltIn)
+        XCTAssertTrue(explicit.canStart(isAirPlay: false, lookup: { _ in speakers.uid },
+                                      transport: { _ in kAudioDeviceTransportTypeBuiltIn }))
+
+        snapshot.defaultOutputTransport = kAudioDeviceTransportTypeVirtual
+        snapshot.transport[virtual.id] = kAudioDeviceTransportTypeAirPlay
+        snapshot.verifyDefaultOutput(start: origin, end: origin, generation: 9, currentGeneration: 9)
+        XCTAssertFalse(snapshot.isCurrent(identity: 4, devices: 9), "two conflicting known types cannot reuse verification")
+    }
+
+    func testMixedKnownAndUnknownDefaultTransportPreservesKnownAirPlayPolicy() {
+        let receiver = AudioOutputDevice(id: 70, uid: "receiver", name: "Remote")
+        var snapshot = AudioControlSnapshot()
+        snapshot.defaultOutputID = receiver.id
+        snapshot.defaultOutputUID = receiver.uid
+        snapshot.devices = [receiver]
+        snapshot.transport[receiver.id] = kAudioDeviceTransportTypeAirPlay
+        snapshot.defaultOutputTransport = nil
+        XCTAssertTrue(snapshot.matchesDefaultOutput(id: receiver.id, uid: receiver.uid))
+        XCTAssertEqual(snapshot.knownDefaultTransport, kAudioDeviceTransportTypeAirPlay)
+        XCTAssertTrue(snapshot.isAirPlay(receiver))
+
+        snapshot.defaultOutputTransport = kAudioDeviceTransportTypeAirPlay
+        snapshot.transport[receiver.id] = kAudioDeviceTransportTypeUnknown
+        XCTAssertTrue(snapshot.matchesDefaultOutput(id: receiver.id, uid: receiver.uid))
+        XCTAssertEqual(snapshot.knownDefaultTransport, kAudioDeviceTransportTypeAirPlay)
+        XCTAssertNil(snapshot.knownTransport(of: receiver), "default policy is not per-route graph-start evidence")
+    }
+
+    func testUnknownTransportNeverRepairsStaleUIDObjectIDOrGeneration() throws {
+        func selected(_ id: AudioDeviceID, _ uid: String) throws -> AudioOutputOrigin {
+            .selected(try XCTUnwrap(AudioOutputTarget(id: id, uid: uid)))
+        }
+        let start = try selected(70, "device")
+        let different: [AudioOutputOrigin?] = [try selected(70, "reused"), try selected(71, "device"), .noneSelected, nil]
+        var snapshot = AudioControlSnapshot()
+        snapshot.swept = true
+        snapshot.processObjects = []
+        snapshot.defaultOutputID = 70
+        snapshot.defaultOutputUID = "device"
+        snapshot.devices = [AudioOutputDevice(id: 70, uid: "device", name: "Output")]
+        snapshot.verifyDefaultOutput(start: start, end: start, generation: 10, currentGeneration: 10)
+        XCTAssertTrue(snapshot.isCurrent(identity: 0, devices: 10))
+        XCTAssertFalse(snapshot.isCurrent(identity: 0, devices: 11))
+        for end in different {
+            snapshot.verifyDefaultOutput(start: start, end: end, generation: 10, currentGeneration: 10)
+            XCTAssertNil(snapshot.verifiedDeviceGeneration)
+        }
+        snapshot.verifyDefaultOutput(start: start, end: start, generation: 10, currentGeneration: 11)
+        XCTAssertNil(snapshot.verifiedDeviceGeneration)
+        snapshot.devices = [AudioOutputDevice(id: 70, uid: "reused", name: "Output")]
+        snapshot.verifyDefaultOutput(start: start, end: start, generation: 10, currentGeneration: 10)
+        XCTAssertNil(snapshot.verifiedDeviceGeneration)
+    }
+
+    func testConfirmedNoneSelectedIsNotFailedDefaultRead() {
+        var snapshot = AudioControlSnapshot()
+        snapshot.swept = true
+        snapshot.processObjects = []
+        snapshot.verifyDefaultOutput(start: .noneSelected, end: .noneSelected, generation: 2, currentGeneration: 2)
+        XCTAssertTrue(snapshot.isCurrent(identity: 0, devices: 2))
+        snapshot.verifyDefaultOutput(start: nil, end: .noneSelected, generation: 2, currentGeneration: 2)
+        XCTAssertFalse(snapshot.isCurrent(identity: 0, devices: 2))
     }
 
     func testRendererCannotOpenUnknownReusedOrWrongTransport() {
