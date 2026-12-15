@@ -71,7 +71,7 @@ extension QuickCommandPalette {
                                detail: "Pick up to three times with ↩, then Copy at the top. Only free and busy are read — titles, people and places never leave your calendars. Type 30, 45 or 90 to change the length; the hours are in Settings › Shortcut Recorder › Free times.")
         case .clipboardDiff?:
             return RouteHeader(symbol: "arrow.left.arrow.right.square", tint: AOMModule.clipboard.hue, title: "What Changed",
-                               detail: "− the older copy, + the newer, ± a changed line with the changed part in [brackets]. ↑↓ goes from change to change; ↩ copies that line.")
+                               detail: "− left, + right, ± changed [in brackets]. Press ↩ to copy a line. Use Next or Previous Changes for groups of 100.")
         case .newSnippet(let text)?:
             return RouteHeader(symbol: "text.badge.plus", tint: AOMModule.textActions.hue, title: "New Snippet",
                                detail: "“\(text.prefix(160))\(text.count > 160 ? "…" : "")” — type the keyword above. It types this text from the launcher and whenever you type the keyword in another app.")

@@ -124,13 +124,15 @@ extension QuickCommandPalette {
     }
 
     func clipboardCompareItems(_ id: UUID) -> [PaletteItem] {
-        guard let first = clipboardStore.entries.first(where: { $0.id == id }), clipText(first) != nil else {
-            return [screenRow("clipcompare.gone", "That copy isn't in the history any more", "Go back with esc",
-                              icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() }, dimmed: true)]
+        let now = Date()
+        guard let first = clipboardStore.entries.first(where: { $0.id == id }),
+              !first.hasExpired(at: now), clipText(first) != nil else {
+            return [screenRow("clipcompare.gone", "That copy isn’t available", "Choose another visible text copy.",
+                              icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
-        let others = clipboardStore.entries.lazy.filter { $0.id != id && self.clipText($0) != nil }
+        let others = clipboardStore.entries.lazy.filter { $0.id != id && !$0.hasExpired(at: now) && self.clipText($0) != nil }
             .filter { search?.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }) ?? true }.prefix(200)
         return others.map { entry in
             // 7.13 (GPT F04): the older copy goes on the left once, here;
@@ -145,8 +147,10 @@ extension QuickCommandPalette {
 
     func clipboardDiffItems(_ a: UUID, _ b: UUID) -> [PaletteItem] {
         let job = PaletteDiffJob.shared
+        let now = Date()
         guard let one = clipboardStore.entries.first(where: { $0.id == a }),
               let two = clipboardStore.entries.first(where: { $0.id == b }),
+              !one.hasExpired(at: now), !two.hasExpired(at: now),
               let old = clipText(one), let new = clipText(two) else {
             job.clear()
             return [screenRow("clipdiff.gone", "One of the copies isn’t available", "Choose two visible text copies.",
@@ -162,7 +166,7 @@ extension QuickCommandPalette {
         }
         guard let comparison = job.comparison(old, new, ready: { sourcesChanged() }) else {
             return [screenRow("clipdiff.working", "Comparing…", header, icon: "hourglass", group: nil,
-                              primary: PaletteAction(title: "Waiting", effect: .stay) {}, secondaries: [swap], dimmed: true)]
+                              primary: PaletteAction(title: "Waiting", effect: .stay) {}, dimmed: true)]
         }
         guard case .complete(let report) = comparison, let page = job.page else {
             return [screenRow("clipdiff.limit", "Too large for an exact comparison", "Copy smaller sections and compare them instead.",
@@ -206,17 +210,24 @@ extension QuickCommandPalette {
                 icon = "minus.circle"
             case .same: continue
             }
+            let copyTitle = row.isLineBreak ? "Copy Line Break" : "Copy This Line"
+            let copy = PaletteAction(title: copyTitle, symbol: "doc.on.doc", effect: .stay) {
+                guard navigation.current == .clipboardDiff(a, b) else { return }
+                guard let left = clipboardStore.entries.first(where: { $0.id == a }),
+                      let right = clipboardStore.entries.first(where: { $0.id == b }) else {
+                    screens.show("This comparison is no longer available.")
+                    return
+                }
+                switch job.copy(at: index, on: page, left: left, right: right, now: Date(),
+                                visibleText: clipText, write: { AOMPlainText.write($0) }) {
+                case .copied: screens.show("Copied")
+                case .failed: screens.show("Couldn’t copy. Try again.")
+                case .changed: screens.show("The comparison changed. Choose the line again.")
+                case .singleUse: screens.show("Use Clipboard to paste this single-use item in full.")
+                }
+            }
             items.append(screenRow("clipdiff.\(index)", title, subtitle, icon: icon, group: group, section: .clipboard,
-                                   primary: PaletteAction(title: "Copy This Line", symbol: "doc.on.doc", effect: .stay) {
-                                       guard navigation.current == .clipboardDiff(a, b),
-                                             let left = clipboardStore.entries.first(where: { $0.id == a }).flatMap(clipText),
-                                             let right = clipboardStore.entries.first(where: { $0.id == b }).flatMap(clipText),
-                                             let copy = job.line(at: index, on: page, old: left, new: right) else {
-                                           screens.show("The comparison changed. Choose the line again.")
-                                           return
-                                       }
-                                       copyToClipboard(copy, announce: String(copy.prefix(60)))
-                                   }, secondaries: [swap], accessory: "\(index + 1) of \(total)"))
+                                   primary: copy, secondaries: [swap], accessory: "\(index + 1) of \(total)"))
         }
         if let next = page.next { items.append(move(next, forward: true)) }
         return items
