@@ -214,8 +214,14 @@ struct WorkspaceActivity: Identifiable {
 enum WorkspaceRunAttribution {
     static func resolve(_ event: GestureEvent, byID: [UUID: Trigger],
                         byInput: [String: [Trigger]]) -> (trigger: Trigger?, groupKey: String) {
-        if let id = event.triggerID { return (byID[id], "run.\(id.uuidString)") }
-        if let only = byInput[event.gesture], only.count == 1, let trigger = only.first {
+        resolve(event, byID: byID, byInput: byInput, triggerAt: { $0 })
+    }
+
+    static func resolve<T>(_ event: GestureEvent, byID: [UUID: T], byInput: [String: [T]],
+                           triggerAt: (T) -> Trigger) -> (trigger: Trigger?, groupKey: String) {
+        if let id = event.triggerID { return (byID[id].map(triggerAt), "run.\(id.uuidString)") }
+        if let only = byInput[event.gesture], only.count == 1, let entry = only.first {
+            let trigger = triggerAt(entry)
             return (trigger, "run.\(trigger.id.uuidString)")
         }
         return (nil, "run.input.\(event.gesture)")
@@ -232,45 +238,76 @@ enum WorkspaceRunAttribution {
     }
 }
 
-/// One render-local index for the status and Continue. Most logs use IDs
-/// exclusively; resolving a shortcut display name is only needed for old
-/// entries. A deleted ID never falls back to a similarly named trigger.
+/// Only this render pairs a shallow lookup plan with the current preset.
+/// The cached plan never owns an executable action, closure or clip.
 struct WorkspaceRunIndex {
-    private let byID: [UUID: Trigger]
-    private let byInput: [String: [Trigger]]
-    let latest: Date?
+    final class Plan {
+        let byID: [UUID: Int]
+        let byInput: [String: [Int]]
+        let pinOffsets: [Int]
+        let enabledCount: Int
+        let timestamps: [Date]
+        let latest: Date?
+
+        init(triggers: [Trigger], events: [GestureEvent]) {
+            var pins: [Int] = []
+            var enabled = 0
+            var ids: [UUID: Int] = [:]
+            for i in triggers.indices {
+                if triggers[i].isFavorite { pins.append(i) }
+                if triggers[i].isEnabled { enabled += 1 }
+                if !events.isEmpty, ids[triggers[i].id] == nil { ids[triggers[i].id] = i }
+            }
+            pinOffsets = pins
+            enabledCount = enabled
+            byID = ids
+
+            var inputs: [String: [Int]]?
+            var newest: Date?
+            var dates: [Date] = []
+            dates.reserveCapacity(events.count)
+            // A historical record without a trigger ID is attributable only
+            // to a unique input. A deleted ID must never use this fallback.
+            for event in events.reversed() where event.fired {
+                dates.append(event.timestamp)
+                if event.triggerID == nil && inputs == nil {
+                    inputs = Dictionary(grouping: triggers.indices, by: { triggers[$0].input.displayName })
+                }
+                // A restored history can arrive out of timestamp order.
+                if let newest, newest >= event.timestamp { continue }
+                if let id = event.triggerID {
+                    guard ids[id] != nil else { continue }
+                } else {
+                    guard inputs?[event.gesture]?.count == 1 else { continue }
+                }
+                newest = event.timestamp
+            }
+            byInput = inputs ?? [:]
+            timestamps = dates
+            latest = newest
+        }
+    }
+
+    let plan: Plan
+    private let triggers: [Trigger]
 
     init(triggers: [Trigger], events: [GestureEvent]) {
-        guard !events.isEmpty, !triggers.isEmpty else {
-            byID = [:]
-            byInput = [:]
-            latest = nil
-            return
-        }
-        let ids = Dictionary(triggers.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var inputs: [String: [Trigger]]?
-        var newest: Date?
-        // The log is usually chronological but restored timestamps can be
-        // out of order. Older entries need no lookup once a newer one matches.
-        for event in events.reversed() where event.fired {
-            if event.triggerID == nil && inputs == nil {
-                inputs = Dictionary(grouping: triggers, by: \.input.displayName)
-            }
-            if let newest, newest >= event.timestamp { continue }
-            if let id = event.triggerID {
-                guard ids[id] != nil else { continue }
-            } else {
-                guard inputs?[event.gesture]?.count == 1 else { continue }
-            }
-            newest = event.timestamp
-        }
-        byID = ids
-        byInput = inputs ?? [:]
-        latest = newest
+        self.init(triggers: triggers, plan: Plan(triggers: triggers, events: events))
+    }
+
+    init(triggers: [Trigger], plan: Plan) {
+        self.triggers = triggers
+        self.plan = plan
+    }
+
+    var latest: Date? { plan.latest }
+
+    func pins(limit: Int) -> [Trigger] {
+        plan.pinOffsets.prefix(limit).map { triggers[$0] }
     }
 
     func resolve(_ event: GestureEvent) -> (trigger: Trigger?, groupKey: String) {
-        WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
+        WorkspaceRunAttribution.resolve(event, byID: plan.byID, byInput: plan.byInput, triggerAt: { triggers[$0] })
     }
 }
 
