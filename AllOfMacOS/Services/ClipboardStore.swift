@@ -1521,22 +1521,37 @@ final class ClipboardStore: ObservableObject {
         return entries.first { $0.id == entry.id }
     }
 
-    func editImage(entryID: UUID, image: CGImage) {
-        guard let index = entries.firstIndex(where: { $0.id == entryID }), entries[index].kind == .image,
-              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return }
-        guard data.count <= Self.maximumEntryBytes else { lastError = StoreError.tooLarge.localizedDescription; return }
-        entries[index].contentRevision = UUID()
-        entries[index].items = [[NSPasteboard.PasteboardType.png.rawValue: data]]
-        entries[index].text = nil
-        entries[index].recognizedText = nil
-        entries[index].recognizedLines = nil
-        entries[index].recognizedImageDigest = nil
+    func editImage(entryID: UUID, expectedVersion: UUID, png: Data) -> ClipboardImageEdit.Outcome {
+        guard !isLoading, storageWritable else { return .failure(.unavailable) }
+        guard let index = entries.firstIndex(where: { $0.id == entryID }) else { return .failure(.changed) }
+        let updated: ClipboardEntry
+        switch ClipboardImageEdit.replacement(for: entries[index], version: expectedVersion, png: png, at: now()) {
+        case .success(let value): updated = value
+        case .failure(let error):
+            if error == .tooLarge { lastError = StoreError.tooLarge.localizedDescription }
+            return .failure(error)
+        }
+        entries[index] = updated
         pendingLayouts[entryID] = nil
         imageWork[entryID] = nil
         digests[entryID] = nil
         scheduleDigests(for: [entries[index]])
         scheduleSave()
         scheduleImageIndexing()
+        return .success(updated.contentVersion)
+    }
+
+    func confirmEditedImage(entryID: UUID, version: UUID) async -> Bool {
+        func current() -> Bool {
+            guard !isLoading, storageWritable, let entry = entries.first(where: { $0.id == entryID }) else { return false }
+            return entry.kind == .image && entry.contentVersion == version && !entry.hasExpired(at: now())
+        }
+        guard current() else { return false }
+        saveTask?.cancel()
+        saveTask = nil
+        pendingSave = true
+        guard await writePendingHistory() else { return false }
+        return current()
     }
 
     private func workForImage(_ entry: ClipboardEntry) -> ImageWork {
@@ -1767,7 +1782,11 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func persist() async {
-        guard storageWritable, !isLoading, pendingSave else { return }
+        _ = await writePendingHistory()
+    }
+
+    private func writePendingHistory() async -> Bool {
+        guard storageWritable, !isLoading, pendingSave else { return false }
         pendingSave = false
         let document = Document(entries: entries, boards: boards)
         let directory = directory
@@ -1775,8 +1794,9 @@ final class ClipboardStore: ObservableObject {
         let retained = Set(deletionHistory.lazy.flatMap(\.entries).flatMap(\.items).flatMap(\.values)
             .compactMap { ClipboardBlobVault.parse($0)?.name })
         let success = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained) }
-        if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return }
+        if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return false }
         releaseWrittenPayloads()
+        return true
     }
 
     /// 7.29 (audit §2.1): payloads now safe in their blobs leave memory; the

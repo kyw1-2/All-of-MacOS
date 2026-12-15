@@ -318,7 +318,7 @@ extension AnnotationEditorView {
     }
 
     func saveAs(format: CaptureFormat = CaptureSettings.format) {
-        guard let image = renderedImage() else { return }
+        guard !exportInFlight, let image = renderedImage() else { return }
         // F-04C: remember the exact document state this `image` was rendered from.
         // The write below is asynchronous, so a later edit must not be stamped as
         // saved just because the old snapshot finished encoding.
@@ -329,9 +329,11 @@ extension AnnotationEditorView {
                                windowTitle: capture.windowTitle, capturedAt: capture.capturedAt))
             + " Edited." + format.fileExtension
         panel.directoryURL = CaptureSettings.saveDirectory
+        exportInFlight = true
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else { exportInFlight = false; return }
             Task { @MainActor in
+                defer { exportInFlight = false }
                 let result = CaptureResult(image: image, globalRect: .zero, scale: scale, kind: capture.kind,
                                            windowTitle: capture.windowTitle, capturedAt: capture.capturedAt)
                 do {
@@ -402,21 +404,40 @@ extension AnnotationEditorView {
         return true
     }
 
-    /// Save (or apply to the clipboard for clipboard edits).
+    func applyToHistory(closeWhenDone: Bool) {
+        guard !exportInFlight, let historyEdit else { return }
+        guard let image = renderedImage() else { status = "Could not render the image."; return }
+        let exportedState = AnnotationSavedState(document)
+        exportInFlight = true
+        historyEdit.apply(image) { outcome in
+            exportInFlight = false
+            switch outcome {
+            case .failure(let failure):
+                status = failure.message
+            case .success:
+                if markExported(exportedState) {
+                    status = "Updated clipboard history. Newer changes are not saved yet."
+                } else {
+                    status = "Updated clipboard history."
+                    if closeWhenDone { session?.close() }
+                }
+            }
+        }
+    }
+
+    /// Save (or update the original entry for clipboard history edits).
     func commitChanges() -> Bool {
+        guard !exportInFlight else { return false }
         AnnotationBackgroundPresetStore.rememberPrevious(document.background)
-        if let onApply {
-            guard let image = renderedImage() else { return false }
-            onApply(image)
-            markSaved()
-            return true
+        if historyEdit != nil {
+            applyToHistory(closeWhenDone: true)
+            return false
         }
         // F-04C: the export is asynchronous, so return false to keep the
         // synchronous Done / close-Save path from closing the window before the
         // file is written. `saveToExportLocation` closes it from its completion
         // on success, and on failure the editor stays open with the error.
         closeAfterExport = true
-        if exportInFlight { return false }
         if !saveToExportLocation() {
             closeAfterExport = false
             return false
@@ -426,6 +447,7 @@ extension AnnotationEditorView {
 
     /// Done: keep the changes, then close.
     func done() {
+        guard !exportInFlight else { return }
         if isDirty, !commitChanges() { return }
         session?.close()
     }
