@@ -504,14 +504,18 @@ enum SelectionOverlayMode {
     case window
 }
 
-/// A scrolling session repeatedly captures a region, never a window.
-/// Keep its keyboard routing and instructions in sync.
+/// Tools that keep reading a fixed region cannot follow a window.
+/// Keep their keyboard routing and instructions in sync.
 enum SelectionOverlayScope {
-    case areaOrWindow, scrollingArea
+    case areaOrWindow, scrollingArea, textTriggerRegion
 
     var allowsWindow: Bool { self == .areaOrWindow }
     var areaInstruction: String {
-        allowsWindow ? "Drag to select capture area." : "Drag to select the scrolling area."
+        switch self {
+        case .areaOrWindow: return "Drag to select capture area."
+        case .scrollingArea: return "Drag to select the scrolling area."
+        case .textTriggerRegion: return "Drag to select a fixed region to watch for text."
+        }
     }
     var areaShortcuts: String {
         allowsWindow ? "Space to select a window · Esc to cancel" : "Esc to cancel"

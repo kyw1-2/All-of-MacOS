@@ -460,7 +460,7 @@ final class CaptureCoordinator {
         run(kind: .scrolling, completion: completion) { [weak self] in
             guard let self else { return nil }
             guard let choice = await self.presentSelection(scope: .scrollingArea),
-                  let rect = choice.scrollingArea else { return nil }
+                  let rect = choice.fixedRegion else { return nil }
             let result = try await ScrollingCaptureService.shared.capture(area: rect,
                                                                            direction: direction)
             return (result, CaptureKind.scrolling)
@@ -534,20 +534,29 @@ final class CaptureCoordinator {
             if let monitor { NSEvent.removeMonitor(monitor) }
             if let local { NSEvent.removeMonitor(local) }
         }
-        for remaining in stride(from: seconds, through: 1, by: -1) {
+        try await runCountdown(seconds, cancelled: { cancelled }, show: { remaining in
             GestureHUD.shared.show(title: "\(remaining)", detail: "Capturing… · Esc to cancel")
-            for _ in 0..<10 {
-                try await Task.sleep(nanoseconds: 100_000_000)
-                if cancelled {
-                    GestureHUD.shared.dismiss()
-                    throw CaptureError.cancelled
+        }, dismiss: { GestureHUD.shared.dismiss() })
+    }
+
+    /// Escape is still monitored while the HUD fades, right up to the read.
+    static func runCountdown(
+        _ seconds: Int, cancelled: () -> Bool, show: (Int) -> Void, dismiss: () -> Void,
+        sleep: @MainActor (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }
+    ) async throws {
+        guard seconds > 0 else { return }
+        do {
+            defer { dismiss() }
+            for remaining in stride(from: seconds, through: 1, by: -1) {
+                show(remaining)
+                for _ in 0..<10 {
+                    try await sleep(100_000_000)
+                    if cancelled() { throw CaptureError.cancelled }
                 }
             }
         }
-        // Clear the countdown before the selection UI appears underneath it.
-        GestureHUD.shared.dismiss()
-        // Let the HUD fade out before ScreenCaptureKit reads the pixels.
-        try await Task.sleep(nanoseconds: 150_000_000)
+        try await sleep(150_000_000)
+        if cancelled() { throw CaptureError.cancelled }
     }
 
     private func finish(_ captured: CaptureResult, kind: CaptureKind,
@@ -771,7 +780,7 @@ final class CaptureCoordinator {
     func pickRegion() async -> CGRect? {
         guard beginCaptureRequest() else { return nil }
         defer { gate.end() }
-        return await presentSelection()?.rect
+        return await presentSelection(scope: .textTriggerRegion)?.fixedRegion
     }
 
     private func presentSelection(integrated: Bool = false, startInWindowMode: Bool = false,
@@ -813,7 +822,8 @@ struct CaptureOverlaySelection {
     let mode: IntegratedCaptureMode
     let window: WindowHitSnapshot.Identity?
 
-    var scrollingArea: CGRect? { mode == .area ? rect : nil }
+    /// Neither scrolling nor a persistent screen-text trigger can track a window.
+    var fixedRegion: CGRect? { mode == .area && window == nil ? rect : nil }
 
     @MainActor
     func capture(after wait: @MainActor () async throws -> Void = {},
