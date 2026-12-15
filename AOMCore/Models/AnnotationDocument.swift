@@ -55,12 +55,23 @@ public struct AnnotationDocument {
     /// Pixel layout of the background canvas (padding, inset, ratio, alignment,
     /// auto-balance). Identity layout when the background is off.
     public func backgroundLayout(scale: CGFloat) -> AnnotationBackgroundLayout {
-        let image = croppedImage
+        decoration(for: croppedImage, scale: scale, layers: objects).layout
+    }
+
+    /// Keep the editor geometry and the exported decoration on the same policy.
+    /// A protected image uses neutral inset colour and geometric alignment:
+    /// neither the colour nor the placement may depend on hidden edge pixels.
+    private func decoration(for image: CGImage, scale: CGFloat, layers: [AnnotationObject])
+        -> (layout: AnnotationBackgroundLayout, edge: CGColor?, protected: Bool) {
         let size = CGSize(width: image.width, height: image.height)
-        let needsAnalysis = background.isExpanded && (background.autoBalance || background.inset > 0)
-        let analysis = needsAnalysis ? AnnotationContentBounds.cached(for: image) : nil
-        return AnnotationBackgroundLayout.compute(imageSize: size, background: background,
-                                                  scale: scale, content: analysis)
+        let needsAnalysis = background.autoBalance || background.inset > 0
+        let protect = background.isExpanded && (needsAnalysis || background.kind == .blurred)
+            && layers.contains { $0.kind.isSecureRedaction }
+        let analysis = background.isExpanded && needsAnalysis && !protect
+            ? AnnotationContentBounds.cached(for: image) : nil
+        let layout = AnnotationBackgroundLayout.compute(imageSize: size, background: background,
+                                                        scale: scale, content: analysis)
+        return (layout, analysis?.edgeColor, protect)
     }
 
     // MARK: - Mutation
@@ -264,7 +275,10 @@ public struct AnnotationDocument {
     public func render(scale: CGFloat, draft: AnnotationObject? = nil) -> CGImage? {
         guard scale.isFinite, scale > 0 else { return nil }
         let image = croppedImage
-        let layout = backgroundLayout(scale: scale)
+        var renderedObjects = objects
+        if let draft { renderedObjects.append(draft) }
+        let decoration = self.decoration(for: image, scale: scale, layers: renderedObjects)
+        let layout = decoration.layout
         let width = Int(layout.canvasSize.width)
         let height = Int(layout.canvasSize.height)
         guard width > 0, height > 0, width <= 32768, height <= 32768,
@@ -280,7 +294,8 @@ public struct AnnotationDocument {
 
         // Background fill behind an expanded canvas.
         if expanded {
-            drawBackgroundFill(in: context, rect: canvasRect, image: image, scale: scale)
+            drawBackgroundFill(in: context, rect: canvasRect, image: image, scale: scale,
+                               masking: decoration.protected ? renderedObjects : [])
         }
 
         // Layout rects are top-left origin; CoreGraphics is bottom-left.
@@ -303,13 +318,10 @@ public struct AnnotationDocument {
         context.addPath(CGPath(roundedRect: blockRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
         context.clip()
         if expanded, layout.imageRect != layout.blockRect {
-            // Inset: the screenshot's own edge colour extends around it.
-            let fill = AnnotationContentBounds.cached(for: image).edgeColor
-            context.setFillColor(fill)
+            context.setFillColor(decoration.edge ?? NSColor.gray.cgColor)
             context.fill(blockRect)
         }
         context.draw(image, in: imageRect)
-        let renderedObjects = objects + (draft.map { [$0] } ?? [])
         drawObjects(renderedObjects, in: context, imageRect: imageRect, scale: scale, base: image)
         context.restoreGState()
         context.endTransparencyLayer()
@@ -429,7 +441,30 @@ public struct AnnotationDocument {
         return full.cropping(to: pixels)
     }
 
-    private func drawBackgroundFill(in context: CGContext, rect: CGRect, image: CGImage, scale: CGFloat) {
+    /// Mask in source pixels *before* clamping, blurring and aspect fill. A
+    /// CIImage recipe avoids a second full-resolution bitmap. Bound the graph
+    /// as well: a large project can use the same solid fallback as a failed blur.
+    private static func backdrop(_ image: CGImage, scale: CGFloat, masking layers: [AnnotationObject]) -> CIImage? {
+        var source = CIImage(cgImage: image)
+        guard !layers.isEmpty else { return source }
+        let bounds = source.extent
+        let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
+        var masks = 0
+        for layer in layers where layer.kind.isSecureRedaction {
+            let rect = pixelRect(layer, in: bounds, scale: scale)
+            guard !rect.isInfinite, !rect.isNull, rect.minX.isFinite, rect.minY.isFinite,
+                  rect.maxX.isFinite, rect.maxY.isFinite else { return nil }
+            let target = rect.intersection(bounds).integral.intersection(bounds)
+            guard !target.isEmpty else { continue }
+            masks += 1
+            guard masks <= 32 else { return nil }
+            source = black.cropped(to: target).composited(over: source)
+        }
+        return source
+    }
+
+    private func drawBackgroundFill(in context: CGContext, rect: CGRect, image: CGImage, scale: CGFloat,
+                                    masking layers: [AnnotationObject]) {
         switch background.kind {
         case .solid:
             context.setFillColor(background.resolvedSolidColor.cgColor)
@@ -445,11 +480,13 @@ public struct AnnotationDocument {
                 drawGradient(in: context, rect: rect)
             }
         case .blurred:
-            let source = CIImage(cgImage: image)
-            let blurred = source.clampedToExtent()
-                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 24 * scale])
-                .cropped(to: source.extent)
-            guard let wallpaper = Self.blurCIContext.createCGImage(blurred, from: source.extent) else {
+            let wallpaper = Self.backdrop(image, scale: scale, masking: layers).flatMap { source in
+                let blurred = source.clampedToExtent()
+                    .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 24 * scale])
+                    .cropped(to: source.extent)
+                return Self.blurCIContext.createCGImage(blurred, from: source.extent)
+            }
+            guard let wallpaper else {
                 context.setFillColor(NSColor.gray.cgColor)
                 context.fill(rect)
                 return
@@ -477,6 +514,14 @@ public struct AnnotationDocument {
                                    end: CGPoint(x: rect.maxX, y: rect.minY), options: [])
     }
 
+    /// Shared by the foreground and backdrop masks, including Retina scale.
+    private static func pixelRect(_ object: AnnotationObject, in imageRect: CGRect, scale: CGFloat) -> CGRect {
+        CGRect(x: imageRect.minX + object.rect.minX * scale,
+               y: imageRect.maxY - object.rect.maxY * scale,
+               width: object.rect.width * scale,
+               height: object.rect.height * scale)
+    }
+
     /// Draws one object.
     ///
     /// `imageRect` is where the base image landed in the context, so an object's
@@ -489,10 +534,7 @@ public struct AnnotationDocument {
         context.saveGState()
         context.setAlpha(CGFloat(object.style.opacity))
 
-        let rect = CGRect(x: imageRect.minX + object.rect.minX * scale,
-                          y: imageRect.maxY - (object.rect.maxY * scale),
-                          width: object.rect.width * scale,
-                          height: object.rect.height * scale)
+        let rect = Self.pixelRect(object, in: imageRect, scale: scale)
 
         switch object.kind {
         case .rectangle:
