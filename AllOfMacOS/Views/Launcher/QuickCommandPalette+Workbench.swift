@@ -48,18 +48,18 @@ extension QuickCommandPalette {
         let id: String
         let title: String
         let choices: [Choice]
-        private let latestFile: PaletteLatestFile?
+        private let sourceIntent: SourceIntent?
 
         init(item: PaletteItem, actions: [PaletteAction]) {
             id = item.id
             title = item.title
-            latestFile = item.latestFile
+            sourceIntent = item.sourceIntent
             choices = actions.map { Choice(title: $0.title, effect: $0.effect, destructive: $0.isDestructive, editor: $0.inlineEditor) }
         }
 
         func matches(_ item: PaletteItem, actions: [PaletteAction]) -> Bool {
             guard !item.isDimmed, item.id == id, item.title == title,
-                  item.latestFile === latestFile, actions.count == choices.count else { return false }
+                  item.sourceIntent == sourceIntent, actions.count == choices.count else { return false }
             return zip(choices, actions).allSatisfy { key, action in
                 key.title == action.title && key.destructive == action.isDestructive
                     && key.effect == action.effect && key.editor == action.inlineEditor
@@ -76,7 +76,7 @@ extension QuickCommandPalette {
         let subject: String
         let verb: String
         let role: PaletteAction.QuickRole
-        private let latestFile: PaletteLatestFile?
+        private let sourceIntent: SourceIntent?
 
         init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?) {
             guard let source, source.route.isEmpty, let item, !item.isDimmed,
@@ -86,7 +86,7 @@ extension QuickCommandPalette {
             self.source = source
             id = item.id
             subject = item.actionSubject
-            latestFile = item.latestFile
+            sourceIntent = item.sourceIntent
             verb = action.title
             self.role = role
         }

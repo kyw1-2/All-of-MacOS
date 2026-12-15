@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 import XCTest
 @testable import AllOfMacOS
@@ -70,13 +71,13 @@ final class LauncherActionContextTests: XCTestCase {
         let next = try XCTUnwrap(nextTicket)
         let reveal = Action(title: "Show in Finder", quickRole: .reveal) { XCTFail("Not an activation test") }
         var old = item([reveal])
-        old.latestFile = first
+        old.sourceIntent = .latest(first)
         let target = Palette.ActionTarget(item: old, actions: old.actions)
         let choice = try XCTUnwrap(Choice(old, source: source))
         XCTAssertEqual(choice.subject, "Report.pages")
         XCTAssertTrue(target.matches(old, actions: old.actions))
         var replacement = old
-        replacement.latestFile = next
+        replacement.sourceIntent = .latest(next)
         XCTAssertFalse(target.matches(replacement, actions: replacement.actions))
         XCTAssertNil(choice.resolve(replacement, source: source))
 
@@ -90,6 +91,38 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertTrue(service.contains(next))
         service.showSamples([], download: nil, screenshot: nil)
         XCTAssertFalse(service.contains(next))
+    }
+
+    func testIdenticallyLabeledClipCannotInheritCopyWhenPasteOnceChanges() throws {
+        var clip = ClipboardEntry(title: "Sample", items: [])
+        let intent = ClipboardLibraryIntent(clip)
+        var old = item([Action(title: "Copy", quickRole: .copy) { XCTFail("Stale copy") }], id: "clip", title: clip.title)
+        old.sourceIntent = .clipboard(intent)
+        let target = Palette.ActionTarget(item: old, actions: old.actions)
+        let choice = try XCTUnwrap(Choice(old, source: source))
+        XCTAssertNotNil(intent.resolve(clip))
+        clip.burnAfterPaste = true
+        var changed = old
+        changed.sourceIntent = .clipboard(ClipboardLibraryIntent(clip))
+        XCTAssertNil(intent.resolve(clip))
+        XCTAssertFalse(target.matches(changed, actions: changed.actions))
+        XCTAssertNil(choice.resolve(changed, source: source))
+    }
+
+    func testDelayedCaptureCopyRechecksIdentityAndRecentWindow() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage())
+        func sample(_ id: UUID = UUID()) -> CaptureHistoryEntry {
+            CaptureHistoryEntry(id: id, image: image, kind: .area, capturedAt: Date(), windowTitle: nil, fileURL: nil)
+        }
+        let capture = sample()
+        let key = CaptureReadingKey(capture)
+        XCTAssertTrue(Palette.currentCapture(key, in: [capture]) === capture)
+        XCTAssertNil(Palette.currentCapture(key, in: []))
+        XCTAssertNil(Palette.currentCapture(key, in: [sample(capture.id)]))
+        XCTAssertNil(Palette.currentCapture(key, in: (0..<6).map { _ in sample() } + [capture]))
     }
 
     func testLatestFileRejectsSamePathReplacementAndDisappearanceAfterDismissal() async throws {

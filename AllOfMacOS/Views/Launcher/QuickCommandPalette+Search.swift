@@ -658,43 +658,84 @@ extension QuickCommandPalette {
 
     private func clipboardItems() -> [PaletteItem] {
         clipboardStore.entries.prefix(20).map { entry in
+            let intent = ClipboardLibraryIntent(entry)
             var item = PaletteItem(
                 id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),
                 subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                 icon: entry.kind.symbol, section: .clipboard,
                 primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {
-                    close(); copyEntry(entry.id, plainText: false)
+                    close(); copyEntry(intent, plainText: false)
                 },
                 secondaries: entry.kind == .text || entry.kind == .link
                     ? [PaletteAction(title: "Copy as Plain Text", symbol: "textformat", quickRole: .copy) {
-                        close(); copyEntry(entry.id, plainText: true)
+                        close(); copyEntry(intent, plainText: true)
                     }]
                     : [])
+            item.sourceIntent = .clipboard(intent)
             item.sendText = clipText(entry)
             return item
         }
     }
 
-    /// 6.7 (report A3): a copy that fails says so instead of closing silently.
+    /// A queued action can outlive its row (notably while the panel fades).
+    /// Resolve the live version immediately before the synchronous write.
+    func currentClip(_ intent: ClipboardLibraryIntent) -> ClipboardEntry? {
+        guard let entry = intent.resolve(clipboardStore.entries.first { $0.id == intent.id }) else {
+            GestureHUD.shared.show(title: "Clip Unavailable", detail: "The clip changed or expired. Select it again.", kind: .failure)
+            return nil
+        }
+        return entry
+    }
+
     @discardableResult
-    func copyEntry(_ id: UUID, plainText: Bool) -> Bool {
+    func copyEntry(_ intent: ClipboardLibraryIntent, plainText: Bool) -> Bool {
+        guard let entry = currentClip(intent) else { return false }
         do {
-            _ = try clipboardStore.write(entryIDs: [id], plainText: plainText)
+            _ = try clipboardStore.write(entryIDs: [entry.id], plainText: plainText)
             return true
         } catch {
-            GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription, kind: .failure)
             return false
         }
     }
 
+    static func currentCapture(_ key: CaptureReadingKey, in entries: [CaptureHistoryEntry]) -> CaptureHistoryEntry? {
+        guard let current = entries.prefix(6).first(where: { $0.id == key.id }),
+              CaptureReadingKey(current) == key else { return nil }
+        return current
+    }
+
+    private func selectedCapture(_ key: CaptureReadingKey) -> CaptureHistoryEntry? {
+        close()
+        guard let current = Self.currentCapture(key, in: captureHistory.entries) else {
+            GestureHUD.shared.show(title: "Capture Unavailable", detail: "The capture changed. Select it again.", kind: .failure)
+            return nil
+        }
+        return current
+    }
+
     private func captureItems() -> [PaletteItem] {
         captureHistory.entries.prefix(6).map { capture in
-            PaletteItem(
+            let key = CaptureReadingKey(capture)
+            let canCopy = capture.kind != .videoRecording || capture.hasExternalCopy
+            var item = PaletteItem(
                 id: "capture.\(capture.id.uuidString)", title: capture.displayName,
                 subtitle: "\(Int(capture.pixelSize.width))×\(Int(capture.pixelSize.height)) · \(AOMRelativeTime.string(capture.capturedAt))",
                 icon: capture.kind == .videoRecording ? "film" : "photo", section: .captures,
-                primary: PaletteAction(title: "Edit") { close(); CaptureItemActions.edit(capture) },
-                secondaries: [PaletteAction(title: "Copy", symbol: "doc.on.doc", quickRole: .copy) { close(); CaptureItemActions.copy(capture) }])
+                primary: PaletteAction(title: "Edit") {
+                    guard let current = selectedCapture(key) else { return }
+                    CaptureItemActions.edit(current)
+                },
+                secondaries: canCopy ? [PaletteAction(title: "Copy", symbol: "doc.on.doc", quickRole: .copy) {
+                    guard let current = selectedCapture(key) else { return }
+                    CapturePreviewActions.copyReporting(current, includeVerifiedFile: true, isCurrent: {
+                        Self.currentCapture(key, in: captureHistory.entries) != nil
+                    }) { failure in
+                        if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure, kind: .failure) }
+                    }
+                }] : [])
+            item.sourceIntent = .capture(key)
+            return item
         }
     }
 
@@ -749,7 +790,7 @@ extension QuickCommandPalette {
                            subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
                            primary: primary, secondaries: reviewOnly ? [copy] : [reveal, copy],
                            accessory: AOMRelativeTime.string(file.date), image: session.icon(forPath: file.url.path))
-        item.latestFile = file.latest
+        item.sourceIntent = file.latest.map(SourceIntent.latest)
         item.sendText = file.url.path
         return item
     }
