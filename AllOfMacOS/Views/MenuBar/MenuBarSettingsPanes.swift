@@ -685,7 +685,7 @@ struct MenuBarScriptsPane: View {
     var body: some View {
         AOMSection("Menu Bar Scripts", detail: "Approved SwiftBar and xbar-style scripts",
                    footer: "“cpu.10s.sh” runs every ten seconds (ms, s, m, h or d); a name without one runs when it loads and on Refresh. "
-                       + "Streamable plugins print ~~~ to replace their menu. The first line is the title; the lines after --- are the menu.") {
+                       + "Streamable plugins finish each update with ~~~ before AOM shows it. The first line is the title; the lines after --- are the menu.") {
             AOMToggleRow("Run scripts in the menu bar", detail: "Each approved script in the folder becomes an item", symbol: "terminal",
                          isOn: Binding(get: { scripts.isEnabled }, set: { scripts.setEnabled($0) }))
             AOMSettingRow("Folder", detail: problem ?? (scripts.isEnabled && scripts.scripts.isEmpty ? "No scripts yet · " : "")
