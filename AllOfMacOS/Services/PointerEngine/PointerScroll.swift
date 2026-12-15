@@ -17,9 +17,12 @@ final class ScrollWheelReverser {
     private var remainderX = 0.0
     private var remainderY = 0.0
     private var observing = false
-    /// 8.0.2: the frontmost app as of the last activation notification, so the
-    /// tap doesn't ask NSWorkspace for it on every wheel event.
-    fileprivate var frontmostBundleID: String?
+    /// Only an active tap that needs app identity observes activation.
+    private var foregroundObserver: NSObjectProtocol?
+    private var foregroundObservationID: UUID?
+    private var foreground = ScrollSmoothingFence()
+    fileprivate var frontmostBundleID: String? { foreground.foreground?.bundleID }
+    private var burstDisplay: WheelFrameInterval.Display?
     fileprivate var tap: CFMachPort?
     private var source: CFRunLoopSource?
     var isRunning: Bool { tap != nil }
@@ -31,8 +34,12 @@ final class ScrollWheelReverser {
         let horizontal = InputRemapSettings.horizontalScrollMode
         policy = ScrollAppPolicy(reverseExceptions: Set(InputRemapSettings.scrollExceptions),
                                  smoothExceptions: Set(InputRemapSettings.smoothScrollExceptions))
+        if animation != nil, !foreground.canEmit(policy: policy) { cancelAnimation() }
         if enabled == reverseEnabled, smooth == smoothEnabled, touch == reverseTouch, horizontal == horizontalMode,
-           isRunning { return }
+           isRunning {
+            updateForegroundObservation()
+            return
+        }
         stop()
         reverseEnabled = enabled
         horizontalMode = horizontal
@@ -48,11 +55,6 @@ final class ScrollWheelReverser {
             }
             NotificationCenter.default.addObserver(forName: PermissionWatchdog.accessibilityLost, object: nil, queue: .main) { [weak self] _ in
                 self?.stop()
-            }
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
-                                                              object: nil, queue: .main) { [weak self] note in
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                self?.frontmostBundleID = app?.bundleIdentifier
             }
         }
         if needsTap { start() }
@@ -71,6 +73,8 @@ final class ScrollWheelReverser {
         animation = nil
         template = nil
         smoothing = WheelSmoothing()
+        foreground.end()
+        burstDisplay = nil
         remainderX = 0
         remainderY = 0
     }
@@ -86,13 +90,21 @@ final class ScrollWheelReverser {
         let dx = x != 0 ? Double(x) : Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2)) * 10
         let dy = y != 0 ? Double(y) : Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)) * 10
         guard dx != 0 || dy != 0, let copied = event.copy() else { return false }
+        let location = event.location
+        if let burstDisplay, !burstDisplay.bounds.contains(location) { cancelAnimation() }
+        if animation == nil {
+            // No known active process means raw input, not an unowned tail.
+            guard foreground.begin(policy: policy) else { return false }
+            burstDisplay = Self.display(at: location)
+        }
         if dx * smoothing.remainingX < 0 { remainderX = 0 }
         if dy * smoothing.remainingY < 0 { remainderY = 0 }
         smoothing.add(x: dx, y: dy, at: ProcessInfo.processInfo.systemUptime)
         template = copied
         if animation == nil {
-            // 8.0.2: tick at the display's refresh rate, not a fixed 120 Hz.
-            let fps = NSScreen.main?.maximumFramesPerSecond ?? 0
+            // Resolve the CGEvent's real display once per burst. The timer
+            // is not phase-locked to that display's frames.
+            let fps = burstDisplay?.maximumFramesPerSecond ?? 0
             let timer = Timer(timeInterval: WheelFrameInterval.seconds(maximumFramesPerSecond: fps), repeats: true) { [weak self] _ in
                 self?.animate()
             }
@@ -103,7 +115,10 @@ final class ScrollWheelReverser {
     }
 
     private func animate() {
-        guard AutomationGate.allows(.mouse), let template else { cancelAnimation(); return }
+        guard AutomationGate.allows(.mouse), foreground.canEmit(policy: policy), let template else {
+            cancelAnimation()
+            return
+        }
         let delta = smoothing.step(at: ProcessInfo.processInfo.systemUptime)
         remainderX += delta.x
         remainderY += delta.y
@@ -124,7 +139,6 @@ final class ScrollWheelReverser {
 
     private func start() {
         guard tap == nil, AXIsProcessTrusted() else { return }
-        frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: scrollReverseCallback,
@@ -133,6 +147,7 @@ final class ScrollWheelReverser {
             return
         }
         tap = port
+        updateForegroundObservation()
         source = CFMachPortCreateRunLoopSource(nil, port, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
@@ -143,6 +158,42 @@ final class ScrollWheelReverser {
         if let port = tap { CGEvent.tapEnable(tap: port, enable: false); CFMachPortInvalidate(port) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil; source = nil
+        updateForegroundObservation()
+    }
+
+    private static func display(at location: CGPoint) -> WheelFrameInterval.Display? {
+        let displays = NSScreen.screens.compactMap { screen -> WheelFrameInterval.Display? in
+            let id = screen.displayID
+            guard id != 0 else { return nil }
+            return .init(bounds: CGDisplayBounds(id), maximumFramesPerSecond: screen.maximumFramesPerSecond)
+        }
+        return WheelFrameInterval.display(at: location, in: displays)
+    }
+
+    private func updateForegroundObservation() {
+        if isRunning && (smoothEnabled || policy.needsFrontmostApp) {
+            guard foregroundObserver == nil else { return }
+            let workspace = NSWorkspace.shared
+            let id = UUID()
+            foregroundObservationID = id
+            foregroundObserver = workspace.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                guard let self, self.foregroundObservationID == id else { return }
+                self.observeForeground(note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+            }
+            observeForeground(workspace.frontmostApplication)
+        } else {
+            if let foregroundObserver { NSWorkspace.shared.notificationCenter.removeObserver(foregroundObserver) }
+            foregroundObservationID = nil
+            foregroundObserver = nil
+            foreground.observe(nil)
+        }
+    }
+
+    private func observeForeground(_ app: NSRunningApplication?) {
+        let next = app.map { ScrollSmoothingFence.Foreground(pid: $0.processIdentifier, bundleID: $0.bundleIdentifier) }
+        if foreground.observe(next), animation != nil { cancelAnimation() }
     }
 
     /// Reverse only discrete physical wheel ticks. Phase/momentum scrolls
@@ -197,6 +248,12 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
     }
     let flip = ScrollAxisFlip.wheel(reverseVertical: engine.reverseEnabled, horizontal: engine.horizontalMode)
     if reverseAllowed, flip.any { ScrollWheelReverser.reverse(event, flip: flip) }
-    if engine.smoothEnabled, engine.policy.allowsSmoothing(in: bundleID), engine.smooth(event) { return nil }
+    if engine.smoothEnabled {
+        guard engine.policy.allowsSmoothing(in: bundleID) else {
+            engine.cancelAnimation()
+            return Unmanaged.passUnretained(event)
+        }
+        if engine.smooth(event) { return nil }
+    }
     return Unmanaged.passUnretained(event)
 }
