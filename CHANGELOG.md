@@ -3,7 +3,7 @@
 - Scroll: choose a separate horizontal direction and exclude selected apps from smoothing. The smoothing timer uses the event display's reported refresh rate as a ceiling and discards old motion when the foreground app changes.
 - Clipboard: choose which apps receive plain text. Cancel the paste if the intended app changed; Copy keeps the original format. Paste Stack displays small image previews without loading the originals into the clipboard cache.
 - Capture: share concurrent OCR requests for the same image and options without storing completed recognized text. Window hover reuses a short-lived list for drawing only; capture rechecks the chosen window before starting.
-- Menu Bar: explicitly approve SwiftBar-style continuous scripts. Their output is bounded, the final frame is kept, and unchanged output does not redraw the menu.
+- Menu Bar: explicitly approve continuous scripts. In AOM, a line containing only `~~~` publishes a complete menu frame. A normal end of output can also publish a complete final frame. Oversized frames are discarded and logged without their content; unchanged output does not redraw the menu.
 - System Tools: put back files after cleanup only when the Trash item and original location still match. An item already at the destination is never overwritten. Launcher uninstall is not included in Undo.
 
 ## [8.0.1] - 2026-12-15 — Audio reliability
