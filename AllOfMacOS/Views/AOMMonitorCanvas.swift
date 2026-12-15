@@ -89,12 +89,9 @@ struct AOMMonitorCanvas: View {
     @State private var monitors: [AOMMonitorInfo] = []
     /// Inspect overlapping zones without replacing the set or moving a window.
     @State private var previewedZoneID: UUID?
-    /// The starter set under the pointer; the empty display outlines it.
-    @FocusState private var focusedStarter: CustomSnapZone.Collection?
-    @State private var previewedStarter: CustomSnapZone.Collection? = nil
-    /// The starter row's own width, read once it is laid out. A display
-    /// narrower than this gets the one menu instead.
-    @State private var starterRowWidth: CGFloat? = nil
+    /// 7.67 (redesign P2): the starter set picked under the map. The
+    /// empty display draws its zones full size; nothing is saved until Use.
+    @State private var chosenStarter: CustomSnapZone.Collection? = nil
     static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
@@ -165,12 +162,6 @@ struct AOMMonitorCanvas: View {
                             ForEach(monitors.indices, id: \.self) { index in
                                 display(monitors[index], placed[index], enabled: enabled, preview: preview, targetID: targetID)
                             }
-                            // Over the display, not inside it: the display is
-                            // one VoiceOver element, and these are buttons.
-                            if !starters.isEmpty, !zones.contains(where: \.isEnabled),
-                               let index = monitors.firstIndex(where: { $0.id == selectedID }) {
-                                starterOffer(in: placed[index].visibleFrame)
-                            }
                         }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -178,6 +169,7 @@ struct AOMMonitorCanvas: View {
                 .frame(height: height)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Display arrangement")
+                if !starters.isEmpty, !zones.contains(where: \.isEnabled), selected != nil { starterRow }
                 if let monitor = selected {
                     if let preview, let target = monitors.first(where: { $0.id == targetID }) {
                         HStack(spacing: AOMSpace.x2) {
@@ -307,7 +299,47 @@ struct AOMMonitorCanvas: View {
         return CGRect(x: (frameSize.width - width) / 2, y: usable.maxY + (strip - height) / 2, width: width, height: height)
     }
 
-    /// The zones `set` would add (Next Display has no place), outlined on a
+    private var shownStarter: CustomSnapZone.Collection { chosenStarter ?? starters.first ?? .essentials }
+
+    /// 7.67 (redesign P2): the sets under the map, not floating inside the
+    /// empty display — the display shows the picked set's zones full size,
+    /// and only Use saves them (and turns on Drag to Snap).
+    private var starterRow: some View {
+        let set = shownStarter
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) { starterPicker; starterNote(set); Spacer(minLength: AOMSpace.x2); starterUse(set) }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                starterPicker
+                HStack(spacing: AOMSpace.x2) { starterNote(set); Spacer(minLength: AOMSpace.x2); starterUse(set) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Zone sets")
+    }
+
+    private var starterPicker: some View {
+        Picker("Zone set", selection: Binding(get: { shownStarter }, set: { chosenStarter = $0 })) {
+            ForEach(starters) { Text($0.shortName).tag($0) }
+        }
+        .aomSegmented()
+        .labelsHidden()
+        .fixedSize()
+        .help("Preview a set of zones on the display; nothing changes until you use it")
+    }
+
+    private func starterNote(_ set: CustomSnapZone.Collection) -> some View {
+        Text("\(set.layouts.count) zones, shown on the display")
+            .aomText(AOMFont.callout, AOMColor.textGuide)
+            .lineLimit(1)
+    }
+
+    private func starterUse(_ set: CustomSnapZone.Collection) -> some View {
+        Button("Use \(set.shortName)") { onStarter(set) }
+            .aomPrimaryButton()
+            .help("Adds these \(set.layouts.count) zones and turns on Drag to Snap")
+    }
+
+    /// The zones `set` would add (Next Display has no place), drawn on a
     /// display with none.
     static func ghostZones(_ set: CustomSnapZone.Collection = .essentials) -> [CustomSnapZone] {
         set.layouts.filter { $0 != .nextDisplay }.map { $0.zone() }
@@ -317,13 +349,16 @@ struct AOMMonitorCanvas: View {
     /// zones yet — the zones a first set adds, dashed. 7.38: the set under
     /// the pointer in the offer, else the first one offered.
     private func emptyZones(in usable: CGRect) -> some View {
-        let zones = Self.ghostZones(previewedStarter ?? focusedStarter ?? starters.first ?? .essentials)
+        let zones = Self.ghostZones(shownStarter)
+        let offered = !starters.isEmpty
         return ZStack(alignment: .topLeading) {
             ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
                 let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                          height: zone.targetHeight, in: usable).insetBy(dx: 3, dy: 3)
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(AOMColor.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+                shape.fill(offered ? Color.accentColor.opacity(0.08) : Color.clear)
+                    .overlay(shape.strokeBorder(offered ? Color.accentColor.opacity(0.55) : AOMColor.textTertiary,
+                                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                     .frame(width: max(0, rect.width), height: max(0, rect.height))
                     .offset(x: rect.minX, y: rect.minY)
             }
@@ -346,71 +381,6 @@ struct AOMMonitorCanvas: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    /// 7.38: the empty display says so and holds the sets a first click
-    /// adds (Drag to Snap turns on with them); a display too small for three
-    /// buttons offers them as one menu. The menu is built only for such a
-    /// display: the row's width, once read, decides (`starterRowWidth`).
-    /// A `ViewThatFits` holding both made Window Tiling's first switch about
-    /// 17% slower in the page benchmark (run 47249745280, four of four runs).
-    private func starterOffer(in usable: CGRect) -> some View {
-        let rowFits = usable.height >= 126 && (starterRowWidth.map { $0 <= usable.width - 2 * AOMSpace.x3 } ?? true)
-        return VStack(spacing: AOMSpace.x2) {
-            if usable.height >= 74 && usable.width >= 136 {
-                Text("Choose a Zone Set")
-                    .aomText(AOMFont.headline, AOMColor.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            Group {
-                if rowFits {
-                    HStack(spacing: AOMSpace.x2) {
-                        ForEach(starters) { set in
-                            Button { onStarter(set) } label: {
-                                VStack(spacing: AOMSpace.x1) {
-                                    AOMLayoutDiagram(layout: set.previewLayout, highlighted: previewedStarter == set)
-                                        .frame(width: 46, height: 28)
-                                        .accessibilityHidden(true)
-                                    Text(set.shortName).font(AOMFont.callout.weight(.medium))
-                                }
-                                .padding(.vertical, AOMSpace.x1)
-                            }
-                            .buttonStyle(AOMSoftButtonStyle())
-                            .focused($focusedStarter, equals: set)
-                            .onHover { inside in
-                                if inside { previewedStarter = set } else if previewedStarter == set { previewedStarter = nil }
-                            }
-                            .help("\(set.rawValue) adds \(set.layouts.count) zones and turns on Drag to Snap")
-                            .accessibilityLabel("Add \(set.rawValue), \(set.layouts.count) zones")
-                        }
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { starterRowWidth = $0 }
-                } else {
-                    Menu("Add Zones") {
-                        ForEach(starters) { set in
-                            Button("\(set.rawValue), \(set.layouts.count) zones") { onStarter(set) }
-                        }
-                    }
-                    .fixedSize()
-                    .help("Adds a set of zones and turns on Drag to Snap")
-                }
-            }
-            .controlSize(.small)
-            if usable.height >= 150 && usable.width >= 242 {
-                Text("Choosing a set turns on Drag to Snap.")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        .frame(width: usable.width, height: usable.height)
-        .offset(x: usable.minX, y: usable.minY)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("No zones on this display")
     }
 
     /// "1024 × 677 pt (menu bar 31, Dock 60)": what the menu bar and the Dock

@@ -771,7 +771,9 @@ struct ModernWindowSnappingView: View {
             AOMToggleRow("Drag to Snap",
                          isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                        set: { appState.setSnappingEnabled($0) }))
-            Group {
+            // 7.67 (redesign P2): the drag options only while Drag to Snap is
+            // on — the column holds what can be changed, not a disabled list.
+            if on {
                 AOMToggleRow("Require ⌥ Option", indent: true, isOn: Binding(
                     get: { requiresOption },
                     set: { updateBehavior(requiresOption: $0, showsPreview: showsPreview) }
@@ -782,7 +784,6 @@ struct ModernWindowSnappingView: View {
                     set: { updateBehavior(requiresOption: requiresOption, showsPreview: $0) }
                 ))
             }
-            .dependentSetting(on: on)
             AOMToggleRow("Swipe on title bars", help: swipeHelp,
                          isOn: Binding(get: { trackpadSnapOn },
                                        set: { trackpadSnapOn = $0; TitleBarWindowSnap.shared.refreshEnabled() }))
