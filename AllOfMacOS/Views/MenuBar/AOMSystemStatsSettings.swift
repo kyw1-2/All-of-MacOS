@@ -18,7 +18,14 @@ struct AOMSystemStatsSettings: View {
     @ObservedObject private var stats = StatsReadout.shared
 
     private var current: Pin {
-        weather ? .weather : (Pin(rawValue: rawPin) ?? .none)
+        if previewValue != nil { return .cpuAndMemory }
+        return weather ? .weather : (Pin(rawValue: rawPin) ?? .none)
+    }
+
+    private var previewValue: StatsReadout.Value? {
+        guard MenuBarPreviewFlags.tab == MenuBarSettingsTab.stats.rawValue else { return nil }
+        return .init(text: "CPU 27% RAM 63%", spoken: "CPU 27%, RAM 63%",
+                     readings: [.init(id: .cpu, value: "27%"), .init(id: .memory, value: "63%")])
     }
 
     private var previous: Pin {
@@ -28,7 +35,7 @@ struct AOMSystemStatsSettings: View {
 
     private var selection: Binding<Pin> {
         Binding(get: { current.isStat ? current : .none }, set: { choice in
-            guard choice.isStat || current.isStat else { return }
+            guard previewValue == nil, choice.isStat || current.isStat else { return }
             AOMMenuBarStatus.setPinned(choice.isStat ? choice : previous)
         })
     }
@@ -62,27 +69,74 @@ struct AOMSystemStatsSettings: View {
                 }
             }
             .labelsHidden().fixedSize()
+            .disabled(previewValue != nil)
         }
-        if !iconVisible {
+        if !iconVisible && previewValue == nil {
             AOMSettingRow("AOM icon is hidden", detail: current.isStat ? "Show the icon to start monitoring." : "Show the icon to display a reading.", symbol: "menubar.rectangle") {
                 if !embedded { Button("Show Icon") { iconVisible = true } }
             }
         } else if current.isStat {
-            AOMSettingRow("Live reading", detail: "Updates every two seconds", symbol: "waveform.path.ecg") {
-                if let value = stats.value {
-                    Text(value.text).monospacedDigit().accessibilityLabel(value.spoken)
-                } else if stats.waiting {
-                    ProgressView().controlSize(.small).accessibilityLabel("Measuring usage")
-                } else {
-                    Text("Unavailable")
+            if let value = previewValue ?? stats.value {
+                ForEach(value.readings) { row in
+                    AOMSettingRow(row.id.title, symbol: row.id.symbol) {
+                        Text(row.value).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                AOMSettingRow("Live reading", symbol: "waveform.path.ecg") {
+                    if stats.waiting {
+                        ProgressView().controlSize(.small).accessibilityLabel("Measuring usage")
+                    } else {
+                        Text("Unavailable")
+                    }
                 }
             }
         }
-        if current.isStat && previous != .none {
+        if current.isStat && previous != .none && previewValue == nil {
             AOMSettingRow("Previous reading", detail: previous.title, symbol: "arrow.uturn.backward") {
                 Button("Restore") { selection.wrappedValue = .none }
                     .accessibilityLabel("Restore \(previous.title)")
             }
         }
+    }
+}
+
+/// The open panel shows more readable rows for the very same status-item
+/// sample. This view never schedules a timer or starts monitoring.
+@MainActor
+struct AOMPanelStatsReadout: View {
+    @ObservedObject private var stats = StatsReadout.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("System Stats")
+                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, AOMSpace.x2)
+                .padding(.vertical, AOMSpace.x1)
+            if let value = stats.value {
+                ForEach(value.readings) { reading in
+                    HStack(spacing: AOMSpace.x2) {
+                        Label(reading.id.title, systemImage: reading.id.symbol)
+                            .font(AOMFont.callout)
+                        Spacer(minLength: AOMSpace.x2)
+                        Text(reading.value)
+                            .font(AOMFont.callout.weight(.medium).monospacedDigit())
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, AOMSpace.x2)
+                    .padding(.bottom, AOMSpace.x1)
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                Text(stats.waiting ? "Measuring…" : "Unavailable")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .padding(.bottom, AOMSpace.x1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 }

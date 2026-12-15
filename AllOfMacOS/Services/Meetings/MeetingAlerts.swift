@@ -3,6 +3,43 @@ import AppKit
 import EventKit
 import SwiftUI
 
+/// One countdown readout for the short status item, VoiceOver and tooltip.
+/// The title can be shortened for width; the timing and spoken title never are.
+struct MenuBarMeetingCountdown: Equatable {
+    let minutes: Int
+    let fullTitle: String
+    let hasJoinLink: Bool
+
+    init(title: String, startsAt: Date, now: Date, hasJoinLink: Bool) {
+        minutes = Self.minutes(until: startsAt, now: now)
+        let line = title.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }.joined(separator: " ")
+        fullTitle = line.isEmpty ? "Meeting" : line
+        self.hasJoinLink = hasJoinLink
+    }
+
+    static func minutes(until start: Date, now: Date) -> Int {
+        let duration = start.timeIntervalSince(now)
+        guard duration.isFinite, duration > 0 else { return 0 }
+        return Int(min((duration / 60).rounded(.up), Double(Int.max / 2)))
+    }
+
+    static func token(_ minutes: Int) -> String { minutes > 0 ? "\(minutes)m" : "Now" }
+    static func minuteLabel(_ minutes: Int) -> String { "\(minutes) minute\(minutes == 1 ? "" : "s")" }
+
+    var compactTitle: String {
+        let title = fullTitle.count > 18 ? String(fullTitle.prefix(17)).trimmingCharacters(in: .whitespaces) + "…" : fullTitle
+        return "\(Self.token(minutes)) \(title)"
+    }
+
+    var spokenTitle: String {
+        minutes == 0 ? "\(fullTitle), in progress" : "\(fullTitle), starts in \(Self.minuteLabel(minutes))"
+    }
+
+    var help: String { spokenTitle + (hasJoinLink ? ". Click to join." : ". Click to open in Calendar.") }
+}
+
 /// 7.4 (In Your Face, Meeter, Itsycal): the next meeting counts down in the
 /// menu bar from 30 minutes before, and a full-screen alert covers every
 /// display a minute before it starts, with Join when the event has a
@@ -20,6 +57,8 @@ final class MeetingAlerts: NSObject {
 
     private var timer: Timer?
     private var statusItem: NSStatusItem?
+    private var statusEvent: PaletteSchedule.Event?
+    private var statusReadout: MenuBarMeetingCountdown?
     private var alerted: Set<String> = []
     private var snoozed: [String: Date] = [:]
     private var panels: [NSPanel] = []
@@ -66,8 +105,7 @@ final class MeetingAlerts: NSObject {
         feed = []
         feedLoadedAt = nil
         feedGeneration += 1
-        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
-        statusItem = nil
+        updateStatus(nil, now: Date())
         dismissAlert()
     }
 
@@ -92,10 +130,11 @@ final class MeetingAlerts: NSObject {
 
     /// "12m Standup", "Now Standup"; the title cut to 18 characters.
     nonisolated static func countdown(_ event: PaletteSchedule.Event, now: Date) -> String {
-        let seconds = event.start.timeIntervalSince(now)
-        let title = event.title.count > 18 ? String(event.title.prefix(17)).trimmingCharacters(in: .whitespaces) + "…" : event.title
-        guard seconds > 0 else { return "Now \(title)" }
-        return "\(max(1, Int((seconds / 60).rounded(.up))))m \(title)"
+        readout(event, now: now).compactTitle
+    }
+
+    nonisolated static func readout(_ event: PaletteSchedule.Event, now: Date) -> MenuBarMeetingCountdown {
+        .init(title: event.title, startsAt: event.start, now: now, hasJoinLink: event.meetingLink != nil)
     }
 
     /// Whether the alert is due: inside the lead time, not shown yet, or a snooze ran out.
@@ -151,7 +190,7 @@ final class MeetingAlerts: NSObject {
         let schedule = PaletteSchedule.shared
         guard schedule.access == .granted else {
             // Access withdrawn: the countdown, an open alert and the events read go.
-            updateStatus(nil)
+            updateStatus(nil, now: Date())
             if shownEvent != nil { dismissAlert() }
             feed = []
             feedLoadedAt = nil
@@ -165,7 +204,7 @@ final class MeetingAlerts: NSObject {
             snoozed = snoozed.filter { !Self.isStale($0.key, now: now) }
         }
         let next = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
-        updateStatus(next.map { Self.countdown($0, now: now) })
+        updateStatus(next, now: now)
         // An open alert whose event ended, or that a fresh read no longer
         // has (canceled, moved), closes so the next one can show.
         if let shown = shownEvent {
@@ -192,30 +231,45 @@ final class MeetingAlerts: NSObject {
     var minutesToNext: Int? {
         let now = Date()
         guard let event = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60) else { return nil }
-        return max(0, Int((event.start.timeIntervalSince(now) / 60).rounded(.up)))
+        return MenuBarMeetingCountdown.minutes(until: event.start, now: now)
     }
 
     /// The countdown has its own menu bar item right now.
     var showsCountdownItem: Bool { statusItem != nil }
 
-    private func updateStatus(_ text: String?) {
-        guard let text else {
+    private func updateStatus(_ event: PaletteSchedule.Event?, now: Date) {
+        statusEvent = event
+        guard let event else {
             if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
             statusItem = nil
+            statusReadout = nil
             return
         }
-        let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem = item
-        item.button?.title = text
-        item.button?.image = NSImage(systemSymbolName: "calendar.badge.clock", accessibilityDescription: "Next meeting")
-        item.button?.imagePosition = .imageLeading
-        item.button?.target = self
-        item.button?.action = #selector(statusClicked)
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            statusItem = item
+            let font = NSFont.menuBarFont(ofSize: 0)
+            item.button?.font = .monospacedDigitSystemFont(ofSize: font.pointSize, weight: .regular)
+            item.button?.image = NSImage(systemSymbolName: "calendar.badge.clock", accessibilityDescription: nil)
+            item.button?.imagePosition = .imageLeading
+            item.button?.target = self
+            item.button?.action = #selector(statusClicked)
+        }
+        let reading = Self.readout(event, now: now)
+        guard reading != statusReadout else { return }
+        statusReadout = reading
+        statusItem?.button?.title = reading.compactTitle
+        statusItem?.button?.toolTip = reading.help
+        statusItem?.button?.setAccessibilityLabel(reading.spokenTitle)
     }
 
     @objc private func statusClicked() {
-        guard let event = Self.next(feed, now: Date(), window: Double(Self.countdownMinutes) * 60) else { return }
-        if let link = event.meetingLink { NSWorkspace.shared.open(link) } else { PaletteSchedule.open(event) }
+        guard PaletteSchedule.shared.access == .granted, let shown = statusEvent else { return }
+        let now = Date()
+        let current = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
+        // Don't silently join a different meeting if the one displayed ended.
+        guard current == shown else { updateStatus(current, now: now); return }
+        if let link = shown.meetingLink { NSWorkspace.shared.open(link) } else { PaletteSchedule.open(shown) }
     }
 
     // MARK: Alert

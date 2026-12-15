@@ -106,8 +106,12 @@ enum MenuBarPrefs {
     /// The section a newly seen app's icons start in ("New Menu Bar Items" pill).
     static let newItemsKey = "AOMMenuBar.newItemsSection"
     static var newItemsSection: MenuBarSection {
-        get { MenuBarSection(rawValue: defaults.string(forKey: newItemsKey) ?? "") ?? .shown }
+        get { newItemsDestination(defaults.string(forKey: newItemsKey)) }
         set { defaults.set(newValue.rawValue, forKey: newItemsKey) }
+    }
+
+    static func newItemsDestination(_ saved: String?) -> MenuBarSection {
+        saved.flatMap(MenuBarSection.init(rawValue:)) ?? .shown
     }
 
     /// The Hider's own icon ("Bartender menu bar icon").
@@ -150,6 +154,21 @@ enum MenuBarPrefs {
     static var seenApps: Set<String> {
         get { Set(defaults.stringArray(forKey: seenKey) ?? []) }
         set { defaults.set(newValue.sorted(), forKey: seenKey) }
+    }
+}
+
+/// One editing gate for the lane's draggable default and its keyboard picker.
+struct MenuBarPlacementState: Equatable {
+    let hidingOn: Bool
+    let reading: Bool
+    let readOnly: Bool
+
+    var canChangeDestination: Bool { hidingOn && !reading && !readOnly }
+    var destinationHelp: String {
+        if readOnly { return "Icon placement is read-only on this Mac." }
+        if !hidingOn { return "Turn on hiding to choose where newly seen icons go." }
+        if reading { return "Wait for the menu bar scan to finish." }
+        return "This applies to newly seen apps, not the icons already arranged."
     }
 }
 
