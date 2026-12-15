@@ -96,16 +96,25 @@ enum TriggerMenu {
     /// menu shows what exists — hiding it would make an accidental disable look
     /// like a lost binding.
     private static func triggerItem(_ trigger: Trigger, appState: AppState) -> NSMenuItem {
-        let summary = trigger.actions.first?.displayName ?? "No action"
-        let more = trigger.actions.count > 1 ? " +\(trigger.actions.count - 1)" : ""
-        let item = NSMenuItem(title: "\(trigger.displayName)  →  \(summary)\(more)",
+        let issue = trigger.valueBindingIssue
+        let title: String
+        if issue != nil {
+            title = "\(trigger.displayName) · Check value binding"
+        } else if let binding = trigger.valueBinding {
+            title = "\(trigger.displayName)  →  \(binding.target.title)"
+        } else {
+            let summary = trigger.actions.first?.displayName ?? "No action"
+            let more = trigger.actions.count > 1 ? " +\(trigger.actions.count - 1)" : ""
+            title = "\(trigger.displayName)  →  \(summary)\(more)"
+        }
+        let item = NSMenuItem(title: title,
                               action: #selector(TriggerMenuAction.toggleTrigger(_:)),
                               keyEquivalent: "")
         item.target = TriggerMenuAction.shared
         item.representedObject = TriggerRequest(triggerID: trigger.id, appState: appState)
         item.state = trigger.isEnabled ? .on : .off
-        item.isEnabled = trigger.valueBindingIssue == nil
-        item.toolTip = trigger.valueBindingIssue ?? trigger.actions.map(\.displayName).joined(separator: ", ")
+        item.isEnabled = issue == nil
+        item.toolTip = issue ?? trigger.valueBinding?.target.help ?? trigger.actions.map(\.displayName).joined(separator: ", ")
         return item
     }
 
