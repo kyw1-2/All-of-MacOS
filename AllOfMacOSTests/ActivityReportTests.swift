@@ -63,6 +63,72 @@ final class ActivityReportTests: XCTestCase {
         }
     }
 
+    @MainActor func testScrubbingUsesOneProjectionUntilAnExactTimeBoundary() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let stats = GestureStatistics(testEvents: [
+            GestureEvent(gesture: "old", timestamp: now.addingTimeInterval(-86_390), fired: true),
+            GestureEvent(gesture: "future", timestamp: now.addingTimeInterval(30), fired: true),
+            GestureEvent(gesture: "input", timestamp: now, fired: false)
+        ])
+        let projection = StatisticsView.ActivityProjection()
+        func read(_ advance: TimeInterval) -> StatisticsView.ActivityProjection.Snapshot {
+            projection.read(stats, period: .day, now: now.addingTimeInterval(advance), includesBreakdown: false, calendar: utc)
+        }
+        let initial = read(0)
+        XCTAssertEqual(initial.figures.detected, 1)
+        XCTAssertEqual(initial.series.total, 1)
+        XCTAssertTrue(read(9.99) === initial)
+        XCTAssertEqual(read(10).series.total, 1, "the rolling period includes the exact boundary")
+        XCTAssertEqual(read(10.01).series.total, 0)
+        XCTAssertEqual(read(30).series.total, 1, "a future event entered the window without a write")
+        XCTAssertEqual(read(29).series.total, 0, "the clock moved back")
+        XCTAssertEqual(read(-1).figures.detected, 0)
+    }
+
+    @MainActor func testProjectionExpiresOnCalendarPeriodAndDetailChanges() throws {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let stats = GestureStatistics(testEvents: [GestureEvent(gesture: "Key", timestamp: now, fired: true)])
+        let projection = StatisticsView.ActivityProjection()
+        let first = projection.read(stats, period: .day, now: now, includesBreakdown: false, calendar: utc)
+        let edge = try XCTUnwrap(utc.dateInterval(of: .hour, for: now)).end
+        let next = projection.read(stats, period: .day, now: edge, includesBreakdown: false, calendar: utc)
+        XCTAssertNotEqual(next.series.buckets.last?.start, first.series.buckets.last?.start)
+        var alternate = utc
+        alternate.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 19_800))
+        let other = projection.read(stats, period: .day, now: edge, includesBreakdown: false, calendar: alternate)
+        XCTAssertNotEqual(other.series.buckets.last?.start, next.series.buckets.last?.start)
+        let weekly = projection.read(stats, period: .week, now: edge, includesBreakdown: false, calendar: alternate)
+        XCTAssertEqual(weekly.series.unit, .day)
+        XCTAssertTrue(weekly.figures.entries.isEmpty)
+        let expanded = projection.read(stats, period: .week, now: edge, includesBreakdown: true, calendar: alternate)
+        XCTAssertEqual(expanded.figures.entries.map(\.gesture), ["Key"])
+        XCTAssertEqual(expanded.figures.fired, 1)
+    }
+
+    @MainActor func testFullHistoryReplacementAndResetCannotServeAStaleChart() {
+        let stamp = Date().addingTimeInterval(-60)
+        let now = stamp.addingTimeInterval(90)
+        let stats = GestureStatistics(testEvents: (0..<GestureStatistics.recentEventLimit).map { index in
+            GestureEvent(gesture: "Key", timestamp: stamp, fired: index == 0)
+        })
+        let projection = StatisticsView.ActivityProjection()
+        func read() -> StatisticsView.ActivityProjection.Snapshot {
+            projection.read(stats, period: .week, now: now, includesBreakdown: false, calendar: utc)
+        }
+        let initial = read()
+        XCTAssertTrue(initial.partial)
+        XCTAssertEqual(initial.series.total, 1)
+        stats.recordDetection("Key")
+        XCTAssertEqual(stats.events.count, GestureStatistics.recentEventLimit)
+        XCTAssertEqual(read().series.total, 0, "a detection displaced the only recorded run")
+        stats.recordFire("Key")
+        XCTAssertEqual(read().series.total, 1)
+        stats.reset()
+        XCTAssertEqual(read().figures.fired, 0)
+        XCTAssertEqual(read().figures.detected, 0)
+        XCTAssertFalse(read().partial)
+    }
+
     private func assertMatchesIndependentCounts(events: [GestureEvent], period: StatisticsView.Period, now: Date, calendar: Calendar,
                                                 file: StaticString = #filePath, line: UInt = #line) {
         let result = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
