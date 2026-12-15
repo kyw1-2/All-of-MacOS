@@ -119,8 +119,8 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// the haptic those gestures give.
     var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     var windowUnderPointer: (CGPoint) -> (layer: Int, pid: pid_t)? = { DockLookup.windowUnder($0) }
-    var announce: (_ title: String, _ detail: String?) -> Void = { title, detail in
-        TrackpadUtilityGestures.showHUD(title, detail)
+    var announce: (_ title: String, _ detail: String?, _ kind: HUDFeedbackKind) -> Void = { title, detail, kind in
+        TrackpadUtilityGestures.showHUD(title, detail, kind: kind)
     }
     var haptic: () -> Void = { TrackpadUtilityGestures.tapHaptic() }
     /// 3.3.3: every delayed step (the wait for a second pinch, the ⌘N after an
@@ -154,12 +154,10 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// 3.3.3: the clock of the app switcher's watchdog.
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
-    /// The default `announce`: a short HUD line, unless the On-screen HUD
-    /// setting is off (3.3.3, B06: these lines used to show regardless).
-    /// Any thread: `GestureHUD` moves to main itself.
-    nonisolated static func showHUD(_ title: String, _ detail: String?) {
-        guard UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true else { return }
-        GestureHUD.shared.show(title: title, detail: detail)
+    /// The presenter applies the same preferences to utility gestures as
+    /// to every other trigger, and moves delivery to main if necessary.
+    nonisolated static func showHUD(_ title: String, _ detail: String?, kind: HUDFeedbackKind) {
+        GestureHUD.shared.show(title: title, detail: detail, kind: kind)
     }
 
     /// The default `haptic`: the title-bar snap's haptic setting applies.
@@ -707,8 +705,6 @@ final class TrackpadUtilityGestures: ObservableObject {
             case .menuBar, .missionControl, .handedOff, .nowhere: break
             }
         case .holdCancelled:
-            // An armed top-band Space swipe says it will not switch.
-            if spaceArmed != nil { announce("Cancelled", nil) }
             // A switcher this touch opened closes without switching, and a
             // pinch it made that still waits is taken back (3.3.3).
             cancelSwitchers()
@@ -827,18 +823,20 @@ final class TrackpadUtilityGestures: ObservableObject {
         let frames = screens.map(\.frame)
         let here = desktop.screenIndex(containing: point)
         var done: [(window: GestureWindow, screen: CGRect?)] = []
+        var failed = 0
         for (window, frame) in desktop.visibleWindows() {
             let index = WindowGeometry.screenIndex(for: frame, screens: frames)
             guard everyScreen || (index != nil && index == here), mayAct(onWindowOf: window.pid) else { continue }
             if desktop.setMinimized(window, true) { done.append((window, index.map { frames[$0] })) }
+            else { failed += 1 }
         }
         minimized.push(done, source: .menuBar)
         log("Menu-bar gesture: minimized \(done.count) window(s)\(everyScreen ? " on every display" : "")")
-        if done.isEmpty {
-            announce("No Windows to Minimize", everyScreen ? nil : "Swipe down again for every display.")
-        } else {
-            haptic()
-            announce("Minimized \(Self.count(done.count, "Window"))", everyScreen ? "Every display" : "This display")
+        if !done.isEmpty { haptic() }
+        if failed > 0 {
+            announce("Could Not Minimize \(Self.count(failed, "Window"))", nil, .failure)
+        } else if done.isEmpty {
+            announce("No Windows to Minimize", everyScreen ? nil : "Swipe down again for every display.", .unsupported)
         }
     }
 
@@ -847,15 +845,15 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// every window minimized there, not only the batch AOM minimized last;
     /// AOM's own come first, newest first. Each window's app is asked about
     /// its pause right before its window is restored (S04); a window that is
-    /// skipped or fails stays remembered for the next swipe, and the HUD says
-    /// how many came back.
+    /// skipped or fails stays remembered for the next swipe; the visible
+    /// windows confirm success and the HUD only explains what did not return.
     private func unminimizeWindows(from point: CGPoint, everyScreen: Bool) {
         let frames = desktop.screens().map(\.frame)
         let here = desktop.screenIndex(containing: point).map { frames[$0] }
         // No display under the pointer: only "every display" knows its scope
         // (as the swipe down, which minimizes nothing then).
         guard everyScreen || here != nil else {
-            announce("Nothing to Unminimize", "Swipe up again for every display.")
+            announce("Nothing to Unminimize", "Swipe up again for every display.", .unsupported)
             return
         }
         let listed = desktop.minimizedWindows().map { item -> (window: GestureWindow, screen: CGRect?) in
@@ -879,16 +877,14 @@ final class TrackpadUtilityGestures: ObservableObject {
         let problems = [failed > 0 ? "\(Self.count(failed, "window")) could not be restored; swipe up again to retry" : nil,
                         skipped > 0 ? "\(skipped) skipped: AOM is paused for \(skipped == 1 ? "its app" : "their apps")" : nil]
             .compactMap { $0 }.joined(separator: ". ")
-        if restored > 0 {
-            haptic()
-            announce(restored == windows.count ? "Restored \(Self.count(restored, "Window"))"
-                     : "Restored \(restored) of \(Self.count(windows.count, "Window"))",
-                     problems.isEmpty ? nil : problems + ".")
-        } else if !windows.isEmpty {
-            announce("Could Not Restore \(Self.count(windows.count, "Window"))", problems + ".")
-        } else {
+        if restored > 0 { haptic() }
+        if failed > 0 {
+            announce("Could Not Restore \(Self.count(failed, "Window"))", problems + ".", .failure)
+        } else if skipped > 0 {
+            announce("Some Windows Were Skipped", problems + ".", .unsupported)
+        } else if windows.isEmpty {
             announce("Nothing to Unminimize", everyScreen ? "No minimized windows on any display."
-                     : "Swipe up again for every display.")
+                     : "Swipe up again for every display.", .unsupported)
         }
     }
 
@@ -908,12 +904,12 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
         log("Menu-bar gesture: unsnap \(moves.count) window(s)")
         guard !moves.isEmpty else {
-            announce("No Snapped Windows", everyScreen ? nil : "Only windows AOM snapped on this display are put back.")
+            announce("No Snapped Windows", everyScreen ? nil : "Only windows AOM snapped on this display are put back.", .unsupported)
             return
         }
         haptic()
-        run(moves) { [weak self] moved in
-            self?.announce("Unsnapped \(Self.count(moved, "Window"))", nil)
+        run(moves) { [weak self] failed in
+            if failed > 0 { self?.announce("Could Not Unsnap \(Self.count(failed, "Window"))", nil, .failure) }
         }
     }
 
@@ -926,7 +922,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         let way = SwishSnap.Direction(direction)
         guard let here = desktop.screenIndex(containing: point) else { return }
         guard let there = SwishSnap.screenIndex(toward: way, from: frames[here], screens: frames) else {
-            announce("No Display \(SwishSnap.arrow(way))", nil)
+            announce("No Display \(SwishSnap.arrow(way))", nil, .unsupported)
             return
         }
         let margin = desktop.snapMargin
@@ -946,12 +942,15 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
         log("Menu-bar gesture: move \(moves.count) snapped window(s) to the display \(SwishSnap.arrow(way))")
         guard !moves.isEmpty else {
-            announce("No Snapped Windows", "Snap windows on this display first.")
+            announce("No Snapped Windows", "Snap windows on this display first.", .unsupported)
             return
         }
         haptic()
-        run(moves) { [weak self] moved in
-            self?.announce("Moved \(Self.count(moved, "Window"))", "To the display \(SwishSnap.arrow(way))")
+        run(moves) { [weak self] failed in
+            if failed > 0 {
+                self?.announce("Could Not Move \(Self.count(failed, "Window"))",
+                               "To the display \(SwishSnap.arrow(way)).", .failure)
+            }
         }
     }
 
@@ -966,14 +965,12 @@ final class TrackpadUtilityGestures: ObservableObject {
             if mayAct(onWindowOf: pid) { chosen = pid; break }
         }
         guard let pid = chosen, !desktop.isFrontmost(pid) else {
-            announce("No Other App", nil)
+            announce("No Other App", nil, .unsupported)
             return
         }
         log("Menu-bar gesture: \(previous ? "previous" : "next") app")
-        if desktop.activate(pid) {
-            haptic()
-            announce(desktop.appName(pid) ?? "App", previous ? "Previous app" : "Next app")
-        }
+        if desktop.activate(pid) { haptic() }
+        else { announce("Could Not Switch Apps", desktop.appName(pid), .failure) }
     }
 
     /// Swish: "Tap, hold and scroll to invoke the ⌘-tab app switcher". With
@@ -1049,9 +1046,9 @@ final class TrackpadUtilityGestures: ObservableObject {
             case .alreadyAtTop:
                 break
             case .noScrollArea:
-                self.announce("Nothing to Scroll", "The front window has no scroll area AOM can reach.")
+                self.announce("Nothing to Scroll", "The front window has no scroll area AOM can reach.", .unsupported)
             case .failed:
-                self.announce("Could Not Scroll to the Top", desktop.appName(front))
+                self.announce("Could Not Scroll to the Top", desktop.appName(front), .failure)
             }
         }
     }
@@ -1087,7 +1084,7 @@ final class TrackpadUtilityGestures: ObservableObject {
             let open = desktop.windows(of: pid).filter { !desktop.isMinimized($0) }
             guard !open.isEmpty else {
                 desktop.activate(pid)
-                announce("No Open Windows", desktop.appName(pid))
+                announce("No Open Windows", desktop.appName(pid), .unsupported)
                 return
             }
             windowWalk = WindowCycle(pid: pid, windows: open)
@@ -1123,7 +1120,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     private func minimizeWindows(of pid: pid_t, all: Bool) {
         let open = desktop.windows(of: pid).filter { !desktop.isMinimized($0) }
         guard !open.isEmpty else {
-            announce("No Windows to Minimize", desktop.appName(pid))
+            announce("No Windows to Minimize", desktop.appName(pid), .unsupported)
             return
         }
         let front = desktop.focusedWindow(of: pid).flatMap { focused in open.first { $0 == focused } } ?? open[0]
@@ -1153,7 +1150,7 @@ final class TrackpadUtilityGestures: ObservableObject {
             targets = desktop.windows(of: pid).first(where: isMinimized).map { [$0] } ?? []
         }
         guard !targets.isEmpty else {
-            announce("No Minimized Windows", desktop.appName(pid))
+            announce("No Minimized Windows", desktop.appName(pid), .unsupported)
             return
         }
         let restored = targets.filter { desktop.setMinimized($0, false) }
@@ -1241,7 +1238,10 @@ final class TrackpadUtilityGestures: ObservableObject {
             if desktop.postNewWindow(to: pid) {
                 self.haptic()
             } else {
-                self.announce("Could Not Send ⌘N", "AOM needs permission to post keyboard events (Privacy & Security › Accessibility).")
+                let denied = !ActionPermissions.canPostEvents
+                self.announce("Could Not Send ⌘N",
+                              denied ? "Allow AOM in Privacy & Security › Accessibility." : desktop.appName(pid),
+                              denied ? .permission : .failure)
             }
         }
     }
@@ -1359,7 +1359,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         schedulePendingPinch(.pinchIn, origin: .missionControl, pid: window.pid, at: timestamp) { [weak self] in
             guard let self, self.missionControlGesturesEnabled, self.allowedNow(), self.mayAct(onWindowOf: window.pid) else { return }
             self.log("Mission Control gesture: close a window of \(desktop.appName(window.pid) ?? "app")")
-            if desktop.close(window) { self.haptic() } else { self.announce("Could Not Close the Window", nil) }
+            if desktop.close(window) { self.haptic() } else { self.announce("Could Not Close the Window", nil, .failure) }
         }
     }
 
@@ -1401,20 +1401,18 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// stays put) and so is the window's own app (3.3.3, S05).
     private func run(_ moves: [WindowMove], completion: @escaping (Int) -> Void) {
         moving = true
-        var moved = 0
+        var failed = 0
         func step(_ index: Int) {
             guard index < moves.count, allowedNow() else {
                 moving = false
-                completion(moved)
+                completion(failed)
                 return
             }
             let move = moves[index]
             guard mayAct(onWindowOf: move.window.pid) else { step(index + 1); return }
             desktop.move(move.window, to: move.to, anchorIn: move.anchorIn) { actual in
-                if let actual {
-                    moved += 1
-                    move.done?(actual)
-                }
+                if let actual { move.done?(actual) }
+                else { failed += 1 }
                 step(index + 1)
             }
         }
@@ -1441,7 +1439,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     static func politeQuit(_ app: PoliteQuitTarget,
                            gracePeriod: TimeInterval = 3,
                            report: @escaping (_ title: String, _ detail: String) -> Void = { title, detail in
-                               TrackpadUtilityGestures.showHUD(title, detail)
+                               TrackpadUtilityGestures.showHUD(title, detail, kind: .failure)
                            },
                            after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
                                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)

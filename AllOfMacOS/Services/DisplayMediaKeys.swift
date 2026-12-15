@@ -229,6 +229,7 @@ final class DisplayMediaKeys: NSObject {
     }
 
     private func show(_ image: Int64, _ id: CGDirectDisplayID, _ level: Float) {
+        guard level.isFinite, (0...1).contains(level) else { return }
         if osd == nil {
             let connection = NSXPCConnection(machServiceName: "com.apple.OSDUIHelper", options: [])
             connection.remoteObjectInterface = NSXPCInterface(with: AOMDisplayOSD.self)
@@ -238,18 +239,22 @@ final class DisplayMediaKeys: NSObject {
             osd = connection
             connection.resume()
         }
-        // 7.27: when the system's OSD helper is unreachable (its private XPC
-        // interface changed, or it refused), AOM's own HUD shows the level.
-        let fallback = { (percent: Int) in
+        // Do not show AOM feedback in addition to the system OSD. Only
+        // reuse the existing error/unavailable fallback, for this display.
+        let percent = Int((level * 100).rounded())
+        let isBrightness = image == 1
+        let fallback = { [weak self] in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { GestureHUD.shared.show(title: image == 1 ? "Brightness" : "Volume", detail: "\(percent)%") }
+                guard self?.displays.contains(where: { $0.displayID == id }) == true else { return }
+                GestureHUD.shared.show(title: isBrightness ? "Brightness" : "Volume", detail: "\(percent)%",
+                                       kind: isBrightness ? .brightness : .volume,
+                                       value: Double(level), target: .display(id))
             }
         }
-        let percent = Int((level * 100).rounded())
         guard let proxy = osd?.remoteObjectProxyWithErrorHandler({ [weak connection = osd] _ in
             connection?.invalidate()
-            fallback(percent)
-        }) as? AOMDisplayOSD else { fallback(percent); return }
+            fallback()
+        }) as? AOMDisplayOSD else { fallback(); return }
         proxy.show(image, display: id, priority: 500, fade: 1000, filled: UInt32(percent), total: 100, locked: false)
     }
 }
