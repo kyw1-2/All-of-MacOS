@@ -7,6 +7,8 @@ final class ScrollWheelReverser {
     fileprivate var reverseEnabled = false
     fileprivate var smoothEnabled = false
     fileprivate var reverseTouch = false
+    /// 8.0.2: the wheel's horizontal axis no longer has to follow the vertical one.
+    fileprivate var horizontalMode = HorizontalScrollMode.matchVertical
     /// 8.0.2: reverse and smoothing keep separate per-app exception lists.
     fileprivate var policy = ScrollAppPolicy()
     private var smoothing = WheelSmoothing()
@@ -21,22 +23,26 @@ final class ScrollWheelReverser {
     fileprivate var tap: CFMachPort?
     private var source: CFRunLoopSource?
     var isRunning: Bool { tap != nil }
+    private var needsTap: Bool { reverseEnabled || reverseTouch || smoothEnabled || horizontalMode == .reversed }
 
     func setEnabled(_ enabled: Bool) {
         let smooth = InputRemapSettings.smoothMouseWheel
         let touch = InputRemapSettings.reverseTouchScroll
+        let horizontal = InputRemapSettings.horizontalScrollMode
         policy = ScrollAppPolicy(reverseExceptions: Set(InputRemapSettings.scrollExceptions),
                                  smoothExceptions: Set(InputRemapSettings.smoothScrollExceptions))
-        if enabled == reverseEnabled, smooth == smoothEnabled, touch == reverseTouch, isRunning { return }
+        if enabled == reverseEnabled, smooth == smoothEnabled, touch == reverseTouch, horizontal == horizontalMode,
+           isRunning { return }
         stop()
         reverseEnabled = enabled
+        horizontalMode = horizontal
         reverseTouch = touch
         smoothEnabled = smooth
         if !observing {
             observing = true
             for name in [PermissionWatchdog.accessibilityRecovered, NSApplication.didBecomeActiveNotification] {
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    guard let self, self.reverseEnabled || self.reverseTouch || self.smoothEnabled else { return }
+                    guard let self, self.needsTap else { return }
                     self.start()
                 }
             }
@@ -49,13 +55,14 @@ final class ScrollWheelReverser {
                 self?.frontmostBundleID = app?.bundleIdentifier
             }
         }
-        if reverseEnabled || reverseTouch || smoothEnabled { start() }
+        if needsTap { start() }
     }
 
     func stopAll() {
         reverseEnabled = false
         reverseTouch = false
         smoothEnabled = false
+        horizontalMode = .matchVertical
         stop()
     }
 
@@ -145,9 +152,13 @@ final class ScrollWheelReverser {
         isContinuous == 0 && !isSynthetic && scrollPhase == 0 && momentumPhase == 0
     }
 
-    static func reverse(_ event: CGEvent) {
-        for (line, point, fixed) in [(CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventPointDeltaAxis1, CGEventField.scrollWheelEventFixedPtDeltaAxis1),
-                                     (.scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2)] {
+    /// Axis 1 is vertical, axis 2 horizontal; `flip` picks which to negate.
+    static func reverse(_ event: CGEvent, flip: ScrollAxisFlip = ScrollAxisFlip(vertical: true, horizontal: true)) {
+        let axes: [(CGEventField, CGEventField, CGEventField, Bool)] = [
+            (.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis1, flip.vertical),
+            (.scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2, flip.horizontal),
+        ]
+        for (line, point, fixed, enabled) in axes where enabled {
             let lines = event.getIntegerValueField(line)
             let points = event.getIntegerValueField(point)
             let fraction = event.getDoubleValueField(fixed)
@@ -184,7 +195,8 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
         if reverseAllowed, engine.reverseTouch { ScrollWheelReverser.reverse(event) }
         return Unmanaged.passUnretained(event)
     }
-    if reverseAllowed, engine.reverseEnabled { ScrollWheelReverser.reverse(event) }
+    let flip = ScrollAxisFlip.wheel(reverseVertical: engine.reverseEnabled, horizontal: engine.horizontalMode)
+    if reverseAllowed, flip.any { ScrollWheelReverser.reverse(event, flip: flip) }
     if engine.smoothEnabled, engine.policy.allowsSmoothing(in: bundleID), engine.smooth(event) { return nil }
     return Unmanaged.passUnretained(event)
 }

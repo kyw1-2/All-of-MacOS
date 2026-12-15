@@ -1,4 +1,5 @@
 import AOMCore
+import CoreGraphics
 import Foundation
 import XCTest
 @testable import AllOfMacOS
@@ -30,5 +31,27 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertTrue(policy.allowsReverse(in: nil))
         XCTAssertTrue(policy.allowsSmoothing(in: nil))
         XCTAssertFalse(ScrollAppPolicy().needsFrontmostApp)
+    }
+
+    // MARK: E2 horizontal wheel mode (Scroll Reverser HorizontalMode)
+
+    func testHorizontalWheelModeIsIndependentOfVertical() {
+        XCTAssertEqual(ScrollAxisFlip.wheel(reverseVertical: true, horizontal: .matchVertical),
+                       ScrollAxisFlip(vertical: true, horizontal: true))
+        XCTAssertEqual(ScrollAxisFlip.wheel(reverseVertical: false, horizontal: .matchVertical),
+                       ScrollAxisFlip(vertical: false, horizontal: false))
+        XCTAssertEqual(ScrollAxisFlip.wheel(reverseVertical: true, horizontal: .natural),
+                       ScrollAxisFlip(vertical: true, horizontal: false))
+        XCTAssertEqual(ScrollAxisFlip.wheel(reverseVertical: false, horizontal: .reversed),
+                       ScrollAxisFlip(vertical: false, horizontal: true))
+        XCTAssertFalse(ScrollAxisFlip.wheel(reverseVertical: false, horizontal: .natural).any)
+    }
+
+    func testReversingOnlyTheHorizontalAxisLeavesVerticalAlone() throws {
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+                                          wheel1: 3, wheel2: 2, wheel3: 0))
+        ScrollWheelReverser.reverse(event, flip: ScrollAxisFlip(vertical: false, horizontal: true))
+        XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), 3)
+        XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis2), -2)
     }
 }

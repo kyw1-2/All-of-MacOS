@@ -197,7 +197,7 @@ class PresetManager {
             "AOMMouseDragThresholdPx", "AOMForcePressEnabled", "AOMForcePressThreshold",
             // How far Force Touch pressure eases off before a stage can fire again.
             PressureStageTracker.hysteresisKey,
-            AOMDefaultsKey.hudEnabled, "AOMReverseMouseWheel", "AOMReverseTouchScroll", "AOMScrollExceptions", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMSmoothScrollExceptions", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
+            AOMDefaultsKey.hudEnabled, "AOMReverseMouseWheel", "AOMReverseTouchScroll", "AOMScrollExceptions", "AOMHorizontalScrollMode", "AOMLinearMouse", "AOMSmoothMouseWheel", "AOMSmoothScrollExceptions", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume", "AOMUGREENThumbWheelReversed",
             // Key remapping and the Hyper key (the remaps AOM owns at runtime are not settings).
             "AOMKeyRemaps", "AOMHyperKeyEnabled", "AOMHyperKeySource", "AOMHyperKeyTapEscape",
             "AOMMissionControlButtons", "AOMMissionControlHotkeys",

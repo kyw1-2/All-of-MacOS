@@ -152,6 +152,11 @@ enum InputRemapSettings {
     @StoredFlag("AOMHyperKeyTapEscape", fallback: true) static var hyperTapEscape: Bool
     @StoredFlag("AOMReverseMouseWheel") static var reverseMouseWheel: Bool
     @StoredFlag("AOMReverseTouchScroll") static var reverseTouchScroll: Bool
+    /// 8.0.2: what the mouse wheel's horizontal axis does (Scroll Reverser's HorizontalMode).
+    static var horizontalScrollMode: HorizontalScrollMode {
+        get { HorizontalScrollMode(rawValue: d.integer(forKey: "AOMHorizontalScrollMode")) ?? .matchVertical }
+        set { d.set(newValue.rawValue, forKey: "AOMHorizontalScrollMode") }
+    }
 
     static var scrollExceptions: [String] {
         get { d.stringArray(forKey: "AOMScrollExceptions") ?? [] }

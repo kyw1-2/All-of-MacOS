@@ -83,11 +83,15 @@ struct KeyRemapRow: View {
 struct ReverseWheelRow: View {
     @State private var wheel = InputRemapSettings.reverseMouseWheel
     @State private var touch = InputRemapSettings.reverseTouchScroll
+    @State private var horizontal = InputRemapSettings.horizontalScrollMode
     @State private var exceptions = InputRemapSettings.scrollExceptions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Reverse mouse wheel", isOn: $wheel)
+            Picker("Horizontal wheel", selection: $horizontal) {
+                ForEach(HorizontalScrollMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
             Toggle("Reverse trackpad scrolling", isOn: $touch)
             AOMTokenField(tokens: $exceptions, placeholder: "Add an app bundle ID", suggestions: [],
                           normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
@@ -102,6 +106,7 @@ struct ReverseWheelRow: View {
         .padding()
         .onChange(of: wheel) { _, value in InputRemapSettings.reverseMouseWheel = value; InputRemapService.shared.apply() }
         .onChange(of: touch) { _, value in InputRemapSettings.reverseTouchScroll = value; InputRemapService.shared.apply() }
+        .onChange(of: horizontal) { _, value in InputRemapSettings.horizontalScrollMode = value; InputRemapService.shared.apply() }
         .onChange(of: exceptions) { _, value in InputRemapSettings.scrollExceptions = value; InputRemapService.shared.apply() }
     }
 }
