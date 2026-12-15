@@ -48,16 +48,19 @@ enum ClipboardLibraryAge: Int, CaseIterable, Identifiable {
     }
 
     static func sections(_ entries: [ClipboardEntry], today: Date, recentStart: Date) -> [Section] {
-        var groups: [Zone: [Row]] = [:]
+        // Four fixed buckets, stable within each. Avoid a dictionary lookup
+        // and a mutable hash-table subscript per clip on every new revision.
+        var pinned: [Row] = [], current: [Row] = [], recent: [Row] = [], archive: [Row] = []
         for (offset, entry) in entries.enumerated() {
-            let zone: Zone
-            if !entry.pinboardIDs.isEmpty { zone = .pinned }
-            else if entry.lastCopiedAt >= today { zone = .today }
-            else if entry.lastCopiedAt >= recentStart { zone = .recent }
-            else { zone = .archive }
-            groups[zone, default: []].append(Row(id: entry.id, offset: offset))
+            let row = Row(id: entry.id, offset: offset)
+            if !entry.pinboardIDs.isEmpty { pinned.append(row) }
+            else if entry.lastCopiedAt >= today { current.append(row) }
+            else if entry.lastCopiedAt >= recentStart { recent.append(row) }
+            else { archive.append(row) }
         }
-        return Zone.allCases.compactMap { zone in groups[zone].map { Section(id: zone, rows: $0) } }
+        return [Section(id: .pinned, rows: pinned), Section(id: .today, rows: current),
+                Section(id: .recent, rows: recent), Section(id: .archive, rows: archive)]
+            .filter { !$0.rows.isEmpty }
     }
 }
 
@@ -70,6 +73,7 @@ final class ClipboardResultSnapshot {
     let entries: [ClipboardEntry]
     let ids: [UUID]
     let revision: Int
+    private var lastLookup: (id: UUID, offset: Int?)?
     private var positions: [UUID: Int]?
 
     init(_ entries: [ClipboardEntry], revision: Int) {
@@ -78,19 +82,26 @@ final class ClipboardResultSnapshot {
         self.revision = revision
     }
 
-    /// Don't allocate an index on a fresh query, a small list or the common
-    /// case of visiting the first few rows. A deep selection needs the same
-    /// lookup for the reader, the action bar and the next keyboard move.
+    /// Repeated visits to one selection (reader, command bar, context menu)
+    /// and short result sets need no dictionary. Even a deep selection on a
+    /// fresh revision pays only for a search in the compact UUID array.
     func index(of id: UUID) -> Int? {
         if let positions { return positions[id] }
-        if ids.count <= 256 { return ids.firstIndex(of: id) }
+        if let lastLookup, lastLookup.id == id { return lastLookup.offset }
         if let recent = ids.prefix(32).firstIndex(of: id) { return recent }
+        // Index only on sustained navigation. Bound even a restored history
+        // with an exceptional number of pins beyond the 10,000-item limit.
+        guard (257...10_000).contains(ids.count), lastLookup?.offset != nil else {
+            let offset = ids.firstIndex(of: id)
+            lastLookup = (id, offset)
+            return offset
+        }
         var offsets: [UUID: Int] = [:]
         offsets.reserveCapacity(ids.count)
-        for (index, candidate) in ids.enumerated() where offsets[candidate] == nil {
-            offsets[candidate] = index
-        }
+        // Reverse assignment has first-match semantics even for a duplicate.
+        for index in ids.indices.reversed() { offsets[ids[index]] = index }
         positions = offsets
+        lastLookup = nil
         return offsets[id]
     }
 

@@ -30,6 +30,19 @@ final class ClipboardResultSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.entry(ids[313]), entries[0])
     }
 
+    func testDeepSelectionBeforeAndAfterIndexAndAcrossResultSizes() throws {
+        for size in [1, 32, 256, 257, 10_000, 10_001] {
+            var rows = (0..<size).map { ClipboardEntry(title: "Sample \($0)", items: []) }
+            if size > 66 { rows[size - 1].id = rows[39].id }
+            let snapshot = ClipboardResultSnapshot(rows, revision: 1)
+            let missing = UUID()
+            let last = try XCTUnwrap(rows.last).id
+            for key in [missing, missing, last, last, rows[size / 2].id, last, rows[0].id, missing] {
+                XCTAssertEqual(snapshot.index(of: key), rows.firstIndex { $0.id == key })
+            }
+        }
+    }
+
     func testAgeOffsetsBelongToOneSnapshotAndExpireWithTheLocalDay() throws {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
