@@ -16,6 +16,9 @@ final class ClipboardDeliveryAndStackPreviewTests: XCTestCase {
         settings.plainText = true
         XCTAssertTrue(settings.pastesPlainText(into: "com.apple.terminal", forDirectPaste: false),
                       "An explicitly saved global text preference is independent of the per-app rule")
+        XCTAssertFalse(settings.pastesPlainText(into: "com.apple.TextEdit", explicitPlainText: false))
+        XCTAssertTrue(settings.pastesPlainText(into: "com.apple.Terminal", explicitPlainText: false),
+                      "An intentional always-plain rule still wins for its named destination")
     }
 
     func testMixedPlainPasteStripsRichTextWithoutRewritingFilesOrImages() throws {
@@ -31,6 +34,42 @@ final class ClipboardDeliveryAndStackPreviewTests: XCTestCase {
         XCTAssertEqual(try ClipboardWritePayload.make([message], plainText: false, separator: "\n"), message.items)
         XCTAssertEqual(try ClipboardWritePayload.make([message, message], plainText: true, separator: "\n"),
                        [[string: Data("hello\nhello".utf8)]])
+    }
+
+    func testMenuBarClipboardRequestCannotInheritNewPanelOrOverlay() {
+        func canContinue(_ generation: UInt64, _ current: UInt64, shown: Bool,
+                         closedForRequest: Bool, anotherOverlay: Bool = false) -> Bool {
+            AOMStatusPanelController.ownsClipboardRequest(generation, current: current, isShown: shown,
+                closedForRequest: closedForRequest, overlayOwnsKeys: anotherOverlay)
+        }
+        XCTAssertTrue(canContinue(1, 1, shown: false, closedForRequest: true))
+        XCTAssertTrue(canContinue(1, 1, shown: true, closedForRequest: false))
+        XCTAssertFalse(canContinue(1, 2, shown: true, closedForRequest: true))
+        XCTAssertFalse(canContinue(1, 2, shown: false, closedForRequest: true))
+        XCTAssertFalse(canContinue(1, 1, shown: false, closedForRequest: false))
+        XCTAssertFalse(canContinue(1, 1, shown: false, closedForRequest: true, anotherOverlay: true))
+    }
+
+    func testNewClipboardValueDuringFinalSessionValidationSurvives() async throws {
+        let board = NSPasteboard(name: .init("AOMFinalWrite.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let store = ClipboardStore(pasteboard: board)
+        await store.ready()
+        let item = try XCTUnwrap(store.createTextItem("Do not overwrite a newer copy"))
+        store.setLifetime(.pasteOnce, entryIDs: [item.id])
+        do {
+            _ = try await store.writeAsync(entryIDs: [item.id], playSound: false, shouldCommit: {
+                // Reproduce a competing pasteboard owner at the last
+                // validation, after the asynchronous snapshot check passed.
+                board.clearContents()
+                board.setString("New owner", forType: .string)
+                return true
+            })
+            XCTFail("the clipboard changed during final validation")
+        } catch ClipboardStore.StoreError.cannotWrite { }
+        XCTAssertEqual(board.string(forType: .string), "New owner")
+        XCTAssertTrue(store.entries.contains { $0.id == item.id && $0.pastesOnce })
+        XCTAssertNil(store.lastBurnReceipt)
     }
 
     func testUnattendedDeliveryNeverSendsAfterFocusOrClipboardChanges() async {

@@ -74,6 +74,25 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// 7.24.1 (agy §6.1-2): the app in front when the panel opened — where a
     /// copy from the panel is pasted, even though the panel holds the keys.
     private(set) var destination: NSRunningApplication?
+    private var clipboardRequestGeneration: UInt64 = 0
+
+    func beginClipboardRequest(closingPanel: Bool) -> (generation: UInt64, target: NSRunningApplication?)? {
+        guard isShown else { return nil }
+        clipboardRequestGeneration &+= 1
+        let request = (clipboardRequestGeneration, destination)
+        if closingPanel { close() }
+        return request
+    }
+
+    static func ownsClipboardRequest(_ generation: UInt64, current: UInt64, isShown: Bool,
+                                     closedForRequest: Bool, overlayOwnsKeys: Bool) -> Bool {
+        generation == current && (closedForRequest ? !isShown && !overlayOwnsKeys : isShown)
+    }
+
+    func isCurrentClipboardRequest(_ generation: UInt64, closedForRequest: Bool) -> Bool {
+        Self.ownsClipboardRequest(generation, current: clipboardRequestGeneration, isShown: isShown,
+                                 closedForRequest: closedForRequest, overlayOwnsKeys: AOMOverlayCoordinator.shared.activeSurface != nil)
+    }
 
     /// 7.25.1 (your request): the panel grows down as its content grows —
     /// an open tile menu, more copies — and scrolls only past the bottom of
@@ -91,6 +110,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     }
 
     func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
+        clipboardRequestGeneration &+= 1
         close()
         // The last panel's target must not survive a show from AOM itself.
         destination = nil

@@ -1108,7 +1108,7 @@ enum ParityActions {
             guard NSPasteboard.general.changeCount == originalVersion, canCommit() else { completion(false); return }
             do {
                 let version = try await store.writeAsync(entryIDs: [entry.id],
-                    plainText: p.pastePlainText == true || store.settings.pastesPlainText(into: target.bundleIdentifier),
+                    plainText: store.settings.pastesPlainText(into: target.bundleIdentifier, explicitPlainText: p.pastePlainText),
                     playSound: false, shouldCommit: canCommit)
                 // Never activate a different app and never post a global ⌘V.
                 // The clipboard may have a newer copy by the time delivery resumes.
