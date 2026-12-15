@@ -51,16 +51,52 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var clipboardExpiring = 0
     private var updates = Set<AnyCancellable>()
     @Published var accessibilityTrusted = true
-    /// 7.24 (SoundSource): the output, its volume and the outputs to pick.
-    @Published var outputName = "Output"
-    @Published var outputUID: String?
-    @Published var outputs: [AOMMenuBarCraftPanel.SoundStrip.Device] = []
-    @Published var volume: Double?
-    @Published var muted = false
-    /// 7.53.7 (A31): the output a drag started on. A drag never moves to
-    /// another output that became current mid-drag (AirPods connecting).
-    private var shownOutput: AudioOutputDevice?
-    private var volumeDragTarget: AudioOutputTarget?
+    /// One immutable display source and a single publication per read, not
+    /// five changes that can expose a new output with the previous level.
+    struct Sound: Equatable {
+        typealias Device = AOMMenuBarCraftPanel.SoundStrip.Device
+        struct Stamp: Equatable {
+            let device: AudioOutputDevice
+            let generation: UInt64
+
+            func accepts(_ live: AudioOutputTarget?, generation: UInt64) -> Bool {
+                self.generation == generation && live?.matches(device) == true
+            }
+        }
+
+        let choices: [Device]
+        let stamp: Stamp?
+        let reading: AudioOutputReadback
+        var volume: Double?
+
+        init(devices: [AudioOutputDevice] = [], current: AudioOutputDevice? = nil,
+             generation: UInt64 = 0, reading: AudioOutputReadback = AudioOutputReadback()) {
+            let byUID = Dictionary(grouping: devices, by: \.uid)
+            choices = devices.compactMap { device in
+                guard !device.uid.isEmpty, byUID[device.uid]?.count == 1 else { return nil }
+                return Device(id: device.uid, name: device.name, handle: device.id)
+            }
+            if let current, !current.uid.isEmpty, byUID[current.uid] == [current] {
+                stamp = Stamp(device: current, generation: generation)
+                self.reading = reading
+                volume = reading.adjustable ? reading.percent.map { $0 / 100 } : nil
+            } else {
+                stamp = nil
+                self.reading = AudioOutputReadback()
+            }
+        }
+
+        var needsRead: Bool { stamp == nil || reading.writable && reading.percent == nil }
+        var levelNote: String {
+            if stamp == nil { return "Output unavailable" }
+            return needsRead ? "Level unavailable" : "Set volume on the device"
+        }
+    }
+
+    @Published private(set) var sound = Sound()
+    @Published private(set) var switching = false
+    @Published private(set) var muting = false
+    private var volumeDragTarget: Sound.Stamp?
     private var volumeRevision: UInt64 = 0
     @Published var volumeIssue: String?
     let appState: AppState?
@@ -93,8 +129,9 @@ final class AOMMenuBarPanelModel: ObservableObject {
             set(\.recording, true)
             set(\.recordingElapsed, 272)
             set(\.micMuted, true)
-            set(\.outputName, "스튜디오 모니터용 오디오 인터페이스")
-            set(\.volume, 0.62)
+            let demo = AudioOutputDevice(id: 1, uid: "fixture", name: "스튜디오 모니터용 오디오 인터페이스")
+            set(\.sound, Sound(devices: [demo], current: demo,
+                               reading: AudioOutputReadback(level: 0.62, mute: false, writable: true)))
             set(\.shelfCount, 8)
             return
         }
@@ -128,32 +165,56 @@ final class AOMMenuBarPanelModel: ObservableObject {
     #endif
 
     func refreshSound() {
+        let generation = AudioOutputService.outputRouteGeneration
         let devices = AudioOutputService.devices()
         let current = AudioOutputService.currentDeviceID()
         let candidate = devices.first { $0.id == current }
         let reading = candidate.flatMap { AudioOutputService.readback(for: $0) }
-        let device = reading == nil ? nil : candidate
-        shownOutput = device
-        set(\.outputName, device?.name ?? "Output")
-        set(\.outputUID, device?.uid)
-        set(\.outputs, devices.map { .init(id: $0.uid, name: $0.name) })
-        set(\.volume, reading?.level.map { Double($0) })
-        set(\.muted, reading?.mute ?? (reading?.level == 0))
+        let confirmed = generation == AudioOutputService.outputRouteGeneration && reading != nil
+        var next = Sound(devices: devices, current: confirmed ? candidate : nil, generation: generation,
+                         reading: AudioOutputReadback(level: reading?.level, mute: reading?.mute,
+                                                      writable: reading?.writable == true))
+        if let drag = volumeDragTarget, drag == next.stamp, next.reading.adjustable {
+            next.volume = sound.volume
+        }
+        set(\.sound, next)
+    }
+
+    var outputName: String {
+        guard let active = sound.choices.first(where: { $0.id == sound.stamp?.device.uid }) else { return "System Output" }
+        return Self.outputLabel(active, among: sound.choices)
     }
 
     /// 7.53.8 (A32): the switch's own answer is used. While it runs the
     /// panel says so; if it doesn't take, it names the output still in use.
     @Published var outputNote: String?
 
-    func selectOutput(_ device: AOMMenuBarCraftPanel.SoundStrip.Device) {
-        let previous = outputName
-        let label = Self.outputLabel(device, among: outputs)
+    func selectOutput(_ device: Sound.Device, from displayed: Sound) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, !switching, !muting,
+              device.id != displayed.stamp?.device.uid else { return }
+        guard let source = displayed.stamp, source == sound.stamp,
+              source.accepts(AudioOutputTarget.current, generation: AudioOutputService.outputRouteGeneration),
+              displayed.choices.contains(device), sound.choices.contains(device) else {
+            refreshSound()
+            outputNote = "Outputs changed. Choose again."
+            return
+        }
+        let label = Self.outputLabel(device, among: displayed.choices)
+        volumeRevision &+= 1
+        switching = true
+        volumeIssue = nil
         outputNote = "Switching to \(label)…"
         AudioOutputService.shared.select(name: device.name, uid: device.id) { [weak self] ok in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.refreshSound()
-                self.outputNote = ok ? nil : Self.switchFailedNote(label, still: self.outputName.isEmpty ? previous : self.outputName)
+                self.switching = false
+                if self.sound.stamp == nil {
+                    self.outputNote = "Couldn’t confirm the current output. Read it again."
+                } else {
+                    self.outputNote = ok && self.sound.stamp?.device.uid == device.id ? nil
+                        : Self.switchFailedNote(label, still: self.outputName)
+                }
             }
         }
     }
@@ -161,9 +222,12 @@ final class AOMMenuBarPanelModel: ObservableObject {
     /// Pure: two outputs with one name are told apart by their place.
     static func outputLabel(_ device: AOMMenuBarCraftPanel.SoundStrip.Device,
                             among devices: [AOMMenuBarCraftPanel.SoundStrip.Device]) -> String {
+        let label = device.name.isEmpty ? "Output" : device.name
         let twins = devices.filter { $0.name == device.name }
-        guard twins.count > 1, let index = twins.firstIndex(of: device) else { return device.name }
-        return "\(device.name) (\(index + 1))"
+        guard twins.count > 1, twins.contains(device) else { return label }
+        // Enumeration order can change while a menu is open.
+        let number = twins.lazy.filter { $0.id < device.id }.count + 1
+        return "\(label) (\(number))"
     }
 
     static func switchFailedNote(_ label: String, still current: String) -> String {
@@ -172,20 +236,26 @@ final class AOMMenuBarPanelModel: ObservableObject {
 
     /// The panel uses the same hardware, DDC or software fader it displays.
     /// The device in the original view and the drag must both still match.
-    func setVolume(_ level: Double) {
-        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
-        guard let shownOutput, let live = AudioOutputTarget.current, live.matches(shownOutput),
-              Self.volumeDrag(pinned: volumeDragTarget?.uid, current: live.uid) == .write(pin: live.uid),
-              volumeDragTarget == nil || volumeDragTarget == live else {
+    func beginVolumeDrag(_ source: Sound.Stamp?) {
+        if volumeDragTarget == nil { volumeDragTarget = source }
+    }
+
+    func setVolume(_ level: Double, from source: Sound.Stamp?) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, !muting, !switching,
+              level.isFinite, (0...1).contains(level) else { return }
+        guard let source, source == sound.stamp, sound.reading.adjustable,
+              let live = AudioOutputTarget.current,
+              source.accepts(live, generation: AudioOutputService.outputRouteGeneration),
+              Self.volumeDrag(pinned: volumeDragTarget?.device.uid, current: live.uid) == .write(pin: live.uid),
+              volumeDragTarget == nil || volumeDragTarget == source else {
             volumeIssue = "The output changed. Release the slider and try again."
             refreshSound()
             return
         }
-        volumeDragTarget = live
         volumeRevision &+= 1
         let revision = volumeRevision
-        set(\.volume, level)
-        AudioOutputService.shared.setVolume(percent: level * 100, expected: shownOutput) { [weak self] ok in
+        if sound.volume != level { sound.volume = level }
+        AudioOutputService.shared.setVolume(percent: level * 100, expected: source.device) { [weak self] ok in
             guard let self, self.volumeRevision == revision else { return }
             self.volumeIssue = ok ? nil : "Volume wasn’t confirmed. Check the selected output."
             if !ok || self.volumeDragTarget == nil { self.refreshSound() }
@@ -197,6 +267,8 @@ final class AOMMenuBarPanelModel: ObservableObject {
         refreshSound()
     }
 
+    func cancelVolumeDrag() { volumeDragTarget = nil }
+
     enum VolumeDrag: Equatable { case write(pin: String), stop }
 
     /// Pure (A31): the first input pins the current output; later inputs
@@ -207,15 +279,30 @@ final class AOMMenuBarPanelModel: ObservableObject {
         return pinned == current ? .write(pin: pinned) : .stop
     }
 
-    func toggleMute() {
-        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, let shownOutput else { return }
+    func toggleMute(from displayed: Sound) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, !switching, !muting else { return }
+        guard let source = displayed.stamp, source == sound.stamp, displayed.reading.muted != nil,
+              displayed.reading.muted == sound.reading.muted,
+              source.accepts(AudioOutputTarget.current, generation: AudioOutputService.outputRouteGeneration) else {
+            refreshSound()
+            volumeIssue = "Output changed. Check mute and try again."
+            return
+        }
         volumeRevision &+= 1
-        let revision = volumeRevision
-        AudioOutputService.shared.toggleOutputMute(expected: shownOutput) { [weak self] ok in
-            guard let self, self.volumeRevision == revision else { return }
+        muting = true
+        AudioOutputService.shared.toggleOutputMute(expected: source.device) { [weak self] ok in
+            guard let self else { return }
+            self.muting = false
             self.volumeIssue = ok ? nil : "Mute wasn’t confirmed. Check the output or set a level."
             self.refreshSound()
         }
+    }
+
+    func retrySound() {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, !switching, !muting else { return }
+        outputNote = nil
+        volumeIssue = nil
+        refreshSound()
     }
 
     private func set<Value: Equatable>(_ key: ReferenceWritableKeyPath<AOMMenuBarPanelModel, Value>, _ value: Value) {
@@ -247,8 +334,11 @@ final class AOMMenuBarPanelModel: ObservableObject {
         change.run()
         refresh()
     }
-    func toggleAppAudio() {
-        if #available(macOS 14.2, *) { AppAudioEngine.shared.isEnabled.toggle() }
+    func setAppAudio(_ enabled: Bool) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        if #available(macOS 14.2, *), AppAudioEngine.shared.isEnabled != enabled {
+            AppAudioEngine.shared.isEnabled = enabled
+        }
         refresh()
     }
     func toggleHUD() {
@@ -273,6 +363,8 @@ struct AOMMenuBarPanel: View {
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
     /// 7.24: the recent copies strip.
     @ObservedObject private var clipboard = ClipboardStore.shared
+    // Re-evaluate the lock label and search results immediately when privacy changes.
+    @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
     @AppStorage(AOMMenuBarStatus.pinnedKey) private var statsPin = AOMMenuBarStatus.Pinned.none.rawValue
     @AppStorage(MenuBarWeather.combinedKey) private var weatherPinned = false
@@ -350,9 +442,9 @@ struct AOMMenuBarPanel: View {
             }
         }
         #endif
-        // 7.24 (SwiftBar's refresh on open): read once when shown; a timer
-        // only while something counts down or records.
-        .onAppear { model.refresh(); battery.refreshBattery() }
+        // A new model already reads status synchronously on every open.
+        // A second read here used to repeat output probes, AX and expiry work.
+        .onAppear { battery.refreshBattery() }
         .onChange(of: model.hasActiveSessions) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.40: the paused line comes and goes with the master switch.
         .onChange(of: model.engineOn) { _, _ in DispatchQueue.main.async { actions.resized() } }
@@ -415,15 +507,26 @@ struct AOMMenuBarPanel: View {
         var available = false
         var appAudioOn = false
         if #available(macOS 14.2, *) { available = true; appAudioOn = model.appAudio }
-        return .init(deviceName: model.outputName, devices: model.outputs, currentDeviceID: model.outputUID,
-                     volume: model.volume, muted: model.muted, appAudioOn: appAudioOn, appAudioAvailable: available,
-                     onSelectDevice: model.selectOutput, onVolume: model.setVolume, onToggleMute: model.toggleMute,
-                     onToggleAppAudio: model.toggleAppAudio,
+        let displayed = model.sound
+        return .init(deviceName: model.outputName, devices: displayed.choices, currentDeviceID: displayed.stamp?.device.uid,
+                     volume: displayed.volume, muted: displayed.reading.muted == true,
+                     canMute: displayed.reading.muted != nil, levelNote: displayed.levelNote,
+                     needsRead: displayed.needsRead, busy: model.switching || model.muting,
+                     appAudioOn: appAudioOn, appAudioAvailable: available,
+                     onSelectDevice: { model.selectOutput($0, from: displayed) },
+                     onVolume: { model.setVolume($0, from: displayed.stamp) },
+                     onToggleMute: { model.toggleMute(from: displayed) },
+                     onToggleAppAudio: model.setAppAudio, onRead: model.retrySound,
                      onOpenMixer: {
                          actions.close()
-                         DispatchQueue.main.async { AppDelegate.current?.appState?.selectedMainTab = .audio; AppDelegate.current?.showMainWindow() }
+                         DispatchQueue.main.async {
+                             guard let app = AppDelegate.current?.appState else { return }
+                             WorkspaceEntryPolicy.audioMixer(in: app)
+                             AppDelegate.current?.showMainWindow()
+                         }
                      },
-                     onVolumeEnded: model.endVolumeDrag,
+                     onVolumeBegan: { model.beginVolumeDrag(displayed.stamp) },
+                     onVolumeEnded: model.endVolumeDrag, onVolumeCancelled: model.cancelVolumeDrag,
                      volumeIssue: model.volumeIssue,
                      outputNote: model.outputNote)
     }
@@ -432,16 +535,17 @@ struct AOMMenuBarPanel: View {
     /// front, ⌥-click only copies. Secrets show as a lock.
     private var recentClips: [AOMMenuBarCraftPanel.ClipSlot] {
         guard !clipboard.paused, clipboard.settings.enabled else { return [] }
-        return clipboard.entries.prefix(3).map { entry in
-            let concealed = ClipboardSecretDisplay.conceals(entry)
+        let rows = AOMMenuBarPanelClips.rows(clipboard.entries, in: .recent) { ClipboardSecretDisplay.conceals($0) }
+        return rows.map { entry, clip in
+            let concealed = clip.concealed
             let ago = Self.ago(entry.lastCopiedAt)
             return .init(id: entry.id, title: concealed ? ClipboardSecretDisplay.rowLabel : entry.title.replacingOccurrences(of: "\n", with: " "),
                          detail: ago, symbol: Self.symbol(entry.kind), concealed: concealed,
                          onPaste: {
                              let copyOnly = NSEvent.modifierFlags.contains(.option)
-                             AOMMenuBarPanelClips.paste(entry.id, copyOnly: copyOnly, closingPanel: true)
+                             AOMMenuBarPanelClips.paste(clip, copyOnly: copyOnly, closingPanel: true)
                          },
-                         onCopy: { AOMMenuBarPanelClips.paste(entry.id, copyOnly: true) })
+                         onCopy: { AOMMenuBarPanelClips.paste(clip, copyOnly: true) })
         }
     }
 

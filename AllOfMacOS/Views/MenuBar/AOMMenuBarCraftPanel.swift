@@ -50,22 +50,33 @@ struct AOMMenuBarCraftPanel: View {
 
     /// 7.24 (SoundSource): the output and its volume, in the panel.
     struct SoundStrip {
-        struct Device: Identifiable, Hashable { let id: String; let name: String }
+        struct Device: Identifiable, Hashable {
+            let id: String
+            let name: String
+            var handle: UInt32 = 0
+        }
         var deviceName: String
         var devices: [Device]
         var currentDeviceID: String?
         /// 0…1; nil when the output has no volume AOM can set (AirPlay).
         var volume: Double?
         var muted: Bool
+        var canMute: Bool
+        var levelNote: String
+        var needsRead: Bool
+        var busy: Bool
         var appAudioOn: Bool
         var appAudioAvailable: Bool
         var onSelectDevice: (Device) -> Void
         var onVolume: (Double) -> Void
         var onToggleMute: () -> Void
-        var onToggleAppAudio: () -> Void
+        var onToggleAppAudio: (Bool) -> Void
+        var onRead: () -> Void
         var onOpenMixer: () -> Void
+        var onVolumeBegan: () -> Void
         /// 7.53.7 (A31): the drag ended; the next one picks its output anew.
         var onVolumeEnded: () -> Void = {}
+        var onVolumeCancelled: () -> Void = {}
         /// Set when a drag stopped because the output changed under it.
         var volumeIssue: String? = nil
         /// 7.53.8 (A32): a switch in progress or one that didn't take.
@@ -892,18 +903,20 @@ struct AOMMenuBarCraftPanel: View {
     private func soundRows(_ sound: SoundStrip) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Text("Sound")
+                Text("Audio")
                     .font(AOMFont.callout.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x1)
                 Menu {
                     ForEach(sound.devices) { device in
-                        Toggle(device.name, isOn: Binding(get: { device.id == sound.currentDeviceID },
-                                                          set: { _ in sound.onSelectDevice(device) }))
+                        Toggle(AOMMenuBarPanelModel.outputLabel(device, among: sound.devices),
+                               isOn: Binding(get: { device.id == sound.currentDeviceID },
+                                             set: { if $0 { sound.onSelectDevice(device) } }))
+                            .disabled(sound.busy || sound.currentDeviceID == nil)
                     }
                     if sound.appAudioAvailable {
                         Divider()
-                        Toggle("Per-App Volume", isOn: Binding(get: { sound.appAudioOn }, set: { _ in sound.onToggleAppAudio() }))
+                        Toggle("App Mixing", isOn: Binding(get: { sound.appAudioOn }, set: sound.onToggleAppAudio))
                     }
                 } label: {
                     Text(sound.deviceName)
@@ -912,8 +925,8 @@ struct AOMMenuBarCraftPanel: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
-                .help("\(sound.deviceName) · Sound output")
-                .accessibilityLabel("Sound output, \(sound.deviceName)")
+                .help("\(sound.deviceName) · System output")
+                .accessibilityLabel("System output, \(sound.deviceName)")
                 if sound.appAudioAvailable {
                     Button(action: sound.onOpenMixer) {
                         Text("Mixer…")
@@ -925,45 +938,12 @@ struct AOMMenuBarCraftPanel: View {
                     }
                     .buttonStyle(.plain)
                     .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
-                    .accessibilityLabel("Open audio mixer")
-                    .accessibilityValue(sound.appAudioOn ? "Per-app volume on" : "Per-app volume off")
-                    .help(sound.appAudioOn ? "Open Mixer · Per-app volume on" : "Open Mixer")
+                    .accessibilityLabel("Open Audio, Mixer")
+                    .accessibilityValue(sound.appAudioOn ? "App mixing on" : "App mixing off")
+                    .help(sound.appAudioOn ? "Open Audio · Mixing on" : "Open Audio · Mixing off")
                 }
             }
-            HStack(spacing: AOMSpace.x2) {
-                Button(action: sound.onToggleMute) {
-                    // 7.41 (UI/UX review): the whole 24 pt square clicks, not
-                    // only the glyph's pixels (a plain button took 13 × 10).
-                    // 7.61 (Control Center): the glyph swaps in place.
-                    Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .aomText(AOMFont.callout.weight(.semibold), sound.muted ? AOMColor.warningText : AOMCraftColor.ink)
-                        .contentTransition(.symbolEffect(.replace))
-                        .aomAnimation(.quick, value: sound.muted)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(sound.muted ? "Unmute" : "Mute")
-                if let volume = sound.volume {
-                    // 7.54.1: the system slider again — the drawn bar set the
-                    // level where the pointer went down, so a click on the
-                    // knob at 100 % took it to about 95 %, and it had no keys.
-                    Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1,
-                           onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })
-                        .tint(sound.muted ? AOMColor.textGuide : AOMColor.accent)
-                        .accessibilityLabel("Volume for \(sound.deviceName)")
-                        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
-                        .help(sound.volumeIssue ?? "Output volume")
-                    Text("\(Int((volume * 100).rounded()))%")
-                        .aomText(AOMFont.metric, AOMColor.textGuide)
-                        .frame(minWidth: 40, alignment: .trailing)
-                        .accessibilityHidden(true)
-                } else {
-                    Text("This output sets its own volume")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    Spacer(minLength: 0)
-                }
-            }
+            soundLevels(sound)
             // 7.53.8 (A31, A32): a switch that didn't take, or a drag that
             // stopped, is said in the panel, not only in a tooltip.
             if let note = sound.outputNote ?? sound.volumeIssue {
@@ -976,6 +956,50 @@ struct AOMMenuBarCraftPanel: View {
         }
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2)
+    }
+
+    private func soundLevels(_ sound: SoundStrip) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            if sound.canMute {
+                Button(action: sound.onToggleMute) {
+                    Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .aomText(AOMFont.callout.weight(.semibold), sound.muted ? AOMColor.warningText : AOMColor.text)
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(sound.busy)
+                .accessibilityLabel((sound.muted ? "Unmute " : "Mute ") + sound.deviceName)
+                .help(sound.muted ? "Unmute output" : "Mute output")
+            }
+            if let volume = sound.volume {
+                let label = "\(Int((volume * 100).rounded()))%"
+                Slider(value: Binding(get: { volume }, set: sound.onVolume), in: 0...1,
+                       onEditingChanged: { active in
+                           if active { sound.onVolumeBegan() } else { sound.onVolumeEnded() }
+                       })
+                    .tint(sound.muted ? AOMColor.textGuide : AOMColor.accent)
+                    .disabled(sound.busy)
+                    .onDisappear(perform: sound.onVolumeCancelled)
+                    .accessibilityLabel("Volume for \(sound.deviceName)")
+                    .accessibilityValue(sound.muted ? "Muted, level \(label)" : label)
+                    .help(sound.volumeIssue ?? "Output volume")
+                Text(sound.muted ? "Muted" : label)
+                    .aomText(AOMFont.metric, sound.muted ? AOMColor.warningText : AOMColor.textGuide)
+                    .frame(minWidth: 46, alignment: .trailing)
+                    .help(sound.muted ? "Muted, level \(label)" : label)
+                    .accessibilityHidden(true)
+            } else {
+                Text(sound.levelNote)
+                    .aomText(AOMFont.callout, sound.needsRead ? AOMColor.warningText : AOMColor.textGuide)
+                Spacer(minLength: 0)
+                if sound.needsRead {
+                    Button("Read Again", action: sound.onRead)
+                        .controlSize(.small).disabled(sound.busy)
+                        .accessibilityLabel("Read system output again")
+                }
+            }
+        }
     }
 
     private var clipStrip: some View {

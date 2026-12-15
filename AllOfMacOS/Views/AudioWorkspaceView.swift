@@ -654,6 +654,74 @@ struct AudioVolumeValue: View {
     }
 }
 
+/// On macOS Slider(step:) draws a tick for *every* stop. At 134 pt the
+/// 201 balance positions become a single black/white rectangle. Quantize
+/// before the write, retaining the native slider, focus and drag tracking.
+enum AudioAdjustmentScale {
+    case appBalance, outputBalance, overdrive
+
+    var bounds: ClosedRange<Double> {
+        self == .overdrive ? 1...Double(AudioVolumeOverdrive.maximum) : -1...1
+    }
+    private var percentStep: Int { self == .appBalance ? 1 : 5 }
+
+    func clamped(_ raw: Double) -> Double {
+        let value = raw.isFinite ? raw : (self == .overdrive ? 1 : 0)
+        return min(bounds.upperBound, max(bounds.lowerBound, value))
+    }
+
+    func snapped(_ raw: Double) -> Double {
+        let steps = (clamped(raw) * 100 / Double(percentStep)).rounded()
+        return steps * Double(percentStep) / 100
+    }
+
+    func adjacent(_ raw: Double, up: Bool) -> Double {
+        // HAL can report a value between marks. The first press then moves
+        // to the adjacent mark, never backwards or past it.
+        let index = clamped(raw) * 100 / Double(percentStep)
+        let exact = abs(index.rounded() - index) < 0.0001 ? index.rounded() : index
+        let step = up ? exact.rounded(.down) + 1 : exact.rounded(.up) - 1
+        return clamped(step * Double(percentStep) / 100)
+    }
+
+    func change(_ raw: Double, from previous: Double) -> Double? {
+        guard raw.isFinite else { return nil }
+        let next = snapped(raw)
+        return abs(next - previous) > 0.00001 ? next : nil
+    }
+}
+
+private struct AudioAdjustmentSlider: View {
+    @Environment(\.isEnabled) private var enabled
+    let scale: AudioAdjustmentScale
+    @Binding var value: Double
+    var onEditingChanged: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        Slider(value: Binding(get: { scale.clamped(value) }, set: apply),
+               in: scale.bounds, onEditingChanged: onEditingChanged)
+            .controlSize(.small)
+            .onMoveCommand { direction in
+                switch direction {
+                case .left, .down: apply(scale.adjacent(value, up: false))
+                case .right, .up: apply(scale.adjacent(value, up: true))
+                default: break
+                }
+            }
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: apply(scale.adjacent(value, up: true))
+                case .decrement: apply(scale.adjacent(value, up: false))
+                @unknown default: break
+                }
+            }
+    }
+
+    private func apply(_ raw: Double) {
+        if enabled, let next = scale.change(raw, from: value) { value = next }
+    }
+}
+
 /// A row's mute button: the glyph turns red with a slash while muted.
 private struct MuteButton: View {
     let symbol: String
@@ -837,10 +905,26 @@ struct AudioMixPresentation: Equatable {
          currentUID: String?, simulatedSignal: Bool = false, airPlayBypass: Bool = false) {
         status = AudioRouteState.application(app, enabled: enabled, route: route, currentUID: currentUID)
         effectMode = status == .applied ? .applied : status == .native && airPlayBypass ? .bypassed : .saved
-        canInspect = !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-")
-        canEdit = enabled && status != .off && canInspect
+        canInspect = Self.hasPreferences(app)
+        canEdit = Self.editable(app, enabled: enabled)
         showsPlayback = status == .applied && app.isPlaying && !app.muted
         showsMeter = showsPlayback && (app.tapped || simulatedSignal)
+    }
+
+    private static func hasPreferences(_ app: AppAudioState) -> Bool {
+        !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-")
+    }
+
+    static func editable(_ app: AppAudioState, enabled: Bool) -> Bool {
+        enabled && app.processing != .off && hasPreferences(app)
+    }
+
+    /// A menu may outlive a disable/re-enable, a route change or a reused PID.
+    /// Never reinterpret the earlier selection against the new source.
+    static func canRoute(_ source: AppAudioState, live: AppAudioState, enabled: Bool) -> Bool {
+        source.id == live.id && source.bundleID == live.bundleID &&
+            source.outputDeviceUID == live.outputDeviceUID &&
+            editable(source, enabled: enabled) && editable(live, enabled: enabled)
     }
 
     func volumeValue(_ percent: String) -> String {
@@ -1411,15 +1495,14 @@ private struct OutputEffectsPanel: View {
                 PanelLabel("System balance")
                 HStack(spacing: AOMSpace.x1) {
                     BalanceEnd("L")
-                    Slider(value: Binding(get: { Double(balance) }, set: { newValue in
+                    AudioAdjustmentSlider(scale: .outputBalance, value: Binding(get: { Double(balance) }, set: { newValue in
                         setBalance(Float(newValue), expected: output)
-                    }), in: -1...1, step: 0.05, onEditingChanged: { editing in
+                    }), onEditingChanged: { editing in
                         if editing, let output { gesture.begin(output) }
                         else { gesture.end(); readBalance() }
                     })
-                    .controlSize(.small)
                     .accessibilityLabel("Output balance")
-                    .accessibilityValue(balance == 0 ? "Center" : "\(Int(abs(balance) * 100)) percent \(balance < 0 ? "left" : "right")")
+                    .accessibilityValue(AudioBalance.spokenValue(balance))
                     BalanceEnd("R")
                 }
                 .frame(width: AOMRowControlMetrics.sliderWidth)
@@ -2070,7 +2153,7 @@ struct AudioAppRouteMenu: View {
 
     var body: some View {
         Group {
-            if service.soundEnabled && !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-") {
+            if AudioMixPresentation.editable(app, enabled: service.soundEnabled) {
                 picker
             } else {
                 // A disabled native Menu can keep its blue title, a misleading
@@ -2131,10 +2214,9 @@ struct AudioAppRouteMenu: View {
 
     private func choice(_ device: AudioOutputDevice?) -> Binding<Bool> {
         Binding(get: { route.uid == device?.uid }, set: { selected in
-            guard selected, service.soundEnabled, !PresetManager.isUIPreview, !app.bundleID.isEmpty,
-                  !app.bundleID.hasPrefix("pid-"), device?.uid != route.uid else { return }
+            guard selected, service.soundEnabled, !PresetManager.isUIPreview, device?.uid != route.uid else { return }
             guard service.apps.contains(where: {
-                $0.id == app.id && $0.bundleID == app.bundleID && $0.outputDeviceUID == app.outputDeviceUID
+                AudioMixPresentation.canRoute(app, live: $0, enabled: service.soundEnabled)
             }) else {
                 toast.show("The app changed. Open its output menu again.", tone: .info)
                 return
@@ -2178,6 +2260,7 @@ private struct ApplicationAudioEffects: View {
     var stacked = false
     var showsRoute = true
     @State private var balance: Float
+    @State private var overdrive: Float
     @State private var showEQ = false
 
     init(app: AppAudioState, stacked: Bool = false, showsRoute: Bool = true) {
@@ -2185,6 +2268,7 @@ private struct ApplicationAudioEffects: View {
         self.stacked = stacked
         self.showsRoute = showsRoute
         _balance = State(initialValue: AudioBalance.clamp(app.balance))
+        _overdrive = State(initialValue: AudioVolumeOverdrive.clamp(app.overdrive))
     }
 
     private var mix: AudioMixPresentation {
@@ -2235,26 +2319,27 @@ private struct ApplicationAudioEffects: View {
     private var effectControls: some View {
         VStack(alignment: .leading, spacing: stacked ? AOMSpace.x3 : AOMSpace.x2) {
             row("Volume Overdrive") {
-                Slider(value: Binding(get: { Double(app.overdrive) },
-                                      set: { service.setOverdrive(Float($0), bundleID: app.bundleID) }),
-                       in: 1...Double(AudioVolumeOverdrive.maximum), step: 0.05)
-                .controlSize(.small)
+                AudioAdjustmentSlider(scale: .overdrive, value: Binding(get: { Double(overdrive) }, set: { newValue in
+                    guard mix.canEdit else { return }
+                    overdrive = Float(newValue)
+                    service.setOverdrive(overdrive, bundleID: app.bundleID)
+                }))
                 .frame(width: sliderWidth)
                 .frame(maxWidth: stacked ? .infinity : nil)
                 .accessibilityLabel("Volume Overdrive for \(app.name)")
-                .accessibilityValue("\(Int((app.overdrive * 100).rounded())) percent")
-                .help("Up to 400%, limited so loud audio never clips")
-                RowValue(text: "\(Int((app.overdrive * 100).rounded()))%")
+                .accessibilityValue("\(Int((overdrive * 100).rounded())) percent")
+                .help("Amplify up to 400%. A limiter protects against peaks.")
+                RowValue(text: "\(Int((overdrive * 100).rounded()))%")
                 if !stacked { Spacer(minLength: 0) }
             }
             row("Balance") {
                 HStack(spacing: AOMSpace.x1) {
                     BalanceEnd("L")
-                    Slider(value: Binding(get: { Double(balance) }, set: { newValue in
+                    AudioAdjustmentSlider(scale: .appBalance, value: Binding(get: { Double(balance) }, set: { newValue in
+                        guard mix.canEdit else { return }
                         balance = AudioBalance.stepped(Float(newValue))
                         service.setBalance(balance, bundleID: app.bundleID)
-                    }), in: -1...1, step: 0.01)
-                    .controlSize(.small)
+                    }))
                     .accessibilityLabel("Balance for \(app.name)")
                     .accessibilityValue(AudioBalance.spokenValue(balance))
                     .accessibilityAction(named: "Center") { centerBalance() }
@@ -2339,7 +2424,8 @@ private struct ApplicationAudioEffects: View {
                            onBand: { service.setAppBand($0, gain: $1, bundleID: app.bundleID) },
                            onDone: { showEQ = false })
         }
-        .onChange(of: app.balance) { _, value in balance = AudioBalance.clamp(value) }
+        .onChange(of: app.balance, initial: true) { _, value in balance = AudioBalance.clamp(value) }
+        .onChange(of: app.overdrive, initial: true) { _, value in overdrive = AudioVolumeOverdrive.clamp(value) }
     }
 
     private var sliderWidth: CGFloat? { stacked ? nil : AOMRowControlMetrics.sliderWidth }

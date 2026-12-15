@@ -29,6 +29,21 @@ enum AOMMenuDraftOps {
         return nil
     }
 
+    /// Snapshot what the inspector is showing. A delayed Picker getter must
+    /// not re-use a position from before Restore Defaults, a move or Cancel.
+    struct Inspection: Equatable {
+        let entry: Entry
+        let parentID: UUID?
+    }
+
+    static func inspect(_ id: UUID, in entries: [Entry]) -> Inspection? {
+        guard let place = locate(id, in: entries) else { return nil }
+        let top = entries[place.top]
+        guard let child = place.child else { return Inspection(entry: top, parentID: nil) }
+        guard let children = top.children, children.indices.contains(child) else { return nil }
+        return Inspection(entry: children[child], parentID: top.id)
+    }
+
     /// Adds after the selection — inside its group when the selection is a
     /// group or in one — or at the end.
     static func insert(_ new: Entry, after selection: UUID?, in entries: [Entry]) -> [Entry] {
@@ -78,15 +93,15 @@ enum AOMMenuDraftOps {
 
     /// Into a group (at its end), or out to the top level after its group (nil).
     static func regroup(_ id: UUID, into group: UUID?, in entries: [Entry]) -> [Entry] {
-        guard let place = locate(id, in: entries) else { return entries }
-        let entry = place.child.map { entries[place.top].children![$0] } ?? entries[place.top]
-        guard entry.kind != .group else { return entries }
+        guard let source = inspect(id, in: entries), source.entry.kind != .group,
+              source.parentID != group else { return entries }
         var out = remove(id, from: entries)
-        if let group, let index = out.firstIndex(where: { $0.id == group && $0.kind == .group }) {
-            out[index].children = (out[index].children ?? []) + [entry]
+        if let group {
+            guard let index = out.firstIndex(where: { $0.id == group && $0.kind == .group }) else { return entries }
+            out[index].children = (out[index].children ?? []) + [source.entry]
         } else {
-            let after = place.child != nil ? place.top + 1 : out.count
-            out.insert(entry, at: min(after, out.count))
+            guard let parent = out.firstIndex(where: { $0.id == source.parentID }) else { return entries }
+            out.insert(source.entry, at: parent + 1)
         }
         return out
     }
@@ -195,6 +210,8 @@ enum AOMMenuEditorNavigation {
     }
 }
 
+private enum AOMMenuEditorField: Hashable { case search, title }
+
 struct AOMMenuEditorView: View {
     var inWindow: Bool
     @ObservedObject private var store = AOMStatusMenuStore.shared
@@ -229,7 +246,7 @@ struct AOMMenuEditorView: View {
 
     @State private var target: Target
     @State private var previewRunning = false
-    @FocusState private var searchFocused: Bool
+    @FocusState private var field: AOMMenuEditorField?
     @State private var draft = AOMStatusMenuLayout()
     @State private var baseRevision = -1
     @State private var restoringDefaults = false
@@ -306,7 +323,7 @@ struct AOMMenuEditorView: View {
             footer
         }
         .onAppear { if baseRevision < 0 { load() } }
-        .focusedSceneValue(\.pageFind, AOMPageFind { searchFocused = true })
+        .focusedSceneValue(\.pageFind, AOMPageFind { field = .search })
         .onReceive(aliases.$aliases) { _ in loadCatalog() }
         .onReceive(NotificationCenter.default.publisher(for: AOMMenuEditorNavigation.selectTarget)) { request in
             guard inWindow, let name = request.object as? String, let next = Target(rawValue: name) else { return }
@@ -323,7 +340,8 @@ struct AOMMenuEditorView: View {
             columnTitle("Commands")
             TextField("Find a command", text: $search)
                 .textFieldStyle(.roundedBorder)
-                .focused($searchFocused)
+                .focused($field, equals: .search)
+                .onSubmit { field = nil }
                 .onExitCommand { search = "" }
                 .accessibilityLabel("Search commands")
             ScrollView {
@@ -560,20 +578,25 @@ struct AOMMenuEditorView: View {
                 panelPreview(plan)
             } else {
                 columnTitle("Selection")
-                if let id = selection, let place = AOMMenuDraftOps.locate(id, in: menuEntries) {
-                    let entry = place.child.map { menuEntries[place.top].children![$0] } ?? menuEntries[place.top]
+                if let id = selection, let inspected = AOMMenuDraftOps.inspect(id, in: menuEntries) {
+                    let entry = inspected.entry
                     if entry.kind == .separator {
                         Text("A line between items").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     } else {
                         AOMMenuTitleField(placeholder: entry.kind == .group ? "Group name" : (entry.command.flatMap { index[$0]?.title } ?? "Name"),
-                                          title: entry.title ?? "") { value in
+                                          title: entry.title ?? "", field: $field) { value in
+                            guard target == .menu, selection == id else { return }
                             edit { AOMMenuDraftOps.rename(id, to: value, in: $0) }
                         }
                         .id(id)
                         if entry.kind == .command {
                             let groups = menuEntries.filter { $0.kind == .group }
-                            Picker("In group", selection: Binding(get: { place.child == nil ? nil : menuEntries[place.top].id },
-                                                                  set: { group in edit { AOMMenuDraftOps.regroup(id, into: group, in: $0) } })) {
+                            Picker("In group", selection: Binding(get: { inspected.parentID }, set: { group in
+                                guard target == .menu, selection == id,
+                                      let current = AOMMenuDraftOps.inspect(id, in: menuEntries),
+                                      current.parentID == inspected.parentID else { return }
+                                edit { AOMMenuDraftOps.regroup(id, into: group, in: $0) }
+                            })) {
                                 Text("None").tag(UUID?.none)
                                 ForEach(groups) { group in Text(group.title ?? "Group").tag(UUID?.some(group.id)) }
                             }
@@ -781,7 +804,9 @@ struct AOMMenuEditorView: View {
             if isDirty { Text("Not applied").font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             Button("Cancel") { load(); message = nil }.disabled(!isDirty)
             Button("Apply") { apply() }
-                .keyboardShortcut(.defaultAction)
+                // Return belongs to Find and Rename while editing text. A click
+                // still explicitly applies the draft even if a field has focus.
+                .keyboardShortcut(field == nil ? SwiftUI.KeyboardShortcut.defaultAction : nil)
                 .disabled(!isDirty && (target == .panel || draft.menu != nil || restoringDefaults))
         }
     }
@@ -816,7 +841,9 @@ struct AOMMenuEditorView: View {
     }
 
     private func edit(_ change: ([AOMStatusMenuLayout.Entry]) -> [AOMStatusMenuLayout.Entry]) {
-        draft.menu = change(menuEntries)
+        let previous = menuEntries
+        let next = change(previous)
+        if previous != next { draft.menu = next }
     }
 
     private func insert(_ entry: AOMStatusMenuLayout.Entry) {
@@ -879,9 +906,9 @@ struct AOMMenuEditorView: View {
 private struct AOMMenuTitleField: View {
     let placeholder: String
     let title: String
+    let field: FocusState<AOMMenuEditorField?>.Binding
     let rename: (String) -> Void
     @State private var input: String?
-    @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: Binding(get: { input ?? title }, set: { value in
@@ -889,10 +916,10 @@ private struct AOMMenuTitleField: View {
             rename(value)
         }))
         .textFieldStyle(.roundedBorder)
-        .focused($focused)
+        .focused(field, equals: .title)
         .accessibilityLabel("Menu item name")
-        .onSubmit { input = nil }
-        .onChange(of: focused) { _, active in if !active { input = nil } }
+        .onSubmit { input = nil; field.wrappedValue = nil }
+        .onChange(of: field.wrappedValue) { _, active in if active != .title { input = nil } }
         .onChange(of: title) { _, value in
             if input?.trimmingCharacters(in: .whitespacesAndNewlines) != value { input = nil }
         }
