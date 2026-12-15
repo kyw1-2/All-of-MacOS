@@ -57,13 +57,13 @@ final class AudioOutputSafetyTests: XCTestCase {
 
     func testDragReplacesOnlyWaitingAbsoluteValueForIdenticalTarget() {
         var results: [Bool] = []
-        var pending: [AudioVolumeRequest] = []
+        var queue = AudioVolumeQueue()
         func push(_ target: AudioOutputTarget, _ change: AudioVolumeRequest.Change) {
-            let request = AudioVolumeRequest(target: target, change: change) { results.append($0) }
-            let superseded = request.enqueue(in: &pending)
-            superseded?(false)
+            let request = AudioVolumeRequest(target: target, change: change, routeGeneration: 1) { results.append($0) }
+            queue.enqueue(request)?(false)
         }
         push(speakers, .set(10))
+        XCTAssertEqual(queue.beginNext()?.request.change, .set(10))
         push(speakers, .set(20))
         push(speakers, .set(30))
         push(AudioOutputTarget(id: speakers.id, uid: "reused")!, .set(40))
@@ -72,14 +72,17 @@ final class AudioOutputSafetyTests: XCTestCase {
         push(speakers, .step(-5))
         push(speakers, .set(60))
         XCTAssertEqual(results, [false])
-        XCTAssertEqual(pending.map(\.change), [.set(10), .set(30), .set(40), .toggleMute, .set(50), .step(-5), .set(60)])
+        XCTAssertEqual(queue.waiting.map(\.change), [.set(30), .set(40), .toggleMute, .set(50), .step(-5), .set(60)])
     }
 
-    func testMissingOrCorruptMuteHistoryNeverInventsALouderLevel() {
-        XCTAssertNil(AudioVolumeRequest.unmutePercent(nil))
-        for value in [-1.0, 0, 1.1, .infinity, .nan] { XCTAssertNil(AudioVolumeRequest.unmutePercent(value)) }
-        XCTAssertEqual(AudioVolumeRequest.unmutePercent(0.002), 0.2)
-        XCTAssertEqual(AudioVolumeRequest.unmutePercent(0.25), 25)
+    func testExplicitUnmuteUsesEstablishedDefaultsOnlyForMissingHistory() {
+        XCTAssertEqual(AudioNativeVolumeChange.unmutePercent(nil, fallback: .output), 50)
+        XCTAssertEqual(AudioNativeVolumeChange.unmutePercent(nil, fallback: .input), 80)
+        for value: Any in [-1.0, 0, 1.1, Double.infinity, Double.nan, true, "0.8"] {
+            XCTAssertNil(AudioNativeVolumeChange.unmutePercent(value, fallback: .output))
+        }
+        XCTAssertEqual(AudioNativeVolumeChange.unmutePercent(0.002, fallback: .input), 0.2)
+        XCTAssertEqual(AudioNativeVolumeChange.unmutePercent(0.25, fallback: .output), 25)
     }
 
     func testRestoreTrackingEndsAtOriginAndNeverSurvivesOptOut() throws {

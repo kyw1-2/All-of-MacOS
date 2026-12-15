@@ -36,6 +36,14 @@ final class AudioOutputService {
 
     static var deviceCacheGeneration: UInt64 { deviceCacheLock.withLock { generation } }
 
+    // Device discovery is also invalidated by manual refreshes. It cannot
+    // be used as the epoch of the user's physical/default audio route.
+    private static let outputRouteLock = NSLock()
+    private nonisolated(unsafe) static var routeGeneration: UInt64 = 0
+    static var outputRouteGeneration: UInt64 { outputRouteLock.withLock { routeGeneration } }
+    static func invalidateOutputRoute() { outputRouteLock.withLock { routeGeneration &+= 1 } }
+
+
     static func invalidateDeviceCache() {
         deviceCacheLock.withLock {
             generation &+= 1
@@ -168,12 +176,50 @@ final class AudioOutputService {
         return volume(of: target)
     }
 
-    private static func hardwareVolume(_ device: AudioDeviceID, _ property: AudioObjectPropertyAddress) -> Float32? {
+    static func hardwareVolume(_ device: AudioDeviceID, _ property: AudioObjectPropertyAddress) -> Float32? {
         var address = property
         var value: Float32 = 0, size: UInt32 = 4
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
               size == 4, value.isFinite, (0...1).contains(value) else { return nil }
         return value
+    }
+
+    /// Both the regular action queue and the continuous-input sink use
+    /// the same ordering and readback rules. The chosen property and every
+    /// mute channel remain bound to the caller's pinned output generation.
+    static func applyNativeVolume(initial: Float, desired: Float, target: AudioOutputTarget,
+                                  property: AudioObjectPropertyAddress, isCurrent: @escaping () -> Bool,
+                                  attempts: Int, wait: @escaping (@escaping () -> Void) -> Void,
+                                  completion: @escaping (AudioNativeVolumeChange.Outcome) -> Void) {
+        let device = target.id
+        let muteProperties = desired > initial && isCurrent() ? outputMuteProperties(device) : []
+        let io = AudioNativeVolumeChange.IO(
+            isCurrent: isCurrent,
+            level: { hardwareVolume(device, property) },
+            mute: {
+                guard !muteProperties.isEmpty else { return .unavailable }
+                guard let channels = muteValues(device, muteProperties) else { return nil }
+                if channels.allSatisfy({ $0 }) { return .muted }
+                if channels.contains(true) { return .partial }
+                return .unmuted
+            },
+            writeLevel: { desired in
+                guard isCurrent() else { return false }
+                var address = property
+                var scalar = desired
+                return AudioObjectSetPropertyData(device, &address, 0, nil, 4, &scalar) == noErr
+            },
+            writeMute: { muted in
+                for var address in muteProperties {
+                    guard isCurrent() else { return false }
+                    var value: UInt32 = muted ? 1 : 0
+                    guard AudioObjectSetPropertyData(device, &address, 0, nil, 4, &value) == noErr else { return false }
+                }
+                return true
+            }
+        )
+        AudioNativeVolumeChange.apply(initial: initial, requested: desired, io: io, attempts: attempts,
+                                      wait: wait, completion: completion)
     }
 
     private static func volume(of target: AudioOutputTarget) -> Float32? {
@@ -236,7 +282,9 @@ final class AudioOutputService {
     }
 
     private var changingVolume = false
-    private var volumeRequests: [AudioVolumeRequest] = []
+    private var volumeRequests = AudioVolumeQueue()
+    private let volumeAdmission = AudioVolumeAdmission()
+    private static let continuousHALQueue = DispatchQueue(label: "com.kyw.allofmacos.continuous-volume-hal", qos: .userInitiated)
 
     func adjustVolume(percentagePoints: Double, completion: @escaping (Bool) -> Void) {
         guard percentagePoints.isFinite, abs(percentagePoints) <= 100 else { completion(false); return }
@@ -252,34 +300,89 @@ final class AudioOutputService {
         requestVolume(.toggleMute, expected: expected, completion: completion)
     }
 
+    /// Continuous controls affect the same hardware and use this same
+    /// serial transaction, but must not switch to DDC/software implicitly.
+    func setContinuousHardwareVolume(_ level: Double, target: AudioOutputTarget, generation: UInt64,
+                                     completion: @escaping (Bool) -> Void) {
+        guard level.isFinite, (0...1).contains(level) else { completion(false); return }
+        requestVolume(.set(level * 100), pinnedTarget: target, pinnedGeneration: generation,
+                      nativeOnly: true, completion: completion)
+    }
+
     private func requestVolume(_ change: AudioVolumeRequest.Change, expected: AudioOutputDevice? = nil,
-                               completion: @escaping (Bool) -> Void) {
-        // Capture the identity *before* a hop to main or a wait behind an
-        // earlier write. Neither a new default nor an ID reuse inherits it.
-        guard let target = AudioOutputTarget.current, target.matches(expected) else { completion(false); return }
-        let request = AudioVolumeRequest(target: target, change: change, completion: completion)
+                               pinnedTarget: AudioOutputTarget? = nil, pinnedGeneration: UInt64? = nil,
+                               nativeOnly: Bool = false, completion: @escaping (Bool) -> Void) {
+        // Capture the identity and epoch *before* a hop to main or a wait
+        // behind an earlier write. Even switching away and back cancels it.
+        let epoch = pinnedGeneration ?? Self.outputRouteGeneration
+        guard volumeAdmission.reserve() else { completion(false); return }
+        let admitted: (Bool) -> Void = { [volumeAdmission] success in
+            volumeAdmission.release()
+            completion(success)
+        }
+        guard let target = AudioOutputTarget.current, target.matches(expected),
+              pinnedTarget == nil || target == pinnedTarget, Self.outputRouteGeneration == epoch else {
+            admitted(false)
+            return
+        }
+        let request = AudioVolumeRequest(target: target, change: change, routeGeneration: epoch, nativeOnly: nativeOnly,
+                                         completion: admitted)
         if Thread.isMainThread { enqueue(request) }
         else { DispatchQueue.main.async { self.enqueue(request) } }
     }
 
     private func enqueue(_ request: AudioVolumeRequest) {
-        let superseded = request.enqueue(in: &volumeRequests)
-        superseded?(false)
+        guard !isSelectingOutput, request.routeGeneration == Self.outputRouteGeneration else {
+            request.completion(false)
+            return
+        }
+        let discarded = volumeRequests.enqueue(request)
+        discarded?(false)
         if !changingVolume { changingVolume = true; applyNextVolumeChange() }
     }
 
     private func applyNextVolumeChange() {
-        guard let request = volumeRequests.first else { return }
+        guard let (request, expired) = volumeRequests.beginNext() else { changingVolume = false; return }
+        expired.forEach { $0(false) }
         let target = request.target
         let device = target.id
+        let current = { !self.isSelectingOutput && request.isCurrent }
         let changed = "Output changed during volume adjustment"
         func done(_ success: Bool, _ message: String) {
-            self.volumeRequests.removeFirst()
-            self.finish(success, message, request.completion)
-            if !self.volumeRequests.isEmpty { DispatchQueue.main.async { self.applyNextVolumeChange() } }
+            guard self.volumeRequests.complete(request.id) else { return }
+            // The continuous sink owns failure transitions and receives an
+            // honest result; don't emit one action-log line per sample.
+            if request.nativeOnly { request.completion(success) }
+            else { self.finish(success, message, request.completion) }
+            if self.volumeRequests.hasWaiting { DispatchQueue.main.async { self.applyNextVolumeChange() } }
             else { self.changingVolume = false }
         }
-        guard !isSelectingOutput, target.isCurrent else { done(false, changed); return }
+        guard request.hasMembers else {
+            done(false, "Volume adjustment expired while waiting for the output"); return
+        }
+        if request.nativeOnly, case .set(let percent) = request.change {
+            // Keep this request active in the same queue while its HAL work
+            // runs off main. Discrete volume, mute and balance cannot write in
+            // the gap between this scalar and its unmute/readback.
+            let queue = Self.continuousHALQueue
+            queue.async {
+                guard request.isCurrent, let property = Self.volumeProperty(device),
+                      let initial = Self.hardwareVolume(device, property) else {
+                    DispatchQueue.main.async { done(false, changed) }
+                    return
+                }
+                Self.applyNativeVolume(initial: initial, desired: Float(percent / 100), target: target,
+                                       property: property, isCurrent: { request.isCurrent }, attempts: 20,
+                                       wait: { work in queue.asyncAfter(deadline: .now() + 0.05, execute: work) }) { result in
+                    DispatchQueue.main.async {
+                        if case .applied = result { done(request.isCurrent, changed) }
+                        else { done(false, result.issue) }
+                    }
+                }
+            }
+            return
+        }
+        guard current() else { done(false, changed); return }
 
         // Hardware mute does not move the fader. A read failure is not
         // evidence that the device lacks a mute switch.
@@ -289,14 +392,14 @@ final class AudioOutputService {
                 guard let muted = Self.currentMuteState(device) else { done(false, "Cannot read mute state"); return }
                 var value: UInt32 = muted ? 0 : 1
                 for var property in properties {
-                    guard target.isCurrent else { done(false, changed); return }
+                    guard current() else { done(false, changed); return }
                     guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &value) == noErr else {
                         done(false, "Output refused mute change"); return
                     }
                 }
                 func verifyMute(_ left: Int) {
-                    guard target.isCurrent else { done(false, changed); return }
-                    if Self.muteValues(device, properties)?.allSatisfy({ $0 == !muted }) == true {
+                    guard current() else { done(false, changed); return }
+                    if Self.muteValues(device, properties)?.allSatisfy({ $0 == !muted }) == true, current() {
                         done(true, muted ? "Output unmuted" : "Output muted")
                     }
                     else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verifyMute(left - 1) } }
@@ -307,7 +410,11 @@ final class AudioOutputService {
             }
         }
 
-        guard let initial = Self.volume(of: target), target.isCurrent else { done(false, "Cannot read the selected output"); return }
+        let hardware = Self.volumeProperty(device)
+        let initialLevel: Float?
+        if let hardware { initialLevel = Self.hardwareVolume(device, hardware) }
+        else { initialLevel = Self.volume(of: target) }
+        guard let initial = initialLevel, current() else { done(false, "Cannot read the selected output"); return }
         let absolute: Double?
         let delta: Double
         switch request.change {
@@ -323,9 +430,9 @@ final class AudioOutputService {
                 UserDefaults.standard.set(Double(initial), forKey: key)
                 absolute = 0
             } else {
-                let saved = UserDefaults.standard.object(forKey: key) as? Double
-                guard let restored = AudioVolumeRequest.unmutePercent(saved) else {
-                    done(false, "No saved volume for this output. Set a level to unmute."); return
+                let saved = UserDefaults.standard.object(forKey: key)
+                guard let restored = AudioNativeVolumeChange.unmutePercent(saved, fallback: .output) else {
+                    done(false, "Saved volume is invalid. Set a level to unmute."); return
                 }
                 absolute = restored
             }
@@ -335,19 +442,19 @@ final class AudioOutputService {
             if let absolute { return Float(absolute / 100) }
             return Self.steppedVolume(current, percentagePoints: delta)
         }
-        guard var property = Self.volumeProperty(device) else {
+        guard let property = hardware else {
             let level = desired(initial)
             if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
                 DispatchQueue.main.async {
-                    guard target.isCurrent else { done(false, changed); return }
-                    DisplayMediaKeys.shared.setOutputVolume(target: target, level: level) { ok in
-                        guard target.isCurrent else { done(false, changed); return }
+                    guard current() else { done(false, changed); return }
+                    DisplayMediaKeys.shared.setOutputVolume(target: target, level: level, isCurrent: { request.isCurrent }) { ok in
+                        guard current() else { done(false, changed); return }
                         done(ok, ok ? "Monitor volume: \(Int((level * 100).rounded()))%" : "Monitor volume change did not complete")
                     }
                 }
                 return
             }
-            guard #available(macOS 14.2, *), Self.supportsSoftwareVolume(device), target.isCurrent else {
+            guard #available(macOS 14.2, *), Self.supportsSoftwareVolume(device), current() else {
                 done(false, "This output has no writable volume control. Use its native volume control.")
                 return
             }
@@ -357,22 +464,19 @@ final class AudioOutputService {
             return
         }
 
-        // A muted output can retain its old 100% scalar. Never expose it
-        // before an unconfirmed write: only an explicit mute toggle changes
-        // hardware mute, including when a driver rejects writes while muted.
-        guard target.isCurrent else { done(false, changed); return }
-        var requested = desired(initial)
-        guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &requested) == noErr else {
-            done(false, "Output refused volume change"); return
+        let requested = desired(initial)
+        if case .step(let step) = request.change, step > 0, requested == initial {
+            done(false, "Output is already at the requested limit"); return
         }
-        func verify(_ left: Int) {
-            guard target.isCurrent else { done(false, changed); return }
-            if let actual = Self.hardwareVolume(device, property), abs(actual - requested) < 0.001, target.isCurrent {
+        Self.applyNativeVolume(initial: initial, desired: requested, target: target,
+                               property: property, isCurrent: current, attempts: 20,
+                               wait: { work in DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work) }) { result in
+            if case .applied(let actual) = result {
                 done(true, String(format: "Volume: %.2f%% → %.2f%%", initial * 100, actual * 100))
-            } else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verify(left - 1) } }
-            else { done(false, "Output could not confirm requested volume") }
+            } else {
+                done(false, result.issue)
+            }
         }
-        verify(20)
     }
 
     /// Whether the system output is an AirPlay receiver (a HomePod).
@@ -393,7 +497,9 @@ final class AudioOutputService {
             finish(false, "Current output is changing. Try again.", completion); return
         }
         isSelectingOutput = true
+        Self.invalidateOutputRoute()
         let done: (AudioOutputTarget?, String) -> Void = { target, message in
+            Self.invalidateOutputRoute()
             self.isSelectingOutput = false
             guard let target else { self.finish(false, message, completion); return }
             guard target.isCurrent else { self.finish(false, "Output changed before confirmation", completion); return }
@@ -607,8 +713,8 @@ extension AudioOutputService {
                 UserDefaults.standard.set(Double(current), forKey: key)
                 guard setInputVolume(percent: 0, target: target) else { return false }
             } else if !muted, current == 0 {
-                let saved = UserDefaults.standard.object(forKey: key) as? Double
-                guard let level = AudioVolumeRequest.unmutePercent(saved),
+                let saved = UserDefaults.standard.object(forKey: key)
+                guard let level = AudioNativeVolumeChange.unmutePercent(saved, fallback: .input),
                       setInputVolume(percent: level, target: target) else { return false }
             }
             return inputMuteState(device) == muted && currentInputTarget == target
@@ -767,7 +873,12 @@ extension AudioOutputService {
 
     @discardableResult
     static func setBalance(_ balance: Float32, expected: AudioOutputDevice? = nil) -> Bool {
+        // Per-channel hardware levels affect the native scalar. Never
+        // change them between a queued scalar readback and its unmute.
+        guard Thread.isMainThread, !shared.changingVolume, !shared.isSelectingOutput else { return false }
+        let generation = outputRouteGeneration
         guard balance.isFinite, let target = AudioOutputTarget.current, target.matches(expected) else { return false }
+        let current = { generation == outputRouteGeneration && target.isCurrent && generation == outputRouteGeneration }
         let device = target.id
         var lp = address(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeOutput)
         lp.mElement = 1
@@ -778,9 +889,9 @@ extension AudioOutputService {
         let clamped = max(-1, min(1, balance))
         var left = master * (clamped < 0 ? 1 : max(0, 1 - clamped))
         var right = master * (clamped > 0 ? 1 : max(0, 1 + clamped))
-        guard target.isCurrent,
+        guard current(),
               AudioObjectSetPropertyData(device, &lp, 0, nil, 4, &left) == noErr,
-              target.isCurrent else { return false }
-        return AudioObjectSetPropertyData(device, &rp, 0, nil, 4, &right) == noErr && target.isCurrent
+              current() else { return false }
+        return AudioObjectSetPropertyData(device, &rp, 0, nil, 4, &right) == noErr && current()
     }
 }
