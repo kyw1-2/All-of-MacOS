@@ -106,7 +106,9 @@ jobs:
       - name: Type-check the helpers and extensions that compile app sources
         run: bash scripts/typecheck-external-builds.sh
       - name: Core regression checks
-        run: swift test -j "$JOBS"
+        # Run the same suite, with inert loopback peers so the integration
+        # test runs in this suite rather than adding a conditional skip.
+        run: python3 -I -B scripts/ci-remote-loopback.py --jobs "$JOBS"
 
   # Ad-hoc packaging has its own scratch and no signing secrets. Overlap
   # compilation with the suite. The prerelease still requires the entire run.
