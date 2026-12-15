@@ -47,6 +47,39 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertTrue(search.library(in: history, query: "", scope: .kept).entries.isEmpty)
     }
 
+    func testHeaderAndSpaceNeverTurnAnInvisibleAnchorOrMultiSelectionIntoTheFirstRow() throws {
+        let first = try sample(), second = try sample()
+        let page = [first, second]
+        XCTAssertNil(CaptureLibraryPreview(in: page, anchor: nil, others: [], allowFirst: false))
+        let header = try XCTUnwrap(CaptureLibraryPreview(in: page, anchor: nil, others: [], allowFirst: true))
+        XCTAssertTrue(header.resolve(in: page, anchor: nil, others: []) === first)
+        XCTAssertNil(header.resolve(in: [second, first], anchor: nil, others: []))
+        XCTAssertNil(header.resolve(in: page, anchor: first.id, others: []))
+        for allowFirst in [false, true] {
+            XCTAssertNil(CaptureLibraryPreview(in: [first], anchor: second.id, others: [], allowFirst: allowFirst))
+            XCTAssertNil(CaptureLibraryPreview(in: page, anchor: first.id, others: [second.id], allowFirst: allowFirst))
+            let action = try XCTUnwrap(CaptureLibraryPreview(in: page, anchor: second.id,
+                                                            others: [], allowFirst: allowFirst))
+            XCTAssertTrue(action.resolve(in: [second, first], anchor: second.id, others: []) === second)
+            XCTAssertNil(action.resolve(in: page, anchor: second.id, others: [first.id]))
+            XCTAssertNil(action.resolve(in: page, anchor: first.id, others: []))
+            XCTAssertNil(action.resolve(in: [first], anchor: second.id, others: []))
+        }
+    }
+
+    func testStudioRejectsEditedOrReplacedPreviewAndNeverEditsAMissingRecordingThumbnail() throws {
+        let image = try sample()
+        let video = try sample(.videoRecording)
+        XCTAssertTrue(image.studioMediaAvailable)
+        XCTAssertFalse(video.studioMediaAvailable)
+        let preview = try XCTUnwrap(CaptureLibraryPreview(in: [image], anchor: image.id, others: [], allowFirst: false))
+        let replacement = CaptureHistoryEntry(id: image.id, image: image.image, kind: .area,
+                                              capturedAt: image.capturedAt, windowTitle: nil, fileURL: nil)
+        XCTAssertNil(preview.resolve(in: [replacement], anchor: image.id, others: []))
+        image.replaceImage(replacement.image, scale: 1)
+        XCTAssertNil(preview.resolve(in: [image], anchor: image.id, others: []))
+    }
+
     func testLibraryCacheReleasesTheFrameAndItsMediaAfterUse() throws {
         let search = CaptureGallerySearch()
         weak var removed: CaptureHistoryEntry?
