@@ -917,17 +917,22 @@ final class SystemToolsModel: ObservableObject {
 
     func awakeWhileAppMenu() {
         let awake = AppAwakeService.shared
-        let menu = NSMenu()
-        if let name = awake.appName {
-            menu.addItem(SystemToolMenuItem(title: "Stop (Awake While \(name) Runs)") { awake.stop(); self.succeed(.awakeWhileApp, "Awake-while-app off") })
-            menu.addItem(.separator())
-        }
-        let apps = self.appMenu(ProcessTools.regularApps()) { app in
+        let menu = appMenu(ProcessTools.regularApps()) { app in
             if awake.start(for: app) { self.succeed(.awakeWhileApp, "Awake until \(app.localizedName ?? "the app") quits") }
             else { self.fail(.awakeWhileApp, "Didn't Start", "macOS refused the power assertion, or the app already quit.") }
         }
-        for item in apps.items { menu.addItem(item) }
+        Self.prependAwakeStop(to: menu, appName: awake.appName) {
+            awake.stop()
+            self.succeed(.awakeWhileApp, "Awake-while-app off")
+        }
         popUp(menu)
+    }
+
+    /// AppKit allows only one owner per item. Keep the app rows in their original menu.
+    static func prependAwakeStop(to menu: NSMenu, appName: String?, stop: @escaping () -> Void) {
+        guard let appName else { return }
+        menu.insertItem(SystemToolMenuItem(title: "Stop (Awake While \(appName) Runs)", handler: stop), at: 0)
+        menu.insertItem(.separator(), at: 1)
     }
 
     func showAwakeReasons() {
