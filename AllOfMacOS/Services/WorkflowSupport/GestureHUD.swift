@@ -41,8 +41,6 @@ final class GestureHUD {
 
     // MARK: Legacy notch geometry (also used by Menu Bar)
 
-    static let atNotchKey = "AOMHUDAtNotch"
-
     /// The notch in screen coordinates, from the menu bar areas either side of it.
     static func notchRect(_ screen: NSScreen) -> CGRect? {
         guard screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return nil }

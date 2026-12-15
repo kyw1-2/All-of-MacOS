@@ -10,7 +10,7 @@ enum HUDTarget: Equatable {
 }
 
 enum HUDCaptureSource: Hashable {
-    case stillCapture, recording, screenSharing, presenting
+    case stillCapture, recording
 }
 
 /// No timer while hidden and at most one scheduled check during a visible
@@ -236,8 +236,7 @@ final class HUDPresenter {
             locked: panel?.isVisible != true && ScreenLock.isLocked,
             fullScreen: presentation.contains(.fullScreen) || app.keyWindow?.styleMask.contains(.fullScreen) == true,
             recording: sources.contains(.stillCapture) || sources.contains(.recording),
-            screenSharing: sources.contains(.screenSharing),
-            presenting: sources.contains(.presenting) || presentation.contains(.hideMenuBar)
+            presenting: presentation.contains(.hideMenuBar)
                 || presentation.contains(.disableProcessSwitching),
             menuOpen: menuOpen
         )

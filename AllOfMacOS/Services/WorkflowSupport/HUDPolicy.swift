@@ -127,14 +127,12 @@ struct HUDPresentationContext: Equatable {
     var locked = false
     var fullScreen = false
     var recording = false
-    var screenSharing = false
     var presenting = false
     var menuOpen = false
-    var ownToggle = false
 
     /// A locked session, AOM's own capture or recording, or a presentation:
     /// nothing shows, whatever the kind.
-    var hidesAllFeedback: Bool { locked || recording || screenSharing || presenting || ownToggle }
+    var hidesAllFeedback: Bool { locked || recording || presenting }
 
     /// Secure input, full screen or an open menu: automatic feedback waits,
     /// but kinds that pass the foreground guard still show.

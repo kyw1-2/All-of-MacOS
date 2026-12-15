@@ -40,8 +40,8 @@ final class HUDPolicyTests: XCTestCase {
     func testCaptureAndLockContextsOverrideAllFeedbackIncludingFailure() {
         let all = HUDPreferences(mode: .all)
         let contexts: [HUDPresentationContext] = [
-            .init(locked: true), .init(recording: true), .init(screenSharing: true),
-            .init(presenting: true), .init(ownToggle: true), .init(secureInput: true, recording: true)
+            .init(locked: true), .init(recording: true), .init(presenting: true),
+            .init(secureInput: true, recording: true)
         ]
         for context in contexts {
             for kind: HUDFeedbackKind in [.failure, .permission, .volume, .completed, .progress, .explicit] {
