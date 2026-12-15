@@ -116,25 +116,43 @@ struct ClipboardLibraryIntent: Equatable {
         return current
     }
 
+    @MainActor
+    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
+               current: @MainActor () -> ClipboardEntry?) async throws -> String {
+        var title = ""
+        _ = try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { live in
+            title = String(ClipboardSecretDisplay.title(live).prefix(40))
+        }
+        return title
+    }
+
+    /// For paste delivery, return the store's exact committed change count.
+    /// Don't classify or retain a title that won't be shown.
+    @MainActor
+    func writeVersion(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = false,
+                      current: @MainActor () -> ClipboardEntry?) async throws -> Int {
+        try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { _ in }
+    }
+
     /// The caller owns visibility, selection and page generation. Ask for its
     /// current target both on task entry and after background preparation.
     /// A successful write can then reorder the list; the store's subsequent
     /// Paste Once hook belongs to that write, not to a new selection.
     @MainActor
-    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
-               current: @MainActor () -> ClipboardEntry?) async throws -> String {
+    private func commit(to store: ClipboardStore, plainText: Bool, playSound: Bool,
+                        current: @MainActor () -> ClipboardEntry?,
+                        onAdmission: @MainActor (ClipboardEntry) -> Void) async throws -> Int {
         try Task.checkCancellation()
         guard !PresetManager.isUIPreview, resolve(current()) != nil else { throw CancellationError() }
-        var copiedTitle: String?
-        _ = try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
+        var admitted = false
+        return try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
             shouldCommit: {
-                if copiedTitle != nil { return true }
+                if admitted { return true }
                 guard let live = resolve(current()) else { return false }
-                copiedTitle = String(ClipboardSecretDisplay.title(live).prefix(40))
+                onAdmission(live)
+                admitted = true
                 return true
             })
-        guard let copiedTitle else { throw CancellationError() }
-        return copiedTitle
     }
 }
 
