@@ -34,7 +34,12 @@ enum LauncherActionPanel {
             guard let score = PaletteFuzzy.score(fuzzy, text: action.title) else { return nil }
             return (index, 3, -score)
         }
-        return matches.sorted { ($0.rank, $0.score, $0.index) < ($1.rank, $1.score, $1.index) }
+        // Prefer definite matches in this tiny, action-bearing list. Use
+        // fuzzy completion only when nothing contains the query; “set”
+        // must not put “Send To” under the next Return press.
+        let containsLiteralMatch = matches.contains { $0.rank < 3 }
+        return matches.filter { !containsLiteralMatch || $0.rank < 3 }
+            .sorted { ($0.rank, $0.score, $0.index) < ($1.rank, $1.score, $1.index) }
             .map { Row(index: $0.index, heading: nil) }
     }
 
