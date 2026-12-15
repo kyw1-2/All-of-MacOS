@@ -187,4 +187,27 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertEqual(scripts.map(\.name), ["clock", "live"])
         XCTAssertEqual(scripts.map(\.isStreamable), [false, true])
     }
+
+    // MARK: E3 window capture hover uses one window-list snapshot (AltTab)
+
+    func testWindowSnapshotKeepsNormalWindowsFrontToBack() {
+        func info(_ id: Int, layer: Int, _ rect: CGRect, owner: String) -> [String: Any] {
+            [kCGWindowNumber as String: id, kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: pid_t(42),
+             kCGWindowOwnerName as String: owner, kCGWindowName as String: "W\(id)",
+             kCGWindowBounds as String: rect.dictionaryRepresentation as NSDictionary as! [String: Any]]
+        }
+        let snapshot = WindowHitSnapshot(windowInfo: [
+            info(1, layer: 25, CGRect(x: 0, y: 0, width: 500, height: 30), owner: "Menu"),
+            info(2, layer: 0, CGRect(x: 100, y: 100, width: 300, height: 200), owner: "Front"),
+            info(3, layer: 0, CGRect(x: 0, y: 0, width: 800, height: 600), owner: "Back"),
+            info(4, layer: 0, CGRect(x: 10, y: 10, width: 20, height: 20), owner: "Tiny"),
+        ], takenAt: 10)
+        XCTAssertEqual(snapshot.candidates.map(\.windowID), [2, 3])
+        XCTAssertEqual(snapshot.hit(CGPoint(x: 150, y: 150))?.appName, "Front")
+        XCTAssertEqual(snapshot.hit(CGPoint(x: 15, y: 15))?.appName, "Back")
+        XCTAssertNil(snapshot.hit(CGPoint(x: 900, y: 900)))
+        XCTAssertTrue(snapshot.isFresh(at: 10.2))
+        XCTAssertFalse(snapshot.isFresh(at: 10.6))
+        XCTAssertFalse(snapshot.isFresh(at: 9))
+    }
 }

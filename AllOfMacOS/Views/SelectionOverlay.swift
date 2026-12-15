@@ -610,6 +610,8 @@ private struct SelectionView: View {
 
     /// Tracks the pointer for the crosshair, magnifier, and window detection.
     @State private var pointer: CGPoint = .zero
+    /// 8.0.2: the windows under the overlay, refreshed at most twice a second.
+    @State private var windowSnapshot: WindowHitSnapshot?
     @State private var pointerInside = false
     /// Set when a drag started inside the pending selection (move, not redraw).
     @State private var moveOrigin: CGRect?
@@ -1044,39 +1046,25 @@ private struct SelectionView: View {
 
     private func detectWindowUnderPointer(localPoint: CGPoint) {
         let globalPt = globalRect(for: CGRect(origin: localPoint, size: .zero)).origin
-
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let infoList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            state.hoveredWindow = nil
+        // 8.0.2: hover reads a snapshot of the window list taken at most half
+        // a second ago, not a fresh CGWindowListCopyWindowInfo per move.
+        let now = ProcessInfo.processInfo.systemUptime
+        if windowSnapshot.map({ !$0.isFresh(at: now) }) ?? true {
+            windowSnapshot = WindowHitSnapshot.current(at: now)
+        }
+        guard let hit = windowSnapshot?.hit(globalPt) else {
+            if state.hoveredWindow != nil { state.hoveredWindow = nil }
             return
         }
-
-        for info in infoList {
-            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
-            // 6.8: AOM's own main and Settings windows can be picked as well;
-            // the selection overlay and other panels are above layer 0.
-            guard info[kCGWindowOwnerPID as String] is pid_t else { continue }
-            guard let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
-            guard rect.width >= 50, rect.height >= 50 else { continue }
-
-            if rect.contains(globalPt) {
-                let wid = (info[kCGWindowNumber as String] as? CGWindowID) ?? 0
-                let appName = (info[kCGWindowOwnerName as String] as? String) ?? "Application"
-                let title = (info[kCGWindowName as String] as? String) ?? ""
-                let local = localRect(for: rect)
-
-                state.hoveredWindow = WindowCandidate(
-                    windowID: wid,
-                    sckRect: rect,
-                    localRect: local,
-                    appName: appName,
-                    title: title
-                )
-                return
-            }
-        }
-        state.hoveredWindow = nil
+        // Publish only a change, so the overlay doesn't redraw per pointer move.
+        if let current = state.hoveredWindow, current.windowID == hit.windowID, current.sckRect == hit.frame { return }
+        state.hoveredWindow = WindowCandidate(
+            windowID: hit.windowID,
+            sckRect: hit.frame,
+            localRect: localRect(for: hit.frame),
+            appName: hit.appName,
+            title: hit.title
+        )
     }
 
     private func localRect(for sck: CGRect) -> CGRect {
