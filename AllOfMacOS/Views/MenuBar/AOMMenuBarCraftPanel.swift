@@ -663,14 +663,18 @@ struct AOMMenuBarCraftPanel: View {
     /// Only suppress built-ins whose action already has a dedicated control.
     /// A renamed scene can share its title. Never mutate the user's saved order.
     static func pinned(_ actions: [QuickAction], sessionIDs: Set<String>, hasShelfRow: Bool) -> [QuickAction] {
-        actions.filter { action in
-            switch action.id {
-            case "qa.dropShelf": return !hasShelfRow
-            case "qa.recordScreen": return !sessionIDs.contains("rec")
-            case "qa.muteMicrophone": return !sessionIDs.contains("mic")
-            case "focus.awake": return !sessionIDs.contains("awake")
-            default: return true
-            }
+        actions.filter { !hasDedicatedRow($0.id, sessionIDs: sessionIDs, hasShelfRow: hasShelfRow) }
+    }
+
+    /// The editor simulates a session with this same rule. IDs, not titles,
+    /// distinguish the real control from a similarly named custom command.
+    static func hasDedicatedRow(_ id: String, sessionIDs: Set<String>, hasShelfRow: Bool) -> Bool {
+        switch id {
+        case "qa.dropShelf": return hasShelfRow
+        case "qa.recordScreen": return sessionIDs.contains("rec")
+        case "qa.muteMicrophone": return sessionIDs.contains("mic")
+        case "focus.awake": return sessionIDs.contains("awake")
+        default: return false
         }
     }
 
