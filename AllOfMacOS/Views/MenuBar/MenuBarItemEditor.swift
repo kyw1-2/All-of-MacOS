@@ -6,18 +6,31 @@ import SwiftUI
 struct MenuBarItemGlyph: View {
     let item: AOMMenuShelfItem
     var size: CGFloat = 18
+    var ink: Color = AOMColor.text
+
+    private var appIcon: NSImage? {
+        // Bundled apps use the same bounded cache as the rest of the desk.
+        // For an unbundled process, a PID alone isn't proof after a rescan.
+        if !item.ownerBundleID.isEmpty && !item.ownerBundleID.hasPrefix("pid:") {
+            return AppMetadataCache.shared.icon(for: item.ownerBundleID)
+        }
+        guard let active = NSRunningApplication(processIdentifier: item.pid),
+              active.bundleIdentifier == nil, active.localizedName == item.ownerName else { return nil }
+        return active.icon
+    }
 
     var body: some View {
         if let symbol = item.displaySymbol {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.72, weight: .medium))
                 .frame(width: size, height: size)
-                .foregroundStyle(AOMColor.text)
+                .foregroundStyle(ink)
                 .accessibilityHidden(true)
-        } else if let icon = NSRunningApplication(processIdentifier: item.pid)?.icon {
+        } else if let icon = appIcon {
             Image(nsImage: icon).resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
         } else {
-            Image(systemName: "app").frame(width: size, height: size).accessibilityHidden(true)
+            Image(systemName: "app").foregroundStyle(ink)
+                .frame(width: size, height: size).accessibilityHidden(true)
         }
     }
 }

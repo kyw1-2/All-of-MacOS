@@ -1,6 +1,7 @@
 import Combine
 import Darwin
 import XCTest
+import SwiftUI
 @testable import AOMCore
 @testable import AllOfMacOS
 
@@ -115,6 +116,77 @@ final class AudioMeterDeliveryTests: XCTestCase {
         XCTAssertEqual(visible.level, 0)
         meters.sample { _ in 0.4 }
         XCTAssertEqual(visible.level, 0.4, "Returning to the same visible track resumes its reading")
+    }
+
+    @MainActor
+    func testHiddenMixerDefers100ServiceChangesWhileFloatingMixerStaysCurrent() async {
+        let model = SurfaceModel()
+        let page = AudioSurfaceUpdates(model, visible: false)
+        let panel = AudioSurfaceUpdates(model)
+        var prior = 0
+        var desk = 0
+        var floating = 0
+        let subscriptions = [
+            model.objectWillChange.sink { prior += 1 },
+            page.objectWillChange.sink { desk += 1 },
+            panel.objectWillChange.sink { floating += 1 }
+        ]
+        defer { subscriptions.forEach { $0.cancel() } }
+        page.setVisible(true)
+        page.setVisible(false)
+        let level = panel.binding(\.level)
+        for next in 1...100 { level.wrappedValue = next }
+        XCTAssertEqual(prior, 100)
+        XCTAssertEqual(desk, 0)
+        XCTAssertEqual(floating, 100)
+        page.setVisible(true)
+        XCTAssertEqual(desk, 1)
+        XCTAssertEqual(page.service.level, 100)
+        XCTAssertEqual(page.binding(\.level).wrappedValue, 100)
+        print("Audio surface service deliveries: source=\(prior) hidden=0 includingResume=\(desk) floating=\(floating)")
+
+        // A redundant visibility report or appearance-only transition does
+        // not restart the service. Both surfaces still receive real changes.
+        page.setVisible(true)
+        page.setVisible(false)
+        page.setVisible(true)
+        XCTAssertEqual(desk, 1)
+        page.binding(\.level).wrappedValue = 45
+        XCTAssertEqual(panel.service.level, 45)
+        XCTAssertEqual(floating, 101)
+        XCTAssertEqual(desk, 2)
+    }
+
+    @MainActor
+    func testClosingOneMixerReleasesItsScopeWithoutClosingTheOther() async {
+        let model = SurfaceModel()
+        let page = AudioSurfaceUpdates(model)
+        var panel: AudioSurfaceUpdates<SurfaceModel>? = AudioSurfaceUpdates(model)
+        weak var released = panel
+        var desk = 0
+        var floating = 0
+        let a = page.objectWillChange.sink { desk += 1 }
+        let b = panel?.objectWillChange.sink { floating += 1 }
+        defer { a.cancel(); b?.cancel() }
+        model.level = 12
+        panel = nil
+        XCTAssertNil(released)
+        model.level = 55
+        XCTAssertEqual(desk, 2)
+        XCTAssertEqual(floating, 1)
+        XCTAssertEqual(page.service.level, 55)
+        let reopened = AudioSurfaceUpdates(model)
+        XCTAssertEqual(reopened.service.level, 55)
+        page.setVisible(false)
+        reopened.binding(\.level).wrappedValue = 71
+        page.setVisible(true)
+        XCTAssertEqual(page.service.level, 71)
+        XCTAssertEqual(desk, 3)
+        XCTAssertEqual(floating, 1)
+    }
+
+    private final class SurfaceModel: ObservableObject {
+        @Published var level = 0
     }
 
     /// Before this change every meter observed the same published dictionary.
