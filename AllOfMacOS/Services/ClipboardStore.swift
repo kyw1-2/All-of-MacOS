@@ -222,7 +222,19 @@ final class ClipboardStore: ObservableObject {
     }
     private var deletionHistory: [DeletionBatch] = []
     private var indexingTask: Task<Void, Never>?
-    private var attemptedImages: Set<UUID> = []
+    /// A save can evict resident pixels without editing them. A delete and
+    /// Undo can revive the same ID and revision, but must retire the old work.
+    private final class ImageWork {
+        let id: UUID
+        let version: UUID
+        var attempted = false
+
+        init(_ entry: ClipboardEntry) {
+            id = entry.id
+            version = entry.contentVersion
+        }
+    }
+    private var imageWork: [UUID: ImageWork] = [:]
     @Published var lastError: String?
     /// Whether the archive can currently be read and written. A transient
     /// failure is retried automatically; an unreadable archive waits for the
@@ -1505,7 +1517,7 @@ final class ClipboardStore: ObservableObject {
         entries[index].recognizedLines = nil
         entries[index].recognizedImageDigest = nil
         pendingLayouts[entryID] = nil
-        attemptedImages.remove(entryID)
+        imageWork[entryID] = nil
         digests[entryID] = nil
         let edited = entries[index]
         let task = Task { [weak self] in
@@ -1518,6 +1530,30 @@ final class ClipboardStore: ObservableObject {
         scheduleImageIndexing()
     }
 
+    private func workForImage(_ entry: ClipboardEntry) -> ImageWork {
+        if let work = imageWork[entry.id], work.version == entry.contentVersion { return work }
+        let work = ImageWork(entry)
+        imageWork[entry.id] = work
+        return work
+    }
+
+    private func currentIndex(for work: ImageWork) -> Int? {
+        guard imageWork[work.id] === work else { return nil }
+        return entries.firstIndex { $0.id == work.id && $0.contentVersion == work.version }
+    }
+
+    /// Isolated fixtures can pause recognition while a save, edit or removal lands.
+    var imageRecognitionOverride: (@MainActor (Data) async -> ClipboardImageText.Recognition?)?
+    func finishImageIndexing() async { await indexingTask?.value }
+
+    private func recognizeImage(_ entry: ClipboardEntry, work: ImageWork) async -> ClipboardImageText.Recognition? {
+        // Read through the vault off the main actor, including on-demand previews.
+        let data = await Task.detached(priority: .utility) { entry.imageData(caching: false) }.value
+        guard !Task.isCancelled, imageWork[entry.id] === work, let data else { return nil }
+        if isolated, let imageRecognitionOverride { return await imageRecognitionOverride(data) }
+        return await ClipboardImageText.recognize(imageData: data)
+    }
+
     private func scheduleImageIndexing() {
         guard indexingTask == nil else { return }
         indexingTask = Task { [weak self] in
@@ -1525,24 +1561,19 @@ final class ClipboardStore: ObservableObject {
             indexingImages = true
             defer { indexingImages = false; indexingTask = nil }
             while !Task.isCancelled,
-                  let entry = entries.first(where: { $0.kind == .image && $0.recognizedImageDigest == nil && !self.attemptedImages.contains($0.id) }) {
-                attemptedImages.insert(entry.id)
-                // 7.31 (efficiency audit #5): the blob is read and decrypted off
-                // the main thread, and read through — a backlog of images no
-                // longer fills the paste cache.
-                guard let data = await Task.detached(priority: .utility, operation: { entry.imageData(caching: false) }).value else { continue }
-                // The Capture Text engine (multi-script, CJK-aware) indexes
-                // image text, so searching Korean/Japanese/Chinese finds it.
-                // Line boxes are kept too, for highlights and region reads.
-                let digest: String = await onQueue { entry.payloadDigest }
-                let recognition = await ClipboardImageText.recognize(imageData: data)
-                // Applying a result re-renders an open clipboard shelf; wait
-                // until it closes so browsing never stutters behind indexing.
-                while defersBackgroundUpdates, !Task.isCancelled {
+                  let entry = entries.first(where: {
+                      $0.kind == .image && $0.recognizedImageDigest == nil && self.imageWork[$0.id]?.attempted != true
+                  }) {
+                let work = workForImage(entry)
+                work.attempted = true
+                guard let recognition = await recognizeImage(entry, work: work),
+                      !Task.isCancelled, imageWork[entry.id] === work else { continue }
+                let digest = await onQueue { entry.payloadDigest }
+                // Don't redraw cards under the pointer while browsing the shelf.
+                while defersBackgroundUpdates, !Task.isCancelled, imageWork[entry.id] === work {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                 }
-                guard let recognition, let index = entries.firstIndex(where: { $0.id == entry.id }),
-                      entries[index].items == entry.items else { continue }
+                guard !Task.isCancelled, let index = currentIndex(for: work) else { continue }
                 var updated = entries[index]
                 updated.recognizedText = recognition.text
                 updated.recognizedLines = recognition.lines
@@ -1553,29 +1584,27 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    /// Line boxes of an image item, read now for images indexed before 3.3.3
-    /// (which kept text only). While the shelf is open the result is handed
-    /// back at once but stored only once the shelf closes, like indexing.
-    func recognizedLayout(for entryID: UUID) async -> [ClipboardOCRLine] {
-        guard let entry = entries.first(where: { $0.id == entryID }), entry.kind == .image else { return [] }
+    /// Old archives can have recognized text without line boxes. Return boxes
+    /// immediately for this preview; publish changes only after the shelf closes.
+    func recognizedLayout(for entryID: UUID, revision: UUID) async -> [ClipboardOCRLine] {
+        guard !Task.isCancelled, let entry = entries.first(where: { $0.id == entryID }),
+              entry.contentVersion == revision, entry.kind == .image else { return [] }
         if let lines = entry.recognizedLines { return lines }
-        if let pending = pendingLayouts[entryID], pending.items == entry.items { return pending.recognition.lines }
-        guard let data = entry.imageData, let recognition = await ClipboardImageText.recognize(imageData: data) else { return [] }
-        guard let index = entries.firstIndex(where: { $0.id == entryID }), entries[index].items == entry.items else {
-            return recognition.lines
-        }
+        let work = workForImage(entry)
+        if let pending = pendingLayouts[entryID], pending.work === work { return pending.recognition.lines }
+        guard let recognition = await recognizeImage(entry, work: work),
+              !Task.isCancelled, let index = currentIndex(for: work) else { return [] }
         if defersBackgroundUpdates {
-            pendingLayouts[entryID] = (entry.items, recognition)
+            pendingLayouts[entryID] = (work, recognition)
         } else {
-            apply(recognition, to: entryID, items: entry.items)
+            apply(recognition, at: index)
         }
         return recognition.lines
     }
 
-    private var pendingLayouts: [UUID: (items: [[String: Data]], recognition: ClipboardImageText.Recognition)] = [:]
+    private var pendingLayouts: [UUID: (work: ImageWork, recognition: ClipboardImageText.Recognition)] = [:]
 
-    private func apply(_ recognition: ClipboardImageText.Recognition, to entryID: UUID, items: [[String: Data]]) {
-        guard let index = entries.firstIndex(where: { $0.id == entryID }), entries[index].items == items else { return }
+    private func apply(_ recognition: ClipboardImageText.Recognition, at index: Int) {
         var updated = entries[index]
         updated.recognizedLines = recognition.lines
         if updated.recognizedText?.isEmpty != false { updated.recognizedText = recognition.text }
@@ -1587,7 +1616,9 @@ final class ClipboardStore: ObservableObject {
         guard !pendingLayouts.isEmpty else { return }
         let pending = pendingLayouts
         pendingLayouts.removeAll()
-        for (id, value) in pending { apply(value.recognition, to: id, items: value.items) }
+        for value in pending.values {
+            if let index = currentIndex(for: value.work) { apply(value.recognition, at: index) }
+        }
     }
 
     /// Copies text taken from an item (a region read from its image) without
@@ -1618,7 +1649,8 @@ final class ClipboardStore: ObservableObject {
     private func pruneDigests() {
         let ids = Set(entries.map(\.id))
         digests = digests.filter { ids.contains($0.key) }
-        attemptedImages.formIntersection(ids)
+        imageWork = imageWork.filter { ids.contains($0.key) }
+        pendingLayouts = pendingLayouts.filter { ids.contains($0.key) }
     }
 
     private func scheduleSave() {
