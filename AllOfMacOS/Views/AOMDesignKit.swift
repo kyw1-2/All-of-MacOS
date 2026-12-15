@@ -32,13 +32,8 @@ enum AOMFloatingRole {
     }
 }
 
-/// The one look shared by every piece of floating chrome (c.4).
-/// - macOS 26+: system Liquid Glass in the given shape, which follows the
-///   Liquid Glass slider, Reduce Transparency and Increase Contrast by itself.
-///   `.interactive()` only when the chrome itself is clickable.
-/// - macOS 14–25: the AppKit material with a 0.5 pt hairline; Reduce
-///   Transparency or Increase Contrast get an opaque raised surface with a
-///   1 pt border.
+/// Standard material is the default for floating information. Only the
+/// few explicitly selected primary controls opt into custom Liquid Glass.
 struct AOMChromeSurface: ViewModifier {
     var radius: CGFloat = AOMRadius.panel
     var interactive = false
@@ -46,6 +41,7 @@ struct AOMChromeSurface: ViewModifier {
     /// Floats over the app's own window (palette, toast) rather than in a panel
     /// of its own, so the fallback blur samples the window, not the desktop.
     var inWindow = true
+    var systemGlass = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityShowBorders) private var showBorders
@@ -53,21 +49,25 @@ struct AOMChromeSurface: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if #available(macOS 26.0, *) {
-            content
-                .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-                .overlay {
-                    // 7.54: floating chrome has no window shadow (it outlined
-                    // the window's rectangle), so it always keeps a rim.
-                    shape.strokeBorder(showBorders ? AOMColor.hairline : AOMCraftColor.panelRim, lineWidth: showBorders ? 1 : 0.5)
-                        .allowsHitTesting(false)
-                }
-        } else if reduceTransparency || contrast == .increased {
+        if reduceTransparency || contrast == .increased {
             content
                 .background(AOMColor.raised, in: shape)
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
                     .allowsHitTesting(false))
+        } else if #available(macOS 26.0, *) {
+            let frame = ConcentricRectangle(corners: .concentric(minimum: .fixed(radius)), isUniform: true)
+            Group {
+                if systemGlass {
+                    content.glassEffect(interactive ? .regular.interactive() : .regular, in: frame)
+                } else {
+                    content.background(.regularMaterial, in: frame)
+                }
+            }
+            .overlay {
+                frame.stroke(AOMColor.chromeRim, lineWidth: showBorders ? 1 : 0.5)
+                    .allowsHitTesting(false)
+            }
         } else {
             content
                 // 7.54: masked to the shape — a behind-window blur ignores
@@ -92,15 +92,16 @@ struct AOMFloatingSurface: ViewModifier {
     /// Floats over the app's own window (palette, welcome) rather than in a
     /// panel of its own.
     var inWindow = false
+    var systemGlass = false
 
     func body(content: Content) -> some View {
-        content.modifier(AOMChromeSurface(radius: radius, interactive: false, role: role, inWindow: inWindow))
+        content.modifier(AOMChromeSurface(radius: radius, interactive: false, role: role,
+                                          inWindow: inWindow, systemGlass: systemGlass))
     }
 }
 
 extension View {
-    /// Functional layer: system glass on macOS 26+, a material before. Never
-    /// use on content (cards, tiles, rows, forms).
+    /// Use for floating functional information, never a page or a card.
     func aomChrome(radius: CGFloat = AOMRadius.panel, interactive: Bool = false,
                    role: AOMFloatingRole = .panel, inWindow: Bool = true) -> some View {
         modifier(AOMChromeSurface(radius: radius, interactive: interactive, role: role, inWindow: inWindow))
@@ -112,15 +113,10 @@ extension View {
         buttonStyle(AOMPrimaryButtonStyle())
     }
 
-    /// A button on floating chrome (HUDs, Quick Access, pins). macOS 26
-    /// renders real glass; earlier systems the bordered style. Buttons inside
-    /// cards and forms stay `.bordered` / `.borderedProminent`.
+    /// Standard buttons remain legible without placing a glass pill on a
+    /// second layer of glass. The compatibility name keeps older callers.
     @ViewBuilder func aomGlassButton(prominent: Bool = false) -> some View {
-        if #available(macOS 26.0, *) {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
-        } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
-        }
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
     }
 
     /// The one top-edge treatment for every page: the automatic scroll edge
@@ -143,8 +139,8 @@ extension View {
 
     /// Floating chrome (panels, HUDs, bars) in the shared AOM material.
     func aomFloatingSurface(_ role: AOMFloatingRole = .panel, radius: CGFloat = AOMRadius.panel,
-                            inWindow: Bool = false) -> some View {
-        modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow))
+                            inWindow: Bool = false, systemGlass: Bool = false) -> some View {
+        modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow, systemGlass: systemGlass))
     }
 }
 
