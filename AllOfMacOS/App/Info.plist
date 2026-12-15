@@ -95,6 +95,22 @@
 	<string>All of MacOS sends Apple events to apps you choose, for example Finder, System Events, Safari and Chrome, to run your automations and tools.</string>
 	<key>NSAppleScriptEnabled</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>127.0.0.0/8</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+			<key>::1</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>All of MacOS needs audio capture access to control per-app volume, routing, and equalizer settings.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
