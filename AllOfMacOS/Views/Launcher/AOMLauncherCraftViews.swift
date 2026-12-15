@@ -128,8 +128,39 @@ struct AOMLauncherFooterBar: View {
     var status: String? = nil
     var offersActions = true
     var actionsOpen = false
+    var editing = false
+    var quick: QuickButton? = nil
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
+
+    /// An existing alternate action now takes a single click. ⌘K still
+    /// lists the complete set and remains the fallback on compact panels.
+    struct QuickButton: View {
+        let choice: QuickCommandPalette.QuickChoice
+        let perform: () -> Void
+
+        var body: some View {
+            Button(action: perform) {
+                HStack(spacing: AOMSpace.x1) {
+                    Text(choice.verb)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                        .lineLimit(1)
+                    AOMCraftKeycap(text: "⌘↩")
+                }
+                .padding(.horizontal, AOMSpace.x1)
+                .frame(minHeight: AOMSize.tokenHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .aomCalmHover(radius: AOMRadius.well)
+            .fixedSize()
+            .help("\(choice.verb) (⌘↩)")
+            .accessibilityLabel("\(choice.verb), \(choice.subject), Command Return")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("launcher.quick", ["kind": choice.role.rawValue, "key": "⌘↩"])
+#endif
+        }
+    }
 
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
@@ -148,6 +179,7 @@ struct AOMLauncherFooterBar: View {
                     .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                     .lineLimit(1).layoutPriority(1)
             } else if let primaryTitle {
+                if let quick { quick }
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: AOMSpace.x2) {
                         Text(primaryTitle)
@@ -169,9 +201,9 @@ struct AOMLauncherFooterBar: View {
                 Divider().frame(height: AOMSpace.x4)
                 Button(action: onActionsPanel) {
                     HStack(spacing: AOMSpace.x1) {
-                        Text(actionsOpen ? "Back" : "Actions")
+                        Text(editing ? "Back to Actions" : actionsOpen ? "Back" : "Actions")
                             .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                        AOMCraftKeycap(text: "⌘K")
+                        AOMCraftKeycap(text: editing ? "esc" : "⌘K")
                     }
                     .fixedSize()
                     .padding(.horizontal, AOMSpace.x1)
@@ -180,8 +212,8 @@ struct AOMLauncherFooterBar: View {
                 }
                 .buttonStyle(.plain)
                 .aomCalmHover(radius: AOMRadius.well)
-                .help(actionsOpen ? "Close actions (esc or ⌘K)" : "Show actions (⌘K)")
-                .accessibilityLabel(actionsOpen ? "Close actions, command K" : "Actions, command K")
+                .help(editing ? "Back to actions (Esc)" : actionsOpen ? "Close actions (⌘K)" : "Show actions (⌘K)")
+                .accessibilityLabel(editing ? "Back to actions, Escape" : actionsOpen ? "Close actions, command K" : "Actions, command K")
             }
         }
         .padding(.horizontal, AOMSpace.x4)

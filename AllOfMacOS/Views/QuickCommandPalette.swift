@@ -106,6 +106,10 @@ struct QuickCommandPalette: View {
         var isDestructive = false
         var panelGroup: LauncherActionPanel.Group? = nil
         var inlineEditor: LauncherActionPanel.Editor? = nil
+        /// Explicitly opt in at the copy/reveal implementation. Titles, symbols
+        /// and a lack of destructive styling are not permission to promote it.
+        enum QuickRole: String { case copy, reveal }
+        var quickRole: QuickRole? = nil
         let run: () -> Void
     }
 
