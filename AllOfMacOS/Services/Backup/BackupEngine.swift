@@ -87,6 +87,7 @@ struct BackupScan: Equatable {
     var entries: [String: BackupEntry] = [:]
     /// Paths that couldn't be listed or read, each with its reason.
     var unreadable: [String] = []
+    var skippedSymlinks = 0
     var complete: Bool { unreadable.isEmpty }
 }
 
@@ -247,7 +248,7 @@ enum BackupEngine {
     /// 7.35 (P0-01): the scan with what it couldn't read — a folder the
     /// enumerator couldn't open, an item whose attributes failed — instead of
     /// quietly leaving them out.
-    static func scanReport(_ root: URL, skipping skip: String? = nil) -> BackupScan {
+    static func scanReport(_ root: URL, skipping skip: String? = nil, rejectingSymlinks: Bool = false) -> BackupScan {
         final class Problems { var paths: [String] = [] }
         let problems = Problems()
         var scan = BackupScan()
@@ -261,12 +262,24 @@ enum BackupEngine {
             return scan
         }
         let base = root.standardizedFileURL.path
+        let prefix = base.hasSuffix("/") ? base : base + "/"
         for case let url as URL in enumerator {
-            let path = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
+            let absolute = url.standardizedFileURL.path
+            guard absolute.hasPrefix(prefix), absolute != base else {
+                problems.paths.append("An enumerated path wasn't inside the requested folder.")
+                continue
+            }
+            let path = String(absolute.dropFirst(prefix.count))
             if let skip, path == skip || path.hasPrefix(skip + "/") { enumerator.skipDescendants(); continue }
             let values: URLResourceValues
             do { values = try url.resourceValues(forKeys: Set(keys)) } catch {
                 problems.paths.append("\(path): \(error.localizedDescription)")
+                continue
+            }
+            if rejectingSymlinks && values.isSymbolicLink == true {
+                enumerator.skipDescendants()
+                // Remote sync doesn't compare hidden files in the first place.
+                if !path.hasPrefix(".") && !path.contains("/.") { scan.skippedSymlinks += 1 }
                 continue
             }
             guard values.isRegularFile == true || values.isSymbolicLink == true else { continue }

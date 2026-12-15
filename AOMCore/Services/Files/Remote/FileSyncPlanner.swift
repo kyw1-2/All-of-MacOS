@@ -55,12 +55,15 @@ public enum FileSyncPlanner {
         /// 7.35 (P0-01): paths left alone because the side they are missing
         /// from wasn't read in full (missing there may only mean unlisted).
         public var held: [String] = []
+        /// Untrusted coordinates were left alone. Only a count is exposed.
+        public var skippedUnsafeCount = 0
         public var uploads: Int { operations.filter { if case .upload = $0 { true } else { false } }.count }
         public var downloads: Int { operations.filter { if case .download = $0 { true } else { false } }.count }
         public var deletions: Int { operations.filter { if case .deleteLocal = $0 { true } else if case .deleteRemote = $0 { true } else { false } }.count }
         public var summary: String {
             "\(uploads) up · \(downloads) down · \(deletions) to delete · \(conflicts.count) conflicts · \(unchanged) same"
                 + (held.isEmpty ? "" : " · \(held.count) held (a side wasn't read in full)")
+                + (skippedUnsafeCount == 0 ? "" : " · \(skippedUnsafeCount) unsafe entries ignored")
         }
     }
 
@@ -85,10 +88,32 @@ public enum FileSyncPlanner {
     /// deleted on the other side, not copied over what may be there.
     public static func plan(local: [String: Entry], remote: [String: Entry], baseline: [String: Baseline] = [:],
                      direction: Direction, policy: ConflictPolicy,
-                     localComplete: Bool = true, remoteComplete: Bool = true) -> Plan {
+                     localComplete: Bool = true, remoteComplete: Bool = true, skippedUnsafeCount: Int = 0) -> Plan {
         var plan = Plan()
-        for path in Set(local.keys).union(remote.keys).sorted() {
-            let l = local[path], r = remote[path], base = baseline[path]
+        // A retained or caller-built dictionary is not proof of a safe path.
+        let paths = Set(local.keys).union(remote.keys)
+        let rejected = paths.filter { path in
+            guard RemotePath.syncRelativePath(path) != nil else { return true }
+            if let l = local.index(forKey: path), let r = remote.index(forKey: path) {
+                // Swift strings compare normalized Unicode; wire keys do not.
+                return !local[l].key.utf8.elementsEqual(remote[r].key.utf8)
+            }
+            return false
+        }
+        plan.skippedUnsafeCount = max(0, skippedUnsafeCount) + rejected.count
+        for candidate in paths.subtracting(rejected).sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) {
+            let localIndex = local.index(forKey: candidate)
+            let remoteIndex = remote.index(forKey: candidate)
+            let l = localIndex.map { local[$0].value }, r = remoteIndex.map { remote[$0].value }
+            let path = localIndex.map { local[$0].key } ?? remoteIndex.map { remote[$0].key } ?? candidate
+            let base = baseline.index(forKey: path).flatMap {
+                baseline[$0].key.utf8.elementsEqual(path.utf8) ? baseline[$0].value : nil
+            }
+            if plan.skippedUnsafeCount > 0 && (l == nil || r == nil) {
+                // Do not infer an absence or overwrite an ambiguous entry.
+                plan.held.append(path)
+                continue
+            }
             if (l == nil && !localComplete) || (r == nil && !remoteComplete) {
                 // A one-way sync still copies toward its mirror (the copy is
                 // its intent either way); no removal and no two-way guess.
@@ -149,8 +174,10 @@ public enum FileSyncPlanner {
                              failed: Set<String>, complete: Bool) -> [String: Baseline] {
         guard complete else { return old }
         var next: [String: Baseline] = [:]
-        for (path, entry) in local where !failed.contains(path) {
-            if let other = remote[path] { next[path] = Baseline(local: entry, remote: other) }
+        for (path, entry) in local where !failed.contains(path) && RemotePath.syncRelativePath(path) != nil {
+            if let other = remote.index(forKey: path), remote[other].key.utf8.elementsEqual(path.utf8) {
+                next[path] = Baseline(local: entry, remote: remote[other].value)
+            }
         }
         for path in failed { if let previous = old[path] { next[path] = previous } }
         return next
