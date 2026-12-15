@@ -28,6 +28,22 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(lines.map(\.status), ["Ran", "Ran", "Ran", "Detected", "Ran"])
     }
 
+    func testAxisIncludesLatestDayForAnyNumberOfBars() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let events = [GestureEvent(gesture: "Key", timestamp: now, fired: true)]
+        for period in [StatisticsView.Period.week, .day, .all] {
+            let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: utc)
+            for count in 1...10 {
+                let dates = series.axisDates(limit: count)
+                XCTAssertEqual(dates.count, min(count, series.buckets.count))
+                XCTAssertEqual(Set(dates).count, dates.count)
+                XCTAssertEqual(dates.last, series.buckets.last?.start)
+                if count > 1 { XCTAssertEqual(dates.first, series.buckets.first?.start) }
+            }
+            XCTAssertEqual(series.axisDates(limit: 0), [])
+        }
+    }
+
     func testCalendarRunsHonorExactEdgesReentryAndUnorderedInputs() {
         let now = Date(timeIntervalSince1970: 1_800_001_800)
         let times: [TimeInterval] = [-86401, -86400, -1430, -1801, -1800, -1, 0, 1, -5000, -86000]
@@ -103,6 +119,31 @@ final class ActivityReportTests: XCTestCase {
         let expanded = projection.read(stats, period: .week, now: edge, includesBreakdown: true, calendar: alternate)
         XCTAssertEqual(expanded.figures.entries.map(\.gesture), ["Key"])
         XCTAssertEqual(expanded.figures.fired, 1)
+    }
+
+    @MainActor func testRevisitedBarsKeepFiltersAndGenerationSeparate() throws {
+        let now = utc.startOfDay(for: Date(timeIntervalSince1970: 1_800_001_800)).addingTimeInterval(54_000)
+        let history = (0..<256).map { index in
+            GestureEvent(gesture: "Event \(index)", timestamp: now.addingTimeInterval(-Double(255 - index) * 90),
+                         fired: index.isMultiple(of: 2))
+        }
+        let stats = GestureStatistics(testEvents: history)
+        let projection = StatisticsView.ActivityProjection()
+        let snapshot = projection.read(stats, period: .week, now: now, includesBreakdown: false, calendar: utc)
+        let busy = try XCTUnwrap(snapshot.series.busiest?.start)
+        let empty = try XCTUnwrap(snapshot.series.buckets.first?.start)
+        func read(_ date: Date?, _ runs: Bool) -> [GestureEvent] {
+            projection.log(stats, snapshot: snapshot, period: .week, now: now, bucketStart: date,
+                           runsOnly: runs, calendar: utc)
+        }
+        for _ in 0..<3 {
+            XCTAssertTrue(read(empty, true).isEmpty)
+            XCTAssertEqual(read(nil, true), Array(history.reversed().filter(\.fired).prefix(AOMActivityLog.limit)))
+            XCTAssertEqual(read(busy, true), Array(history.reversed().filter(\.fired).prefix(AOMActivityLog.limit)))
+            XCTAssertEqual(read(busy, false), Array(history.reversed().prefix(AOMActivityLog.limit)))
+        }
+        stats.reset()
+        XCTAssertTrue(read(busy, false).isEmpty, "A late redraw cannot dereference offsets from before reset")
     }
 
     @MainActor func testFullHistoryReplacementAndResetCannotServeAStaleChart() {
