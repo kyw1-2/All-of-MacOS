@@ -115,6 +115,7 @@ struct AOMAutomationRow: View, Equatable {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
+                        .disabled(trigger.valueBindingIssue != nil)
                         .accessibilityLabel("Enable \(trigger.aomListTitle)")
                 }
             }
@@ -216,6 +217,7 @@ struct AutomationListRow: View, Equatable {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .disabled(trigger.valueBindingIssue != nil)
                 .accessibilityLabel("Enable \(trigger.aomListTitle)")
         }
         .padding(.horizontal, AOMSpace.x2)

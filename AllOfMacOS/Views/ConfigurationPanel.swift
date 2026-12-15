@@ -309,7 +309,7 @@ struct TriggerConfigView: View {
         if part != .input, ContinuousValueBinding.supports(trigger.input) {
             ConfigSection("Value binding", systemImage: "slider.horizontal.3",
                           help: "Lets this input set the system volume, an app's volume or the display brightness directly instead of running its actions.",
-                          rows: true, expanded: trigger.valueBinding != nil) {
+                          rows: true, expanded: trigger.valueBinding != nil || trigger.valueBindingIssue != nil) {
                 ContinuousValueBindingEditor(binding: Binding(
                     get: { trigger.valueBinding },
                     set: { value in update { $0.valueBinding = value } }),

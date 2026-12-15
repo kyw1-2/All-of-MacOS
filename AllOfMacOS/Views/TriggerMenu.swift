@@ -104,7 +104,8 @@ enum TriggerMenu {
         item.target = TriggerMenuAction.shared
         item.representedObject = TriggerRequest(triggerID: trigger.id, appState: appState)
         item.state = trigger.isEnabled ? .on : .off
-        item.toolTip = trigger.actions.map(\.displayName).joined(separator: ", ")
+        item.isEnabled = trigger.valueBindingIssue == nil
+        item.toolTip = trigger.valueBindingIssue ?? trigger.actions.map(\.displayName).joined(separator: ", ")
         return item
     }
 
