@@ -7,7 +7,8 @@ final class ScrollWheelReverser {
     fileprivate var reverseEnabled = false
     fileprivate var smoothEnabled = false
     fileprivate var reverseTouch = false
-    fileprivate var exceptions: Set<String> = []
+    /// 8.0.2: reverse and smoothing keep separate per-app exception lists.
+    fileprivate var policy = ScrollAppPolicy()
     private var smoothing = WheelSmoothing()
     private var animation: Timer?
     private var template: CGEvent?
@@ -24,7 +25,8 @@ final class ScrollWheelReverser {
     func setEnabled(_ enabled: Bool) {
         let smooth = InputRemapSettings.smoothMouseWheel
         let touch = InputRemapSettings.reverseTouchScroll
-        exceptions = Set(InputRemapSettings.scrollExceptions)
+        policy = ScrollAppPolicy(reverseExceptions: Set(InputRemapSettings.scrollExceptions),
+                                 smoothExceptions: Set(InputRemapSettings.smoothScrollExceptions))
         if enabled == reverseEnabled, smooth == smoothEnabled, touch == reverseTouch, isRunning { return }
         stop()
         reverseEnabled = enabled
@@ -171,8 +173,8 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
         engine.cancelAnimation()
         return Unmanaged.passUnretained(event)
     }
-    let bundleID = engine.exceptions.isEmpty ? nil : engine.frontmostBundleID
-    let reverseAllowed = bundleID.map { !engine.exceptions.contains($0) } ?? true
+    let bundleID = engine.policy.needsFrontmostApp ? engine.frontmostBundleID : nil
+    let reverseAllowed = engine.policy.allowsReverse(in: bundleID)
     let isWheel = ScrollWheelReverser.shouldReverse(
         isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous), isSynthetic: false,
         scrollPhase: event.getIntegerValueField(.scrollWheelEventScrollPhase),
@@ -183,6 +185,6 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
         return Unmanaged.passUnretained(event)
     }
     if reverseAllowed, engine.reverseEnabled { ScrollWheelReverser.reverse(event) }
-    if engine.smoothEnabled, engine.smooth(event) { return nil }
+    if engine.smoothEnabled, engine.policy.allowsSmoothing(in: bundleID), engine.smooth(event) { return nil }
     return Unmanaged.passUnretained(event)
 }

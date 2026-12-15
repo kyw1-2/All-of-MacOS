@@ -109,6 +109,7 @@ struct ReverseWheelRow: View {
 struct PointerOptionsRow: View {
     @State private var linear = InputRemapSettings.linearMouse
     @State private var smooth = InputRemapSettings.smoothMouseWheel
+    @State private var smoothExceptions = InputRemapSettings.smoothScrollExceptions
     @State private var thumbWheel = InputRemapSettings.ugreenThumbWheel
     @State private var thumbWheelVolume = InputRemapSettings.ugreenThumbWheelVolume
     @State private var thumbWheelReversed = InputRemapSettings.ugreenThumbWheelReversed
@@ -119,6 +120,11 @@ struct PointerOptionsRow: View {
             Toggle("Linear external mouse movement", isOn: $linear)
             if engine.status != "Off" { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
             Toggle("Smooth mouse wheel", isOn: $smooth)
+            if smooth {
+                AOMTokenField(tokens: $smoothExceptions, placeholder: "Apps that keep the raw wheel (bundle ID)",
+                              suggestions: [], normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+                    .accessibilityLabel("Smoothing exceptions")
+            }
             Toggle("Enable UGREEN side wheel (2B89:0912)", isOn: $thumbWheel)
             Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
                 .disabled(!thumbWheel)
@@ -132,6 +138,9 @@ struct PointerOptionsRow: View {
         .padding()
         .onChange(of: linear) { _, value in InputRemapSettings.linearMouse = value; InputRemapService.shared.apply() }
         .onChange(of: smooth) { _, value in InputRemapSettings.smoothMouseWheel = value; InputRemapService.shared.apply() }
+        .onChange(of: smoothExceptions) { _, value in
+            InputRemapSettings.smoothScrollExceptions = value; InputRemapService.shared.apply()
+        }
         .onChange(of: thumbWheel) { _, value in InputRemapSettings.ugreenThumbWheel = value; InputRemapService.shared.apply() }
         .onChange(of: thumbWheelVolume) { _, value in InputRemapSettings.ugreenThumbWheelVolume = value; InputRemapService.shared.apply() }
         .onChange(of: thumbWheelReversed) { _, value in InputRemapSettings.ugreenThumbWheelReversed = value; InputRemapService.shared.apply() }

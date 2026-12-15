@@ -167,6 +167,11 @@ enum InputRemapSettings {
     /// Default inverted for the 2B89:0912 side wheel; user can switch it back.
     @StoredFlag("AOMUGREENThumbWheelReversed", fallback: true) static var ugreenThumbWheelReversed: Bool
     @StoredFlag("AOMSmoothMouseWheel") static var smoothMouseWheel: Bool
+    /// 8.0.2: apps where the wheel is passed through unsmoothed (games, DAWs).
+    static var smoothScrollExceptions: [String] {
+        get { d.stringArray(forKey: "AOMSmoothScrollExceptions") ?? [] }
+        set { d.set(newValue, forKey: "AOMSmoothScrollExceptions") }
+    }
     @StoredFlag("AOMLinearMouse") static var linearMouse: Bool
     /// Exactly what AOM last applied, so it can take only its own pairs back.
     static var ownedPairs: [HIDMappingPair] {

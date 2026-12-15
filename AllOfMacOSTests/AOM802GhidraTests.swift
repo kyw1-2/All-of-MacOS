@@ -16,4 +16,19 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertEqual(WheelFrameInterval.seconds(maximumFramesPerSecond: 10), 1.0 / 48, accuracy: 1e-9)
         XCTAssertEqual(WheelFrameInterval.seconds(maximumFramesPerSecond: 1000), 1.0 / 240, accuracy: 1e-9)
     }
+
+    // MARK: N3 per-app smoothing exceptions (Mos per-app list)
+
+    func testSmoothingAndReversingKeepSeparateAppExceptions() {
+        let policy = ScrollAppPolicy(reverseExceptions: ["com.example.game"], smoothExceptions: ["com.example.daw"])
+        XCTAssertTrue(policy.needsFrontmostApp)
+        XCTAssertFalse(policy.allowsReverse(in: "com.example.game"))
+        XCTAssertTrue(policy.allowsSmoothing(in: "com.example.game"))
+        XCTAssertTrue(policy.allowsReverse(in: "com.example.daw"))
+        XCTAssertFalse(policy.allowsSmoothing(in: "com.example.daw"))
+        // An unknown frontmost app is never an exception.
+        XCTAssertTrue(policy.allowsReverse(in: nil))
+        XCTAssertTrue(policy.allowsSmoothing(in: nil))
+        XCTAssertFalse(ScrollAppPolicy().needsFrontmostApp)
+    }
 }
