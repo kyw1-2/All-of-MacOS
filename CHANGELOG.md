@@ -1,3 +1,13 @@
+## [7.68.0] - 2026-12-15 — The redesign's five P2 screens
+
+- Window Tiling: with no zones yet, the zone sets are a segmented choice under the display map instead of cards floating in the empty display; the picked set is drawn full size on the display, its count beside the choice, and only Use saves it. Require ⌥ Option and Show snap preview show only while Drag to Snap is on.
+- System Tools: the categories are a short list beside the tools (the tab row wrapped and pushed the toggles down); the page starts with the quick toggles, then the Mac's figures in one line (Status) with the processor, memory and disk chart behind Show Chart. A search looks through every category and clearing it returns to the one that was selected; Reset Filters is gone, All is in the list.
+- Activity: the period and its total sit beside the chart — the span the event log under it lists; a picked bar narrows both, and the busiest bar is a line under the total with Show Busiest. There is no failed-only filter: a run's failure isn't recorded.
+- Focus: while a break reminder is on, the page starts with the next one and the time left, large, read once a minute from the reminders' own schedule (no timer of its own); a paused AOM says the reminder waits. With both off, the card says what an eye break does and Turn On Eye Breaks. The idle rules' footer names what is never touched — Finder, AOM, the app in front, apps playing or recording audio — and the 2 minutes after waking. Nothing quits by default.
+- Settings: Appearance is one System / Light / Dark row with the window samples behind Preview. While Reduce Transparency or Increase Contrast keeps the window solid, the reason sits right under Translucent window and Window glass, with the saved choice beside it, read live from Accessibility.
+- Source: Codex's "AOM 7.65.1 UI/UX 전면 재설계" report, priority P2 (the last 5 of 16 screens). No decompiled code, constant or string was used.
+- Lines: product 226,718 → 226,853 physical lines before this entry (SLOC 182,555 → 182,659), 840 files: Window Tiling −29, System Tools +58, Activity +7, Focus +95, Settings +4. Tests 19,714 → 19,711: the appearance note's asserts follow it under the glass settings; none were added. See docs/design-7.68.md.
+
 ## [7.67.0] - 2026-12-15 — The redesign's eight P1 screens
 
 - Workspace: the launcher field with the status beside it, whose menu holds Pause, All Tools and Insights; then three quick actions of one width in the user's order, with one accent and one keycap style (the tool's colour stays in the sidebar) and the rest as rows; recent work beside today's counts — the week's chart is Insights'. Now opens without the tool grids: View All Tools goes to All Tools, and View › Show Tool Groups brings them back.

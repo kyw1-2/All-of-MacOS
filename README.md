@@ -61,7 +61,7 @@
   - **Normal Mouse & Devices**: Buttons 3–32 (click, double, triple, long press, 4-direction drag & scroll), pointer-aware **Mouse Back / Forward everywhere** (automatically falls back to each app's native navigation shortcut or AX menu-item cache while typing), Drawing gestures, MIDI, Ulanzi Deck & UGREEN HID device groups, and **`.bttpreset` import**.
   - **Watchers & Custom Triggers**: Microphone on/off, localized on-screen OCR **Text Appears**, system signals, Named Triggers, and customizable **Floating Menus & Widgets**.
 - **Action Engine & Scripting**: Over 100 native actions organized into **Steps | Recipe** workflows with drag reordering, `If / Else`, `Wait`, variables (`{{var:name}}`), window/mouse/keystroke synthesis, Accessibility (`AXPress` / value setting), local image template matching, and sandboxed AppleScript / Shell / JXA / Swift execution via the `com.kyw.allofmacos.ScriptRunner` XPC helper.
-- **Activity (`⌘8`)**: Tracks total runs, input recognition hit-rate, most-used triggers, `24h` / `7d` / `All Time` charts, configuration totals, and timestamped event logs.
+- **Activity (`⌘8`)**: `24h` / `7d` / `All Time` charts with the period and its total beside the chart, an event log of the same span (pick a bar to narrow both), most-used triggers, input recognition hit-rate and configuration totals.
 
 | Automation (`Steps \| Recipe`) | Activity & Analytics |
 | :---: | :---: |
@@ -72,7 +72,7 @@
 ## 3. Window Tiling, Scenes, Pinning & Window Switcher (`⌘3`)
 
 - **Title-Bar Trackpad Gestures**: Hover two fingers over any window title bar to swipe left/right (halves & thirds), up (maximize / almost-maximize / top half), diagonal L-shapes (quarters), down (unsnap / minimize), or pinch (close / quit / fullscreen).
-- **Drag-to-Snap & Zone Profiles**: Drag windows to customizable screen edge zones across multiple displays, start immediately with **Starter Sets** (`Essentials`, `Corners & Halves`, `Complete Set`), switch per-display profiles, or restore **Saved Windows** snapshots with move/skip previews.
+- **Drag-to-Snap & Zone Profiles**: Drag windows to customizable screen edge zones across multiple displays, start immediately with **Starter Sets** (`Essentials`, `Corners & Halves`, `Complete Set`) picked under the display map and drawn on it before Use, switch per-display profiles, or restore **Saved Windows** snapshots with move/skip previews.
 - **Scenes, Live Pinning & Window Switcher (`⌃⇥`)**:
   - **Scenes**: Launch or focus groups of apps, restore exact window placements, switch audio/Focus state in one command.
   - **Window Pinning**: Keep live windows Always on Top (`togglePinFrontWindow`, `selectWindowToPin`, `showPinnedWindowPicker`).
@@ -125,7 +125,7 @@
 
 ## 7. Focus & Productivity
 
-- **Focus**: idle-app rules that hide or quit apps you left (never a force quit; apps with unsaved work ask first), a memory saver for 8 GB Macs, and eye and stand-up break reminders. The Pomodoro session timer was removed in 7.58.
+- **Focus**: idle-app rules that hide or quit apps you left (never a force quit; apps with unsaved work ask first), a memory saver for 8 GB Macs, and eye and stand-up break reminders, with the next break and the time left at the top of the page. The Pomodoro session timer was removed in 7.58.
 
 
 ---
@@ -149,12 +149,12 @@
 
 ## 9. System Tools (`⌘7`) & Settings (`⌘,`)
 
-- **System Tools (`⌘7`)**: Searchable maintenance & utility grid across 9 categories:
+- **System Tools (`⌘7`)**: Searchable maintenance & utility grid across 9 categories, listed beside the tools; the page starts with the quick toggles and the Mac's figures in one line (the CPU / memory / disk chart behind Show Chart):
   - **Quick Toggles**: Dark Mode, Keep Awake, Hide Menu Bar, Dock Auto-Hide, Hidden Files, Desktop Icons, Wi-Fi, Bluetooth Device, Low Power Mode.
   - **Display & Power**: Display Resolution/Refresh Rate switcher, hardware DDC/CI Brightness, Battery Care (`80–100%` native charge limit, Hold Here, Discharge/Top Up), Sleep Timer, Awake While App Runs, Wake Assertions.
   - **Apps & Storage**: CPU/Memory Activity sheet, Kill Apps, Relaunch App, **App Uninstaller** (scans `~/Library` leftovers), Login Items, **Free Up Space** (Storage Map / Duplicates / Xcode junk / Caches), Eject Volumes, `.dmg` Installer.
   - **Network, Homebrew, Fix It & Tweaks**: Live Network Throughput 60s graph, Network Info, Apple `networkQuality` Speed Test, VPN / Tailscale controls, Flush DNS, Homebrew package/service manager, Restart Finder/Dock/Menu Bar, Repair Launch Services & Spotlight, and grouped Finder/Dock/Screenshot/Menu Bar Spacing tweaks.
-- **Settings Hub (`⌘,`)**: Fast keyword-searchable settings across `General`, `Capture`, `Clipboard`, `Automation`, `AI`, `Shortcuts`, `Permissions`, `Data`, and `About`, including **Appearance (`System` / `Light` / `Dark`)** and **Window Glass (`Subtle` / `Balanced` / `Clear`)** applied app-wide across the main window, Menu Bar Panel, Quick Entry, Drop Shelf, and Launcher.
+- **Settings Hub (`⌘,`)**: Fast keyword-searchable settings across `General`, `Capture`, `Clipboard`, `Automation`, `AI`, `Shortcuts`, `Permissions`, `Data`, and `About`, including **Appearance (`System` / `Light` / `Dark`, one row with window samples behind Preview)** and **Window Glass (`Subtle` / `Balanced` / `Clear`)** applied app-wide across the main window, Menu Bar Panel, Quick Entry, Drop Shelf, and Launcher.
 
 | System Tools | Settings Hub (`⌘,`) |
 | :---: | :---: |

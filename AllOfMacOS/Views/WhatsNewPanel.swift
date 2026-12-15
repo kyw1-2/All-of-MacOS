@@ -29,6 +29,22 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.68.0
+        Item(version: "7.68.0", symbol: "timer", title: "Your Next Break, Large",
+             detail: "While a break reminder is on, Focus starts with the next one and the time left. With both off, it says what an eye break does and turns them on in one click.",
+             module: .focus, note: "New"),
+        Item(version: "7.68.0", symbol: "wrench.and.screwdriver", title: "Categories Beside the Tools",
+             detail: "System Tools lists its categories down the side and starts with the quick toggles; the Mac's figures are one line under them, the processor chart behind Show Chart. A search looks through every category.",
+             module: .systemTools, note: "Changed"),
+        Item(version: "7.68.0", symbol: "rectangle.split.2x2", title: "Zone Sets Under the Map",
+             detail: "With no zones yet, the zone sets are a choice under the display map; the one picked is drawn on the display and Use saves it. The drag options appear once Drag to Snap is on.",
+             module: .tiling, note: "Changed"),
+        Item(version: "7.68.0", symbol: "chart.bar", title: "The Period Beside the Chart",
+             detail: "Activity shows the period and its total beside the chart, and the log under it lists the same span. The busiest bar is a line under the total.",
+             note: "Changed"),
+        Item(version: "7.68.0", symbol: "circle.lefthalf.filled", title: "Appearance in One Row",
+             detail: "System, Light and Dark are one row with the window samples behind Preview. When Accessibility keeps the window solid, the reason sits under the glass setting with your saved choice.",
+             note: "Changed"),
         // 7.67.0
         Item(version: "7.67.0", symbol: "square.grid.2x2", title: "A Quieter Workspace",
              detail: "Three quick actions of one width in your order, today's counts beside your recent work, and Pause in the status menu with All Tools and Insights. View › Show Tool Groups brings the tool grids back.",
