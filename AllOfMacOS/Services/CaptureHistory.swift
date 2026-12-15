@@ -26,6 +26,7 @@ final class CaptureHistoryEntry: Identifiable {
         didSet {
             fileIdentity = fileURL.flatMap { Self.facts($0.path)?.identity }
             cachedCopy = nil
+            copyRevision &+= 1
         }
     }
     /// The saved file's device and inode when it was saved, so a different
@@ -58,13 +59,31 @@ final class CaptureHistoryEntry: Identifiable {
         return currentSavedCopy
     }
 
-    /// Read from disk now (a removal being confirmed), and remembered.
+    /// A path-only legacy record can still name its old folder, but must not
+    /// authorize reading a replacement file or removing the only history copy.
     var currentSavedCopy: SavedCopy {
-        let value = Self.savedCopy(fileURL, recorded: fileIdentity, facts: Self.facts, volumeMounted: Self.volumeIsMounted)
+        var value = Self.savedCopy(fileURL, recorded: fileIdentity, facts: Self.facts, volumeMounted: Self.volumeIsMounted)
+        if value == .external, let fileURL,
+           fileIdentity == nil || !fileURL.isFileURL
+            || (kind == .videoRecording && fileURL.pathExtension.lowercased() != "mp4")
+            || !FileManager.default.isReadableFile(atPath: fileURL.path) {
+            value = .unverified
+        }
+        if let cachedCopy, cachedCopy.generation == Self.copyGeneration, cachedCopy.value != value {
+            copyRevision &+= 1
+        }
         cachedCopy = (Self.copyGeneration, value)
         return value
     }
 
+    /// Drawing may reuse the generation cache. Never send that URL from a
+    /// captured closure: recheck the saved file at the actual action boundary.
+    var savedCaptureURL: URL? { savedCopy == .external ? fileURL : nil }
+    var currentCaptureURL: URL? { currentSavedCopy == .external ? fileURL : nil }
+
+    /// Invalidate just this gallery source when a command discovers a moved
+    /// file. Other rows can keep their cached facts until the next activation.
+    private(set) var copyRevision = 0
     private var cachedCopy: (generation: Int, value: SavedCopy)?
     /// Bumped by `CaptureHistory` on activation (main thread only).
     static var copyGeneration = 0
@@ -229,10 +248,7 @@ final class CaptureHistoryEntry: Identifiable {
 
     /// An actual recording file for video preview/export, never the thumbnail.
     var playableVideoURL: URL? {
-        guard kind == .videoRecording, let fileURL,
-              fileURL.isFileURL, fileURL.pathExtension.lowercased() == "mp4",
-              FileManager.default.isReadableFile(atPath: fileURL.path) else { return nil }
-        return fileURL
+        kind == .videoRecording ? currentCaptureURL : nil
     }
 
     var thumbnail: NSImage {
@@ -341,7 +357,7 @@ final class CaptureHistoryEntry: Identifiable {
         self.windowTitle = windowTitle
         self.fileURL = fileURL
         // 7.53.7 (A22): the identity saved with the index; none for older
-        // records, which are then trusted as they are.
+        // records, whose original folder remains available for manual review.
         self.fileIdentity = fileIdentity
         self.scale = scale
         self.pointSize = pointSize

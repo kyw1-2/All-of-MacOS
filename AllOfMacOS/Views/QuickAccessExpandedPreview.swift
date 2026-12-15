@@ -59,20 +59,21 @@ struct CapturePreviewContent: View {
                 Text(entry.displayName).font(AOMFont.callout.weight(.medium))
                     .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x2)
-                Button { CapturePreviewActions.edit(entry); onClose() } label: {
+                Button { if CapturePreviewActions.edit(entry) { onClose() } } label: {
                     Label(isVideo ? "Edit Recording" : "Annotate", systemImage: isVideo ? "film.stack" : "pencil")
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)
                         .background(AOMColor.track, in: Capsule())
                 }
                 .keyboardShortcut("e", modifiers: .command)
-                .disabled(isVideo && entry.playableVideoURL == nil)
+                .disabled(isVideo && entry.savedCaptureURL == nil)
                 Button { saveAs() } label: {
                     Text("Save as…").font(AOMFont.headline)
                         .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
                         .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                         .background(AOMColor.accent, in: Capsule())
                 }.keyboardShortcut("s", modifiers: .command)
+                    .disabled(isVideo && entry.savedCaptureURL == nil)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
@@ -103,21 +104,21 @@ struct CapturePreviewContent: View {
                         previewAction("pin.fill")
                     }.keyboardShortcut("p", modifiers: .command).help("Pin to Screen (⌘P) · ⌥ keeps the preview open")
                 }
-                if let url = entry.playableVideoURL ?? entry.fileURL {
-                    ShareLink(item: url) { previewAction("square.and.arrow.up") }.help("Share")
+                if entry.savedCaptureURL != nil {
+                    CaptureShareButton(entry: entry)
+                        .frame(width: AOMFeatureSize.barButtonWidth - AOMSpace.x0_5, height: AOMSize.rowSingle)
+                        .background(AOMColor.track, in: Capsule())
                 }
                 Button { copy() } label: {
                     previewAction("doc.on.doc.fill")
                 }.keyboardShortcut("c", modifiers: .command).help("Copy (⌘C) · ⌥ keeps the preview open")
+                    .disabled(isVideo && entry.savedCaptureURL == nil)
                 Button(action: onClose) { previewAction("xmark") }
                     .keyboardShortcut(.escape, modifiers: []).help("Close Preview (Space or Esc)")
             }
             .overlay {
                 CaptureDragHandle()
-                    .onDrag {
-                        if let url = entry.playableVideoURL ?? entry.fileURL { return NSItemProvider(object: url as NSURL) }
-                        return NSItemProvider(object: NSImage(cgImage: entry.image, size: entry.pointSize))
-                    }
+                    .onDrag { CaptureItemActions.dragProvider(entry) }
             }
             .buttonStyle(.plain)
             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
@@ -164,7 +165,7 @@ struct CapturePreviewContent: View {
 
     private func pin() {
         let keepOpen = NSEvent.modifierFlags.contains(.option)
-        PinnedScreenshotController.shared.pin(entry: entry, url: entry.fileURL)
+        PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
         if QuickAccessPolicy.closesSurface(afterSucceeded: true, optionPressed: keepOpen) { onClose() }
     }
 
@@ -181,8 +182,13 @@ struct CapturePreviewContent: View {
             if let player {
                 AOMPlayerView(player: player).padding(AOMSpace.x4)
             } else {
-                ContentUnavailableView("Recording Missing", systemImage: "video.slash",
-                    description: Text("The recorded MP4 file can no longer be found."))
+                ContentUnavailableView {
+                    Label("Recording Unavailable", systemImage: "video.slash")
+                } description: {
+                    Text("The original MP4 is missing or can't be verified. No file was opened.")
+                } actions: {
+                    CaptureReviewFolderButton(entry: entry)
+                }
             }
         } else {
             GeometryReader { geometry in
@@ -208,6 +214,42 @@ struct CapturePreviewContent: View {
     }
 }
 
+/// Resolve only on the user's click, not when SwiftUI last rendered a URL.
+@MainActor
+private struct CaptureShareButton: NSViewRepresentable {
+    let entry: CaptureHistoryEntry
+    func makeCoordinator() -> Coordinator { Coordinator(entry) }
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share") ?? NSImage(size: .zero),
+                              target: context.coordinator, action: #selector(Coordinator.share(_:)))
+        button.isBordered = false
+        button.toolTip = "Share"
+        button.setAccessibilityLabel("Share")
+        return button
+    }
+    func updateNSView(_ button: NSButton, context: Context) { context.coordinator.entry = entry }
+    @MainActor final class Coordinator: NSObject {
+        var entry: CaptureHistoryEntry
+        init(_ entry: CaptureHistoryEntry) { self.entry = entry }
+        @objc func share(_ sender: NSButton) { CapturePreviewActions.share(entry, from: sender) }
+    }
+}
+
+/// An old path is a hint for a deliberate Finder review, never permission
+/// to open the file. Finder receives the folder only.
+struct CaptureReviewFolderButton: View {
+    let entry: CaptureHistoryEntry
+    var body: some View {
+        if let url = entry.fileURL, url.isFileURL {
+            Button("Review Folder in Finder") {
+                guard entry.fileURL == url else { return }
+                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: url.deletingLastPathComponent().path)
+            }
+            .help("Check the original folder for \(url.lastPathComponent). No file will be opened.")
+        }
+    }
+}
+
 @MainActor
 enum CapturePreviewActions {
     private static func result(_ entry: CaptureHistoryEntry) -> CaptureResult {
@@ -215,13 +257,32 @@ enum CapturePreviewActions {
                       kind: entry.kind, windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
     }
 
-    static func edit(_ entry: CaptureHistoryEntry) {
+    @discardableResult
+    static func edit(_ entry: CaptureHistoryEntry) -> Bool {
         if entry.kind == .videoRecording {
-            guard let url = entry.playableVideoURL else { return }
+            guard let url = entry.playableVideoURL else {
+                GestureHUD.shared.show(title: "Recording Unavailable", detail: "Check the original MP4 in Finder.")
+                return false
+            }
             RecordingExportEditorController.shared.open(source: url)
         } else {
-            AnnotationEditorController.shared.open(capture: entry, url: entry.fileURL)
+            AnnotationEditorController.shared.open(capture: entry, url: entry.currentCaptureURL)
         }
+        return true
+    }
+
+    static func shareItem(_ entry: CaptureHistoryEntry) -> Any? {
+        if let url = entry.currentCaptureURL { return url }
+        guard entry.kind != .videoRecording else { return nil }
+        return NSImage(cgImage: entry.image, size: entry.pointSize)
+    }
+
+    static func share(_ entry: CaptureHistoryEntry, from view: NSView) {
+        guard let item = shareItem(entry) else {
+            GestureHUD.shared.show(title: "Recording Unavailable", detail: "No verified MP4 to share.")
+            return
+        }
+        NSSharingServicePicker(items: [item]).show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
     }
 
     static func copy(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
@@ -251,6 +312,7 @@ enum CapturePreviewActions {
     /// with a toast (design-3.4.0 b.5): `completion(nil)` on success, else the
     /// reason. Runs exactly once.
     static func copyReporting(_ entry: CaptureHistoryEntry, clipboard: ImageClipboard = ImageClipboard(),
+                              includeVerifiedFile: Bool = false,
                               isCurrent: @escaping @MainActor () -> Bool = { true },
                               completion: @escaping (String?) -> Void) {
         if entry.kind == .videoRecording {
@@ -267,12 +329,20 @@ enum CapturePreviewActions {
         let generation = clipboard.changeCount()
         let revision = entry.imageRevision
         let file = entry.fileURL
+        let fileIdentity = entry.fileIdentity
         let capture = result(entry)
         Task { @MainActor in
             do {
                 let item = try await clipboard.prepare(capture)
+                // The file may have been replaced while the PNG was encoding.
+                // Keep only the history pixels in that case, never the new URL.
+                if includeVerifiedFile, let url = entry.currentCaptureURL {
+                    guard item.setString(url.absoluteString, forType: .fileURL) else {
+                        throw CaptureError.encodeFailed
+                    }
+                }
                 guard !Task.isCancelled, entry.imageRevision == revision, entry.fileURL == file,
-                      isCurrent(), clipboard.changeCount() == generation else {
+                      entry.fileIdentity == fileIdentity, isCurrent(), clipboard.changeCount() == generation else {
                     completion("The capture, selection or clipboard changed. Nothing copied.")
                     return
                 }
@@ -310,7 +380,7 @@ enum CapturePreviewActions {
         }
         if entry.kind == .videoRecording {
             guard let file = entry.playableVideoURL else {
-                GestureHUD.shared.show(title: "Save Failed", detail: "Recording file is missing.")
+                GestureHUD.shared.show(title: "Save Failed", detail: "The recording is missing or could not be verified.")
                 completion(false)
                 return
             }
@@ -318,7 +388,7 @@ enum CapturePreviewActions {
             completion(true)
             return
         }
-        if let file = entry.fileURL, FileManager.default.isReadableFile(atPath: file.path) {
+        if let file = entry.currentCaptureURL {
             GestureHUD.shared.show(title: "Saved", detail: file.lastPathComponent)
             completion(true)
             return
@@ -353,7 +423,7 @@ enum CapturePreviewActions {
             if isVideo {
                 do {
                     guard let source = entry.playableVideoURL else {
-                        throw CaptureError.captureFailed("Recording file is missing.")
+                        throw CaptureError.captureFailed("The recording is missing or could not be verified.")
                     }
                     if source.standardizedFileURL != destination.standardizedFileURL {
                         let temporary = destination.deletingLastPathComponent()

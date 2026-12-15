@@ -38,9 +38,7 @@ final class CaptureDragFiles {
 
     /// True when the entry needs a drag file of its own (unsaved screenshot).
     static func needsDragFile(_ entry: CaptureHistoryEntry) -> Bool {
-        guard entry.kind != .videoRecording else { return false }
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) { return false }
-        return true
+        entry.kind != .videoRecording && entry.currentCaptureURL == nil
     }
 
     /// 7.27: the drag files of captures that left the history go at once

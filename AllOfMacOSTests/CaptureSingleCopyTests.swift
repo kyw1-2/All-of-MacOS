@@ -21,7 +21,7 @@ final class CaptureSingleCopyTests: XCTestCase {
         var encodes = 0
         let item = NSPasteboardItem()
 
-        func copy(_ entry: CaptureHistoryEntry, beforeTask: () -> Void = {},
+        func copy(_ entry: CaptureHistoryEntry, includeVerifiedFile: Bool = false, beforeTask: () -> Void = {},
                   duringEncode: @escaping @MainActor () throws -> Void = {},
                   isCurrent: @escaping @MainActor () -> Bool = { true }) async -> String? {
             let board = CapturePreviewActions.ImageClipboard(
@@ -38,7 +38,8 @@ final class CaptureSingleCopyTests: XCTestCase {
                 }
             )
             return await withCheckedContinuation { continuation in
-                CapturePreviewActions.copyReporting(entry, clipboard: board, isCurrent: isCurrent) {
+                CapturePreviewActions.copyReporting(entry, clipboard: board, includeVerifiedFile: includeVerifiedFile,
+                                                    isCurrent: isCurrent) {
                     continuation.resume(returning: $0)
                 }
                 beforeTask()
@@ -101,6 +102,28 @@ final class CaptureSingleCopyTests: XCTestCase {
         XCTAssertEqual(board.writes.count, 1)
         XCTAssertTrue(board.writes.first === board.item)
         XCTAssertEqual(board.generation, 20)
+    }
+
+    func testWorkspaceIncludesTheURLOnlyWhileItIsTheSavedFile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Shot.png")
+        try Data([1]).write(to: file)
+        let entry = try sample()
+        entry.fileURL = file
+        let before = Board()
+        let error = await before.copy(entry, includeVerifiedFile: true)
+        XCTAssertNil(error)
+        XCTAssertEqual(before.writes.first?.string(forType: .fileURL), file.absoluteString)
+        let after = Board()
+        let changed = await after.copy(entry, includeVerifiedFile: true, duringEncode: {
+            try FileManager.default.moveItem(at: file, to: file.appendingPathExtension("old"))
+            try Data([2]).write(to: file)
+        })
+        XCTAssertNil(changed)
+        XCTAssertEqual(after.writes.count, 1)
+        XCTAssertNil(after.writes.first?.string(forType: .fileURL))
     }
 
     func testFailedEncodeLeavesClipboardAlone() async throws {

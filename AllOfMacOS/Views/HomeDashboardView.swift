@@ -1197,7 +1197,12 @@ struct AOMHomeView: View {
             events.append(WorkspaceActivity(id: "capture.\(entry.id)", module: .capture,
                                             title: "\(verb) \(entry.displayName)", date: entry.capturedAt,
                                             open: { CaptureItemActions.edit(entry) },
-                                            menu: [("Copy", { CaptureItemActions.copy(entry); toast.show("Copied capture") }),
+                                            menu: [("Copy", {
+                                                CaptureItemActions.copy(entry) { failure in
+                                                    if let failure { toast.show(failure, tone: .warning) }
+                                                    else { toast.show("Copied capture") }
+                                                }
+                                            }),
                                                    ("Show in Capture", { appState.selectedMainTab = .capture })],
                                             openLabel: "Edit", groupKey: "capture.\(entry.id)"))
         }
@@ -1633,27 +1638,25 @@ extension AOMPermission {
 
 @MainActor
 enum CaptureItemActions {
-    static func copy(_ entry: CaptureHistoryEntry) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        if let fileURL = entry.fileURL {
-            pasteboard.writeObjects([fileURL as NSURL])
-        }
-        let rep = NSBitmapImageRep(cgImage: entry.image)
-        if let png = rep.representation(using: .png, properties: [:]) {
-            pasteboard.setData(png, forType: .png)
+    /// Workspace and the launcher offer a file + PNG together. Use the
+    /// gallery's off-main encoder and its single guarded pasteboard commit.
+    static func copy(_ entry: CaptureHistoryEntry, completion: ((String?) -> Void)? = nil) {
+        CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true) { failure in
+            if let completion { completion(failure) }
+            else if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure) }
         }
     }
 
     static func edit(_ entry: CaptureHistoryEntry) {
-        AnnotationEditorController.shared.open(capture: entry, url: entry.fileURL)
+        CapturePreviewActions.edit(entry)
     }
 
-    /// Drag out the saved file when there is one, else the image itself.
+    /// Drag out the saved file when there is one, else a screenshot's pixels.
     static func dragProvider(_ entry: CaptureHistoryEntry) -> NSItemProvider {
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) {
+        if let url = entry.currentCaptureURL {
             return NSItemProvider(contentsOf: url) ?? NSItemProvider(object: url as NSURL)
         }
+        guard entry.kind != .videoRecording else { return NSItemProvider() }
         return NSItemProvider(object: NSImage(cgImage: entry.image, size: .zero))
     }
 

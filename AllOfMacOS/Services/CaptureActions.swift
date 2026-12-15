@@ -77,13 +77,13 @@ enum CaptureActions {
         guard let entry = latest() else { completion?(false); return }
         if entry.kind == .videoRecording {
             guard let url = entry.playableVideoURL else {
-                output.notify("Recording Unavailable", "The saved MP4 could not be found.")
+                output.notify("Recording Unavailable", "The saved MP4 is missing or could not be verified.")
                 completion?(false); return
             }
             NSWorkspace.shared.activateFileViewerSelecting([url])
             completion?(true); return
         }
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) {
+        if let url = entry.currentCaptureURL {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             completion?(true); return
         }
@@ -110,7 +110,7 @@ enum CaptureActions {
         // Write the file first so the pin has something to hand to another app
         // when it is dragged out. A never-saved capture has to be encoded off
         // the main thread, so the pin is created only once the write finishes.
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) {
+        if let url = entry.currentCaptureURL {
             PinnedScreenshotController.shared.pin(entry: entry, url: url)
             completion?(true); return
         }
