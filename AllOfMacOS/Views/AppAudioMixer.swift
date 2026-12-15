@@ -394,8 +394,11 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func hasCustomSettings(_ app: AppAudioState) -> Bool {
-        abs(app.gain - 1) > 0.001 || app.muted || app.outputDeviceUID != nil || app.magicBoost ||
-            app.overdrive > 1.0001 || app.balance != 0 || appEQEnabled(app.bundleID)
+        abs(app.gain - 1) > 0.001 || app.muted || app.outputDeviceUID != nil || hasEffects(app)
+    }
+
+    func hasEffects(_ app: AppAudioState) -> Bool {
+        app.magicBoost || app.overdrive > 1.0001 || app.balance != 0 || appEQEnabled(app.bundleID)
     }
 
     /// Favourites first (in their order), then apps playing or adjusted,

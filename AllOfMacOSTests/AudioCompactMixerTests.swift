@@ -76,6 +76,26 @@ final class AudioCompactMixerTests: XCTestCase {
         XCTAssertEqual(verified.rowStatus(muted: true, timed: true), "Timed Mute")
     }
 
+    func testLiveSystemOutputAndSilentAppUseDifferentEvidence() {
+        XCTAssertEqual(AudioRouteState.native.systemLabel(airPlay: false, muted: false), "System Output")
+        XCTAssertEqual(AudioRouteState.native.systemLabel(airPlay: true, muted: true), "AirPlay by macOS · Muted")
+        XCTAssertTrue(AudioRouteState.error.systemLabel(airPlay: false, muted: true).contains("Error"))
+        var track = app(10, "music", playing: true, processing: .applied("local"))
+        let route = AudioWorkspaceDirectory().route(for: nil)
+        func presentation() -> AudioMixPresentation {
+            AudioMixPresentation(app: track, enabled: true, route: route, currentUID: "local")
+        }
+        XCTAssertEqual(presentation().rowSymbol(muted: false), "waveform")
+        track.isPlaying = false
+        XCTAssertFalse(presentation().showsMeter, "An old tap is not evidence of current signal")
+        XCTAssertEqual(presentation().rowSymbol(muted: false), "checkmark.circle")
+        XCTAssertEqual(presentation().rowSymbol(muted: true), "speaker.slash")
+        XCTAssertEqual(presentation().rowSymbol(muted: true, timed: true), "clock")
+        track.error = "Device missing"
+        XCTAssertEqual(presentation().rowSymbol(muted: true), "exclamationmark.triangle")
+        XCTAssertEqual(presentation().rowStatus(muted: true), "Error")
+    }
+
     func testReconnectTargetsCannotFollowReusedPIDOrDifferentProcessOfSameApp() {
         let reviewed = app(12, "player")
         XCTAssertFalse(AppAudioMixerService.matches(reviewed, in: [app(12, "different")]))

@@ -29,6 +29,8 @@ struct AOMOverdriveSlider: View {
     @Environment(\.isEnabled) private var isEnabled
     @Binding var value: Double // 0.0 ... 4.0
     let isMuted: Bool
+    /// Waiting and bypassed routes still accept edits, but do not light up.
+    let isApplied: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -42,7 +44,7 @@ struct AOMOverdriveSlider: View {
                     .frame(height: 6)
 
                 Capsule()
-                    .fill(isMuted || !isEnabled ? AOMColor.textTertiary : AOMColor.accent)
+                    .fill(isMuted || !isEnabled || !isApplied ? AOMColor.textTertiary : AOMColor.accent)
                     .frame(width: fillW, height: 6)
 
                 // Draw the unity marker last so a boosted fill cannot obscure it.
