@@ -420,11 +420,13 @@ extension QuickCommandPalette {
             ?? clipboardStore.entries.lazy.filter { _ in true }
         let entries: [ClipboardEntry] = Array(source.filter { kind == nil || $0.kind == kind }.prefix(300))
         return entries.map { entry in
-            var secondaries = [PaletteAction(title: "Copy", symbol: "doc.on.doc") { copyEntry(entry.id, plainText: false) }]
+            let intent = ClipboardLibraryIntent(entry)
+            var secondaries = [PaletteAction(title: "Copy", symbol: "doc.on.doc") { copyEntry(intent, plainText: false) }]
             if entry.kind == .text || entry.kind == .link {
-                secondaries.append(PaletteAction(title: "Copy as Plain Text", symbol: "textformat") { copyEntry(entry.id, plainText: true) })
+                secondaries.append(PaletteAction(title: "Copy as Plain Text", symbol: "textformat") { copyEntry(intent, plainText: true) })
             }
             secondaries.append(PaletteAction(title: "Add to Paste Stack", symbol: "square.stack", effect: .stay) {
+                guard let entry = currentClip(intent) else { return }
                 let state = ClipboardPanelController.shared.state
                 if !state.stack.contains(entry.id) { state.stack.append(entry.id) }
                 screens.show("Paste Stack · \(state.stack.count) queued")
@@ -439,8 +441,9 @@ extension QuickCommandPalette {
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
                            primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {
                                guard let target, !target.isTerminated, AXIsProcessTrusted(), clipboardStore.settings.pasteDirectly else {
-                                   copyEntry(entry.id, plainText: false); return
+                                   copyEntry(intent, plainText: false); return
                                }
+                               guard let entry = currentClip(intent) else { return }
                                do {
                                    let version = try clipboardStore.writeVersion(entryIDs: [entry.id],
                                        plainText: clipboardStore.settings.pastesPlainText(into: target.bundleIdentifier))
@@ -450,6 +453,7 @@ extension QuickCommandPalette {
                                }
                            },
                            secondaries: secondaries)
+            item.sourceIntent = .clipboard(intent)
             item.keywords = entry.sourceName ?? ""
             item.sendText = clipText(entry)
             return item

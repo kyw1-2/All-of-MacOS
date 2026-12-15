@@ -525,7 +525,7 @@ extension QuickCommandPalette {
                     chooseAction(at: index, target: target)
                 } else if isPresented, !showsActions, let item, let current = selection(in: results),
                           source == resultsCache.key, current.id == item.id, current.title == item.title,
-                          current.latestFile === item.latestFile,
+                          current.sourceIntent == item.sourceIntent,
                           current.primary.title == item.primary.title,
                           current.primary.isDestructive == item.primary.isDestructive,
                           current.primary.effect == item.primary.effect {

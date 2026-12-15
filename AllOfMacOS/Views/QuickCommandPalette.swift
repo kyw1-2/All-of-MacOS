@@ -123,6 +123,14 @@ struct QuickCommandPalette: View {
         case fallback
     }
 
+    /// A row ID is not an authorization to act on its successor. The larger
+    /// cases are boxed only on library rows, never on every search result.
+    enum SourceIntent: Equatable {
+        case latest(PaletteLatestFile)
+        indirect case clipboard(ClipboardLibraryIntent)
+        indirect case capture(CaptureReadingKey)
+    }
+
     struct PaletteItem: Identifiable {
         let id: String
         let title: String
@@ -158,8 +166,11 @@ struct QuickCommandPalette: View {
         var accessory: String?
         /// An app or file icon instead of the symbol.
         var image: NSImage?
-        /// A reference, not a path copied into every launcher result.
-        var latestFile: PaletteLatestFile?
+        var sourceIntent: SourceIntent?
+        var latestFile: PaletteLatestFile? {
+            guard case .latest(let file)? = sourceIntent else { return nil }
+            return file
+        }
         var actionSubject: String { latestFile != nil && !subtitle.isEmpty ? subtitle : title }
         /// Shown but unavailable (a disabled menu item).
         var isDimmed = false
