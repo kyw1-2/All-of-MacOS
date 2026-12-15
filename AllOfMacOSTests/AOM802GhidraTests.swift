@@ -1,5 +1,6 @@
 @testable import AOMCore
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import XCTest
@@ -190,6 +191,77 @@ final class AOM802GhidraTests: XCTestCase {
             let outcome = CleanupTools.restoreFromTrash([receipt])
             XCTAssertEqual(outcome.restored, [package])
             XCTAssertEqual(try Data(contentsOf: contents), Data([3]))
+        }
+    }
+
+    private struct HostedTrashFixtureIdentity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let bornSeconds: Int
+        let bornNanoseconds: Int
+
+        static func read(_ url: URL) -> Self? {
+            url.withUnsafeFileSystemRepresentation { name in
+                var status = stat()
+                guard let name, lstat(name, &status) == 0,
+                      status.st_mode & S_IFMT == S_IFREG, status.st_nlink == 1, status.st_uid == geteuid() else { return nil }
+                return Self(device: status.st_dev, inode: status.st_ino,
+                            bornSeconds: status.st_birthtimespec.tv_sec, bornNanoseconds: status.st_birthtimespec.tv_nsec)
+            }
+        }
+    }
+
+    func testHostedGitHubUndoUsesTheRealTrashAndKeepsACollision() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted",
+              env["RUNNER_OS"] == "macOS", env["GITHUB_REPOSITORY"] == "kyw1-2/All-of-MacOS",
+              NSUserName() == "runner" else {
+            throw XCTSkip("The real Trash is only exercised on the repository's disposable GitHub-hosted macOS runner.")
+        }
+        try withUndoFolders { _, _, original in
+            let files = FileManager.default
+            let prefix = "AOM802-N5-CI-\(UUID().uuidString)-"
+            let originals = [original.appendingPathComponent(prefix + "restore.txt"),
+                             original.appendingPathComponent(prefix + "collision.txt")]
+            let payloads = [Data("first disposable fixture".utf8), Data("second disposable fixture".utf8)]
+            for (url, payload) in zip(originals, payloads) { try payload.write(to: url) }
+            let exactFiles = try originals.map { url in
+                (try XCTUnwrap((url as NSURL).fileReferenceURL()), try XCTUnwrap(HostedTrashFixtureIdentity.read(url)))
+            }
+            defer {
+                // Never list or empty Trash. Even if an assertion fails,
+                // clean only a UUID-named regular file with our exact identity.
+                for (reference, identity) in exactFiles {
+                    if let current = (reference as NSURL).filePathURL, current.lastPathComponent.hasPrefix(prefix),
+                       HostedTrashFixtureIdentity.read(current) == identity {
+                        try? files.removeItem(at: current)
+                    }
+                }
+            }
+            let candidates = zip(originals, payloads).map { url, payload in
+                CleanupCandidate(url: url, size: Int64(payload.count), note: "GitHub CI fixture")
+            }
+            let moved = CleanupTools.moveToTrash(candidates)
+            XCTAssertTrue(moved.failures.isEmpty, moved.summary)
+            XCTAssertEqual(moved.moved, originals)
+            XCTAssertEqual(moved.trashed.count, 2)
+            let collisionReceipt = try XCTUnwrap(moved.trashed.first(where: { $0.original == originals[1] }))
+            XCTAssertFalse(files.fileExists(atPath: originals[0].path))
+            XCTAssertFalse(files.fileExists(atPath: originals[1].path))
+
+            let blocker = Data("disposable collision blocker".utf8)
+            try blocker.write(to: originals[1])
+            let undone = CleanupTools.restoreFromTrash(moved.trashed)
+            XCTAssertEqual(undone.restored, [originals[0]], undone.summary)
+            XCTAssertEqual(undone.retryable, [collisionReceipt])
+            XCTAssertEqual(try Data(contentsOf: originals[0]), payloads[0])
+            guard try Data(contentsOf: originals[1]) == blocker else { return XCTFail("Undo changed the collision blocker") }
+            XCTAssertEqual(HostedTrashFixtureIdentity.read(collisionReceipt.inTrash), exactFiles[1].1)
+
+            try files.removeItem(at: originals[1])
+            let retried = CleanupTools.restoreFromTrash(undone.retryable)
+            XCTAssertEqual(retried.restored, [originals[1]], retried.summary)
+            XCTAssertEqual(try Data(contentsOf: originals[1]), payloads[1])
         }
     }
 
