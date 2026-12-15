@@ -26,6 +26,41 @@ final class RemoteSyncLocalRootTests: XCTestCase {
         }
     }
 
+    func testCaseInsensitiveVolumeDoesNotMergeDifferentWireSpellings() {
+        let paths = ["Work/a", "work/b", "Name", "name", "same/path"]
+        XCTAssertEqual(RemoteSyncLocalRoot.ambiguousNames(paths, caseSensitive: false),
+                       ["Work/a", "work/b", "Name", "name"])
+        XCTAssertTrue(RemoteSyncLocalRoot.ambiguousNames(paths, caseSensitive: true).isEmpty)
+        let composed = "Café/a"
+        let decomposed = "Cafe\u{301}/b"
+        XCTAssertEqual(RemoteSyncLocalRoot.ambiguousNames([composed, decomposed], caseSensitive: true),
+                       [composed, decomposed])
+        XCTAssertFalse(RemoteSyncLocalRoot.includesInPreview("photos/.local/file"))
+        XCTAssertFalse(RemoteSyncLocalRoot.includesInPreview(".private"))
+        XCTAssertTrue(RemoteSyncLocalRoot.includesInPreview("photos/file"))
+    }
+
+    func testDownloadRechecksParentBeforeFinalWrite() throws {
+        try withFolders { folder, sibling in
+            let files = FileManager.default
+            let subfolder = folder.appendingPathComponent("nested")
+            try files.createDirectory(at: subfolder, withIntermediateDirectories: false)
+            let root = try RemoteSyncLocalRoot(folder)
+            XCTAssertNoThrow(try root.matchingFile("nested/report", expected: nil))
+
+            let report = sibling.appendingPathComponent("report")
+            let staged = sibling.appendingPathComponent("stage")
+            try Data([1]).write(to: report)
+            try Data([2]).write(to: staged)
+            try files.removeItem(at: subfolder)
+            try files.createSymbolicLink(at: subfolder, withDestinationURL: sibling)
+
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "nested/report", expected: nil))
+            XCTAssertEqual(try Data(contentsOf: report), Data([1]))
+            XCTAssertEqual(try Data(contentsOf: staged), Data([2]))
+        }
+    }
+
     func testSyncRejectsDanglingAndInRootLinks() throws {
         try withFolders { folder, _ in
             let files = FileManager.default

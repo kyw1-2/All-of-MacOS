@@ -25,7 +25,7 @@ public enum FileSyncPlanner {
         }
     }
 
-    public struct Entry: Codable, Equatable {
+    public struct Entry: Codable, Equatable, Sendable {
         public var size: Int64
         public var modified: Date?
 
