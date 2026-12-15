@@ -404,7 +404,7 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
         case .captureText, .captureTextWithLineBreaks, .captureTextWithoutLineBreaks:
             return "Reads text out of a region you select and copies it to the clipboard."
         case .captureTextPreviousArea: return "Reads text out of the last region you dragged, without asking again, and copies it."
-        case .captureSelfTimer: return "Select an area or window to start the countdown. Press Esc to cancel."
+        case .captureSelfTimer: return "Select an area or window to start the countdown, or press Esc to cancel."
         case .annotateLastCapture: return "Opens the annotate editor on the most recent capture."
         case .pinLastCapture: return "Floats the most recent capture on top of every window."
         case .copyLastCapture: return "Puts the most recent capture on the clipboard as an image."
