@@ -19,6 +19,7 @@ struct AOMHomeView: View {
     /// poll interval waits for the rest of it instead of polling at once.
     @State private var statusClock = AOMRefreshClock()
     @State private var weekCache = WorkspaceWeekCache()
+    @State private var graphDay = Calendar.current.startOfDay(for: Date())
     @State private var runCache = WorkspaceRunCache()
     /// 7.53: read in actions, not observed. The page redraws from the
     /// summaries below, which change only when what it shows changes.
@@ -171,7 +172,10 @@ struct AOMHomeView: View {
         .sheet(isPresented: $showsCustomize) {
             WorkspaceCustomizeSheet(layout: layout)
         }
-        .aomPageLifecycle(onActivate: openRequestedCustomize)
+        .aomPageLifecycle(onActivate: {
+            refreshGraphDay()
+            openRequestedCustomize()
+        })
         .onChange(of: layout.customizeRequested) { _, _ in openRequestedCustomize() }
         // Each mode supplies Find from the field it actually displays.
         .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation", run: newAutomation))
@@ -203,6 +207,7 @@ struct AOMHomeView: View {
     /// Polled state that nothing publishes (permissions, Paste's shortcut,
     /// the timed pause, the title-bar snap switch, the output device).
     private func refreshStatus() async {
+        refreshGraphDay()
         let current = AOMPermission.required.map { ($0, AOMPermissionCache.status($0)) }
         if current.map(\.0) != permissions.map(\.0) || current.map(\.1) != permissions.map(\.1) { permissions = current }
         let shortcut = ClipboardShortcuts.shared.shortcut(for: .history)
@@ -740,7 +745,7 @@ struct AOMHomeView: View {
                           status: globalPaused ? "Paused" : (triggers.isEmpty ? "Create one to start"
                               : "\(enabled) on" + (latest.map { ", last ran \(AOMRelativeTime.string($0).lowercased())" } ?? "")),
                           statusTone: globalPaused ? .neutral : nil,
-                          history: AOMDailyCounts.counts(snapshot.runs.plan.timestamps),
+                          history: weekCache.counts(.actions, dates: snapshot.runs.plan.timestamps, now: graphDay),
                           active: !globalPaused && enabled > 0,
                           menuButton: true,
                           open: { appState.selectedMainTab = .gestures }) {
@@ -779,8 +784,8 @@ struct AOMHomeView: View {
                 tileMenu(.tiling)
             }
         case .capture:
-            let today = Calendar.current.startOfDay(for: Date())
-            let count = captureSummary.value.capturedToday(now: today)
+            let counts = weekCache.counts(.captures, dates: captureSummary.value.recent, now: graphDay)
+            let count = counts.last ?? 0
             let needsSetup = snapshot.status(.screenRecording) != .granted && snapshot.status(.screenRecording) != nil
             AOMModuleTile(.capture,
                           metric: "\(count)", unit: count == 1 ? "capture today" : "captures today",
@@ -789,7 +794,7 @@ struct AOMHomeView: View {
                                  : (history.entries.first.map { "Last: \($0.kind.displayName) · \(AOMRelativeTime.string($0.capturedAt).lowercased())" }
                                     ?? "No captures yet")),
                           statusTone: storeStatus.value.recording ? .recording : (needsSetup ? .warning : nil),
-                          history: AOMDailyCounts.counts(captureSummary.value.recent),
+                          history: counts,
                           active: !needsSetup,
                           running: storeStatus.value.recording,
                           menuButton: true,
@@ -837,7 +842,7 @@ struct AOMHomeView: View {
                           status: savingStatus == .locked && clipStatus.clipboardLoading ? "Unlocking history"
                               : savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
                           statusTone: savingStatus.tone,
-                          history: AOMDailyCounts.counts(clipboardSummary.value.created),
+                          history: weekCache.counts(.created, dates: clipboardSummary.value.created, now: graphDay),
                           active: saving,
                           menuButton: true,
                           open: { appState.selectedMainTab = .clipboard }) {
@@ -1146,13 +1151,20 @@ struct AOMHomeView: View {
 
     // MARK: Today
 
+    /// Reuse the existing visible-only refresh for midnight, sleep and
+    /// time-zone changes. No extra timer and no idle invalidations.
+    private func refreshGraphDay() {
+        let today = Calendar.current.startOfDay(for: Date())
+        if graphDay != today { graphDay = today }
+    }
+
     /// Counts from the logs AOM already keeps: fired automations
     /// (GestureStatistics), captures (CaptureHistory) and copies
     /// (ClipboardStore), for today and each of the last seven days.
-    private func week(_ runs: WorkspaceRunIndex, now: Date = Date()) -> [WorkspaceDay] {
+    private func week(_ runs: WorkspaceRunIndex) -> [WorkspaceDay] {
         weekCache.days(actions: runs.plan.timestamps,
                        captures: captureSummary.value.recent,
-                       copies: clipboardSummary.value.copied, now: now)
+                       copies: clipboardSummary.value.copied, now: graphDay)
     }
 
     private func todayCard(_ runs: WorkspaceRunIndex) -> some View {
